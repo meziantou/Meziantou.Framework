@@ -2089,8 +2089,7 @@
     "total": 3,
     "failures": {
       "Default template src inside streamHTMLUnsafe with bespoke sanitizer clones sanitizer and calls removeUnsafe()": "FAIL",
-      "Nested template src with sanitize=\"unsafe\" inside a safe outer template src remains sanitized": "FAIL",
-      "template src with sanitize=\"unsafe\" inside streamHTML inherits the safe sanitizer": "FAIL"
+      "Nested template src with sanitize=\"unsafe\" inside a safe outer template src remains sanitized": "FAIL"
     }
   },
   "html/dom/partial-updates/tentative/fragment/sanitize-regular.html": {
@@ -2100,10 +2099,7 @@
     }
   },
   "html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html": {
-    "total": 3,
-    "failures": {
-      "template src with sanitize=\"unsafe\" inside streamHTMLUnsafe() keeps but does not run scripts": "FAIL"
-    }
+    "total": 3
   },
   "html/dom/partial-updates/tentative/fragment/src-cancel.html": {
     "total": 1

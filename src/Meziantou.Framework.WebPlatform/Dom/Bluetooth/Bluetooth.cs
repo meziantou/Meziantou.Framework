@@ -423,7 +423,8 @@ internal sealed class GlobalBluetooth
 
     public BluetoothProvider? Provider => Global.Options.Bluetooth?.Provider;
 
-    public string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
 
     // https://wicg.github.io/nav-speculation/prerendering.html#web-bluetooth-patch: a prerendering document waits for its activation
     public Task<bool> GetAvailability() => Document.DelayWhilePrerendering(Global, GetAvailabilityCore);
@@ -451,6 +452,18 @@ internal sealed class GlobalBluetooth
         if (_devices.TryGetValue(device, out var deviceObject) && deviceObject.Gatt!.Connected)
         {
             deviceObject.Gatt.CleanUpDisconnectedDevice();
+        }
+    });
+
+    /// <summary>
+    /// The permission of the origin to use a device was revoked (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device):
+    /// the window is disconnected from the device, unless the origin was allowed to use it again. Called from any thread.
+    /// </summary>
+    public void OnPermissionRevoked(BluetoothHostDevice device) => Global.QueueGlobalTask(() =>
+    {
+        if (_devices.TryGetValue(device, out var deviceObject) && GetAllowedDevice(device) is null)
+        {
+            deviceObject.Gatt!.Disconnect();
         }
     });
 

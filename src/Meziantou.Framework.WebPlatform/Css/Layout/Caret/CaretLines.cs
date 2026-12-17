@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -216,6 +217,12 @@ internal sealed class CaretLineCollector
 
     private void Visit(Fragment fragment)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            VisitOnNewStack(fragment);
+            return;
+        }
+
         foreach (var child in fragment.ChildrenSpan)
         {
             if (child is LineBoxFragment line)
@@ -228,6 +235,13 @@ internal sealed class CaretLineCollector
             }
         }
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private void VisitOnNewStack(Fragment fragment) => StackGuard.RunOnNewStack(() =>
+    {
+        Visit(fragment);
+        return true;
+    });
 
     private void AddLine(LineBoxFragment line, BoxFragment container)
     {
@@ -292,6 +306,12 @@ internal sealed class CaretLineCollector
     /// <summary>Collects the text fragments and the atomic inlines of a line (the content of the inline boxes).</summary>
     private void CollectLeaves(Fragment fragment)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            CollectLeavesOnNewStack(fragment);
+            return;
+        }
+
         foreach (var child in fragment.ChildrenSpan)
         {
             switch (child)
@@ -311,6 +331,12 @@ internal sealed class CaretLineCollector
         }
     }
 
+    private void CollectLeavesOnNewStack(Fragment fragment) => StackGuard.RunOnNewStack(() =>
+    {
+        CollectLeaves(fragment);
+        return true;
+    });
+
     /// <summary>The order of the inline-level boxes of a block container (pre-order), the logical order of the leaves of its lines.</summary>
     private Dictionary<LayoutBox, int> GetBoxOrder(ContainerBox container)
     {
@@ -318,28 +344,40 @@ internal sealed class CaretLineCollector
             return order;
 
         order = new Dictionary<LayoutBox, int>(ReferenceEqualityComparer.Instance);
-        var index = 0;
-        AddBoxes(container);
+        AddBoxes(container, order);
         _boxOrders.Add(container, order);
         return order;
+    }
 
-        void AddBoxes(ContainerBox parent)
+    /// <summary>Adds the inline-level boxes of a box to the order, in pre-order (the index of a box is the number of boxes before it).</summary>
+    private static void AddBoxes(ContainerBox parent, Dictionary<LayoutBox, int> order)
+    {
+        if (!StackGuard.HasSufficientStack)
         {
-            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+            AddBoxesOnNewStack(parent, order);
+            return;
+        }
+
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            order[child] = order.Count;
+            if (child is ContainerBox { IsInlineBox: true } inlineBox)
             {
-                order[child] = index++;
-                if (child is ContainerBox { IsInlineBox: true } inlineBox)
-                {
-                    AddBoxes(inlineBox);
-                }
-                else if (child is ContainerBox { Display.IsInlineLevel: false, IsBlockContainer: true, IsOutOfFlow: false } block && block.Parent is { IsInlineBox: true })
-                {
-                    // A block inside an inline box: the inline box is split, and the block has its own lines
-                    AddBoxes(block);
-                }
+                AddBoxes(inlineBox, order);
+            }
+            else if (child is ContainerBox { Display.IsInlineLevel: false, IsBlockContainer: true, IsOutOfFlow: false } block && block.Parent is { IsInlineBox: true })
+            {
+                // A block inside an inline box: the inline box is split, and the block has its own lines
+                AddBoxes(block, order);
             }
         }
     }
+
+    private static void AddBoxesOnNewStack(ContainerBox parent, Dictionary<LayoutBox, int> order) => StackGuard.RunOnNewStack(() =>
+    {
+        AddBoxes(parent, order);
+        return true;
+    });
 
     private bool IsInFilter(Node node) => _filter is null || _filter.IsShadowIncludingInclusiveAncestorOf(node);
 

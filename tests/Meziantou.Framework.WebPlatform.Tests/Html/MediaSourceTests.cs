@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.Media.Containers;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
 using Microsoft.Extensions.Time.Testing;
@@ -126,6 +127,42 @@ public sealed class MediaSourceTests : IDisposable
 
         // Each cluster has one video frame: the duration of the last frame of a cluster is estimated
         Assert.Equal("true|false|true|durationchange|loadedmetadata|rs=1|64x48|tracks=1/1|buffered=[0,0.033)[1,1.033)", document.Title);
+    }
+
+    [Fact]
+    public void MetadataBackend_LimitsTheFramesOfAnMp4MediaSegment()
+    {
+        using var parser = MetadataMediaBackend.Instance.CreateSegmentParser("video/mp4", [])!;
+
+        // The initialization segment: an H.264 track 1 (timescale 1000) whose samples last 1 ms by default
+        byte[] visualEntry = [0, 0, 0, 0, 0, 0, 0, 1, .. new byte[16], 0, 64, 0, 48, 0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1, .. new byte[32], 0, 0x18, 0xFF, 0xFF];
+        var trak = Box("trak"u8, [
+            .. FullBox("tkhd"u8, 3, [.. new byte[8], 0, 0, 0, 1, .. new byte[60], 0, 64, 0, 0, 0, 48, 0, 0]),
+            .. Box("mdia"u8, [
+                .. FullBox("mdhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0x55, 0xC4, 0, 0]),
+                .. FullBox("hdlr"u8, 0, [0, 0, 0, 0, .. "vide"u8, .. new byte[13]]),
+                .. Box("minf"u8, Box("stbl"u8, FullBox("stsd"u8, 0, [0, 0, 0, 1, .. Box("avc1"u8, [.. visualEntry, .. Box("avcC"u8, [1, 0x42, 0xC0, 0x1E, 0xFF, 0xE0, 0])])]))),
+            ]),
+        ]);
+        var mvhd = FullBox("mvhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, .. new byte[70], 0, 0, 0, 2]);
+        var mvex = Box("mvex"u8, FullBox("trex"u8, 0, [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]));
+        var moov = Box("moov"u8, [.. mvhd, .. trak, .. mvex]);
+        var initialization = parser.Parse(moov);
+        Assert.Equal(MediaSegmentParseStatus.InitializationSegment, initialization.Status);
+
+        // A media segment of a few bytes: each trun box has no sample records and the largest sample count
+        var trun = FullBox("trun"u8, 0, [0xFF, 0xFF, 0xFF, 0xFF]);
+        var traf = Box("traf"u8, [.. FullBox("tfhd"u8, 0x020000, [0, 0, 0, 1]), .. trun, .. trun]);
+        byte[] segment = [.. Box("moof"u8, [.. FullBox("mfhd"u8, 0, [0, 0, 0, 1]), .. traf, .. traf]), .. Box("mdat"u8, [])];
+        var media = parser.Parse(segment);
+        Assert.Equal(MediaSegmentParseStatus.MediaSegment, media.Status);
+        Assert.Equal(MediaContainer.MaxSamples, media.Frames.Count);
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        static byte[] Box(ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload) => [.. BigEndian(8 + payload.Length), .. type, .. payload];
+
+        static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
     }
 
     [Fact]

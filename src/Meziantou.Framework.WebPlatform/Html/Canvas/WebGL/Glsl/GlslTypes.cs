@@ -116,14 +116,15 @@ internal sealed class GlslStructDefinition
     {
         Name = name;
         Fields = fields;
-        var offset = 0;
+        // The sum saturates (like the size of an array) so that many large fields cannot wrap around the size limits
+        var offset = 0L;
         foreach (var field in fields)
         {
-            field.SlotOffset = offset;
+            field.SlotOffset = (int)Math.Min(offset, int.MaxValue);
             offset += field.Type.SlotCount;
         }
 
-        SlotCount = offset;
+        SlotCount = (int)Math.Min(offset, int.MaxValue);
     }
 
     public string Name { get; }

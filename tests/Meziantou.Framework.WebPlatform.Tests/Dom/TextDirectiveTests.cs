@@ -70,12 +70,28 @@ public sealed class TextDirectiveTests : IDisposable
     [InlineData("text=secon", null)] // not at a word boundary
     [InlineData("text=econd", null)]
     [InlineData("unknown&text=third%20one&text=missing", "third one")]
+    [InlineData("text=The,paragraph,-The", "The second paragraph")]
+    [InlineData("text=First,paragraph,-third", null)] // no end followed by the suffix
+    [InlineData("text=missing&text=third&text=third", "third")]
     public void Directives_AreParsedAndSearched(string directive, string? expected)
     {
         var document = Load("https://example.com/page#:~:" + directive);
 
         Assert.Equal("https://example.com/page#", document.Url);
         Assert.Equal(expected, document.TargetTextRanges?[0].ToString());
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task EndWithoutSuffix_IsSearchedInLinearTime()
+    {
+        await Task.Yield();
+        var document = Load("https://example.com/", "<!DOCTYPE html><p>" + string.Concat(Enumerable.Repeat("a ", 50_000)) + "</p>");
+
+        // Every start is followed by many end texts, none of them followed by the suffix
+        var ranges = TextDirectives.FindRanges(document, TextDirectives.Parse("text=a,a,-b&text=a,a,-b&text=a,a"));
+
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal("a a", Assert.Single(ranges).ToString());
     }
 
     [Fact]

@@ -68,7 +68,10 @@ public sealed partial class BrowsingContext : IDisposable
 {
     private const string AboutBlank = "about:blank";
 
-    /// <summary>The maximum number of ancestors of a navigable that navigates (Firefox allows 10 nested frames).</summary>
+    /// <summary>
+    /// The maximum number of ancestors of a navigable that navigates, and of the parent of a new child navigable (Firefox
+    /// allows 10 nested frames).
+    /// </summary>
     private const int MaxNestingDepth = 20;
     private static readonly UrlRecord AboutSrcdocUrl = UrlParser.Parse("about:srcdoc", baseUrl: null)!;
     private static int s_nextNavigationId;
@@ -1320,7 +1323,12 @@ public sealed partial class BrowsingContext : IDisposable
         if (!ReferenceEquals(Top, this) && Find(Top, name) is { } inPage)
             return inPage;
 
-        // The other top-level browsing contexts of the group, whose navigables this browsing context is familiar with
+        // The other top-level browsing contexts of the group, whose navigables this browsing context is familiar with and is
+        // allowed by sandboxing to navigate: as in Blink, a sandboxed document finds only the popups it opened (it is their one
+        // permitted sandboxed navigator), and a document sandboxed without allow-popups then gets no navigable
+        var currentDocument = Document;
+        var sandboxingFlags = currentDocument.ActiveSandboxingFlags;
+        var hasTransientActivation = currentDocument.RelevantWindow?.HasTransientActivation ?? false;
         foreach (var topLevel in GetGroupTopLevelBrowsingContexts())
         {
             if (ReferenceEquals(topLevel, Top) || topLevel.IsDestroyed || topLevel.IsClosing || IsInOtherGroup(topLevel))
@@ -1328,7 +1336,7 @@ public sealed partial class BrowsingContext : IDisposable
 
             foreach (var navigable in topLevel.GetInclusiveDescendantNavigables())
             {
-                if (navigable.Name == name && IsFamiliarWith(navigable))
+                if (navigable.Name == name && IsFamiliarWith(navigable) && Sandboxing.IsAllowedToNavigate(this, navigable, sandboxingFlags, hasTransientActivation))
                     return navigable;
             }
         }
@@ -1370,21 +1378,23 @@ public sealed partial class BrowsingContext : IDisposable
     }
 
     /// <summary>
-    /// Whether a document of <paramref name="sourceNavigable"/> can navigate this navigable of its frame tree, beyond the
-    /// sandboxing flags. As in the browsers:
+    /// Whether a document of <paramref name="sourceNavigable"/> can navigate this navigable, beyond the sandboxing flags.
+    /// As in the browsers:
     /// <list type="bullet">
     /// <item>A document can navigate its top-level traversable only when it is same origin with the top-level document, or
     /// with transient activation (the framebusting intervention, WPT <c>cross-origin-top-navigation-without-user-activation.window.js</c>).
     /// A sandboxed document allowed to navigate it (<c>allow-top-navigation</c>) can when its parent can. As in Safari, the
     /// navigations to a URL that is same site with the top-level document are allowed (WPT <c>location-replace-cross-site.html</c>).</item>
-    /// <item>A document can navigate another navigable of the tree only when it is same origin with the document of the
-    /// navigable or of one of its ancestors (the "familiar with" relationship, WPT <c>child-navigates-parent-cross-origin.window.js</c>).</item>
+    /// <item>A document can navigate another navigable that is not a top-level traversable, of its tree or of another tree
+    /// (e.g. a frame of its opener or of a popup), only when it is same origin with the document of the navigable or of one
+    /// of its ancestors (the "familiar with" relationship, WPT <c>child-navigates-parent-cross-origin.window.js</c>).</item>
     /// </list>
-    /// The navigables it contains, and the navigables of other trees (popups, openers), are not restricted here.
+    /// The navigables it contains, and the top-level traversables of other trees (popups, openers), are not restricted here,
+    /// as in Gecko.
     /// </summary>
     private bool IsAllowedToBeNavigatedBy(BrowsingContext sourceNavigable, Document sourceDocument, bool hasTransientActivation, UrlRecord url)
     {
-        if (!ReferenceEquals(sourceNavigable.Top, Top))
+        if (Parent is null && !ReferenceEquals(sourceNavigable.Top, Top))
             return true;
 
         for (BrowsingContext? current = this; current is not null; current = current.Parent)
@@ -4170,11 +4180,20 @@ public sealed partial class BrowsingContext : IDisposable
         Options.BrowsingContextDestroyed?.Invoke(CallbackContext.For(this));
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/document-sequences.html#create-a-new-child-navigable</summary>
-    internal static void CreateChildNavigable(Element element)
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/document-sequences.html#create-a-new-child-navigable. As in the browsers, which
+    /// limit the number and the depth of the frames, no navigable is created when the parent has <see cref="MaxNestingDepth"/>
+    /// ancestors: the initial about:blank documents could nest navigables endlessly, and the walks of the ancestors or of the
+    /// descendants of a navigable recurse once per level.
+    /// </summary>
+    /// <returns>Whether the navigable is created.</returns>
+    internal static bool CreateChildNavigable(Element element)
     {
         var parentDocument = element.NodeDocument;
         var parent = parentDocument.BrowsingContext!;
+        if (parent.GetNestingDepth() >= MaxNestingDepth)
+            return false;
+
         var navigable = new BrowsingContext(parent.Options, parent, element, groupOwner: null, creator: null, name: "");
         if (!navigable.TryTakeOverNestedHistory())
         {
@@ -4185,6 +4204,7 @@ public sealed partial class BrowsingContext : IDisposable
         (parentDocument.ChildNavigables ??= []).Add(navigable);
         parent.Options.ScriptEngine?.OnChildNavigablesChanged(parent.Window);
         parent.Options.BrowsingContextCreated?.Invoke(CallbackContext.For(navigable));
+        return true;
     }
 
     /// <summary>

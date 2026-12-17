@@ -118,13 +118,75 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
         _ => ToJs(value),
     };
 
-    // https://w3c.github.io/IndexedDB/#convert-value-to-key
-    private IdbKey? ConvertToKey(TValue input, List<TValue>? seen)
+    // https://w3c.github.io/IndexedDB/#convert-value-to-key, without recursion (the arrays can be nested deeply): the arrays
+    // being converted are on a stack. As in Chromium, an array nested in IdbKey.MaximumDepth arrays (counting the ones that
+    // enclose the input, depth) is not a valid key.
+    private IdbKey? ConvertToKey(TValue input, HashSet<TValue>? seen, int depth = 0)
     {
         var adapter = Adapter;
-        if (seen is not null && seen.Exists(item => ReferenceEquals(item, input)))
-            return null;
+        List<ArrayKeyConversion>? arrays = null;
+        var value = input;
+        while (true)
+        {
+            if (seen is not null && seen.Contains(value))
+                return null;
 
+            var key = ConvertToKeyIfNotArray(value, out var isArray);
+            if (isArray)
+            {
+                arrays ??= [];
+                if (depth + arrays.Count >= IdbKey.MaximumDepth)
+                    return null;
+
+                var length = ToLength(adapter.Get(value, Key("length")));
+                seen ??= new(ReferenceEqualityComparer.Instance);
+                seen.Add(value);
+                arrays.Add(new ArrayKeyConversion(value, length));
+            }
+            else if (key is null)
+            {
+                return null;
+            }
+            else if (arrays is null or [])
+            {
+                return key;
+            }
+            else
+            {
+                arrays[^1].Keys.Add(key);
+            }
+
+            // Reads the next entry of the innermost array, or completes the arrays whose entries are all converted
+            while (true)
+            {
+                var array = arrays[^1];
+                if (array.Index < array.Length)
+                {
+                    var indexKey = adapter.FromString(array.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    array.Index++;
+                    if (!adapter.GetOwnProperty(array.Array, indexKey, out _))
+                        return null;
+
+                    value = adapter.Get(array.Array, indexKey);
+                    break;
+                }
+
+                arrays.RemoveAt(arrays.Count - 1);
+                var arrayKey = IdbKey.FromArray([.. array.Keys]);
+                if (arrays.Count == 0)
+                    return arrayKey;
+
+                arrays[^1].Keys.Add(arrayKey);
+            }
+        }
+    }
+
+    // https://w3c.github.io/IndexedDB/#convert-value-to-key for a value that is not an array: returns null when the value is
+    // an array (isArray) or is not a valid key
+    private IdbKey? ConvertToKeyIfNotArray(TValue input, out bool isArray)
+    {
+        var adapter = Adapter;
+        isArray = false;
         if (adapter.IsNumber(input))
         {
             var number = adapter.AsNumber(input);
@@ -151,28 +213,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
             return IdbKey.FromBinary(bytes.ToArray());
         }
 
-        if (adapter.IsArray(input))
-        {
-            var length = ToLength(adapter.Get(input, Key("length")));
-            seen ??= [];
-            seen.Add(input);
-            var keys = new List<IdbKey>();
-            for (var index = 0L; index < length; index++)
-            {
-                var indexKey = adapter.FromString(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                if (!adapter.GetOwnProperty(input, indexKey, out _))
-                    return null;
-
-                var entry = adapter.Get(input, indexKey);
-                if (ConvertToKey(entry, seen) is not { } key)
-                    return null;
-
-                keys.Add(key);
-            }
-
-            return IdbKey.FromArray([.. keys]);
-        }
-
+        isArray = adapter.IsArray(input);
         return null;
     }
 
@@ -184,7 +225,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
             return ConvertToKey(input, seen: null);
 
         var length = ToLength(adapter.Get(input, Key("length")));
-        List<TValue> seen = [input];
+        var seen = new HashSet<TValue>(ReferenceEqualityComparer.Instance) { input };
         var keys = new List<IdbKey>();
         for (var index = 0L; index < length; index++)
         {
@@ -193,7 +234,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
             try
             {
                 var entry = adapter.Get(input, adapter.FromString(index.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-                key = ConvertToKey(entry, seen);
+                key = ConvertToKey(entry, seen, depth: 1);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -210,14 +251,15 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
     }
 
     // https://w3c.github.io/IndexedDB/#convert-a-key-to-a-value
-    private TValue KeyToValue(IdbKey key) => key.Type switch
-    {
-        IdbKeyType.Number => Adapter.FromNumber(key.Number),
-        IdbKeyType.String => Adapter.FromString(key.String!),
-        IdbKeyType.Date => Adapter.CreateDate(key.Number),
-        IdbKeyType.Binary => Adapter.CreateArrayBuffer(key.Binary),
-        _ => Adapter.CreateArray([.. key.Items!.Select(KeyToValue)]),
-    };
+    private TValue KeyToValue(IdbKey key) => key.Convert(
+        item => item.Type switch
+        {
+            IdbKeyType.Number => Adapter.FromNumber(item.Number),
+            IdbKeyType.String => Adapter.FromString(item.String!),
+            IdbKeyType.Date => Adapter.CreateDate(item.Number),
+            _ => Adapter.CreateArrayBuffer(item.Binary),
+        },
+        items => Adapter.CreateArray(items));
 
     // https://w3c.github.io/IndexedDB/#evaluate-a-key-path-on-a-value (a string key path)
     private (bool Success, object? Value) EvaluateKeyPath(TValue value, string keyPath)
@@ -326,5 +368,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IIndexedDBValueOpera
             return 0;
 
         return Math.Min(Math.Floor(length), 9007199254740991);
+    }
+
+    // An array being converted to a key: its length, the index of its next entry and the keys of its converted entries
+    private sealed class ArrayKeyConversion(TValue array, double length)
+    {
+        public TValue Array { get; } = array;
+
+        public double Length { get; } = length;
+
+        public long Index { get; set; }
+
+        public List<IdbKey> Keys { get; } = [];
     }
 }

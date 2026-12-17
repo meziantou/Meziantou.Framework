@@ -16,8 +16,8 @@ internal static class WavDecoder
 
     public static bool IsWav(ReadOnlySpan<byte> data) => data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WAVE"u8);
 
-    /// <summary>Decodes a WAVE file; <paramref name="checkLength"/> is called with the sample rate and the number of frames before the samples are decoded.</summary>
-    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long> checkLength)
+    /// <summary>Decodes a WAVE file; <paramref name="checkLength"/> is called with the sample rate, the number of frames and the number of channels before the samples are decoded.</summary>
+    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long, int> checkLength)
     {
         var offset = 12;
         ushort format = 0;
@@ -71,7 +71,7 @@ internal static class WavDecoder
         throw new InvalidDataException("The WAVE file has no 'data' chunk");
     }
 
-    private static DecodedAudio DecodeSamples(ReadOnlySpan<byte> data, ushort format, int channelCount, uint sampleRate, int blockAlign, int bitsPerSample, Action<double, long> checkLength)
+    private static DecodedAudio DecodeSamples(ReadOnlySpan<byte> data, ushort format, int channelCount, uint sampleRate, int blockAlign, int bitsPerSample, Action<double, long, int> checkLength)
     {
         if (channelCount is 0 or > AudioNode.MaxChannels)
             throw new InvalidDataException($"The WAVE file has {channelCount} channels: an AudioBuffer has from 1 to {AudioNode.MaxChannels} channels");
@@ -95,7 +95,7 @@ internal static class WavDecoder
             throw new InvalidDataException($"The WAVE format {format} with {bitsPerSample} bits per sample is not supported");
 
         var frames = data.Length / blockAlign;
-        checkLength(sampleRate, frames);
+        checkLength(sampleRate, frames, channelCount);
         var channels = new float[channelCount][];
         for (var c = 0; c < channelCount; c++)
         {

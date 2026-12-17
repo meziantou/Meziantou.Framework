@@ -1172,6 +1172,13 @@ internal sealed partial class WgslChecker
 
     // ---- Value constructors (https://gpuweb.github.io/gpuweb/wgsl/#value-constructor-builtin-function)
 
+    /// <summary>
+    /// The maximum number of components of a value that a constructor builds when the shader is checked. The checker builds the
+    /// elements of the value, so the zero value of a large array (<c>array&lt;f32, 1000000000&gt;()</c>) would use gigabytes of
+    /// memory. Chromium allows at most 65535 elements in an array outside the storage address space, and 32 KiB in a value.
+    /// </summary>
+    internal const int MaxConstructedConstComponents = 65536;
+
     private WgslType CheckConstructor(WgslCallExpression call)
     {
         var callee = call.Callee;
@@ -1201,6 +1208,11 @@ internal sealed partial class WgslChecker
         call.Target = target;
         if (call.Arguments.TrueForAll(argument => argument.Constant is not null))
         {
+            if (type.ComponentCount > MaxConstructedConstComponents)
+            {
+                _diagnostics.Fail(call.Offset, call.Length, $"the value of type {type.Name} has {type.ComponentCount} components, more than the {MaxConstructedConstComponents} of a const-expression");
+            }
+
             var arguments = call.Arguments.ConvertAll(argument => argument.Constant!).ToArray();
             call.Constant = Evaluate(call, type, () => WgslConstEvaluator.Construct(target, arguments));
         }

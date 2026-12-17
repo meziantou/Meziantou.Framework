@@ -59,6 +59,10 @@ internal sealed class StyleInvalidationFeatures
     private readonly InvalidationScope[] _pseudoClasses = new InvalidationScope[(int)PseudoClass.TargetAfter + 1];
     private List<(string Prefix, InvalidationScope Scope)>? _classPrefixes;
 
+    // The selector lists of the parent rules whose features were collected, by scope: the nesting selectors of the nested rules
+    // reference them, and collecting them again would add no feature (and take time exponential in the nesting depth)
+    private HashSet<(SelectorList List, InvalidationScope Scope)>? _nestingParents;
+
     /// <summary>The scope of a change of the position of an element among its siblings (<c>:first-child</c>, <c>:nth-child()</c>...), relative to each sibling.</summary>
     public InvalidationScope Positional { get; private set; }
 
@@ -136,6 +140,7 @@ internal sealed class StyleInvalidationFeatures
             }
         }
 
+        features._nestingParents = null;
         return features;
     }
 
@@ -238,7 +243,11 @@ internal sealed class StyleInvalidationFeatures
                 break;
 
             case NestingSelector { Parent: { } parent }:
-                AddSelectorList(parent, scope);
+                if ((_nestingParents ??= []).Add((parent, scope)))
+                {
+                    AddSelectorList(parent, scope);
+                }
+
                 break;
 
             case PseudoElementSelector { Argument: { } argument }:

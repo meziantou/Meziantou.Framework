@@ -40,6 +40,35 @@ public sealed class AnchorPositioningTests : IDisposable
 
     private static HtmlElement Get(Document document, string id) => (HtmlElement)document.GetElementById(id)!;
 
+    [Fact(Timeout = 60_000)]
+    public async Task AnchorFunction_FallbacksNestedInMathFunctionsAreParsedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Validating the fallback evaluates its calc(), which parses and serializes the nested anchor function, and serializing the
+        // fallback evaluates it again: each nested function is parsed and serialized once
+        const int Depth = 40;
+        var value = "0px";
+        var expected = "anchor(--a top, calc(1px))";
+        for (var i = 0; i < Depth; i++)
+        {
+            value = "anchor(--a top, calc(" + value + " + 1px))";
+            if (i > 0)
+            {
+                expected = "anchor(--a top, calc(1px + " + expected + "))";
+            }
+        }
+
+        var document = Parse("<div id=static></div><div id=positioned style='position: absolute'></div>");
+        Get(document, "static").Style.SetProperty("top", value);
+        Get(document, "positioned").Style.SetProperty("top", value);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal(expected, Get(document, "static").Style.GetPropertyValue("top"));
+        Assert.Equal("40px", GetComputedValue(document, "static", "top"));
+        Assert.Equal(40, GetRect(document, "positioned").Y);
+    }
+
     [Fact]
     public void LastSuccessfulPositionOption_IsKeptWhenNoOptionFits()
     {
@@ -295,6 +324,24 @@ public sealed class AnchorPositioningTests : IDisposable
         Assert.Equal(20, GetRect(document, "target").Width);
         Get(document, "target").Style.SetProperty("height", "150px");
         Assert.Equal(50, GetRect(document, "target").Y);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task PositionTryFallbacks_NestedBoxesWhereNoOptionFitsAreLaidOutInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each position option of a box lays out its subtree, and the anchor-positioned boxes of the subtree try all their options:
+        // once the nested boxes tried too many options in the layout, the next ones keep their current option
+        const int Depth = 6;
+        var fallbacks = string.Join(", ", Enumerable.Repeat("flip-block, flip-inline, flip-start", 21));
+        var html = $"<style>.a {{ position: absolute; inset: 0; width: 200%; height: 10px; position-try-fallbacks: {fallbacks}; }}</style>"
+            + "<div style='position: relative; width: 100px; height: 100px'>" + string.Concat(Enumerable.Repeat("<div class=a>", Depth)) + "<div class=a id=last></div>" + string.Concat(Enumerable.Repeat("</div>", Depth + 1));
+        var document = Parse(html);
+
+        var rect = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal((0, 0, 100 << (Depth + 1), 10), rect);
     }
 
     [Fact]

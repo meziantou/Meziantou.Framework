@@ -86,7 +86,11 @@ public class HidProvider
     /// device was allowed with <see cref="Allow"/>, or chosen by the user with <see cref="RequestDevice"/>, and not forgotten since.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>).</param>
+    /// <param name="origin">
+    /// The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>). Every opaque origin
+    /// serializes to <c>null</c>, so an opaque origin (e.g. a sandboxed frame) is identified by a string unique to it, which
+    /// starts with <c>null#</c>: it does not share the devices of the other opaque origins.
+    /// </param>
     public virtual bool IsAllowed(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -99,7 +103,7 @@ public class HidProvider
 
     /// <summary>Allows an origin to use a device.</summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Allow(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -116,18 +120,29 @@ public class HidProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a device, as <c>HIDDevice.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a device, as <c>HIDDevice.forget()</c> does: the <c>HIDDevice</c> objects
+    /// of the device in the windows and the workers of the origin are closed (in a task of each one), so they stop getting
+    /// its input reports, and cannot open it again.
+    /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Revoke(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            if (_allowedDevices.TryGetValue(origin, out var devices))
+            if (!_allowedDevices.TryGetValue(origin, out var devices) || !devices.Remove(device))
+                return;
+        }
+
+        // As Chromium does when a permission is revoked, the connections of the origin to the device are closed
+        foreach (var global in GetGlobals())
+        {
+            if (global.Origin == origin)
             {
-                devices.Remove(device);
+                global.OnPermissionRevoked(device);
             }
         }
     }
@@ -574,7 +589,9 @@ internal sealed class HidReportDescriptor
     /// </summary>
     public bool IsBlocked(HidHostDevice device, HidReportType type, byte reportId)
     {
-        var containing = ReportCollections.TryGetValue((type, reportId), out var collections) ? collections : null;
+        // A report that no collection declares (a report ID or a report type that the descriptor does not use) is matched
+        // against every top-level collection, so that the usage rules still protect the device
+        IReadOnlyList<HidCollectionInfo> containing = ReportCollections.TryGetValue((type, reportId), out var collections) ? collections : Collections;
         foreach (var rule in HidBlocklist.Rules)
         {
             if (rule.Vendor is { } vendor && vendor != device.VendorId)
@@ -592,8 +609,11 @@ internal sealed class HidReportDescriptor
             if (rule.UsagePage is null && rule.Usage is null)
                 return true;
 
-            if (containing is not null && containing.Exists(collection => (rule.UsagePage is null || rule.UsagePage == collection.UsagePage) && (rule.Usage is null || rule.Usage == collection.Usage)))
-                return true;
+            foreach (var collection in containing)
+            {
+                if ((rule.UsagePage is null || rule.UsagePage == collection.UsagePage) && (rule.Usage is null || rule.Usage == collection.Usage))
+                    return true;
+            }
         }
 
         return false;

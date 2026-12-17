@@ -343,6 +343,9 @@ public abstract partial class WebGLRenderingContextBase
         return true;
     }
 
+    /// <summary>The work that the shader invocations of a draw call may do before the context is lost (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
+    internal long DrawBudget { get; set; } = GlslProgram.DefaultDrawBudget;
+
     /// <summary>Runs a validated draw.</summary>
     private void Execute(uint mode, int[] indices, int instanceCount, GlslProgram program, WebGLRenderTarget target)
     {
@@ -373,29 +376,40 @@ public abstract partial class WebGLRenderingContextBase
         };
 
         var attributes = new GlslAttributeValue[WebGLLimits.MaxVertexAttribs];
-        for (var instance = 0; instance < instanceCount; instance++)
+        program.BeginDraw(DrawBudget);
+        try
         {
-            var cache = new Dictionary<int, ClipVertex>();
-            ClipVertex? GetVertex(int index)
+            for (var instance = 0; instance < instanceCount; instance++)
             {
-                if (index < 0)
-                    return null;
+                var cache = new Dictionary<int, ClipVertex>();
+                ClipVertex? GetVertex(int index)
+                {
+                    if (index < 0)
+                        return null;
 
-                if (cache.TryGetValue(index, out var cached))
-                    return cached;
+                    if (cache.TryGetValue(index, out var cached))
+                        return cached;
 
-                FetchAttributes(attributes, index, instance);
-                var output = program.RunVertex(attributes, index, instance, environment);
-                var vertex = new ClipVertex(output.Position, output.PointSize, (float[])output.Varyings.Clone());
-                cache[index] = vertex;
-                return vertex;
+                    FetchAttributes(attributes, index, instance);
+                    var output = program.RunVertex(attributes, index, instance, environment);
+                    var vertex = new ClipVertex(output.Position, output.PointSize, (float[])output.Varyings.Clone());
+                    cache[index] = vertex;
+                    return vertex;
+                }
+
+                OnVerticesProcessing(program, indices, instance, GetVertex);
+                if (IsCapabilityEnabled(RASTERIZER_DISCARD))
+                    continue;
+
+                AssemblePrimitives(mode, indices, GetVertex, state);
             }
-
-            OnVerticesProcessing(program, indices, instance, GetVertex);
-            if (IsCapabilityEnabled(RASTERIZER_DISCARD))
-                continue;
-
-            AssemblePrimitives(mode, indices, GetVertex, state);
+        }
+        catch (GlslDrawBudgetExceededException)
+        {
+            // A GPU stops a draw call that runs too long and the context is lost (the watchdog of the GPU process of
+            // Chromium, the timeout detection of the drivers)
+            LoseContext(restorable: false);
+            return;
         }
 
         if (state.Drawn)

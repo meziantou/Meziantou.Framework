@@ -226,7 +226,9 @@ internal static class UrlParser
         var passwordTokenSeen = false;
         var pointer = 0;
 
-        // The opaque path and the fragment are built incrementally; they are flushed to url when leaving the state.
+        // The userinfo, the opaque path and the fragment are built incrementally; they are flushed to url when leaving the state.
+        StringBuilder? username = null;
+        StringBuilder? password = null;
         StringBuilder? opaquePath = null;
         StringBuilder? fragment = null;
 
@@ -473,8 +475,8 @@ internal static class UrlParser
                         }
 
                         atSignSeen = true;
-                        var usernameBuilder = new StringBuilder(url.Username);
-                        var passwordBuilder = new StringBuilder(url.Password);
+                        username ??= new StringBuilder(url.Username);
+                        password ??= new StringBuilder(url.Password);
                         foreach (var rune in buffer.ToString().EnumerateRunes())
                         {
                             if (rune.Value == ':' && !passwordTokenSeen)
@@ -483,17 +485,23 @@ internal static class UrlParser
                                 continue;
                             }
 
-                            PercentEncoding.AppendUtf8PercentEncoded(passwordTokenSeen ? passwordBuilder : usernameBuilder, rune.Value, PercentEncodeSet.Userinfo);
+                            PercentEncoding.AppendUtf8PercentEncoded(passwordTokenSeen ? password : username, rune.Value, PercentEncodeSet.Userinfo);
                         }
 
-                        url.Username = usernameBuilder.ToString();
-                        url.Password = passwordBuilder.ToString();
                         buffer.Clear();
                     }
                     else if (c is Eof or '/' or '?' or '#' || (url.IsSpecial && c == '\\'))
                     {
                         if (atSignSeen && buffer.Length == 0)
                             return ParseResult.Failure;
+
+                        if (username is not null && password is not null)
+                        {
+                            url.Username = username.ToString();
+                            url.Password = password.ToString();
+                            username = null;
+                            password = null;
+                        }
 
                         pointer -= CodePointLength(buffer) + 1;
                         buffer.Clear();

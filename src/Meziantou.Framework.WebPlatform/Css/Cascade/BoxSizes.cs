@@ -268,24 +268,39 @@ internal static class BoxSizes
     /// <summary>Returns whether the element, or one of its descendants in the same block formatting context, is a float.</summary>
     private static bool ContainsFloat(StyleEngine engine, Element element)
     {
-        var style = engine.GetStyle(element);
-        var display = style.Layout.Display;
-        if (display.IsNone)
-            return false;
-
-        if (style.Layout.IsFloating)
-            return true;
-
-        if (!display.IsContents && EstablishesIndependentFormattingContext(style))
-            return false;
-
-        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
+        // The subtree is walked iteratively in tree order: it can be deeply nested
+        var current = element;
+        while (true)
         {
-            if (ContainsFloat(engine, child))
-                return true;
-        }
+            var style = engine.GetStyle(current);
+            var display = style.Layout.Display;
+            if (!display.IsNone)
+            {
+                if (style.Layout.IsFloating)
+                    return true;
 
-        return false;
+                if ((display.IsContents || !EstablishesIndependentFormattingContext(style)) && current.FirstElementChild is { } child)
+                {
+                    current = child;
+                    continue;
+                }
+            }
+
+            // The next element in tree order that is not a descendant of the current one
+            while (true)
+            {
+                if (current == element || current.ParentElement is not { } parent)
+                    return false;
+
+                if (current.NextElementSibling is { } next)
+                {
+                    current = next;
+                    break;
+                }
+
+                current = parent;
+            }
+        }
     }
 
     private static bool IsFlexOrGridItem(ComputedStyle style) => GetLayoutParent(style)?.Layout.Display is { Box: DisplayBox.Normal, Internal: DisplayInternal.None, Inside: DisplayInside.Flex or DisplayInside.Grid or DisplayInside.GridLanes };

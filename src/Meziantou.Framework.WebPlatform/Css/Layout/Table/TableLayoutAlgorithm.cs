@@ -121,6 +121,7 @@ internal sealed partial class TableLayoutAlgorithm
     private readonly LayoutStyle _style;
     private readonly WritingDirection _writingDirection;
     private readonly TableState _state;
+    private int _visibleColumnCount = -1;
 
     public TableLayoutAlgorithm(LayoutContext context, ContainerBox grid)
     {
@@ -161,21 +162,26 @@ internal sealed partial class TableLayoutAlgorithm
     /// <summary>Returns the used paddings of the table grid box (0 in the collapsing border model, https://drafts.csswg.org/css-tables-3/#collapsed-style-overrides).</summary>
     public LogicalSides<double> GetPadding(double percentageBasis) => IsCollapsed ? default : _writingDirection.ToLogical(FormattingContext.ResolvePadding(_style.Box, percentageBasis));
 
-    /// <summary>Returns the number of columns that take space: not collapsed nor merged.</summary>
+    /// <summary>Returns the number of columns that take space: not collapsed nor merged (computed once: it is used for each cell).</summary>
     private int VisibleColumnCount
     {
         get
         {
-            var count = 0;
-            for (var i = 0; i < Model.Columns.Count; i++)
+            if (_visibleColumnCount < 0)
             {
-                if (!IsColumnSkipped(i))
+                var count = 0;
+                for (var i = 0; i < Model.Columns.Count; i++)
                 {
-                    count++;
+                    if (!IsColumnSkipped(i))
+                    {
+                        count++;
+                    }
                 }
+
+                _visibleColumnCount = count;
             }
 
-            return count;
+            return _visibleColumnCount;
         }
     }
 

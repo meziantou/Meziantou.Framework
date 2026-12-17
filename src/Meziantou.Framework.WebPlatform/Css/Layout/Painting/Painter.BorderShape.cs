@@ -137,6 +137,8 @@ internal sealed partial class Painter
             knockout = shape.GetOuterPath(-1);
         }
 
+        // The work of the areas outside of the shape of all the shadows, so that many shadows of a complex shape do not repeat it
+        var complementWork = 4 * PathOperations.MaxCombineWork;
         for (var i = shadows.Count - 1; i >= 0; i--)
         {
             var shadow = shadows[i];
@@ -156,7 +158,7 @@ internal sealed partial class Painter
                 _builder.Save();
                 if (!knockout.IsEmpty)
                 {
-                    _builder.Add(new ClipPathItem(CreateComplement(Inflate(edgeBounds.Union(caster.GetBounds()), extent), PathOperations.Translate(knockout, origin))));
+                    _builder.Add(new ClipPathItem(CreateComplement(Inflate(edgeBounds.Union(caster.GetBounds()), extent), PathOperations.Translate(knockout, origin), ref complementWork)));
                 }
 
                 FillPath(caster, paint, source);
@@ -168,7 +170,7 @@ internal sealed partial class Painter
                 _builder.Save();
                 ClipToPath(PathOperations.Translate(edge, origin));
                 var hole = PathOperations.Translate(shape.GetInnerPath(-shadow.Spread), offset);
-                _builder.Add(new DrawPathItem(CreateComplement(Inflate(edgeBounds, extent), hole), paint) { Source = source });
+                _builder.Add(new DrawPathItem(CreateComplement(Inflate(edgeBounds, extent), hole, ref complementWork), paint) { Source = source });
                 _builder.Restore();
             }
         }
@@ -411,14 +413,43 @@ internal sealed partial class Painter
         }
     }
 
-    /// <summary>Creates a path that fills the area of <paramref name="bounds"/> outside of a path.</summary>
+    /// <summary>
+    /// Creates a path that fills the area of <paramref name="bounds"/> outside of a path. When the edges of the path cross each
+    /// other too many times to compute the difference, it is the rectangle and the path with the even-odd rule (the same area
+    /// when the subpaths of the path do not overlap, as the paths of <see cref="PathOperations.Combine(DisplayPath, DisplayPath, PathOperation)"/>).
+    /// </summary>
     private static DisplayPath CreateComplement(PhysicalRect bounds, DisplayPath path)
+    {
+        var work = PathOperations.MaxCombineWork;
+        return CreateComplement(bounds, path, ref work);
+    }
+
+    /// <summary>
+    /// Same as <see cref="CreateComplement(PhysicalRect, DisplayPath)"/>, within the work left in <paramref name="remainingWork"/>
+    /// (shared by the shadows of a box, see <see cref="PathOperations.Combine(DisplayPath, DisplayPath, PathOperation)"/>).
+    /// </summary>
+    private static DisplayPath CreateComplement(PhysicalRect bounds, DisplayPath path, ref long remainingWork)
     {
         if (path.RoundedRect is { } rounded)
             return DisplayPath.CreateComplement(bounds, rounded);
 
         var area = new DisplayPath();
         area.AddRect(bounds);
-        return path.IsEmpty ? area : PathOperations.Combine(area, path, PathOperation.Difference);
+        if (path.IsEmpty)
+            return area;
+
+        var work = Math.Min(PathOperations.MaxCombineWork, remainingWork);
+        var initialWork = work;
+        if (work > 0 && PathOperations.Combine(area, path, PathOperation.Difference, ref work) is { } difference)
+        {
+            remainingWork -= initialWork - work;
+            return difference;
+        }
+
+        // The next ones are not tried
+        remainingWork = 0;
+        area.FillRule = FillRule.EvenOdd;
+        area.AddPath(path);
+        return area;
     }
 }

@@ -784,22 +784,11 @@ public partial class HtmlFormElement
 
     /// <summary>
     /// Whether the active sandboxing flag set of the document has the sandboxed forms browsing context flag
-    /// (https://html.spec.whatwg.org/multipage/browsers.html#sandboxed-forms-browsing-context-flag): the sandbox attribute of
-    /// its iframe does not have the allow-forms keyword.
+    /// (https://html.spec.whatwg.org/multipage/browsers.html#sandboxed-forms-browsing-context-flag). The flags are set when the
+    /// document is created: the sandbox attribute of its iframe, the flags of its parent document or of the opener of its popup,
+    /// and the sandbox directive of its Content Security Policy.
     /// </summary>
-    private static bool HasSandboxedFormsFlag(Document document)
-    {
-        if (document.BrowsingContext?.Container is not HtmlIFrameElement iframe || iframe.GetAttributeValue("sandbox") is not { } sandbox)
-            return false;
-
-        foreach (var token in sandbox.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (token.Equals("allow-forms", StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        return true;
-    }
+    private static bool HasSandboxedFormsFlag(Document document) => (document.ActiveSandboxingFlags & SandboxingFlags.Forms) != SandboxingFlags.None;
 
     /// <summary>https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set</summary>
     internal List<KeyValuePair<string, FormDataEntryValue>>? ConstructEntryList(HtmlElement? submitter, WebEncodingId encoding = WebEncodingId.Utf8)

@@ -199,6 +199,7 @@ public sealed partial class MediaDevices : EventTarget
     {
         _window = window;
         window.Options.MediaCapture?.Register(this);
+        window.Options.EffectivePermissions.Register(this);
     }
 
     internal override GlobalScope? RelevantGlobal => _window;
@@ -413,6 +414,27 @@ public sealed partial class MediaDevices : EventTarget
     }
 
     internal void OnSourceStopped(CaptureDeviceTrackSource source) => _sources.Remove(source);
+
+    /// <summary>
+    /// The state of the <c>camera</c> or <c>microphone</c> permission changed. Called from any thread. When the document does
+    /// not have the permission anymore, the live tracks of the cameras or the microphones it captured end and fire
+    /// <c>ended</c>, in a task (the device permission revocation algorithm, https://w3c.github.io/mediacapture-main/#permissions-integration).
+    /// The tracks of a screen capture are granted by the <c>display-capture</c> permission: they do not end.
+    /// </summary>
+    internal void OnPermissionChanged(string name) => _window.QueueGlobalTask(() =>
+    {
+        if (Permissions.GetPermissionState(_window, name) == PermissionState.Granted)
+            return;
+
+        var kind = name == "microphone" ? MediaDeviceKind.AudioInput : MediaDeviceKind.VideoInput;
+        foreach (var source in _sources.ToArray())
+        {
+            if (source.Device.Kind == kind && !source.IsDisplayCapture && !source.IsStopped)
+            {
+                source.End();
+            }
+        }
+    });
 
     internal void QueueTask(Action action) => _window.QueueGlobalTask(action);
 

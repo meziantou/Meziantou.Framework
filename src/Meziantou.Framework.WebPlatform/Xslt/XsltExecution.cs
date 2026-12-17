@@ -21,6 +21,9 @@ internal sealed record XsltLimits
     /// <summary>The maximum number of nodes created in the result tree and in the result tree fragments (see <see cref="XsltOptions.MaxOutputNodes"/>).</summary>
     public long MaxOutputNodes { get; init; } = XsltOptions.DefaultMaxOutputNodes;
 
+    /// <summary>The maximum number of characters of the strings and the text created (see <see cref="XsltOptions.MaxCharacters"/>).</summary>
+    public long MaxCharacters { get; init; } = XsltOptions.DefaultMaxCharacters;
+
     /// <summary>The maximum duration of the transformation, or null (see <see cref="XsltOptions.Timeout"/>).</summary>
     public TimeSpan? Timeout { get; init; } = XsltOptions.DefaultTimeout;
 
@@ -32,7 +35,7 @@ internal sealed record XsltLimits
         if (ReferenceEquals(options, XsltOptions.Default))
             return Default;
 
-        return new XsltLimits { MaxSteps = options.MaxSteps, MaxOutputNodes = options.MaxOutputNodes, Timeout = options.Timeout };
+        return new XsltLimits { MaxSteps = options.MaxSteps, MaxOutputNodes = options.MaxOutputNodes, MaxCharacters = options.MaxCharacters, Timeout = options.Timeout };
     }
 }
 
@@ -62,6 +65,11 @@ internal sealed class XsltExecution
     private readonly Dictionary<object, string> _generatedIds = [];
     private readonly HashSet<XsltQName> _usedAttributeSets = [];
     private readonly XsltWhitespaceStripper? _stripper;
+
+    // Counts the moves of the navigators of the trees, so that the duration and the interruption are also checked during the
+    // evaluation of an expression (a single expression with nested predicates can visit the nodes a cubic number of times)
+    private readonly XPathNavigationCounter _navigationCounter;
+
     private XPathNavigator _globalContext = null!;
     private Binding? _locals;
     private XsltTemplate? _currentTemplate;
@@ -70,6 +78,7 @@ internal sealed class XsltExecution
     private readonly long _startTimestamp = Stopwatch.GetTimestamp();
     private int _depth;
     private long _steps;
+    private long _characters;
 
     private XsltExecution(XsltStylesheet stylesheet, IXsltDocumentLoader? loader, bool documentFunctionEnabled, IReadOnlyDictionary<XsltQName, object> parameters, XsltLimits limits, Action? interrupt)
     {
@@ -80,6 +89,7 @@ internal sealed class XsltExecution
         _limits = limits;
         _interrupt = interrupt;
         _stripper = stylesheet.HasStripSpace ? new XsltWhitespaceStripper(stylesheet) : null;
+        _navigationCounter = new XPathNavigationCounter(CheckInterrupt);
         ScratchDocument = new Document(isHtmlDocument: false, "application/xml");
         Output = new XsltResultBuilder(this, ScratchDocument.CreateDocumentFragment());
     }
@@ -112,7 +122,7 @@ internal sealed class XsltExecution
     /// Transforms a source node: the template rules are applied to the node (https://www.w3.org/TR/xslt-10/#section-Processing-Model).
     /// Returns the fragment that contains the result tree.
     /// </summary>
-    /// <param name="parameters">The values of the global parameters (strings, numbers, booleans and node-sets).</param>
+    /// <param name="parameters">The values of the global parameters (strings, numbers, booleans, node-sets and lists of nodes).</param>
     /// <param name="documentFunctionEnabled">Whether the document() function loads documents (it returns an empty node-set otherwise).</param>
     /// <param name="limits">The limits of the transformation, or null for <see cref="XsltLimits.Default"/>.</param>
     /// <param name="interrupt">Called periodically: throws to interrupt the transformation (e.g. the timeout of the script that runs it).</param>
@@ -138,7 +148,7 @@ internal sealed class XsltExecution
 
     private DocumentFragment Run(Node source)
     {
-        var node = new DomXPathNavigator(source, _stripper);
+        var node = new DomXPathNavigator(source, _stripper, _navigationCounter);
         var root = node.Clone();
         root.MoveToRoot();
         _globalContext = root;
@@ -178,6 +188,17 @@ internal sealed class XsltExecution
             throw new XsltException("The transformation creates too many nodes");
     }
 
+    /// <summary>
+    /// Counts the characters of a string created by the transformation (a value of an expression, a text of a result tree...),
+    /// and stops the transformation when there are too many: a few steps that double a string reach gigabytes.
+    /// </summary>
+    public void CountCharacters(int length)
+    {
+        _characters += length;
+        if (_characters > _limits.MaxCharacters)
+            throw new XsltException("The transformation creates too much text");
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Expressions and variables
     // ---------------------------------------------------------------------------------------------------------------
@@ -198,7 +219,7 @@ internal sealed class XsltExecution
             return "";
 
         var fragment = ExecuteToFragment(variable.Content);
-        return XsltNodeSet.FromResultTreeFragment(new DomXPathNavigator(fragment));
+        return XsltNodeSet.FromResultTreeFragment(new DomXPathNavigator(fragment, stripper: null, _navigationCounter));
     }
 
     public object GetVariableValue(XsltQName name)
@@ -228,7 +249,7 @@ internal sealed class XsltExecution
             CurrentNode = _globalContext;
             Position = 1;
             Size = 1;
-            value = global.IsParameter && _parameters.TryGetValue(name, out var parameter) ? parameter : EvaluateVariable(global.Definition);
+            value = global.IsParameter && _parameters.TryGetValue(name, out var parameter) ? ToParameterValue(parameter) : EvaluateVariable(global.Definition);
         }
         finally
         {
@@ -237,6 +258,15 @@ internal sealed class XsltExecution
         }
 
         _globalValues[name] = value;
+        return value;
+    }
+
+    /// <summary>The value of a global parameter: a list of nodes is a node-set whose moves are counted as the moves in the source tree.</summary>
+    private object ToParameterValue(object value)
+    {
+        if (value is IReadOnlyList<Node> nodes)
+            return XsltNodeSet.FromUnordered([.. nodes.Select(node => (XPathNavigator)new DomXPathNavigator(node, stripper: null, _navigationCounter))]);
+
         return value;
     }
 
@@ -604,7 +634,16 @@ internal sealed class XsltExecution
                 for (var k = 0; k < sorts.Length; k++)
                 {
                     var value = Evaluate(sorts[k].Select);
-                    nodeKeys[k] = options[k].Number ? XsltValues.ToNumber(value) : XsltValues.ToStringValue(value);
+                    if (options[k].Number)
+                    {
+                        nodeKeys[k] = XsltValues.ToNumber(value);
+                    }
+                    else
+                    {
+                        var text = XsltValues.ToStringValue(value);
+                        CountCharacters(text.Length);
+                        nodeKeys[k] = text;
+                    }
                 }
 
                 keys[i] = nodeKeys;
@@ -726,9 +765,11 @@ internal sealed class XsltExecution
                     return nodeSet;
 
                 // The node-set of a string is a text node (http://exslt.org/exsl/functions/node-set/)
+                var value = XsltValues.ToStringValue(args[0]);
+                CountCharacters(value.Length);
                 var fragment = ScratchDocument.CreateDocumentFragment();
-                fragment.AppendChild(ScratchDocument.CreateTextNode(XsltValues.ToStringValue(args[0])));
-                var text = new DomXPathNavigator(fragment);
+                fragment.AppendChild(ScratchDocument.CreateTextNode(value));
+                var text = new DomXPathNavigator(fragment, stripper: null, _navigationCounter);
                 return text.MoveToFirstChild() ? XsltNodeSet.FromSingle(text) : XsltNodeSet.Empty;
             }
 
@@ -870,6 +911,7 @@ internal sealed class XsltExecution
         {
             if (!index.TryGetValue(key, out var nodes))
             {
+                CountCharacters(key.Length);
                 nodes = [];
                 index[key] = nodes;
             }
@@ -936,7 +978,7 @@ internal sealed class XsltExecution
         // document("") is the stylesheet itself
         Node? document = _stylesheet.ModuleDocuments.GetValueOrDefault(key);
         document ??= _loader?.Load(url, XsltLoadPurpose.Document);
-        navigator = document is null ? null : new DomXPathNavigator(document, _stripper);
+        navigator = document is null ? null : new DomXPathNavigator(document, _stripper, _navigationCounter);
         _documents[key] = navigator;
         return navigator?.Clone();
     }

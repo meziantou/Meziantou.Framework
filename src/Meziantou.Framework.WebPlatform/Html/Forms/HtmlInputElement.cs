@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
@@ -83,6 +84,11 @@ public partial class HtmlInputElement : IEditableTextControl
     // The compiled pattern regular expression, and the value of the pattern attribute it was compiled from
     private string? _compiledPatternSource;
     private Regex? _compiledPattern;
+
+    // The last value matched against the compiled pattern (and whether it was matched as a list of e-mail addresses), and the result
+    private string? _patternMatchedValue;
+    private bool _patternMatchedValueIsList;
+    private bool _patternMismatch;
 
     // The legacy-pre-activation state
     private bool _preActivationCheckedness;
@@ -1256,13 +1262,10 @@ public partial class HtmlInputElement : IEditableTextControl
         }
 
         // patternMismatch: an empty value never mismatches, so the pattern is not compiled
-        if (PatternApplies && _value.Length > 0 && GetAttributeValue("pattern") is { } pattern && GetCompiledPattern(pattern) is { } regex)
+        if (PatternApplies && _value.Length > 0 && GetAttributeValue("pattern") is { } pattern && GetCompiledPattern(pattern) is { } regex
+            && IsPatternMismatch(regex, _value, isList: _type == InputType.Email && HasAttributeWithLocalName("multiple")))
         {
-            var values = _type == InputType.Email && HasAttributeWithLocalName("multiple") ? _value.Split(',') : [_value];
-            if (!values.All(value => IsPatternMatch(regex, value)))
-            {
-                flags |= ValidityFlags.PatternMismatch;
-            }
+            flags |= ValidityFlags.PatternMismatch;
         }
 
         // rangeUnderflow, rangeOverflow, stepMismatch
@@ -1315,6 +1318,7 @@ public partial class HtmlInputElement : IEditableTextControl
         {
             _compiledPattern = CompilePattern(pattern);
             _compiledPatternSource = pattern;
+            _patternMatchedValue = null;
         }
 
         return _compiledPattern;
@@ -1327,12 +1331,36 @@ public partial class HtmlInputElement : IEditableTextControl
         if (EcmaScriptRegex.Translate(pattern) is null)
             return null;
 
-        // The pattern is compiled with the v flag and matches the entire value
-        return EcmaScriptRegex.Create("^(?:" + pattern + ")$", ignoreCase: false, TimeSpan.FromSeconds(1));
+        // The pattern is compiled with the v flag and matches the entire value. Only the result of the match is used, so the
+        // patterns that need no backtracking are matched in linear time.
+        return EcmaScriptRegex.Create("^(?:" + pattern + ")$", ignoreCase: false, TimeSpan.FromSeconds(1), preferNonBacktracking: true);
     }
 
-    private static bool IsPatternMatch(Regex regex, string value)
+    /// <summary>
+    /// Returns whether the value does not match the compiled pattern. The result is kept until the value or the pattern changes,
+    /// as the validity is computed often (e.g. by the :valid and :invalid pseudo-classes when the styles are computed).
+    /// </summary>
+    private bool IsPatternMismatch(Regex regex, string value, bool isList)
     {
+        if (_patternMatchedValueIsList != isList || !string.Equals(_patternMatchedValue, value, StringComparison.Ordinal))
+        {
+            _patternMismatch = isList ? !value.Split(',').All(item => IsPatternMatch(regex, item)) : !IsPatternMatch(regex, value);
+            _patternMatchedValue = value;
+            _patternMatchedValueIsList = isList;
+        }
+
+        return _patternMismatch;
+    }
+
+    private bool IsPatternMatch(Regex regex, string value)
+    {
+        // The matches that backtrack share the time budget of the document: when it is spent, the value does not match, as when
+        // the timeout of a match expires
+        var document = regex.Options.HasFlag(RegexOptions.NonBacktracking) ? null : NodeDocument;
+        if (document is not null && document.PatternMatchTimeBudget <= TimeSpan.Zero)
+            return false;
+
+        var start = Stopwatch.GetTimestamp();
         try
         {
             return regex.IsMatch(value);
@@ -1341,6 +1369,10 @@ public partial class HtmlInputElement : IEditableTextControl
         {
             // As the browsers when the backtracking limit is exceeded (catastrophic backtracking), the value does not match
             return false;
+        }
+        finally
+        {
+            document?.PatternMatchTimeBudget -= Stopwatch.GetElapsedTime(start);
         }
     }
 

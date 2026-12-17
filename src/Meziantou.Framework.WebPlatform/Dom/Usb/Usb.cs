@@ -498,7 +498,8 @@ internal sealed class GlobalUsb
 
     private UsbProvider? Provider => Global.Options.Usb?.Provider;
 
-    private string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    private string Origin => Global.OriginRecord.GetPermissionKey();
 
     /// <summary>The devices of the window, or of the documents that own the worker.</summary>
     private IEnumerable<Document> Documents => PressureObserver.GetOwningDocumentSet(Global);

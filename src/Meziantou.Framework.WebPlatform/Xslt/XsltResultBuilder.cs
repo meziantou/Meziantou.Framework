@@ -1,6 +1,8 @@
 using System.Text;
 using System.Xml.XPath;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
+using Meziantou.Framework.WebPlatform.XPath;
 
 namespace Meziantou.Framework.WebPlatform.Xslt;
 
@@ -19,6 +21,17 @@ internal sealed class XsltResultBuilder
 
     // Whether the current element has no child yet, so that attributes can be added to it
     private bool _elementOpen;
+
+    // The namespaces in scope of the current element by prefix ("" for the default namespace), as Node.LookupNamespaceUri
+    // returns them, with the element that binds them: the namespace nodes of an element copied under many namespace
+    // declarations are looked up without walking the declarations of its ancestors, which would take a quadratic time for
+    // each element
+    private readonly Dictionary<string, NamespaceBinding> _namespacesInScope = new(StringComparer.Ordinal);
+
+    // The bindings of _namespacesInScope that the open elements replaced, restored when they end, and for each open element,
+    // the number of the bindings replaced before it
+    private readonly List<(string Prefix, NamespaceBinding? Previous)> _replacedNamespaces = [];
+    private readonly Stack<int> _namespaceScopes = new();
 
     public XsltResultBuilder(XsltExecution execution, DocumentFragment root)
     {
@@ -52,6 +65,11 @@ internal sealed class XsltResultBuilder
         _current.AppendNode(element);
         _current = element;
         _elementOpen = true;
+        _namespaceScopes.Push(_replacedNamespaces.Count);
+        if (element.NamespaceUri is { } elementNamespace)
+        {
+            BindNamespace(element.Prefix ?? "", elementNamespace, element);
+        }
     }
 
     public void EndElement()
@@ -59,7 +77,36 @@ internal sealed class XsltResultBuilder
         FlushText();
         _current = _current.ParentNode ?? _root;
         _elementOpen = false;
+        if (_namespaceScopes.TryPop(out var count))
+        {
+            for (var i = _replacedNamespaces.Count - 1; i >= count; i--)
+            {
+                var (prefix, previous) = _replacedNamespaces[i];
+                if (previous is { } binding)
+                {
+                    _namespacesInScope[prefix] = binding;
+                }
+                else
+                {
+                    _namespacesInScope.Remove(prefix);
+                }
+            }
+
+            _replacedNamespaces.RemoveRange(count, _replacedNamespaces.Count - count);
+        }
     }
+
+    private void BindNamespace(string prefix, string ns, Element element)
+    {
+        _replacedNamespaces.Add((prefix, _namespacesInScope.TryGetValue(prefix, out var previous) ? previous : null));
+        _namespacesInScope[prefix] = new NamespaceBinding(ns, element);
+    }
+
+    /// <summary>
+    /// The namespace bound to a prefix (not "xml" or "xmlns") in the scope of the current element, like
+    /// <see cref="Node.LookupNamespaceUri(string?)"/>.
+    /// </summary>
+    private string? LookupNamespace(string? prefix) => _namespacesInScope.TryGetValue(prefix ?? "", out var binding) ? binding.Namespace : null;
 
     public void Attribute(string? ns, string? prefix, string localName, string value)
     {
@@ -81,12 +128,13 @@ internal sealed class XsltResultBuilder
         {
             prefix = "xml";
         }
-        else if (prefix is null or "xml" or "xmlns" || !XsltValues.IsNCName(prefix) || (element.LookupNamespaceUri(prefix) is { } bound && bound != ns))
+        else if (prefix is null or "xml" or "xmlns" || !XsltValues.IsNCName(prefix) || (LookupNamespace(prefix) is { } bound && bound != ns))
         {
-            prefix = element.LookupPrefix(ns) ?? CreatePrefix(element, ns);
+            prefix = element.LookupPrefix(ns) ?? CreatePrefix(ns);
         }
 
         _execution.CountOutputNode();
+        _execution.CountCharacters(value.Length);
         try
         {
             element.SetAttributeNS(ns, prefix is null ? localName : prefix + ":" + localName, value);
@@ -98,12 +146,12 @@ internal sealed class XsltResultBuilder
     }
 
     /// <summary>A prefix for a namespace that is not bound in the scope of the element.</summary>
-    private static string CreatePrefix(Element element, string ns)
+    private string CreatePrefix(string ns)
     {
         for (var i = 0; ; i++)
         {
             var prefix = "ns" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var bound = element.LookupNamespaceUri(prefix);
+            var bound = LookupNamespace(prefix);
             if (bound is null || bound == ns)
                 return prefix;
         }
@@ -121,7 +169,7 @@ internal sealed class XsltResultBuilder
         if (prefix.Length > 0 && !XsltValues.IsNCName(prefix))
             return;
 
-        if (element.LookupNamespaceUri(prefix.Length == 0 ? null : prefix) == uri)
+        if (LookupNamespace(prefix) == uri)
             return;
 
         // The name of the element has the prefix: its namespace wins
@@ -131,7 +179,21 @@ internal sealed class XsltResultBuilder
         _execution.CountOutputNode();
         try
         {
-            element.SetAttributeNS(Namespaces.Xmlns, prefix.Length == 0 ? "xmlns" : "xmlns:" + prefix, uri);
+            var qualifiedName = prefix.Length == 0 ? "xmlns" : "xmlns:" + prefix;
+            if (_namespacesInScope.TryGetValue(prefix, out var binding) && binding.Element == element)
+            {
+                // The element already declares the prefix
+                element.SetAttributeNS(Namespaces.Xmlns, qualifiedName, uri);
+            }
+            else
+            {
+                // The element does not declare the prefix: the declaration is appended without searching the attributes of the
+                // element, which would take a quadratic time for an element with many namespace nodes
+                var (_, attributePrefix, localName) = XmlNames.ValidateAndExtract(Namespaces.Xmlns, qualifiedName, isElement: false);
+                element.AppendAttribute(localName, Namespaces.Xmlns, attributePrefix, uri);
+            }
+
+            BindNamespace(prefix, uri, element);
         }
         catch (DomException)
         {
@@ -144,6 +206,7 @@ internal sealed class XsltResultBuilder
         if (text.Length == 0)
             return;
 
+        _execution.CountCharacters(text.Length);
         _elementOpen = false;
         _pendingText.Append(text);
     }
@@ -161,6 +224,7 @@ internal sealed class XsltResultBuilder
         }
 
         _execution.CountOutputNode();
+        _execution.CountCharacters(data.Length);
         _current.AppendNode(new Comment(_document, data));
     }
 
@@ -172,6 +236,7 @@ internal sealed class XsltResultBuilder
         // The data cannot contain "?>" (https://www.w3.org/TR/xslt-10/#section-Creating-Processing-Instructions)
         data = data.Replace("?>", "? >", StringComparison.Ordinal);
         _execution.CountOutputNode();
+        _execution.CountCharacters(data.Length);
         _current.AppendNode(new ProcessingInstruction(_document, target, data, validate: false));
     }
 
@@ -224,9 +289,26 @@ internal sealed class XsltResultBuilder
         }
     }
 
-    private void StartCopiedElement(XPathNavigator node)
+    /// <param name="node">The element to copy.</param>
+    /// <param name="parentCopied">
+    /// Whether the parent of the element is an element that this deep copy copied with its namespace nodes, and the element
+    /// is copied in this copy: the namespaces that the element inherits from its parent are then in scope with the same value
+    /// in the result, or are not copied for the parent either, so only the namespaces that the element binds itself are added,
+    /// as libxslt does. The namespaces in scope of an element under many namespace declarations are not all visited again.
+    /// </param>
+    private void StartCopiedElement(XPathNavigator node, bool parentCopied = false)
     {
         StartElement(node.NamespaceURI, node.Prefix.Length == 0 ? null : node.Prefix, node.LocalName);
+        if (parentCopied && node is DomXPathNavigator { CurrentNode: Element element })
+        {
+            foreach (var (prefix, uri) in DomXPathNavigator.GetBoundNamespaces(element))
+            {
+                NamespaceNode(prefix, uri);
+            }
+
+            return;
+        }
+
         var ns = node.Clone();
         if (ns.MoveToFirstNamespace(XPathNamespaceScope.ExcludeXml))
         {
@@ -258,15 +340,22 @@ internal sealed class XsltResultBuilder
         if (!node.MoveToFirstChild())
             return;
 
+        // The children of the root node are copied with all their namespaces in scope, and so are the children of an element
+        // that CopyNode copied before, with its namespace nodes
+        var parentIsElement = parent.NodeType == XPathNodeType.Element;
+        var depth = 0;
         while (true)
         {
             _execution.CheckLimits();
             if (node.NodeType == XPathNodeType.Element)
             {
-                StartCopiedElement(node);
+                StartCopiedElement(node, parentCopied: parentIsElement || depth > 0);
                 CopyAttributes(node);
                 if (node.MoveToFirstChild())
+                {
+                    depth++;
                     continue;
+                }
 
                 EndElement();
             }
@@ -280,6 +369,7 @@ internal sealed class XsltResultBuilder
                 if (!node.MoveToParent() || node.IsSamePosition(parent))
                     return;
 
+                depth--;
                 EndElement();
             }
         }
@@ -294,4 +384,6 @@ internal sealed class XsltResultBuilder
         _current.AppendNode(new Text(_document, _pendingText.ToString()));
         _pendingText.Clear();
     }
+
+    private readonly record struct NamespaceBinding(string Namespace, Element Element);
 }

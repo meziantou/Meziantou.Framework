@@ -171,7 +171,8 @@ internal static class FormControlContents
                 return true;
         }
 
-        var background = Rendering.DisplayColor.Parse(style.GetUsedValue("background-color")) ?? Rendering.DisplayColor.Transparent;
+        // As in Chromium, the appearance is decided from the unvisited style, so that the visited links do not change the layout
+        var background = Rendering.DisplayColor.Parse(style.GetUnvisitedUsedValue("background-color")) ?? Rendering.DisplayColor.Transparent;
         return background != GetNativeBackgroundColor(element, style);
     }
 

@@ -140,7 +140,11 @@ public class BluetoothProvider
     }
 
     /// <summary>Gets the devices that an origin is allowed to use (the <c>allowedDevices</c> of its Bluetooth permission storage), in the order they were allowed.</summary>
-    /// <param name="origin">The serialization of the origin of the window (e.g. <c>https://example.com</c>).</param>
+    /// <param name="origin">
+    /// The serialization of the origin of the window (e.g. <c>https://example.com</c>). Every opaque origin serializes to
+    /// <c>null</c>, so an opaque origin (e.g. a sandboxed frame) is identified by a string unique to it, which starts with
+    /// <c>null#</c>: it does not share the devices of the other opaque origins.
+    /// </param>
     public IReadOnlyList<BluetoothAllowedDevice> GetAllowedDevices(string origin)
     {
         ArgumentNullException.ThrowIfNull(origin);
@@ -155,7 +159,7 @@ public class BluetoothProvider
     /// services are added to the ones it was allowed to use before.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="GetAllowedDevices"/>).</param>
     /// <param name="services">The UUIDs of the services the origin can use (valid UUIDs), or null for all the services.</param>
     /// <param name="manufacturerData">The company identifiers of the manufacturer data the origin can read.</param>
     /// <returns>The permission of the origin.</returns>
@@ -191,9 +195,13 @@ public class BluetoothProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a device (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device), as <c>BluetoothDevice.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a device (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device),
+    /// as <c>BluetoothDevice.forget()</c> does: the windows of the origin that are connected to the device are disconnected
+    /// (in a task of each window), so they stop getting its notifications and get a <c>gattserverdisconnected</c> event.
+    /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="GetAllowedDevices"/>).</param>
     /// <returns>Whether the origin was allowed to use the device.</returns>
     public bool Revoke(BluetoothHostDevice device, string origin)
     {
@@ -201,8 +209,20 @@ public class BluetoothProvider
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            return _allowedDevices.TryGetValue(origin, out var devices) && devices.RemoveAll(allowed => allowed.Device == device) > 0;
+            if (!_allowedDevices.TryGetValue(origin, out var devices) || devices.RemoveAll(allowed => allowed.Device == device) == 0)
+                return false;
         }
+
+        // As Chromium does when a permission is revoked, the connections of the origin to the device are closed
+        foreach (var global in GetGlobals())
+        {
+            if (global.Origin == origin)
+            {
+                global.OnPermissionRevoked(device);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

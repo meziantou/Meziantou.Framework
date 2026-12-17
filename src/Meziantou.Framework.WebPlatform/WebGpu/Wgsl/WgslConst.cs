@@ -78,7 +78,7 @@ internal abstract class WgslConst
 
             case WgslArrayType array:
             {
-                var count = array.Count ?? array.ResolvedCount ?? 0;
+                var count = array.Count ?? 0;
                 var size = array.Element.ComponentCount;
                 var elements = new WgslConst[count];
                 for (var i = 0; i < elements.Length; i++)

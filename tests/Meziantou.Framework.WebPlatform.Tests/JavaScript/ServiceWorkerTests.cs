@@ -50,8 +50,11 @@ public sealed class ServiceWorkerTests : IDisposable
     private void AddPage(string url, string html)
         => _loader.Resources[url] = new DocumentResource(html) { Headers = [new("Content-Type", "text/html")] };
 
-    /// <summary>Runs the event loop until the title of the document is set (the service workers run on their own threads).</summary>
-    private async Task<string> WaitForTitleAsync(Func<Document> getDocument)
+    /// <summary>
+    /// Runs the event loop (of the last browsing context, or <paramref name="eventLoop"/>) until the title of the document is set
+    /// (the service workers run on their own threads).
+    /// </summary>
+    private async Task<string> WaitForTitleAsync(Func<Document> getDocument, DomEventLoop? eventLoop = null)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         while (getDocument().Title.Length == 0)
@@ -65,7 +68,7 @@ public sealed class ServiceWorkerTests : IDisposable
             }
 
             using var cancellation = new CancellationTokenSource(Timeout);
-            await _contexts.EventLoop.RunUntilIdleAsync(cancellation.Token);
+            await (eventLoop ?? _contexts.EventLoop).RunUntilIdleAsync(cancellation.Token);
             if (getDocument().Title.Length == 0)
             {
                 await Task.Delay(1);
@@ -75,7 +78,7 @@ public sealed class ServiceWorkerTests : IDisposable
         return getDocument().Title;
     }
 
-    private Task<string> WaitForTitleAsync(Document document) => WaitForTitleAsync(() => document);
+    private Task<string> WaitForTitleAsync(Document document, DomEventLoop? eventLoop = null) => WaitForTitleAsync(() => document, eventLoop);
 
     [Fact]
     public async Task Register_InstallsAndActivatesTheServiceWorker()
@@ -1274,6 +1277,112 @@ public sealed class ServiceWorkerTests : IDisposable
         Assert.Equal("true,,redundant,0", await WaitForTitleAsync(document));
     }
 
+    private const string RespondToControlledPage = """
+        self.addEventListener('fetch', e => {
+          if (e.request.url.endsWith('controlled.html'))
+            e.respondWith(new Response('<title>from sw</title>', { headers: { 'Content-Type': 'text/html' } }));
+        });
+        """;
+
+    /// <summary>Appends an iframe to a document of a browsing context, and returns the title of its document once it is loaded.</summary>
+    private async Task<string> LoadFrameAsync(BrowsingContext context, string url)
+    {
+        var document = context.Document;
+        var frame = (HtmlIFrameElement)document.CreateElement("iframe");
+        frame.SetAttribute("src", url);
+        document.Body!.AppendChild(frame);
+        return await WaitForTitleAsync(() => frame.ContentDocument!, context.EventLoop);
+    }
+
+    [Fact]
+    public async Task Unregister_RemovesTheRegistrationFromTheGroupsThatShareTheBackend()
+    {
+        AddScript("https://example.com/dir/sw.js", RespondToControlledPage);
+        AddPage("https://example.com/dir/controlled.html", "<title>network</title>");
+        var backend = new InMemoryServiceWorkerBackend();
+        Assert.Equal("ready", await WaitForTitleAsync(Load("<script>navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => document.title = 'ready');</script>", backend)));
+
+        // Another browsing context group that shares the backend loads the registration
+        var other = CreateContext(backend);
+        other.Navigate("https://example.com/dir/page2.html", _ => "<title>page2</title>");
+        Assert.Equal("page2", await WaitForTitleAsync(other.Document));
+        Assert.Equal("from sw", await LoadFrameAsync(other, "controlled.html"));
+
+        var document = CreateContext(backend).Navigate("https://example.com/dir/page3.html", _ => "<script>navigator.serviceWorker.getRegistration().then(r => r.unregister()).then(result => document.title = String(result));</script>");
+        Assert.Equal("true", await WaitForTitleAsync(document));
+
+        // The registration map is shared by the groups: the other group does not use the registration anymore, and does not
+        // save it again
+        Assert.Equal("network", await LoadFrameAsync(other, "controlled.html"));
+        Assert.Empty(backend.GetRegistrations("https://example.com"));
+    }
+
+    [Fact]
+    public async Task Register_FailedFirstRegistration_KeepsTheRegistrationOfAnotherGroup()
+    {
+        AddScript("https://example.com/dir/sw.js", RespondToControlledPage);
+        AddScript("https://example.com/dir/broken.js", "throw new Error('boom');");
+        AddPage("https://example.com/dir/controlled.html", "<title>network</title>");
+        var backend = new InMemoryServiceWorkerBackend();
+
+        // This group loads the registrations of the origin before the other group registers the scope (its pages are outside of
+        // the scope, so that they are not controlled)
+        var context = CreateContext(backend);
+        context.Navigate("https://example.com/page1.html", _ => "<script>navigator.serviceWorker.getRegistrations().then(r => document.title = String(r.length));</script>");
+        Assert.Equal("0", await WaitForTitleAsync(context.Document));
+
+        var other = CreateContext(backend);
+        Assert.Equal("ready", await WaitForTitleAsync(Load(other, "<script>navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => document.title = 'ready');</script>")));
+
+        // The first registration of the scope in this group fails (its script throws): it is removed from this group only
+        var document = context.Navigate("https://example.com/page2.html", _ => "<script>navigator.serviceWorker.register('dir/broken.js').then(() => document.title = 'registered', e => document.title = e.name);</script>");
+        Assert.Equal("TypeError", await WaitForTitleAsync(document, context.EventLoop));
+
+        Assert.Equal("from sw", await LoadFrameAsync(other, "controlled.html"));
+        Assert.Single(backend.GetRegistrations("https://example.com"));
+    }
+
+    [Fact]
+    public async Task ClearSiteData_ClearsTheRegistrationsOfTheGroupsThatShareTheBackend()
+    {
+        AddScript("https://example.com/dir/sw.js", RespondToControlledPage);
+        AddPage("https://example.com/dir/controlled.html", "<title>network</title>");
+        _loader.Resources["https://example.com/dir/clear"] = new DocumentResource("") { Headers = [new("Clear-Site-Data", "\"storage\"")] };
+        var backend = new InMemoryServiceWorkerBackend();
+        Assert.Equal("ready", await WaitForTitleAsync(Load("<script>navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => document.title = 'ready');</script>", backend)));
+
+        // Another browsing context group that shares the backend is controlled by the registration, and registers a scope that
+        // the first group does not know
+        var other = CreateContext(backend);
+        var otherDocument = other.Navigate("https://example.com/dir/page2.html", _ => $$"""
+            <script>
+              {{WaitForState}}
+              navigator.serviceWorker.register('sw.js', { scope: 'other/' })
+                .then(registration => state(registration.installing, 'activated'))
+                .then(() => {
+                  const frame = Object.assign(document.createElement('iframe'), { src: 'controlled.html' });
+                  frame.onload = () => {
+                    const container = frame.contentWindow.navigator.serviceWorker;
+                    container.oncontrollerchange = () => document.title = 'controllerchange ' + container.controller;
+                    document.title = frame.contentDocument.title + ' ' + (container.controller !== null);
+                  };
+                  document.body.append(frame);
+                });
+            </script>
+            """);
+        Assert.Equal("from sw true", await WaitForTitleAsync(otherDocument));
+        Assert.Equal(2, backend.GetRegistrations("https://example.com").Count);
+        otherDocument.Title = "";
+
+        var document = CreateContext(backend).Navigate("https://example.com/dir/page3.html", _ => "<script>fetch('clear').then(() => document.title = 'cleared');</script>");
+        Assert.Equal("cleared", await WaitForTitleAsync(document));
+
+        // The controlled frame of the other group loses its controller at once, and the other group has no registration
+        Assert.Equal("controllerchange null", await WaitForTitleAsync(otherDocument, other.EventLoop));
+        Assert.Equal("network", await LoadFrameAsync(other, "controlled.html"));
+        Assert.Empty(backend.GetRegistrations("https://example.com"));
+    }
+
     [Fact]
     public async Task FetchEvent_RequestOfARedirectedNavigationHasTheCurrentUrl()
     {
@@ -1487,6 +1596,43 @@ public sealed class ServiceWorkerTests : IDisposable
         var document = Load(RegisterAndOpenControlledFrame);
 
         Assert.Equal("regexp:TypeError forbidden:TypeError mixed:TypeError empty:TypeError nosource:TypeError mode:TypeError depth:TypeError valid:ok late:InvalidStateError", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
+    public async Task AddRoutes_RejectsTheDeeplyNestedOrCyclicConditions()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            const results = [];
+            self.addEventListener('install', e => {
+              const attempt = (name, rules) => e.addRoutes(rules).then(() => name + ':ok', error => name + ':' + error.name);
+              const nest = (count, wrap) => {
+                let condition = { requestMode: 'cors' };
+                for (let i = 1; i < count; i++) condition = wrap(condition);
+                return condition;
+              };
+              const cyclic = { or: [] };
+              cyclic.or.push(cyclic);
+              const cyclicNot = {};
+              cyclicNot.not = cyclicNot;
+              e.waitUntil(Promise.all([
+                attempt('not10', { condition: nest(10, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('or10', { condition: nest(10, c => ({ or: [c] })), source: 'fetch-event' }),
+                attempt('not11', { condition: nest(11, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('not1000', { condition: nest(1000, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('or1000', { condition: nest(1000, c => ({ or: [c] })), source: 'fetch-event' }),
+                attempt('cyclicOr', { condition: cyclic, source: 'fetch-event' }),
+                attempt('cyclicNot', { condition: cyclicNot, source: 'fetch-event' }),
+              ]).then(r => results.push(...r)));
+            });
+            self.addEventListener('fetch', e => {
+              if (e.request.url.endsWith('results.txt'))
+                e.respondWith(new Response(results.join(' ')));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<script>fetch('results.txt').then(r => r.text()).then(t => parent.document.title = t);</script>");
+        var document = Load(RegisterAndOpenControlledFrame);
+
+        Assert.Equal("not10:ok or10:ok not11:TypeError not1000:TypeError or1000:TypeError cyclicOr:TypeError cyclicNot:TypeError", await WaitForTitleAsync(document));
     }
 
     [Fact]

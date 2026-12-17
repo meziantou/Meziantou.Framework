@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Layout;
@@ -27,11 +30,11 @@ public sealed class OpenTypeShapingTests : IDisposable
 
     public void Dispose() => _contexts.Dispose();
 
-    private Document Load(string body, FontFaceDescriptors? descriptors = null)
+    private Document Load(string body, FontFaceDescriptors? descriptors = null, byte[]? fontData = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions());
         var document = context.Navigate("https://example.com/", _ => "<style>body { font: 20px Test }</style>" + body);
-        var face = new FontFace("Test", FontData, descriptors);
+        var face = new FontFace("Test", fontData ?? FontData, descriptors);
         document.Fonts.Add(face);
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal(FontFaceLoadStatus.Loaded, face.Status);
@@ -100,6 +103,22 @@ public sealed class OpenTypeShapingTests : IDisposable
         Assert.Equal([0, 0, 1], shaped.Glyphs.ToArray().Select(glyph => glyph.Cluster));
         Assert.Equal(22, shaped.Width, 9);
         Assert.Equal(12, shaped.GetOffset(1), 9);
+    }
+
+    [Fact]
+    public void MultipleSubstitution_GlyphsBoundedByTheText()
+    {
+        // Two lookups that multiply a by 1001 would give a character 1,002,001 glyphs: more than 64 per character (as HarfBuzz)
+        // and the default limit of the fonts. The run is shaped without the layout tables.
+        var document = Load("<div id=target></div>", fontData: WithSubstitutions(MultipleSubstitutionLookup(A, 1001), MultipleSubstitutionLookup(A, 1001)));
+        var computed = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
+        Assert.Equal([A], GlyphIds(TextShaper.ShapeUncached("a", computed.Fonts, computed.ShapingOptions)));
+
+        // A run longer than what the default limit allows at 64 glyphs per character has 64 glyphs per character
+        document = Load("<div id=target></div>", fontData: WithSubstitutions(MultipleSubstitutionLookup(A, 63)));
+        computed = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
+        Assert.Equal(63, TextShaper.ShapeUncached("a", computed.Fonts, computed.ShapingOptions).Glyphs.Length);
+        Assert.Equal(16_000 * 63, TextShaper.ShapeUncached(new string('a', 16_000), computed.Fonts, computed.ShapingOptions).Glyphs.Length);
     }
 
     [Theory]
@@ -402,5 +421,121 @@ public sealed class OpenTypeShapingTests : IDisposable
         var computed = document.GetStyleEngine().GetStyle(target);
         var shaped = TextShaper.ShapeUncached("self", computed.Fonts, computed.ShapingOptions);
         Assert.Equal(shaped.Width, first.Size.Width, 6);
+    }
+
+    /// <summary>The font whose GSUB table has only the feature ccmp of the default script, which applies the given lookups.</summary>
+    private static byte[] WithSubstitutions(params byte[][] lookups)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has the feature 0) at 10, the
+        // feature list at 30, then the lookup list
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(30 + 12 + (lookups.Length * 2));
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+
+        UInt16(1);
+        table.AddRange("ccmp"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(lookups.Length);
+        for (var i = 0; i < lookups.Length; i++)
+        {
+            UInt16(i);
+        }
+
+        UInt16(lookups.Length);
+        var offset = 2 + (lookups.Length * 2);
+        foreach (var lookup in lookups)
+        {
+            UInt16(offset);
+            offset += lookup.Length;
+        }
+
+        foreach (var lookup in lookups)
+        {
+            table.AddRange(lookup);
+        }
+
+        // The tables of the font, with this GSUB table
+        var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        var tableCount = BinaryPrimitives.ReadUInt16BigEndian(FontData.AsSpan(4));
+        for (var i = 0; i < tableCount; i++)
+        {
+            var record = FontData.AsSpan(12 + (i * 16), 16);
+            var tableOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]);
+            var tableLength = (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..]);
+            tables[Encoding.ASCII.GetString(record[..4])] = FontData.AsSpan(tableOffset, tableLength).ToArray();
+        }
+
+        tables["GSUB"] = [.. table];
+        var dataOffset = 12 + (tables.Count * 16);
+        var font = new byte[dataOffset + tables.Values.Sum(data => (data.Length + 3) & ~3)];
+        FontData.AsSpan(0, 4).CopyTo(font);
+        var entrySelector = BitOperations.Log2((uint)tables.Count);
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(4), (ushort)tables.Count);
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(6), (ushort)(16 << entrySelector));
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(8), (ushort)entrySelector);
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(10), (ushort)((tables.Count * 16) - (16 << entrySelector)));
+        var index = 0;
+        foreach (var (tag, data) in tables)
+        {
+            var record = font.AsSpan(12 + (index * 16), 16);
+            Encoding.ASCII.GetBytes(tag, record);
+            BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)dataOffset);
+            BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)data.Length);
+            data.CopyTo(font.AsSpan(dataOffset));
+            dataOffset += (data.Length + 3) & ~3;
+            index++;
+        }
+
+        return font;
+    }
+
+    /// <summary>A lookup that replaces a glyph by a number of copies of it (GSUB type 2).</summary>
+    private static byte[] MultipleSubstitutionLookup(int glyph, int count)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The lookup, its subtable at 8, the sequence at 8 from the subtable, then the coverage table
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(8 + 2 + (count * 2));
+        UInt16(1);
+        UInt16(8);
+        UInt16(count);
+        for (var i = 0; i < count; i++)
+        {
+            UInt16(glyph);
+        }
+
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        return [.. table];
     }
 }

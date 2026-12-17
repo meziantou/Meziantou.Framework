@@ -13,6 +13,13 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private const int MaxBalancedLines = 10;
 
+    /// <summary>
+    /// The maximum number of lines laid out to balance the lines next to floats (<see cref="BalanceLinesNextToFloats"/>): each
+    /// reduction that is tried for a group of lines lays out all the lines of the content again, the groups after it are broken
+    /// greedily.
+    /// </summary>
+    private const int MaxBalancedLineLayouts = 100_000;
+
     /// <summary>Whether the line breaking ignores the emergency opportunities of <c>overflow-wrap</c> (while the lines are balanced).</summary>
     private bool _ignoresEmergencyBreaks;
 
@@ -123,6 +130,13 @@ internal sealed partial class InlineLayoutAlgorithm
             // when the greedy line breaking needs them
             _ignoresEmergencyBreaks = true;
             _ignoresEmergencyBreaks = BreakAllLines(content, size, ends: null, out var fitsWithoutEmergency) == count && fitsWithoutEmergency;
+
+            // Each inline size that is tried breaks only the lines of its group again: the lines before the group keep their
+            // inline size (groupState is the line breaking at the start of the group), and the lines after it are broken
+            // greedily from the forced line break that ends the group (suffixes)
+            var suffixes = ComputeGreedySuffixes(content, size);
+            var resumes = suffixes is not null;
+            var groupState = LineBreakState.Start;
             var groupStart = 0;
             for (var i = 0; i < count; i++)
             {
@@ -130,6 +144,8 @@ internal sealed partial class InlineLayoutAlgorithm
                     continue;
 
                 // The lines of the groups before this one have their inline size, the lines after it are broken greedily
+                // (the lines before the group must not use the inline sizes that are tried for it)
+                resumes &= groupState.Count <= groupStart;
                 var lines = i - groupStart + 1;
                 var high = size;
                 if (lines is >= 2 and <= MaxBalancedLines)
@@ -139,7 +155,7 @@ internal sealed partial class InlineLayoutAlgorithm
                     {
                         var middle = (low + high) / 2;
                         SetGroupLimit(groupStart, lines, middle);
-                        if (BreakAllLines(content, size, ends: null, out var fits) <= count && fits)
+                        if (BreakGroupLines(content, out var fits) <= count && fits)
                         {
                             high = middle;
                         }
@@ -160,7 +176,7 @@ internal sealed partial class InlineLayoutAlgorithm
                     {
                         var middle = (low + high) / 2;
                         SetGroupLimit(groupStart, lines, middle, lastLimit);
-                        if (BreakAllLines(content, size, ends: null, out var fits) <= count && fits)
+                        if (BreakGroupLines(content, out var fits) <= count && fits)
                         {
                             high = middle;
                         }
@@ -172,20 +188,71 @@ internal sealed partial class InlineLayoutAlgorithm
                 }
 
                 SetGroupLimit(groupStart, lines, high, lastLimit);
+                if (resumes)
+                {
+                    resumes = BreakLines(content, size, ref groupState, ends: null, stopsAtForcedBreak: true);
+                }
+
                 groupStart = i + 1;
             }
 
             _ignoresEmergencyBreaks = false;
             return;
 
+            // Breaks all the lines of the content as BreakAllLines (with the inline size of the group that starts at the line
+            // groupStart), breaking again only the lines of the group when possible
+            int BreakGroupLines(in ContentArea content, out bool fits)
+            {
+                if (!resumes)
+                    return BreakAllLines(content, size, ends: null, out fits);
+
+                var state = groupState;
+                if (!BreakLines(content, size, ref state, ends: null, stopsAtForcedBreak: true))
+                {
+                    fits = state.Fits;
+                    return int.MaxValue;
+                }
+
+                if (state.Position.Item < _items.Count)
+                {
+                    // The lines after the forced line break have no inline size of their own: they are broken greedily
+                    if (state.Count >= _lineWidthLimits.Count && suffixes!.TryGetValue(state.Position, out var suffix))
+                    {
+                        fits = state.Fits && suffix.Fits;
+                        return state.Count + suffix.Lines;
+                    }
+
+                    if (!BreakLines(content, size, ref state, ends: null, stopsAtForcedBreak: false))
+                    {
+                        fits = state.Fits;
+                        return int.MaxValue;
+                    }
+                }
+
+                fits = state.Fits;
+                return state.Count;
+            }
+
             bool KeepsGreedyBreaks(in ContentArea content, int start, int lines, double limit)
             {
                 var balancedEnds = new List<LineEnd>();
                 SetGroupLimit(start, lines, limit);
-                BreakAllLines(content, size, balancedEnds, out _);
+
+                // (only the lines of the group are broken again when it starts at the line start, see BreakGroupLines)
+                var first = 0;
+                var state = groupState;
+                if (resumes && state.Count == start && BreakLines(content, size, ref state, balancedEnds, stopsAtForcedBreak: true) && balancedEnds.Count >= lines)
+                {
+                    first = start;
+                }
+                else
+                {
+                    BreakAllLines(content, size, balancedEnds, out _);
+                }
+
                 for (var line = start; line < start + lines; line++)
                 {
-                    if (line >= balancedEnds.Count || balancedEnds[line].Position != ends[line].Position)
+                    if (line - first >= balancedEnds.Count || balancedEnds[line - first].Position != ends[line].Position)
                         return false;
                 }
 
@@ -272,20 +339,23 @@ internal sealed partial class InlineLayoutAlgorithm
         _ignoresEmergencyBreaks = true;
         _ignoresEmergencyBreaks = LayoutAllLinesNextToFloats(builder, content, ends: null, out var fitsWithoutEmergency) == count && fitsWithoutEmergency;
         var groupStart = 0;
+        var layouts = 0L;
         for (var i = 0; i < count; i++)
         {
             if (!ends[i].IsForced && i < count - 1)
                 continue;
 
-            // The lines of the groups before this one have their reduction, the lines after it are broken greedily
+            // The lines of the groups before this one have their reduction, the lines after it are broken greedily. Each
+            // reduction that is tried lays out all the lines again: the groups after MaxBalancedLineLayouts lines are not balanced
             var lines = i - groupStart + 1;
             var low = 0d;
-            if (lines is >= 2 and <= MaxBalancedLines)
+            if (lines is >= 2 and <= MaxBalancedLines && layouts < MaxBalancedLineLayouts)
             {
                 var high = size;
                 while (high - low > 0.25)
                 {
                     var middle = (low + high) / 2;
+                    layouts += count;
                     SetGroupReduction(groupStart, lines, middle);
                     if (LayoutAllLinesNextToFloats(builder, content, ends: null, out var fits) <= count && fits)
                     {
@@ -467,30 +537,92 @@ internal sealed partial class InlineLayoutAlgorithm
     private int BreakAllLines(in ContentArea content, double size, List<LineEnd>? ends, out bool fits)
     {
         ends?.Clear();
-        fits = true;
-        var count = 0;
-        var position = new LinePosition(0, 0);
-        var afterForcedBreak = false;
-        while (position.Item < _items.Count)
-        {
-            var isFirstLine = count == 0;
-            var indent = GetTextIndent(content, isFirstLine, afterForcedBreak);
-            var lineSize = count < _lineWidthLimits.Count ? Math.Min(size, _lineWidthLimits[count]) : size;
-            _lineStartOffset = indent;
-            _lineAfterForcedBreak = afterForcedBreak;
-            _lineAllowsHyphens = true;
-            var end = BreakLine(position, lineSize - indent, isFirstLine, IntrinsicSizeMode.None);
-            if (end.StopsAtFloat)
-                return int.MaxValue;
+        var state = LineBreakState.Start;
+        var stopsAtFloat = !BreakLines(content, size, ref state, ends, stopsAtForcedBreak: false);
+        fits = state.Fits;
+        return stopsAtFloat ? int.MaxValue : state.Count;
+    }
 
-            fits &= end.Width <= lineSize - indent + FitTolerance;
+    /// <summary>
+    /// Breaks the lines of the content from <paramref name="state"/> as <see cref="BreakAllLines"/>, until the end of the content
+    /// or, when <paramref name="stopsAtForcedBreak"/> is set, after the first line that ends with a forced line break, and
+    /// returns <see langword="false"/> when a line stops at a float.
+    /// </summary>
+    private bool BreakLines(in ContentArea content, double size, ref LineBreakState state, List<LineEnd>? ends, bool stopsAtForcedBreak)
+    {
+        while (state.Position.Item < _items.Count)
+        {
+            var isFirstLine = state.Count == 0;
+            var indent = GetTextIndent(content, isFirstLine, state.AfterForcedBreak);
+            var lineSize = state.Count < _lineWidthLimits.Count ? Math.Min(size, _lineWidthLimits[state.Count]) : size;
+            _lineStartOffset = indent;
+            _lineAfterForcedBreak = state.AfterForcedBreak;
+            _lineAllowsHyphens = true;
+            var end = BreakLine(state.Position, lineSize - indent, isFirstLine, IntrinsicSizeMode.None);
+            if (end.StopsAtFloat)
+                return false;
+
+            state.Fits &= end.Width <= lineSize - indent + FitTolerance;
             ends?.Add(end);
-            position = new LinePosition(end.Item, end.Position);
-            afterForcedBreak = end.IsForced;
-            count++;
+            state.Position = new LinePosition(end.Item, end.Position);
+            state.AfterForcedBreak = end.IsForced;
+            state.Count++;
+            if (stopsAtForcedBreak && end.IsForced)
+                break;
         }
 
-        return count;
+        return true;
+    }
+
+    /// <summary>
+    /// Breaks all the lines of the content greedily (<see cref="_lineWidthLimits"/> is empty) and returns, for each forced line
+    /// break, the number of lines after it and whether their content fits, or <see langword="null"/> when a line stops at a float.
+    /// </summary>
+    private Dictionary<LinePosition, (int Lines, bool Fits)>? ComputeGreedySuffixes(in ContentArea content, double size)
+    {
+        var segments = new List<(LinePosition Start, int Lines, bool Fits)>();
+        var state = LineBreakState.Start;
+        while (state.Position.Item < _items.Count)
+        {
+            var start = state.Position;
+            var count = state.Count;
+            state.Fits = true;
+            if (!BreakLines(content, size, ref state, ends: null, stopsAtForcedBreak: true))
+                return null;
+
+            segments.Add((start, state.Count - count, state.Fits));
+        }
+
+        // (the first segment is not after a forced line break)
+        var suffixes = new Dictionary<LinePosition, (int Lines, bool Fits)>();
+        var lines = 0;
+        var fits = true;
+        for (var i = segments.Count - 1; i > 0; i--)
+        {
+            lines += segments[i].Lines;
+            fits &= segments[i].Fits;
+            suffixes[segments[i].Start] = (lines, fits);
+        }
+
+        return suffixes;
+    }
+
+    /// <summary>The state of the line breaking of <see cref="BreakLines"/> after some lines of the content.</summary>
+    private struct LineBreakState
+    {
+        public static LineBreakState Start => new() { Fits = true };
+
+        /// <summary>The start of the next line.</summary>
+        public LinePosition Position;
+
+        /// <summary>The number of lines.</summary>
+        public int Count;
+
+        /// <summary>Whether the last line ends with a forced line break.</summary>
+        public bool AfterForcedBreak;
+
+        /// <summary>Whether the content of each line fits in its line box.</summary>
+        public bool Fits;
     }
 
     /// <summary>Whether the text from <paramref name="start"/> to <paramref name="end"/> has a soft wrap opportunity (after its first character).</summary>

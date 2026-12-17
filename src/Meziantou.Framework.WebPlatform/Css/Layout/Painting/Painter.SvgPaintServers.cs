@@ -380,7 +380,7 @@ internal sealed partial class Painter
         var filters = FilterEffects.Get(style, space, property, renderElement: property == "filter" ? RenderSvgElementForFilter : null);
         if (filters is not null && Array.Exists(filters, static filter => filter is FilterGraph { ContainsCrossOriginImage: true }))
         {
-            if (_skipsCanvasDrawables)
+            if (_omitsCrossOriginContent)
                 return null;
 
             _paintsCrossOriginContent = true;
@@ -396,6 +396,13 @@ internal sealed partial class Painter
     /// </summary>
     private DisplayList? RenderSvgElementForFilter(Element element, SvgAffine userToPainting)
     {
+        // Each reference counts in the elements painted through references, even when the element is not painted: k feImage
+        // primitives whose element uses the same filter would otherwise build k filters for each of the painted elements
+        if (_svgElementInstanceCount >= MaxSvgElementInstances)
+            return null;
+
+        _svgElementInstanceCount++;
+
         // An element whose filter references itself through feImage is painted a limited number of times
         if (_filterImageDepth >= MaxFilterImageDepth)
             return null;

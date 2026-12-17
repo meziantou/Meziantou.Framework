@@ -564,7 +564,8 @@ public sealed class HidDevice : EventTarget
     /// <summary>
     /// Opens the device (https://hid.spec.whatwg.org/#open-method) with <see cref="HidHostDevice.OpenAsync"/>: the device then
     /// gets the <c>inputreport</c> events. The task fails with an <c>InvalidStateError</c> <see cref="DomException"/> when the
-    /// device is not closed, and a <c>NetworkError</c> when it cannot be opened.
+    /// device is not closed, a <c>NotAllowedError</c> when the origin is not allowed to use the device anymore, and a
+    /// <c>NetworkError</c> when it cannot be opened.
     /// </summary>
     /// <seealso href="https://hid.spec.whatwg.org/#dom-hiddevice-open"/>
     [IdlMember("open", "https://hid.spec.whatwg.org/#dom-hiddevice-open")]
@@ -572,6 +573,9 @@ public sealed class HidDevice : EventTarget
     {
         if (_deviceState != HidDeviceState.Closed)
             return Task.FromException(DomException.InvalidState("The device is already open."));
+
+        if (!_state.IsAllowed(HostDevice))
+            return Task.FromException(NotAllowedToUseDeviceError());
 
         if (HostDevice.Provider is null)
             return Task.FromException(new DomException("The device is not connected.", "NetworkError"));
@@ -680,8 +684,9 @@ public sealed class HidDevice : EventTarget
     /// <summary>
     /// Sends an output report (https://hid.spec.whatwg.org/#sendreport-method). The task fails with an <c>InvalidStateError</c>
     /// <see cref="DomException"/> when the device is not open, a <see cref="TypeErrorException"/> for a report ID of 0 when the
-    /// interface uses report IDs (or another one when it does not), a <c>NotAllowedError</c> for a blocked report, a
-    /// <c>NetworkError</c> when the report cannot be sent, and an <c>AbortError</c> when the device is closed first.
+    /// interface uses report IDs (or another one when it does not), a <c>NotAllowedError</c> for a blocked report or when the
+    /// origin is not allowed to use the device anymore, a <c>NetworkError</c> when the report cannot be sent, and an
+    /// <c>AbortError</c> when the device is closed first.
     /// </summary>
     /// <param name="reportId">The report ID, or 0.</param>
     /// <param name="data">The data of the report.</param>
@@ -752,7 +757,7 @@ public sealed class HidDevice : EventTarget
         return result.Task;
     }
 
-    /// <summary>The device was disconnected: the pending reports fail, and the session ends.</summary>
+    /// <summary>The device was disconnected, or the origin is not allowed to use it anymore: the pending reports fail, and the session ends.</summary>
     internal void OnDisconnected()
     {
         if (_deviceState is HidDeviceState.Opened or HidDeviceState.Opening)
@@ -770,6 +775,8 @@ public sealed class HidDevice : EventTarget
         _ = CloseSession();
         _deviceState = HidDeviceState.Closed;
     }
+
+    private static DomException NotAllowedToUseDeviceError() => DomException.NotAllowed("The origin is not allowed to use the device. It was forgotten, or its permission was revoked.");
 
     private static DomException BlockedReportError() => DomException.NotAllowed("Failed to send or receive a report: the report is blocked by the HID blocklist.");
 
@@ -831,6 +838,10 @@ public sealed class HidDevice : EventTarget
         if (_deviceState != HidDeviceState.Opened || _session is null)
             return DomException.InvalidState("The device must be opened first.");
 
+        // The permission was revoked: the device is closed in a task
+        if (!_state.IsAllowed(HostDevice))
+            return NotAllowedToUseDeviceError();
+
         var usesReportIds = HostDevice.UsesReportIds;
         if (reportId == 0 && usesReportIds)
             return new TypeErrorException("The report ID 0 is reserved: the interface uses report IDs.");
@@ -841,10 +852,11 @@ public sealed class HidDevice : EventTarget
         return null;
     }
 
-    // https://hid.spec.whatwg.org/#hiddevice-interface: an input report that is not blocked fires an inputreport event
+    // https://hid.spec.whatwg.org/#hiddevice-interface: an input report that is not blocked fires an inputreport event. The
+    // reports are dropped once the origin is not allowed to use the device anymore (the device is closed in a task).
     private void OnInputReportReceived(HidDeviceSession session, byte reportId, byte[] data)
     {
-        if (!ReferenceEquals(_session, session) || _deviceState != HidDeviceState.Opened || HostDevice.Descriptor.IsBlocked(HostDevice, HidReportType.Input, reportId))
+        if (!ReferenceEquals(_session, session) || _deviceState != HidDeviceState.Opened || HostDevice.Descriptor.IsBlocked(HostDevice, HidReportType.Input, reportId) || !_state.IsAllowed(HostDevice))
             return;
 
         FireEvent(new HidInputReportEvent("inputreport", this, reportId, data));
@@ -915,7 +927,11 @@ internal sealed class GlobalHid
 
     private HidProvider? Provider => Global.Options.Hid?.Provider;
 
-    private string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
+
+    /// <summary>Returns whether the origin can use a device.</summary>
+    public bool IsAllowed(HidHostDevice device) => Provider is { } provider && provider.IsAllowed(device, Origin);
 
     // https://hid.spec.whatwg.org/#getdevices-method
     public Task<IReadOnlyList<HidDevice>> GetDevices()
@@ -1008,6 +1024,18 @@ internal sealed class GlobalHid
 
     /// <summary>https://hid.spec.whatwg.org/#forget-method: the origin is not allowed to use the device anymore.</summary>
     public void Forget(HidHostDevice device) => Provider?.Revoke(device, Origin);
+
+    /// <summary>
+    /// The permission of the origin to use a device was revoked: the <c>HIDDevice</c> object of the device is closed, unless
+    /// the origin was allowed to use it again. Called from any thread.
+    /// </summary>
+    public void OnPermissionRevoked(HidHostDevice device) => Global.QueueGlobalTask(() =>
+    {
+        if (_devices.TryGetValue(device, out var deviceObject) && !IsAllowed(device))
+        {
+            deviceObject.OnDisconnected();
+        }
+    });
 
     /// <summary>A device was connected. Called from any thread.</summary>
     public void OnConnected(HidHostDevice device) => Global.QueueGlobalTask(() =>

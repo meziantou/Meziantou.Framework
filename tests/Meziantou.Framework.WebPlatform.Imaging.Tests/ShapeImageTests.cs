@@ -50,6 +50,39 @@ public sealed class ShapeImageTests : IDisposable
         Assert.Equal(expected, GetLeft(document, "a"));
     }
 
+    [Theory]
+    [InlineData("url(https://other.example/shape.png)")]
+    [InlineData("filter(url(https://other.example/shape.png), opacity(1))")]
+    [InlineData("cross-fade(url(https://other.example/shape.png) 50%, transparent 50%)")]
+    public void Image_CrossOriginWithoutCors_IsTheMarginBox(string shape)
+    {
+        // The image of another origin is served without Access-Control-Allow-Origin: the image fetched without CORS for the
+        // background of another element does not shape the float
+        _pages.Resources["/shape.png"] = (TestPages.CreatePng(2, 1, new Rgba32(0, 0, 0, 255), new Rgba32(0, 0, 0, 0)), "image/png");
+        var document = _pages.Load($"""
+            <div style='width: 10px; height: 10px; background-image: url(https://other.example/shape.png)'></div>
+            <div style='width: 200px'>
+              <div style='float: left; width: 100px; height: 20px; shape-outside: {shape}'></div>
+              <span id=a>X</span>
+            </div>
+            """).Document;
+        Assert.Equal(100, GetLeft(document, "a"));
+    }
+
+    [Fact]
+    public void Image_SameOriginAlsoUsedAsBackground()
+    {
+        _pages.Resources["/shape.png"] = (TestPages.CreatePng(2, 1, new Rgba32(0, 0, 0, 255), new Rgba32(0, 0, 0, 0)), "image/png");
+        var document = _pages.Load("""
+            <div style='width: 10px; height: 10px; background-image: url(/shape.png)'></div>
+            <div style='width: 200px'>
+              <div style='float: left; width: 100px; height: 20px; shape-outside: url(/shape.png)'></div>
+              <span id=a>X</span>
+            </div>
+            """).Document;
+        Assert.Equal(50, GetLeft(document, "a"));
+    }
+
     [Fact]
     public void VerticalWritingMode()
     {

@@ -131,22 +131,49 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         TValue Member(string name) => adapter.Get(requestValue, Key(name));
         int? OptionalInt(string name) => adapter.Get(requestValue, Key(name)) is var value && (adapter.IsNull(value) || adapter.IsUndefined(value)) ? null : (int)adapter.ToNumber(value);
 
+        // The arrays of the request were created by Streams.js after the conversion of the options. They are read by index,
+        // not through @@iterator (the script can replace Array.prototype[@@iterator] in the meantime), and the checks of the
+        // constructor are applied again to the values read here.
         var headers = new List<KeyValuePair<string, string>>();
-        foreach (var pair in ToSequence(Member("headers"), static (realm, value) => realm.ToSequence(value, static (r, v) => r.Adapter.ToString(v))))
+        foreach (var pair in ToList(Member("headers")))
         {
-            headers.Add(new(pair[0], pair[1]));
+            var name = adapter.ToString(adapter.Get(pair, Key("0")));
+            var value = adapter.ToString(adapter.Get(pair, Key("1")));
+            if (!FetchHeaders.IsHeaderName(name) || !FetchHeaders.IsHeaderValue(value) || name.Equals("wt-available-protocols", StringComparison.OrdinalIgnoreCase))
+                throw CreateTypeError($"The header '{name}' is not valid");
+
+            if (FetchHeaders.IsForbiddenRequestHeader(name, value))
+                continue;
+
+            headers.Add(new(name.ToLowerInvariant(), value));
         }
 
+        var protocols = new List<string>();
+        foreach (var item in ToList(Member("protocols")))
+        {
+            var protocol = adapter.ToString(item);
+            if (!IsValidWebTransportProtocol(protocol) || protocols.Contains(protocol, StringComparer.Ordinal))
+                throw ToJsException(new DomException($"'{protocol}' is not a valid protocol", "SyntaxError"));
+
+            protocols.Add(protocol);
+        }
+
+        var allowPooling = adapter.ToBoolean(Member("allowPooling"));
         var hashes = new List<ReadOnlyMemory<byte>>();
         var usesCertificateHashes = false;
-        foreach (var hash in ToSequence(Member("serverCertificateHashes"), static (realm, value) => (Algorithm: realm.Adapter.ToString(realm.Adapter.Get(value, realm.Key("algorithm"))), Value: realm.ToBufferSource(realm.Adapter.Get(value, realm.Key("value")), BufferSourceKinds, allowShared: false, "BufferSource").Bytes.ToArray())))
+        foreach (var item in ToList(Member("serverCertificateHashes")))
         {
+            if (allowPooling)
+                throw ToJsException(new DomException("serverCertificateHashes cannot be used with allowPooling", "NotSupportedError"));
+
             // https://w3c.github.io/webtransport/#verify-a-certificate-hash: only the SHA-256 hashes are used, but a list
             // without any still requires a match
             usesCertificateHashes = true;
-            if (string.Equals(hash.Algorithm, "sha-256", StringComparison.OrdinalIgnoreCase))
+            var algorithm = adapter.ToString(adapter.Get(item, Key("algorithm")));
+            var hash = ToBufferSource(adapter.Get(item, Key("value")), BufferSourceKinds, allowShared: false, "BufferSource").Bytes.ToArray();
+            if (string.Equals(algorithm, "sha-256", StringComparison.OrdinalIgnoreCase))
             {
-                hashes.Add(hash.Value);
+                hashes.Add(hash);
             }
         }
 
@@ -154,10 +181,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             Url = adapter.ToString(Member("url")),
             Headers = headers,
-            Protocols = ToSequence(Member("protocols"), static (realm, value) => realm.Adapter.ToString(value)),
+            Protocols = protocols,
             ServerCertificateHashes = hashes,
             CongestionControl = adapter.ToString(Member("congestionControl")),
-            AllowPooling = adapter.ToBoolean(Member("allowPooling")),
+            AllowPooling = allowPooling,
             RequireUnreliable = adapter.ToBoolean(Member("requireUnreliable")),
             AnticipatedConcurrentIncomingUnidirectionalStreams = OptionalInt("anticipatedUni"),
             AnticipatedConcurrentIncomingBidirectionalStreams = OptionalInt("anticipatedBidi"),
@@ -169,6 +196,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         sessionEvents.Handle = handle;
         return handle;
     }
+
+    // https://w3c.github.io/webtransport/#dom-webtransportoptions-protocols: a non-empty sf-string of printable ASCII, at
+    // most 512 bytes
+    private static bool IsValidWebTransportProtocol(string protocol) => protocol.Length is > 0 and <= 512 && !protocol.AsSpan().ContainsAnyExceptInRange((char)0x20, (char)0x7E);
 
     /// <summary>The object of the script whose methods use the session.</summary>
     private TValue CreateWebTransportSessionHandle(WebTransportHostSession session)

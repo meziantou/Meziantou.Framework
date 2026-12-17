@@ -414,6 +414,22 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_CopiesOfMonolithicBoxInNextPagesAreLimited()
+    {
+        // A monolithic box of 5,001 fragments whose content overflows into 500 pages is copied in each page where its content is:
+        // the copies stop when they reach the limit of the copied fragments, the next pages are printed without it
+        var children = string.Concat(Enumerable.Repeat("<div style='height: 20px'></div>", 5000));
+        var document = Parse($"<div id=a style='contain: size; height: 100px'>{children}</div>");
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(500, pages.Count);
+        var rects = GetPageRects(pages, document.GetElementById("a")!);
+        var copies = FragmentSlicer.MaxClonedFragments / 5001;
+        Assert.Equal(copies + 1, rects.Count);
+        Assert.Equal((copies, new PhysicalRect(0, -200 * copies, 300, 100)), rects[^1]);
+    }
+
+    [Fact]
     public void Pages_ContentOfPagesOfAnotherInlineSizeIsLaidOutInThem()
     {
         // The content of the named page is laid out in its page area (500px wide): its percentages and automatic widths resolve
@@ -840,6 +856,23 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal([(0, 5d, 95d), (1, 0d, 30d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
         Assert.Equal([(1, 40d, 10d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ContentAfterAForcedBreakAtTheStartOfAPageThatFitsInItIsNotBroken(string style)
+    {
+        // The forced break before the third paragraph is at the start of the third page, after the empty paragraph: it is not taken,
+        // and the rest of the content (90px with the empty paragraph after it) fits in the 136px page
+        var document = Parse($$"""
+            <style>@page { size: 200px 150px; margin: 7px 0 } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            <p>a</p><p style='break-before: page'>b</p><p style='break-before: page'></p><p style='break-before: page'>c<br>c<br>c<br>c</p><p id=d>d<br>d<br>d<br>d</p><p></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal([2], GetPageRects(pages, document.GetElementById("d")!).Select(r => r.Page));
     }
 
     [Theory]

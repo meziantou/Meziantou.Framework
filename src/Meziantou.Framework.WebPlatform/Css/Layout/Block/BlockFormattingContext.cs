@@ -36,6 +36,14 @@ internal sealed class BlockFormattingContext : FormattingContext
 {
     public static BlockFormattingContext Instance { get; } = new();
 
+    /// <summary>
+    /// The maximum number of block containers that trim the margins adjacent to their block-end edge (see <see cref="LayoutContents"/>)
+    /// that a block container is nested in for it to trim them too. Each of these containers may lay out its children twice,
+    /// so the time of the layout grows exponentially with their depth: a container nested more deeply lays out its children
+    /// once, and the margins adjacent to its block-end edge are not trimmed.
+    /// </summary>
+    internal const int MaxNestedBlockEndMarginTrimDepth = 8;
+
     private BlockFormattingContext()
     {
     }
@@ -339,27 +347,39 @@ internal sealed class BlockFormattingContext : FormattingContext
         // margins of the children that collapse through after it. They are only known once the children are laid out: when
         // some of them are not zero, the children are laid out again, these margins being trimmed (the children after the clamp
         // point of a line-clamp container are counted by the first layout: their margins are not trimmed)
-        if (!content.TrimsBlockEndMargins || GetKind(box) != FormattingContextKind.Block || (content.BlockFormattingContext?.LineClamp ?? content.LineClamp) is not null)
+        // (a container nested in too many containers that may lay out their children twice does not trim them, see MaxNestedBlockEndMarginTrimDepth)
+        if (!content.TrimsBlockEndMargins || GetKind(box) != FormattingContextKind.Block || (content.BlockFormattingContext?.LineClamp ?? content.LineClamp) is not null
+            || context.BlockEndMarginTrimDepth >= MaxNestedBlockEndMarginTrimDepth)
+        {
             return LayoutChildren(context, box, builder, content, endTrimIndex: null, out _);
-
-        var stateBeforeChildren = content.BlockFormattingContext?.Save();
-        var markerWasPlaced = content.OutsideMarker?.IsPlaced;
-        var result = LayoutChildren(context, box, builder, content, endTrimIndex: null, out var trimIndex);
-        if (trimIndex is null)
-            return result;
-
-        if (stateBeforeChildren is { } state)
-        {
-            content.BlockFormattingContext!.Restore(state);
         }
 
-        if (content.OutsideMarker is { } outsideMarker && markerWasPlaced == false)
+        context.BlockEndMarginTrimDepth++;
+        try
         {
-            outsideMarker.IsPlaced = false;
-        }
+            var stateBeforeChildren = content.BlockFormattingContext?.Save();
+            var markerWasPlaced = content.OutsideMarker?.IsPlaced;
+            var result = LayoutChildren(context, box, builder, content, endTrimIndex: null, out var trimIndex);
+            if (trimIndex is null)
+                return result;
 
-        builder.Reset(builder.WritingDirection);
-        return LayoutChildren(context, box, builder, content, trimIndex, out _);
+            if (stateBeforeChildren is { } state)
+            {
+                content.BlockFormattingContext!.Restore(state);
+            }
+
+            if (content.OutsideMarker is { } outsideMarker && markerWasPlaced == false)
+            {
+                outsideMarker.IsPlaced = false;
+            }
+
+            builder.Reset(builder.WritingDirection);
+            return LayoutChildren(context, box, builder, content, trimIndex, out _);
+        }
+        finally
+        {
+            context.BlockEndMarginTrimDepth--;
+        }
     }
 
     /// <summary>Lays out the children of a block container (see <see cref="LayoutContents"/>).</summary>

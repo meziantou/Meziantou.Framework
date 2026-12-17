@@ -177,6 +177,14 @@ internal readonly record struct GapFlowSlice(double Start, double End, Func<doub
 /// </summary>
 internal sealed class GapGeometry
 {
+    /// <summary>
+    /// The maximum number of cells of a container whose gap decorations are painted (the visible rows times the visible columns of
+    /// a grid, the rows of columns and the spanners times the columns of a multi-column container): every gap of an axis intersects
+    /// every gap of the other axis, so the geometry of the gaps grows with the number of cells (Chromium has no limit, it generates
+    /// the intersections of each gap when it paints it).
+    /// </summary>
+    internal const int MaxCells = 1_000_000;
+
     public required GapContainerKind Kind { get; init; }
 
     public required GapLine[] ColumnGaps { get; init; }

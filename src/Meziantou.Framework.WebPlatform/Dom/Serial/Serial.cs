@@ -271,6 +271,8 @@ public sealed class SerialPort : EventTarget
     // The largest buffer size (as in Chromium)
     private const uint MaxBufferSize = 16 * 1024 * 1024;
 
+    private const string PermissionRevokedMessage = "The origin is not allowed to use the port. It was forgotten, or its permission was revoked.";
+
     private readonly GlobalSerial _state;
     private SerialPortState _portState = SerialPortState.Closed;
     private SerialConnection? _connection;
@@ -362,7 +364,8 @@ public sealed class SerialPort : EventTarget
     /// <summary>
     /// Opens the port (https://serial.spec.whatwg.org/#open-method) with <see cref="SerialHostPort.OpenAsync"/>. The task fails
     /// with an <c>InvalidStateError</c> <see cref="DomException"/> when the port is not closed, a
-    /// <see cref="TypeErrorException"/> for invalid options, and a <c>NetworkError</c> when the port cannot be opened.
+    /// <see cref="TypeErrorException"/> for invalid options, and a <c>NetworkError</c> when the port cannot be opened or the
+    /// origin is not allowed to use the port anymore.
     /// </summary>
     /// <param name="options">The connection parameters.</param>
     /// <seealso href="https://serial.spec.whatwg.org/#dom-serialport-open"/>
@@ -390,6 +393,10 @@ public sealed class SerialPort : EventTarget
 
         if (HostPort.Provider is null)
             return Task.FromException(new DomException("The port is not available", "NetworkError"));
+
+        // As in Chromium, a port whose permission was revoked cannot be opened
+        if (!_state.IsAllowed(HostPort))
+            return Task.FromException(new DomException("Failed to open serial port.", "NetworkError"));
 
         _portState = SerialPortState.Opening;
         var result = new TaskCompletionSource();
@@ -426,6 +433,15 @@ public sealed class SerialPort : EventTarget
                     return;
                 }
 
+                // The permission was revoked during the opening
+                if (!_state.IsAllowed(HostPort))
+                {
+                    _portState = SerialPortState.Closed;
+                    _ = SafeRun(task.Result.CloseAsync);
+                    result.TrySetException(new DomException("Failed to open serial port.", "NetworkError"));
+                    return;
+                }
+
                 _connection = task.Result;
                 _bufferSize = options.BufferSize;
                 _portState = SerialPortState.Opened;
@@ -454,6 +470,10 @@ public sealed class SerialPort : EventTarget
         if (signals.DataTerminalReady is null && signals.RequestToSend is null && signals.Break is null)
             return Task.FromException(new TypeErrorException("Signals dictionary is empty."));
 
+        // The permission was revoked: the port is closed in a task
+        if (!_state.IsAllowed(HostPort))
+            return Task.FromException(new DomException("Failed to set control signals.", "NetworkError"));
+
         return Run(() => GlobalSerial.AsResult(connection.SetSignalsAsync(signals, CancellationToken.None)), _ => (object?)null, "Failed to set control signals.");
     }
 
@@ -468,6 +488,10 @@ public sealed class SerialPort : EventTarget
     {
         if (_portState != SerialPortState.Opened || _connection is not { } connection)
             return Task.FromException<SerialInputSignals>(DomException.InvalidState("The port is closed."));
+
+        // The permission was revoked: the port is closed in a task
+        if (!_state.IsAllowed(HostPort))
+            return Task.FromException<SerialInputSignals>(new DomException("Failed to get control signals.", "NetworkError"));
 
         return Run(() => connection.GetSignalsAsync(CancellationToken.None), signals => signals, "Failed to get control signals.");
     }
@@ -509,6 +533,12 @@ public sealed class SerialPort : EventTarget
                         if (_portState == SerialPortState.Closing)
                         {
                             _portState = SerialPortState.Opened;
+
+                            // The permission was revoked while the port was closing
+                            if (!_state.IsAllowed(HostPort))
+                            {
+                                OnPermissionRevoked();
+                            }
                         }
 
                         result.TrySetException(combined.Exception?.InnerException ?? new DomException("Failed to close the port", "UnknownError"));
@@ -534,7 +564,8 @@ public sealed class SerialPort : EventTarget
 
     /// <summary>
     /// Revokes the permission of the origin to use the port (https://serial.spec.whatwg.org/#forget-method): an open port is
-    /// closed, and <see cref="Serial.GetPorts"/> does not return it anymore.
+    /// closed, and <see cref="Serial.GetPorts"/> does not return it anymore. The port is also closed, in a task, in the other
+    /// windows and workers of the origin (<see cref="SerialProvider.Revoke"/>).
     /// </summary>
     /// <seealso href="https://serial.spec.whatwg.org/#dom-serialport-forget"/>
     [IdlMember("forget", "https://serial.spec.whatwg.org/#dom-serialport-forget")]
@@ -570,6 +601,21 @@ public sealed class SerialPort : EventTarget
 
         FireEvent(new Event("disconnect", new EventInit { Bubbles = true }));
     }
+
+    /// <summary>
+    /// The origin is not allowed to use the port anymore: the streams of an open port fail with a <c>NetworkError</c>, and the
+    /// connection is closed. A closing port is closed by <see cref="Close"/> (or by this method when a stream is locked).
+    /// </summary>
+    internal void OnPermissionRevoked()
+    {
+        if (_portState != SerialPortState.Opened)
+            return;
+
+        ReleaseStreams(PermissionRevokedError());
+        _ = CloseConnection();
+    }
+
+    private static DomException PermissionRevokedError() => new(PermissionRevokedMessage, "NetworkError");
 
     /// <summary>The window is unloaded or the worker is terminated: the connection is closed.</summary>
     internal void OnContextDestroyed()
@@ -610,9 +656,21 @@ public sealed class SerialPort : EventTarget
         return stream;
     }
 
-    // The pull algorithm of https://serial.spec.whatwg.org/#readable-attribute: the bytes are enqueued by a task
+    // The pull algorithm of https://serial.spec.whatwg.org/#readable-attribute: the bytes are enqueued by a task. Once the
+    // origin is not allowed to use the port anymore, the stream fails (the port is closed in a task).
     private Task Pull(PlatformReadableStream stream, SerialConnection connection)
     {
+        if (!_state.IsAllowed(HostPort))
+        {
+            _readFatal = true;
+            if (ReferenceEquals(_readable, stream))
+            {
+                HandleClosingReadable();
+            }
+
+            return Task.FromException(PermissionRevokedError());
+        }
+
         var buffer = new byte[_bufferSize];
         var cancellation = new CancellationTokenSource();
         _readCancellation = cancellation;
@@ -634,13 +692,14 @@ public sealed class SerialPort : EventTarget
                 if (cancellation.IsCancellationRequested || !ReferenceEquals(_readable, stream))
                     return;
 
-                if (task.IsCompletedSuccessfully && task.Result > 0)
+                var allowed = _state.IsAllowed(HostPort);
+                if (task.IsCompletedSuccessfully && task.Result > 0 && allowed)
                 {
                     stream.Enqueue(new JsBufferSource(JsBufferKind.Uint8Array, buffer.AsMemory(0, Math.Min(task.Result, buffer.Length)).ToArray()));
                     return;
                 }
 
-                var error = task.IsCompletedSuccessfully ? new SerialException(SerialError.Disconnected, "The device has been lost.") : task.Exception?.InnerException as SerialException ?? new SerialException(SerialError.Unknown, "An unknown system error has occurred.");
+                var error = !allowed ? new SerialException(SerialError.Disconnected, PermissionRevokedMessage) : task.IsCompletedSuccessfully ? new SerialException(SerialError.Disconnected, "The device has been lost.") : task.Exception?.InnerException as SerialException ?? new SerialException(SerialError.Unknown, "An unknown system error has occurred.");
                 if (error.Error == SerialError.Disconnected)
                 {
                     _readFatal = true;
@@ -676,10 +735,22 @@ public sealed class SerialPort : EventTarget
         return result.Task;
     }
 
-    // The write algorithm of https://serial.spec.whatwg.org/#writable-attribute: a BufferSource is written
+    // The write algorithm of https://serial.spec.whatwg.org/#writable-attribute: a BufferSource is written. Once the origin is
+    // not allowed to use the port anymore, the stream fails (the port is closed in a task).
     private Task Write(PlatformWritableStream stream, SerialConnection connection, object? chunk)
     {
         var bytes = ToBytes(chunk) ?? throw new TypeErrorException("The chunk is not a BufferSource");
+        if (!_state.IsAllowed(HostPort))
+        {
+            _writeFatal = true;
+            if (ReferenceEquals(_writable, stream))
+            {
+                HandleClosingWritable();
+            }
+
+            return Task.FromException(PermissionRevokedError());
+        }
+
         var cancellation = new CancellationTokenSource();
         _writeCancellation = cancellation;
         var result = new TaskCompletionSource();
@@ -908,7 +979,8 @@ internal sealed class GlobalSerial
 
     private SerialProvider? Provider => Global.Options.Serial?.Provider;
 
-    private string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
 
     /// <summary>The documents of the window, or the documents that own the worker.</summary>
     private IEnumerable<Document> Documents => PressureObserver.GetOwningDocumentSet(Global);
@@ -923,6 +995,9 @@ internal sealed class GlobalSerial
         CancellationToken.None,
         TaskContinuationOptions.ExecuteSynchronously,
         TaskScheduler.Default);
+
+    /// <summary>Returns whether the origin can use a port.</summary>
+    public bool IsAllowed(SerialHostPort port) => Provider is { } provider && provider.IsAllowed(port, Origin);
 
     // https://serial.spec.whatwg.org/#getports-method
     public Task<IReadOnlyList<SerialPort>> GetPorts()
@@ -1031,6 +1106,18 @@ internal sealed class GlobalSerial
     /// <summary>https://serial.spec.whatwg.org/#forget-method: the origin is not allowed to use the port anymore.</summary>
     public void Forget(SerialHostPort port) => Provider?.Revoke(port, Origin);
 
+    /// <summary>
+    /// The permission of the origin to use a port was revoked: the <c>SerialPort</c> object of the port is closed, unless the
+    /// origin was allowed to use it again. Called from any thread.
+    /// </summary>
+    public void OnPermissionRevoked(SerialHostPort port) => Global.QueueGlobalTask(() =>
+    {
+        if (_ports.TryGetValue(port, out var portObject) && !IsAllowed(port))
+        {
+            portObject.OnPermissionRevoked();
+        }
+    });
+
     /// <summary>A port became available. Called from any thread.</summary>
     public void OnConnected(SerialHostPort port) => Global.QueueGlobalTask(() =>
     {
@@ -1074,11 +1161,17 @@ internal sealed class GlobalSerial
         return portObject;
     }
 
-    /// <summary>The serial permissions policy feature (default allowlist 'self'), checked on the documents that own a worker.</summary>
+    /// <summary>
+    /// The serial permissions policy feature (default allowlist 'self'), checked on the documents that own a worker, and the
+    /// top-level origin, which must not be opaque (as in Chromium).
+    /// </summary>
     private DomException? GetSecurityError(string operation)
     {
         foreach (var document in Documents)
         {
+            if (document.TopLevelOrigin.IsOpaque)
+                return new DomException($"Failed to execute '{operation}' on 'Serial': Access to the Serial API is denied from contexts where the top-level document has an opaque origin.", "SecurityError");
+
             if (!PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Serial))
                 return new DomException($"Failed to execute '{operation}' on 'Serial': Access to the feature \"serial\" is disallowed by permissions policy.", "SecurityError");
         }

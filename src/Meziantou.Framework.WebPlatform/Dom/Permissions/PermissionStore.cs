@@ -12,7 +12,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// of the document, separated by a space (e.g. <c>https://news.example https://social.example</c>).
 /// The documents that are not allowed to use a feature by their permissions policy, and the documents and workers that are
 /// not secure contexts, see the permissions as <see cref="PermissionState.Denied"/>. Changing a state fires the
-/// <c>change</c> event of the <see cref="PermissionStatus"/> objects whose state changed.
+/// <c>change</c> event of the <see cref="PermissionStatus"/> objects whose state changed. Changing the state of the
+/// <c>camera</c> or <c>microphone</c> permission to a state other than <see cref="PermissionState.Granted"/> revokes it:
+/// the live camera or microphone tracks of the documents that lost the permission end, and fire <c>ended</c>.
 /// </remarks>
 public sealed class PermissionStore
 {
@@ -27,6 +29,7 @@ public sealed class PermissionStore
     private readonly Lock _lock = new();
     private readonly Dictionary<(string Name, string? Origin), PermissionState> _states = [];
     private readonly List<WeakReference<PermissionStatus>> _statuses = [];
+    private readonly List<WeakReference<MediaDevices>> _mediaDevices = [];
 
     /// <summary>Returns the state of a permission for a top-level origin.</summary>
     /// <param name="name">The name of the powerful feature (e.g. <c>geolocation</c>).</param>
@@ -90,10 +93,25 @@ public sealed class PermissionStore
         }
     }
 
-    /// <summary>https://w3c.github.io/permissions/#dfn-permissionstatus-update-steps for the statuses of a permission.</summary>
+    /// <summary>Registers the media devices of a window, whose capture tracks end when the camera or microphone permission is revoked.</summary>
+    internal void Register(MediaDevices mediaDevices)
+    {
+        lock (_lock)
+        {
+            _mediaDevices.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            _mediaDevices.Add(new WeakReference<MediaDevices>(mediaDevices));
+        }
+    }
+
+    /// <summary>
+    /// https://w3c.github.io/permissions/#dfn-permissionstatus-update-steps for the statuses of a permission, and the
+    /// permission revocation algorithm of the <c>camera</c> and <c>microphone</c> permissions
+    /// (https://w3c.github.io/mediacapture-main/#permissions-integration).
+    /// </summary>
     private void NotifyChanged(string name)
     {
         List<PermissionStatus> statuses = [];
+        List<MediaDevices> mediaDevices = [];
         lock (_lock)
         {
             foreach (var reference in _statuses)
@@ -103,11 +121,27 @@ public sealed class PermissionStore
                     statuses.Add(status);
                 }
             }
+
+            if (name is "camera" or "microphone")
+            {
+                foreach (var reference in _mediaDevices)
+                {
+                    if (reference.TryGetTarget(out var target))
+                    {
+                        mediaDevices.Add(target);
+                    }
+                }
+            }
         }
 
         foreach (var status in statuses)
         {
             status.OnPermissionChanged();
+        }
+
+        foreach (var target in mediaDevices)
+        {
+            target.OnPermissionChanged(name);
         }
     }
 }

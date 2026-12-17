@@ -396,6 +396,49 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("false,true,true,true,true,,InvalidStateError,lost", result);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task WebGL_LosesTheContextWhenADrawCallRunsTooLong()
+    {
+        await Task.Yield();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        // Each vertex runs the loop until the budget of its invocation is spent: the instances share the budget of the draw call
+        var document = context.Navigate("https://example.com/", _ => """
+            <canvas id=c width=4 height=4></canvas>
+            <script>
+              const canvas = document.getElementById('c');
+              const gl = canvas.getContext('webgl2');
+              const vs = gl.createShader(gl.VERTEX_SHADER);
+              gl.shaderSource(vs, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); while (true) { } }');
+              gl.compileShader(vs);
+              const fs = gl.createShader(gl.FRAGMENT_SHADER);
+              gl.shaderSource(fs, '#version 300 es\nprecision mediump float; out vec4 o; void main() { o = vec4(1.0); }');
+              gl.compileShader(fs);
+              const program = gl.createProgram();
+              gl.attachShader(program, vs);
+              gl.attachShader(program, fs);
+              gl.linkProgram(program);
+              gl.useProgram(program);
+              const results = [];
+              canvas.addEventListener('webglcontextlost', () => { results.push('lost'); document.title = results.join(); });
+              setTimeout(() => {
+                gl.drawArraysInstanced(gl.POINTS, 0, 1, 1000000);
+                results.push(gl.isContextLost(), gl.getError() === gl.CONTEXT_LOST_WEBGL);
+              });
+            </script>
+            """);
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        gl.DrawBudget = 10_000_000;
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(_errors);
+        Assert.Equal("true,true,lost", document.Title);
+    }
+
     [Fact]
     public void WebGL2_RendersToATextureAndCapturesTheVertices()
     {
@@ -451,6 +494,95 @@ public sealed class CanvasTests : IDisposable
             """);
 
         Assert.Equal("true,0 255 0 255,2 4 6,0", result);
+    }
+
+    [Fact]
+    public void WebGL2_LimitsTheStorageOfTheTextures()
+    {
+        // The texels are stored in 16 bytes, when they are first written
+        var result = Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const specify = texture => {
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+                gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4096, 4096, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                results.push(gl.getError());
+            };
+
+            // An image of 64 GiB is not specified, so an upload of one texel does not store it
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4096, 4096, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            results.push(gl.getError() === gl.OUT_OF_MEMORY);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            results.push(gl.getError() === gl.INVALID_OPERATION);
+
+            // Four images of 1 GiB fill the storage of the context
+            const textures = [gl.createTexture(), gl.createTexture(), gl.createTexture(), gl.createTexture(), gl.createTexture()];
+            textures.forEach(specify);
+
+            // A replaced image and a deleted texture free their storage
+            specify(textures[0]);
+            gl.deleteTexture(textures[1]);
+            specify(textures[4]);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures[2]);
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 4096, 4096, 4);
+            results.push(gl.getError());
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 4096, 4096, 1);
+            results.push(gl.getError() === gl.OUT_OF_MEMORY);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,true,0,0,0,0,1285,0,0,0,true", result);
+    }
+
+    [Fact]
+    public void WebGL2_ValidatesThePixelStoreParametersOfTheUploads()
+    {
+        // The rows of the data, and the images of the data of a 3D upload, do not overlap
+        var result = Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const data = new Uint8Array(4096);
+            const upload2D = (rowLength, skipPixels, skipRows, pixels) => {
+                gl.pixelStorei(gl.UNPACK_ROW_LENGTH, rowLength);
+                gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, skipPixels);
+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, skipRows);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                results.push(gl.getError());
+            };
+            const upload3D = (imageHeight, skipRows) => {
+                gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, imageHeight);
+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, skipRows);
+                gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4, 4, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+                results.push(gl.getError());
+            };
+
+            gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+            upload2D(3, 0, 0, data);
+            upload2D(4, 1, 0, data);
+            upload2D(5, 1, 2, data);
+            upload2D(1, 0, 0, null);
+            gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+            gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            upload3D(3, 0);
+            upload3D(4, 1);
+            upload3D(5, 1);
+
+            // A small array does not describe a large region with overlapping rows and images
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, 1024, 1024, 4);
+            gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 1);
+            gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 1);
+            gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1024, 1024, 4, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(4096));
+            results.push(gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("1282,1282,0,0,1282,1282,0,1282", result);
     }
 
     [Fact]

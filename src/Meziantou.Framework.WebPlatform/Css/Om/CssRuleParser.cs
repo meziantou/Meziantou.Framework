@@ -310,12 +310,44 @@ internal sealed partial class CssRuleParser
                 throw DomException.InvalidState("@namespace rules cannot be inserted after other rules");
         }
 
+        // The CSSOM has no limit, but the algorithms that walk the rules (cascade, serialization...) are recursive: a rule
+        // cannot be nested deeper than the parser nests them, so a script cannot build a chain of thousands of nested rules
+        if (parentRule is not null && GetDepth(parentRule) + GetHeight(rule) > CssParser.MaxNestingDepth)
+            throw DomException.HierarchyRequest("The rule is nested too deeply");
+
         list.Insert((int)index, rule);
         rule.ParentRule = parentRule;
         rule.SetParentStyleSheet(sheet);
         CssStyleVersion.Increment(sheet);
         sheet?.RequestCssResourcesUpdate();
         return index;
+    }
+
+    /// <summary>Gets the number of ancestors that a child rule of <paramref name="parentRule"/> has.</summary>
+    private static int GetDepth(CssRule parentRule)
+    {
+        var depth = 0;
+        for (var rule = parentRule; rule is not null; rule = rule.ParentRule)
+        {
+            depth++;
+        }
+
+        return depth;
+    }
+
+    /// <summary>Gets the number of levels of the rules nested in a rule (the parser limits it, so the recursion is bounded).</summary>
+    private static int GetHeight(CssRule rule)
+    {
+        var height = 0;
+        if (rule.ChildRules is { } children)
+        {
+            foreach (var child in children)
+            {
+                height = Math.Max(height, GetHeight(child) + 1);
+            }
+        }
+
+        return height;
     }
 
     /// <summary>https://drafts.csswg.org/cssom/#remove-a-css-rule</summary>

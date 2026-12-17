@@ -47,6 +47,7 @@ internal static class QuotesGenerator
             writer.Line("/// </summary>");
             writer.Line("private static readonly FrozenDictionary<string, string[]> Data = new Dictionary<string, string[]>(StringComparer.Ordinal)");
             writer.Line("{");
+            var maxLocaleLength = 0;
             foreach (var (locale, value) in quotes)
             {
                 // The marks of the parent: the nearest locale without the last subtags, else the default marks
@@ -64,9 +65,13 @@ internal static class QuotesGenerator
                     continue;
 
                 writer.Line($"    [{CodeWriter.Literal(locale)}] = [{string.Join(", ", value.Split('\0').Select(CodeWriter.Literal))}],");
+                maxLocaleLength = Math.Max(maxLocaleLength, locale.Length);
             }
 
             writer.Line("}.ToFrozenDictionary(StringComparer.Ordinal);");
+            writer.Line();
+            writer.Line("/// <summary>The length of the longest locale of <see cref=\"Data\"/>.</summary>");
+            writer.Line($"private const int MaxLocaleLength = {maxLocaleLength};");
         }
 
         context.WriteFile(context.Source("Css", "Layout", "BoxTree", "LanguageQuotes.g.cs"), writer.ToString());

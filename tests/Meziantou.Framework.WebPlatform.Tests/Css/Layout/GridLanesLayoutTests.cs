@@ -83,6 +83,72 @@ public sealed class GridLanesLayoutTests : IDisposable
     }
 
     [Fact]
+    public void AutoPlacedItems_ThePositionsInManyTracksAreLimited()
+    {
+        // Each auto-placed item contributes to every track it could be placed in: the first items are placed at each of the 2000
+        // positions, the next ones at a single position each, which gives the same tracks here (each one is 5px)
+        var items = string.Concat(Enumerable.Repeat("<div style='width: 5px; height: 1px'></div>", 999));
+        var document = Parse($"""
+            <div style="display: grid-lanes; grid-template-columns: repeat(2000, auto); justify-content: start">
+              {items}<div id=last style="width: 5px; height: 1px"></div>
+              <div id=wide style="grid-column: span 1000; height: 1px"></div>
+            </div>
+            """);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var last = GetRect(document, "last");
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal(Rect(4995, 0, 5, 1), last);
+        Assert.Equal(Rect(5000, 0, 5000, 1), GetRect(document, "wide"));
+        Assert.True(allocated < 200_000_000, $"Allocated {allocated} bytes");
+    }
+
+    [Fact(Timeout = 20_000)]
+    public async Task AutoPlacedSpanningItems_ArePlacedInLinearTimeInManyTracks()
+    {
+        await Task.Yield();
+
+        // Each item is placed at the start whose largest running position is the smallest: the largest running position of every
+        // start is found in one pass over the tracks (the items alternate between the two halves of the tracks)
+        var items = string.Concat(Enumerable.Repeat("<div style='grid-column: span 2000; height: 1px'></div>", 199));
+        var document = Parse($"""
+            <div style="display: grid-lanes; grid-template-columns: repeat(4000, 1px); flow-tolerance: 0">
+              {items}<div id=last style="grid-column: span 2000; height: 1px"></div>
+            </div>
+            """);
+
+        var last = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Rect(2000, 99, 2000, 1), last);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task DensePacking_TheSearchOfTheOpeningsInManyTracksIsLimited()
+    {
+        await Task.Yield();
+
+        // The spanning item leaves an opening in all the tracks but the first one, and the search of each next item tests every
+        // start of these tracks. The search is limited: the first item is placed in an opening, the next ones after the spanning
+        // item (they alternate between the two halves of the tracks)
+        var items = string.Concat(Enumerable.Repeat("<div style='grid-column: span 2000; height: 1px'></div>", 199));
+        var document = Parse($"""
+            <div style="display: grid-lanes; grid-template-columns: repeat(4000, 1px); grid-lanes-pack: dense; flow-tolerance: 0">
+              <div style="height: 5px"></div>
+              <div style="grid-column: span 4000; height: 1px"></div>
+              <div id=first style="grid-column: span 2000; height: 1px"></div>
+              {items}<div id=last style="grid-column: span 2000; height: 1px"></div>
+            </div>
+            """);
+
+        var first = GetRect(document, "first");
+        var last = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Rect(1, 0, 2000, 1), first);
+        Assert.Equal(Rect(2000, 105, 2000, 1), last);
+    }
+
+    [Fact]
     public void SpanningItem_IsPlacedAtTheLargestRunningPosition()
     {
         var document = Parse("""
@@ -283,6 +349,34 @@ public sealed class GridLanesLayoutTests : IDisposable
         Assert.Equal("10px 38px 38px", GetComputed(document, "g", "grid-template-columns"));
         Assert.Equal(Rect(18, 0, 30, 10), GetRect(document, "a"));
         Assert.Equal(Rect(48, 0, 20, 10), GetRect(document, "b"));
+    }
+
+    [Fact]
+    public void NestedGridLanesSubgrids_ThePositionsOfTheNestedItemsAreLimited()
+    {
+        // The nested subgrid has an automatic position in the grid lanes subgrid: the items of its own nested subgrid would be added
+        // at each of its 2000 positions. They are counted with the positions of the subgrid, which exceed the limit: the nested
+        // subgrid is placed at a single position, the first one (only the first column of the grid is sized by the items)
+        var items = string.Concat(Enumerable.Repeat("<div style='width: 5px; height: 1px'></div>", 999));
+        var document = Parse($"""
+            <div id=g style="display: inline-grid; grid-template-columns: repeat(2000, auto)">
+              <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: 1 / span 2000">
+                <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: span 1">
+                  <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: span 1">
+                    {items}<div id=last style="width: 5px; height: 1px"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            """);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var last = GetRect(document, "last");
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 1_000_000_000, $"Allocated {allocated} bytes");
+        Assert.Equal(Rect(0, 999, 5, 1), last);
+        Assert.Equal(5, GetRect(document, "g").Width);
     }
 
     [Theory]

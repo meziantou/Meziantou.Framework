@@ -10,7 +10,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// elements and of the nested documents), so a drawing operation that is after the first visible operation of the element
 /// paints over it. The area of an operation is its ink: the outlines of the glyphs, the blur of a shadow, the width of a
 /// stroke, then the filters of its layers (blurs and drop shadows extend it, an SVG filter fills its filter region), with the
-/// transforms and the clips. The operations of a group whose opacity is 0, of a mask, or that paint nothing (a transparent
+/// transforms and the clips. The filtered backdrop of an element (backdrop-filter) paints over its border box. The operations of a group whose opacity is 0, of a mask, or that paint nothing (a transparent
 /// color) do not occlude.
 /// </summary>
 internal static class OcclusionScanner
@@ -47,7 +47,21 @@ internal static class OcclusionScanner
                 {
                     stack.Push(state);
                     var hidden = state.Hidden || layer.Opacity <= 0 || layer.BlendMode is BlendMode.DestinationIn or BlendMode.DestinationOut or BlendMode.Clear;
-                    layers.Add(new Layer(layer.Filters, state.Transform, hidden));
+                    var newLayer = new Layer(layer.Filters, state.Transform, hidden);
+                    layers.Add(newLayer);
+
+                    // The filtered backdrop is painted at the bottom of the layer, over the operations drawn before it: it is clipped
+                    // by the clips of the parent layer, then filtered and composited with the layer
+                    if (started && !hidden && layer.BackdropFilters is { Length: > 0 } && GetOwner(layer, document, state) is { } backdropOwner && !subject.IsShadowIncludingInclusiveAncestorOf(backdropOwner))
+                    {
+                        var backdrop = layer.BackdropClip is { } backdropClip ? ContentfulPaintScanner.TransformBounds(state.Transform, backdropClip.Rect) : state.Clip ?? rect;
+                        var backdropArea = Intersect(state.LayerClip, backdrop);
+                        if (!backdropArea.IsEmpty)
+                        {
+                            newLayer.Areas.Add(backdropArea);
+                        }
+                    }
+
                     state = state with { LayerClip = null, Hidden = hidden, LayerIndex = layers.Count - 1 };
                     continue;
                 }
@@ -82,7 +96,7 @@ internal static class OcclusionScanner
                     continue;
             }
 
-            var itemOwner = item.Source is { } itemSource ? GetNodeInDocument(itemSource, document) ?? state.Owner : state.Owner;
+            var itemOwner = GetOwner(item, document, state);
             if (itemOwner is null || GetInkBounds(item) is not { } local)
                 continue;
 
@@ -136,6 +150,10 @@ internal static class OcclusionScanner
 
         return null;
     }
+
+    /// <summary>Returns the node of a document that paints an operation (or the filtered backdrop of a layer), or null.</summary>
+    private static Node? GetOwner(DisplayItem item, Document document, ScanState state)
+        => item.Source is { } source ? GetNodeInDocument(source, document) ?? state.Owner : state.Owner;
 
     /// <summary>Applies the filters of a restored layer to its areas, clips them by the clip of the parent layer, and adds them to the parent layer. Returns whether one of them covers a part of <paramref name="rect"/> in the display list.</summary>
     private static bool CloseLayer(Layer layer, Layer parentLayer, ScanState parent, PhysicalRect rect)

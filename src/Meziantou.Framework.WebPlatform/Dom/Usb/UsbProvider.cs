@@ -94,7 +94,11 @@ public class UsbProvider
     /// allowed with <see cref="Allow"/>, or chosen by the user with <see cref="RequestDevice"/>, and not forgotten since.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>).</param>
+    /// <param name="origin">
+    /// The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>). Every opaque origin
+    /// serializes to <c>null</c>, so an opaque origin (e.g. a sandboxed frame) is identified by a string unique to it, which
+    /// starts with <c>null#</c>: it does not share the devices of the other opaque origins.
+    /// </param>
     public virtual bool IsAllowed(UsbHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -107,7 +111,7 @@ public class UsbProvider
 
     /// <summary>Allows an origin to use a device (https://usb.spec.whatwg.org/#add-an-allowed-usb-device).</summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Allow(UsbHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -126,7 +130,7 @@ public class UsbProvider
 
     /// <summary>Revokes the permission of an origin to use a device (https://usb.spec.whatwg.org/#remove-an-allowed-usb-device), as <c>USBDevice.forget()</c> does.</summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Revoke(UsbHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);

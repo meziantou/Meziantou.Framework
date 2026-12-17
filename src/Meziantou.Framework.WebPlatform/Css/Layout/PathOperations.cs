@@ -2,7 +2,7 @@ using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
-/// <summary>The boolean operations of <see cref="PathOperations.Combine"/> on the areas of two paths.</summary>
+/// <summary>The boolean operations of <see cref="PathOperations.Combine(DisplayPath, DisplayPath, PathOperation)"/> on the areas of two paths.</summary>
 internal enum PathOperation : byte
 {
     /// <summary>The points in one of the areas.</summary>
@@ -27,6 +27,25 @@ internal static class PathOperations
     private const double Tolerance = 0.05;
     private const double Epsilon = 1e-9;
 
+    /// <summary>
+    /// The maximum work of <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/>: the number of edges, of pairs of edges tested for an intersection and of intersections,
+    /// plus the number of edges sorted in each slab. The slabs are cut at the intersections of the edges, so the time of the
+    /// paths whose edges cross each other many times (e.g. a star polygon of hundreds of vertices) grows with the cube of their
+    /// number of edges.
+    /// </summary>
+    public const long MaxCombineWork = 10_000_000;
+
+    /// <summary>
+    /// The maximum number of edges of the areas of <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/> (and of the points of the flattened path of
+    /// <see cref="Offset(DisplayPath, double, StrokeStyle)"/>, times the edges of the stroke of a point): a curve is flattened in up to 512 segments, so a path of
+    /// thousands of large curves would allocate gigabytes of edges before the work of the operation is counted.
+    /// </summary>
+    private const int MaxEdges = 1_000_000;
+
+    // The edges of the stroke outline of a flattened point with a miter join: the quadrilateral of its segment, the triangle
+    // and the miter of its join
+    private const int StrokeEdgesPerPoint = 10;
+
     /// <summary>A subpath of a flattened path: its points, and whether it is closed (the last point is connected to the first one).</summary>
     private readonly record struct Contour(List<PhysicalOffset> Points, bool IsClosed);
 
@@ -41,14 +60,16 @@ internal static class PathOperations
     /// (https://svgwg.org/svg2-draft/painting.html#StrokeShape), all in the same direction, so their union is the area of
     /// the path with the non-zero fill rule. The open subpaths have butt caps; the dashes are ignored.
     /// </summary>
-    public static DisplayPath CreateStrokeOutline(DisplayPath path, StrokeStyle stroke)
+    public static DisplayPath CreateStrokeOutline(DisplayPath path, StrokeStyle stroke) => CreateStrokeOutline(Flatten(path, int.MaxValue)!, stroke);
+
+    private static DisplayPath CreateStrokeOutline(List<Contour> contours, StrokeStyle stroke)
     {
         var result = new DisplayPath { FillRule = FillRule.NonZero };
         var half = stroke.Width / 2;
         if (!(half > 0))
             return result;
 
-        foreach (var contour in Flatten(path))
+        foreach (var contour in contours)
         {
             var points = contour.Points;
             var count = points.Count;
@@ -169,9 +190,16 @@ internal static class PathOperations
     /// Returns the area of a path moved outwards by a distance (the union of the area and of its stroke of twice the
     /// distance, with the joins of <paramref name="stroke"/>), or inwards for a negative distance (the area without the
     /// stroke). A rounded rectangle (or an ellipse) stays one: its radii grow or shrink by the distance, a square corner
-    /// stays square.
+    /// stays square. Returns null when the path has too many edges, or edges that cross each other too many times (see <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/>).
     /// </summary>
-    public static DisplayPath Offset(DisplayPath path, double distance, StrokeStyle stroke)
+    public static DisplayPath? Offset(DisplayPath path, double distance, StrokeStyle stroke)
+    {
+        var work = MaxCombineWork;
+        return Offset(path, distance, stroke, ref work);
+    }
+
+    /// <summary>Same as <see cref="Offset(DisplayPath, double, StrokeStyle)"/>, within a work (see <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/>) that is subtracted from <paramref name="remainingWork"/>.</summary>
+    public static DisplayPath? Offset(DisplayPath path, double distance, StrokeStyle stroke, ref long remainingWork)
     {
         if (distance == 0 || path.IsEmpty)
             return path;
@@ -188,24 +216,46 @@ internal static class PathOperations
             return DisplayPath.FromRoundedRect(rounded.Inset(new Sides<double>(-distance, -distance, -distance, -distance)));
         }
 
-        var outline = CreateStrokeOutline(path, stroke with { Width = 2 * Math.Abs(distance) });
-        return Combine(path, outline, distance > 0 ? PathOperation.Union : PathOperation.Difference);
+        if (Flatten(path, MaxEdges / StrokeEdgesPerPoint) is not { } contours)
+            return null;
+
+        var outline = CreateStrokeOutline(contours, stroke with { Width = 2 * Math.Abs(distance) });
+        return Combine(path, outline, distance > 0 ? PathOperation.Union : PathOperation.Difference, ref remainingWork);
     }
 
     /// <summary>
     /// Returns the result of a boolean operation on the areas of two paths (each with its fill rule), as a path of trapezoids
     /// that do not overlap. The plane is cut in horizontal slabs at the vertices and at the intersections of the edges: in a
     /// slab, the edges do not cross, so the areas are the spans between the edges where the winding numbers are in the result;
-    /// the spans between the same two edges in consecutive slabs are one trapezoid.
+    /// the spans between the same two edges in consecutive slabs are one trapezoid. Returns null when the paths have more than
+    /// <see cref="MaxEdges"/> edges, or when the operation needs more than <see cref="MaxCombineWork"/> steps (the paths have
+    /// too many edges that cross each other).
     /// </summary>
-    public static DisplayPath Combine(DisplayPath first, DisplayPath second, PathOperation operation)
+    public static DisplayPath? Combine(DisplayPath first, DisplayPath second, PathOperation operation)
+    {
+        var work = MaxCombineWork;
+        return Combine(first, second, operation, ref work);
+    }
+
+    /// <summary>
+    /// Same as <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/>, within the work left in <paramref name="remainingWork"/>
+    /// (the number of edges, of pairs of edges tested for an intersection, of intersections, and of edges sorted in each slab),
+    /// from which the work of the operation is subtracted. Returns null when it needs more work.
+    /// </summary>
+    public static DisplayPath? Combine(DisplayPath first, DisplayPath second, PathOperation operation, ref long remainingWork)
     {
         var edges = new List<Edge>();
-        AddEdges(edges, first, isSecond: false);
-        AddEdges(edges, second, isSecond: true);
+        if (!AddEdges(edges, first, isSecond: false) || !AddEdges(edges, second, isSecond: true))
+            return null;
+
         var result = new DisplayPath { FillRule = FillRule.NonZero };
         if (edges.Count == 0)
             return result;
+
+        var maxWork = remainingWork;
+        var work = (long)edges.Count;
+        if (work > maxWork)
+            return null;
 
         edges.Sort(static (a, b) => a.Y0.CompareTo(b.Y0));
 
@@ -218,14 +268,24 @@ internal static class PathOperations
             boundaries.Add(a.Y1);
             for (var j = i + 1; j < edges.Count && edges[j].Y0 < a.Y1; j++)
             {
+                if (++work > maxWork)
+                    return null;
+
                 if (GetIntersection(a, edges[j]) is { } y)
                 {
+                    work++;
                     boundaries.Add(y);
                 }
             }
         }
 
         boundaries.Sort();
+        work = GetWork(edges, boundaries, work, maxWork);
+        if (work > maxWork)
+            return null;
+
+        remainingWork -= work;
+
         var firstEvenOdd = first.FillRule == FillRule.EvenOdd;
         var secondEvenOdd = second.FillRule == FillRule.EvenOdd;
         var active = new List<int>();
@@ -307,6 +367,49 @@ internal static class PathOperations
         return result;
     }
 
+    /// <summary>
+    /// Returns the work of <see cref="Combine(DisplayPath, DisplayPath, PathOperation)"/> (or a value above <paramref name="maxWork"/> as soon as it exceeds it): the work
+    /// already done, plus the number of edges sorted in each slab, counted without sorting them (the edges that start above the
+    /// middle of the slab minus the ones that end above it).
+    /// </summary>
+    private static long GetWork(List<Edge> edges, List<double> boundaries, long work, long maxWork)
+    {
+        var ends = new double[edges.Count];
+        for (var i = 0; i < ends.Length; i++)
+        {
+            ends[i] = edges[i].Y1;
+        }
+
+        Array.Sort(ends);
+        var (started, ended) = (0, 0);
+        var top = boundaries[0];
+        for (var b = 1; b < boundaries.Count; b++)
+        {
+            var bottom = boundaries[b];
+            if (bottom - top < Epsilon)
+                continue;
+
+            var middle = (top + bottom) / 2;
+            while (started < edges.Count && edges[started].Y0 < middle)
+            {
+                started++;
+            }
+
+            while (ended < ends.Length && ends[ended] <= middle)
+            {
+                ended++;
+            }
+
+            work += started - ended;
+            if (work > maxWork)
+                return work;
+
+            top = bottom;
+        }
+
+        return work;
+    }
+
     private static void AddTrapezoid(DisplayPath path, Edge left, Edge right, double top, double bottom)
     {
         var (left0, right0, left1, right1) = (left.GetX(top), right.GetX(top), left.GetX(bottom), right.GetX(bottom));
@@ -337,10 +440,13 @@ internal static class PathOperations
         return t > 0 && t < 1 && u > 0 && u < 1 ? a.Y0 + (t * ay) : null;
     }
 
-    /// <summary>Adds the edges of the subpaths of a path (closed to fill them), without the horizontal ones.</summary>
-    private static void AddEdges(List<Edge> edges, DisplayPath path, bool isSecond)
+    /// <summary>Adds the edges of the subpaths of a path (closed to fill them), without the horizontal ones. Returns false when there would be more than <see cref="MaxEdges"/> edges.</summary>
+    private static bool AddEdges(List<Edge> edges, DisplayPath path, bool isSecond)
     {
-        foreach (var contour in Flatten(path))
+        if (Flatten(path, MaxEdges - edges.Count) is not { } contours)
+            return false;
+
+        foreach (var contour in contours)
         {
             var points = contour.Points;
             for (var i = 0; i < points.Count; i++)
@@ -357,6 +463,8 @@ internal static class PathOperations
                 }
             }
         }
+
+        return true;
     }
 
     /// <summary>Whether a point is in the area of a path (with its fill rule).</summary>
@@ -378,7 +486,7 @@ internal static class PathOperations
         }
 
         var winding = 0;
-        foreach (var contour in Flatten(path))
+        foreach (var contour in Flatten(path, int.MaxValue)!)
         {
             var points = contour.Points;
             for (var i = 0; i < points.Count; i++)
@@ -442,8 +550,9 @@ internal static class PathOperations
     /// <summary>
     /// Returns the subpaths of a path with their curves flattened: the number of segments of a curve is the one that keeps
     /// them within <see cref="Tolerance"/> of the curve (Wang's formula). The consecutive points that are equal are removed.
+    /// Returns null when there are more than <paramref name="maxPoints"/> points.
     /// </summary>
-    private static List<Contour> Flatten(DisplayPath path)
+    private static List<Contour>? Flatten(DisplayPath path, int maxPoints)
     {
         var contours = new List<Contour>();
         var contour = new List<PhysicalOffset>();
@@ -451,8 +560,13 @@ internal static class PathOperations
         var index = 0;
         var start = default(PhysicalOffset);
         var current = default(PhysicalOffset);
+        var count = 0;
         foreach (var verb in path.Verbs)
         {
+            // A curve adds up to 512 points
+            if (count + contour.Count > maxPoints)
+                return null;
+
             switch (verb)
             {
                 case PathVerb.MoveTo:
@@ -513,7 +627,7 @@ internal static class PathOperations
         }
 
         EndContour(isClosed: false);
-        return contours;
+        return count > maxPoints ? null : contours;
 
         static double Length(double x, double y) => Math.Sqrt((x * x) + (y * y));
 
@@ -542,6 +656,7 @@ internal static class PathOperations
 
             if (contour.Count > 0)
             {
+                count += contour.Count;
                 contours.Add(new Contour([.. contour], isClosed));
                 contour.Clear();
             }

@@ -1,4 +1,6 @@
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
@@ -66,6 +68,80 @@ public sealed class HardeningTests
         var document = HtmlDocumentParser.ParseDocument("<p>a</p>");
         var exception = Record.Exception(() => document.QuerySelectorAll(string.Concat(Enumerable.Repeat(pseudoClass, Depth)) + "p"));
         Assert.True(exception is null or DomException, exception?.ToString());
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Css_DeeplyNestedRulesWithSeveralNestingSelectors_HaveTheirSpecificityComputedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each nesting selector stands for the two selectors of its parent rule: the specificity is computed once per rule
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(".a {" + string.Concat(Enumerable.Repeat("& b, & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        collector.Complete();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var rule = (CssStyleRule)sheet.CssRules[0]!;
+        for (var i = 0; i < NestingDepth; i++)
+        {
+            rule = (CssStyleRule)rule.CssRules[0]!;
+        }
+
+        Assert.Equal(new Specificity(0, 1, NestingDepth), rule.Selectors.Selectors[0].Specificity);
+        Assert.Equal(new Specificity(0, 1, NestingDepth - 1), rule.Selectors.Selectors[1].Specificity);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Css_DeeplyNestedRulesWithSeveralNestingSelectors_HaveTheirInvalidationFeaturesCollectedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each nesting selector stands for the two selectors of its parent rule: the features of a parent selector list are
+        // collected once per scope
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(".a {" + string.Concat(Enumerable.Repeat("& b, & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        var features = StyleInvalidationFeatures.Create(collector.Complete());
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal(InvalidationScope.Self | InvalidationScope.Subtree, features.GetClassScope("a"));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Selectors_DeeplyNestedRulesWithSeveralNestingSelectors_AreMatchedInPolynomialTime()
+    {
+        await Task.Yield();
+
+        // Each "& &" matches the selector of the parent rule against the element and its ancestors: the results are
+        // remembered during a match, otherwise the work doubles at each level
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync("div {" + string.Concat(Enumerable.Repeat("& & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        collector.Complete();
+
+        var rule = (CssStyleRule)sheet.CssRules[0]!;
+        for (var i = 0; i < NestingDepth; i++)
+        {
+            rule = (CssStyleRule)rule.CssRules[0]!;
+        }
+
+        // The selector of the innermost rule matches the divs that have at least NestingDepth div ancestors
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", NestingDepth + 1)));
+        var divs = document.QuerySelectorAll<Element>("div");
+        var selector = rule.Selectors.Selectors[0];
+        Assert.True(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth], document));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.False(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth - 1], document));
     }
 
     [Fact]
@@ -142,6 +218,89 @@ public sealed class HardeningTests
         Assert.Equal("4", second.GetAttribute("a79999"));
     }
 
+    [Theory(Timeout = 60_000)]
+    [InlineData("", "")]
+    [InlineData("<textarea>", "")]
+    [InlineData("<style>", "")]
+    [InlineData("<script>", "")]
+    [InlineData("<plaintext>", "")]
+    [InlineData("<p a", ">")]
+    [InlineData("<p a=\"", "\">")]
+    [InlineData("<p a='", "'>")]
+    [InlineData("<p a=", ">")]
+    [InlineData("<!--", "-->")]
+    [InlineData("<p", ">")]
+    public async Task Html_ManyCharactersWithInputStreamErrors_AreTokenizedInLinearTime(string prefix, string suffix)
+    {
+        await Task.Yield();
+
+        // When errors are reported, the fast path of the tokenizer stops at each character that produces an error: the
+        // search for these characters must not scan the rest of the input each time, and the line and column of each error
+        // must not be computed from the start of the input
+        const int Count = 4_000_000;
+        var errors = 0;
+        HtmlDocumentParser.ParseDocument(prefix + new string('\u0001', Count) + suffix, new HtmlParserOptions { ParseErrorHandler = error => errors += error.Code is "control-character-in-input-stream" ? 1 : 0 });
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Count, errors);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Html_RepeatedHtmlAndBodyTagsWithManyAttributes_AddTheMissingAttributesInLinearTime()
+    {
+        await Task.Yield();
+
+        // A repeated <html> or <body> tag adds its attributes that the element does not have: searching the attributes of the
+        // element for each attribute of the tag was quadratic
+        const int Count = 100_000;
+        static string Attributes(string prefix, string value) => string.Join(' ', Enumerable.Range(0, Count).Select(i => $"{prefix}{i}={value}"));
+        var html = $"<html {Attributes("a", "1")}><body {Attributes("c", "1")}><html a0=2 a99999=2 {Attributes("b", "2")}><body c0=2 {Attributes("d", "2")} c99999=2>";
+
+        var document = HtmlDocumentParser.ParseDocument(html);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var root = document.DocumentElement!;
+        Assert.Equal(2 * Count, root.AttributeCount);
+        Assert.Equal("1", root.GetAttribute("a0"));
+        Assert.Equal("1", root.GetAttribute("a99999"));
+        Assert.Equal("2", root.GetAttribute("b0"));
+        Assert.Equal("2", root.GetAttribute("b99999"));
+
+        var body = document.Body!;
+        Assert.Equal(2 * Count, body.AttributeCount);
+        Assert.Equal("1", body.GetAttribute("c0"));
+        Assert.Equal("1", body.GetAttribute("c99999"));
+        Assert.Equal("2", body.GetAttribute("d0"));
+        Assert.Equal("2", body.GetAttribute("d99999"));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Html_FormattingElementsWithManyAttributes_AreComparedInLinearTime()
+    {
+        await Task.Yield();
+
+        // When a formatting element is pushed, the Noah's Ark clause compares it with the elements of the list of active
+        // formatting elements: comparing their attributes pairwise was quadratic in the number of attributes
+        const int Count = 600;
+        var attributes = string.Join(' ', Enumerable.Range(0, Count).Select(i => $"x{i}"));
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Range(0, Count).Select(i => $"<b {attributes} y={i}>")));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Count, document.QuerySelectorAll("b").Count);
+
+        // Elements with the same attributes in another order are identical: only the last 3 are reconstructed
+        const int AttributeCount = 50_000;
+        var ordered = string.Join(' ', Enumerable.Range(0, AttributeCount).Select(i => $"x{i}={i}"));
+        var reversed = string.Join(' ', Enumerable.Range(0, AttributeCount).Reverse().Select(i => $"x{i}={i}"));
+        document = HtmlDocumentParser.ParseDocument($"<p><b {ordered}><b {reversed}><b {ordered}><b {reversed}></p><p>x");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var reconstructed = document.QuerySelectorAll("p + p b");
+        Assert.Equal(3, reconstructed.Count);
+        Assert.Equal(AttributeCount, ((Element)reconstructed[0]).AttributeCount);
+
+        // An element with a different attribute value is not identical
+        document = HtmlDocumentParser.ParseDocument($"<p><b {ordered}><b {reversed}><b {ordered}><b {reversed.Replace("x100=100", "x100=0", StringComparison.Ordinal)}></p><p>x");
+        Assert.Equal(4, document.QuerySelectorAll("p + p b").Count);
+    }
+
     [Fact]
     public void Html_ManyOptions_AreParsed()
     {
@@ -184,6 +343,120 @@ public sealed class HardeningTests
         var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<template>", Depth)));
         var template = (HtmlTemplateElement)document.QuerySelector("template")!;
         Assert.IsType<HtmlTemplateElement>(template.Content.FirstChild);
+    }
+
+    [Fact]
+    public void Dom_DeeplyNestedElements_AreClonedAndCompared()
+    {
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", Depth)) + "<p>a</p>");
+        var root = document.Body!.FirstChild!;
+
+        var clone = root.CloneNode(subtree: true);
+        Assert.True(root.IsEqualNode(clone));
+        Assert.Equal("a", clone.TextContent);
+
+        ((Element)document.QuerySelector("p")!).SetAttribute("class", "b");
+        Assert.False(root.IsEqualNode(clone));
+        Assert.False(clone.IsEqualNode(root));
+    }
+
+    [Fact]
+    public void Dom_DeeplyNestedTemplatesAndShadowRoots_AreCloned()
+    {
+        var templates = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<template>", Depth)) + "a");
+        var template = templates.QuerySelector("template")!;
+        var templateClone = (HtmlTemplateElement)template.CloneNode(subtree: true);
+        Assert.True(template.IsEqualNode(templateClone));
+
+        var depth = 1;
+        var innermost = templateClone;
+        while (innermost.Content.FirstChild is HtmlTemplateElement child)
+        {
+            innermost = child;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", innermost.Content.TextContent);
+
+        var shadowRoots = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div><template shadowrootmode=open shadowrootclonable>", Depth)) + "a");
+        var host = (Element)shadowRoots.Body!.FirstChild!;
+        var hostClone = (Element)host.CloneNode();
+        depth = 1;
+        while (hostClone.ShadowRoot?.FirstChild is Element child)
+        {
+            hostClone = child;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", hostClone.ShadowRoot!.TextContent);
+    }
+
+    [Fact]
+    public void Dom_RangeBetweenDeeplyNestedBranches_IsClonedAndExtracted()
+    {
+        // The subrange of a partially contained child is cloned or extracted once per level between the common ancestor and
+        // the boundary points: on a small stack, the subranges of a few hundred levels overflow the stack when processed recursively
+        const int NestingDepth = 500;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var start = string.Concat(Enumerable.Repeat("<div>", NestingDepth));
+                var end = string.Concat(Enumerable.Repeat("</div>", NestingDepth));
+                var document = HtmlDocumentParser.ParseDocument(start + "ab" + end + start + "cd" + end);
+                var body = document.Body!;
+                var range = document.CreateRange();
+                range.SetStart(GetLeaf(body.FirstChild!), 1);
+                range.SetEnd(GetLeaf(body.LastChild!), 1);
+
+                var clone = range.CloneContents();
+                Assert.Equal("bc", clone.TextContent);
+                Assert.Equal(NestingDepth, GetDepth(clone.FirstChild!));
+                Assert.Equal(NestingDepth, GetDepth(clone.LastChild!));
+                Assert.Equal("abcd", body.TextContent);
+
+                var extracted = range.ExtractContents();
+                Assert.True(extracted.IsEqualNode(clone));
+                Assert.Equal("ad", body.TextContent);
+                Assert.True(range.Collapsed);
+                Assert.Same(body, range.StartContainer);
+                Assert.Equal(1u, range.StartOffset);
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 128 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The range operation failed", exception);
+
+        static Node GetLeaf(Node node)
+        {
+            while (node.FirstChild is { } child)
+            {
+                node = child;
+            }
+
+            return node;
+        }
+
+        static int GetDepth(Node node)
+        {
+            var depth = 0;
+            for (; node is Element; node = node.FirstChild!)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
     }
 
     [Fact]
@@ -280,6 +553,22 @@ public sealed class HardeningTests
     }
 
     [Fact]
+    public void EcmaScriptRegex_ManyUnterminatedGroupNames_IsInvalidInLinearMemory()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("(?<a", 2_000)) + ">";
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(Infra.EcmaScriptRegex.Translate(pattern));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+
+        // The names are still collected before the groups are parsed, so a backreference may precede its group
+        Assert.NotNull(Infra.EcmaScriptRegex.Translate("\\k<b$\u200C>(?<a>x)(?<b$\u200C>y)"));
+        Assert.Matches(Infra.EcmaScriptRegex.Create(@"(?<a>x)\k<a>(?<b>y)", ignoreCase: false)!, "xxy");
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<a-b>x)"));
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<>x)"));
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<1a>x)"));
+    }
+
+    [Fact]
     public void InputPattern_DeeplyNested_IsIgnored()
     {
         var document = HtmlDocumentParser.ParseDocument("<input>");
@@ -298,6 +587,40 @@ public sealed class HardeningTests
         Assert.Throws<TypeErrorException>(() => new UrlPattern(pathname, "https://example.com/"));
     }
 
+    [Fact]
+    public void StackGuard_DeepRecursion_ChainsALimitedNumberOfThreads()
+    {
+        // A recursion continues on a new thread when the stack is nearly exhausted, and all these threads wait with a full
+        // stack until it completes: a recursion stops once it has chained the maximum number of threads (the test starts near
+        // the limit, so it can start only two new threads)
+        const int RemainingThreads = 2;
+        var exhaustedStacks = 0;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            Infra.StackGuard.ChainedThreads = Infra.StackGuard.MaxChainedThreads - RemainingThreads;
+            exception = Record.Exception(() => Recurse());
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InsufficientExecutionStackException>(exception);
+        Assert.Equal(RemainingThreads + 1, exhaustedStacks);
+
+        int Recurse()
+        {
+            if (Infra.StackGuard.HasSufficientStack)
+                return Recurse() + 1;
+
+            // The stack of the last thread is exhausted too: the guard does not start another one (the test stops the
+            // recursion if the guard does not)
+            if (++exhaustedStacks > RemainingThreads + 1)
+                return 0;
+
+            return Infra.StackGuard.RunOnNewStack(Recurse);
+        }
+    }
+
     [Theory]
     [InlineData("9", null)]
     [InlineData("0x", null)]
@@ -307,6 +630,28 @@ public sealed class HardeningTests
         Assert.Equal(expected, WebPlatform.Urls.UrlParser.Parse("http://" + prefix + new string('9', 1_000_000) + "/", baseUrl: null)?.Host?.Serialized);
         Assert.Equal("127.0.0.1", WebPlatform.Urls.UrlParser.Parse("http://0x" + new string('0', 1_000_000) + "7f000001/", baseUrl: null)?.Host?.Serialized);
         Assert.Equal("1.2.3.4", WebPlatform.Urls.UrlParser.Parse("http://1.2." + new string('0', 1_000_000) + "3.4/", baseUrl: null)?.Host?.Serialized);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Url_ManyAtSignsInAuthority_AreParsedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each '@' after the first one adds "%40" to the userinfo: copying the whole username and password at each '@' was quadratic
+        const int Count = 200_000;
+        var url = WebPlatform.Urls.UrlParser.Parse("http://" + new string('@', Count) + "x/", baseUrl: null);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.NotNull(url);
+        Assert.Equal(string.Concat(Enumerable.Repeat("%40", Count - 1)), url.Username);
+        Assert.Equal("", url.Password);
+        Assert.Equal("x", url.Host?.Serialized);
+
+        url = WebPlatform.Urls.UrlParser.Parse("http://a:b" + new string('@', Count) + "x/", baseUrl: null);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.NotNull(url);
+        Assert.Equal("a", url.Username);
+        Assert.Equal("b" + string.Concat(Enumerable.Repeat("%40", Count - 1)), url.Password);
+        Assert.Equal("x", url.Host?.Serialized);
     }
 }
 

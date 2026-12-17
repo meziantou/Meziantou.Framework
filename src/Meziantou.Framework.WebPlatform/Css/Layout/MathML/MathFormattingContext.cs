@@ -367,9 +367,10 @@ internal sealed partial class MathFormattingContext : FormattingContext
         if (MathLayoutBoxes.GetCoreOperator(child) is not { } core)
             return (null, default);
 
-        // The form of the operator is the one of its outermost embellished operator
-        var embellished = core;
-        while (embellished.Parent is { } parent && ReferenceEquals(MathLayoutBoxes.GetCoreOperator(parent), core))
+        // The form of the operator is the one of its outermost embellished operator: the child or one of its ancestors (they are
+        // checked one level at a time, without walking their descendants again)
+        var embellished = child;
+        while (embellished.Parent is { } parent && MathLayoutBoxes.HasCoreOperatorOf(parent, embellished))
         {
             embellished = parent;
         }

@@ -733,4 +733,22 @@ public sealed class LayoutStyleTests : IDisposable
         var document = Parse("<body style='margin: 0'>" + html);
         Assert.Equal(expected, document.DefaultView!.GetComputedStyle(document.QuerySelector("#target")!).GetPropertyValue(property));
     }
+
+    // The width of a box that establishes an independent formatting context is unknown when a float precedes it: the
+    // previous siblings are searched for floats without recursion, so a deeply nested sibling does not overflow the stack
+    [Theory]
+    [InlineData("", 784d)]
+    [InlineData("<span style='float: left'></span>", null)]
+    public void ContainerContentSize_DeeplyNestedPreviousSibling(string leaf, double? expected)
+    {
+        const int Depth = 50_000;
+        var document = Parse(string.Concat(Enumerable.Repeat("<div>", Depth)) + leaf + string.Concat(Enumerable.Repeat("</div>", Depth)) + "<div id=target style='container-type: inline-size'></div>");
+        var style = document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
+
+        double? size = null;
+        var thread = new Thread(() => size = Meziantou.Framework.WebPlatform.Css.Cascade.BoxSizes.GetContainerContentSize(style, horizontal: true), 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal(expected, size);
+    }
 }

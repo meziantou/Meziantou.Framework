@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -20,10 +21,6 @@ internal sealed class CounterStyleResolver
     private readonly StyleEngine _engine;
     private readonly Dictionary<(Node Scope, string Name), CounterStyle> _styles = [];
 
-    /// <summary>The rules whose counter style is being created: a rule that extends one of them is in a cycle.</summary>
-    private readonly List<(Node Scope, string Name)> _resolving = [];
-    private HashSet<(Node Scope, string Name)>? _cycles;
-
     public CounterStyleResolver(StyleEngine engine)
     {
         _engine = engine;
@@ -34,41 +31,65 @@ internal sealed class CounterStyleResolver
 
     public CounterStyle Resolve(CounterStyleReference reference)
     {
-        if (!reference.Predefined && _engine.FindCounterStyle(reference.Name, reference.Scope) is var (rule, scope))
-        {
-            var key = (scope, reference.Name);
-            if (_styles.TryGetValue(key, out var style))
-                return style;
+        if (reference.Predefined || _engine.FindCounterStyle(reference.Name, reference.Scope) is not var (rule, scope))
+            return CounterStyle.Predefined.GetValueOrDefault(reference.Name) ?? CounterStyle.Decimal;
 
-            // "If one or more @counter-style rules form a cycle with their extends values, all of the counter styles
-            // participating in the cycle must be treated as if they were extending the decimal counter style instead"
-            var index = _resolving.IndexOf(key);
-            if (index >= 0)
-            {
-                _cycles ??= [];
-                for (var i = index; i < _resolving.Count; i++)
-                {
-                    _cycles.Add(_resolving[i]);
-                }
-
-                return CounterStyle.Decimal;
-            }
-
-            _resolving.Add(key);
-            style = CounterStyle.Create(rule, scope, predefined: false, Resolve);
-            _resolving.RemoveAt(_resolving.Count - 1);
-            if (_cycles is not null && _cycles.Contains(key))
-            {
-                style = CounterStyle.Create(rule, scope, predefined: false, static _ => CounterStyle.Decimal);
-            }
-
-            // The rules that do not define a counter style are not collected
-            style ??= CounterStyle.Decimal;
-            _styles[key] = style;
+        (Node Scope, string Name) key = (scope, reference.Name);
+        if (_styles.TryGetValue(key, out var style))
             return style;
+
+        // The rules of the extends chain whose counter style is not created yet, up to a created style, a predefined or
+        // unknown style, a rule that does not extend another one, or a cycle. The styles are created from the end of the
+        // chain, so a long chain does not recurse once per link (as in Chromium).
+        var chain = new List<((Node Scope, string Name) Key, CssCounterStyleRule Rule)>();
+        var indices = new Dictionary<(Node Scope, string Name), int>();
+        var cycleStart = -1;
+        while (true)
+        {
+            indices.Add(key, chain.Count);
+            chain.Add((key, rule));
+            if (CounterStyle.GetExtendedReference(rule, key.Scope, predefined: false) is not { } extended || _engine.FindCounterStyle(extended.Name, extended.Scope) is not var (extendedRule, extendedScope))
+                break;
+
+            key = (extendedScope, extended.Name);
+            if (_styles.ContainsKey(key))
+                break;
+
+            if (indices.TryGetValue(key, out var index))
+            {
+                cycleStart = index;
+                break;
+            }
+
+            rule = extendedRule;
         }
 
-        return CounterStyle.Predefined.GetValueOrDefault(reference.Name) ?? CounterStyle.Decimal;
+        // "If one or more @counter-style rules form a cycle with their extends values, all of the counter styles
+        // participating in the cycle must be treated as if they were extending the decimal counter style instead"
+        var end = chain.Count;
+        if (cycleStart >= 0)
+        {
+            for (var i = cycleStart; i < chain.Count; i++)
+            {
+                AddStyle(chain[i].Key, chain[i].Rule, static _ => CounterStyle.Decimal);
+            }
+
+            end = cycleStart;
+        }
+
+        // Each rule extends a style that is already created, or a predefined or unknown style: creating it does not recurse
+        for (var i = end - 1; i >= 0; i--)
+        {
+            AddStyle(chain[i].Key, chain[i].Rule, Resolve);
+        }
+
+        return _styles[chain[0].Key];
+    }
+
+    private void AddStyle((Node Scope, string Name) key, CssCounterStyleRule rule, Func<CounterStyleReference, CounterStyle> resolveExtended)
+    {
+        // The rules that do not define a counter style are not collected
+        _styles[key] = CounterStyle.Create(rule, key.Scope, predefined: false, resolveExtended) ?? CounterStyle.Decimal;
     }
 
     /// <summary>

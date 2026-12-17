@@ -1366,6 +1366,111 @@ public sealed class XPathTests
     }
 
     [Fact]
+    public void Xslt_Limits_StopTheStringsAndTheTextThatGrow()
+    {
+        static string Transform(string content, int n, long maxCharacters)
+        {
+            var processor = new XsltProcessor { Limits = new XsltLimits { MaxCharacters = maxCharacters, Timeout = null } };
+            processor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet("""<xsl:output method="text"/>""" + content, """ xmlns:exsl="http://exslt.org/common" """)));
+            processor.SetParameter("", "n", n);
+            var source = XmlDocumentParser.ParseDocument("<root>" + new string('a', 1000) + "</root>");
+            return processor.TransformToFragment(source, HtmlDocumentParser.ParseDocument("<!DOCTYPE html>")).TextContent ?? "";
+        }
+
+        static void AssertOperationError(string content, int n)
+        {
+            Assert.Equal("OperationError", Assert.Throws<DomException>(() => Transform(content, n, maxCharacters: 1_000_000)).Name);
+        }
+
+        // A parameter that doubles a string at each call: 2^n characters
+        const string Doubling = """
+            <xsl:param name="n"/>
+            <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="s" select="'a'"/><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+            <xsl:template name="t">
+              <xsl:param name="s"/>
+              <xsl:param name="n"/>
+              <xsl:choose>
+                <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="s" select="concat($s, $s)"/><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                <xsl:otherwise><xsl:value-of select="string-length($s)"/></xsl:otherwise>
+              </xsl:choose>
+            </xsl:template>
+            """;
+        Assert.Equal("1024", Transform(Doubling, 10, maxCharacters: 1_000_000));
+        AssertOperationError(Doubling, 24);
+
+        // The same with the text nodes of exsl:node-set()
+        const string NodeSetDoubling = """
+            <xsl:param name="n"/>
+            <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="s" select="exsl:node-set('a')"/><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+            <xsl:template name="t">
+              <xsl:param name="s"/>
+              <xsl:param name="n"/>
+              <xsl:choose>
+                <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="s" select="exsl:node-set(concat($s, $s))"/><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                <xsl:otherwise><xsl:value-of select="string-length($s)"/></xsl:otherwise>
+              </xsl:choose>
+            </xsl:template>
+            """;
+        Assert.Equal("1024", Transform(NodeSetDoubling, 10, maxCharacters: 1_000_000));
+        AssertOperationError(NodeSetDoubling, 24);
+
+        // The text of the result: a text of the source copied 2^n times, in a text node, an attribute or a comment
+        foreach (var copy in new[] { """<xsl:value-of select="/root"/>""", """<e a="{/root}"/>""", """<xsl:comment><xsl:value-of select="/root"/></xsl:comment>""" })
+        {
+            var copies = $"""
+                <xsl:param name="n"/>
+                <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+                <xsl:template name="t">
+                  <xsl:param name="n"/>
+                  <xsl:choose>
+                    <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                    <xsl:otherwise>{copy}</xsl:otherwise>
+                  </xsl:choose>
+                </xsl:template>
+                """;
+            Transform(copies, 4, maxCharacters: 1_000_000);
+            AssertOperationError(copies, 12);
+        }
+
+        // A single attribute value template whose parts are node-sets: each part is counted before it is appended
+        var manyParts = $"""<xsl:template match="/"><e a="{string.Concat(Enumerable.Repeat("{/root}", 2_000))}"/></xsl:template>""";
+        Transform(manyParts, 0, maxCharacters: 20_000_000);
+        AssertOperationError(manyParts, 0);
+
+        Assert.True(XsltOptions.Default.MaxCharacters < long.MaxValue);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new XsltOptions { MaxCharacters = -1 });
+    }
+
+    [Fact]
+    public void Xslt_Limits_StopTheEvaluationOfAnExpression()
+    {
+        // A single expression with nested predicates visits the nodes a cubic number of times: the duration is checked
+        // while the expression navigates the trees (the source tree and the trees of the parameters)
+        const string Nested = "count(//*[count(//*[count(//*) &gt; 0]) &gt; 0])";
+        var stylesheet = Stylesheet($"""
+            <xsl:output method="text"/>
+            <xsl:param name="p" select="/.."/>
+            <xsl:template match="/"><xsl:value-of select="{Nested}"/>|<xsl:value-of select="count($p/descendant-or-self::*[count($p//*[count($p//*) &gt; 0]) &gt; 0])"/></xsl:template>
+            """);
+        var content = "<root>" + string.Concat(Enumerable.Repeat("<a/>", 50)) + "</root>";
+        var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+
+        var processor = CreateProcessor(stylesheet);
+        processor.SetParameter("", "p", XmlDocumentParser.ParseDocument(content).DocumentElement);
+        Assert.Equal("51|51", processor.TransformToFragment(XmlDocumentParser.ParseDocument(content), page).TextContent);
+
+        var timeout = new XsltLimits { MaxSteps = long.MaxValue, Timeout = TimeSpan.Zero };
+        var sourceProcessor = new XsltProcessor { Limits = timeout };
+        sourceProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => sourceProcessor.TransformToFragment(XmlDocumentParser.ParseDocument(content), page)).Name);
+
+        var parameterProcessor = new XsltProcessor { Limits = timeout };
+        parameterProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+        parameterProcessor.SetParameter("", "p", XmlDocumentParser.ParseDocument(content).DocumentElement);
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => parameterProcessor.TransformToFragment(XmlDocumentParser.ParseDocument("<root/>"), page)).Name);
+    }
+
+    [Fact]
     public void Xslt_InfiniteRecursion_IsAnError()
     {
         var processor = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:apply-templates select="."/></xsl:template>"""));
@@ -1416,6 +1521,63 @@ public sealed class XPathTests
             </xsl:stylesheet>
             """;
         Assert.Equal("""<r class="c" id="a-{x}"><p:e xmlns:p="urn:e" a="1"/><item n="1">x</item><item>1</item><!--c--><?pi d?></r>""", TransformToXml(Stylesheet1, "<root id='a'><item n='1'>x</item></root>"));
+    }
+
+    [Fact]
+    public void Xslt_CopyingElements_UnderManyNamespaceDeclarations()
+    {
+        const string CopyOf = """<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><xsl:copy-of select="/"/></xsl:template></xsl:stylesheet>""";
+        const string Copy = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="@*|node()"><xsl:copy><xsl:apply-templates select="@*|node()"/></xsl:copy></xsl:template>
+            </xsl:stylesheet>
+            """;
+
+        // The declarations that are already in scope in the result are not repeated, and the ones that change are
+        const string Source = """<a xmlns="urn:d" xmlns:p="urn:p"><b xmlns:p="urn:q" p:x="1"><p:c xmlns=""><d/></p:c></b><p:c/><e xmlns:p="urn:p"/></a>""";
+        const string Expected = """<a xmlns="urn:d" xmlns:p="urn:p"><b xmlns:p="urn:q" p:x="1"><p:c><d xmlns=""/></p:c></b><p:c/><e/></a>""";
+        Assert.Equal(Expected, TransformToXml(CopyOf, Source));
+        Assert.Equal(Expected, TransformToXml(Copy, Source));
+
+        // A namespace node with a prefix that the element already declares replaces the declaration
+        const string NamespaceNodes = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="/"><r><xsl:copy-of select="a/namespace::p"/><xsl:copy-of select="a/b/namespace::p"/><c/></r></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:p="urn:q"><c/></r>""", TransformToXml(NamespaceNodes, """<a xmlns:p="urn:p"><b xmlns:p="urn:q"/></a>"""));
+
+        // The copied element has all the namespaces in scope of the source, and its descendants inherit them
+        const string CopyOfElement = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="/"><r xmlns:p="urn:other"><xsl:copy-of select="a/b"/></r></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:p="urn:other"><b xmlns:p="urn:p" xmlns:q="urn:q"><p:c q:x="1"><p:d/></p:c></b></r>""", TransformToXml(CopyOfElement, """<a xmlns:p="urn:p" xmlns:q="urn:q"><b><p:c q:x="1"><p:d/></p:c></b></a>"""));
+
+        // The namespaces in scope of a copied element are looked up in a constant time: the copy of 500 children of an element
+        // with 5,000 namespace declarations takes a linear time for each child, not a quadratic one
+        const int NamespaceCount = 5_000;
+        const int ChildCount = 500;
+        var source = new StringBuilder("<root");
+        for (var i = 0; i < NamespaceCount; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $" xmlns:p{i}='urn:{i}'");
+        }
+
+        source.Append('>').Insert(source.Length, "<c/>", ChildCount).Append("</root>");
+        foreach (var stylesheet in new[] { CopyOf, Copy })
+        {
+            var result = CreateProcessor(stylesheet).TransformToDocument(XmlDocumentParser.ParseDocument(source.ToString()));
+            var root = result.DocumentElement!;
+            Assert.Equal((uint)NamespaceCount, root.Attributes.Length);
+            Assert.Equal("urn:4999", root.LookupNamespaceUri("p4999"));
+            Assert.Equal((uint)ChildCount, root.ChildElementCount);
+            for (var child = root.FirstElementChild; child is not null; child = child.NextElementSibling)
+            {
+                Assert.Equal(0u, child.Attributes.Length);
+            }
+        }
     }
 
     [Fact]

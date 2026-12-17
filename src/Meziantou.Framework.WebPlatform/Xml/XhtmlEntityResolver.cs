@@ -35,6 +35,9 @@ internal sealed class XhtmlEntityResolver : XmlResolver
 
     private readonly string _input;
 
+    /// <summary>The DTD of the named character references, created once: the reader opens an external entity at each reference.</summary>
+    private byte[]? _entitiesDtd;
+
     /// <param name="input">The document being parsed: the DTD only declares the entities that it references, as parsing the
     /// declarations of all the named character references is much slower than parsing most documents.</param>
     public XhtmlEntityResolver(string input)
@@ -47,7 +50,7 @@ internal sealed class XhtmlEntityResolver : XmlResolver
 
     public override object? GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn)
     {
-        var content = absoluteUri == EntitiesUri ? CreateEntitiesDtd() : [];
+        var content = absoluteUri == EntitiesUri ? _entitiesDtd ??= CreateEntitiesDtd() : [];
         return new MemoryStream(content, writable: false);
     }
 

@@ -58,6 +58,21 @@ internal static partial class Accessibility
     /// </summary>
     public static string GetRole(Element element)
     {
+        if (GetAuthorRole(element) is { } authorRole)
+            return authorRole;
+
+        // https://w3c.github.io/html-aam/#att-popover: "If specified on an element with a generic or no implicit role, then the
+        // element's role instead maps to group" (the minimum role of a popover)
+        var implicitRole = GetImplicitRole(element);
+        if (implicitRole is "generic" or "" && element.IsHtmlNamespace && element.HasAttribute("popover"))
+            return "group";
+
+        return implicitRole;
+    }
+
+    /// <summary>The role given by the role attribute or by ElementInternals.role, or <see langword="null"/> when the element has its implicit role.</summary>
+    private static string? GetAuthorRole(Element element)
+    {
         if (GetExplicitRole(element, element.GetAttributeValue("role")) is { } explicitRole)
         {
             if (explicitRole != "none" || !IsPresentationalConflict(element))
@@ -68,13 +83,7 @@ internal static partial class Accessibility
             return defaultRole;
         }
 
-        // https://w3c.github.io/html-aam/#att-popover: "If specified on an element with a generic or no implicit role, then the
-        // element's role instead maps to group" (the minimum role of a popover)
-        var implicitRole = GetImplicitRole(element);
-        if (implicitRole is "generic" or "" && element.IsHtmlNamespace && element.HasAttribute("popover"))
-            return "group";
-
-        return implicitRole;
+        return null;
     }
 
     /// <summary>
@@ -359,17 +368,27 @@ internal static partial class Accessibility
             return "none";
         }
 
-        var parent = element.ParentElement;
-        while (parent is not null && GetRole(parent) == "generic")
+        for (var parent = element.ParentElement; parent is not null; parent = parent.ParentElement)
         {
-            parent = parent.ParentElement;
+            var role = GetListItemAncestorRole(parent);
+            if (role == "list")
+                return "listitem";
+
+            if (role != "generic")
+                break;
         }
 
-        if (parent is not null && GetRole(parent) == "list")
-            return "listitem";
-
-        return AriaOwns.Compute(element).GetOwner(element) is { } owner && GetRole(owner) == "list" ? "listitem" : "generic";
+        return AriaOwns.Compute(element).GetOwner(element) is { } owner && GetListItemAncestorRole(owner) == "list" ? "listitem" : "generic";
     }
+
+    /// <summary>
+    /// The role of an ancestor (or of the owner) of a list item, or <see langword="null"/> for an li element with its implicit
+    /// role: that role is never list, and when it is generic, the ancestors of that li element have no list either (its role is
+    /// computed from the same ancestors), so the search stops there. The role of the li ancestors is not computed, as it
+    /// recursively searches the same ancestors again, which takes exponential time in the nesting depth of the li elements
+    /// that are not in a list.
+    /// </summary>
+    private static string? GetListItemAncestorRole(Element element) => element.IsHtml(TagId.Li) ? GetAuthorRole(element) : GetRole(element);
 
     /// <summary>
     /// The role of the table of a part of a table (a row group, a row or a cell): the parts of a presentational table inherit
@@ -852,16 +871,23 @@ internal static partial class Accessibility
         /// <summary>The first heading descendant, in depth-first order, that is not hidden.</summary>
         private Element? FindFirstHeading(Element element)
         {
-            foreach (var child in GetChildren(element))
+            // An explicit stack of the children being enumerated at each level: a deeply nested document does not overflow the call stack
+            var stack = new Stack<AccessibleChildren.Enumerator>();
+            stack.Push(GetChildren(element).GetEnumerator());
+            while (stack.TryPop(out var children))
             {
-                if (child is not Element childElement || IsHiddenInTree(childElement))
+                if (!children.MoveNext())
+                    continue;
+
+                // The enumerator is a struct: the advanced copy goes back on the stack, so the siblings come after the descendants
+                stack.Push(children);
+                if (children.Current is not Element childElement || IsHiddenInTree(childElement))
                     continue;
 
                 if (GetRole(childElement) == "heading")
                     return childElement;
 
-                if (FindFirstHeading(childElement) is { } heading)
-                    return heading;
+                stack.Push(GetChildren(childElement).GetEnumerator());
             }
 
             return null;

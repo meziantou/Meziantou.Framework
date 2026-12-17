@@ -244,6 +244,30 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreateTexture_LargerThanAnArray_ReportsAnOutOfMemoryErrorWithoutChangingTheMemoryBudget()
+    {
+        // 8192 x 8192 texels of 8 bytes and 4 samples: 2^31 bytes, which does not fit in an array nor in an int
+        var result = Run(CreateDevice + """
+            async function check(action) {
+                device.pushErrorScope('out-of-memory');
+                device.pushErrorScope('validation');
+                action();
+                const validation = await device.popErrorScope();
+                const memory = await device.popErrorScope();
+                return validation?.constructor.name ?? memory?.constructor.name ?? 'ok';
+            }
+
+            const results = [];
+            results.push(await check(() => device.createTexture({ size: [8192, 8192], format: 'rgba16float', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT })));
+            results.push(await check(() => device.createBuffer({ size: 2 * 1024 * 1024, usage: GPUBufferUsage.COPY_DST })));
+            results.push(await check(() => device.createBuffer({ size: 1024, usage: GPUBufferUsage.COPY_DST })));
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { MemoryBudget = 1024 * 1024 } });
+
+        Assert.Equal("GPUOutOfMemoryError,GPUOutOfMemoryError,ok", result);
+    }
+
+    [Fact]
     public void Validation_FollowsTheDetailsOfTheSpecification()
     {
         var result = Run(CreateDevice + """
@@ -846,6 +870,57 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_SizesTheWorkgroupArraysWithTheOverridesOfEachPipeline()
+    {
+        // The pipelines share the module: each one sizes the workgroup array with its own constants, even when the other
+        // pipelines are created later (the last one exceeds the maxComputeWorkgroupStorageSize limit). The index 1000 is
+        // clamped to the last element, which the loop writes last.
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                override n: u32;
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, 2>;
+                var<workgroup> a: array<u32, n>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    for (var i = 100i; i >= 0i; i--) {
+                        a[i] = u32(i);
+                    }
+
+                    out[0] = a[1000u];
+                    out[1] = n;
+                }` });
+            const results = [];
+            const pipelines = [];
+            for (const n of [16, 8, 5000]) {
+                device.pushErrorScope('validation');
+                pipelines.push(device.createComputePipeline({ layout: 'auto', compute: { module, constants: { n } } }));
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+            }
+
+            for (const pipeline of pipelines.slice(0, 2)) {
+                const storage = device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+                const readback = device.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+                const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(pipeline);
+                pass.setBindGroup(0, bindGroup);
+                pass.dispatchWorkgroups(1);
+                pass.end();
+                encoder.copyBufferToBuffer(storage, 0, readback, 0, 8);
+                device.queue.submit([encoder.finish()]);
+                await readback.mapAsync(GPUMapMode.READ);
+                results.push(Array.from(new Uint32Array(readback.getMappedRange())).join(' '));
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,ok,error,15 16,7 8", result);
+    }
+
+    [Fact]
     public void Compute_UsesTheLinearIndicesAndTheBufferViews()
     {
         var result = Run(CreateDevice + RunCompute + """
@@ -985,6 +1060,50 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("unknown,AbortError", result);
     }
 
+    // Each function declares 16000 bytes of function variables: the program has 64 KiB of memory per invocation
+    private const string ManyFunctionVariables = """
+        function createCode(count) {
+            const functions = Array.from({ length: count }, (_, i) => `
+                fn f${i}(x: u32) -> u32 {
+                    var a: array<u32, 4000>;
+                    a[x] = x + ${i}u;
+                    return a[x];
+                }`).join('');
+            const calls = Array.from({ length: count }, (_, i) => `f${i}(id.x)`).join(' + ');
+            return `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+                ${functions}
+
+                @compute @workgroup_size(256)
+                fn main(@builtin(global_invocation_id) id: vec3u) {
+                    if (id.x < 2u) { out[id.x] = ${calls}; }
+                }`;
+        }
+
+        """;
+
+    [Fact]
+    public void Compute_RunsTheFunctionsWithVariablesThatFitTheMemoryOfAnInvocation()
+    {
+        var result = Run(CreateDevice + RunCompute + ManyFunctionVariables + """
+            document.title = Array.from(new Uint32Array(await runCompute(createCode(4), 8, 1))).join();
+            """);
+
+        Assert.Equal("6,10", result);
+    }
+
+    [Fact]
+    public void Compute_LosesTheDeviceWhenTheFunctionVariablesExceedTheMemoryOfAnInvocation()
+    {
+        var result = Run(CreateDevice + RunCompute + ManyFunctionVariables + """
+            const lost = runCompute(createCode(5), 8, 4).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, info.message, await lost].join();
+            """);
+
+        Assert.Equal("unknown,The private and function variables of the shader use more than 65536 bytes per invocation.,AbortError", result);
+    }
+
     // Creates the shader modules, submits the commands (a validation error rejects) and reads the pixels of an rgba8unorm texture
     private const string Render = """
         async function createModule(code) {
@@ -1108,6 +1227,95 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("191 0 64 64,191 0 64 64", result);
+    }
+
+    [Fact]
+    public void Render_DrawsTheTriangleStripsOfManyVertices()
+    {
+        // The draws are long enough for the vertices to be processed in several parts: a quad at the end of a strip keeps its winding
+        var result = Run(CreateDevice + Render + """
+            async function drawStrip(quadStart, count, indices) {
+                const module = await createModule(`
+                    const corners = array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(1, 1));
+
+                    @vertex
+                    fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                        if (vertex < ${quadStart}u) { return vec4f(-1, -1, 0, 1); }
+                        return vec4f(corners[min(vertex - ${quadStart}u, 3u)], 0, 1);
+                    }
+
+                    @fragment
+                    fn fs(@builtin(front_facing) front: bool) -> @location(0) vec4f {
+                        return select(vec4f(0, 1, 0, 1), vec4f(1, 0, 0, 1), front);
+                    }`);
+                const pipeline = device.createRenderPipeline({
+                    layout: 'auto',
+                    vertex: { module },
+                    fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                    primitive: { topology: 'triangle-strip', stripIndexFormat: indices ? 'uint32' : undefined },
+                });
+                const target = createTarget(2);
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+                pass.setPipeline(pipeline);
+                if (indices) {
+                    const buffer = device.createBuffer({ size: indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+                    device.queue.writeBuffer(buffer, 0, indices);
+                    pass.setIndexBuffer(buffer, 'uint32');
+                    pass.drawIndexed(indices.length);
+                } else {
+                    pass.draw(count);
+                }
+
+                pass.end();
+                await submit(encoder);
+                const pixel = await readPixels(target);
+                return [pixel(1, 0), pixel(0, 1)].map(p => p === '255 0 0 255' ? 'front' : p === '0 255 0 255' ? 'back' : p).join(' ');
+            }
+
+            const length = 49152;
+            const results = [];
+            for (let quadStart = length - 4; quadStart <= length; quadStart++) {
+                results.push(await drawStrip(quadStart, quadStart + 4));
+            }
+
+            // A restart starts a new strip: its first triangle is front-facing
+            const indices = new Uint32Array(length + 1).map((_, i) => i);
+            indices[length - 4] = 0xFFFFFFFF;
+            results.push(await drawStrip(length - 3, 0, indices));
+            document.title = results.join();
+            """);
+
+        Assert.Equal("front front,back back,front front,back back,front front,front front", result);
+    }
+
+    [Fact]
+    public void Render_LosesTheDeviceWhenADrawOfManyVerticesRunsTooLong()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs() -> @builtin(position) vec4f {
+                    return vec4f(0, 0, 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const target = createTarget(2);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.draw(0xFFFFFFFF);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 2_000 } });
+
+        Assert.Equal("unknown", result);
     }
 
     [Fact]

@@ -76,7 +76,7 @@ internal sealed partial class DisplayListRasterizer
                 Gamma = GlyphGamma,
             };
 
-            var pen = stroke is null ? null : CreatePen(brush, boldWidth > 0 ? stroke with { Width = stroke.Width + boldWidth } : stroke);
+            var pen = stroke is null ? null : CreatePen(brush, boldWidth > 0 ? stroke with { Width = stroke.Width + boldWidth } : stroke, path: null);
             var state = new GlyphRunState(imagingFont, font.Size, segment, options, brush, pen);
             if (scaleX != 1)
             {

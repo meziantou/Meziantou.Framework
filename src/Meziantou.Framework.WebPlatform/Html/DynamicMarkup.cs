@@ -364,15 +364,32 @@ internal static class DynamicMarkup
     /// <exception cref="DomException">The context element is a script element.</exception>
     public static HtmlStreamWriter StreamHtml(Node target, Node? referenceChild, FragmentParserOptions options, bool safe)
     {
-        // Streaming into a script element would prepare it with only a part of its source text
-        if (IsScriptElement(GetParserContextElement(target)))
-            throw new DomException("HTML cannot be streamed into a script element", "NotSupportedError");
+        // The context element is checked before the sanitizer configuration is validated
+        ThrowIfScriptContextElement(target);
 
         // The configuration is copied: a change of the Sanitizer object while streaming does not affect the parser
         var sanitizer = options.GetSanitizerConfiguration(safe);
         var configuration = sanitizer is null ? null : SanitizerConfiguration.GetEffectiveConfiguration(sanitizer.Clone(), safe);
         var scriptingMode = !safe && options.ShouldRunScripts ? ParserScriptingMode.Fragment : ParserScriptingMode.Inert;
+        return StreamHtml(target, referenceChild, scriptingMode, configuration);
+    }
+
+    /// <summary>
+    /// Creates a parser that streams HTML into <paramref name="target"/>, sanitized while it is parsed with
+    /// <paramref name="configuration"/> (an effective configuration, see <see cref="SanitizerConfiguration.GetEffectiveConfiguration"/>), or not sanitized.
+    /// </summary>
+    /// <exception cref="DomException">The context element is a script element.</exception>
+    public static HtmlStreamWriter StreamHtml(Node target, Node? referenceChild, ParserScriptingMode scriptingMode, SanitizerConfiguration? configuration)
+    {
+        ThrowIfScriptContextElement(target);
         return HtmlDocumentParser.CreateStreamingParser(target, referenceChild, scriptingMode, configuration);
+    }
+
+    private static void ThrowIfScriptContextElement(Node target)
+    {
+        // Streaming into a script element would prepare it with only a part of its source text
+        if (IsScriptElement(GetParserContextElement(target)))
+            throw new DomException("HTML cannot be streamed into a script element", "NotSupportedError");
     }
 
     /// <summary>

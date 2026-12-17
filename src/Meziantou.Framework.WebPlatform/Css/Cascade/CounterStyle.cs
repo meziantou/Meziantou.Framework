@@ -239,7 +239,7 @@ internal sealed class CounterStyle
 
             // https://drafts.csswg.org/css-counter-styles-3/#fixed-system
             case CounterStyleSystem.Fixed:
-                return value >= FirstSymbolValue && value - FirstSymbolValue < symbols.Length ? symbols[value - FirstSymbolValue] : null;
+                return value >= FirstSymbolValue && (ulong)(value - FirstSymbolValue) < (ulong)symbols.Length ? symbols[value - FirstSymbolValue] : null;
 
             // https://drafts.csswg.org/css-counter-styles-3/#symbolic-system: the symbol is doubled, tripled... on each pass
             case CounterStyleSystem.Symbolic:
@@ -523,9 +523,8 @@ internal sealed class CounterStyle
         CounterStyleSystem algorithm;
         switch (keyword)
         {
-            // "If a @counter-style uses the extends system, it must not contain a symbols or additive-symbols descriptor"
-            case "extends" when system is [_, CssPreservedToken { Type: CssTokenType.Ident } extendedName] && symbols.Length == 0 && additiveSymbols.Length == 0:
-                extended = resolveExtended(new CounterStyleReference(predefined ? extendedName.Value : NormalizeName(extendedName.Value), scope, predefined));
+            case "extends" when GetExtendedReference(rule, scope, predefined) is { } extendedReference:
+                extended = resolveExtended(extendedReference);
                 algorithm = extended.System;
                 break;
 
@@ -576,6 +575,27 @@ internal sealed class CounterStyle
             PadSymbol = pad?.Symbol ?? extended?.PadSymbol ?? "",
             Fallback = fallback ?? extended?.Fallback ?? new CounterStyleReference("decimal", Scope: null, Predefined: true),
         };
+    }
+
+    /// <summary>
+    /// Returns the counter style that a @counter-style rule extends (https://drafts.csswg.org/css-counter-styles-3/#extends-system),
+    /// or null when the rule does not use the extends system or does not define a counter style.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="scope">The tree of the rule, the name of the extended style is looked up from.</param>
+    /// <param name="predefined">The rule is a predefined counter style: its names reference predefined counter styles.</param>
+    public static CounterStyleReference? GetExtendedReference(CssCounterStyleRule rule, Node? scope, bool predefined)
+    {
+        // "If a @counter-style uses the extends system, it must not contain a symbols or additive-symbols descriptor"
+        if (rule.GetDescriptorValue("system") is [CssPreservedToken { Type: CssTokenType.Ident } keyword, CssPreservedToken { Type: CssTokenType.Ident } extendedName]
+            && InfraAscii.EqualsIgnoreAsciiCase(keyword.Value, "extends")
+            && ParseSymbols(rule.GetDescriptorValue("symbols")) is { Length: 0 }
+            && ParseAdditiveSymbols(rule.GetDescriptorValue("additive-symbols")) is { Length: 0 })
+        {
+            return new CounterStyleReference(predefined ? extendedName.Value : NormalizeName(extendedName.Value), scope, predefined);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -716,13 +736,16 @@ internal sealed class CounterStyle
         return TryGetInteger(length, out var lengthValue) && GetSymbol(symbol) is { } symbolValue ? (Math.Max(lengthValue, 0), symbolValue) : null;
     }
 
-    /// <summary>An &lt;integer&gt;: a number, or a math function, whose result is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-range).</summary>
+    /// <summary>
+    /// An &lt;integer&gt;: a number, or a math function, whose result is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-range).
+    /// As in the browsers, the value is clamped to the range of the 32-bit integers, the range of the counter values.
+    /// </summary>
     private static bool TryGetInteger(CssComponentValue value, out long result)
     {
         switch (value)
         {
             case CssPreservedToken { Type: CssTokenType.Number } number:
-                result = (long)number.NumericValue;
+                result = (long)Math.Clamp(number.NumericValue, int.MinValue, int.MaxValue);
                 return true;
 
             case CssFunction function when CssCalc.Evaluate(function, CalcContext) is { IsResolved: true, Unit: "" } calc && !double.IsNaN(calc.Value):

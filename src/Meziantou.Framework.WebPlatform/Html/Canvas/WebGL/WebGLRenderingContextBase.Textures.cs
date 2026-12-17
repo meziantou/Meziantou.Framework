@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Scripting;
 using static Meziantou.Framework.WebPlatform.Dom.WebGLConstants;
 
@@ -8,6 +9,15 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 // The images of the textures: their specification, the upload of the pixels and the copies from the framebuffer
 public abstract partial class WebGLRenderingContextBase
 {
+    /// <summary>The textures of the context that have images, for the budget of their storage (a collected texture leaves the table).</summary>
+    private readonly ConditionalWeakTable<WebGLTexture, object?> _texturesWithImages = new();
+
+    /// <summary>
+    /// An upper bound of the storage of the images of the textures of the context: the images that are replaced and the
+    /// textures that are deleted or collected are subtracted when the bound exceeds the budget.
+    /// </summary>
+    private long _textureStorageBytes;
+
     /// <summary>The texels decoded from the data of an upload, in the order of the data (first row first).</summary>
     private protected sealed class DecodedPixels(int width, int height, int depth)
     {
@@ -154,6 +164,63 @@ public abstract partial class WebGLRenderingContextBase
     }
 
     /// <summary>
+    /// Validates the storage of an image that replaces the image of a face (given by the target) and a level of a texture: see
+    /// <see cref="ReserveTextureStorage(WebGLTexture, long, long, long)"/>.
+    /// </summary>
+    private bool ReserveTextureImage(WebGLTexture texture, uint target, int level, int width, int height, int depth)
+    {
+        var bytes = (long)width * height * depth * WebGLImage.BytesPerTexel;
+        var replacedBytes = texture.Images.GetValueOrDefault((GetFace(target), level))?.StorageBytes ?? 0;
+        return ReserveTextureStorage(texture, bytes, bytes, replacedBytes);
+    }
+
+    /// <summary>
+    /// Validates that new images can be stored in a texture, before they are created: <c>OUT_OF_MEMORY</c> when the largest
+    /// one exceeds <see cref="WebGLLimits.MaxTextureImageBytes"/>, or when the images of the textures of the context would
+    /// exceed <see cref="WebGLLimits.MaxTextureStorageBytes"/>. The texels of an image are allocated when they are first
+    /// written, so a small upload must not allocate a storage larger than the budget.
+    /// </summary>
+    /// <param name="texture">The texture of the new images.</param>
+    /// <param name="largestImageBytes">The storage of the largest new image.</param>
+    /// <param name="bytes">The storage of all the new images.</param>
+    /// <param name="replacedBytes">The storage of the images of the texture that the new images replace.</param>
+    private protected bool ReserveTextureStorage(WebGLTexture texture, long largestImageBytes, long bytes, long replacedBytes)
+    {
+        if (largestImageBytes > WebGLLimits.MaxTextureImageBytes)
+        {
+            SynthesizeError(OUT_OF_MEMORY);
+            return false;
+        }
+
+        if (_textureStorageBytes + bytes > WebGLLimits.MaxTextureStorageBytes)
+        {
+            // The bound is over the budget: count the images of the live textures again, without the replaced images
+            var total = 0L;
+            foreach (var (other, _) in _texturesWithImages)
+            {
+                if (!other.IsDeleted)
+                {
+                    foreach (var image in other.Images.Values)
+                    {
+                        total += image.StorageBytes;
+                    }
+                }
+            }
+
+            _textureStorageBytes = total;
+            if (total - replacedBytes + bytes > WebGLLimits.MaxTextureStorageBytes)
+            {
+                SynthesizeError(OUT_OF_MEMORY);
+                return false;
+            }
+        }
+
+        _textureStorageBytes += bytes;
+        _texturesWithImages.AddOrUpdate(texture, value: null);
+        return true;
+    }
+
+    /// <summary>
     /// Specifies a level of a 2D texture or of a face of a cube map from an <c>ArrayBufferView</c> of pixels, or with transparent
     /// black pixels when it is null (https://registry.khronos.org/webgl/specs/latest/1.0/#5.14.8).
     /// </summary>
@@ -195,17 +262,21 @@ public abstract partial class WebGLRenderingContextBase
         if (description is null || !ValidateLevelAndSize(target, level, width, height, depth, border) || !ValidateMutable(texture))
             return;
 
+        if (pixels is null && PixelUnpackBufferBinding is not null)
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return;
+        }
+
+        if (!ReserveTextureImage(texture, target, level, width, height, depth))
+            return;
+
         DecodedPixels? decoded = null;
         if (pixels is not null)
         {
             decoded = DecodePixels(pixels, srcOffset, format, type, width, height, depth, is3D);
             if (decoded is null)
                 return;
-        }
-        else if (PixelUnpackBufferBinding is not null)
-        {
-            SynthesizeError(INVALID_OPERATION);
-            return;
         }
 
         var image = new WebGLImage(width, height, depth, description, type);
@@ -257,7 +328,7 @@ public abstract partial class WebGLRenderingContextBase
             return;
 
         var description = ValidateTextureFormat(target, internalformat, format, type);
-        if (description is null || !ValidateLevelAndSize(target, level, width, height, depth, border) || !ValidateMutable(texture))
+        if (description is null || !ValidateLevelAndSize(target, level, width, height, depth, border) || !ValidateMutable(texture) || !ReserveTextureImage(texture, target, level, width, height, depth))
             return;
 
         var reshaped = new DecodedPixels(width, height, depth);
@@ -300,7 +371,7 @@ public abstract partial class WebGLRenderingContextBase
             (width, height) = (bitmap.Width, bitmap.Height);
         }
 
-        if (!ValidateLevelAndSize(target, level, width, height, 1, border))
+        if (!ValidateLevelAndSize(target, level, width, height, 1, border) || !ReserveTextureImage(texture, target, level, width, height, 1))
             return;
 
         var image = new WebGLImage(width, height, 1, description, type);
@@ -421,16 +492,25 @@ public abstract partial class WebGLRenderingContextBase
             return null;
         }
 
-        var data = bytes.Span[(int)start..];
-        var pixelSize = WebGLFormats.GetPixelSize(format, type);
         var rowLength = IsWebGL2 && UnpackRowLength > 0 ? UnpackRowLength : width;
         var imageHeight = IsWebGL2 && UnpackImageHeight > 0 && is3D ? UnpackImageHeight : height;
-        var alignment = UnpackAlignment;
-        long rowStride = ((((long)rowLength * pixelSize) + alignment - 1) / alignment) * alignment;
-        var imageStride = rowStride * imageHeight;
         var skipPixels = IsWebGL2 ? UnpackSkipPixels : 0;
         var skipRows = IsWebGL2 ? UnpackSkipRows : 0;
         var skipImages = IsWebGL2 && is3D ? UnpackSkipImages : 0;
+
+        // https://registry.khronos.org/webgl/specs/latest/2.0/#PIXEL_STORE_PARAM_CONSTRAINTS: the rows of the data (and the
+        // images of the data of a 3D upload) do not overlap
+        if ((long)skipPixels + width > rowLength || (is3D && (long)skipRows + height > imageHeight))
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return null;
+        }
+
+        var data = bytes.Span[(int)start..];
+        var pixelSize = WebGLFormats.GetPixelSize(format, type);
+        var alignment = UnpackAlignment;
+        long rowStride = ((((long)rowLength * pixelSize) + alignment - 1) / alignment) * alignment;
+        var imageStride = rowStride * imageHeight;
         long offset = (skipImages * imageStride) + (skipRows * rowStride) + ((long)skipPixels * pixelSize);
         if (width > 0 && height > 0 && depth > 0)
         {
@@ -820,6 +900,9 @@ public abstract partial class WebGLRenderingContextBase
             return;
         }
 
+        if (!ReserveTextureImage(texture, target, level, width, height, depth))
+            return;
+
         var image = new WebGLImage(width, height, depth, format, 0) { CompressedData = bytes };
         S3tc.Decode(image, bytes);
         texture.Images[(GetFace(target), level)] = image;
@@ -965,6 +1048,9 @@ public abstract partial class WebGLRenderingContextBase
             SynthesizeError(INVALID_OPERATION);
             return;
         }
+
+        if (!ReserveTextureImage(texture, target, level, width, height, 1))
+            return;
 
         var image = new WebGLImage(width, height, 1, format, UNSIGNED_BYTE);
         CopyFromReadSource(source, image, x, y, 0, 0, 0, width, height);
@@ -1241,6 +1327,25 @@ public abstract partial class WebGLRenderingContextBase
                 return;
             }
         }
+
+        // The storage of the generated levels, and of the levels they replace
+        long bytes = 0, largestBytes = 0, replacedBytes = 0;
+        for (var face = 0; face < faces; face++)
+        {
+            var image = texture.Images[(face, baseLevel)];
+            var (width, height, depth, level) = (image.Width, image.Height, image.Depth, baseLevel);
+            while (width > 1 || height > 1 || (target == TEXTURE_3D && depth > 1))
+            {
+                (width, height, depth, level) = (Math.Max(1, width / 2), Math.Max(1, height / 2), target == TEXTURE_3D ? Math.Max(1, depth / 2) : depth, level + 1);
+                var levelBytes = (long)width * height * depth * WebGLImage.BytesPerTexel;
+                bytes += levelBytes;
+                largestBytes = Math.Max(largestBytes, levelBytes);
+                replacedBytes += texture.Images.GetValueOrDefault((face, level))?.StorageBytes ?? 0;
+            }
+        }
+
+        if (!ReserveTextureStorage(texture, largestBytes, bytes, replacedBytes))
+            return;
 
         for (var face = 0; face < faces; face++)
         {

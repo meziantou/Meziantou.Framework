@@ -204,7 +204,9 @@ public sealed partial class HtmlMinifyFormatter
         /// <summary>
         /// Writes the value with only the escaping needed to parse it back: <c>&lt;</c> in text, the quote of an attribute
         /// value, and <c>&amp;</c> when it could start a character reference (followed by an alphanumeric or a number sign,
-        /// or at the end of a text, which may be followed by another text node).
+        /// or at the end of a text, which may be followed by another text node). Like the HTML serialization algorithm
+        /// (https://html.spec.whatwg.org/multipage/parsing.html#escapingString), an attribute value also has its
+        /// <c>&lt;</c> and <c>&gt;</c> escaped.
         /// </summary>
         private void WriteMinimallyEscaped(string value, char? quote, bool isText)
         {
@@ -219,9 +221,13 @@ public sealed partial class HtmlMinifyFormatter
                     var mustEscape = i + 1 < span.Length ? char.IsAsciiLetterOrDigit(span[i + 1]) || span[i + 1] == '#' : isText;
                     replacement = mustEscape ? "&amp;" : null;
                 }
-                else if (c == '<' && isText)
+                else if (c == '<')
                 {
                     replacement = "&lt;";
+                }
+                else if (c == '>' && !isText)
+                {
+                    replacement = "&gt;";
                 }
                 else if (c == '"' && quote == '"')
                 {

@@ -51,7 +51,7 @@ internal static partial class MediaContainer
     // The limits protect against hostile inputs: real files have a handful of tracks, and the samples are only counted
     internal const int MaxTracks = 64;
     internal const int MaxVideoSizes = 256;
-    private const int MaxSamples = 1 << 20;
+    internal const int MaxSamples = 1 << 20;
     private const int MaxFrameSearch = 1 << 17;
 
     /// <summary>The number of bytes <see cref="SniffContainer"/> needs to identify all the containers (<c>RIFF</c>, the size, <c>WAVE</c>).</summary>

@@ -408,7 +408,14 @@ internal enum LineJoin : byte
 /// <param name="MiterLimit">The limit of the ratio of the miter length to the stroke width.</param>
 /// <param name="Dashes">The lengths of the dashes and of the gaps (an even number of positive values), or null for a solid stroke.</param>
 /// <param name="DashOffset">The distance into the dash pattern at the start of each subpath.</param>
-internal sealed record StrokeStyle(double Width, LineCap Cap = LineCap.Butt, LineJoin Join = LineJoin.Miter, double MiterLimit = 4, double[]? Dashes = null, double DashOffset = 0);
+internal sealed record StrokeStyle(double Width, LineCap Cap = LineCap.Butt, LineJoin Join = LineJoin.Miter, double MiterLimit = 4, double[]? Dashes = null, double DashOffset = 0)
+{
+    /// <summary>
+    /// The maximum number of dashes of a stroke: beyond, the stroke is not dashed, as in Chromium (Skia gives up dashing a path
+    /// beyond 1 million dashes).
+    /// </summary>
+    public const double MaxDashCount = 1_000_000;
+}
 
 /// <summary>
 /// How an image is sampled when it is scaled (https://drafts.csswg.org/css-images-3/#the-image-rendering): the backend chooses

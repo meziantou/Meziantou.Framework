@@ -26,8 +26,9 @@ internal static class EcmaScriptRegex
     // so backtracking never splits a surrogate pair.
     private const string HighSurrogateCodePoint = "[\\uD800-\\uDBFF](?:[\\uDC00-\\uDFFF]|(?![\\uDC00-\\uDFFF]))";
 
-    // Any code point: a surrogate pair, or any other single code unit (including lone surrogates)
-    private const string AnyCodePoint = "(?:[^\\uD800-\\uDBFF]|" + HighSurrogateCodePoint + ")";
+    // A code point that starts with a high surrogate in an input that has no surrogate code unit: only a surrogate pair can match,
+    // so the lookahead that keeps a lone high surrogate from splitting a pair is not needed
+    private const string SurrogatePair = "[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]";
     private const string LineTerminators = "\\n\\r\\u2028\\u2029";
 
     // https://tc39.es/ecma262/#sec-compiletocharset (\s: WhiteSpace and LineTerminator)
@@ -39,16 +40,27 @@ internal static class EcmaScriptRegex
     // stack overflow SyntaxError).
     private const int MaxNestingDepth = 256;
 
+    // The non-backtracking engine matches in linear time, so it needs no timeout, and it does not find some matches of large
+    // patterns when it has one (.NET 10 and 11, e.g. "^.*9{1500}$" on 1,500 "9"): the explicit infinite timeout also replaces
+    // the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT).
+    private static readonly TimeSpan NonBacktrackingMatchTimeout = Regex.InfiniteMatchTimeout;
+
     /// <summary>RegExpCreate(pattern, "v" or "vi"): returns the regular expression, or null if the pattern is not valid.</summary>
     /// <remarks>
     /// ECMAScript regular expressions have no timeout: the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT) applies.
     /// </remarks>
-    public static Regex? Create(string pattern, bool ignoreCase) => Create(pattern, ignoreCase, Regex.InfiniteMatchTimeout);
+    public static Regex? Create(string pattern, bool ignoreCase) => Create(pattern, ignoreCase, Regex.InfiniteMatchTimeout, preferNonBacktracking: false);
 
     /// <summary>RegExpCreate(pattern, "v" or "vi") with a match timeout: returns the regular expression, or null if the pattern is not valid.</summary>
-    /// <remarks><see cref="Regex.InfiniteMatchTimeout"/> uses the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT).</remarks>
+    /// <remarks>
+    /// <see cref="Regex.InfiniteMatchTimeout"/> uses the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT). When
+    /// <paramref name="preferNonBacktracking"/> is set and the translated pattern has no construct that needs backtracking
+    /// (lookarounds, backreferences), the regular expression uses <see cref="RegexOptions.NonBacktracking"/>: it matches in linear
+    /// time, without timeout, and only the callers that do not use the captures can use it, as the captures of this engine do not
+    /// follow the ECMAScript semantics.
+    /// </remarks>
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Without an explicit timeout, the application default timeout applies")]
-    public static Regex? Create(string pattern, bool ignoreCase, TimeSpan matchTimeout)
+    public static Regex? Create(string pattern, bool ignoreCase, TimeSpan matchTimeout, bool preferNonBacktracking)
     {
         var translated = Translate(pattern);
         if (translated is null)
@@ -58,6 +70,22 @@ internal static class EcmaScriptRegex
         if (ignoreCase)
         {
             options |= RegexOptions.IgnoreCase;
+        }
+
+        if (preferNonBacktracking)
+        {
+            try
+            {
+                return new Regex(translated, options | RegexOptions.NonBacktracking, NonBacktrackingMatchTimeout);
+            }
+            catch (NotSupportedException)
+            {
+                // The pattern uses a construct that needs backtracking, or is too large for this engine
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         try
@@ -70,12 +98,59 @@ internal static class EcmaScriptRegex
         }
     }
 
+    /// <summary>
+    /// RegExpCreate(pattern, "v" or "vi") with <see cref="RegexOptions.NonBacktracking"/>, for the inputs that have no surrogate
+    /// code unit: returns the regular expression, or null if the pattern is not valid or has a construct that needs backtracking
+    /// (lookarounds, backreferences...).
+    /// </summary>
+    /// <remarks>
+    /// The regular expression matches in linear time, and only tells whether an input matches: its captures do not follow the
+    /// ECMAScript semantics. A supplementary code point is matched as a surrogate pair only, without the lookahead that keeps a
+    /// lone high surrogate from splitting a pair, and an iteration of a quantifier can match the empty string, which does not
+    /// change whether an input matches when the pattern has no backreference.
+    /// </remarks>
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The non-backtracking engine matches in linear time")]
+    public static Regex? CreateNonBacktrackingForInputWithoutSurrogates(string pattern, bool ignoreCase)
+    {
+        var translated = Translate(pattern, matchOnlyWithoutSurrogates: true);
+        if (translated is null)
+            return null;
+
+        var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+        if (ignoreCase)
+        {
+            options |= RegexOptions.IgnoreCase;
+        }
+
+        try
+        {
+            return new Regex(translated, options, NonBacktrackingMatchTimeout);
+        }
+        catch (NotSupportedException)
+        {
+            // The pattern uses a construct that needs backtracking, or is too large for this engine
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Translates a pattern (with the v flag) to a .NET pattern, or returns null if the pattern is not valid.</summary>
-    public static string? Translate(string pattern)
+    public static string? Translate(string pattern) => Translate(pattern, matchOnlyWithoutSurrogates: false);
+
+    /// <summary>Translates a pattern (with the v flag) to a .NET pattern, or returns null if the pattern is not valid.</summary>
+    /// <param name="pattern">The ECMAScript pattern.</param>
+    /// <param name="matchOnlyWithoutSurrogates">
+    /// Whether the .NET pattern only tells whether an input that has no surrogate code unit matches (see
+    /// <see cref="CreateNonBacktrackingForInputWithoutSurrogates"/>): it then needs fewer lookarounds and backreferences.
+    /// </param>
+    private static string? Translate(string pattern, bool matchOnlyWithoutSurrogates)
     {
         try
         {
-            return new Translator(pattern).Translate();
+            return new Translator(pattern, matchOnlyWithoutSurrogates).Translate();
         }
         catch (FormatException)
         {
@@ -87,6 +162,11 @@ internal static class EcmaScriptRegex
     {
         private readonly int[] _input;
         private readonly Dictionary<string, int> _groupNames = new(StringComparer.Ordinal);
+        private readonly bool _matchOnlyWithoutSurrogates;
+        private readonly string _highSurrogateCodePoint;
+
+        // Any code point: a surrogate pair, or any other single code unit (including lone surrogates)
+        private readonly string _anyCodePoint;
         private int _position;
         private int _groupCount;
         private int _helperGroupCount;
@@ -95,8 +175,11 @@ internal static class EcmaScriptRegex
         private bool _dotAll;
         private bool _multiline;
 
-        public Translator(string pattern)
+        public Translator(string pattern, bool matchOnlyWithoutSurrogates)
         {
+            _matchOnlyWithoutSurrogates = matchOnlyWithoutSurrogates;
+            _highSurrogateCodePoint = matchOnlyWithoutSurrogates ? SurrogatePair : HighSurrogateCodePoint;
+            _anyCodePoint = "(?:[^\\uD800-\\uDBFF]|" + _highSurrogateCodePoint + ")";
             var codePoints = new List<int>(pattern.Length);
             for (var i = 0; i < pattern.Length; i++)
             {
@@ -174,13 +257,23 @@ internal static class EcmaScriptRegex
                         if (i + 2 < _input.Length && _input[i + 2] == '<' && i + 3 < _input.Length && _input[i + 3] is not '=' and not '!')
                         {
                             _groupCount++;
-                            var end = Array.IndexOf(_input, '>', i + 3);
-                            if (end < 0)
+
+                            // The name ends at the first code point that cannot be part of it, so each name is read once
+                            var start = i + 3;
+                            var end = start;
+                            while (end < _input.Length && IsGroupNameCodePoint(_input[end], isStart: end == start))
+                            {
+                                end++;
+                            }
+
+                            if (end == start || end >= _input.Length || _input[end] != '>')
                                 throw Error();
 
-                            var name = CodePointsToString(_input.AsSpan(i + 3, end - i - 3));
+                            var name = CodePointsToString(_input.AsSpan(start, end - start));
                             if (!_groupNames.TryAdd(name, _groupCount))
                                 throw Error(); // Duplicate group name
+
+                            i = end;
                         }
                     }
                     else
@@ -275,7 +368,7 @@ internal static class EcmaScriptRegex
                 return atomNullable;
             }
 
-            if (min == 0 && atomNullable && _lookbehindDepth == 0)
+            if (min == 0 && atomNullable && _lookbehindDepth == 0 && !_matchOnlyWithoutSurrogates)
             {
                 // RepeatMatcher (https://tc39.es/ecma262/#sec-runtime-semantics-repeatmatcher-abstract-operation): once the minimum
                 // is reached, an iteration that matches the empty string fails (e.g. "(.*)?" leaves the group undefined at the end of
@@ -375,7 +468,7 @@ internal static class EcmaScriptRegex
             {
                 case '.':
                     _position++;
-                    return (_dotAll ? AnyCodePoint : CodePointNotIn(LineTerminators), true, false);
+                    return (_dotAll ? _anyCodePoint : CodePointNotIn(LineTerminators), true, false);
 
                 case '(':
                 {
@@ -502,17 +595,21 @@ internal static class EcmaScriptRegex
             return result;
         }
 
+        // RegExpIdentifierStart and RegExpIdentifierPart (without the escapes)
+        private static bool IsGroupNameCodePoint(int c, bool isStart)
+        {
+            return isStart
+                ? c is '$' or '_' || UnicodeProperties.IsIdStart(c)
+                : c is '$' or 0x200C or 0x200D || UnicodeProperties.IsIdContinue(c);
+        }
+
         // GroupName :: < RegExpIdentifierName >
         private string ParseGroupName()
         {
             var start = _position;
             while (!IsEof && Peek() != '>')
             {
-                var c = Peek();
-                var isValid = _position == start
-                    ? c is '$' or '_' || UnicodeProperties.IsIdStart(c)
-                    : c is '$' or 0x200C or 0x200D || UnicodeProperties.IsIdContinue(c);
-                if (!isValid)
+                if (!IsGroupNameCodePoint(Peek(), isStart: _position == start))
                     throw Error();
 
                 _position++;
@@ -594,7 +691,7 @@ internal static class EcmaScriptRegex
             }
         }
 
-        private static ClassItem GetUnicodePropertyItem(string expression)
+        private ClassItem GetUnicodePropertyItem(string expression)
         {
             var separator = expression.IndexOf('=', StringComparison.Ordinal);
             string value;
@@ -611,7 +708,7 @@ internal static class EcmaScriptRegex
                 switch (expression)
                 {
                     case "Any":
-                        return new ClassItem(Pattern: AnyCodePoint);
+                        return new ClassItem(Pattern: _anyCodePoint);
                     case "ASCII":
                         return new ClassItem("\\u0000-\\u007F");
                     case "Assigned":
@@ -950,7 +1047,7 @@ internal static class EcmaScriptRegex
         }
 
         /// <summary>A code point that is not in a set of BMP code points (the content of a .NET character class): the supplementary code points match.</summary>
-        private static string CodePointNotIn(string classContent) => "(?:[^" + classContent + "\\uD800-\\uDBFF]|" + HighSurrogateCodePoint + ")";
+        private string CodePointNotIn(string classContent) => "(?:[^" + classContent + "\\uD800-\\uDBFF]|" + _highSurrogateCodePoint + ")";
 
         private static (string Pattern, bool IsSingle) EmitCodePoint(int codePoint)
         {
@@ -964,10 +1061,10 @@ internal static class EcmaScriptRegex
         private static string EscapeCodeUnit(int value) => char.IsAsciiLetterOrDigit((char)value) || value == '_' ? ((char)value).ToString() : "\\u" + value.ToString("X4", CultureInfo.InvariantCulture);
 
         /// <summary>Returns a .NET pattern that matches one element (a code point, or a string of \q) of the class.</summary>
-        private static string EmitClass(ClassNode node)
+        private string EmitClass(ClassNode node)
         {
             if (node.Items.Count == 0)
-                return node.Negated ? AnyCodePoint : "(?!)";
+                return node.Negated ? _anyCodePoint : "(?!)";
 
             // The simple case: BMP ranges and escapes that are a .NET character class
             if (node.Items.TrueForAll(i => i.NetClass is not null || (i.Range is { } r && r.To <= 0xFFFF)))
@@ -1002,7 +1099,7 @@ internal static class EcmaScriptRegex
             }
 
             var union = "(?:" + string.Join('|', alternatives) + ")";
-            return node.Negated ? "(?:(?!" + union + ")" + AnyCodePoint + ")" : union;
+            return node.Negated ? "(?:(?!" + union + ")" + _anyCodePoint + ")" : union;
         }
 
         private static void AppendClassContent(StringBuilder content, ClassItem item)
@@ -1021,7 +1118,7 @@ internal static class EcmaScriptRegex
             }
         }
 
-        private static string EmitItem(ClassItem item)
+        private string EmitItem(ClassItem item)
         {
             if (item.Pattern is not null)
                 return item.Pattern;

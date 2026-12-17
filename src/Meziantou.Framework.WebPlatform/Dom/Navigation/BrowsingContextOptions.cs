@@ -1000,8 +1000,13 @@ public abstract class DocumentLoader
     /// </summary>
     /// <param name="httpClient">
     /// The client used to send the requests. Its handler should not use its own cookies (<c>UseCookies = false</c>) when
-    /// <see cref="BrowsingContextOptions.CookieJar"/> is set. When null, a shared loader is returned, whose client
-    /// does not follow the redirects, does not use cookies, and decompresses the responses.
+    /// <see cref="BrowsingContextOptions.CookieJar"/> is set. It should not follow the redirects (<c>AllowAutoRedirect = false</c>):
+    /// the redirects the client follows are requested before the checks of the library, so that, for instance, an
+    /// <c>http:</c> redirect to a host of <see cref="BrowsingContextOptions.Hsts"/> is sent over <c>http:</c> and its response is
+    /// a network error. Its default request headers (<see cref="HttpClient.DefaultRequestHeaders"/>, such as an
+    /// <c>Authorization</c> header) are sent with every request, to any URL, including the redirects to another origin: set
+    /// them only when the documents request trusted URLs. When null, a shared loader is returned, whose client does not
+    /// follow the redirects, does not use cookies, and decompresses the responses.
     /// </param>
     /// <remarks>
     /// <para>

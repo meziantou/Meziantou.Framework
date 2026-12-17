@@ -108,6 +108,26 @@ public sealed class VisitedLinksTests : IDisposable
         Assert.Equal([Rgb(255, 0, 0), Rgb(1, 2, 3)], GetGlyphColors(document));
     }
 
+    [Theory]
+    [InlineData("checkbox")]
+    [InlineData("radio")]
+    public void VisitedBackgroundColor_DoesNotChangeTheAppearanceOfFormControls(string type)
+    {
+        // A widget whose background color differs from the one of the user agent style sheet loses its native appearance, which
+        // changes its baseline: the decision is made from the unvisited style, as in Chromium
+        static string Html(string inputType, string href) => $"<style>a:visited input {{ background-color: rgb(255, 0, 0) }} input {{ margin: 0 0 10px }}</style><div>X<a href='{href}'><input id=input type={inputType}></a></div>";
+        static (double X, double Y, double Width, double Height) GetRect(Document document)
+        {
+            var rect = document.GetElementById("input")!.GetBoundingClientRect();
+            return (rect.X, rect.Y, rect.Width, rect.Height);
+        }
+
+        var visited = Load(Html(type, ""), new InMemoryVisitedLinkStore());
+        var unvisited = Load(Html(type, "other.html"), new InMemoryVisitedLinkStore());
+        Assert.Equal(GetRect(unvisited), GetRect(visited));
+        Assert.Equal(unvisited.DocumentElement!.GetBoundingClientRect().Height, visited.DocumentElement!.GetBoundingClientRect().Height);
+    }
+
     [Fact]
     public void LinkBecomesVisited_WhenTheHistoryChanges()
     {

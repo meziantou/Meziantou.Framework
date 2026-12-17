@@ -29,15 +29,22 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // The whitespace text nodes removed from the tree by the xsl:strip-space declarations of an XSLT stylesheet, if any
     private readonly IXPathWhitespaceStripper? _stripper;
 
+    // Counts the moves, so that the evaluation of a single expression can be stopped (e.g. by the timeout of an XSLT transformation)
+    private readonly XPathNavigationCounter? _counter;
+
     public DomXPathNavigator(Node node)
         : this(node, stripper: null)
     {
     }
 
-    /// <summary>Creates a navigator over a tree whose whitespace text nodes are stripped by <paramref name="stripper"/> (https://www.w3.org/TR/xslt-10/#strip).</summary>
-    public DomXPathNavigator(Node node, IXPathWhitespaceStripper? stripper)
+    /// <summary>
+    /// Creates a navigator over a tree whose whitespace text nodes are stripped by <paramref name="stripper"/> (https://www.w3.org/TR/xslt-10/#strip),
+    /// and whose moves, and the moves of its clones, are counted by <paramref name="counter"/>.
+    /// </summary>
+    public DomXPathNavigator(Node node, IXPathWhitespaceStripper? stripper, XPathNavigationCounter? counter = null)
     {
         _stripper = stripper;
+        _counter = counter;
         if (node is Attr { OwnerElement: { } owner } attr)
         {
             _node = owner;
@@ -61,6 +68,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         _namespaceIndex = other._namespaceIndex;
         _detachedAttributeRoot = other._detachedAttributeRoot;
         _stripper = other._stripper;
+        _counter = other._counter;
     }
 
     /// <summary>The DOM node of the current position (the Attr node for attributes, the first Text node of a text run), or null for namespace nodes.</summary>
@@ -260,6 +268,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
                     var builder = new System.Text.StringBuilder();
                     for (var node = _node.FirstChild; node is not null; node = node.GetNextInTreeOrder(_node))
                     {
+                        _counter?.Count();
                         if (node is Text current && (_stripper is null || !_stripper.IsStripped((Text)GetFirstOfTextRun(current))))
                         {
                             builder.Append(current.Data);
@@ -358,6 +367,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstChild()
     {
+        _counter?.Count();
         if (IsOnAttribute || IsOnNamespace)
             return false;
 
@@ -371,6 +381,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNext()
     {
+        _counter?.Count();
         if (IsOnAttribute || IsOnNamespace || _node.ParentNode is null || _node is Document or DocumentFragment)
             return false;
 
@@ -384,6 +395,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToPrevious()
     {
+        _counter?.Count();
         if (IsOnAttribute || IsOnNamespace || _node.ParentNode is null || _node is Document or DocumentFragment)
             return false;
 
@@ -397,6 +409,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToParent()
     {
+        _counter?.Count();
         if (IsOnAttribute || IsOnNamespace)
         {
             _attributeIndex = -1;
@@ -421,6 +434,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override void MoveToRoot()
     {
+        _counter?.Count();
         _attributeIndex = -1;
         _namespaceIndex = -1;
         _namespaces = null;
@@ -436,6 +450,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstAttribute()
     {
+        _counter?.Count();
         if (_node is not Element element || IsOnAttribute || IsOnNamespace)
             return false;
 
@@ -453,6 +468,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNextAttribute()
     {
+        _counter?.Count();
         if (!IsOnAttribute)
             return false;
 
@@ -474,11 +490,20 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>Returns the in-scope namespaces of an element (prefix "" is the default namespace), excluding "xml".</summary>
-    private static List<(string Prefix, string Namespace)> GetInScopeNamespaces(Element element)
+    private static List<(string Prefix, string Namespace)> GetInScopeNamespaces(Element element) => GetNamespaces(element, inherited: true);
+
+    /// <summary>
+    /// Returns the namespaces that an element binds itself, by its name, its namespace declarations and the prefixes of its
+    /// attributes (excluding "xml"), in the order of <see cref="MoveToFirstNamespace"/>: the in-scope namespaces that the
+    /// element does not inherit from its parent, and the ones it binds to the same namespace as its parent.
+    /// </summary>
+    internal static List<(string Prefix, string Namespace)> GetBoundNamespaces(Element element) => GetNamespaces(element, inherited: false);
+
+    private static List<(string Prefix, string Namespace)> GetNamespaces(Element element, bool inherited)
     {
         var result = new List<(string Prefix, string Namespace)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var current = element; current is not null; current = current.ParentElement)
+        for (var current = element; current is not null; current = inherited ? current.ParentElement : null)
         {
             Add(current.Prefix ?? "", current.NamespaceUri);
             for (var i = 0; i < current.AttributeCount; i++)
@@ -509,6 +534,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope)
     {
+        _counter?.Count();
         if (_node is not Element element || IsOnAttribute || IsOnNamespace)
             return false;
 
@@ -520,7 +546,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         else if (namespaceScope == XPathNamespaceScope.Local && element.ParentElement is { } parent)
         {
             // The namespaces declared by the element: the ones that are not in scope with the same value on the parent
-            var inherited = GetInScopeNamespaces(parent);
+            var inherited = new HashSet<(string Prefix, string Namespace)>(GetInScopeNamespaces(parent));
             namespaces.RemoveAll(inherited.Contains);
         }
 
@@ -534,6 +560,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
 
     public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope)
     {
+        _counter?.Count();
         if (!IsOnNamespace || _namespaceIndex + 1 >= _namespaces!.Count)
             return false;
 
@@ -553,6 +580,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         Node root = _node.GetRoot() as ShadowRoot ?? (Node)_node.NodeDocument;
         for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
         {
+            _counter?.Count();
             if (node is Element element && element.IdValue == id)
             {
                 _node = element;
@@ -600,6 +628,26 @@ internal sealed class DomXPathNavigator : XPathNavigator
         // Same element: the element, then its namespace nodes, then its attributes
         static int Rank(DomXPathNavigator navigator) => navigator._detachedAttributeRoot ? -1 : navigator.IsOnNamespace ? 1 + navigator._namespaceIndex : navigator.IsOnAttribute ? 100000 + navigator._attributeIndex : 0;
         return Rank(this) < Rank(other) ? XmlNodeOrder.Before : XmlNodeOrder.After;
+    }
+}
+
+/// <summary>
+/// Counts the moves of the <see cref="DomXPathNavigator"/> instances that share it, and calls a check every
+/// <see cref="Interval"/> moves: the check throws to stop an evaluation that takes too long.
+/// </summary>
+internal sealed class XPathNavigationCounter(Action check)
+{
+    public const int Interval = 1024;
+
+    private int _remaining = Interval;
+
+    public void Count()
+    {
+        if (--_remaining <= 0)
+        {
+            _remaining = Interval;
+            check();
+        }
     }
 }
 

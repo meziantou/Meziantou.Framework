@@ -1591,10 +1591,10 @@ internal static class ImageHeaders
             return true;
         }
 
-        // BMP: the info header
+        // BMP: the info header (a negative height is a top-down bitmap; the absolute value of int.MinValue is 2^31)
         if (bytes.StartsWith("BM"u8) && bytes.Length >= 26)
         {
-            naturalSize = ImageNaturalSize.FromPixels((uint)Math.Abs(ReadInt32LittleEndian(bytes[18..])), (uint)Math.Abs(ReadInt32LittleEndian(bytes[22..])));
+            naturalSize = ImageNaturalSize.FromPixels((uint)Math.Abs((long)ReadInt32LittleEndian(bytes[18..])), (uint)Math.Abs((long)ReadInt32LittleEndian(bytes[22..])));
             return true;
         }
 

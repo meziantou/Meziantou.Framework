@@ -254,13 +254,13 @@ public static partial class WebPlatformFuzzTargets
         "GIF89a", "GIF87a", "\u000BNETSCAPE2.0", "!", ",", ";",
         "PNG\r\n\u001A\n", "IHDR", "acTL", "fcTL", "fdAT", "IDAT", "IEND", "eXIf",
         "RIFF", "WEBP", "VP8X", "VP8 ", "VP8L", "ANIM", "ANMF",
-        "ftyp", "avis", "avif", "mif1", "msf1",
+        "ftyp", "avis", "avif", "mif1", "msf1", "BM",
     ];
 
     /// <summary>
     /// Reads the metadata of an encoded image (whether it is animated, its repetition count, its orientation): a prefix of an
     /// animated image is never more animated than the whole image (the frames are only counted when their headers are complete,
-    /// so a longer input only finds more frames).
+    /// so a longer input only finds more frames). The natural size read from the header of the image is never negative.
     /// </summary>
     [FuzzTarget("webplatform-image-metadata")]
     [FuzzSeedSource(nameof(GetImageMetadataSeeds))]
@@ -271,6 +271,11 @@ public static partial class WebPlatformFuzzTargets
         _ = ImageMetadata.GetAnimationRepetitionCount(data);
         _ = ImageMetadata.GetExifOrientation(data);
         FuzzAssert.True(!isAnimated || !ImageMetadata.IsStill(data), "The input is both an animated image and a still image");
+        if (ImageHeaders.TryGetImageInfo(data, "image/png", out var naturalSize))
+        {
+            FuzzAssert.True(naturalSize.Width is null or >= 0 && naturalSize.Height is null or >= 0, $"The natural size {naturalSize} of the image is negative");
+        }
+
         foreach (var length in new[] { 1, 8, 16, 32, data.Length / 2, data.Length - 1 })
         {
             if (length > 0 && length < data.Length && ImageMetadata.IsAnimated(data[..length]))
@@ -316,6 +321,9 @@ public static partial class WebPlatformFuzzTargets
         yield return ("webp-still", CreateWebP(animated: false));
         yield return ("avif-sequence", CreateFileType("avis", "avif", "msf1"));
         yield return ("avif-still", CreateFileType("avif", "mif1", "miaf"));
+
+        // A BMP header whose width and height are int.MinValue
+        yield return ("bmp-min-dimensions", [.. "BM"u8, .. new byte[16], 0, 0, 0, 0x80, 0, 0, 0, 0x80]);
 
         static byte[] CreateGif(int frames)
         {

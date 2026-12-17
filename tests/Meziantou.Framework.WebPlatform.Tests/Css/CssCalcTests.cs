@@ -490,6 +490,22 @@ public sealed class CssCalcTests
         Assert.EndsWith(" / 1px)", serialized, StringComparison.Ordinal);
     }
 
+    // The arguments of min() and the terms of a sum are combined with the one of the same unit, found without a scan
+    [Theory(DisableParallelization = true)]
+    [InlineData("min(", "1em, ", "1px, ", "2px", "min(1em, 1em, ", ", 1px)")]
+    [InlineData("calc(", "min(1em, 1px) + ", "1px + ", "2px", "100002px", " + min(1em, 1px) + min(1em, 1px)")]
+    public void SerializeSpecifiedValue_ManyArgumentsAndTerms_InLinearTime(string start, string repeated, string resolvable, string end, string expected1, string expected2)
+    {
+        const int Count = 100_000;
+        var input = start + string.Concat(Enumerable.Repeat(repeated, Count)) + string.Concat(Enumerable.Repeat(resolvable, Count)) + end + ")";
+        var function = (CssFunction)CssParser.ParseListOfComponentValues(input).Single(value => value is CssFunction);
+        var serialized = CpuTimeBudget.Run("Serializing a calculation of many arguments and terms", TimeSpan.FromSeconds(5), () => CssCalc.SerializeSpecifiedValue(function));
+
+        Assert.NotNull(serialized);
+        Assert.Contains(expected1, serialized, StringComparison.Ordinal);
+        Assert.Contains(expected2, serialized, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("calc(1px + 1px)", "px")]
     [InlineData("calc(1deg)", "deg")]

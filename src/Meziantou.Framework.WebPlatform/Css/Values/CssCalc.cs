@@ -1151,35 +1151,38 @@ internal static class CssCalc
             }
 
             var children = new List<CssCalcNode>(terms.Count);
+
+            // The index of the numeric term of each unit: the terms of the same unit are added together
+            var numericTerms = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var term in terms)
             {
                 if (term is CssCalcSumNode sum)
                 {
                     foreach (var child in sum.Children)
                     {
-                        AddTerm(children, child);
+                        AddTerm(children, numericTerms, child);
                     }
                 }
                 else
                 {
-                    AddTerm(children, term);
+                    AddTerm(children, numericTerms, term);
                 }
             }
 
             return children.Count == 1 ? children[0] : new CssCalcSumNode(children, type);
 
-            static void AddTerm(List<CssCalcNode> children, CssCalcNode term)
+            static void AddTerm(List<CssCalcNode> children, Dictionary<string, int> numericTerms, CssCalcNode term)
             {
                 if (term is CssCalcNumericNode numeric)
                 {
-                    for (var i = 0; i < children.Count; i++)
+                    if (numericTerms.TryGetValue(numeric.Unit, out var index))
                     {
-                        if (children[i] is CssCalcNumericNode existing && string.Equals(existing.Unit, numeric.Unit, StringComparison.Ordinal))
-                        {
-                            children[i] = new CssCalcNumericNode(existing.Value + numeric.Value, numeric.Unit);
-                            return;
-                        }
+                        var existing = (CssCalcNumericNode)children[index];
+                        children[index] = new CssCalcNumericNode(existing.Value + numeric.Value, numeric.Unit);
+                        return;
                     }
+
+                    numericTerms.Add(numeric.Unit, children.Count);
                 }
 
                 children.Add(term);
@@ -1442,25 +1445,23 @@ internal static class CssCalc
             {
                 // Partial simplification: combine the arguments that can be compared
                 var children = new List<CssCalcNode?>(arguments.Count);
+
+                // The index of the resolvable argument of each unit: the arguments of the same unit are compared
+                var resolvableArguments = new Dictionary<string, int>(StringComparer.Ordinal);
                 foreach (var argument in arguments)
                 {
                     if (IsResolvable(argument))
                     {
                         var numeric = (CssCalcNumericNode)argument!;
-                        var combined = false;
-                        for (var i = 0; i < children.Count; i++)
+                        if (resolvableArguments.TryGetValue(numeric.Unit, out var index))
                         {
-                            if (IsResolvable(children[i]) && children[i] is CssCalcNumericNode existing && string.Equals(existing.Unit, numeric.Unit, StringComparison.Ordinal))
-                            {
-                                var value = kind == CssCalcFunctionKind.Min ? Math.Min(existing.Value, numeric.Value) : Math.Max(existing.Value, numeric.Value);
-                                children[i] = new CssCalcNumericNode(value, numeric.Unit);
-                                combined = true;
-                                break;
-                            }
+                            var existing = (CssCalcNumericNode)children[index]!;
+                            var value = kind == CssCalcFunctionKind.Min ? Math.Min(existing.Value, numeric.Value) : Math.Max(existing.Value, numeric.Value);
+                            children[index] = new CssCalcNumericNode(value, numeric.Unit);
+                            continue;
                         }
 
-                        if (combined)
-                            continue;
+                        resolvableArguments.Add(numeric.Unit, children.Count);
                     }
 
                     children.Add(argument);

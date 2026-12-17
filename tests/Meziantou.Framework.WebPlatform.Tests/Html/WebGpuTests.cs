@@ -1023,6 +1023,31 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_ImmediateDataLargerThanTheLimit_IsAValidationError()
+    {
+        // The immediate struct takes almost 2 GB: the pipeline is invalid, the slots of its data are not allocated
+        var result = Run(CreateDevice + """
+            const results = [];
+            for (const member of ['@size(2147483000) a: u32, b: u32', 'a: u32, @size(2147483000) b: u32', '@size(2147483640) a: u32, b: u32']) {
+                const module = device.createShaderModule({ code: `
+                    struct Params { ${member} }
+                    var<immediate> params: Params;
+                    @compute @workgroup_size(1) fn main() { _ = params.b; }` });
+                for (const layout of ['auto', device.createPipelineLayout({ bindGroupLayouts: [], immediateSize: 64 })]) {
+                    device.pushErrorScope('validation');
+                    device.createComputePipeline({ layout, compute: { module } });
+                    const error = await device.popErrorScope();
+                    results.push(error ? error.constructor.name : 'ok');
+                }
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal(string.Join(',', Enumerable.Repeat("GPUValidationError", 6)), result);
+    }
+
+    [Fact]
     public void Compute_RunsTheDivergentInvocations()
     {
         var result = Run(CreateDevice + RunCompute + """

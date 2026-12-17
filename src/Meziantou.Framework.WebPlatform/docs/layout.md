@@ -3959,7 +3959,9 @@ its user space to CSS px), by the classes of `Svg/`:
   `getBBox()`): the expansion stops at the first element referenced again, so the groups that reference each other through
   many `use` elements are not expanded in every order of their `use` elements. As in the painting, a hit test tests at most
   `MaxSvgElementInstances` (100,000) elements as the content of the `use` elements: k references per level would otherwise
-  test k^depth instances. The elements over the limit are not hit.
+  test k^depth instances. The elements over the limit are not hit. A bounding box (`SvgBoundingBox`: `getBBox()`, the object
+  bounding box units, the ResizeObserver sizes) measures at most as many elements as the content of the `use` elements, so
+  that the bounding boxes and the painting agree on the instances: the elements over the limit have no geometry.
 - **foreignObject** (`Css/Layout/Replaced/SvgForeignObjectLayout.cs`): after the sizing of the replaced box of an outermost
   `svg`, its `foreignObject` boxes are laid out as block formatting context roots with the fixed size of their `width` and
   `height` (zoomed); their fragments are children of the `svg` fragment at its content box, with

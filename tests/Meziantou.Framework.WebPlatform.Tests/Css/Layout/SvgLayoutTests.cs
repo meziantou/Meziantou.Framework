@@ -565,6 +565,20 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal("s", document.ElementFromPoint(150, 150)!.Id);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task GetBBox_ElementsMeasuredByAUseFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each group references the previous one 10 times: the bounding box would measure the 10^8 instances of the rect
+        var groups = "<g id=g0><rect width=10 height=20 /></g>" + string.Concat(Enumerable.Range(1, 8).Select(i =>
+            string.Create(CultureInfo.InvariantCulture, $"<g id=g{i}>") + string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"<use href='#g{i - 1}' />"), 10)) + "</g>"));
+        var document = Parse("<svg><defs>" + groups + "</defs><use id=u href='#g8' /></svg>");
+        var box = Get<SvgGraphicsElement>(document, "u").GetBBox();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal((0d, 0d, 10d, 20d), (box.X, box.Y, box.Width, box.Height));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(16)]

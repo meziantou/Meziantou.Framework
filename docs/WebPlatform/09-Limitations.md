@@ -18,6 +18,10 @@ fails.
 - **CSS values.** A value with more than 1,000 repetitions of a component of its grammar (e.g. more than 1,000 tracks
   listed in `grid-template-columns`, or 1,000 families in `font-family`) is invalid: the parser backtracks through the
   repetitions, and a fixed limit keeps the time it takes small and the same on every platform.
+- **CSS math values.** Converting a math value of the CSS Typed OM (`CSSMathSum`, `CSSMathNegate`...) to a string
+  throws a `RangeError` when the text is longer than 16,777,216 characters. A script can use the same value several
+  times in a math value (e.g. a sum of a value with itself, repeated), so the text can be exponentially longer than
+  the number of values the script created.
 - **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
   character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
   nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the

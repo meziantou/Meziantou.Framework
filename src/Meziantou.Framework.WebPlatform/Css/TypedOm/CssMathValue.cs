@@ -109,92 +109,123 @@ public abstract class CssMathValue : CssNumericValue
         return type;
     }
 
+    /// <summary>
+    /// The maximum length of the serialization of a math value. A script can make a math value use the same operand several
+    /// times (e.g. a sum of a value with itself, repeated), so the serialization can be exponentially longer than the number
+    /// of values: past this length, the serialization throws a RangeError, as a JavaScript engine does for a string that is too long.
+    /// </summary>
+    internal const int MaxSerializationLength = 1 << 24;
+
     /// <summary>https://drafts.css-houdini.org/css-typed-om-1/#cssmathvalue-serialization</summary>
     [NotInIdl("The stringifier of CSSStyleValue")]
     public override string ToString()
     {
         var builder = new StringBuilder();
-        Serialize(builder, this, nested: false, parenLess: false);
+        Serialize(builder, this);
         return builder.ToString();
     }
 
-    /// <summary>Serializes a numeric value (https://drafts.css-houdini.org/css-typed-om-1/#cssnumericvalue-serialization).</summary>
-    private static void Serialize(StringBuilder builder, CssNumericValue value, bool nested, bool parenLess)
+    /// <summary>
+    /// Serializes a numeric value (https://drafts.css-houdini.org/css-typed-om-1/#cssnumericvalue-serialization). A script can
+    /// nest math values deeply, so the values and the texts that remain to be written are kept on an explicit stack instead
+    /// of the stack of the thread.
+    /// </summary>
+    private static void Serialize(StringBuilder builder, CssMathValue root)
     {
-        switch (value)
+        var stack = new Stack<SerializationItem>();
+        stack.Push(new(root, Text: null, Nested: false, ParenLess: false));
+        while (stack.TryPop(out var item))
         {
-            case CssUnitValue unit:
-                builder.Append(unit.ToString());
-                break;
-
-            case CssMathMin or CssMathMax or CssMathClamp:
+            if (item.Text is not null)
             {
-                var math = (CssMathValue)value;
-                builder.Append(math.Operator switch
-                {
-                    CssMathOperator.Min => "min(",
-                    CssMathOperator.Max => "max(",
-                    _ => "clamp(",
-                });
-
-                var operands = math.Operands ?? (value is CssMathClamp clamp ? [clamp.Lower, clamp.Value, clamp.Upper] : []);
-                for (var i = 0; i < operands.Count; i++)
-                {
-                    if (i > 0)
-                    {
-                        builder.Append(", ");
-                    }
-
-                    Serialize(builder, operands[i], nested: true, parenLess: true);
-                }
-
-                builder.Append(')');
-                break;
+                builder.Append(item.Text);
+            }
+            else
+            {
+                SerializeValue(builder, stack, item.Value!, item.Nested, item.ParenLess);
             }
 
-            case CssMathSum or CssMathProduct:
+            if (builder.Length > MaxSerializationLength)
+                throw new RangeErrorException("The serialization of the math value is too long");
+        }
+
+        // Writes the beginning of the value and pushes the rest, in reverse order
+        static void SerializeValue(StringBuilder builder, Stack<SerializationItem> stack, CssNumericValue value, bool nested, bool parenLess)
+        {
+            switch (value)
             {
-                var isSum = value is CssMathSum;
-                OpenParenthesis(builder, nested, parenLess);
-                var operands = ((CssMathValue)value).Operands!;
-                Serialize(builder, operands[0], nested: true, parenLess: false);
-                for (var i = 1; i < operands.Count; i++)
+                case CssUnitValue unit:
+                    builder.Append(unit.ToString());
+                    break;
+
+                case CssMathMin or CssMathMax or CssMathClamp:
                 {
-                    var operand = operands[i];
-                    if (isSum && operand is CssMathNegate negate)
+                    var math = (CssMathValue)value;
+                    builder.Append(math.Operator switch
                     {
-                        builder.Append(" - ");
-                        Serialize(builder, negate.Value, nested: true, parenLess: false);
-                    }
-                    else if (!isSum && operand is CssMathInvert invert)
+                        CssMathOperator.Min => "min(",
+                        CssMathOperator.Max => "max(",
+                        _ => "clamp(",
+                    });
+
+                    var operands = math.Operands ?? (value is CssMathClamp clamp ? [clamp.Lower, clamp.Value, clamp.Upper] : []);
+                    stack.Push(new(Value: null, ")", Nested: false, ParenLess: false));
+                    for (var i = operands.Count - 1; i >= 0; i--)
                     {
-                        builder.Append(" / ");
-                        Serialize(builder, invert.Value, nested: true, parenLess: false);
+                        stack.Push(new(operands[i], Text: null, Nested: true, ParenLess: true));
+                        if (i > 0)
+                        {
+                            stack.Push(new(Value: null, ", ", Nested: false, ParenLess: false));
+                        }
                     }
-                    else
-                    {
-                        builder.Append(isSum ? " + " : " * ");
-                        Serialize(builder, operand, nested: true, parenLess: false);
-                    }
+
+                    break;
                 }
 
-                CloseParenthesis(builder, parenLess);
-                break;
+                case CssMathSum or CssMathProduct:
+                {
+                    var isSum = value is CssMathSum;
+                    OpenParenthesis(builder, nested, parenLess);
+                    PushCloseParenthesis(stack, parenLess);
+                    var operands = ((CssMathValue)value).Operands!;
+                    for (var i = operands.Count - 1; i >= 1; i--)
+                    {
+                        var operand = operands[i];
+                        if (isSum && operand is CssMathNegate negate)
+                        {
+                            stack.Push(new(negate.Value, Text: null, Nested: true, ParenLess: false));
+                            stack.Push(new(Value: null, " - ", Nested: false, ParenLess: false));
+                        }
+                        else if (!isSum && operand is CssMathInvert invert)
+                        {
+                            stack.Push(new(invert.Value, Text: null, Nested: true, ParenLess: false));
+                            stack.Push(new(Value: null, " / ", Nested: false, ParenLess: false));
+                        }
+                        else
+                        {
+                            stack.Push(new(operand, Text: null, Nested: true, ParenLess: false));
+                            stack.Push(new(Value: null, isSum ? " + " : " * ", Nested: false, ParenLess: false));
+                        }
+                    }
+
+                    stack.Push(new(operands[0], Text: null, Nested: true, ParenLess: false));
+                    break;
+                }
+
+                case CssMathNegate negateValue:
+                    OpenParenthesis(builder, nested, parenLess);
+                    builder.Append('-');
+                    PushCloseParenthesis(stack, parenLess);
+                    stack.Push(new(negateValue.Value, Text: null, Nested: true, ParenLess: false));
+                    break;
+
+                case CssMathInvert invertValue:
+                    OpenParenthesis(builder, nested, parenLess);
+                    builder.Append("1 / ");
+                    PushCloseParenthesis(stack, parenLess);
+                    stack.Push(new(invertValue.Value, Text: null, Nested: true, ParenLess: false));
+                    break;
             }
-
-            case CssMathNegate negateValue:
-                OpenParenthesis(builder, nested, parenLess);
-                builder.Append('-');
-                Serialize(builder, negateValue.Value, nested: true, parenLess: false);
-                CloseParenthesis(builder, parenLess);
-                break;
-
-            case CssMathInvert invertValue:
-                OpenParenthesis(builder, nested, parenLess);
-                builder.Append("1 / ");
-                Serialize(builder, invertValue.Value, nested: true, parenLess: false);
-                CloseParenthesis(builder, parenLess);
-                break;
         }
 
         static void OpenParenthesis(StringBuilder builder, bool nested, bool parenLess)
@@ -205,14 +236,17 @@ public abstract class CssMathValue : CssNumericValue
             }
         }
 
-        static void CloseParenthesis(StringBuilder builder, bool parenLess)
+        static void PushCloseParenthesis(Stack<SerializationItem> stack, bool parenLess)
         {
             if (!parenLess)
             {
-                builder.Append(')');
+                stack.Push(new(Value: null, ")", Nested: false, ParenLess: false));
             }
         }
     }
+
+    /// <summary>A value to serialize, or a text to write, of the serialization of a math value.</summary>
+    private readonly record struct SerializationItem(CssNumericValue? Value, string? Text, bool Nested, bool ParenLess);
 }
 
 /// <summary>A sum of values (https://drafts.css-houdini.org/css-typed-om-1/#cssmathsum), e.g. calc(1em + 5px).</summary>

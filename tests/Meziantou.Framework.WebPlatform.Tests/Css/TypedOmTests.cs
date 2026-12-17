@@ -216,6 +216,51 @@ public sealed class TypedOmTests : IDisposable
     }
 
     [Fact]
+    public void MathValue_DeeplyNested_DoesNotOverflowTheStack()
+    {
+        const int Depth = 100_000;
+        CssNumericValue value = CssFactory.Px(1);
+        for (var i = 0; i < Depth; i++)
+        {
+            value = new CssMathSum(CssFactory.Px(2), new CssMathNegate(value));
+        }
+
+        var expected = "calc(" + string.Concat(Enumerable.Repeat("2px - (", Depth - 1)) + "2px - 1px" + new string(')', Depth);
+        Assert.Equal(expected, value.ToString());
+        Assert.Equal("calc(-" + string.Concat(Enumerable.Repeat("(-", Depth - 1)) + "1px" + new string(')', Depth), Chain(Depth).ToString());
+
+        static CssNumericValue Chain(int depth)
+        {
+            CssNumericValue value = CssFactory.Px(1);
+            for (var i = 0; i < depth; i++)
+            {
+                value = new CssMathNegate(value);
+            }
+
+            return value;
+        }
+    }
+
+    [Fact]
+    public void MathValue_SharedOperands_SerializationIsLimited()
+    {
+        CssNumericValue value = CssFactory.Px(1);
+        for (var i = 0; i < 3; i++)
+        {
+            value = new CssMathSum(value, value);
+        }
+
+        Assert.Equal("calc(((1px + 1px) + (1px + 1px)) + ((1px + 1px) + (1px + 1px)))", value.ToString());
+
+        for (var i = 3; i < 64; i++)
+        {
+            value = new CssMathSum(value, value);
+        }
+
+        Assert.Throws<RangeErrorException>(value.ToString);
+    }
+
+    [Fact]
     public void Parse_Image() => Assert.IsType<CssImageValue>(CssStyleValue.Parse("background-image", "linear-gradient(red, blue)"));
 
     [Fact]

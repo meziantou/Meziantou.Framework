@@ -727,6 +727,36 @@ public static partial class WebPlatformFuzzTargets
                 }
             }
         }
+
+        // Gzip members whose header has the optional fields (FEXTRA, FNAME, FCOMMENT and FHCRC), decoded at once and in chunks
+        // of a few bytes
+        byte[] member;
+        using (var output = new MemoryStream())
+        {
+            using (var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                gzip.Write("expected output"u8);
+            }
+
+            member = output.ToArray();
+        }
+
+        byte[][] headers =
+        [
+            [31, 139, 8, 0x1E, 0, 0, 0, 0, 0, 3, 2, 0, (byte)'x', (byte)'y', (byte)'a', 0, (byte)'c', 0],
+            [31, 139, 8, 0x0C, 0, 0, 0, 0, 0, 3, 0, 0, .. Enumerable.Repeat((byte)'n', 300), 0],
+            [31, 139, 8, 0x10, 0, 0, 0, 0, 0, 3, .. Enumerable.Repeat((byte)'c', 70), 0],
+        ];
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var header = headers[i];
+            var headerCrc = System.IO.Hashing.Crc32.HashToUInt32(header);
+            byte[] crc = (header[3] & 2) != 0 ? [(byte)headerCrc, (byte)(headerCrc >> 8)] : [];
+            foreach (var chunkSeed in new[] { 0, 1, 5 })
+            {
+                yield return ($"Gzip-header-fields-{i}-{chunkSeed}", [(byte)(2 | (chunkSeed << 2)), .. header, .. crc, .. member.AsSpan(10)]);
+            }
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetEncodingSniffSeeds()

@@ -810,6 +810,36 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
+    [Fact]
+    public async Task Fetch_OpaqueResponse_TheBodyOfTheInternalResponseIsReadWhenNeeded()
+    {
+        // 32 MiB in chunks of 64 KiB: without a consumer, the reading pauses after 16 MiB; cache.put() reads the rest
+        var body = new CountedBody(chunkCount: 512, chunkLength: 64 * 1024);
+        _loader.Responses["https://other.example/large"] = new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load("""
+            <script>
+              fetch('https://other.example/large', { mode: 'no-cors' }).then(response => {
+                document.title = response.type;
+                window.store = () => caches.open('c').then(cache => cache.put('https://other.example/large', response)).then(() => document.title = 'stored', e => document.title = 'error ' + e.name);
+              });
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "opaque" && body.ChunksRead >= 256, () => document.Title + ":" + body.ChunksRead);
+        for (var i = 0; i < 20; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.InRange(body.ChunksRead, 256, 257);
+
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "store()");
+        await WaitUntilAsync(() => document.Title != "opaque", () => document.Title + ":" + body.ChunksRead);
+        Assert.Equal("stored", document.Title);
+        Assert.Equal(512, body.ChunksRead);
+    }
+
     /// <summary>
     /// A cross-origin resource that is only returned with the cookie of its site (a credentialed request). Its body arrives
     /// over time, as the body of a response of the network.
@@ -1819,6 +1849,24 @@ public sealed class FetchTests : IDisposable
             {
                 _wasCanceled = cancellationToken.IsCancellationRequested;
                 _isDisposed = true;
+            }
+        }
+    }
+
+    private sealed class CountedBody(int chunkCount, int chunkLength) : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    {
+        private int _chunksRead;
+
+        public int ChunksRead => Volatile.Read(ref _chunksRead);
+
+        public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            var chunk = new byte[chunkLength];
+            for (var i = 0; i < chunkCount; i++)
+            {
+                await Task.Yield();
+                Interlocked.Increment(ref _chunksRead);
+                yield return chunk;
             }
         }
     }

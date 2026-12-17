@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 using Meziantou.Framework.WebPlatform.Encodings;
 using Meziantou.Framework.WebPlatform.Html;
@@ -221,6 +222,37 @@ public partial class HtmlFormElement
     /// <seealso href="https://html.spec.whatwg.org/multipage/forms.html#dom-form-elements"/>
     [IdlMember("elements", "https://html.spec.whatwg.org/multipage/forms.html#dom-form-elements")]
     public HtmlFormControlsCollection Elements => _elements ??= new HtmlFormControlsCollection(this, list => PopulateElements(list, includeImageButtons: false));
+
+    private Element? _defaultButton;
+    private Document? _defaultButtonDocument;
+    private int _defaultButtonVersion = -1;
+
+    /// <summary>
+    /// Returns the default button of the form (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#default-button):
+    /// its first submit button in tree order, or null. It is cached until the tree changes.
+    /// </summary>
+    internal Element? GetDefaultButton()
+    {
+        var document = NodeDocument;
+        if (_defaultButtonVersion == document.DomVersion && ReferenceEquals(_defaultButtonDocument, document))
+            return _defaultButton;
+
+        Element? result = null;
+        var root = GetRoot();
+        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is HtmlElement candidate && ReferenceEquals(candidate.FormOwner, this) && HtmlElementStates.IsSubmitButton(candidate))
+            {
+                result = candidate;
+                break;
+            }
+        }
+
+        _defaultButton = result;
+        _defaultButtonDocument = document;
+        _defaultButtonVersion = document.DomVersion;
+        return result;
+    }
 
     private void PopulateElements(List<Element> list, bool includeImageButtons)
     {

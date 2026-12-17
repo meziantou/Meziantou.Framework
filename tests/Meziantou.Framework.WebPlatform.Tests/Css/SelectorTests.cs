@@ -617,6 +617,24 @@ public sealed class SelectorTests
         Assert.Equal(Count, counts.EnabledAfterRemoval);
     }
 
+    // The default button of the form is not searched from the root for each button
+    [Fact(DisableParallelization = true)]
+    public void Default_ManySubmitButtons_MatchedInLinearTime()
+    {
+        const int Count = 150_000;
+        var document = Parse("<!DOCTYPE html><div>" + string.Concat(Enumerable.Repeat("<p></p>", Count)) + "</div><form id=f></form><input type=checkbox id=c checked form=f><button id=b form=f></button>" + string.Concat(Enumerable.Repeat("<input type=submit form=f>", Count)));
+        var (defaults, defaultsAfterChange) = CpuTimeBudget.Run("Matching :default with many submit buttons", TimeSpan.FromSeconds(5), () =>
+        {
+            var defaults = document.QuerySelectorAll(":default").Select(n => (Element)n).ToArray();
+            document.GetElementById("b")!.SetAttribute("type", "button");
+            return (defaults, document.QuerySelectorAll(":default").Select(n => (Element)n).ToArray());
+        });
+
+        Assert.Equal(["c", "b"], defaults.Select(element => element.Id));
+        Assert.Equal(2, defaultsAfterChange.Length);
+        Assert.Equal("submit", defaultsAfterChange[1].GetAttribute("type"));
+    }
+
     [Fact]
     public void Checked_AttributeAddedAfterClick_DoesNotCheckTheRadio()
     {

@@ -234,7 +234,7 @@ internal static class HtmlElementStates
         return IsHtml(element, "option") && element.HasAttributeWithLocalName("selected");
     }
 
-    private static bool IsSubmitButton(Element element)
+    internal static bool IsSubmitButton(Element element)
     {
         if (IsInput(element, out var type))
             return type is "submit" or "image";
@@ -246,18 +246,9 @@ internal static class HtmlElementStates
     /// <summary>https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#default-button</summary>
     private static bool IsDefaultButton(Element button)
     {
-        var form = GetFormOwner(button);
-        if (form is null)
-            return false;
-
-        var root = form.GetRoot();
-        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
-        {
-            if (node is Element candidate && IsSubmitButton(candidate) && ReferenceEquals(GetFormOwner(candidate), form))
-                return ReferenceEquals(candidate, button);
-        }
-
-        return false;
+        // The default button is cached in the form, so that the tree is not walked for each submit button
+        var form = (button as HtmlElement)?.FormOwner;
+        return form is not null && ReferenceEquals(form.GetDefaultButton(), button);
     }
 
     /// <summary>:required (https://html.spec.whatwg.org/multipage/semantics-other.html#selector-required).</summary>

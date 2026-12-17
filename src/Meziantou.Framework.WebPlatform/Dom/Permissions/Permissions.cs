@@ -92,13 +92,14 @@ public sealed class Permissions
 
     /// <summary>
     /// The permission key of a feature for a global object, serialized as the key of the <see cref="PermissionStore"/>: the
-    /// top-level origin, or for the <c>storage-access</c> feature, the sites of the top-level origin and of the origin of the
-    /// global object (https://privacycg.github.io/storage-access/#permissions-integration).
+    /// top-level origin (a key unique to the origin for an opaque origin, which is only same origin with itself), or for the
+    /// <c>storage-access</c> feature, the sites of the top-level origin and of the origin of the global object
+    /// (https://privacycg.github.io/storage-access/#permissions-integration).
     /// </summary>
     internal static string GetPermissionKey(GlobalScope global, string name)
     {
         var document = global.EnvironmentDocument;
-        return name == StorageAccess.FeatureName ? StorageAccess.GetPermissionKey(document.TopLevelOrigin, document.Origin) : document.TopLevelOrigin.Serialize();
+        return name == StorageAccess.FeatureName ? StorageAccess.GetPermissionKey(document.TopLevelOrigin, document.Origin) : document.TopLevelOrigin.GetPermissionKey();
     }
 
     /// <summary>

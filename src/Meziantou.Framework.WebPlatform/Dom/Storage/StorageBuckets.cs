@@ -65,13 +65,17 @@ public sealed class StorageBucketManager
         if (options.Quota is { } quota && quota is 0 or > MaxQuota)
             return Task.FromException<StorageBucket>(new TypeErrorException("The quota must be between 1 and Number.MAX_SAFE_INTEGER"));
 
-        var record = registry.Open(_global, browsingContext, storageKey, name, options);
-        if (options.Persisted)
-        {
-            StorageBucket.RequestPersistence(_global, record);
-        }
+        if (!options.Persisted)
+            return Complete(new StorageBucket(_global, registry.Open(_global, browsingContext, storageKey, name, options)));
 
-        return Complete(new StorageBucket(_global, record));
+        // The persistence is requested as by StorageManager.persist(): the request of a prerendering document is made when
+        // the document is activated (https://wicg.github.io/nav-speculation/prerendering.html#storage-api-patch)
+        return Document.DelayWhilePrerendering(_global, () =>
+        {
+            var record = registry.Open(_global, browsingContext, storageKey, name, options);
+            StorageBucket.RequestPersistence(_global, record);
+            return Complete(new StorageBucket(_global, record));
+        });
     }
 
     /// <summary>
@@ -183,11 +187,12 @@ public sealed class StorageBucket
 
     /// <summary>
     /// Requests the bucket to be persistent (https://wicg.github.io/storage-buckets/#dom-storagebucket-persist), as
-    /// <see cref="StorageManager.Persist"/>, and returns whether it is.
+    /// <see cref="StorageManager.Persist"/>, and returns whether it is. The request of a prerendering document is made when
+    /// the document is activated.
     /// </summary>
     /// <seealso href="https://wicg.github.io/storage-buckets/#dom-storagebucket-persist"/>
     [IdlMember("persist", "https://wicg.github.io/storage-buckets/#dom-storagebucket-persist")]
-    public Task<bool> Persist() => Run(() => RequestPersistence(_global, _record));
+    public Task<bool> Persist() => Document.DelayWhilePrerendering(_global, () => Run(() => RequestPersistence(_global, _record)));
 
     /// <summary>Returns whether the bucket is persistent (https://wicg.github.io/storage-buckets/#dom-storagebucket-persisted).</summary>
     /// <seealso href="https://wicg.github.io/storage-buckets/#dom-storagebucket-persisted"/>

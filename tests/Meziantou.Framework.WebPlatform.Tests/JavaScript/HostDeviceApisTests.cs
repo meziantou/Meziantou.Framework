@@ -1401,6 +1401,22 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void IdleDetector_LargeThreshold_KeepsTheUserActive()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var idleState = new IdleStateProvider { Status = new IdleStatus { LastInteractionTime = clock.GetUtcNow() } };
+        var options = new BrowsingContextOptions { IdleDetection = new IdleDetectionOptions { Provider = idleState }, TimeProvider = clock };
+        var document = Load("<script>" + IdleScript + "start({ threshold: Number.MAX_SAFE_INTEGER }); window.other = new IdleDetector(); other.start({ threshold: 400000000000000 }).then(() => log.push('other'));</script>", options);
+        Run(document);
+
+        clock.Advance(TimeSpan.FromDays(3650));
+        idleState.Status = idleState.Status with { IsScreenLocked = true };
+        Run(document);
+
+        Assert.Equal("started|other|active,unlocked|active,locked", Run(document, "done()"));
+    }
+
+    [Fact]
     public void IdleDetector_DeniedPermission_IsRejectedWithNotAllowedError()
     {
         var permissions = new PermissionStore();

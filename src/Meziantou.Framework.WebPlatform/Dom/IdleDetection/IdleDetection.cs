@@ -179,6 +179,11 @@ public sealed class IdleDetector : EventTarget
     private const string PermissionName = "idle-detection";
     private const ulong MinimumThreshold = 60_000;
 
+    // The largest threshold that a TimeSpan represents, in milliseconds
+    private const ulong MaximumThreshold = 922_337_203_685_477;
+
+    private static readonly TimeSpan MaximumTimerDelay = TimeSpan.FromDays(36_500);
+
     private readonly GlobalScope _global;
     private DetectorState _state;
     private TimeSpan _threshold;
@@ -315,7 +320,8 @@ public sealed class IdleDetector : EventTarget
                 return;
 
             _state = DetectorState.Started;
-            _threshold = TimeSpan.FromMilliseconds(threshold);
+            // The threshold can be larger than a TimeSpan (2^53 - 1 milliseconds): it saturates, as in Chromium
+            _threshold = threshold >= MaximumThreshold ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(threshold);
 
             // As in Chromium, the initial state is known when the promise is resolved, and reported by a change event
             // fired by the next task; then the detector reacts to the changes
@@ -387,20 +393,27 @@ public sealed class IdleDetector : EventTarget
         var timerVersion = ++_timerVersion;
         if (status.LastInteractionTime is { } lastInteraction)
         {
-            var remaining = lastInteraction + _threshold - _global.EventLoop.TimeProvider.GetUtcNow();
-            if (remaining <= TimeSpan.Zero)
+            // The time since the last interaction is computed first: adding the threshold to a date can overflow
+            var elapsed = _global.EventLoop.TimeProvider.GetUtcNow() - lastInteraction;
+            if (elapsed >= _threshold)
             {
                 userState = UserIdleState.Idle;
             }
             else
             {
-                _global.EventLoop.QueueTimer(remaining, () => _global.QueueGlobalTask(() =>
+                var remaining = elapsed < TimeSpan.Zero && _threshold > TimeSpan.MaxValue + elapsed ? TimeSpan.MaxValue : _threshold - elapsed;
+
+                // A longer timer would never fire (and its due time would overflow the timestamps of the event loop)
+                if (remaining <= MaximumTimerDelay)
                 {
-                    if (_timerVersion == timerVersion)
+                    _global.EventLoop.QueueTimer(remaining, () => _global.QueueGlobalTask(() =>
                     {
-                        Update(fireEvent: true);
-                    }
-                }));
+                        if (_timerVersion == timerVersion)
+                        {
+                            Update(fireEvent: true);
+                        }
+                    }));
+                }
             }
         }
 

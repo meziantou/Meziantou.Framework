@@ -1,0 +1,4 @@
+#t { @private { --a: 1; --b: var(--a); --a: 2; } color: var(--b); }
+@function --f(--x, --y <length>: 1px, --x) { result: var(--x); }
+@function --g(--x, --y <length>: 1px) { result: var(--y); }
+@mixin --m(--p, --q: 2) { width: var(--p); }

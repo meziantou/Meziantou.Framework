@@ -1362,7 +1362,8 @@ internal sealed partial class CssRuleParser
     /// </summary>
     private List<CssPrivateDeclaration> ParsePrivateDeclarations(List<CssComponentValue> block)
     {
-        var result = new List<CssPrivateDeclaration>();
+        var declarations = new List<CssPrivateDeclaration>();
+        var lastIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
         var start = 0;
         for (var i = 0; i <= block.Count; i++)
         {
@@ -1371,12 +1372,24 @@ internal sealed partial class CssRuleParser
 
             if (ParsePrivateDeclaration(block[start..i]) is { } declaration)
             {
-                // As in a declaration block, the last declaration of a name replaces the previous ones
-                result.RemoveAll(existing => existing.Name == declaration.Name);
-                result.Add(declaration);
+                lastIndexes[declaration.Name] = declarations.Count;
+                declarations.Add(declaration);
             }
 
             start = i + 1;
+        }
+
+        // As in a declaration block, the last declaration of a name replaces the previous ones
+        if (lastIndexes.Count == declarations.Count)
+            return declarations;
+
+        var result = new List<CssPrivateDeclaration>(lastIndexes.Count);
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            if (lastIndexes[declarations[i].Name] == i)
+            {
+                result.Add(declarations[i]);
+            }
         }
 
         return result;
@@ -1436,6 +1449,7 @@ internal sealed partial class CssRuleParser
         if (ValueMatcher.IsEmptyOrWhitespace(values))
             return result;
 
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var argument in ValueMatcher.SplitAtCommas(values))
         {
             var parameter = ValueMatcher.TrimWhitespace(argument);
@@ -1444,7 +1458,7 @@ internal sealed partial class CssRuleParser
 
             // The same name more than once makes the rule invalid
             var name = nameToken.Value;
-            if (result.Exists(p => p.Name == name))
+            if (!names.Add(name))
                 return null;
 
             var colon = parameter.FindIndex(v => v is CssPreservedToken { Type: CssTokenType.Colon });

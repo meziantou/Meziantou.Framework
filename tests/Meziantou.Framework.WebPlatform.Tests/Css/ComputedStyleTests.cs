@@ -1222,6 +1222,33 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@function --f() { result: var(--c, green); } #target { @private { --c: red; } color: --f(); }", "color", "rgb(0, 128, 0)")] // A function does not see them
     public void PrivateProperties(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><div id=target class=a></div></div>", property));
 
+    // The names of the private properties and of the parameters are not compared with all the previous ones
+    [Fact(DisableParallelization = true)]
+    public void PrivateProperties_And_MixinParameters_ManyNames_ParsedInLinearTime()
+    {
+        const int Count = 200_000;
+        var css = new StringBuilder("#target { @private { --c: red;");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--p{i}: {i};");
+        }
+
+        css.Append("--c: green; } color: var(--c); --last: var(--p199999); @apply --m(5px); } @mixin --m(");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--a{i}, ");
+        }
+
+        css.Append("--w) { width: var(--w, 1px); }");
+        var values = CpuTimeBudget.Run("Parsing many private properties and mixin parameters", TimeSpan.FromSeconds(10), () =>
+        {
+            var style = GetStyle(Parse("<style>" + css + "</style><div id=target></div>"), "#target");
+            return (style.Color, style.GetPropertyValue("--last"), style.Width);
+        });
+
+        Assert.Equal(("rgb(0, 128, 0)", "199999", "1px"), values);
+    }
+
     [Fact]
     public void Mixins_TreeScoped()
     {

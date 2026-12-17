@@ -9791,6 +9791,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryIndexedDBBackend : Meziantou.Framework.WebPlatform.Dom.IndexedDBBackend
     {
+        public long Quota { get => throw null; init { } }
         public override Meziantou.Framework.WebPlatform.Dom.IndexedDBBackendTransaction BeginTransaction(string origin, string name, Meziantou.Framework.WebPlatform.Dom.IdbTransactionMode mode, System.Collections.Generic.IReadOnlyList<long> objectStoreIds) => throw null;
         public override void DeleteDatabase(string origin, string name) { }
         public override Meziantou.Framework.WebPlatform.Dom.IndexedDBDatabaseSchema? GetDatabase(string origin, string name) => throw null;

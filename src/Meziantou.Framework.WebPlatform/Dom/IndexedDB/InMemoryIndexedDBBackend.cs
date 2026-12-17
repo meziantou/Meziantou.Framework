@@ -3,11 +3,34 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>
 /// An <see cref="IndexedDBBackend"/> that keeps the databases in memory: the default backend of the browsing contexts (see
 /// <see cref="BrowsingContextOptions.IndexedDB"/>). It is thread-safe, and can be shared by several browsing contexts.
+/// The databases of an origin are limited by <see cref="Quota"/>.
 /// </summary>
 public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
 {
+    // The number of bytes of a database, an object store or an index, in addition to its name and its records (see GetUsage)
+    private const int SchemaOverhead = 128;
+
     private readonly Lock _lock = new();
+
+    // Serializes the changes that grow the usage of the databases (see CheckQuota). It is taken before the locks of the
+    // databases, never while holding one
+    private readonly Lock _quotaLock = new();
     private readonly Dictionary<(string Origin, string Name), Database> _databases = [];
+
+    /// <summary>
+    /// Gets the number of bytes that the databases of an origin can use (see <see cref="GetUsage"/>): a change that would
+    /// exceed it (a record, the records of a new index, a new object store, ...) is not applied, and fails with a
+    /// <c>QuotaExceededError</c> (which aborts its transaction). The default is <see cref="StorageOptions.DefaultQuota"/>.
+    /// </summary>
+    public long Quota
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = StorageOptions.DefaultQuota;
 
     /// <inheritdoc/>
     public override IReadOnlyList<IndexedDBDatabaseInfo> GetDatabases(string origin)
@@ -54,7 +77,6 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
         ArgumentNullException.ThrowIfNull(origin);
 
         // The size of the keys and of the values of the records, and a fixed size per database, object store and index
-        const int SchemaOverhead = 128;
         List<(string Name, Database Database)> databases = [];
         lock (_lock)
         {
@@ -92,26 +114,43 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
     {
         ArgumentNullException.ThrowIfNull(origin);
         ArgumentNullException.ThrowIfNull(name);
-        Database? database;
-        var created = false;
         lock (_lock)
         {
-            if (!_databases.TryGetValue((origin, name), out database))
-            {
-                if (mode != IdbTransactionMode.VersionChange)
-                    throw new InvalidOperationException($"The database '{name}' does not exist");
-
-                database = new Database();
-                _databases.Add((origin, name), database);
-                created = true;
-            }
+            if (_databases.TryGetValue((origin, name), out var existing))
+                return new Transaction(this, (origin, name), existing, created: false);
         }
 
-        return new Transaction(this, (origin, name), database, created);
+        if (mode != IdbTransactionMode.VersionChange)
+            throw new InvalidOperationException($"The database '{name}' does not exist");
+
+        lock (_quotaLock)
+        {
+            var usage = GetUsage(origin);
+            lock (_lock)
+            {
+                // Another thread may have created the database since the first lookup
+                if (_databases.TryGetValue((origin, name), out var existing))
+                    return new Transaction(this, (origin, name), existing, created: false);
+
+                CheckQuota(usage, SchemaOverhead + (name.Length * sizeof(char)));
+                var database = new Database();
+                _databases.Add((origin, name), database);
+                return new Transaction(this, (origin, name), database, created: true);
+            }
+        }
+    }
+
+    // Called in the quota lock, with the usage read in this lock: the change is applied before the lock is released, so that
+    // the changes of the other databases of the origin cannot use the same bytes. The aborts release them
+    private void CheckQuota(long usage, long growth)
+    {
+        if (growth > 0 && usage + growth > Quota)
+            throw new QuotaExceededError("The quota of the databases is exceeded", quota: null, requested: null);
     }
 
     private sealed class Transaction(InMemoryIndexedDBBackend backend, (string Origin, string Name) key, Database database, bool created) : IndexedDBBackendTransaction
     {
+        private readonly string _origin = key.Origin;
         private readonly List<Action> _undo = [];
         private bool _completed;
 
@@ -128,12 +167,12 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
         public override void CreateObjectStore(IndexedDBObjectStoreSchema objectStore)
         {
             ArgumentNullException.ThrowIfNull(objectStore);
-            lock (database.Lock)
+            ApplyWithinQuota(() => SchemaOverhead + (objectStore.Name.Length * sizeof(char)), () =>
             {
                 var store = new ObjectStore(objectStore.Id, objectStore.Name, objectStore.KeyPath, objectStore.AutoIncrement);
                 database.ObjectStores.Add(store.Id, store);
                 _undo.Add(() => database.ObjectStores.Remove(store.Id));
-            }
+            });
         }
 
         public override void DeleteObjectStore(long objectStoreId)
@@ -148,25 +187,26 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
 
         public override void RenameObjectStore(long objectStoreId, string name)
         {
-            lock (database.Lock)
+            ArgumentNullException.ThrowIfNull(name);
+            ApplyWithinQuota(() => (name.Length - GetObjectStore(objectStoreId).Name.Length) * sizeof(char), () =>
             {
                 var store = GetObjectStore(objectStoreId);
                 var previous = store.Name;
                 store.Name = name;
                 _undo.Add(() => store.Name = previous);
-            }
+            });
         }
 
         public override void CreateIndex(long objectStoreId, IndexedDBIndexSchema index)
         {
             ArgumentNullException.ThrowIfNull(index);
-            lock (database.Lock)
+            ApplyWithinQuota(() => SchemaOverhead + (index.Name.Length * sizeof(char)), () =>
             {
                 var store = GetObjectStore(objectStoreId);
                 var newIndex = new Index(index.Id, index.Name, index.KeyPath, index.Unique, index.MultiEntry, store);
                 store.Indexes.Add(newIndex);
                 _undo.Add(() => store.Indexes.Remove(newIndex));
-            }
+            });
         }
 
         public override void DeleteIndex(long indexId)
@@ -182,13 +222,14 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
 
         public override void RenameIndex(long indexId, string name)
         {
-            lock (database.Lock)
+            ArgumentNullException.ThrowIfNull(name);
+            ApplyWithinQuota(() => (name.Length - GetIndex(indexId).Name.Length) * sizeof(char), () =>
             {
                 var index = GetIndex(indexId);
                 var previous = index.Name;
                 index.Name = name;
                 _undo.Add(() => index.Name = previous);
-            }
+            });
         }
 
         public override long GetKeyGeneratorCurrentNumber(long objectStoreId)
@@ -243,7 +284,15 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
             ArgumentNullException.ThrowIfNull(key);
             ArgumentNullException.ThrowIfNull(value);
             ArgumentNullException.ThrowIfNull(indexKeys);
-            lock (database.Lock)
+
+            long size = key.Length + value.Length;
+            foreach (var indexKey in indexKeys)
+            {
+                size += indexKey.Key.Length + key.Length;
+            }
+
+            // The record replaces the record with the same key (and its index records): only the growth is charged
+            ApplyWithinQuota(() => size - GetRecordSize(GetObjectStore(objectStoreId), key), () =>
             {
                 var store = GetObjectStore(objectStoreId);
                 DeleteRecord(store, key);
@@ -257,7 +306,7 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
                     index.Records.Add(indexRecord);
                     _undo.Add(() => index.Records.Remove(indexRecord));
                 }
-            }
+            });
         }
 
         public override void DeleteRecords(long objectStoreId, IndexedDBKeyRange range)
@@ -306,7 +355,13 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
         public override void PutIndexRecords(long indexId, IReadOnlyList<IndexedDBIndexRecord> records)
         {
             ArgumentNullException.ThrowIfNull(records);
-            lock (database.Lock)
+            long size = 0;
+            foreach (var record in records)
+            {
+                size += record.Key.Length + record.PrimaryKey.Length;
+            }
+
+            ApplyWithinQuota(() => size, () =>
             {
                 var index = GetIndex(indexId);
                 foreach (var record in records)
@@ -315,7 +370,7 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
                     index.Records.Add(indexRecord);
                     _undo.Add(() => index.Records.Remove(indexRecord));
                 }
-            }
+            });
         }
 
         public override void Commit()
@@ -350,6 +405,40 @@ public sealed class InMemoryIndexedDBBackend : IndexedDBBackend
                     }
                 }
             }
+        }
+
+        // Applies a change that can grow the usage of the origin by the number of bytes returned by getGrowth (in the lock of
+        // the database), when the quota allows it
+        private void ApplyWithinQuota(Func<long> getGrowth, Action apply)
+        {
+            lock (backend._quotaLock)
+            {
+                // The usage is read before the lock of the database: it takes the locks of the other databases of the origin
+                var usage = backend.GetUsage(_origin);
+                lock (database.Lock)
+                {
+                    backend.CheckQuota(usage, getGrowth());
+                    apply();
+                }
+            }
+        }
+
+        // The number of bytes of a record and of its index records (see GetUsage), or 0 when the record does not exist
+        private static long GetRecordSize(ObjectStore store, byte[] key)
+        {
+            if (store.Records.Find(key) is not { } existing)
+                return 0;
+
+            long size = existing.Key.Length + existing.Value.Length;
+            foreach (var index in store.Indexes)
+            {
+                foreach (var indexRecord in index.Records.FindByValue(key))
+                {
+                    size += indexRecord.Key.Length + indexRecord.Value.Length;
+                }
+            }
+
+            return size;
         }
 
         private void DeleteRecord(ObjectStore store, byte[] key)

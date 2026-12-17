@@ -217,7 +217,10 @@ These stores are used by the scripts of the pages: they need a [script engine](.
 
 The default in-memory caches of the Cache API are limited per origin, by [InMemoryCacheStorageBackend.Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryCacheStorageBackend.Quota)
 (the default quota of the origins, [StorageOptions.DefaultQuota](cref:Meziantou.Framework.WebPlatform.Dom.StorageOptions.DefaultQuota)): a `put()` or an `add()` that would exceed it fails with a
-`QuotaExceededError`, and changes nothing.
+`QuotaExceededError`, and changes nothing. The default in-memory databases of IndexedDB are limited the same way, by
+[InMemoryIndexedDBBackend.Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryIndexedDBBackend.Quota): a `put()`, an
+`add()`, a `createIndex()` or a `createObjectStore()` that would exceed it fails with a `QuotaExceededError`, which
+aborts its transaction.
 
 ### Storage buckets
 

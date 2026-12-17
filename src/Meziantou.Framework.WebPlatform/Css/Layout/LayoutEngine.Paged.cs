@@ -1146,18 +1146,37 @@ internal sealed partial class LayoutEngine
             // be parallel flows too, e.g. a body as tall as the root element, whose margins make it overflow the root: their
             // contents break before)
             // The item may also break after the break of the flow of the container, at the end of a truncated margin that contains it
-            // (a forced break after a block whose block-end margin ends after the end of the fragmentainer), or at its own start (a
+            // (a forced break after a block whose block-end margin ends after the end of the fragmentainer, or a break between two
+            // blocks whose margins are truncated, the first one ending at the end of the fragmentainer), or at its own start (a
             // forced break after empty boxes whose margins collapse with the start of the box, see ColumnBreaker.GetForcedBreakBefore:
             // the first range of the map starts at negative infinity, a range that starts at the start of the item follows a break)
             var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start - BreakAnchorEpsilon
                 && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)
-                    || (rangeStart > position && breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon)) ? rangeStart : position;
+                    || (rangeStart > position && (breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon || IsBreakAfterTruncatedMargins(breakItem.Flow, rangeStart, position)))) ? rangeStart : position;
             var inner = GetInnerBreakPosition(breakItem.Flow, start, index);
             if (Math.Abs(inner - position) > BreakAnchorEpsilon)
                 return inner;
         }
 
         return position;
+    }
+
+    /// <summary>
+    /// Returns whether a flow has a break between two boxes at a position whose margins are truncated (the space before it is made
+    /// of their margins), and whose content before it ends at another position, or before it.
+    /// </summary>
+    private static bool IsBreakAfterTruncatedMargins(FragmentationFlow flow, double position, double contentEnd)
+    {
+        foreach (var candidate in flow.Candidates)
+        {
+            if (candidate.Position > position + BreakAnchorEpsilon)
+                break;
+
+            if (candidate.Position >= position - BreakAnchorEpsilon && double.IsNaN(candidate.RangeEnd) && candidate.IsBetweenMargins && candidate.ContentEnd <= contentEnd + BreakAnchorEpsilon)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>The number of layouts of a strip that move the content after the break of the items of a broken row to the same position (see <see cref="MeasureRowBreak"/>).</summary>
@@ -1873,6 +1892,14 @@ internal sealed partial class LayoutEngine
                 if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline || top - emptyEnd > Math.Max(0, writingDirection.ToLogical(box.Margin).BlockStart) + BreakAnchorEpsilon)
                     return null;
 
+                // (an empty box at the break that paints nothing, such as an empty block whose margins collapse through it: the content
+                // after the break starts with the box after it, the empty box stays in the previous page)
+                if (bottom - top <= BreakAnchorEpsilon && i + 1 < inFlowCount && IsEmptyBox(box))
+                {
+                    emptyEnd = Math.Max(emptyEnd, bottom);
+                    continue;
+                }
+
                 return new BreakAnchor(box.Box, position - top) { StartAfterEmptyRest = emptyEnd > position + BreakAnchorEpsilon ? top : null };
             }
 
@@ -2371,6 +2398,37 @@ internal sealed partial class LayoutEngine
                     return false;
 
                 pending.Push((child, childTop));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether a box and its descendants paint nothing: they have no line box, no replaced or monolithic content, and no
+    /// background, border, outline or shadow (e.g. empty blocks).
+    /// </summary>
+    private static bool IsEmptyBox(BoxFragment box)
+    {
+        // (the descendants are visited with a stack, not recursively: the boxes may be deeply nested)
+        var pending = new Stack<BoxFragment>();
+        pending.Push(box);
+        while (pending.TryPop(out var current))
+        {
+            if (current.Box.Kind is not (ContainerBoxKind.Normal or ContainerBoxKind.Anonymous) || current.Box.IsInlineBox || current.Box.IsAtomicInline
+                || current.Box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot)
+                || Painter.GetDecorationBounds(current) is not null || current.Box.Style.GetComputedValue("outline-style") is not ("none" or "")
+                || current.Box.Style.GetComputedValue("box-shadow") is not ("none" or ""))
+            {
+                return false;
+            }
+
+            foreach (var child in current.ChildrenSpan)
+            {
+                if (child is not BoxFragment childBox)
+                    return false;
+
+                pending.Push(childBox);
             }
         }
 

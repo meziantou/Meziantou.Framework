@@ -744,6 +744,48 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "<div></div>")]
+    [InlineData("", "<div><div></div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div><div></div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div style='margin: 5px 0'></div>")]
+    [InlineData("html, body { height: 100% }", "<div><div></div></div>")]
+    [InlineData("body { min-height: 100vh }", "<div><div></div></div>")]
+    public void Pages_BlockAfterEmptyBlocksAtABreakIsLaidOutInTheWidthOfItsPage(string style, string empty)
+    {
+        // The first page is 300px wide, the next ones 360px: the two lines of the paragraph after the empty blocks do not fit in the
+        // first page, and are not separated (orphans)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px } @page :first { margin-right: 80px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            <p id=a style='height: 270px'></p>{{empty}}<p id=b>a<br>b</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
+    [InlineData("", 292)]
+    [InlineData("", 286)]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", 292)]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", 286)]
+    [InlineData("html, body { height: 100% }", 292)]
+    [InlineData("body { display: flex; flex-direction: column }", 292)]
+    public void Pages_BlockAfterAMarginTruncatedAtABreakIsLaidOutInTheWidthOfItsPage(string style, int height)
+    {
+        // The first paragraph ends at the end of the first page, or in it, and its block-end margin after it
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px } @page :first { margin-right: 80px } body { margin: 8px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a style='height: {{height}}px'></p><p id=b style='height: 20px'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]

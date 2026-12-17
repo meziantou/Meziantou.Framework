@@ -1453,6 +1453,11 @@ internal static partial class ColumnBreaker
             var first = isStartShifted ? _startCandidateIndex : _candidateIndex;
             for (var i = first; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
             {
+                // (not a forced break at the start of a page that does not start after a track, which is not taken (see Advance): the
+                // rest of the flow may fit in the page)
+                if (_flow.IsPaged && _shift <= Epsilon && first == _candidateIndex && candidates[i].Position <= _position + Epsilon && !IsTrackForcedBreak(candidates[i].Sequence))
+                    continue;
+
                 // (also a forced break between tracks without block size at the end of the flow, at the start of the fragmentainer)
                 // (in the pages, not a forced break between siblings at the start of a parallel flow at the start of the page, which is
                 // not taken there, see GetForcedBreakBefore: e.g. the contents of a body after empty boxes and a forced break, laid out

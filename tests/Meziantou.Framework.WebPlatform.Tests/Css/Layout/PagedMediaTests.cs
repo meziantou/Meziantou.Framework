@@ -839,6 +839,23 @@ public sealed class PagedMediaTests : IDisposable
 
     [Theory]
     [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ContentAfterAForcedBreakAtTheStartOfAPageThatFitsInItIsNotBroken(string style)
+    {
+        // The forced break before the third paragraph is at the start of the third page, after the empty paragraph: it is not taken,
+        // and the rest of the content (90px with the empty paragraph after it) fits in the 136px page
+        var document = Parse($$"""
+            <style>@page { size: 200px 150px; margin: 7px 0 } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            <p>a</p><p style='break-before: page'>b</p><p style='break-before: page'></p><p style='break-before: page'>c<br>c<br>c<br>c</p><p id=d>d<br>d<br>d<br>d</p><p></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal([2], GetPageRects(pages, document.GetElementById("d")!).Select(r => r.Page));
+    }
+
+    [Theory]
+    [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]
     [InlineData("html, body { height: 100% }")]

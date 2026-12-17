@@ -552,6 +552,18 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Robustness_ManyDeclaratorsAndConstructorArguments()
+    {
+        var declarators = string.Join(", ", Enumerable.Range(0, 200_000).Select(i => $"a{i}"));
+        var declarations = LinkOk(SimpleVertex, "precision mediump float; void main() { float " + declarators + "; gl_FragColor = vec4(a0, a199999, 0, 1); }");
+        AssertColor(new Vector4(0, 0, 0, 1), RunFragmentColor(declarations));
+
+        var arguments = string.Join(", ", Enumerable.Repeat("u + 1.0", 65_536));
+        var constructor = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", "#version 300 es\nprecision mediump float; uniform float u; out vec4 o; void main() { float a[65536] = float[65536](" + arguments + "); o = vec4(a[0], a[65535], 0, 1); }", WebGL2);
+        AssertColor(new Vector4(1, 1, 0, 1), RunFragmentColor(constructor));
+    }
+
+    [Fact]
     public void Robustness_OutOfBoundsIndexing()
     {
         var program = LinkOk(SimpleVertex, "precision mediump float; uniform int i; uniform float a[2]; void main() { gl_FragColor = vec4(a[i], vec3(1)[i], 0, 1); }", new GlslCompileOptions { IsWebGL2 = true });

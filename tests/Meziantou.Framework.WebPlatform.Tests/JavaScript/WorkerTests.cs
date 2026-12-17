@@ -502,6 +502,33 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedWorker_DistinctOpaqueOriginsDoNotShareAWorker()
+    {
+        // The two sandboxed frames have distinct opaque origins, which both serialize to "null": each one gets its own worker,
+        // while the two objects of one frame share theirs
+        var frame = """
+            <script>
+              const script = 'data:text/javascript,' + encodeURIComponent('let count = 0; onconnect = e => e.ports[0].postMessage(++count);');
+              const results = [];
+              for (const i of [1, 2]) {
+                new SharedWorker(script, 'n').port.onmessage = e => { results.push(e.data); if (results.length === 2) parent.postMessage(results.join(','), '*'); };
+              }
+            </script>
+            """;
+        var document = Load($$"""
+            <iframe sandbox="allow-scripts" srcdoc="{{System.Net.WebUtility.HtmlEncode(frame)}}"></iframe>
+            <iframe sandbox="allow-scripts" srcdoc="{{System.Net.WebUtility.HtmlEncode(frame)}}"></iframe>
+            <script>
+              const results = [];
+              onmessage = e => { results.push(e.data); if (results.length === 2) document.title = results.sort().join('|'); };
+            </script>
+            """);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("1,2|1,2", title);
+    }
+
+    [Fact]
     public async Task SharedWorker_CannotReceiveADataChannel()
     {
         AddScript("https://example.com/dir/shared.js", """

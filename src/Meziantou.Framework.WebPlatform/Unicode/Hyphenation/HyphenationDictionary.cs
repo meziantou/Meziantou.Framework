@@ -97,6 +97,11 @@ internal sealed partial class HyphenationDictionary
         ["sr-latn"] = ("sr-latn", null),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly FrozenDictionary<string, (string Locale, string? ExactMatch)>.AlternateLookup<ReadOnlySpan<char>> LocaleFallbackLookup = LocaleFallbacks.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    /// <summary>The length of the longest locale of <see cref="LocaleFallbacks"/>: the longer prefixes of a language tag are not looked up.</summary>
+    private static readonly int MaxLocaleFallbackLength = LocaleFallbacks.Keys.Max(key => key.Length);
+
     // The memory that holds the data: the resource stream or the pinned array, which keeps the data alive
     private readonly object _owner;
     private readonly ushort* _alphabet;
@@ -217,15 +222,17 @@ internal sealed partial class HyphenationDictionary
     /// <summary>The locale of the dictionary of a locale: the fallback of the locale or of its prefixes, or its first subtag.</summary>
     private static string MapLocale(string locale)
     {
-        var mapped = locale;
+        // The prefixes are spans, and only the ones that can be a locale of the fallbacks are looked up, so a long language
+        // tag with many subtags is mapped in linear time
+        var mapped = locale.AsSpan();
         while (true)
         {
-            if (LocaleFallbacks.TryGetValue(mapped, out var fallback))
+            if (mapped.Length <= MaxLocaleFallbackLength && LocaleFallbackLookup.TryGetValue(mapped, out var fallback))
                 return fallback.ExactMatch is not null && mapped.Length == locale.Length ? fallback.ExactMatch : fallback.Locale;
 
-            var lastHyphen = mapped.LastIndexOf('-', StringComparison.Ordinal);
+            var lastHyphen = mapped.LastIndexOf('-');
             if (lastHyphen <= 0)
-                return mapped;
+                return mapped.Length == locale.Length ? locale : mapped.ToString();
 
             mapped = mapped[..lastHyphen];
         }

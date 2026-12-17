@@ -1439,7 +1439,7 @@ public sealed class TextLayoutTests
     [Fact]
     public void LinesFollowEachOtherWhateverCutsThem()
     {
-        // Cases found by TextLayoutFuzzTests.
+        // Cases found by the fuzzing of the text layout.
         var style = new TextStyle(Extended, 16);
 
         // An ellipsis on a line that has no character: the empty second paragraph, when the third one does not fit.

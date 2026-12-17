@@ -102,9 +102,9 @@ public sealed class PngMutator : IFuzzMutator
 
             inflated = output.ToArray();
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is InvalidDataException or IOException)
         {
-            // Malformed data (InvalidDataException) or a preset dictionary (ZLibException)
+            // Malformed data (InvalidDataException) or a preset dictionary (ZLibException, an IOException)
             return null;
         }
 

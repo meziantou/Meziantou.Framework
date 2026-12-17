@@ -1346,7 +1346,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   decoder or an image operation: a copy with lookup tables of its own, since a pipeline may be shared), charged before it is allocated and released with the owner
   (`ReleaseLookupTables`); when the scope refuses it, the entries stay read in place. A malformed profile is `InvalidImageContentException`; a valid profile that is not
   supported or cannot be a destination is `UnsupportedImageFeatureException`. Nothing else may escape
-  (`ColorProfileFuzzTests`).
+  (the `imaging-icc-transform` fuzz target).
 - A conversion is a list of `IccStage` evaluated in `double`, one color at a time (`ColorConversionKernels.ConvertScalar`
   is the numerical reference). Both profiles meet in CIEXYZ relative to D50. A faster kernel must be bit-identical and
   proven so in `VectorizedKernelTests`. `ColorConversionKernels.Convert` converts 64 colors at a time stored by
@@ -1477,7 +1477,7 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     the first row and copies its pixel to the other rows (`ReplicateUniformRun`), checking the cancellation every
     `RowsPerCancellationCheck` rows as the sweep does. The same paints never go to the parallel workers when the rows
     come as coverages (`IsWrittenFasterThanCopied`): copying the coverages to a batch costs what writing the pixels costs.
-    `DrawingFuzzTests.WholePixelRectanglesPaintLikeTheirPolygons` compares it with the sweep of the same rectangle.
+    The `imaging-whole-pixel-rectangle` fuzz target compares it with the sweep of the same rectangle.
     When every edge is vertical, on a whole column, between whole rows (the modules of a barcode, a grid of cells), each
     pixel is entirely inside or entirely outside: the rows are computed at the centers of the pixels, as without
     antialiasing (`IsWholePixelGrid`, `ProcessAliasedRow`), and a row where no edge starts or ends is the previous row.
@@ -1496,7 +1496,7 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     number did not change, and computes again only the crossings of the pairs of neighbors that are new or that
     already cross (`NeighborChanged`): a pair that did not cross still does not, whatever the height. That halved the
     instructions of a paragraph and the coverages are the same bit for bit: `WalksEveryEdge` brings back the
-    exhaustive walk, which `DrawingFuzzTests.TheSweepSkipsOnlyWhatCannotChange` and
+    exhaustive walk, which the `imaging-sweep-walk` fuzz target and
     `DrawingReferenceTests.TheSweepOfAParagraphIsTheSweepThatWalksEveryEdge` compare with. Once the changes of a
     height span 32 positions, they are recorded (`RecordChange`, the ones before as one range) and marked in a bitmap
     of the positions (`ChangedPositions`), and the walk jumps from an edge whose winding number did not change to the
@@ -1521,7 +1521,7 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     coverages are the same bit for bit while the work in proportion to the width runs in parallel. Opaque solid fills
     go to the workers this way too; only the coverage runs (whole-pixel rectangles, aliased shapes, overflowing rows)
     are copied to the batches. `TestDisablePieces` hands coverages only, `PieceLimit` lowers the limit for the tests,
-    and `DrawingFuzzTests.TheSweepSkipsOnlyWhatCannotChange` and the `imaging-sweep-pieces` target compare both paths.
+    and the `imaging-sweep-walk` and `imaging-sweep-pieces` fuzz targets compare both paths.
   - Compositing is exact integer source-over (`ulong`), the generalization of `AnimationCompositor.BlendOver8/16` to a
     fractional source alpha. Colors are converted to the pixel format first (`PixelConverter` rules). A floating-point frame is
     composited by `FloatDrawingKernels` instead (the same formulas in double precision, not rounded to a grid).
@@ -1648,7 +1648,7 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   and an arc that is not cut, `CanDeferSmoothJoin`). The orientation of a body is still decided on its points without
   the cut points: the body of a chord where a curve turns back crosses itself, its shoelace sum is almost zero, and
   its sign must stay what it was. A widened path (`Widen`) and `StrokeContains` keep every piece as it is.
-  `DrawingFuzzTests.StrokesPaintLikeTheirSeparatePieces` compares the pixels with the pieces kept apart
+  The `imaging-stroke` fuzz target compares the pixels with the pieces kept apart
   (`Stroker.KeepsPiecesApartOnCurrentThread`); they must be the same. The pieces kept apart are still cut where they
   meet (`SplitsSides`): a side and the half of it the next piece shares are otherwise crossed at points a few units of
   the last place apart, and a pixel whose center is on both is in neither.
@@ -1779,7 +1779,7 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
 - Tests have three independent sources: hand-computed literals (`Drawing*Tests`), the exact rational references of the
   harness (`TestHarness/Drawing`: `ReferenceCoverage`, `ReferenceCompositor`, `ReferenceGradient`, and the
   `ReferenceStroke` membership predicate; `Conformance/DrawingReferenceTests`), and invariants over random drawings
-  (`DrawingFuzzTests`). The references never reuse the flattening or stroking of the library: curves are checked
+  (the `imaging-drawing` fuzz target). The references never reuse the flattening or stroking of the library: curves are checked
   against the true curve, strokes against the predicate, and the pieces the library emits are then filled exactly.
 
 ## Fonts
@@ -1860,7 +1860,7 @@ thin public types over its `FontFace`.
   Anything else (a cut inside a cluster or before a marked glyph, a ruby base, what a line adds, a combined text)
   is shaped again, as before. A paragraph whose breaks are all safe is shaped once. The layout must stay the one
   shaping each part again gives: `TextLayoutEngine.Create(..., reusesShapedGlyphs: false)` gives it, and
-  `TextLayoutTests` and `TextLayoutFuzzTests` compare the two. A difference is a missing mark of the shaper (see
+  `TextLayoutTests` and the `imaging-text-layout` fuzz target compare the two. A difference is a missing mark of the shaper (see
   `TextShaperTests.ShapingTheTwoPartsOfATextCut...`), to fix there, not here.
 - **Measuring a line** goes through `LinePen`: the width so far, and the aligned tabulation stop
   (`TextLayoutOptions.TabStops`) whose advance depends on the text after it, up to the next tabulation or the white
@@ -1880,7 +1880,7 @@ thin public types over its `FontFace`.
   (`MarkJustificationOpportunities`), in display order: the room goes after the last glyph of a cluster and its marks,
   so it never moves the glyphs of the cluster. `InterWord` keeps the marking of the spaces of `BuildLine` unchanged.
 - **Lines follow each other in the text and cover it** (`TextLine.Start` and `Length`), whatever cut them: a width, a
-  line break, a trimming. `IsTruncated` is the only way text is left out. `TextLayoutFuzzTests` checks it on random
+  line break, a trimming. `IsTruncated` is the only way text is left out. The `imaging-text-layout` fuzz target checks it on random
   texts and options.
 - **Transform, then flatten.** The control points of an outline are transformed to pixels with `Affine2D` (one fixed
   order of operations), then flattened by the unchanged `PathFlattener` with the tolerance of every other curve.
@@ -1994,12 +1994,12 @@ thin public types over its `FontFace`.
     read without DTD processing nor resolver, every element, attribute, use and character of path data is charged to
     the `GlyphBudget`, and nothing is drawn beyond an em around the box of the font. Tests: literals on
     `FontSamples.SvgBoxes` and on documents compared with the same shapes drawn on the canvas (`ColorFontTests`), and
-    `FontFuzzTests.MutatedSvgGlyphsFailOnlyWithDocumentedErrors`.
+    the `imaging-svg-glyphs` fuzz target.
 - **The layout overloads allocate nothing** once the scratch of the session has grown (`PerformanceContractTests`). The
   overload that takes a string creates a layout and is the documented exception.
 - Tests: literals on the boxes font (rectangles on whole pixels at 16 pixels per em, compared with `FillRectangle`;
-  `DrawingTextTests`, `TextLayoutTests`), layout against path on the fonts of the corpus, `FontFuzzTests`, which lays
-  out and draws with every mutated font, and `TextLayoutFuzzTests`. A defect the fuzzers find becomes a literal test.
+  `DrawingTextTests`, `TextLayoutTests`), layout against path on the fonts of the corpus, the `imaging-font` fuzz target, which
+  lays out and draws with every mutated font, and `imaging-text-layout`. A defect the fuzzers find becomes a literal test.
 
 ### Shaping
 

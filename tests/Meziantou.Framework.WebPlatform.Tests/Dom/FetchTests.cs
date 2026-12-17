@@ -663,6 +663,29 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(["GET", "POST", "POST", "OPTIONS", "POST"], _loader.Requests.Where(request => request.Url == "https://other.example/data").Select(request => request.Method));
     }
 
+    [Theory]
+    [InlineData(null, "200")]
+    [InlineData("", "0")]
+    [InlineData(" , ", "0")]
+    public void XmlHttpRequest_UploadListenersPreflight_AnEmptyAllowMethodsHeaderAllowsNoMethod(string? allowMethods, string expectedStatus)
+    {
+        // Only a missing Access-Control-Allow-Methods header allows the method of a request that has upload listeners
+        _loader.Responses["https://other.example/data"] = new DocumentResource("ok")
+        {
+            Headers = allowMethods is null ? [new("Access-Control-Allow-Origin", "https://example.com")] : [new("Access-Control-Allow-Origin", "https://example.com"), new("Access-Control-Allow-Methods", allowMethods)],
+        };
+        var document = Load("""
+            <script>
+              const xhr = new XMLHttpRequest();
+              xhr.open('PUT', 'https://other.example/data');
+              xhr.upload.addEventListener('progress', () => {});
+              xhr.onloadend = () => document.title = xhr.status;
+              xhr.send('body');
+            </script>
+            """);
+        Assert.Equal(expectedStatus, document.Title);
+    }
+
     [Fact]
     public async Task Fetch_StreamsTheResponseBody()
     {

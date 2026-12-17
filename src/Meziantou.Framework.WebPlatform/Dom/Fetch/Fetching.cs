@@ -2161,12 +2161,15 @@ internal static class Fetching
         if (methodsFailure || headerNamesFailure)
             return FetchResponse.NetworkError();
 
-        methods ??= [];
-        headerNames ??= [];
-        if (methods.Count == 0 && request.UseCorsPreflight)
+        // Only a missing header allows the method of a request whose use-CORS-preflight flag is set: an empty header
+        // allows no method
+        if (methods is null && request.UseCorsPreflight)
         {
             methods = [request.Method];
         }
+
+        methods ??= [];
+        headerNames ??= [];
 
         var credentials = request.CredentialsMode == FetchCredentialsMode.Include;
         if (!methods.Contains(request.Method, StringComparer.Ordinal) && !FetchHeaders.IsCorsSafelistedMethod(request.Method) && (credentials || !methods.Contains("*", StringComparer.Ordinal)))

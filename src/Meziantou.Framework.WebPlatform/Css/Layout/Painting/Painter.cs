@@ -40,6 +40,7 @@ internal sealed partial class Painter
     private readonly Document _document;
     private DisplayListBuilder _builder = new();
     private readonly List<ClipEntry> _chain = [];
+    private readonly HashSet<BoxFragment> _chainCssClips = new(ReferenceEqualityComparer.Instance);
     private readonly double _devicePixelRatio;
     private Group _group;
 
@@ -1740,9 +1741,20 @@ internal sealed partial class Painter
             // containing block is outside of the box (e.g. a fixed positioned descendant)
             if (_hasCssClips && fragment.Box is { } startBox)
             {
+                // (the clip rectangles already in the chain are found in a set, not by searching the chain for each ancestor)
+                var cssClips = _chainCssClips;
+                cssClips.Clear();
+                foreach (var entry in chain)
+                {
+                    if (entry.IsCssClip)
+                    {
+                        cssClips.Add(entry.Fragment);
+                    }
+                }
+
                 for (var box = startBox.Parent; box is not null && !ReferenceEquals(box, groupFragment?.Box); box = box.Parent)
                 {
-                    if (box.IsAnonymous || _engine.GetFirstFragment(box) is not BoxFragment boxFragment || !HasCssClip(boxFragment) || chain.Contains(new ClipEntry(boxFragment, IsCssClip: true)))
+                    if (box.IsAnonymous || _engine.GetFirstFragment(box) is not BoxFragment boxFragment || !HasCssClip(boxFragment) || !cssClips.Add(boxFragment))
                         continue;
 
                     chain.Add(new ClipEntry(boxFragment, IsCssClip: true));

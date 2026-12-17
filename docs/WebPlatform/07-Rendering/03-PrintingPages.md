@@ -123,7 +123,10 @@ var pages = context.RenderPages();
   fit on it, and does not add a blank page at the end of the document. This includes the margin of a nested block that
   collapses with the margins of its ancestors, and the bottom margin of the block before a forced break
   (`break-before: page`), also when the page ends inside that margin (a body as tall as the page, `min-height: 100vh`).
-  After a forced break, the top margin of the next block is kept.
+  It also includes the margin of the last block of a body as tall as the page (`html, body { height: 100% }`) when the
+  content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
+  Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
+  block is kept.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header
   stays with the rows after it; a taller header is printed once, and the rows after it may start the next page (a row with

@@ -879,8 +879,11 @@ source unsupported: `observe()` is then rejected with a `NotSupportedError`. To 
 derive from `PressureSourceProvider`, override
 [GetSample](cref:Meziantou.Framework.WebPlatform.Dom.PressureSourceProvider.GetSample), and call
 [OnSampleChanged](cref:Meziantou.Framework.WebPlatform.Dom.PressureSourceProvider.OnSampleChanged) when it changes. The
-frames that their permissions policy does not allow (`compute-pressure`) get a `NotAllowedError`. The rate obfuscation of
-the specification is not applied.
+frames that their permissions policy does not allow (`compute-pressure`) get a `NotAllowedError`. The
+[rate obfuscation](https://w3c.github.io/compute-pressure/#rate-obfuscation) of the specification, which hides the exact
+times of the changes from the pages, is not applied: a provider that reads the pressure of the operating system, which
+the pages can change, should apply it to the samples it reports (or report them at a fixed interval), so that two pages
+cannot use the changes to exchange data.
 
 ## Idle detection
 

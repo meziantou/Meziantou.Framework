@@ -21,7 +21,9 @@ fails.
 - **CSS math values.** Converting a math value of the CSS Typed OM (`CSSMathSum`, `CSSMathNegate`...) to a string
   throws a `RangeError` when the text is longer than 16,777,216 characters. A script can use the same value several
   times in a math value (e.g. a sum of a value with itself, repeated), so the text can be exponentially longer than
-  the number of values the script created.
+  the number of values the script created. Converting a math value to units (`to()`, `toSum()`) throws a `RangeError`
+  when it needs more than 1,048,576 values and terms: a product multiplies the numbers of terms of its values (e.g.
+  `calc((1px + 1em) * (1px + 1em))` has 4 terms), so a product of sums, repeated, has an exponential number of terms.
 - **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
   character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
   nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the

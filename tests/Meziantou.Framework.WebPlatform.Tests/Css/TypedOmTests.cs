@@ -261,6 +261,67 @@ public sealed class TypedOmTests : IDisposable
     }
 
     [Fact]
+    public void MathValue_DeeplyNested_ConvertsAndComparesWithoutOverflowingTheStack()
+    {
+        const int Depth = 100_000;
+        var (value, expected) = Build(CssFactory.Px(1));
+        Assert.Equal(expected, value.To("px").Value);
+        Assert.Equal(expected, ((CssUnitValue)value.ToSum("px").Values[0]).Value);
+        Assert.True(value.NumericEquals(Build(CssFactory.Px(1)).Value));
+        Assert.False(value.NumericEquals(Build(CssFactory.Px(2)).Value));
+
+        static (CssNumericValue Value, double Expected) Build(CssUnitValue leaf)
+        {
+            CssNumericValue value = leaf;
+            var expected = leaf.Value;
+            for (var i = 0; i < Depth; i++)
+            {
+                (value, expected) = (i % 5) switch
+                {
+                    0 => ((CssNumericValue)new CssMathSum(value, CssFactory.Px(1)), expected + 1),
+                    1 => (new CssMathNegate(value), -expected),
+                    2 => (new CssMathMin(value, CssFactory.Px(1_000_000)), expected),
+                    3 => (new CssMathClamp(CssFactory.Px(-1_000_000), value, CssFactory.Px(1_000_000)), expected),
+                    _ => (new CssMathProduct(value, 2, new CssMathInvert(2)), expected),
+                };
+            }
+
+            return (value, expected);
+        }
+    }
+
+    [Fact]
+    public void MathValue_SharedOperands_ConversionAndComparisonAreLimited()
+    {
+        CssNumericValue value = CssFactory.Px(1);
+        CssNumericValue other = CssFactory.Px(1);
+        for (var i = 0; i < 64; i++)
+        {
+            value = new CssMathSum(value, value);
+            other = new CssMathSum(other, other);
+        }
+
+        Assert.Equal(Math.Pow(2, 64), value.To("px").Value);
+        Assert.True(value.NumericEquals(other));
+        Assert.False(value.NumericEquals(new CssMathSum(other, CssFactory.Px(1))));
+
+        // A product of sums has one item per combination of the items of the sums
+        CssNumericValue product = new CssMathSum(CssFactory.Px(1), CssFactory.Em(1));
+        for (var i = 0; i < 2; i++)
+        {
+            product = new CssMathProduct(product, product);
+        }
+
+        Assert.Throws<TypeErrorException>(() => product.To("px"));
+        for (var i = 2; i < 64; i++)
+        {
+            product = new CssMathProduct(product, product);
+        }
+
+        Assert.Throws<RangeErrorException>(() => product.To("px"));
+    }
+
+    [Fact]
     public void Parse_Image() => Assert.IsType<CssImageValue>(CssStyleValue.Parse("background-image", "linear-gradient(red, blue)"));
 
     [Fact]

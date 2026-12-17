@@ -269,51 +269,85 @@ public abstract class CssNumericValue : CssStyleValue
         return new CssMathInvert(this);
     }
 
-    /// <summary>Returns whether two values are equal numeric values (https://drafts.css-houdini.org/css-typed-om-1/#equal-numeric-value).</summary>
+    /// <summary>
+    /// Returns whether two values are equal numeric values (https://drafts.css-houdini.org/css-typed-om-1/#equal-numeric-value).
+    /// A script can nest math values deeply, so the pairs of values to compare are kept on an explicit stack instead of the
+    /// stack of the thread. A math value can also use the same operand several times (e.g. a sum of a value with itself,
+    /// repeated), so each pair of values is compared once: the values are equal only when all the pairs are.
+    /// </summary>
     internal static bool AreEqual(CssNumericValue value1, CssNumericValue value2)
     {
-        if (value1.GetType() != value2.GetType())
-            return false;
-
-        switch (value1)
+        var stack = new Stack<(CssNumericValue Value1, CssNumericValue Value2)>();
+        var compared = new HashSet<(CssNumericValue Value1, CssNumericValue Value2)>(ReferencePairComparer.Instance);
+        stack.Push((value1, value2));
+        while (stack.TryPop(out var pair))
         {
-            case CssUnitValue unit1:
-            {
-                var unit2 = (CssUnitValue)value2;
-                return unit1.Unit == unit2.Unit && unit1.Value == unit2.Value;
-            }
+            if (!compared.Add(pair))
+                continue;
 
-            case CssMathValue { Operands: { } items1 }:
-            {
-                var items2 = ((CssMathValue)value2).Operands!;
-                if (items1.Count != items2.Count)
-                    return false;
+            var (item1, item2) = pair;
+            if (item1.GetType() != item2.GetType())
+                return false;
 
-                for (var i = 0; i < items1.Count; i++)
+            switch (item1)
+            {
+                case CssUnitValue unit1:
                 {
-                    if (!AreEqual(items1[i], items2[i]))
+                    var unit2 = (CssUnitValue)item2;
+                    if (unit1.Unit != unit2.Unit || unit1.Value != unit2.Value)
                         return false;
+
+                    break;
                 }
 
-                return true;
+                case CssMathValue:
+                {
+                    var count = GetOperandCount(item1);
+                    if (count != GetOperandCount(item2))
+                        return false;
+
+                    for (var i = count - 1; i >= 0; i--)
+                    {
+                        stack.Push((GetOperand(item1, i), GetOperand(item2, i)));
+                    }
+
+                    break;
+                }
+
+                default:
+                    return false;
             }
-
-            case CssMathClamp clamp1:
-            {
-                var clamp2 = (CssMathClamp)value2;
-                return AreEqual(clamp1.Lower, clamp2.Lower) && AreEqual(clamp1.Value, clamp2.Value) && AreEqual(clamp1.Upper, clamp2.Upper);
-            }
-
-            case CssMathNegate negate1:
-                return AreEqual(negate1.Value, ((CssMathNegate)value2).Value);
-
-            case CssMathInvert invert1:
-                return AreEqual(invert1.Value, ((CssMathInvert)value2).Value);
-
-            default:
-                return false;
         }
+
+        return true;
     }
+
+    /// <summary>
+    /// Returns the number of operands of a value: the values of a sum, a product, a min() or a max(), the value of a negation
+    /// or an inversion, or the 3 values of a clamp().
+    /// </summary>
+    internal static int GetOperandCount(CssNumericValue value) => value switch
+    {
+        CssMathValue { Operands: { } operands } => operands.Count,
+        CssMathNegate or CssMathInvert => 1,
+        CssMathClamp => 3,
+        _ => 0,
+    };
+
+    /// <summary>Returns an operand of a value (see <see cref="GetOperandCount"/>).</summary>
+    internal static CssNumericValue GetOperand(CssNumericValue value, int index) => value switch
+    {
+        CssMathValue { Operands: { } operands } => operands[index],
+        CssMathNegate negate => negate.Value,
+        CssMathInvert invert => invert.Value,
+        CssMathClamp clamp => index switch
+        {
+            0 => clamp.Lower,
+            1 => clamp.Value,
+            _ => clamp.Upper,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(index)),
+    };
 
     private static List<CssNumericValue> Rectify(ReadOnlySpan<CssNumberish> values)
     {
@@ -403,6 +437,16 @@ public abstract class CssNumericValue : CssStyleValue
     }
 }
 
+/// <summary>Compares pairs of numeric values by reference.</summary>
+internal sealed class ReferencePairComparer : IEqualityComparer<(CssNumericValue Value1, CssNumericValue Value2)>
+{
+    public static ReferencePairComparer Instance { get; } = new();
+
+    public bool Equals((CssNumericValue Value1, CssNumericValue Value2) x, (CssNumericValue Value1, CssNumericValue Value2) y) => ReferenceEquals(x.Value1, y.Value1) && ReferenceEquals(x.Value2, y.Value2);
+
+    public int GetHashCode((CssNumericValue Value1, CssNumericValue Value2) obj) => HashCode.Combine(ReferenceEqualityComparer.Instance.GetHashCode(obj.Value1), ReferenceEqualityComparer.Instance.GetHashCode(obj.Value2));
+}
+
 /// <summary>
 /// A value with a single unit, a number or a percentage (https://drafts.css-houdini.org/css-typed-om-1/#cssunitvalue), e.g.
 /// 42px (the unit is "px"), 10 (the unit is "number") or 50% (the unit is "percent").
@@ -480,8 +524,70 @@ internal sealed class SumValue : List<SumValueItem>
     {
     }
 
-    /// <summary>https://drafts.css-houdini.org/css-typed-om-1/#create-a-sum-value: returns null on failure.</summary>
+    /// <summary>
+    /// The maximum work to create a sum value: the number of values, plus the number of items of the sum values that are
+    /// created or read. A script can make a math value use the same operand several times, and a product multiplies the
+    /// numbers of items of its values (e.g. a product of sums, repeated), so the number of items can be exponential in the
+    /// number of values: past this work, the creation throws a RangeError.
+    /// </summary>
+    internal const int MaxWork = 1 << 20;
+
+    /// <summary>
+    /// https://drafts.css-houdini.org/css-typed-om-1/#create-a-sum-value: returns null on failure. A script can nest math values
+    /// deeply, so the values whose operands remain to be created are kept on an explicit stack instead of the stack of the
+    /// thread. The sum value of each value is created once, even when a math value uses it several times.
+    /// </summary>
     public static SumValue? Create(CssNumericValue value)
+    {
+        var results = new Dictionary<CssNumericValue, SumValue?>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<(CssNumericValue Value, int NextOperand)>();
+        var work = 0L;
+        stack.Push((value, 0));
+        while (stack.TryPop(out var frame))
+        {
+            var (current, nextOperand) = frame;
+
+            // The creation fails as soon as the creation of an operand fails
+            if (nextOperand > 0 && results[CssNumericValue.GetOperand(current, nextOperand - 1)] is null)
+            {
+                results[current] = null;
+                continue;
+            }
+
+            if (nextOperand < CssNumericValue.GetOperandCount(current))
+            {
+                stack.Push((current, nextOperand + 1));
+                var operand = CssNumericValue.GetOperand(current, nextOperand);
+                if (!results.ContainsKey(operand))
+                {
+                    stack.Push((operand, 0));
+                }
+
+                continue;
+            }
+
+            AddWork(ref work, 1);
+            var result = CreateFromOperands(current, results, ref work);
+            if (result is not null)
+            {
+                AddWork(ref work, result.Count);
+            }
+
+            results[current] = result;
+        }
+
+        return results[value];
+    }
+
+    private static void AddWork(ref long work, long amount)
+    {
+        work += amount;
+        if (work > MaxWork)
+            throw new RangeErrorException("The value is too complex to be converted to a sum of units");
+    }
+
+    /// <summary>Creates the sum value of a value from the sum values of its operands, which are all created successfully.</summary>
+    private static SumValue? CreateFromOperands(CssNumericValue value, Dictionary<CssNumericValue, SumValue?> results, ref long work)
     {
         switch (value)
         {
@@ -500,33 +606,32 @@ internal sealed class SumValue : List<SumValueItem>
             case CssMathSum sum:
             {
                 var values = new SumValue();
+                var indexes = new Dictionary<SortedDictionary<string, int>, int>(UnitMapComparer.Instance);
+                NumericType? type = null;
                 foreach (var item in sum.Values)
                 {
-                    if (Create(item) is not { } itemValues)
+                    if (results[item] is not { } itemValues)
                         return null;
 
+                    AddWork(ref work, itemValues.Count);
                     foreach (var subvalue in itemValues)
                     {
-                        var index = values.FindIndex(v => HaveSameUnits(v.Units, subvalue.Units));
-                        if (index >= 0)
+                        if (indexes.TryGetValue(subvalue.Units, out var index))
                         {
                             values[index] = values[index] with { Value = values[index].Value + subvalue.Value };
                         }
                         else
                         {
+                            // The types of the items must be addable
+                            var itemType = CreateType(subvalue.Units);
+                            type = type is null ? itemType : NumericType.Add(type.Value, itemType);
+                            if (type is null)
+                                return null;
+
+                            indexes.Add(subvalue.Units, values.Count);
                             values.Add(subvalue);
                         }
                     }
-                }
-
-                // The types of the items must be addable
-                NumericType? type = null;
-                foreach (var item in values)
-                {
-                    var itemType = CreateType(item.Units);
-                    type = type is null ? itemType : NumericType.Add(type.Value, itemType);
-                    if (type is null)
-                        return null;
                 }
 
                 return values;
@@ -534,7 +639,7 @@ internal sealed class SumValue : List<SumValueItem>
 
             case CssMathNegate negate:
             {
-                if (Create(negate.Value) is not { } values)
+                if (results[negate.Value] is not { } values)
                     return null;
 
                 return [.. values.Select(v => v with { Value = -v.Value })];
@@ -545,9 +650,10 @@ internal sealed class SumValue : List<SumValueItem>
                 SumValue values = [new SumValueItem(1, new SortedDictionary<string, int>(StringComparer.Ordinal))];
                 foreach (var item in product.Values)
                 {
-                    if (Create(item) is not { } newValues)
+                    if (results[item] is not { } newValues)
                         return null;
 
+                    AddWork(ref work, (long)values.Count * newValues.Count);
                     var temp = new SumValue();
                     foreach (var item1 in values)
                     {
@@ -575,7 +681,7 @@ internal sealed class SumValue : List<SumValueItem>
 
             case CssMathInvert invert:
             {
-                if (Create(invert.Value) is not { Count: 1 } values)
+                if (results[invert.Value] is not { Count: 1 } values)
                     return null;
 
                 var item = values[0];
@@ -593,7 +699,7 @@ internal sealed class SumValue : List<SumValueItem>
                 var args = new List<SumValueItem>();
                 foreach (var item in ((CssMathValue)value).Operands!)
                 {
-                    if (Create(item) is not { Count: 1 } itemValues)
+                    if (results[item] is not { Count: 1 } itemValues)
                         return null;
 
                     if (args.Count > 0 && !HaveSameUnits(args[0].Units, itemValues[0].Units))
@@ -608,7 +714,7 @@ internal sealed class SumValue : List<SumValueItem>
 
             case CssMathClamp clamp:
             {
-                if (Create(clamp.Lower) is not [var lower] || Create(clamp.Value) is not [var center] || Create(clamp.Upper) is not [var upper])
+                if (results[clamp.Lower] is not [var lower] || results[clamp.Value] is not [var center] || results[clamp.Upper] is not [var upper])
                     return null;
 
                 if (!HaveSameUnits(lower.Units, center.Units) || !HaveSameUnits(lower.Units, upper.Units))
@@ -647,6 +753,32 @@ internal sealed class SumValue : List<SumValueItem>
         }
 
         return true;
+    }
+
+    /// <summary>Compares the unit maps of the items of sum values.</summary>
+    private sealed class UnitMapComparer : IEqualityComparer<SortedDictionary<string, int>>
+    {
+        public static UnitMapComparer Instance { get; } = new();
+
+        public bool Equals(SortedDictionary<string, int>? x, SortedDictionary<string, int>? y)
+        {
+            if (ReferenceEquals(x, y))
+                return true;
+
+            return x is not null && y is not null && HaveSameUnits(x, y);
+        }
+
+        public int GetHashCode(SortedDictionary<string, int> obj)
+        {
+            var hash = new HashCode();
+            foreach (var (unit, power) in obj)
+            {
+                hash.Add(unit, StringComparer.Ordinal);
+                hash.Add(power);
+            }
+
+            return hash.ToHashCode();
+        }
     }
 }
 

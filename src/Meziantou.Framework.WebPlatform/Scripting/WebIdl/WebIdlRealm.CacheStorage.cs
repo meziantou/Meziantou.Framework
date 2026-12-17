@@ -60,7 +60,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.Set(hooks, Key("fetchSupport"), Adapter.Get(fetch, Key("cacheSupport")));
             Adapter.Set(hooks, Key("fetchSupportRequest"), Adapter.Get(fetch, Key("Request")));
 
-            // The .NET exceptions (e.g. the InvalidStateError of a batch) are thrown as JavaScript exceptions
+            // The .NET exceptions (e.g. the InvalidStateError of a batch) are thrown as JavaScript exceptions; as in the
+            // browsers, the message of an error of the backend is not given to the script
             void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
             {
                 try
@@ -69,7 +70,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 }
                 catch (Exception ex) when (!adapter.TryGetThrownValue(ex, out TValue? _))
                 {
-                    throw ToJsException(ex is DomException or TypeErrorException ? ex : new DomException("The cache storage failed: " + ex.Message, "UnknownError"));
+                    throw ToJsException(ex is DomException or TypeErrorException ? ex : new DomException("The cache storage failed", "UnknownError"));
                 }
             }));
 

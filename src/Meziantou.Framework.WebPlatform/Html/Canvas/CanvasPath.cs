@@ -13,6 +13,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class CanvasPath
 {
+    /// <summary>The maximum number of commands of a path that <see cref="AddPath"/> creates (each command has up to 3 points).</summary>
+    internal const int MaxVerbCount = 1 << 22;
+
     private readonly List<PathVerb> _verbs = [];
     private readonly List<PhysicalOffset> _points = [];
 
@@ -56,6 +59,10 @@ internal sealed class CanvasPath
     public void AddPath(CanvasPath path, DisplayMatrix transform)
     {
         if (!path.HasSubpaths)
+            return;
+
+        // An implementation limit: a path added to itself repeatedly doubles in size at each call
+        if ((long)_verbs.Count + path._verbs.Count > MaxVerbCount)
             return;
 
         var index = 0;

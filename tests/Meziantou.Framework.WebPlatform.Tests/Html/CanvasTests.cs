@@ -70,6 +70,19 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void Path2D_AddPathToItself_IsLimited()
+    {
+        // Each call doubles the path: the commands that would pass the limit of the implementation are not added
+        var path = new Path2D("M 0 0 L 10 0 L 10 10 Z");
+        for (var i = 0; i < 40; i++)
+        {
+            path.AddPath(path);
+        }
+
+        Assert.InRange(path.Path.Verbs.Count, CanvasPath.MaxVerbCount / 2, CanvasPath.MaxVerbCount);
+    }
+
+    [Fact]
     public void ContentDrawable_LaysOutTheChildren()
     {
         var context = _contexts.Create(new BrowsingContextOptions

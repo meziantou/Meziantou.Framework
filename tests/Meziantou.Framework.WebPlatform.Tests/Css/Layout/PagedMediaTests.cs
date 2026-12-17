@@ -688,6 +688,7 @@ public sealed class PagedMediaTests : IDisposable
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]
     [InlineData("html, body { height: 100% }")]
+    [InlineData("html { height: 100% } body { display: flex; flex-direction: column; height: 100% }")]
     public void Pages_ParagraphAfterAForcedBreakInTheMarginOfTheEndOfAPageIsLaidOutInTheWidthOfItsPage(string style)
     {
         // The block-end margin of the first box ends after the first page (400px wide): the forced break after it is in the
@@ -708,6 +709,53 @@ public sealed class PagedMediaTests : IDisposable
         }
 
         Assert.Equal(60, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("body { display: flex; flex-direction: column }")]
+    [InlineData("html { height: 100% } body { display: flex; flex-direction: column; height: 100% }")]
+    public void Pages_ForcedBreakAfterABoxThatFillsAPageDoesNotAddABlankPage(string style)
+    {
+        // As in Chromium, the block-end margin of the first box, after the end of the first page, is truncated at the forced break
+        // (also between the items of a column flex container): the paragraph after the break starts the second page
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { margin: 0 } div, p { flex: none } {{style}}</style>
+            <div style='height: 300px; margin-bottom: 20px'></div><p id=p style='break-before: page; margin: 0; height: 20px'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(1, new PhysicalRect(0, 0, 400, 20))], GetPageRects(pages, document.GetElementById("p")!));
+    }
+
+    [Theory]
+    [InlineData("html { height: 100% } body { display: flex; flex-direction: column; height: 100% }", 46)]
+    [InlineData("html { height: 100% } body { display: flex; flex-direction: column; height: 100% }", 60)]
+    [InlineData("", 46)]
+    public void Pages_LinesAfterAForcedBreakAfterAParagraphThatFillsAPageAreLaidOutInTheWidthOfTheirPage(string style, int firstWords)
+    {
+        // The first paragraph fills the first page (a right page, 15 words per line) and its block-end margin starts at the end of
+        // the page; the paragraphs after the forced break are on pages of both widths (12 words per line on the left pages)
+        var document = Parse($$"""
+            <style>@page { size: 150px 100px; margin: 28px 32px 24px 15px } @page :right { margin-right: 11px } body { margin: 8px; font: 10px/1 Ahem } p { margin: 0 0 10px } i { display: inline-block; vertical-align: top; width: 7px; height: 10px } {{style}}</style>
+            <p>{{Words(0, firstWords)}}</p><p style='break-before: page'>{{Words(firstWords, 1)}}</p><p>{{Words(firstWords + 1, 43)}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var lines = new Dictionary<(int Page, double Top), int>();
+        for (var i = 0; i < firstWords + 44; i++)
+        {
+            var (page, rect) = GetPageRects(pages, document.GetElementById("w" + i.ToString(CultureInfo.InvariantCulture))!).Single();
+            lines[(page, rect.Y)] = lines.GetValueOrDefault((page, rect.Y)) + 1;
+        }
+
+        foreach (var ((page, top), count) in lines)
+        {
+            Assert.True(count <= (page % 2 == 0 ? 15 : 12), $"the line at {top} of the page {page} has {count} words");
+        }
+
+        static string Words(int start, int count) => string.Concat(Enumerable.Range(start, count).Select(i => "<i id=w" + i.ToString(CultureInfo.InvariantCulture) + "></i>"));
     }
 
     [Theory]

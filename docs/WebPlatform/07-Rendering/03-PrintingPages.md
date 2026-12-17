@@ -122,7 +122,8 @@ var pages = context.RenderPages();
 - As in Chromium, the margins at a page break are dropped: the bottom margin of the last block of a page does not need to
   fit on it, and does not add a blank page at the end of the document. This includes the margin of a nested block that
   collapses with the margins of its ancestors, and the bottom margin of the block before a forced break
-  (`break-before: page`), also when the page ends inside that margin (a body as tall as the page, `min-height: 100vh`).
+  (`break-before: page`), also when the page ends inside that margin (a body as tall as the page, `min-height: 100vh`),
+  and also between the items of a column flex container (a body with `display: flex; flex-direction: column`).
   It also includes the margin of the last block of a body as tall as the page (`html, body { height: 100% }`) when the
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
   Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next

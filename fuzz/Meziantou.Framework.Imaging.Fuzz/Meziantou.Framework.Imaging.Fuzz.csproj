@@ -1,6 +1,6 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
   <!--
-    Fuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the AV1 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
+    Fuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the AV1 encoder, the processing operations, the drawings (random shapes, brushes, filters and sprites, whole-pixel rectangles, the sweep of the rasterizer), the strokes, the similarity metrics, the optimal line breaking, the text layouts, the texts drawn from glyph masks, the text watermarks, the fonts and their SVG glyphs, the ICC profiles of color conversion and the transforms between them, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
     JPEG 2000 and OpenEXR files, their decoding options, the decoded images (lossless re-encoding, processing), the buffer pool, the auxiliary images of a file and the .cube color lookup tables; the raw AV1
     and HEVC streams of the golden corpus, wrapped into AVIF and HEIC files. Structure-aware mutators change the PNG chunks, the files of the HEIF family and the units of the streams. See fuzz/README.md.
   -->
@@ -92,8 +92,21 @@
     <!-- The subset of Noto Sans of the golden corpus: the font of imaging-glyph-masks and imaging-watermark -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans\NotoSans-Regular.subset.ttf" LogicalName="Fonts/NotoSans-Regular.subset.ttf" Link="Fonts\NotoSans-Regular.subset.ttf" />
 
+    <!-- The fonts of imaging-text-layout, with the subset of Noto Sans: its subset with CFF outlines, the subset of Noto Sans CJK of the golden corpus, and the synthetic font of boxes (also the font of imaging-svg-glyphs) -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans-cff\NotoSans-Regular.subset.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans-cjk\NotoSansCJKjp-Regular.subset.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\boxes.ttf" LogicalName="Fonts/%(Filename)%(Extension)" Link="Fonts\%(Filename)%(Extension)" />
+
+    <!-- The seeds of imaging-font, with the fonts above: the synthetic fonts of the golden corpus (TrueType and CFF outlines, collections, WOFF and WOFF2, variations, colors, bitmaps, AAT tables),
+         variable fonts of the text rendering tests (the fonts of the two font regressions of the old harness come from synthetic\variable-charstrings.otf and TestGVAR-Composite-0.ttf), and color fonts with COLR version 1 and sbix glyphs -->
+    <SeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\*.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\*.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\*.ttc;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\*.woff;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\*.woff2" Exclude="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\boxes.ttf" />
+    <SeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\text-rendering-tests\TestGVAR-Composite-0.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\text-rendering-tests\TestGVARFour.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\text-rendering-tests\TestAVAR.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\text-rendering-tests\TestHVAROne.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\text-rendering-tests\AdobeVFPrototype-Subset.otf" />
+    <SeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\twemoji_smiley-cff2_colr_1.otf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\twemoji_smiley-glyf_colr_1.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\twemoji_smiley-sbix.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\test_glyphs-glyf_colr_1.ttf" />
+    <EmbeddedResource Include="@(SeedFont)" LogicalName="Seeds/fonts/%(Filename)%(Extension)" Link="Seeds\fonts\%(Filename)%(Extension)" />
+
     <!-- The PostScript Type 1 font of the font tests: the font of imaging-line-breaking -->
     <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontType1Writer.cs" Link="Shared\FontType1Writer.cs" />
+
+    <!-- The writer of the synthetic ICC profiles of the unit tests: the seeds of imaging-icc-transform for the tag types the corpus profiles do not use -->
+    <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\IccProfileBuilder.cs" Link="Shared\IccProfileBuilder.cs" />
   </ItemGroup>
 
   <ItemGroup>

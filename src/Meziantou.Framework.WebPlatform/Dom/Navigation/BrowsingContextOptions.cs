@@ -585,6 +585,17 @@ public sealed partial record BrowsingContextOptions
     /// </remarks>
     internal Action<Document, string>? LifecycleEventFired { get; init; }
 
+    /// <summary>
+    /// Gets the maximum number of dedicated and shared workers that run at the same time in a browsing context group (each
+    /// worker has its own thread). The default is <see cref="DefaultMaxWorkers"/>: as in Firefox, which runs at most 512
+    /// workers per site. A worker created beyond it fails: an <c>error</c> event is fired at the worker object.
+    /// </summary>
+    /// <remarks>Internal: the tests use a smaller limit.</remarks>
+    internal int MaxWorkers { get; init; } = DefaultMaxWorkers;
+
+    /// <summary>The default of <see cref="MaxWorkers"/>.</summary>
+    internal const int DefaultMaxWorkers = 512;
+
     /// <summary>The system clipboard of the browsing contexts: <see cref="Clipboard"/>, or the in-memory clipboard of the options.</summary>
     internal SystemClipboard EffectiveClipboard => Clipboard ?? LazyInitializer.EnsureInitialized(ref _defaultClipboard);
 

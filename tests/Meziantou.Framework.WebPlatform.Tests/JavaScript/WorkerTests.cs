@@ -24,12 +24,13 @@ public sealed class WorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html)
+    private Document Load(string html, int maxWorkers = BrowsingContextOptions.DefaultMaxWorkers)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             DocumentLoader = _loader,
+            MaxWorkers = maxWorkers,
             UnhandledScriptError = (_, error) =>
             {
                 lock (_errors)
@@ -108,6 +109,42 @@ public sealed class WorkerTests : IDisposable
         // The fetch of the script of the worker and its first run are children of the start
         Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.fetch" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
         Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.script" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
+    }
+
+    [Fact]
+    public async Task Workers_AreLimitedInABrowsingContextGroup()
+    {
+        AddScript("https://example.com/dir/worker.js", "postMessage('started');");
+        var document = Load("""
+            <script>
+              const workers = [];
+              function create(type) {
+                return new Promise(resolve => {
+                  const worker = type === 'shared' ? new SharedWorker('worker.js?' + workers.length) : new Worker('worker.js');
+                  workers.push(worker);
+                  worker.onmessage = () => resolve('started');
+                  worker.onerror = () => resolve('error');
+                });
+              }
+
+              (async () => {
+                const log = [await create(), await create(), await create(), await create('shared')];
+
+                // A worker that ends releases its thread
+                workers[0].terminate();
+                let result;
+                for (let i = 0; i < 1000 && result !== 'started'; i++) {
+                  await new Promise(resolve => setTimeout(resolve, 10));
+                  result = await create();
+                }
+
+                log.push(result);
+                document.title = log.join();
+              })();
+            </script>
+            """, maxWorkers: 2);
+
+        Assert.Equal("started,started,error,error,started", await WaitForTitleAsync(document));
     }
 
     [Fact]

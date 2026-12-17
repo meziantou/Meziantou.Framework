@@ -3251,6 +3251,50 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Presentation_Send_TheErrorOfTheChannelIsNotExposed()
+    {
+        var channel = new FailingPresentationChannel();
+        var presentation = new FirstDisplayChooser();
+        presentation.AddDisplay(new FailingDisplay(channel));
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = presentation } });
+
+        Activate(document);
+        Assert.Equal("connect", await RunAsync(document, """
+            new PresentationRequest('slides.html').start().then(connection => {
+              window.connection = connection;
+              connection.onconnect = e => document.title = e.type;
+            });
+            """));
+        Assert.Equal("close,error,The message could not be sent.", await RunAsync(document, """
+            connection.onclose = e => document.title = [e.type, e.reason, e.message].join();
+            connection.send('hello');
+            """));
+        Assert.Equal("The message could not be sent.", channel.CloseMessage);
+    }
+
+    private sealed class FailingPresentationChannel : PresentationChannel
+    {
+        public string? CloseMessage { get; private set; }
+
+        public override void Send(string message) => throw new InvalidOperationException("Internal endpoint 10.0.0.1:1234");
+
+        public override void Send(ReadOnlyMemory<byte> data) => throw new InvalidOperationException("Internal endpoint 10.0.0.1:1234");
+
+        public override void Close(PresentationConnectionCloseReason reason, string message) => CloseMessage = message;
+    }
+
+    private sealed class FailingDisplay(PresentationChannel channel) : PresentationDisplay("Failing screen")
+    {
+        public override Task<PresentationSession> StartAsync(PresentationStartRequest request, CancellationToken cancellationToken)
+            => Task.FromResult<PresentationSession>(new Session(request, channel));
+
+        private sealed class Session(PresentationStartRequest request, PresentationChannel channel) : PresentationSession(request.Url, request.Id)
+        {
+            public override Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken) => Task.FromResult(channel);
+        }
+    }
+
+    [Fact]
     public async Task Presentation_RequestAndAvailability_Errors()
     {
         var presentation = new PresentationProvider();

@@ -245,6 +245,8 @@ internal sealed class ShaderExecution
     /// <summary>Prepares an execution released by a previous command for another one: the registers keep their values.</summary>
     public void Reset(ShaderRoot[] roots, ShaderBudget budget)
     {
+        // The statements reserved and not run return to the budget: the other commands of the command buffer can run them
+        Budget.Release(_reservedSteps);
         Roots = roots;
         Budget = budget;
         _reservedSteps = 0;
@@ -347,6 +349,15 @@ internal sealed class ShaderBudget(long remaining)
             var reserved = Math.Min(Math.Max(needed, Chunk), current);
             if (Interlocked.CompareExchange(ref _remaining, current - reserved, current) == current)
                 return reserved;
+        }
+    }
+
+    /// <summary>Returns statements reserved by <see cref="Reserve"/> that were not run.</summary>
+    public void Release(long unused)
+    {
+        if (unused > 0)
+        {
+            Interlocked.Add(ref _remaining, unused);
         }
     }
 }

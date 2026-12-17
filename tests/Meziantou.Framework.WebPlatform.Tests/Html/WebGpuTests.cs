@@ -1080,6 +1080,43 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_TheDispatchesOfACommandBufferShareTheBudget()
+    {
+        // Each dispatch runs about 300 statements, less than the budget, but the 100 dispatches of the command buffer run more
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    var i = 0u;
+                    loop {
+                        i++;
+                        if (i == 100u) { break; }
+                    }
+                    out[0] = i;
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE });
+            const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            for (let i = 0; i < 100; i++) {
+                pass.dispatchWorkgroups(1);
+            }
+
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
     public void Compute_LosesTheDeviceWhenTheShaderRunsTooLong()
     {
         var result = Run(CreateDevice + RunCompute + """

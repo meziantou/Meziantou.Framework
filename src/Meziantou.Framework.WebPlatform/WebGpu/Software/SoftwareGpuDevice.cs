@@ -73,6 +73,8 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
 
     public override void Execute(IReadOnlyList<GpuCommand> commands)
     {
+        // The shader statements of all the passes of the command buffer share one budget
+        var budget = new ShaderBudget(Options.ShaderStepBudget);
         foreach (var command in commands)
         {
             switch (command)
@@ -121,11 +123,11 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
                     break;
 
                 case GpuComputePassCommand pass:
-                    ExecuteComputePass(pass);
+                    ExecuteComputePass(pass, budget);
                     break;
 
                 case GpuRenderPassCommand pass:
-                    ExecuteRenderPass(pass);
+                    ExecuteRenderPass(pass, budget);
                     break;
 
                 default:
@@ -142,22 +144,22 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         }
     }
 
-    private void ExecuteComputePass(GpuComputePassCommand pass)
+    private void ExecuteComputePass(GpuComputePassCommand pass, ShaderBudget budget)
     {
         WriteTimestamp(pass.TimestampQuerySet, pass.BeginningOfPassWriteIndex);
         foreach (var dispatch in pass.Dispatches)
         {
-            ExecuteDispatch(dispatch);
+            ExecuteDispatch(dispatch, budget);
         }
 
         WriteTimestamp(pass.TimestampQuerySet, pass.EndOfPassWriteIndex);
     }
 
-    private void ExecuteRenderPass(GpuRenderPassCommand pass)
+    private void ExecuteRenderPass(GpuRenderPassCommand pass, ShaderBudget budget)
     {
         WriteTimestamp(pass.TimestampQuerySet, pass.BeginningOfPassWriteIndex);
         LoadAttachments(pass);
-        ExecuteRenderCommands(pass);
+        ExecuteRenderCommands(pass, budget);
         StoreAttachments(pass);
         WriteTimestamp(pass.TimestampQuerySet, pass.EndOfPassWriteIndex);
     }

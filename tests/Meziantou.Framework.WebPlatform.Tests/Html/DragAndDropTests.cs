@@ -672,4 +672,25 @@ public sealed class DragAndDropTests : IDisposable
 
         Assert.Equal("ab", target.Value);
     }
+
+    [Theory]
+    [InlineData("<textarea id=target readonly>a</textarea>")]
+    [InlineData("<textarea id=target disabled>a</textarea>")]
+    [InlineData("<input id=target value=a readonly>")]
+    [InlineData("<fieldset disabled><input id=target value=a></fieldset>")]
+    public void DragAndDrop_TextIntoAnImmutableTextControl_IsNotInserted(string html)
+    {
+        var document = Load("<div id=source draggable=true>drag</div>" + html);
+        document.GetElementById("source")!.AddEventListener("dragstart", e => ((DragEvent)e).DataTransfer!.SetData("text", "b"));
+        var target = document.GetElementById("target")!;
+        var inputEvents = 0;
+        target.AddEventListener("input", _ => inputEvents++);
+
+        var operation = DragAndDropOperation.TryStart(document.GetElementById("source")!, Pressed)!;
+        operation.Update(target, Pressed);
+        operation.End(Pressed);
+
+        Assert.Equal("a", target switch { HtmlTextAreaElement textArea => textArea.Value, _ => ((HtmlInputElement)target).Value });
+        Assert.Equal(0, inputEvents);
+    }
 }

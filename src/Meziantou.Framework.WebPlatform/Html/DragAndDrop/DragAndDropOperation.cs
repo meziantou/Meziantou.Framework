@@ -388,9 +388,9 @@ public sealed class DragAndDropOperation
         _ => "copy",
     };
 
-    /// <summary>Whether the target is a text control or editable content and the drag data store has a text/plain item.</summary>
+    /// <summary>Whether the target is a mutable text control (not disabled or read-only) or editable content, and the drag data store has a text/plain item.</summary>
     private bool AcceptsText(Element target)
-        => (IsTextControl(target) || target is HtmlElement { IsContentEditable: true })
+        => ((IsTextControl(target) && target is IEditableTextControl { IsEditMutable: true }) || target is HtmlElement { IsContentEditable: true })
            && _store.Items.Exists(i => i.Kind == DragDataItemKind.Text && i.Type == "text/plain");
 
     /// <summary>Whether the target is a file input that is not disabled and the drag data store has files (the default action of the drop selects them).</summary>

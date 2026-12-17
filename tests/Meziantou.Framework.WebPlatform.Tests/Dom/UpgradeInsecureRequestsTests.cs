@@ -924,4 +924,31 @@ public sealed class UpgradeInsecureRequestsTests : IDisposable
         Assert.False(store.Contains("host0.example", clock));
         Assert.True(store.Contains("host1.example", clock));
     }
+
+    [Fact]
+    public void HstsHostStore_TheHostsOfASiteDoNotEvictTheOtherSites()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var store = new HstsHostStore();
+        store.Add("bank.example", new StrictTransportSecurityHeader(60, IncludeSubdomains: false), clock);
+        for (var i = 0; i < 20_000; i++)
+        {
+            store.Add("a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".site.example", new StrictTransportSecurityHeader(31536000, IncludeSubdomains: false), clock);
+        }
+
+        // A site keeps at most MaxCountPerSite hosts: its latest hosts
+        Assert.True(store.Contains("bank.example", clock));
+        Assert.Equal(HstsHostStore.MaxCountPerSite + 1, store.Count);
+        Assert.True(store.Contains("a19999.site.example", clock));
+        Assert.False(store.Contains("a0.site.example", clock));
+
+        // When the store is full, the sites that have the most hosts lose their hosts first
+        for (var i = 0; i < HstsHostStore.MaxCount; i++)
+        {
+            store.Add("s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".other" + (i % 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".example", new StrictTransportSecurityHeader(31536000, IncludeSubdomains: false), clock);
+        }
+
+        Assert.Equal(HstsHostStore.MaxCount, store.Count);
+        Assert.True(store.Contains("bank.example", clock));
+    }
 }

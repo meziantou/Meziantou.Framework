@@ -384,6 +384,29 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
     }
 
+    [Theory]
+    [InlineData("hyphenate-limit-chars: auto", "aa\u00AD-|aa\u00AD-|aa\u00AD-|aa")]
+    [InlineData("hyphenate-limit-chars: 9", "aa\u00ADaa\u00ADaa\u00ADaa")] // the word is shorter than the limit
+    [InlineData("hyphenate-limit-chars: auto 4", "aa\u00ADaa\u00AD-|aa\u00ADaa")] // the parts before and after the opportunity are at least 4 characters
+    [InlineData("hyphenate-limit-chars: auto 2 4", "aa\u00AD-|aa\u00AD-|aa\u00ADaa")] // the part after the opportunity is at least 4 characters
+    public void SoftHyphens_HyphenateLimitChars(string style, string expected)
+    {
+        var document = Parse($"<div id=d style='width: 30px; {style}'>aa&shy;aa&shy;aa&shy;aa</div>");
+        Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void SoftHyphens_LongWordWithHyphenateLimitChars_IsLaidOutInLinearTime()
+    {
+        // The characters of a word are counted once for all its soft hyphens
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<div id=d style='width: 100px; hyphenate-limit-chars: 1'>");
+        html.Insert(html.Length, "aa&shy;", Count);
+        html.Append("aa</div>");
+        var rect = CpuTimeBudget.Run("Laying out a long word with soft hyphens and hyphenate-limit-chars", TimeSpan.FromSeconds(5), () => GetRect(Parse(html.ToString()), "d"));
+        Assert.Equal(Count / 4 * 10, rect.Height);
+    }
+
     [Fact]
     public void Hyphens_CatalanGeminateL_SoftHyphenSuppressesAutomaticHyphenation()
     {

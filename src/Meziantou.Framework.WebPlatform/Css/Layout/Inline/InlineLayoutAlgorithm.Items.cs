@@ -102,6 +102,8 @@ internal sealed partial class InlineLayoutAlgorithm
         _hasPercentageEdges = false;
         _opportunitiesComputed = false;
         _wrapAvoidDepthsComputed = false;
+        _hyphenWordStart = -1;
+        _hyphenWordEnd = -1;
         if (TryRestoreItemsData())
             return;
 

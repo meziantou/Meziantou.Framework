@@ -272,6 +272,14 @@ public sealed class MidiAccess : EventTarget
         }
     }
 
+    internal void OnPermissionRevoked()
+    {
+        foreach (var port in _order.ToArray())
+        {
+            port.CloseCore();
+        }
+    }
+
     private bool IsVisible(MidiHostPort port) => _software || !port.IsSoftwareSynthesizer;
 
     private MidiPort GetOrCreate(MidiHostPort hostPort)
@@ -453,25 +461,30 @@ public abstract class MidiPort : EventTarget
         var result = new TaskCompletionSource<MidiPort>();
         Global.QueueGlobalTask(() =>
         {
-            if (Connection != MidiPortConnectionState.Closed || _opening is not null)
-            {
-                _generation++;
-                _opening = null;
-                OnClosing();
-                if (Connection == MidiPortConnectionState.Open)
-                {
-                    ReleaseAccess();
-                }
-
-                if (Connection != MidiPortConnectionState.Closed)
-                {
-                    SetConnection(MidiPortConnectionState.Closed);
-                }
-            }
-
+            CloseCore();
             result.TrySetResult(this);
         });
         return result.Task;
+    }
+
+    /// <summary>Closes the port: the messages that are not sent yet are discarded, and the access to the device is released.</summary>
+    internal void CloseCore()
+    {
+        if (Connection != MidiPortConnectionState.Closed || _opening is not null)
+        {
+            _generation++;
+            _opening = null;
+            OnClosing();
+            if (Connection == MidiPortConnectionState.Open)
+            {
+                ReleaseAccess();
+            }
+
+            if (Connection != MidiPortConnectionState.Closed)
+            {
+                SetConnection(MidiPortConnectionState.Closed);
+            }
+        }
     }
 
     /// <summary>The port is opened implicitly (a <c>midimessage</c> listener of an input, <c>send()</c> on an output).</summary>
@@ -547,6 +560,13 @@ public abstract class MidiPort : EventTarget
     // https://webaudio.github.io/web-midi-api/#dom-midiport-open
     private void OpenCore(TaskCompletionSource<MidiPort>? result)
     {
+        if (!Access.State.CheckPermission())
+        {
+            OnClosing();
+            result?.TrySetException(DomException.NotAllowed($"Failed to open the MIDI port '{Id}': the midi permission is denied."));
+            return;
+        }
+
         if (Connection is MidiPortConnectionState.Open or MidiPortConnectionState.Pending)
         {
             result?.TrySetResult(this);
@@ -758,7 +778,8 @@ public sealed class MidiOutput : MidiPort
         if (State == MidiPortDeviceState.Disconnected)
             throw DomException.InvalidState("Failed to execute 'send' on 'MIDIOutput': The port is disconnected.");
 
-        if (Connection == MidiPortConnectionState.Open)
+        // The ports are closed when the midi permission was revoked: the messages are not sent
+        if (Connection == MidiPortConnectionState.Open && Access.State.CheckPermission())
         {
             HostOutput.Send(bytes, GetDelay(timestamp));
             return;
@@ -802,12 +823,14 @@ public sealed class MidiOutput : MidiPort
 
 /// <summary>
 /// The MIDI state of a window: its <see cref="MidiAccess"/> objects, which get the connections, the disconnections and the
-/// messages of the <see cref="MidiProvider"/> in tasks.
+/// messages of the <see cref="MidiProvider"/> in tasks. The ports are closed when the <c>midi</c> permission is revoked.
 /// </summary>
 #pragma warning disable CA1001 // The cancellation source is canceled when the window is destroyed, and the host may still observe its token: it is not disposed (it allocates no handle)
-internal sealed class GlobalMidi
+internal sealed class GlobalMidi : IPermissionObserver
 #pragma warning restore CA1001
 {
+    private const string PermissionName = "midi";
+
     private readonly List<MidiAccess> _accesses = [];
     private readonly CancellationTokenSource _destroyed = new();
 
@@ -815,6 +838,7 @@ internal sealed class GlobalMidi
     {
         Global = global;
         Provider?.Register(this);
+        global.Options.EffectivePermissions.Register(this);
     }
 
     public GlobalScope Global { get; }
@@ -876,11 +900,40 @@ internal sealed class GlobalMidi
 
     public void OnMessage(MidiHostInput port, byte[] message) => Global.QueueGlobalTask(() =>
     {
+        if (!CheckPermission())
+            return;
+
         foreach (var access in _accesses.ToArray())
         {
             access.OnMessage(port, message);
         }
     });
+
+    /// <summary>
+    /// Returns whether the <c>midi</c> permission is still granted. When it was revoked, the ports of the accesses are closed:
+    /// they do not get the messages of the devices, and they cannot send messages or be opened again.
+    /// </summary>
+    public bool CheckPermission()
+    {
+        if (Permissions.GetPermissionState(Global, PermissionName) == PermissionState.Granted)
+            return true;
+
+        foreach (var access in _accesses.ToArray())
+        {
+            access.OnPermissionRevoked();
+        }
+
+        return false;
+    }
+
+    // The ports are closed as soon as the permission is revoked: the messages scheduled by the outputs are discarded
+    public void OnPermissionChanged(string name)
+    {
+        if (name == PermissionName)
+        {
+            Global.QueueGlobalTask(() => CheckPermission());
+        }
+    }
 
     /// <summary>The window is destroyed: the open ports are closed.</summary>
     public void OnDestroyed()

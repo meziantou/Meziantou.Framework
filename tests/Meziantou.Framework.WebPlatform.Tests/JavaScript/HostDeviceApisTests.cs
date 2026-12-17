@@ -2957,6 +2957,73 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Midi_RevokedPermission_DiscardsTheScheduledMessages()
+    {
+        var output = new SchedulingOutput();
+        var midi = new MidiProvider();
+        midi.Connect(output);
+        var permissions = GrantMidi();
+        var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = permissions });
+        await RunAsync(document, """
+            (async () => {
+              const access = await navigator.requestMIDIAccess();
+              window.output = access.outputs.get('scheduler-1');
+              await output.open();
+              output.send([0x90, 0x3C, 0x7F], performance.now() + 60000);
+            })()
+            """);
+        Assert.Single(output.Scheduled);
+
+        permissions.SetState("midi", PermissionState.Denied);
+        Run(document);
+        Assert.Empty(output.Scheduled);
+        Assert.Equal("closed", Run(document, "document.title = output.connection"));
+    }
+
+    private sealed class SchedulingOutput() : MidiHostOutput("scheduler-1")
+    {
+        public List<byte[]> Scheduled { get; } = [];
+
+        public override void Send(ReadOnlyMemory<byte> data, TimeSpan delay) => Scheduled.Add(data.ToArray());
+
+        public override void Clear() => Scheduled.Clear();
+    }
+
+    [Fact]
+    public async Task Midi_RevokedPermission_ClosesThePorts()
+    {
+        var keyboard = new MidiHostInput("keyboard-1");
+        var synthesizer = new Synthesizer();
+        var midi = new MidiProvider();
+        midi.Connect(keyboard);
+        midi.Connect(synthesizer);
+        var permissions = GrantMidi();
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = permissions });
+        await RunAsync(document, """
+            (async () => {
+              window.access = await navigator.requestMIDIAccess({ sysex: true });
+              window.input = access.inputs.get('keyboard-1');
+              window.output = access.outputs.get('synth-1');
+              input.onmidimessage = e => log.push(Array.from(e.data).join(' '));
+              await input.open();
+              await output.open();
+            })()
+            """);
+
+        permissions.SetState("midi", PermissionState.Denied);
+        keyboard.Receive([0x90, 0x3C, 0x7F]);
+        Assert.Equal("closed,closed|NotAllowedError", await RunAsync(document, """
+            (async () => {
+              output.send([0xF0, 0x01, 0xF7]);
+              log.push([input.connection, output.connection].join());
+              await output.open().catch(e => log.push(e.name));
+              document.title = log.join('|');
+            })()
+            """));
+        Assert.Empty(synthesizer.Messages);
+    }
+
+    [Fact]
     public async Task Midi_RequestAccess_RequiresThePermission()
     {
         var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = new MidiProvider() } });

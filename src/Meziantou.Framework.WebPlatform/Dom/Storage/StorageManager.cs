@@ -30,7 +30,8 @@ public sealed record StorageOptions
     /// <summary>
     /// Gets the quota of the storage of an origin, in bytes (https://storage.spec.whatwg.org/#storage-quota): the quota that
     /// <see cref="StorageManager.Estimate"/> reports, enforced by the origin private file system (a write that makes the
-    /// usage of the file system exceed it fails with a <c>QuotaExceededError</c>). The other storage endpoints have their
+    /// usage of the file systems of the origin and of its storage buckets exceed it fails with a <c>QuotaExceededError</c>).
+    /// The other storage endpoints have their
     /// own limits (e.g. <see cref="StorageShed.Quota"/>). The default is <see cref="DefaultQuota"/>.
     /// </summary>
     public long Quota
@@ -200,7 +201,9 @@ public sealed class StorageManager
         StorageEstimate estimate;
         try
         {
-            var effectiveQuota = quota ?? (global.Options.Storage ?? StorageOptions.Default).Quota;
+            // The quota of a bucket is limited by the quota of the origin
+            var originQuota = (global.Options.Storage ?? StorageOptions.Default).Quota;
+            var effectiveQuota = quota is { } bucketQuota ? Math.Min(bucketQuota, originQuota) : originQuota;
             estimate = new StorageEstimate { Usage = (ulong)Math.Max(0, GetUsage(global, storageKey)), Quota = (ulong)effectiveQuota };
         }
 #pragma warning disable CA1031 // "If ... failure, reject promise with a TypeError": the errors of the backends
@@ -226,16 +229,46 @@ public sealed class StorageManager
 
     /// <summary>
     /// Throws a <see cref="QuotaExceededError"/> when the file system of the origin cannot grow by <paramref name="additionalBytes"/>
-    /// (https://storage.spec.whatwg.org/#storage-quota): its usage would exceed <see cref="StorageOptions.Quota"/>.
+    /// (https://storage.spec.whatwg.org/#storage-quota): the usage of the file systems of the storage key (its default
+    /// bucket and its storage buckets) would exceed <see cref="StorageOptions.Quota"/>, or the usage of the file system of a
+    /// storage bucket created with a quota would exceed the quota of the bucket.
     /// </summary>
     internal static void CheckQuota(GlobalScope global, FileSystemBackend backend, string origin, long additionalBytes)
     {
-        // The file system of a storage bucket created with a quota is limited by the quota of the bucket
-        var quota = global.EnvironmentDocument.EnvironmentBrowsingContext?.StorageBuckets.GetQuota(origin) ?? (global.Options.Storage ?? StorageOptions.Default).Quota;
-        var usage = FileSystemHandle.Run(() => backend.GetUsage(origin));
-        // As in Chromium, the error does not report the quota and the requested size
+        // The file system of a storage bucket created with a quota is also limited by the quota of the bucket
+        if (global.EnvironmentDocument.EnvironmentBrowsingContext?.StorageBuckets.GetQuota(origin) is { } bucketQuota && FileSystemHandle.Run(() => backend.GetUsage(origin)) + additionalBytes > bucketQuota)
+            throw QuotaExceeded();
+
+        // As in Chromium, the buckets of a storage key share the quota of the storage key
+        var quota = (global.Options.Storage ?? StorageOptions.Default).Quota;
+        var usage = FileSystemHandle.Run(() => GetFileSystemUsage(backend, origin));
         if (usage + additionalBytes > quota)
-            throw new QuotaExceededError("The quota of the storage is exceeded", quota: null, requested: null);
+            throw QuotaExceeded();
+
+        // As in Chromium, the error does not report the quota and the requested size
+        static QuotaExceededError QuotaExceeded() => new("The quota of the storage is exceeded", quota: null, requested: null);
+    }
+
+    /// <summary>
+    /// The usage of the file systems of the storage key of a serialized storage key (<paramref name="origin"/>, the key of
+    /// the default bucket or of a storage bucket): the file system of its default bucket and the ones of its storage buckets.
+    /// </summary>
+    private static long GetFileSystemUsage(FileSystemBackend backend, string origin)
+    {
+        var defaultBucket = StorageKey.GetDefaultBucketKey(origin);
+        var origins = new HashSet<string>(StringComparer.Ordinal) { origin, defaultBucket };
+        foreach (var identity in StorageBucketBackends.GetIdentities(backend, defaultBucket))
+        {
+            origins.Add(defaultBucket + StorageKey.BucketSeparator + identity);
+        }
+
+        long usage = 0;
+        foreach (var key in origins)
+        {
+            usage += backend.GetUsage(key);
+        }
+
+        return usage;
     }
 }
 

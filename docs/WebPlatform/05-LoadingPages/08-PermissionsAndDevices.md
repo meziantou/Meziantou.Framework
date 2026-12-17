@@ -242,6 +242,10 @@ private sealed class SolidColorCamera : MediaCaptureBackend
   can give together with the other live tracks of the device: constraints that only another mode satisfies reject the
   call with an `OverconstrainedError`, and neither the track nor the device change.
 - The capture stops when the last track of a device stops, or when the document is unloaded: the source is disposed.
+- Changing the `camera` or `microphone` permission of an origin to `Denied` or `Prompt` with
+  [SetState](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore.SetState) revokes it: in a task, the live tracks
+  of the cameras or the microphones that the documents of the origin captured end and fire `ended`, and the device
+  stops. The tracks of a screen capture do not end.
 - The library does not track the cursor over a captured surface: the `capturedmousechange` event of `CaptureController`
   (Captured Mouse Events) is never fired.
 - The `capture` attribute of a file input (`<input type=file accept="image/*" capture=user>`) only asks for a camera:
@@ -1097,6 +1101,9 @@ var options = new BrowsingContextOptions
   [IsAllowed](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.IsAllowed) to use your own permission storage), and
   `device.forget()` revokes the permission. The devices of the
   [WebUSB blocklist](https://github.com/WICG/webusb/blob/main/blocklist.txt) (security keys) are never offered.
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user, and offers the devices that match the filters of the page. Both methods
   fail with a `SecurityError` when the `usb` permissions policy does not allow the frame, or when the top-level page has
   an opaque origin.
@@ -1178,11 +1185,18 @@ var options = new BrowsingContextOptions
   off ([AdapterState](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.AdapterState)); a change fires the
   `availabilitychanged` event. Without an adapter, `requestDevice()` fails with a `NotFoundError`, and a turned off
   adapter finds no device.
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user (it does not consume it), and offers the devices in range
   ([AddDevice](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.AddDevice)) that match the filters of the page.
   `getDevices()` returns the devices the origin can use, in range or not, and `device.forget()` revokes the permission.
   Both methods fail with a `SecurityError` when the `bluetooth` permissions policy does not allow the frame, or when the
-  top-level page has an opaque origin.
+  top-level page has an opaque origin. Once the permission is revoked (by `forget()` in any window of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.Revoke)), the windows of the origin are
+  disconnected from the device in a task, as in Chromium: they get a `gattserverdisconnected` event and no more
+  notifications. Until then, the operations on the services, the characteristics and the descriptors that a page still
+  holds fail with a `SecurityError`.
 - The pages share the connection of a device: `device.gatt.connect()` calls `ConnectAsync` when the device is not
   connected, and the connection is released when no page uses it. Call
   [Disconnect](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothHostDevice.Disconnect) when the connection is lost: the
@@ -1284,10 +1298,14 @@ var options = new BrowsingContextOptions
 ```
 <!-- endref -->
 
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the ports allowed to the other opaque origins.
 - `requestPort()` needs a click of the user, and offers the available ports that match the filters of the page. The
   Bluetooth ports are offered when they use the Serial Port Profile or a custom service class of
   `allowedBluetoothServiceClassIds` (the other standard service classes are blocked). `getPorts()` and `requestPort()`
-  fail with a `SecurityError` when the `serial` permissions policy does not allow the frame.
+  fail with a `SecurityError` when the `serial` permissions policy does not allow the frame, or when the top-level
+  origin is opaque (as in Chromium).
 - A read completes when [ReadAsync](cref:Meziantou.Framework.WebPlatform.Dom.SerialConnection.ReadAsync) returns bytes. A
   [SerialException](cref:Meziantou.Framework.WebPlatform.Dom.SerialException) chooses the error of the stream
   (`BreakError`, `BufferOverrunError`, `FramingError`, `ParityError`, `UnknownError`): the next `readable` is a new
@@ -1296,6 +1314,11 @@ var options = new BrowsingContextOptions
   locked (the port stays open, as in Chromium). `Connect` and `Disconnect` fire the `connect` and `disconnect` events of
   the ports, which bubble to `navigator.serial`; a disconnection errors the streams of an open port. Unloading a page or
   terminating a worker closes its ports.
+- Once the permission is revoked (by `forget()` in any window or worker of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.SerialProvider.Revoke)), the ports of the origin are closed in a task,
+  as in Chromium: their streams fail with a `NetworkError`. Until then, the reads and the writes fail with a
+  `NetworkError`, and so do `setSignals()` and `getSignals()`. `open()` fails with a `NetworkError` until the origin is
+  allowed to use the port again.
 - A prerendered page gets the ports, and asks the user, once it is shown.
 
 ## HID devices
@@ -1355,6 +1378,9 @@ var options = new BrowsingContextOptions
 ```
 <!-- endref -->
 
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user, and offers the connected devices that match the filters (their
   identifiers, and the usage of a top-level collection) and none of the exclusion filters. Override
   [RequestDevice](cref:Meziantou.Framework.WebPlatform.Dom.HidProvider.RequestDevice) to choose one; when the user cancels,
@@ -1363,9 +1389,14 @@ var options = new BrowsingContextOptions
 - [OnInputReport](cref:Meziantou.Framework.WebPlatform.Dom.HidDeviceSession.OnInputReport) fires the `inputreport` event
   of the page. The report IDs are checked (0 when the descriptor has no Report ID item), and the reports of the
   [HID blocklist](https://github.com/whatwg/hid/blob/main/blocklist.txt) (FIDO keys, mice, keyboards, system controls)
-  are blocked: the page gets a `NotAllowedError`, and no input report.
+  are blocked: the page gets a `NotAllowedError`, and no input report. A report that no collection of the descriptor
+  declares is checked against every top-level collection of the device.
 - `close()` and `forget()` reject the pending reports with an `AbortError`; a disconnection closes the device. As in
   Chromium, the logical and physical limits of the report items are signed.
+- Once the permission is revoked (by `forget()` in any window or worker of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.HidProvider.Revoke)), the devices of the origin are closed in a task,
+  as in Chromium. Until then, the page gets no input report, and the reports fail with a `NotAllowedError`. `open()`
+  fails with a `NotAllowedError` until the origin is allowed to use the device again.
 - A prerendered page gets the devices, and asks the user, once it is shown.
 
 ## MIDI ports

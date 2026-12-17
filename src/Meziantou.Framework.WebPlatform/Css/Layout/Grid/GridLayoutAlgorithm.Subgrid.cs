@@ -118,7 +118,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// <param name="reversed">Whether the lines of the subgrid go in the opposite direction of the lines of the ancestor.</param>
     /// <param name="subgridItem">The item of the subgrid in its parent grid.</param>
     /// <param name="everyTrack">Whether every track of the subgrid contributes its extra margins (see <see cref="AddEdgePlaceholders"/>).</param>
-    internal void CollectHoistedItems(List<GridSizingItem> output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack = false)
+    internal void CollectHoistedItems(GridSizingItemCollection output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack = false)
     {
         AddEdgePlaceholders(output, ownAxis, targetAxis, parentStart, parentEnd, reversed, subgridItem, everyTrack);
         foreach (var item in _items)
@@ -161,7 +161,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// item that is itself a subgrid contributes its items in every position, with the largest extra margins of each of its edges
     /// (its layout uses the extra margins of its position, see <see cref="UpdateSubgridEdgeMargins"/>).
     /// </summary>
-    private void AddLanesHoistedItems(List<GridSizingItem> output, GridItem item, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, bool everyTrack)
+    private void AddLanesHoistedItems(GridSizingItemCollection output, GridItem item, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, bool everyTrack)
     {
         var count = parentEnd - parentStart;
         var span = Math.Min(item.GetSpan(ownAxis), count);
@@ -188,7 +188,13 @@ internal sealed partial class GridLayoutAlgorithm
             UpdateSubgridEdgeMargins(this, item, nested!, nestedAxis);
         }
 
-        for (var start = 0; start + span <= count; start++)
+        // The positions are limited (see GridSizingItemCollection): a nested subgrid adds its items at each position, including
+        // the items of its own nested subgrids
+        var positions = count - span + 1;
+        var weight = nested is null ? span : (long)span * nested.GetHoistedItemCount(output, nestedAxis, span);
+        var position = positions > 0 ? output.GetLanesPosition(positions, weight) : 0;
+        var (first, last) = position < 0 ? (0, positions) : (position, Math.Min(position + 1, positions));
+        for (var start = first; start < last; start++)
         {
             var end = start + span;
             var (mappedStart, mappedEnd) = reversed ? (parentEnd - end, parentEnd - start) : (parentStart + start, parentStart + end);
@@ -229,6 +235,38 @@ internal sealed partial class GridLayoutAlgorithm
     }
 
     /// <summary>
+    /// Returns the number of sizing items <see cref="CollectHoistedItems"/> adds for the subgrid (this instance) when each of its
+    /// items with an automatic position is placed at a single position: its edge placeholders and its items, including the ones
+    /// of its nested subgrids. The positions of an item that is a nested subgrid are weighted by this number (see
+    /// <see cref="AddLanesHoistedItems"/>), so that the nested subgrids do not multiply the sizing items at each level.
+    /// </summary>
+    /// <param name="output">The sizing items of the ancestor, which keep the numbers computed during the sizing pass.</param>
+    /// <param name="ownAxis">The subgridded axis of the subgrid.</param>
+    /// <param name="count">The number of tracks the subgrid spans in its parent.</param>
+    private long GetHoistedItemCount(GridSizingItemCollection output, GridAxis ownAxis, int count)
+    {
+        if (output.TryGetHoistedItemCount(this, out var result))
+            return result;
+
+        result = Math.Max(2, count);
+        foreach (var item in _items)
+        {
+            if (item.Subgrid is { } nested && nested.IsSubgriddedIn(ownAxis, out var nestedAxis, out _))
+            {
+                var span = _isLanes && item.IsLanesAuto ? Math.Min(item.GetSpan(ownAxis), count) : item.GetEnd(ownAxis) - item.GetStart(ownAxis);
+                result += nested.GetHoistedItemCount(output, nestedAxis, span);
+            }
+            else
+            {
+                result++;
+            }
+        }
+
+        output.SetHoistedItemCount(this, result);
+        return result;
+    }
+
+    /// <summary>
     /// Returns the extra margins of an item of a grid lanes subgrid in the position of its grid axis where they are the largest
     /// (see <see cref="AddLanesHoistedItems"/>): at the start edge or at the end edge of the subgrid, or both for an item that
     /// spans the entire subgrid.
@@ -259,7 +297,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// a gutter is negative (a subgrid with smaller gutters than its parent) can contribute less than the edge (WPT
     /// css/css-grid/subgrid/item-percentage-height-001.html).
     /// </remarks>
-    private void AddEdgePlaceholders(List<GridSizingItem> output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack)
+    private void AddEdgePlaceholders(GridSizingItemCollection output, GridAxis ownAxis, GridAxis targetAxis, int parentStart, int parentEnd, bool reversed, GridItem subgridItem, bool everyTrack)
     {
         if (_input?.Get(ownAxis) is not { } input)
             return;

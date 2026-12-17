@@ -16232,6 +16232,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.RouterCondition ToDictionary_Dom_RouterCondition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "RouterCondition");
+        using var nesting = r.EnterNestedDictionary("RouterCondition", global::Meziantou.Framework.WebPlatform.Dom.RouterCondition.MaxNestingDepth);
         var m0_value = r.GetDictionaryMember(value, "not");
         var m0_present = !r.Adapter.IsUndefined(m0_value);
         var m0 = m0_present ? (global::Meziantou.Framework.WebPlatform.Dom.RouterCondition?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RouterCondition(r, m0_value) : default;

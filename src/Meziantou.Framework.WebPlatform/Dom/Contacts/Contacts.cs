@@ -186,10 +186,14 @@ public sealed class ContactsManager
     {
         Address = properties.Contains(ContactProperty.Address) ? contact.Addresses.Distinct().Select(CreateAddress).ToArray() : null,
         Email = properties.Contains(ContactProperty.Email) ? contact.Emails.Distinct(StringComparer.Ordinal).ToArray() : null,
-        Icon = properties.Contains(ContactProperty.Icon) ? contact.Icons.Distinct().ToArray() : null,
+        Icon = properties.Contains(ContactProperty.Icon) ? contact.Icons.Distinct().Select(CreateIcon).ToArray() : null,
         Name = properties.Contains(ContactProperty.Name) ? contact.Names.Distinct(StringComparer.Ordinal).ToArray() : null,
         Tel = properties.Contains(ContactProperty.Tel) ? contact.Numbers.Distinct(StringComparer.Ordinal).ToArray() : null,
     };
+
+    // A new Blob for each request, like the addresses: the provider can return the same Blob to several windows, and the
+    // JavaScript object of a Blob is created in the realm of the first window that gets it
+    private static Blob CreateIcon(Blob icon) => Blob.Create(icon.Data.ToArray(), icon.Type);
 
     // https://w3c.github.io/contact-picker/#contactaddress-from-user-provided-input: a new object for the page, whose country is
     // an uppercase code

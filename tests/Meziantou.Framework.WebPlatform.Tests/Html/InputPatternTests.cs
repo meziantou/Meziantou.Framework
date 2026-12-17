@@ -64,4 +64,76 @@ public sealed class InputPatternTests : IDisposable
     {
         Assert.False(IsPatternMismatch(pattern, "anything"));
     }
+
+    [Fact]
+    public void LargePatternIsMatchedByTheNonBacktrackingEngine()
+    {
+        // With a match timeout, the non-backtracking engine of .NET does not find some matches of large patterns
+        var pattern = "[0-9]*" + new string('9', 1_500);
+        Assert.False(IsPatternMismatch(pattern, "1" + new string('9', 1_500)));
+        Assert.True(IsPatternMismatch(pattern, "1" + new string('9', 1_499) + "8"));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task PatternWithNestedQuantifiersIsMatchedInLinearTime()
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        // Each match takes the whole timeout of a backtracking engine (1 s), and the budget of the document is not used
+        var value = new string('a', 40) + "!";
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => string.Concat(Enumerable.Repeat("<input pattern=\"(a+)+\" value=\"" + value + "\">", 100)) + "<input pattern=\"(a+)+\" value=\"aaa\">");
+        var inputs = document.QuerySelectorAll("input").Cast<HtmlInputElement>().ToArray();
+        Assert.All(inputs.SkipLast(1), input => Assert.True(input.Validity.PatternMismatch));
+        Assert.False(inputs[^1].Validity.PatternMismatch);
+        Assert.Equal(TimeSpan.FromSeconds(2), document.PatternMatchTimeBudget);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task PatternMatchResultIsKeptUntilTheValueChanges()
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        // "." needs a backtracking engine (it does not split surrogate pairs), so each match takes the whole timeout (1 s)
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => "<input pattern=\"(.+)+x\">");
+        document.PatternMatchTimeBudget = TimeSpan.FromHours(1);
+        var input = (HtmlInputElement)document.QuerySelector("input")!;
+        input.Value = new string('a', 40);
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.True(input.Validity.PatternMismatch);
+        }
+
+        input.Value = "abx";
+        Assert.False(input.Validity.PatternMismatch);
+        input.SetAttribute("pattern", "(.+)+y");
+        Assert.True(input.Validity.PatternMismatch);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task PatternMatchesShareTheTimeBudgetOfTheDocument()
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var value = new string('a', 40);
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate(_ => "<input pattern=\".+\" value=\"abc\">" + string.Concat(Enumerable.Repeat("<input pattern=\"(.+)+x\" value=\"" + value + "\">", 100)));
+        document.PatternMatchTimeBudget = TimeSpan.FromMilliseconds(10);
+        var inputs = document.QuerySelectorAll("input").Cast<HtmlInputElement>().ToArray();
+        Assert.False(inputs[0].Validity.PatternMismatch);
+        Assert.Equal(100u, document.QuerySelectorAll("input:invalid").Length);
+        Assert.True(document.PatternMatchTimeBudget <= TimeSpan.Zero);
+
+        // When the budget is spent, the values that need a backtracking match do not match
+        var input = (HtmlInputElement)document.CreateElement("input");
+        input.SetAttribute("pattern", ".+");
+        input.Value = "abc";
+        Assert.True(input.Validity.PatternMismatch);
+        input.SetAttribute("pattern", "[a-c]+");
+        Assert.False(input.Validity.PatternMismatch);
+    }
 }

@@ -19,6 +19,17 @@ internal static class StackGuard
     // The stack of the thread that continues a recursion (as the threads of the workers)
     private const int StackSize = 16 * 1024 * 1024;
 
+    /// <summary>
+    /// The number of threads that a recursion can chain: each of them waits, with its stack nearly full, until the recursion
+    /// completes, so this bounds the stack of a recursion to 512 MB. The layout of a tree nested 10,000 levels deep chains 16
+    /// threads (23 in a debug build); a deeper recursion throws an <see cref="InsufficientExecutionStackException"/>.
+    /// </summary>
+    internal const int MaxChainedThreads = 32;
+
+    /// <summary>The number of threads chained by the recursion that runs on the current thread (settable for the tests).</summary>
+    [field: ThreadStatic]
+    internal static int ChainedThreads { get; set; }
+
     /// <summary>Makes the current thread unable to start another one, as in a browser application (for the tests).</summary>
     [field: ThreadStatic]
     internal static bool SimulatesBrowser { get; set; }
@@ -38,6 +49,11 @@ internal static class StackGuard
         if (OperatingSystem.IsBrowser() || SimulatesBrowser)
             throw new InsufficientExecutionStackException();
 
+        // The recursion is too deep (e.g. a tree nested too deep): it stops instead of using more memory
+        var chainedThreads = ChainedThreads + 1;
+        if (chainedThreads > MaxChainedThreads)
+            throw new InsufficientExecutionStackException();
+
         var currentGlobalDocument = Document.CurrentGlobalDocumentOrNull;
         var entryGlobalDocument = Document.EntryGlobalDocument;
         var currentWorkerGlobal = GlobalScope.CurrentWorkerGlobal;
@@ -49,6 +65,7 @@ internal static class StackGuard
         ExceptionDispatchInfo? exception = null;
         var thread = new Thread(() =>
         {
+            ChainedThreads = chainedThreads;
             Document.CurrentGlobalDocumentOrNull = currentGlobalDocument;
             Document.EntryGlobalDocument = entryGlobalDocument;
             GlobalScope.CurrentWorkerGlobal = currentWorkerGlobal;

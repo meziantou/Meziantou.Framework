@@ -923,6 +923,7 @@ internal sealed class WgslParser
                 var operand = ParseLhsExpression();
                 var dereference = new WgslUnaryExpression { Operator = WgslUnaryOperator.Dereference, Operand = operand };
                 dereference.SetSpan(start, PreviousEnd);
+                SetDepth(dereference, operand.Depth);
                 return dereference;
             }
 
@@ -931,6 +932,7 @@ internal sealed class WgslParser
                 var operand = ParseLhsExpression();
                 var addressOf = new WgslUnaryExpression { Operator = WgslUnaryOperator.AddressOf, Operand = operand };
                 addressOf.SetSpan(start, PreviousEnd);
+                SetDepth(addressOf, operand.Depth);
                 return addressOf;
             }
 
@@ -941,6 +943,7 @@ internal sealed class WgslParser
                 Expect(")");
                 core = new WgslParenthesizedExpression { Inner = inner };
                 core.SetSpan(start, PreviousEnd);
+                SetDepth(core, inner.Depth);
             }
             else if (Current.Kind == WgslTokenKind.Identifier && IsCallAhead())
             {

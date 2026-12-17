@@ -20627,6 +20627,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class XsltOptions : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.XsltOptions>
     {
         public static Meziantou.Framework.WebPlatform.Dom.XsltOptions Default { get => throw null; }
+        public long MaxCharacters { get => throw null; init { } }
         public long MaxOutputNodes { get => throw null; init { } }
         public long MaxSteps { get => throw null; init { } }
         public System.TimeSpan? Timeout { get => throw null; init { } }

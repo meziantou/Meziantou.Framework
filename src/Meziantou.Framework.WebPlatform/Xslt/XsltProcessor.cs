@@ -1,6 +1,4 @@
-using System.Xml.XPath;
 using Meziantou.Framework.WebPlatform.Scripting;
-using Meziantou.Framework.WebPlatform.XPath;
 using Meziantou.Framework.WebPlatform.Xslt;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -165,7 +163,7 @@ public sealed class XsltProcessor
             var parameters = new Dictionary<XsltQName, object>();
             foreach (var (name, (_, value)) in _parameters)
             {
-                parameters[name] = value is List<Node> nodes ? XsltNodeSet.FromUnordered([.. nodes.Select(node => (XPathNavigator)new DomXPathNavigator(node))]) : value;
+                parameters[name] = value;
             }
 
             // As in Chromium, document() is disabled in the transformations of XSLTProcessor. A transformation run by a script

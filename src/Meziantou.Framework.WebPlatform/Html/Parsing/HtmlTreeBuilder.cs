@@ -1499,28 +1499,62 @@ internal sealed partial class HtmlTreeBuilder
         _activeFormatting.Add(new FormattingEntry(element, token));
     }
 
+    // The Noah's Ark clause compares the new element with each entry of the list up to the last marker: the entries are
+    // rejected by the number of attributes or by their hash code, and the attributes are not compared pairwise (quadratic
+    // in their number)
     private static bool HaveSameAttributes(HtmlTagToken a, HtmlTagToken b)
     {
-        if (a.Attributes.Length != b.Attributes.Length)
+        var attributes = a.Attributes;
+        var others = b.Attributes;
+        if (attributes.Length != others.Length || a.GetAttributeSetHashCode() != b.GetAttributeSetHashCode())
             return false;
 
-        foreach (ref var attribute in a.Attributes)
+        // The attributes of identical tags are usually in the same order
+        var start = 0;
+        while (start < attributes.Length && IsSameAttribute(attributes[start], others[start]))
         {
-            var found = false;
-            foreach (ref var other in b.Attributes)
+            start++;
+        }
+
+        attributes = attributes[start..];
+        others = others[start..];
+        if (attributes.Length <= 16)
+        {
+            foreach (ref var attribute in attributes)
             {
-                if (attribute.LocalName == other.LocalName && attribute.Namespace == other.Namespace && attribute.Value == other.Value)
+                var found = false;
+                foreach (ref var other in others)
                 {
-                    found = true;
-                    break;
+                    if (IsSameAttribute(attribute, other))
+                    {
+                        found = true;
+                        break;
+                    }
                 }
+
+                if (!found)
+                    return false;
             }
 
-            if (!found)
+            return true;
+        }
+
+        // The tokenizer removes the duplicate attributes: the names are unique in each token
+        var values = new Dictionary<(string LocalName, string? Namespace), string>(others.Length);
+        foreach (ref var other in others)
+        {
+            values.TryAdd((other.LocalName, other.Namespace), other.Value);
+        }
+
+        foreach (ref var attribute in attributes)
+        {
+            if (!values.TryGetValue((attribute.LocalName, attribute.Namespace), out var value) || attribute.Value != value)
                 return false;
         }
 
         return true;
+
+        static bool IsSameAttribute(in HtmlTokenAttribute attribute, in HtmlTokenAttribute other) => attribute.LocalName == other.LocalName && attribute.Namespace == other.Namespace && attribute.Value == other.Value;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#reconstruct-the-active-formatting-elements</summary>

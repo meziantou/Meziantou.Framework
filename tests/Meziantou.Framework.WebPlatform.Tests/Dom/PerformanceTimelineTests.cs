@@ -412,6 +412,38 @@ public sealed class PerformanceTimelineTests : IDisposable
         Assert.Equal("", entry.ContentType);
     }
 
+    [Theory]
+    [InlineData("<object data=https://other.example/frame.html></object>", "object")]
+    [InlineData("<embed src=https://other.example/frame.html>", "embed")]
+    public void ObjectAndEmbed_CrossOrigin_DoNotExposeTheSizesOfTheirResponse(string html, string initiatorType)
+    {
+        _loader.Resources["https://other.example/frame.html"] = Html("<p>private content</p>", new KeyValuePair<string, string>("Content-Encoding", "gzip"));
+        var document = Load(html);
+
+        var entry = Assert.Single(document.DefaultView!.Performance.GetEntriesByType("resource").Cast<PerformanceResourceTiming>(), entry => entry.InitiatorType == initiatorType);
+        Assert.Equal("https://other.example/frame.html", entry.Name);
+        Assert.Equal(0ul, entry.TransferSize);
+        Assert.Equal(0ul, entry.EncodedBodySize);
+        Assert.Equal(0ul, entry.DecodedBodySize);
+        Assert.Equal("", entry.ContentType);
+        Assert.Equal("", entry.ContentEncoding);
+        Assert.Equal(0, entry.ResponseStatus);
+    }
+
+    [Theory]
+    [InlineData("<object data=https://other.example/frame.html></object>", "object")]
+    [InlineData("<embed src=https://other.example/frame.html>", "embed")]
+    public void ObjectAndEmbed_CrossOriginWithTimingAllowOrigin_ExposeTheSizesOfTheirResponse(string html, string initiatorType)
+    {
+        _loader.Resources["https://other.example/frame.html"] = Html("<p>private content</p>", new KeyValuePair<string, string>("Timing-Allow-Origin", "https://example.com"));
+        var document = Load(html);
+
+        var entry = Assert.Single(document.DefaultView!.Performance.GetEntriesByType("resource").Cast<PerformanceResourceTiming>(), entry => entry.InitiatorType == initiatorType);
+        Assert.Equal(22ul, entry.DecodedBodySize);
+        Assert.Equal(22ul, entry.EncodedBodySize);
+        Assert.Equal(0, entry.ResponseStatus);
+    }
+
     [Fact]
     public void DisabledFeatures_AreNotInTheTimeline()
     {

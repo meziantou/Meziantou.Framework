@@ -215,14 +215,21 @@ internal static class MediaQueryEvaluator
         if (environment.MatchAllMediaQueries)
             return true;
 
+        var matches = false;
         foreach (var query in queries)
         {
             // An invalid media query is "not all"; a media query that evaluates to unknown does not match
             if (query is not null && query.Evaluate(environment) == true)
-                return true;
+            {
+                // In a custom media query, the next queries are evaluated too: their references can close a cycle
+                if (!CustomMediaCondition.IsEvaluating)
+                    return true;
+
+                matches = true;
+            }
         }
 
-        return false;
+        return matches;
     }
 
     private static MediaQuery?[] GetOrParse(string text)
@@ -979,12 +986,28 @@ internal static class MediaQueryEvaluator
 
     /// <summary>
     /// A reference to a custom media query (https://drafts.csswg.org/mediaqueries-5/#custom-mq): the value of its @custom-media
-    /// rule; false when it is not defined or when it references itself.
+    /// rule; false when it is not defined or when it is part of a loop of references (the custom media queries of a loop are not
+    /// defined).
     /// </summary>
     private sealed class CustomMediaCondition(string name) : Condition
     {
+        /// <summary>
+        /// The state of the custom media queries met during the outermost evaluation of a reference: each one is evaluated once,
+        /// however many times it is referenced (nested references would otherwise take an exponential time).
+        /// </summary>
         [ThreadStatic]
-        private static HashSet<string>? s_evaluating;
+        private static Dictionary<string, CustomMediaState>? s_states;
+
+        /// <summary>The names of the custom media queries being evaluated, from the outermost one.</summary>
+        [ThreadStatic]
+        private static List<string>? s_evaluating;
+
+        /// <summary>
+        /// Whether a custom media query is being evaluated: the conditions and the queries of a list are then all evaluated, without
+        /// short-circuit, so that a cycle is found whatever the order of the branches (e.g. <c>(width > 0) or (--a)</c> in
+        /// <c>--a</c>). The result of each custom media query is computed once per evaluation.
+        /// </summary>
+        public static bool IsEvaluating => s_evaluating is { Count: > 0 };
 
         public override bool? Evaluate(MediaEnvironment environment)
         {
@@ -994,19 +1017,56 @@ internal static class MediaQueryEvaluator
             if (rule.Query.BooleanValue is { } value)
                 return value;
 
-            var evaluating = s_evaluating ??= new(StringComparer.Ordinal);
-            if (rule.Query.MediaList is not { } list || !evaluating.Add(name))
+            if (rule.Query.MediaList is not { } list)
                 return false;
 
+            var states = s_states ??= new(StringComparer.Ordinal);
+            var evaluating = s_evaluating ??= [];
+            if (states.TryGetValue(name, out var state))
+            {
+                if (state is CustomMediaState.True or CustomMediaState.False)
+                    return state is CustomMediaState.True;
+
+                // A reference to a custom media query being evaluated: every custom media query of the loop is not defined
+                for (var i = evaluating.LastIndexOf(name); i < evaluating.Count; i++)
+                {
+                    states[evaluating[i]] = CustomMediaState.InLoop;
+                }
+
+                return false;
+            }
+
+            // A long chain of references (e.g. @custom-media --a0 (--a1); @custom-media --a1 (--a2); ...) recurses once
+            // per reference, so a reference is false when the stack is nearly exhausted. It is not kept, so a reference from a
+            // shallower stack can still evaluate it.
+            if (!StackGuard.HasSufficientStack)
+                return false;
+
+            states[name] = CustomMediaState.Evaluating;
+            evaluating.Add(name);
             try
             {
-                return Matches(list.MediaText, environment);
+                var result = Matches(list.MediaText, environment) && states[name] is not CustomMediaState.InLoop;
+                states[name] = result ? CustomMediaState.True : CustomMediaState.False;
+                return result;
             }
             finally
             {
-                evaluating.Remove(name);
+                evaluating.RemoveAt(evaluating.Count - 1);
+                if (evaluating.Count == 0)
+                {
+                    states.Clear();
+                }
             }
         }
+    }
+
+    private enum CustomMediaState
+    {
+        Evaluating,
+        InLoop,
+        True,
+        False,
     }
 
     private sealed class NotCondition(Condition condition) : Condition
@@ -1022,7 +1082,7 @@ internal static class MediaQueryEvaluator
             foreach (var condition in conditions)
             {
                 result = And(result, condition.Evaluate(environment));
-                if (result == false)
+                if (result == false && !CustomMediaCondition.IsEvaluating)
                     return false;
             }
 
@@ -1038,7 +1098,7 @@ internal static class MediaQueryEvaluator
             foreach (var condition in conditions)
             {
                 result = Or(result, condition.Evaluate(environment));
-                if (result == true)
+                if (result == true && !CustomMediaCondition.IsEvaluating)
                     return true;
             }
 

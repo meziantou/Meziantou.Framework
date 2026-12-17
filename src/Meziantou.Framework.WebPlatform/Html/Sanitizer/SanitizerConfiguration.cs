@@ -815,48 +815,108 @@ internal sealed class SanitizerConfiguration
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#sanitize-core</summary>
-    private void SanitizeChildren(Node node)
+    /// <remarks>
+    /// The tree is walked with an explicit stack instead of a recursion, so that a deeply nested tree does not overflow the
+    /// stack of the thread. Each frame sanitizes the children of a node. When all the children of a frame are sanitized, the
+    /// steps that follow run in the same order as in the recursive algorithm: the element is replaced by its children, or the
+    /// shadow root, the attributes, then the children of a kept element are sanitized after its template contents.
+    /// </remarks>
+    private void SanitizeChildren(Node root)
     {
-        var modified = false;
-        var child = node.FirstChild;
-        while (child is not null)
+        var stack = new Stack<SanitizeFrame>();
+        var frame = new SanitizeFrame(root, Element: null, SanitizeFrameKind.Root);
+        while (true)
         {
-            var next = child.NextSibling;
-            switch (child)
+            if (frame.Child is { } child)
             {
-                case DocumentType or Text:
-                    break;
+                frame.Child = child.NextSibling;
+                switch (child)
+                {
+                    case DocumentType or Text:
+                        break;
 
-                case Comment:
-                    if (!KeepsComments)
-                    {
-                        child.RemoveFromParent();
-                        modified = true;
-                    }
+                    case Comment:
+                        if (!KeepsComments)
+                        {
+                            child.RemoveFromParent();
+                            frame.Modified = true;
+                        }
 
-                    break;
+                        break;
 
-                case ProcessingInstruction pi:
-                    if (!KeepsProcessingInstruction(pi.Target))
-                    {
-                        child.RemoveFromParent();
-                        modified = true;
-                    }
+                    case ProcessingInstruction pi:
+                        if (!KeepsProcessingInstruction(pi.Target))
+                        {
+                            child.RemoveFromParent();
+                            frame.Modified = true;
+                        }
 
-                    break;
+                        break;
 
-                case Element element:
-                    modified |= SanitizeElement(node, element);
-                    break;
+                    case Element element:
+                        var elementName = new SanitizerName(element.LocalName, element.NamespaceUri);
+                        switch (GetElementAction(elementName))
+                        {
+                            case SanitizerElementAction.ReplaceWithChildren:
+                                stack.Push(frame);
+                                frame = new SanitizeFrame(element, element, SanitizeFrameKind.ReplacedElement);
+                                break;
+
+                            case SanitizerElementAction.Remove:
+                                element.RemoveFromParent();
+                                frame.Modified = true;
+                                break;
+
+                            default:
+                                stack.Push(frame);
+                                frame = BeginKeptElement(element, elementName);
+                                break;
+                        }
+
+                        break;
+                }
+
+                continue;
             }
 
-            child = next;
-        }
+            // The Text nodes that become adjacent when nodes are removed or replaced by their children are merged (as browsers do)
+            if (frame.Modified)
+            {
+                MergeAdjacentTextNodes(frame.Node);
+            }
 
-        // The Text nodes that become adjacent when nodes are removed or replaced by their children are merged (as browsers do)
-        if (modified)
-        {
-            MergeAdjacentTextNodes(node);
+            var current = frame.Element!; // Null only for the root frame
+            switch (frame.Kind)
+            {
+                case SanitizeFrameKind.Root:
+                    return;
+
+                case SanitizeFrameKind.ReplacedElement:
+                    frame = stack.Pop();
+                    var fragment = new DocumentFragment(frame.Node.NodeDocument);
+                    while (current.FirstChild is { } innerChild)
+                    {
+                        fragment.AppendChild(innerChild);
+                    }
+
+                    frame.Node.ReplaceChild(fragment, current);
+                    frame.Modified = true;
+                    break;
+
+                case SanitizeFrameKind.TemplateContents:
+                    frame = current.AttachedShadowRoot is { } shadowRoot
+                        ? new SanitizeFrame(shadowRoot, current, SanitizeFrameKind.ShadowRoot)
+                        : SanitizeKeptElementAttributes(current, new SanitizerName(current.LocalName, current.NamespaceUri));
+                    break;
+
+                case SanitizeFrameKind.ShadowRoot:
+                    frame = SanitizeKeptElementAttributes(current, new SanitizerName(current.LocalName, current.NamespaceUri));
+                    break;
+
+                default:
+                    frame = stack.Pop();
+                    break;
+            }
         }
     }
 
@@ -878,38 +938,21 @@ internal sealed class SanitizerConfiguration
         }
     }
 
-    /// <summary>Sanitizes an element; returns true when the element is removed or replaced by its children.</summary>
-    private bool SanitizeElement(Node parent, Element element)
+    /// <summary>Returns the frame that sanitizes the template contents, the shadow root, or the children of a kept element.</summary>
+    private SanitizeFrame BeginKeptElement(Element element, SanitizerName elementName)
     {
-        var elementName = new SanitizerName(element.LocalName, element.NamespaceUri);
-        switch (GetElementAction(elementName))
-        {
-            case SanitizerElementAction.ReplaceWithChildren:
-                SanitizeChildren(element);
-                var fragment = new DocumentFragment(parent.NodeDocument);
-                while (element.FirstChild is { } innerChild)
-                {
-                    fragment.AppendChild(innerChild);
-                }
-
-                parent.ReplaceChild(fragment, element);
-                return true;
-
-            case SanitizerElementAction.Remove:
-                element.RemoveFromParent();
-                return true;
-        }
-
         if (element is HtmlTemplateElement template)
-        {
-            SanitizeChildren(template.TemplateContents);
-        }
+            return new SanitizeFrame(template.TemplateContents, element, SanitizeFrameKind.TemplateContents);
 
         if (element.AttachedShadowRoot is { } shadowRoot)
-        {
-            SanitizeChildren(shadowRoot);
-        }
+            return new SanitizeFrame(shadowRoot, element, SanitizeFrameKind.ShadowRoot);
 
+        return SanitizeKeptElementAttributes(element, elementName);
+    }
+
+    /// <summary>Sanitizes the attributes of a kept element, and returns the frame that sanitizes its children.</summary>
+    private SanitizeFrame SanitizeKeptElementAttributes(Element element, SanitizerName elementName)
+    {
         var local = FindElement(elementName);
 
         // The attributes are processed in order; the list is copied as the attributes are removed while iterating
@@ -931,8 +974,36 @@ internal sealed class SanitizerConfiguration
             }
         }
 
-        SanitizeChildren(element);
-        return false;
+        return new SanitizeFrame(element, element, SanitizeFrameKind.KeptElement);
+    }
+
+    /// <summary>What a frame of <see cref="SanitizeChildren"/> does once the children of its node are sanitized.</summary>
+    private enum SanitizeFrameKind : byte
+    {
+        /// <summary>Nothing: the sanitization is complete.</summary>
+        Root,
+
+        /// <summary>The element is replaced by its children.</summary>
+        ReplacedElement,
+
+        /// <summary>The shadow root (if any), the attributes, then the children of the kept element are sanitized.</summary>
+        TemplateContents,
+
+        /// <summary>The attributes, then the children of the kept element are sanitized.</summary>
+        ShadowRoot,
+
+        /// <summary>The sanitization of the parent continues.</summary>
+        KeptElement,
+    }
+
+    /// <summary>The sanitization of the children of <paramref name="Node"/>, which belongs to <paramref name="Element"/> (the template contents, the shadow root or the element itself).</summary>
+    private record struct SanitizeFrame(Node Node, Element? Element, SanitizeFrameKind Kind)
+    {
+        /// <summary>The next child to sanitize.</summary>
+        public Node? Child { get; set; } = Node.FirstChild;
+
+        /// <summary>Whether a child was removed or replaced by its children.</summary>
+        public bool Modified { get; set; }
     }
 
     /// <summary>

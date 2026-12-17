@@ -254,7 +254,7 @@ internal static partial class CssParser
                 default:
                 {
                     var mark = input.Mark();
-                    if (ConsumeDeclaration(input, nested: true) is { } declaration)
+                    if (ConsumeDeclaration(input, nested: true, restoredOnFailure: true) is { } declaration)
                     {
                         result.Add(declaration);
                         break;
@@ -286,11 +286,23 @@ internal static partial class CssParser
     }
 
     /// <summary>https://drafts.csswg.org/css-syntax-3/#consume-declaration</summary>
-    public static CssDeclaration? ConsumeDeclaration(CssComponentValueStream input, bool nested)
+    public static CssDeclaration? ConsumeDeclaration(CssComponentValueStream input, bool nested) => ConsumeDeclaration(input, nested, restoredOnFailure: false);
+
+    /// <summary>
+    /// Consumes a declaration. When <paramref name="restoredOnFailure"/> is <see langword="true"/>, the caller restores the
+    /// position of the input when no declaration is returned, so the remnants of an invalid declaration are not consumed and
+    /// the value stops at the first value that makes a {}-block invalid. Otherwise, the block contents that contain many
+    /// nested rules without semicolons would be scanned to their end once per rule, which takes quadratic time.
+    /// </summary>
+    private static CssDeclaration? ConsumeDeclaration(CssComponentValueStream input, bool nested, bool restoredOnFailure)
     {
         if (input.Next is not CssPreservedToken { Type: CssTokenType.Ident } name)
         {
-            ConsumeRemnantsOfBadDeclaration(input, nested);
+            if (!restoredOnFailure)
+            {
+                ConsumeRemnantsOfBadDeclaration(input, nested);
+            }
+
             return null;
         }
 
@@ -298,15 +310,51 @@ internal static partial class CssParser
         input.DiscardWhitespace();
         if (!input.NextIs(CssTokenType.Colon))
         {
-            ConsumeRemnantsOfBadDeclaration(input, nested);
+            if (!restoredOnFailure)
+            {
+                ConsumeRemnantsOfBadDeclaration(input, nested);
+            }
+
             return null;
         }
 
         input.Discard();
         input.DiscardWhitespace();
         var start = input.Mark();
-        while (input.Next is not null && !input.NextIs(CssTokenType.Semicolon) && !(nested && input.NextIs(CssTokenType.RightCurlyBracket)))
+        var blockAllowedInValue = name.Value.StartsWith("--", StringComparison.Ordinal) || Infra.InfraAscii.EqualsIgnoreAsciiCase(name.Value, "initial-value");
+        var hasValueBeforeBlock = false;
+        var valuesAfterBlock = -1;
+        while (input.Next is { } next && !input.NextIs(CssTokenType.Semicolon) && !(nested && input.NextIs(CssTokenType.RightCurlyBracket)))
         {
+            // A value that contains a {}-block and another value, other than a trailing !important, is invalid (see below)
+            if (restoredOnFailure && !blockAllowedInValue && next is not CssPreservedToken { Type: CssTokenType.Whitespace })
+            {
+                if (valuesAfterBlock >= 0)
+                {
+                    valuesAfterBlock++;
+                    var isImportant = valuesAfterBlock switch
+                    {
+                        1 => next is CssPreservedToken bang && bang.IsDelim('!'),
+                        2 => next is CssPreservedToken { Type: CssTokenType.Ident } ident && Infra.InfraAscii.EqualsIgnoreAsciiCase(ident.Value, "important"),
+                        _ => false,
+                    };
+
+                    if (!isImportant)
+                        return null;
+                }
+                else if (next is CssSimpleBlock { AssociatedToken: CssTokenType.LeftCurlyBracket })
+                {
+                    if (hasValueBeforeBlock)
+                        return null;
+
+                    valuesAfterBlock = 0;
+                }
+                else
+                {
+                    hasValueBeforeBlock = true;
+                }
+            }
+
             input.Discard();
         }
 
@@ -329,7 +377,7 @@ internal static partial class CssParser
 
         // A {}-block is only allowed as the whole value of custom properties and of properties that accept it. Like the
         // browsers, the initial-value descriptor of @property, which accepts any <declaration-value>, is a custom property value.
-        if (value.Length != 1 && !name.Value.StartsWith("--", StringComparison.Ordinal) && !Infra.InfraAscii.EqualsIgnoreAsciiCase(name.Value, "initial-value"))
+        if (value.Length != 1 && !blockAllowedInValue)
         {
             foreach (var item in value)
             {

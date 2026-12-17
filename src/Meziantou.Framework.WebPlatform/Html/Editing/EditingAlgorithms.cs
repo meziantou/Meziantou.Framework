@@ -414,20 +414,38 @@ internal sealed partial class EditingAlgorithms
 
     private bool IsVisibleCore(Node node)
     {
+        if (IsVisibleItself(node))
+            return true;
+
+        // The descendants are searched in tree order, without the subtrees of the elements that are display:none. A loop, not
+        // one stack frame per level: the tree can be deeply nested.
+        var stop = NextNodeDescendants(node);
+        var current = node.FirstChild;
+        while (current is not null && !ReferenceEquals(current, stop))
+        {
+            if (IsDisplayNone(current))
+            {
+                current = NextNodeDescendants(current);
+                continue;
+            }
+
+            if (IsVisibleItself(current))
+                return true;
+
+            current = NextNode(current);
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the node is visible without its descendants: a block node, text that is not collapsed, an img element, a br that is not extraneous, or another replaced element.</summary>
+    private bool IsVisibleItself(Node node)
+    {
         if (IsBlockNode(node) || (node is Text && !IsCollapsedWhitespaceNode(node)) || IsHtmlElement(node, "img") || (IsHtmlElement(node, "br") && !IsExtraneousLineBreak(node)))
             return true;
 
         // The specification only lists the img elements; the other replaced elements (e.g. iframe, embed) are rendered too
-        if (node is Element element && BoxGeneration.IsReplaced(element, GetStyle(element)))
-            return true;
-
-        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (!IsDisplayNone(child) && IsVisibleCore(child))
-                return true;
-        }
-
-        return false;
+        return node is Element element && BoxGeneration.IsReplaced(element, GetStyle(element));
     }
 
     /// <summary>https://w3c.github.io/editing/docs/execCommand/#invisible</summary>
@@ -543,23 +561,54 @@ internal sealed partial class EditingAlgorithms
         if (node is null)
             return false;
 
-        if (IsCollapsedLineBreak(node) && !IsExtraneousLineBreak(node))
-            return true;
-
-        if (!IsInlineNode(node) || node is not Element)
-            return false;
-
-        var hasCollapsedBlockPropChild = false;
-        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+        // The definition is recursive on the children of the inline elements. The elements whose children are being checked
+        // are kept in a stack, with whether one of the children checked so far is a collapsed block prop: not one stack frame
+        // per level, as the tree can be deeply nested.
+        var ancestors = new Stack<(Node Element, bool HasCollapsedBlockPropChild)>();
+        var current = node;
+        while (true)
         {
-            var isCollapsedBlockProp = IsCollapsedBlockProp(child);
-            if (!IsInvisible(child) && !isCollapsedBlockProp)
-                return false;
+            bool result;
+            if (IsCollapsedLineBreak(current) && !IsExtraneousLineBreak(current))
+            {
+                result = true;
+            }
+            else if (current is Element && IsInlineNode(current) && current.FirstChild is { } firstChild)
+            {
+                ancestors.Push((current, false));
+                current = firstChild;
+                continue;
+            }
+            else
+            {
+                result = false;
+            }
 
-            hasCollapsedBlockPropChild |= isCollapsedBlockProp;
+            // The result of the node is added to the one of its parent: the parent is not a collapsed block prop when the node
+            // is visible and is not one, else the next sibling of the node is checked (or the result of the parent is known)
+            while (true)
+            {
+                if (!ancestors.TryPop(out var parent))
+                    return result;
+
+                if (!result && !IsInvisible(current))
+                {
+                    current = parent.Element;
+                    continue;
+                }
+
+                var hasCollapsedBlockPropChild = parent.HasCollapsedBlockPropChild || result;
+                if (current.NextSibling is { } next)
+                {
+                    ancestors.Push((parent.Element, hasCollapsedBlockPropChild));
+                    current = next;
+                    break;
+                }
+
+                current = parent.Element;
+                result = hasCollapsedBlockPropChild;
+            }
         }
-
-        return hasCollapsedBlockPropChild;
     }
 
     // Ranges

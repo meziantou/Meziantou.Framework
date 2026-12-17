@@ -196,7 +196,7 @@ public sealed class StorageBucket
 
     /// <summary>
     /// Returns an estimation of the usage of the bucket (its databases, caches and file system) and its quota: the quota of
-    /// the bucket, or the quota of the origin (<see cref="StorageOptions.Quota"/>).
+    /// the bucket, or the quota of the origin (<see cref="StorageOptions.Quota"/>) when it is smaller or the bucket has none.
     /// </summary>
     /// <seealso href="https://wicg.github.io/storage-buckets/#dom-storagebucket-estimate"/>
     [IdlMember("estimate", "https://wicg.github.io/storage-buckets/#dom-storagebucket-estimate")]
@@ -224,7 +224,8 @@ public sealed class StorageBucket
 
     /// <summary>
     /// Returns the root directory of the origin private file system of the bucket (https://wicg.github.io/storage-buckets/#dom-storagebucket-getdirectory),
-    /// whose writes are limited by the quota of the bucket. The task fails with an <c>InvalidStateError</c> once the
+    /// whose writes are limited by the quota of the bucket and by the quota of the origin (<see cref="StorageOptions.Quota"/>),
+    /// shared by the file systems of the origin and of its buckets. The task fails with an <c>InvalidStateError</c> once the
     /// bucket is deleted (as in Chromium).
     /// </summary>
     /// <seealso href="https://wicg.github.io/storage-buckets/#dom-storagebucket-getdirectory"/>
@@ -531,6 +532,7 @@ internal sealed class StorageBucketRegistry
 internal sealed class StorageBucketBackends
 {
     private const string TombstoneSuffix = "~deleted";
+    private const string MarkersPrefix = "storage-buckets ";
 
     // The browsing context groups that share a backend have their own registry
     private static readonly Lock IdentitiesLock = new();
@@ -541,7 +543,7 @@ internal sealed class StorageBucketBackends
     public StorageBucketBackends(BrowsingContext browsingContext, StorageKey storageKey)
     {
         _storageKey = storageKey;
-        var origin = "storage-buckets " + storageKey.Serialize();
+        var origin = MarkersPrefix + storageKey.Serialize();
         List<IdentityStore> stores = [];
         if (StorageEndpoints.GetBackend(browsingContext, storageKey, static context => context.IndexedDBBackend, static () => new InMemoryIndexedDBBackend()) is { } indexedDB)
         {
@@ -566,6 +568,19 @@ internal sealed class StorageBucketBackends
 
     /// <summary>A hook of the tests: called by <see cref="Open"/> with the name of the bucket, between its lookup and the storage of its identity.</summary>
     internal static Action<string>? LookedUp { get; set; }
+
+    /// <summary>
+    /// Returns the identities of the buckets of a serialized storage key (the key of its default bucket) that a file system
+    /// backend stores: the buckets whose file systems are in the backend.
+    /// </summary>
+    public static IEnumerable<string> GetIdentities(FileSystemBackend backend, string serializedKey)
+    {
+        foreach (var entry in backend.GetEntries(MarkersPrefix + serializedKey, []) ?? [])
+        {
+            if (Marker.Parse(entry.Name) is { IsTombstone: false } marker)
+                yield return marker.Identity;
+        }
+    }
 
     /// <summary>Creates the identity of a bucket that no backend stores.</summary>
     public static string CreateIdentity(string name) => new Marker(name, 0, Guid.NewGuid(), IsTombstone: false).Identity;

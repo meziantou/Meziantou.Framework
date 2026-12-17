@@ -95,6 +95,14 @@ internal readonly record struct TableColumnBox(ContainerBox Box, int StartColumn
 /// </summary>
 internal sealed class TableGridModel
 {
+    /// <summary>
+    /// The maximum number of columns of a table. The <c>span</c> of the columns and the <c>colspan</c> of the cells are clamped to
+    /// 1000, but not their number, so a few elements make many columns, and the layout of the table grows with its columns (the
+    /// browsers have no limit). The spans of the columns and of the cells are clamped so that they end at this limit, and the
+    /// cells that start after it are placed in the last column, spanning one row.
+    /// </summary>
+    internal const int MaxColumns = 10_000;
+
     private TableGridModel()
     {
     }
@@ -136,7 +144,7 @@ internal sealed class TableGridModel
                     if (columnChild is ContainerBox { Display.Internal: DisplayInternal.TableColumn } column)
                     {
                         hasColumns = true;
-                        var span = GetSpan(column);
+                        var span = GetSpan(column, definedColumns);
                         model.ColumnBoxes.Add(new TableColumnBox(column, definedColumns, span));
                         for (var i = 0; i < span; i++)
                         {
@@ -149,7 +157,7 @@ internal sealed class TableGridModel
 
                 if (!hasColumns)
                 {
-                    var span = GetSpan(container);
+                    var span = GetSpan(container, definedColumns);
                     for (var i = 0; i < span; i++)
                     {
                         model.Columns.Add(new TableColumn(null, container));
@@ -162,7 +170,7 @@ internal sealed class TableGridModel
             }
             else if (container.Display.Internal == DisplayInternal.TableColumn)
             {
-                var span = GetSpan(container);
+                var span = GetSpan(container, definedColumns);
                 model.ColumnBoxes.Add(new TableColumnBox(container, definedColumns, span));
                 for (var i = 0; i < span; i++)
                 {
@@ -249,21 +257,25 @@ internal sealed class TableGridModel
         return model;
     }
 
-    /// <summary>Returns the number of columns of a table-column or table-column-group box: the <c>span</c> of an HTML <c>col</c>/<c>colgroup</c> element, else 1.</summary>
-    private static int GetSpan(ContainerBox box)
+    /// <summary>
+    /// Returns the number of columns of a table-column or table-column-group box that starts at a column: the <c>span</c> of an
+    /// HTML <c>col</c>/<c>colgroup</c> element, else 1, clamped to the columns before <see cref="MaxColumns"/>.
+    /// </summary>
+    private static int GetSpan(ContainerBox box, int startColumn)
     {
         // https://html.spec.whatwg.org/multipage/tables.html#attr-col-span: clamped to the range [1, 1000]
-        if (box.PseudoElement is null && box.Element is HtmlTableColElement element)
-            return (int)Math.Clamp(element.Span, 1, 1000);
-
-        return 1;
+        var span = box.PseudoElement is null && box.Element is HtmlTableColElement element ? (int)Math.Clamp(element.Span, 1, 1000) : 1;
+        return Math.Min(span, MaxColumns - startColumn);
     }
 
     /// <summary>The placement of the cells in the slots of the grid (https://html.spec.whatwg.org/multipage/tables.html#forming-a-table).</summary>
     private sealed class CellPlacement(TableGridModel model)
     {
-        /// <summary>For each column, the number of rows below the current one that a cell placed above covers.</summary>
-        private readonly List<int> _coveredRows = [];
+        /// <summary>
+        /// For each column, the row after the last row that the cells placed so far cover (it is not updated for each row, so that
+        /// a row costs its cells, not the columns of the table).
+        /// </summary>
+        private readonly List<int> _coveredRowEnds = [];
 
         public int ColumnCount { get; private set; } = model.Columns.Count;
 
@@ -316,13 +328,24 @@ internal sealed class TableGridModel
                 if (child is not ContainerBox { Display.Internal: DisplayInternal.TableCell } cellBox)
                     continue;
 
-                while (column < _coveredRows.Count && _coveredRows[column] > 0)
+                while (column < _coveredRowEnds.Count && _coveredRowEnds[column] > rowIndex)
                 {
                     column++;
                 }
 
                 var (rowSpan, columnSpan) = GetSpans(cellBox);
                 rowSpan = rowSpan == 0 ? remainingRows : Math.Min(rowSpan, remainingRows);
+                if (column >= MaxColumns)
+                {
+                    column = MaxColumns - 1;
+                    rowSpan = 1;
+                    columnSpan = 1;
+                }
+                else
+                {
+                    columnSpan = Math.Min(columnSpan, MaxColumns - column);
+                }
+
                 var cell = new TableCell(cellBox, rowIndex, column, rowSpan, columnSpan);
                 if (cellBox.MathTableColumn != column && cellBox.Element is MathMLElement)
                 {
@@ -330,14 +353,15 @@ internal sealed class TableGridModel
                 }
 
                 model.Cells.Add(cell);
+                var rowEnd = (int)Math.Min((long)rowIndex + rowSpan, int.MaxValue);
                 for (var i = column; i < column + columnSpan; i++)
                 {
-                    while (_coveredRows.Count <= i)
+                    while (_coveredRowEnds.Count <= i)
                     {
-                        _coveredRows.Add(0);
+                        _coveredRowEnds.Add(0);
                     }
 
-                    _coveredRows[i] = Math.Max(_coveredRows[i], rowSpan);
+                    _coveredRowEnds[i] = Math.Max(_coveredRowEnds[i], rowEnd);
                 }
 
                 column += columnSpan;
@@ -345,17 +369,7 @@ internal sealed class TableGridModel
             }
 
             row.CellCount = model.Cells.Count - row.FirstCell;
-
-            // The next row: the covered slots move down
-            for (var i = 0; i < _coveredRows.Count; i++)
-            {
-                if (_coveredRows[i] > 0)
-                {
-                    _coveredRows[i]--;
-                }
-            }
-
-            ColumnCount = Math.Max(ColumnCount, _coveredRows.Count);
+            ColumnCount = Math.Max(ColumnCount, _coveredRowEnds.Count);
         }
 
         /// <summary>
@@ -364,7 +378,7 @@ internal sealed class TableGridModel
         /// </summary>
         public void EndSection(TableSection section)
         {
-            _coveredRows.Clear();
+            _coveredRowEnds.Clear();
             if (section.Box is not null)
                 return;
 

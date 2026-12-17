@@ -143,4 +143,7 @@ internal static partial class LanguageQuotes
         ["zgh"] = ["\u00AB", "\u00BB", "\u201E", "\u201D"],
         ["zh-hant"] = ["\u300C", "\u300D", "\u300E", "\u300F"],
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>The length of the longest locale of <see cref="Data"/>.</summary>
+    private const int MaxLocaleLength = 10;
 }

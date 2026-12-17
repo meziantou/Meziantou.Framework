@@ -30,10 +30,19 @@ internal sealed class BorderShapeGeometry
     // The miter limit of the shapes made of straight segments: their sharp corners are not cut into bevels
     private const double PolygonMiterLimit = 1e10;
 
+    // The work of all the operations that move the shapes of a geometry (the stroke, the spread of each shadow, the outline,
+    // the overflow clip): each one is also limited to PathOperations.MaxCombineWork
+    private const long MaxWork = 4 * PathOperations.MaxCombineWork;
+
     private readonly ComputedStyle _style;
     private readonly PhysicalSize _size;
+
+    // The shapes moved by a distance, and the work left to move them (see Offset)
+    private readonly Dictionary<(bool IsShape, double Distance), DisplayPath> _offsets = [];
+    private long _remainingWork = MaxWork;
     private DisplayPath? _outerPath;
     private DisplayPath? _innerPath;
+    private bool _isTooComplex;
 
     private BorderShapeGeometry(ComputedStyle style, PhysicalSize size, DisplayPath shape, bool isEllipse, DisplayPath? innerShape, PhysicalSide relevantSide, double strokeWidth)
     {
@@ -72,20 +81,51 @@ internal sealed class BorderShapeGeometry
     public DisplayPath BackgroundPath => InnerShape ?? Shape;
 
     /// <summary>The outer edge of the border: the first shape, with its stroke when it is stroked.</summary>
-    public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? PathOperations.Offset(Shape, StrokeWidth / 2, Stroke) : Shape;
+    public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? Offset(Shape, StrokeWidth / 2) : Shape;
 
     /// <summary>The inner edge of the border: the second shape, or the first shape without its stroke.</summary>
-    public DisplayPath InnerPath => _innerPath ??= InnerShape ?? PathOperations.Offset(Shape, -StrokeWidth / 2, Stroke);
+    public DisplayPath InnerPath => _innerPath ??= InnerShape ?? Offset(Shape, -StrokeWidth / 2);
 
     /// <summary>Returns the outer edge of the border moved outwards by a distance (the spread of a shadow, the outline), or inwards when it is negative.</summary>
     public DisplayPath GetOuterPath(double distance) => InnerShape is null
-        ? PathOperations.Offset(Shape, distance + (StrokeWidth / 2), Stroke)
-        : PathOperations.Offset(Shape, distance, Stroke);
+        ? Offset(Shape, distance + (StrokeWidth / 2))
+        : Offset(Shape, distance);
 
     /// <summary>Returns the inner edge of the border moved outwards by a distance, or inwards when it is negative (the spread of an inset shadow).</summary>
     public DisplayPath GetInnerPath(double distance) => InnerShape is null
-        ? PathOperations.Offset(Shape, distance - (StrokeWidth / 2), Stroke)
-        : PathOperations.Offset(InnerShape, distance, Stroke);
+        ? Offset(Shape, distance - (StrokeWidth / 2))
+        : Offset(InnerShape, distance);
+
+    /// <summary>
+    /// Returns a shape moved outwards by a distance, or inwards when it is negative, or the shape itself when its edges cross
+    /// each other too many times to be moved (see <see cref="PathOperations.Combine(DisplayPath, DisplayPath, PathOperation)"/>): the next ones are then not tried. The
+    /// shapes moved by each distance (one per shadow spread) are cached, and their work is counted together, so that many
+    /// shadows of a complex shape do not repeat the work of each one.
+    /// </summary>
+    private DisplayPath Offset(DisplayPath path, double distance)
+    {
+        if (path.RoundedRect is not null)
+            return PathOperations.Offset(path, distance, Stroke) ?? path;
+
+        var key = (ReferenceEquals(path, Shape), distance);
+        if (_offsets.TryGetValue(key, out var cached))
+            return cached;
+
+        if (_isTooComplex)
+            return path;
+
+        var work = Math.Min(PathOperations.MaxCombineWork, _remainingWork);
+        var initialWork = work;
+        if (PathOperations.Offset(path, distance, Stroke, ref work) is { } result)
+        {
+            _remainingWork -= initialWork - work;
+            _offsets.Add(key, result);
+            return result;
+        }
+
+        _isTooComplex = true;
+        return path;
+    }
 
     /// <summary>
     /// Returns the path the contents of the box are clipped to when it clips its overflow

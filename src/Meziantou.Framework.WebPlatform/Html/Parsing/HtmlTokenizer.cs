@@ -100,18 +100,18 @@ internal sealed class HtmlTokenizer
 {
     private const int Eof = -1;
 
-    private static readonly SearchValues<char> DataStopChars = SearchValues.Create("&<\0\r");
-    private static readonly SearchValues<char> RawTextStopChars = SearchValues.Create("<\0\r");
-    private static readonly SearchValues<char> PlainTextStopChars = SearchValues.Create("\0\r");
-    private static readonly SearchValues<char> DoubleQuotedStopChars = SearchValues.Create("\"&\0\r");
-    private static readonly SearchValues<char> SingleQuotedStopChars = SearchValues.Create("'&\0\r");
-    private static readonly SearchValues<char> UnquotedStopChars = SearchValues.Create("\t\n\f\r &>\0\"'<=`");
-    private static readonly SearchValues<char> TagNameStopChars = SearchValues.Create("\t\n\f\r />\0ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    private static readonly SearchValues<char> AttributeNameStopChars = SearchValues.Create("\t\n\f\r />=\0\"'<ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    private static readonly SearchValues<char> CommentStopChars = SearchValues.Create("<-\0\r");
+    // Characters that can produce input stream errors; the fast paths also stop at them when errors are reported
+    private static readonly string InputStreamErrorChars = CreateInputStreamErrorChars();
 
-    // Characters that can produce input stream errors; used by the fast paths when errors are reported
-    private static readonly SearchValues<char> InputStreamErrorChars = SearchValues.Create(CreateInputStreamErrorChars());
+    private static readonly FastPathStopChars DataStopChars = new("&<\0\r");
+    private static readonly FastPathStopChars RawTextStopChars = new("<\0\r");
+    private static readonly FastPathStopChars PlainTextStopChars = new("\0\r");
+    private static readonly FastPathStopChars DoubleQuotedStopChars = new("\"&\0\r");
+    private static readonly FastPathStopChars SingleQuotedStopChars = new("'&\0\r");
+    private static readonly FastPathStopChars UnquotedStopChars = new("\t\n\f\r &>\0\"'<=`");
+    private static readonly FastPathStopChars TagNameStopChars = new("\t\n\f\r />\0ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    private static readonly FastPathStopChars AttributeNameStopChars = new("\t\n\f\r />=\0\"'<ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    private static readonly FastPathStopChars CommentStopChars = new("<-\0\r");
 
     private static string CreateInputStreamErrorChars()
     {
@@ -3232,15 +3232,23 @@ internal sealed class HtmlTokenizer
         static bool IsAsciiWhitespace(long c) => c is 0x09 or 0x0A or 0x0C or 0x0D or 0x20;
     }
 
+    /// <summary>
+    /// Returns the index of the first character that the fast path of a state cannot copy, or -1. When errors are
+    /// reported, the fast paths also stop at the characters that produce input stream errors. A single search for both
+    /// sets keeps the work linear: searching for the stop characters first would scan up to the next stop character,
+    /// which can be the end of the input, again for each error character.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int FindStop(ReadOnlySpan<char> remaining, SearchValues<char> stopChars)
+    private int FindStop(ReadOnlySpan<char> remaining, FastPathStopChars stopChars)
     {
-        var index = remaining.IndexOfAny(stopChars);
-        if (_errorHandler is null)
-            return index;
+        return remaining.IndexOfAny(_errorHandler is null ? stopChars.StopChars : stopChars.StopOrInputStreamErrorChars);
+    }
 
-        var errorIndex = (index < 0 ? remaining : remaining[..index]).IndexOfAny(InputStreamErrorChars);
-        return errorIndex >= 0 ? errorIndex : index;
+    private sealed class FastPathStopChars(string stopChars)
+    {
+        public SearchValues<char> StopChars { get; } = SearchValues.Create(stopChars);
+
+        public SearchValues<char> StopOrInputStreamErrorChars { get; } = SearchValues.Create(stopChars + InputStreamErrorChars);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

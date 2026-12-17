@@ -351,6 +351,37 @@ public sealed class EditingInsertionTests : IDisposable
         Assert.Equal(expected, Run(html, "insertHTML=" + value));
     }
 
+    // The list item of the caret is empty: its deep chain of inline elements is invisible (or ends with a br, a collapsed
+    // block prop), so the items of the list replace it
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InsertHtml_ReplacesEmptyListItemWithDeepInlineChain(bool endsWithLineBreak)
+    {
+        var (document, host) = Load("<ul><li>[]</li></ul>");
+        var chain = document.CreateElement("span");
+        Node parent = chain;
+        for (var i = 0; i < 3_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("span"));
+        }
+
+        if (endsWithLineBreak)
+        {
+            parent.AppendChild(document.CreateElement("br"));
+        }
+
+        host.QuerySelector("li")!.AppendChild(chain);
+
+        // A small stack: the visibility and the collapsed block props are not checked with one stack frame per level of the tree
+        var result = false;
+        var thread = new Thread(() => result = document.ExecCommand("insertHTML", showUI: false, "<ul><li>x</li></ul>"), 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(result);
+        Assert.Equal("<ul><li>x</li></ul>", host.InnerHtml);
+    }
+
     [Theory]
     // The value is forced on the contents of the inline element that the range is in
     [InlineData("abc<i>[def]</i>ghi", "bold", "abc<i><b>def</b></i>ghi")]

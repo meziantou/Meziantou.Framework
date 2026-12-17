@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
@@ -858,6 +859,44 @@ public sealed class BlockFormattingContextTests : IDisposable
                 """);
             Assert.Equal(17, GetRect(document, "after").Y);
         }
+    }
+
+    [Theory]
+    [InlineData(1, 20)]
+    [InlineData(BlockFormattingContext.MaxNestedBlockEndMarginTrimDepth, 20)]
+    [InlineData(BlockFormattingContext.MaxNestedBlockEndMarginTrimDepth + 1, 30)] // The innermost container does not trim the margins of its children
+    public void MarginTrim_BlockEnd_NestedContainers(int depth, int height)
+    {
+        var document = Parse(GetNestedBlockEndMarginTrimContainers(depth));
+        Assert.Equal(height, GetRect(document, "root").Height);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task MarginTrim_BlockEnd_DeeplyNestedContainers()
+    {
+        await Task.Yield();
+
+        // Each container may lay out its children twice: the containers nested too deeply lay them out once
+        var document = Parse(GetNestedBlockEndMarginTrimContainers(60));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(30, GetRect(document, "root").Height);
+    }
+
+    private static string GetNestedBlockEndMarginTrimContainers(int depth)
+    {
+        var html = new StringBuilder("<div id=root style='display: flow-root'>");
+        for (var i = 0; i < depth; i++)
+        {
+            html.Append("<div style='margin-trim: block-end; margin-bottom: 10px'>");
+        }
+
+        html.Append("<div style='height: 10px; margin-bottom: 20px'></div>");
+        for (var i = 0; i < depth; i++)
+        {
+            html.Append("</div>");
+        }
+
+        return html.Append("</div>").ToString();
     }
 
     [Fact]

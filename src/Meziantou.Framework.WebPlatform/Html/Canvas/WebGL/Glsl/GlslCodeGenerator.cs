@@ -150,6 +150,25 @@ internal sealed partial class GlslCodeGenerator
         };
     }
 
+    /// <summary>Combines actions into one that runs them in order in a loop, so that the call depth does not grow with their count.</summary>
+    private static Action? CombineAll(List<Action> actions)
+    {
+        if (actions.Count == 0)
+            return null;
+
+        if (actions.Count == 1)
+            return actions[0];
+
+        var array = actions.ToArray();
+        return () =>
+        {
+            foreach (var action in array)
+            {
+                action();
+            }
+        };
+    }
+
     /// <summary>Copies a value (the slots of an expression) to an address.</summary>
     private Action CopyTo(GlslValue value, int destination)
     {
@@ -826,9 +845,14 @@ internal sealed partial class GlslCodeGenerator
     {
         var type = constructor.Type;
         var arguments = constructor.Arguments.Select(Compile).ToArray();
-        Action? pre = null;
+        var evals = new List<Action>();
         foreach (var argument in arguments)
-            pre = Combine(pre, argument.Eval);
+        {
+            if (argument.Eval is { } eval)
+                evals.Add(eval);
+        }
+
+        var pre = CombineAll(evals);
 
         var machine = _machine;
         var destination = Allocate(type.SlotCount);
@@ -1062,7 +1086,7 @@ internal sealed partial class GlslCodeGenerator
     public GlslExec? CompileDeclaration(GlslDeclarationStatement declaration, bool zeroUninitialized)
     {
         var machine = _machine;
-        Action? action = null;
+        var actions = new List<Action>();
         var hasCall = false;
         foreach (var (variable, initializer) in declaration.Declarations)
         {
@@ -1072,17 +1096,17 @@ internal sealed partial class GlslCodeGenerator
             var address = GetAddress(variable);
             if (initializer is not null)
             {
-                action = Combine(action, CopyTo(Compile(initializer), address));
+                actions.Add(CopyTo(Compile(initializer), address));
                 hasCall |= initializer.HasCall;
             }
             else if (zeroUninitialized)
             {
                 var count = variable.Type.SlotCount;
-                action = Combine(action, () => Array.Clear(machine.Memory, address, count));
+                actions.Add(() => Array.Clear(machine.Memory, address, count));
             }
         }
 
-        if (action is null)
+        if (CombineAll(actions) is not { } action)
             return null;
 
         return () =>

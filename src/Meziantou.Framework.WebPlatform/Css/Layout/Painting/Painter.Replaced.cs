@@ -315,23 +315,40 @@ internal sealed partial class Painter
         // (the content navigable of a frame element that does not have a frameset parent is not rendered, see FramesetFormattingContext)
         var element = fragment.Box.Element!;
         if (NavigableContainers.GetContentNavigable(element)?.Document is not { } document || ReferenceEquals(document, _document)
-            || (element is HtmlFrameElement && !FramesetFormattingContext.IsFramesetChild(element)) || document.GetDisplayList() is not { } displayList)
+            || (element is HtmlFrameElement && !FramesetFormattingContext.IsFramesetChild(element)))
         {
             return;
         }
+
+        // A snapshot leaves out a nested document of another origin, and paints a nested document of the same origin without the
+        // content that cannot be read (its images that are not CORS-same-origin, its nested documents of other origins at any
+        // depth, the visited colors of its links), instead of its display list: neither the snapshot nor the paint events fired
+        // when it changes depend on them (see PaintCanvasDrawable)
+        var sameOrigin = Document.IsSameOrigin(document, _document);
+        if (_omitsCrossOriginContent && !sameOrigin)
+            return;
+
+        var nestedEngine = document.GetLayoutEngine();
+        bool paintsCrossOriginContent;
+        DisplayList? displayList;
+        if (_omitsCrossOriginContent)
+        {
+            displayList = nestedEngine.PaintWithoutCrossOriginContent(out paintsCrossOriginContent);
+        }
+        else
+        {
+            displayList = document.GetDisplayList();
+            paintsCrossOriginContent = !sameOrigin || nestedEngine.PaintsCrossOriginContent;
+        }
+
+        if (displayList is null)
+            return;
 
         var content = SnapToDevicePixels(fragment.ContentBoxRect.Translate(offset));
         if (content.IsEmpty)
             return;
 
-        // A snapshot leaves out a nested document of another origin; the content of a nested document that displays content of
-        // another origin, or the colors of visited links (painted in its display list), cannot be read (see PaintCanvasDrawable)
-        var sameOrigin = Document.IsSameOrigin(document, _document);
-        if (_skipsCanvasDrawables && !sameOrigin)
-            return;
-
-        var nestedEngine = document.GetLayoutEngine();
-        if (!sameOrigin || nestedEngine.PaintsCrossOriginContent || (_skipsCanvasDrawables && ContainsVisitedLink(document)))
+        if (paintsCrossOriginContent)
         {
             _paintsCrossOriginContent = true;
         }

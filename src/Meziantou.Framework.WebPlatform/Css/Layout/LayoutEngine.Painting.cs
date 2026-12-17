@@ -94,6 +94,33 @@ internal sealed partial class LayoutEngine
         return _displayList;
     }
 
+    /// <summary>
+    /// Paints the viewport of the document, nested in a drawable element of a canvas of the document that embeds it, for the
+    /// snapshot of that element (see <see cref="Painter.PaintWithoutCrossOriginContent"/>), without caching the display list:
+    /// the content that the scripts must not read is left out. Returns null when the document is not rendered.
+    /// </summary>
+    /// <param name="paintsCrossOriginContent">Whether the painting still contains content that the scripts must not read.</param>
+    internal DisplayList? PaintWithoutCrossOriginContent(out bool paintsCrossOriginContent)
+    {
+        // The frame displayed while the rendering is suppressed by a view transition is the display list painted before: it cannot be read
+        if (_displayList is not null && _document.ViewTransitionRenderingSuppressed)
+        {
+            paintsCrossOriginContent = true;
+            return _displayList;
+        }
+
+        paintsCrossOriginContent = false;
+        if (EnsureLayout() is null)
+            return GetEmptyCanvasDisplayList();
+
+        DetermineInitialContentRelevancy();
+        using var suspension = _document.GetStyleEngine().SuspendUpdates();
+        if (EnsureLayout() is not { } root)
+            return GetEmptyCanvasDisplayList();
+
+        return Painter.PaintWithoutCrossOriginContent(this, _document, root, ViewportScrollState.Offset, GetCanvasBaseColor(), _isCaretBlinkedOff, out paintsCrossOriginContent);
+    }
+
     // ----------------------------------------------------------------------------------------------------------------
     // The frame of the rendering update that fires paint events (https://github.com/WICG/html-in-canvas): "DOM changes made in
     // the paint event will not show up until the subsequent rendering update", but the drawings on the canvases do. The frame is

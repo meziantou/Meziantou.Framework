@@ -516,9 +516,33 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
     /// </summary>
     internal Node Clone(Document? document, bool subtree, Node? parent, CustomElementRegistry? fallbackRegistry, Func<Node, bool>? excludeDescendant = null)
     {
-        document ??= NodeDocument;
+        // The descendants are cloned with an explicit stack instead of a recursion, so that a deeply nested tree does not
+        // overflow the stack of the thread. The steps are pushed in the reverse order of their execution.
+        Stack<CloneStep>? pending = null;
+        var copy = CloneNodeStep(this, document ?? NodeDocument, subtree, parent, fallbackRegistry, excludeDescendant, ref pending);
+        while (pending is not null && pending.TryPop(out var step))
+        {
+            if (step.IsShadowHost)
+            {
+                CloneShadowRootStep((Element)step.Source, (Element)step.CopyParent, step.Document, step.ExcludeDescendant, ref pending);
+            }
+            else
+            {
+                CloneNodeStep(step.Source, step.Document, subtree: true, step.CopyParent, step.FallbackRegistry, step.ExcludeDescendant, ref pending);
+            }
+        }
+
+        return copy;
+    }
+
+    /// <summary>
+    /// Clones <paramref name="node"/>, appends the copy to <paramref name="parent"/>, and pushes the steps that clone the template
+    /// contents, the children, then the shadow tree of the node.
+    /// </summary>
+    private static Node CloneNodeStep(Node node, Document document, bool subtree, Node? parent, CustomElementRegistry? fallbackRegistry, Func<Node, bool>? excludeDescendant, ref Stack<CloneStep>? pending)
+    {
         Node copy;
-        if (this is Element element)
+        if (node is Element element)
         {
             copy = element.CloneElement(document, fallbackRegistry);
 
@@ -530,10 +554,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         }
         else
         {
-            copy = CloneSingleNode(document);
+            copy = node.CloneSingleNode(document);
             if (copy is Document copyDocument)
             {
-                if (this is Document { CustomElementRegistryStorage.IsScoped: true } original)
+                if (node is Document { CustomElementRegistryStorage.IsScoped: true } original)
                 {
                     copyDocument.CustomElementRegistryStorage = original.CustomElementRegistryStorage;
                 }
@@ -542,49 +566,74 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
             }
         }
 
-        CloningSteps(copy, subtree);
+        node.CloningSteps(copy, subtree);
 
         if (parent is not null)
         {
             parent.AppendChildCore(copy);
         }
 
-        if (subtree)
+        // The clonable flag of the shadow root is checked once the children are cloned
+        if (node is Element { AttachedShadowRoot: not null } && copy is Element)
         {
-            for (var child = _firstChild; child is not null; child = child._nextSibling)
-            {
-                if (excludeDescendant is not null && excludeDescendant(child))
-                    continue;
-
-                child.Clone(document, subtree: true, copy, fallbackRegistry, excludeDescendant);
-            }
+            pending ??= new Stack<CloneStep>();
+            pending.Push(new CloneStep(node, copy, document, FallbackRegistry: null, excludeDescendant, IsShadowHost: true));
         }
 
-        if (this is Element { AttachedShadowRoot: { Clonable: true } shadowRoot } && copy is Element copyElement)
+        if (subtree)
         {
-            var shadowRootRegistry = shadowRoot.CustomElementRegistryStorage;
-            if (CustomElementRegistry.IsGlobal(shadowRootRegistry))
+            PushCloneChildSteps(node, copy, document, fallbackRegistry, excludeDescendant, ref pending);
+
+            // The template cloning steps (https://html.spec.whatwg.org/#template-cloning-steps): the contents are cloned with the
+            // same stack, so that deeply nested templates do not overflow the stack either
+            if (node is HtmlTemplateElement template)
             {
-                shadowRootRegistry = CustomElementRegistry.GetEffectiveGlobal(document.CustomElementRegistryStorage);
-            }
-
-            var copyShadow = copyElement.AttachShadowCore(shadowRoot.Mode, shadowRoot.Clonable, shadowRoot.Serializable, shadowRoot.DelegatesFocus, shadowRoot.SlotAssignment, shadowRootRegistry);
-            copyShadow.Declarative = shadowRoot.Declarative;
-
-            // Not in the specification, but as in the browsers: the copy of a shadow root available to the element internals is too
-            copyShadow.AvailableToElementInternals |= shadowRoot.AvailableToElementInternals;
-            copyShadow.KeepCustomElementRegistryNull = shadowRoot.KeepCustomElementRegistryNull;
-            for (var child = shadowRoot._firstChild; child is not null; child = child._nextSibling)
-            {
-                if (excludeDescendant is not null && excludeDescendant(child))
-                    continue;
-
-                child.Clone(document, subtree: true, copyShadow, fallbackRegistry: null, excludeDescendant);
+                var copyContents = ((HtmlTemplateElement)copy).TemplateContents;
+                PushCloneChildSteps(template.TemplateContents, copyContents, copyContents.NodeDocument, fallbackRegistry: null, excludeDescendant: null, ref pending);
             }
         }
 
         return copy;
     }
+
+    private static void CloneShadowRootStep(Element element, Element copyElement, Document document, Func<Node, bool>? excludeDescendant, ref Stack<CloneStep>? pending)
+    {
+        if (element.AttachedShadowRoot is not { Clonable: true } shadowRoot)
+            return;
+
+        var shadowRootRegistry = shadowRoot.CustomElementRegistryStorage;
+        if (CustomElementRegistry.IsGlobal(shadowRootRegistry))
+        {
+            shadowRootRegistry = CustomElementRegistry.GetEffectiveGlobal(document.CustomElementRegistryStorage);
+        }
+
+        var copyShadow = copyElement.AttachShadowCore(shadowRoot.Mode, shadowRoot.Clonable, shadowRoot.Serializable, shadowRoot.DelegatesFocus, shadowRoot.SlotAssignment, shadowRootRegistry);
+        copyShadow.Declarative = shadowRoot.Declarative;
+
+        // Not in the specification, but as in the browsers: the copy of a shadow root available to the element internals is too
+        copyShadow.AvailableToElementInternals |= shadowRoot.AvailableToElementInternals;
+        copyShadow.KeepCustomElementRegistryNull = shadowRoot.KeepCustomElementRegistryNull;
+        PushCloneChildSteps(shadowRoot, copyShadow, document, fallbackRegistry: null, excludeDescendant, ref pending);
+    }
+
+    /// <summary>Pushes the steps that clone the children of <paramref name="node"/> into <paramref name="copy"/>, in tree order.</summary>
+    private static void PushCloneChildSteps(Node node, Node copy, Document document, CustomElementRegistry? fallbackRegistry, Func<Node, bool>? excludeDescendant, ref Stack<CloneStep>? pending)
+    {
+        for (var child = node._lastChild; child is not null; child = child._previousSibling)
+        {
+            if (excludeDescendant is not null && excludeDescendant(child))
+                continue;
+
+            pending ??= new Stack<CloneStep>();
+            pending.Push(new CloneStep(child, copy, document, fallbackRegistry, excludeDescendant, IsShadowHost: false));
+        }
+    }
+
+    /// <summary>
+    /// A pending step of <see cref="Clone"/>: clones <see cref="Source"/> into <see cref="CopyParent"/>, or clones the shadow root of
+    /// <see cref="Source"/> into <see cref="CopyParent"/>, its copy, when <see cref="IsShadowHost"/> is <see langword="true"/>.
+    /// </summary>
+    private readonly record struct CloneStep(Node Source, Node CopyParent, Document Document, CustomElementRegistry? FallbackRegistry, Func<Node, bool>? ExcludeDescendant, bool IsShadowHost);
 
     /// <summary>Creates a copy of this node without its children (https://dom.spec.whatwg.org/#clone-a-single-node).</summary>
     internal abstract Node CloneSingleNode(Document document);
@@ -602,27 +651,36 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         if (otherNode is null)
             return false;
 
-        if (NodeType != otherNode.NodeType)
-            return false;
-
-        if (!IsEqualNodeCore(otherNode))
-            return false;
-
-        if (_childCount != otherNode._childCount)
-            return false;
-
-        var child = _firstChild;
-        var otherChild = otherNode._firstChild;
-        while (child is not null)
+        // The descendants are compared in tree order with an explicit stack instead of a recursion, so that a deeply nested tree
+        // does not overflow the stack of the thread
+        Stack<(Node Node, Node OtherNode)>? pending = null;
+        var node = this;
+        while (true)
         {
-            if (!child.IsEqualNode(otherChild))
+            if (node.NodeType != otherNode.NodeType)
                 return false;
 
-            child = child._nextSibling;
-            otherChild = otherChild!._nextSibling;
-        }
+            if (!node.IsEqualNodeCore(otherNode))
+                return false;
 
-        return true;
+            if (node._childCount != otherNode._childCount)
+                return false;
+
+            var child = node._lastChild;
+            var otherChild = otherNode._lastChild;
+            while (child is not null)
+            {
+                pending ??= new Stack<(Node Node, Node OtherNode)>();
+                pending.Push((child, otherChild!));
+                child = child._previousSibling;
+                otherChild = otherChild!._previousSibling;
+            }
+
+            if (pending is null || !pending.TryPop(out var next))
+                return true;
+
+            (node, otherNode) = next;
+        }
     }
 
     /// <summary>Compares the node-specific properties for <see cref="IsEqualNode"/> (children are compared by the caller).</summary>

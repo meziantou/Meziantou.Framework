@@ -1788,6 +1788,29 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Usb_EachOpaqueOriginHasItsOwnDevices()
+    {
+        var usb = new FirstDeviceChooser();
+        usb.Connect(new LoopbackUsbDevice());
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="usb" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="usb" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Usb = new UsbOptions { Provider = usb } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+            Run(frame, UsbScript);
+        }
+
+        Activate(frames[0]);
+        Assert.Equal("Loopback", await RunAsync(frames[0], "request([])"));
+        Assert.Equal("1", await RunAsync(frames[0], "count()"));
+        Assert.Equal("0", await RunAsync(frames[1], "count()"));
+        Assert.False(usb.IsAllowed(usb.Devices[0], "null"));
+    }
+
+    [Fact]
     public void Usb_IsOnlyExposedToTheSecureContexts()
     {
         Assert.Equal("false,true", Run(Load("<script>document.title = ['usb' in navigator, typeof USBDevice === 'undefined'].join();</script>", url: "http://example.com/")));
@@ -1909,6 +1932,117 @@ public sealed class HostDeviceApisTests : IDisposable
               document.title = log.join('|');
             })()
             """));
+    }
+
+    [Fact]
+    public async Task Bluetooth_RevokedPermission_FailsTheOperationsOfTheConnection()
+    {
+        var bluetooth = new BluetoothProvider();
+        var device = CreateHeartRateMonitor();
+        var included = device.AddService(new BluetoothHostService(BluetoothUuid.GetService("battery_service"), isPrimary: false));
+        device.Services[0].AddIncludedService(included);
+        device.Services[0].Characteristics[1].AddDescriptor(new BluetoothHostDescriptor(BluetoothUuid.GetDescriptor("gatt.characteristic_user_description")));
+        bluetooth.AddDevice(device);
+        bluetooth.Allow(device, "https://example.com", services: null);
+        var document = Load("<script>" + BluetoothScript + "</script>", new BrowsingContextOptions { Bluetooth = new BluetoothOptions { Provider = bluetooth } });
+
+        Assert.Equal("true", await RunAsync(document, """
+            (async () => {
+              const [device] = await navigator.bluetooth.getDevices();
+              await device.gatt.connect();
+              window.service = await device.gatt.getPrimaryService('heart_rate');
+              window.bodyLocation = await service.getCharacteristic('body_sensor_location');
+              window.measurement = await service.getCharacteristic('heart_rate_measurement');
+              window.descriptor = await bodyLocation.getDescriptor('gatt.characteristic_user_description');
+              document.title = device.gatt.connected;
+            })()
+            """));
+
+        // The window is disconnected in a task: until then, the operations on the objects of the connection check the
+        // permission of the origin
+        Assert.True(bluetooth.Revoke(device, "https://example.com"));
+        Assert.Equal("SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError", await RunAsync(document, """
+            Promise.allSettled([
+              bodyLocation.readValue(),
+              bodyLocation.writeValueWithResponse(new Uint8Array([2])),
+              measurement.startNotifications(),
+              bodyLocation.getDescriptors(),
+              descriptor.readValue(),
+              descriptor.writeValue(new Uint8Array([2])),
+              service.getCharacteristics(),
+              service.getIncludedServices(),
+            ]).then(results => document.title = results.map(r => r.status === 'rejected' ? r.reason.name : 'fulfilled').join())
+            """));
+        Assert.Equal(new byte[] { 1 }, device.Services[0].Characteristics[1].Value.ToArray());
+        Assert.Equal("false", await RunAsync(document, "document.title = service.device.gatt.connected"));
+        Assert.False(device.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_RevokedPermission_DisconnectsTheWindowsOfTheOrigin()
+    {
+        var bluetooth = new BluetoothProvider();
+        var device = CreateHeartRateMonitor();
+        bluetooth.AddDevice(device);
+        bluetooth.Allow(device, "https://example.com", services: null);
+        bluetooth.Allow(device, "https://other.example", services: null);
+        var options = new BrowsingContextOptions { Bluetooth = new BluetoothOptions { Provider = bluetooth } };
+        const string ConnectScript = """
+            (async () => {
+              const [device] = await navigator.bluetooth.getDevices();
+              device.ongattserverdisconnected = () => log.push('disconnected');
+              await device.gatt.connect();
+              const service = await device.gatt.getPrimaryService('heart_rate');
+              const measurement = await service.getCharacteristic('heart_rate_measurement');
+              measurement.oncharacteristicvaluechanged = e => log.push(e.target.value.getUint8(1));
+              await measurement.startNotifications();
+              window.gatt = device.gatt;
+              document.title = device.gatt.connected;
+            })()
+            """;
+        const string LogScript = "setTimeout(() => document.title = [...log, gatt.connected].join('|'), 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script>" + BluetoothScript + "</script>", options);
+        Assert.Equal("true", await RunAsync(document, ConnectScript));
+        var other = Load("<script>" + BluetoothScript + "</script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, ConnectScript));
+
+        // The notification sent before the permission is revoked is delivered after it: the window does not get it
+        var measurement = device.Services[0].Characteristics[0];
+        measurement.NotifyValueChanged(new byte[] { 0, 72 });
+        Assert.True(bluetooth.Revoke(device, "https://example.com"));
+        measurement.NotifyValueChanged(new byte[] { 0, 73 });
+        Assert.Equal("disconnected|false", await RunBothAsync(document, other, LogScript));
+        Assert.Equal("72|73|true", await RunAsync(other, LogScript));
+        Assert.True(device.IsConnected);
+
+        Assert.True(bluetooth.Revoke(device, "https://other.example"));
+        Assert.Equal("72|73|disconnected|false", await RunAsync(other, LogScript));
+        Assert.False(device.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_EachOpaqueOriginHasItsOwnDevices()
+    {
+        var bluetooth = new FirstBluetoothDeviceChooser();
+        bluetooth.AddDevice(CreateHeartRateMonitor());
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="bluetooth" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="bluetooth" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Bluetooth = new BluetoothOptions { Provider = bluetooth } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+            Run(frame, BluetoothScript);
+        }
+
+        Activate(frames[0]);
+        Assert.Equal("Heart Rate Monitor", await RunAsync(frames[0], "request({ filters: [{ services: ['heart_rate'] }] })"));
+        Assert.Equal("1", await RunAsync(frames[0], "count()"));
+        Assert.Equal("0", await RunAsync(frames[1], "count()"));
+        Assert.Empty(bluetooth.GetAllowedDevices("null"));
     }
 
     [Fact]
@@ -2225,6 +2359,118 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Serial_RevokedPermission_ClosesThePort()
+    {
+        var serial = new SerialProvider();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Assert.Equal("true", await RunAsync(document, """
+            (async () => {
+              const [port] = await navigator.serial.getPorts();
+              window.port = port;
+              await port.open({ baudRate: 9600 });
+              window.writer = port.writable.getWriter();
+              window.reading = port.readable.getReader().read().then(() => 'read', e => e.name);
+              document.title = port.readable !== null;
+            })()
+            """));
+
+        // The port is closed in a task: until then, the operations fail, and the device does not get the bytes
+        serial.Revoke(port, "https://example.com");
+        Assert.Equal("NetworkError,NetworkError|NetworkError|NetworkError|null|NetworkError", await RunAsync(document, """
+            (async () => {
+              const signals = await Promise.allSettled([port.setSignals({ dataTerminalReady: true }), port.getSignals()]);
+              const write = await writer.write(new Uint8Array([1, 2, 3])).then(() => 'written', e => e.name);
+              const read = await reading;
+              await new Promise(resolve => setTimeout(resolve, 0));
+              const readable = String(port.readable);
+              const open = await port.open({ baudRate: 9600 }).then(() => 'opened', e => e.name);
+              document.title = [signals.map(r => r.reason?.name ?? r.status).join(), write, read, readable, open].join('|');
+            })()
+            """));
+
+        serial.Allow(port, "https://example.com");
+        Assert.Equal("true", await RunAsync(document, "port.open({ baudRate: 9600 }).then(() => document.title = port.readable !== null)"));
+    }
+
+    [Fact]
+    public async Task Serial_ForgetInAnotherWindow_ClosesThePortsOfTheOrigin()
+    {
+        var serial = new SerialProvider();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        serial.Allow(port, "https://other.example");
+        var options = new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } };
+        const string OpenScript = """
+            navigator.serial.getPorts().then(async ([port]) => {
+              window.port = port;
+              await port.open({ baudRate: 9600 });
+              document.title = port.readable !== null;
+            })
+            """;
+        const string OpenedScript = "setTimeout(() => document.title = port.readable !== null, 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(document, OpenScript));
+        var other = Load("<script></script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, OpenScript));
+        var forgetting = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(forgetting, OpenScript));
+
+        Assert.Equal("false", await RunBothAsync(forgetting, document, "port.forget().then(() => document.title = port.readable !== null)"));
+        Assert.Equal("false", await RunBothAsync(document, other, OpenedScript));
+        Assert.Equal("true", await RunBothAsync(other, document, OpenedScript));
+        Assert.False(serial.IsAllowed(port, "https://example.com"));
+    }
+
+    [Fact]
+    public async Task Serial_EachOpaqueOriginHasItsOwnPorts()
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="serial" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="serial" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+        }
+
+        const string CountScript = "navigator.serial.getPorts().then(p => document.title = p.length)";
+        Activate(frames[0]);
+        Assert.Equal("9025", await RunAsync(frames[0], "navigator.serial.requestPort().then(p => document.title = p.getInfo().usbVendorId)"));
+        Assert.Equal("1", await RunAsync(frames[0], CountScript));
+        Assert.Equal("0", await RunAsync(frames[1], CountScript));
+        Assert.False(serial.IsAllowed(port, "null"));
+    }
+
+    [Fact]
+    public async Task Serial_OpaqueTopLevelOrigin_IsASecurityError()
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "null");
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, Serial = new WebSerialOptions { Provider = serial } });
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<p>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts")] });
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("null", document.DefaultView!.Origin);
+
+        Activate(document);
+        Assert.Equal("SecurityError,SecurityError", await RunAsync(document, """
+            Promise.allSettled([navigator.serial.getPorts(), navigator.serial.requestPort()])
+              .then(results => document.title = results.map(r => r.reason?.name ?? r.status).join())
+            """));
+    }
+
+    [Fact]
     public void Serial_IsOnlyExposedToTheSecureContexts()
     {
         Assert.Equal("false,true", Run(Load("<script>document.title = ['serial' in navigator, typeof SerialPort === 'undefined'].join();</script>", url: "http://example.com/")));
@@ -2336,6 +2582,134 @@ public sealed class HostDeviceApisTests : IDisposable
               await device.sendReport(0, new Uint8Array([1])).catch(e => document.title = e.name);
             })
             """));
+    }
+
+    [Fact]
+    public async Task Hid_BlockedReports_IncludeTheReportsThatTheDescriptorDoesNotDeclare()
+    {
+        // The reports that no collection declares are checked against every top-level collection: the keyboards stay protected,
+        // and the undeclared reports of a vendor-defined device are still sent
+        var hid = new HidProvider();
+        var keyboard = new EchoHidDeviceWithDescriptor([0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        var keyboardWithReportIds = new EchoHidDeviceWithDescriptor([0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        var vendorDevice = new EchoHidDeviceWithDescriptor([0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        foreach (var device in new[] { keyboard, keyboardWithReportIds, vendorDevice })
+        {
+            hid.Connect(device);
+            hid.Allow(device, "https://example.com");
+        }
+
+        var document = Load("<script></script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+
+        Assert.Equal("NotAllowedError,NotAllowedError,NotAllowedError,NotAllowedError,ok,ok", await RunAsync(document, """
+            navigator.hid.getDevices().then(async ([keyboard, keyboardWithReportIds, vendorDevice]) => {
+              const results = [];
+              const run = promise => promise.then(() => results.push('ok'), e => results.push(e.name));
+              await Promise.all([keyboard.open(), keyboardWithReportIds.open(), vendorDevice.open()]);
+              await run(keyboard.sendFeatureReport(0, new Uint8Array([1])));
+              await run(keyboard.receiveFeatureReport(0));
+              await run(keyboardWithReportIds.sendReport(0x42, new Uint8Array([1])));
+              await run(keyboardWithReportIds.sendFeatureReport(0x42, new Uint8Array([1])));
+              await run(vendorDevice.sendReport(0x42, new Uint8Array([1])));
+              await run(vendorDevice.sendFeatureReport(0x42, new Uint8Array([1])));
+              document.title = results.join();
+            })
+            """));
+    }
+
+    [Fact]
+    public async Task Hid_RevokedPermission_ClosesTheDeviceAndRejectsTheReports()
+    {
+        var hid = new HidProvider();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        hid.Allow(device, "https://example.com");
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Assert.Equal("true", await RunAsync(document, """
+            navigator.hid.getDevices().then(async ([device]) => {
+              window.device = device;
+              device.oninputreport = e => log.push('input');
+              await device.open();
+              document.title = device.opened;
+            })
+            """));
+
+        // The input report of the device (the echo of the output report) is delivered after the permission is revoked: the
+        // page does not get it. The device is closed in a task: until then, the reports fail.
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "device.sendReport(1, new Uint8Array([7]))");
+        hid.Revoke(device, "https://example.com");
+        Assert.Equal("NotAllowedError,NotAllowedError,NotAllowedError|false|NotAllowedError|", await RunAsync(document, """
+            (async () => {
+              const results = await Promise.allSettled([
+                device.sendReport(1, new Uint8Array([1])),
+                device.sendFeatureReport(2, new Uint8Array([1])),
+                device.receiveFeatureReport(2),
+              ]);
+              await new Promise(resolve => setTimeout(resolve, 0));
+              const opened = device.opened;
+              const open = await device.open().then(() => 'opened', e => e.name);
+              document.title = [results.map(r => r.reason?.name ?? r.status).join(), opened, open, log.join()].join('|');
+            })()
+            """));
+
+        hid.Allow(device, "https://example.com");
+        Assert.Equal("true", await RunAsync(document, "device.open().then(() => document.title = device.opened)"));
+    }
+
+    [Fact]
+    public async Task Hid_ForgetInAnotherWindow_ClosesTheDevicesOfTheOrigin()
+    {
+        var hid = new HidProvider();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        hid.Allow(device, "https://example.com");
+        hid.Allow(device, "https://other.example");
+        var options = new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } };
+        const string OpenScript = """
+            navigator.hid.getDevices().then(async ([device]) => {
+              window.device = device;
+              await device.open();
+              document.title = device.opened;
+            })
+            """;
+        const string OpenedScript = "setTimeout(() => document.title = device.opened, 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(document, OpenScript));
+        var other = Load("<script></script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, OpenScript));
+        var forgetting = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(forgetting, OpenScript));
+
+        Assert.Equal("false", await RunBothAsync(forgetting, document, "device.forget().then(() => document.title = device.opened)"));
+        Assert.Equal("false", await RunBothAsync(document, other, OpenedScript));
+        Assert.Equal("true", await RunBothAsync(other, document, OpenedScript));
+        Assert.False(hid.IsAllowed(device, "https://example.com"));
+    }
+
+    [Fact]
+    public async Task Hid_EachOpaqueOriginHasItsOwnDevices()
+    {
+        var hid = new FirstHidDeviceChooser();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="hid" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="hid" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+        }
+
+        const string CountScript = "navigator.hid.getDevices().then(d => document.title = d.length)";
+        Activate(frames[0]);
+        Assert.Equal("Echo Device", await RunAsync(frames[0], "navigator.hid.requestDevice({ filters: [{ vendorId: 0x1234 }] }).then(d => document.title = d.map(d => d.productName).join())"));
+        Assert.Equal("1", await RunAsync(frames[0], CountScript));
+        Assert.Equal("0", await RunAsync(frames[1], CountScript));
+        Assert.False(hid.IsAllowed(device, "null"));
     }
 
     private sealed class EchoHidDeviceWithDescriptor(byte[] descriptor) : HidHostDevice(0x1111, 0x2222, "Device", descriptor)
@@ -2687,6 +3061,45 @@ public sealed class HostDeviceApisTests : IDisposable
               document.body.append(frame);
               await frame.contentWindow.navigator.contacts.select(['name']).catch(e => results.push(e.name));
               document.title = results.join();
+            })()
+            """));
+    }
+
+    private sealed class SharedIconProvider : ContactsProvider
+    {
+        public WebPlatform.Dom.FileApi.Blob Icon { get; } = new(["icon"], new WebPlatform.Dom.FileApi.BlobPropertyBag { Type = "image/png" });
+
+        public override Task<IReadOnlyList<UserContact>> SelectAsync(ContactPickerRequest request)
+            => Task.FromResult<IReadOnlyList<UserContact>>([new UserContact { Icons = [Icon] }]);
+    }
+
+    [Fact]
+    public async Task Contacts_Select_IconsAreNewBlobsOfTheWindow()
+    {
+        // The provider returns the same Blob to the windows of both origins: each select() gets its own Blob, in the realm of the window
+        var options = new BrowsingContextOptions { Contacts = new ContactsOptions { Provider = new SharedIconProvider() } };
+        const string SelectScript = """
+            (async () => {
+              const icon = (await navigator.contacts.select(['icon']))[0].icon[0];
+              window.icon = icon;
+              document.title = [icon instanceof Blob, icon.constructor === Blob, icon.type, await icon.text()].join();
+            })()
+            """;
+
+        var document = Load("", options);
+        Activate(document);
+        Assert.Equal("true,true,image/png,icon", await RunAsync(document, SelectScript));
+
+        var other = Load("", options, "https://other.example/");
+        Activate(other);
+        Assert.Equal("true,true,image/png,icon", await RunAsync(other, SelectScript));
+
+        Activate(other);
+        Assert.Equal("false", await RunAsync(other, """
+            (async () => {
+              const previous = window.icon;
+              const icon = (await navigator.contacts.select(['icon']))[0].icon[0];
+              document.title = icon === previous;
             })()
             """));
     }
@@ -6094,6 +6507,57 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(["camera", "microphone"], requested);
     }
 
+    [Fact]
+    public async Task GetUserMedia_PermissionRevoked_EndsTheTracksOfTheKind()
+    {
+        var permissions = new PermissionStore();
+        permissions.SetState("camera", PermissionState.Granted);
+        permissions.SetState("microphone", PermissionState.Granted);
+        permissions.SetState("display-capture", PermissionState.Granted);
+        var document = Load(
+            """
+            <script>
+            window.log = [];
+            window.watch = (name, t) => t.onended = () => log.push(name + ' ended');
+            window.state = () => document.title = [camera.readyState, cameraClone.readyState, microphone.readyState, screen.readyState].join() + '|' + log.join();
+            </script>
+            """,
+            new BrowsingContextOptions { MediaCapture = new ScreenAndDevices(), Permissions = permissions });
+
+        Activate(document);
+        Assert.Equal("ok", await RunAsync(document, """
+            navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(s => {
+                window.camera = s.getVideoTracks()[0];
+                window.cameraClone = camera.clone();
+                window.microphone = s.getAudioTracks()[0];
+                watch('camera', camera);
+                watch('clone', cameraClone);
+                watch('microphone', microphone);
+                return navigator.mediaDevices.getDisplayMedia({ video: true });
+            }).then(s => {
+                window.screen = s.getVideoTracks()[0];
+                watch('screen', screen);
+                document.title = 'ok';
+            }, e => document.title = e.name);
+            """));
+
+        // Another origin, or a state that stays granted, does not end the tracks
+        permissions.SetState("camera", "https://other.example", PermissionState.Denied);
+        permissions.SetState("camera", "https://example.com", PermissionState.Granted);
+        await RunAsync(document);
+        Assert.Equal("live,live,live,live|", Run(document, "state()"));
+
+        // The camera permission is revoked: the tracks of the camera end, not the microphone nor the screen
+        permissions.SetState("camera", "https://example.com", PermissionState.Denied);
+        await RunAsync(document);
+        Assert.Equal("ended,ended,live,live|camera ended,clone ended", Run(document, "state()"));
+
+        // Resetting the permission to "prompt" revokes it too
+        permissions.SetState("microphone", PermissionState.Prompt);
+        await RunAsync(document);
+        Assert.Equal("ended,ended,ended,live|camera ended,clone ended,microphone ended", Run(document, "state()"));
+    }
+
     // A camera, a microphone, and a screen with audio for getDisplayMedia()
     private sealed class ScreenAndDevices : MediaCaptureBackend
     {
@@ -6649,7 +7113,9 @@ public sealed class HostDeviceApisTests : IDisposable
           await track.applyConstraints({ advanced: [{ pan: 45 }, { torch: true }] });
           const settings = track.getSettings();
           const clone = track.clone().getSettings();
-          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan].join();
+          const received = structuredClone(track, { transfer: [track] });
+          const receivedPan = await received.applyConstraints({ pan: { exact: 90 } }).then(() => received.getSettings().pan, e => e.name + ':' + e.constraint);
+          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan, 'zoom' in received.getCapabilities(), received.getSettings().zoom, receivedPan].join();
         }
 
         run();
@@ -6660,7 +7126,8 @@ public sealed class HostDeviceApisTests : IDisposable
     {
         var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = GrantedPermissions("camera") });
 
-        Assert.Equal("false,false,true,OverconstrainedError:zoom,,", await RunAsync(document));
+        // The track received by a transfer hides them too, as a clone does
+        Assert.Equal("false,false,true,OverconstrainedError:zoom,,,false,,OverconstrainedError:pan", await RunAsync(document));
     }
 
     [Fact]
@@ -6671,7 +7138,7 @@ public sealed class HostDeviceApisTests : IDisposable
         var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = permissions });
 
         // The values between two steps of a range are accepted, as in the browsers
-        Assert.Equal("true,true,true,2.3,45,45", await RunAsync(document));
+        Assert.Equal("true,true,true,2.3,45,45,true,1,90", await RunAsync(document));
     }
 
     [Fact]

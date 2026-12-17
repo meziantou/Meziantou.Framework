@@ -455,8 +455,29 @@ public sealed class NestingSelector : SimpleSelector
     {
     }
 
+    private SelectorList? _parent;
+    private Specificity _specificity;
+
     /// <summary>The selector of the parent style rule, or null outside of a style rule (bound when the style sheet is applied).</summary>
-    public SelectorList? Parent { get; internal set; }
+    public SelectorList? Parent
+    {
+        get => _parent;
+        internal set
+        {
+            _parent = value;
+
+            // The parent rules are bound before their nested rules, so the nesting selectors of the parent selector already
+            // have their specificity: computing it once per binding keeps deeply nested rules linear
+            _specificity = ComputeSpecificity(value);
+            ParentContainsNestingSelector = value is not null && ContainsBoundNestingSelector(value);
+        }
+    }
+
+    /// <summary>
+    /// Whether the parent selector list contains a nesting selector bound to a style rule: matching the parent then matches the
+    /// selector of the grandparent rule, whose results the matcher remembers (see <see cref="SelectorMatcher"/>).
+    /// </summary>
+    internal bool ParentContainsNestingSelector { get; private set; }
 
     /// <summary>
     /// Whether the nesting selector is implied by a relative selector of a nested or scoped style rule, or of a &lt;scope-end&gt;
@@ -469,24 +490,45 @@ public sealed class NestingSelector : SimpleSelector
     /// pseudo-element is contextually invalid in the :is() the nesting selector stands for: it never matches and has no
     /// specificity (https://drafts.csswg.org/css-nesting/#nest-selector).
     /// </summary>
-    public override Specificity Specificity
+    public override Specificity Specificity => _specificity;
+
+    private static Specificity ComputeSpecificity(SelectorList? parent)
     {
-        get
+        var result = default(Specificity);
+        if (parent is not null)
         {
-            var result = default(Specificity);
-            if (Parent is { } parent)
+            foreach (var selector in parent.Selectors)
             {
-                foreach (var selector in parent.Selectors)
+                if (!selector.HasPseudoElement)
                 {
-                    if (!selector.HasPseudoElement)
+                    result = Specificity.Max(result, selector.Specificity);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static bool ContainsBoundNestingSelector(SelectorList selectors)
+    {
+        foreach (var selector in selectors.Selectors)
+        {
+            foreach (var compound in selector.Compounds)
+            {
+                foreach (var simple in compound.Selectors)
+                {
+                    switch (simple)
                     {
-                        result = Specificity.Max(result, selector.Specificity);
+                        case NestingSelector { Parent: not null }:
+                            return true;
+                        case PseudoClassSelector { Argument: { } argument } when ContainsBoundNestingSelector(argument):
+                            return true;
                     }
                 }
             }
-
-            return result;
         }
+
+        return false;
     }
 }
 

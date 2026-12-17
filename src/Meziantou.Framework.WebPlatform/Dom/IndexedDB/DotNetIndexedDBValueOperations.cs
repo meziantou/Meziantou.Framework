@@ -20,7 +20,7 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
             var keys = new List<IdbKey>();
             foreach (var item in items)
             {
-                if (ConvertToKey(item, multiEntry: false) is { } key && !keys.Contains(key))
+                if (ConvertToKey(item, depth: 1) is { } key && !keys.Contains(key))
                 {
                     keys.Add(key);
                 }
@@ -29,6 +29,13 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
             return IdbKey.FromArray([.. keys]);
         }
 
+        return ConvertToKey(value, depth: 0);
+    }
+
+    // A list nested in IdbKey.MaximumDepth lists (counting the ones that enclose the value, depth) is not a valid key, which
+    // also stops the lists that contain themselves
+    private static IdbKey? ConvertToKey(object? value, int depth)
+    {
         switch (value)
         {
             case string text:
@@ -47,10 +54,13 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
 
             case IEnumerable<object?> list:
             {
+                if (depth >= IdbKey.MaximumDepth)
+                    return null;
+
                 var keys = new List<IdbKey>();
                 foreach (var item in list)
                 {
-                    if (ConvertToKey(item) is not { } key)
+                    if (ConvertToKey(item, depth + 1) is not { } key)
                         return null;
 
                     keys.Add(key);
@@ -64,14 +74,15 @@ internal sealed class DotNetIndexedDBValueOperations : IIndexedDBValueOperations
         }
     }
 
-    public object? ConvertToValue(IdbKey key) => key.Type switch
-    {
-        IdbKeyType.Number => key.Number,
-        IdbKeyType.String => key.String,
-        IdbKeyType.Date => DateTimeOffset.FromUnixTimeMilliseconds((long)key.Number).UtcDateTime,
-        IdbKeyType.Binary => key.Binary!.ToArray(),
-        _ => key.Items!.Select(ConvertToValue).ToArray(),
-    };
+    public object? ConvertToValue(IdbKey key) => key.Convert<object?>(
+        item => item.Type switch
+        {
+            IdbKeyType.Number => item.Number,
+            IdbKeyType.String => item.String,
+            IdbKeyType.Date => DateTimeOffset.FromUnixTimeMilliseconds((long)item.Number).UtcDateTime,
+            _ => item.Binary!.ToArray(),
+        },
+        items => items);
 
     public bool TryEvaluateKeyPath(object? value, string keyPath, out object? result)
     {

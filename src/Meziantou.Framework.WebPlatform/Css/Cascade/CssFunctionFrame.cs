@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
@@ -40,6 +41,14 @@ namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 /// </remarks>
 internal sealed class CssFunctionFrame
 {
+    /// <summary>
+    /// The maximum number of custom functions evaluated by a call in a value and the calls it makes: as a value that is too
+    /// long (https://drafts.csswg.org/css-variables/#long-variables), a value whose evaluation does too much work (e.g. a chain
+    /// of functions where each one calls the next one twice, which makes exponentially many calls) is invalid at
+    /// computed-value time.
+    /// </summary>
+    private const int MaxEvaluatedFunctions = 10_000;
+
     private readonly CssFunctionRule? _function;
     private readonly CssMixinApplication? _mixin;
     private readonly List<CssFunctionParameterDefinition> _parameterDefinitions;
@@ -49,6 +58,9 @@ internal sealed class CssFunctionFrame
     private readonly SubstitutionContext _callerContext;
     private readonly SubstitutionContext _context;
     private readonly List<(CssFunctionFrame Frame, string? Local)> _stack;
+
+    /// <summary>The number of custom functions evaluated by the outermost call, shared by the nested calls.</summary>
+    private readonly StrongBox<int> _evaluatedFunctions;
     private readonly Dictionary<string, string?> _parameters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _locals = new(StringComparer.Ordinal);
     private HashSet<string>? _taintedParameters;
@@ -73,8 +85,9 @@ internal sealed class CssFunctionFrame
     private HashSet<int>? _parametersBeingResolved;
     private bool _cyclic;
 
-    private CssFunctionFrame(CssFunctionRule function, Node definitionScope, SubstitutionContext callerContext)
+    private CssFunctionFrame(CssFunctionRule function, Node definitionScope, SubstitutionContext callerContext, StrongBox<int> evaluatedFunctions)
     {
+        _evaluatedFunctions = evaluatedFunctions;
         _function = function;
         _parameterDefinitions = function.Parameters;
         _body = function.ChildRules;
@@ -92,6 +105,7 @@ internal sealed class CssFunctionFrame
     {
         _mixin = mixin;
         _inScope = inScope;
+        _evaluatedFunctions = new();
         _parameterDefinitions = mixin.Mixin.Parameters;
         _body = mixin.Mixin.ChildRules;
         _baseUrl = mixin.Mixin.ParentStyleSheet?.BaseUrl;
@@ -224,12 +238,19 @@ internal sealed class CssFunctionFrame
         if (arguments.Count > function.Parameters.Count)
             return null;
 
-        var frame = new CssFunctionFrame(function, definitionScope, callerContext);
+        // The calls made by a call in a value share its budget; a mixin is not a call, its calls each have their own budget
+        var evaluatedFunctions = callerContext.Frame is { IsMixin: false } callerFrame ? callerFrame._evaluatedFunctions : new StrongBox<int>();
+        if (++evaluatedFunctions.Value > MaxEvaluatedFunctions)
+            return null;
+
+        var frame = new CssFunctionFrame(function, definitionScope, callerContext, evaluatedFunctions);
         frame._stack.Add((frame, null));
         try
         {
             var result = frame.Evaluate(arguments, out tainted);
-            return frame._cyclic ? null : result;
+
+            // Once the budget is exhausted, the calls being evaluated are invalid, up to the outermost one
+            return frame._cyclic || evaluatedFunctions.Value > MaxEvaluatedFunctions ? null : result;
         }
         finally
         {

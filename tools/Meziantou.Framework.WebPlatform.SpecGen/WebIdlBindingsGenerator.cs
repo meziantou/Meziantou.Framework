@@ -26,6 +26,8 @@ internal sealed partial class WebIdlBindingsGenerator
     private readonly SortedDictionary<string, string> _helpers = new(StringComparer.Ordinal);
     private readonly Dictionary<Type, string> _enumConverters = [];
     private readonly Dictionary<Type, string> _dictionaryConverters = [];
+    private readonly HashSet<Type> _dictionariesBeingConverted = [];
+    private readonly HashSet<Type> _recursiveDictionaries = [];
     private readonly Dictionary<Type, string> _dictionaryToJs = [];
     private readonly Dictionary<Type, string> _delegateConverters = [];
     private readonly Dictionary<Type, string> _unionConverters = [];

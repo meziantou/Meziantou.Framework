@@ -250,7 +250,7 @@ internal static class LayoutResultCache
     /// <summary>Whether the result of the layout of a box in a constraint space can be kept or used.</summary>
     private static bool CanCache(LayoutContext context, ContainerBox box, in ConstraintSpace space)
     {
-        if (!context.UsesLayoutCache || context.MultiColumnDepth > 0 || context.ColumnSpannerSizes is not null || context.FloatPushes is not null || context.GridLanesBreaks is not null
+        if (!context.UsesLayoutCache || context.MultiColumnDepth > 0 || context.MeasuresTextGroup || context.ColumnSpannerSizes is not null || context.FloatPushes is not null || context.GridLanesBreaks is not null
             || box.LayoutApi is not null || space.OutsideMarker is not null || space.TrimsBlockStartMargin || space.TrimsBlockEndMargin)
         {
             return false;

@@ -129,6 +129,36 @@ public sealed class WorkerTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    // The usages and the key material of a received key come from the serialized key: the worker does not change them,
+    // or read the records of the serialization, with the array iterator or the members of Object.prototype
+    [Theory]
+    [InlineData("const proto = Object.getPrototypeOf([][Symbol.iterator]()); const next = proto.next; let pending = false; proto.next = function () { const result = next.call(this); if (!result.done && result.value === 'verify') pending = true; else if (result.done && pending) { pending = false; return { value: 'sign', done: false }; } return result; }; restore = () => proto.next = next;")]
+    [InlineData("for (const name of ['bytes', 'k', 'v', 'handle', 'usages']) Object.defineProperty(Object.prototype, name, { get() { captured.push(this); return undefined; }, set(value) { captured.push(value); }, configurable: true }); restore = () => { for (const name of ['bytes', 'k', 'v', 'handle', 'usages']) delete Object.prototype[name]; };")]
+    public async Task Worker_ReceivesACryptoKeyWithItsUsages(string patch)
+    {
+        AddScript("https://example.com/dir/key-worker.js", $$"""
+            const captured = [];
+            let restore = () => {};
+            {{patch}}
+            onmessage = async e => {
+              restore();
+              const key = e.data;
+              const signed = await crypto.subtle.sign('HMAC', key, new Uint8Array([1])).then(() => 'signed', error => error.name);
+              postMessage(key.usages.join() + ';' + signed + ';' + captured.length);
+            };
+            """);
+        var document = Load("""
+            <script>
+              const worker = new Worker('key-worker.js');
+              worker.onmessage = e => document.title = e.data;
+              crypto.subtle.importKey('raw', new Uint8Array([1, 2, 3, 4]), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+                .then(key => worker.postMessage(key), e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("verify;InvalidAccessError;0", await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task Worker_ReceivesATransferredDataChannel()
     {

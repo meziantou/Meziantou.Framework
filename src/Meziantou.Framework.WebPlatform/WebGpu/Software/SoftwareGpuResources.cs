@@ -189,14 +189,18 @@ internal sealed class SoftwareGpuTexture : GpuBackendTexture
     public int GetOffset(SoftwareTexturePlane plane, uint mipLevel, uint slice, uint blockX, uint blockY) =>
         (int)((((((ulong)slice * GetBlockRows(mipLevel)) + blockY) * GetBlocksPerRow(mipLevel)) + blockX) * SampleCount * (ulong)GetElementBytes(plane));
 
-    /// <summary>The size of the bytes of a subresource (one slice of a mip level) of a plane.</summary>
-    public int GetSliceByteSize(SoftwareTexturePlane plane, uint mipLevel) => (int)((ulong)GetBlockRows(mipLevel) * GetBlocksPerRow(mipLevel) * SampleCount * (ulong)GetElementBytes(plane));
+    /// <summary>The size of the bytes of a subresource (one slice of a mip level) of a plane of a created texture, whose planes fit in arrays.</summary>
+    public int GetSliceByteSize(SoftwareTexturePlane plane, uint mipLevel) => (int)GetSliceByteSize64(plane, mipLevel);
 
-    private long GetPlaneByteSize(SoftwareTexturePlane plane, uint mipLevel) => (long)GetSliceByteSize(plane, mipLevel) * GetSliceCount(mipLevel);
+    /// <summary>The size of the bytes of a mip level of a plane (all its slices), computed in 64 bits so that a texture too large for an array is rejected rather than truncated.</summary>
+    public ulong GetPlaneByteSize(SoftwareTexturePlane plane, uint mipLevel) => GetSliceByteSize64(plane, mipLevel) * GetSliceCount(mipLevel);
+
+    // The limits of the device bound the dimensions, so the products fit in 64 bits
+    private ulong GetSliceByteSize64(SoftwareTexturePlane plane, uint mipLevel) => (ulong)GetBlockRows(mipLevel) * GetBlocksPerRow(mipLevel) * SampleCount * (ulong)GetElementBytes(plane);
 
     private long ComputeByteSize()
     {
-        long size = 0;
+        ulong size = 0;
         for (var mip = 0u; mip < MipLevelCount; mip++)
         {
             foreach (var plane in GetPlanes())
@@ -205,7 +209,7 @@ internal sealed class SoftwareGpuTexture : GpuBackendTexture
             }
         }
 
-        return size;
+        return size > long.MaxValue ? long.MaxValue : (long)size;
     }
 
     public override void Release()

@@ -1353,13 +1353,17 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         await page.SetContentAsync("<button>x</button><script>addEventListener('beforeunload', e => e.preventDefault());</script>");
         await page.ClickAsync("button");
         var dialogs = new List<string>();
+        var dismissed = new TaskCompletionSource();
         page.Dialog += async (_, dialog) =>
         {
             dialogs.Add(dialog.Type);
             await dialog.DismissAsync();
+            dismissed.TrySetResult();
         };
 
+        // The dialog is shown asynchronously: the test waits for it rather than for a fixed delay
         await page.CloseAsync(new() { RunBeforeUnload = true });
+        await dismissed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await page.WaitForTimeoutAsync(100);
         Assert.False(page.IsClosed);
         Assert.Equal(["beforeunload"], dialogs);

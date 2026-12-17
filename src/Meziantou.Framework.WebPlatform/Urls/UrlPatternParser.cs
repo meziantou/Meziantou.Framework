@@ -572,7 +572,14 @@ internal static class UrlPatternParser
     }
 
     /// <summary>https://urlpattern.spec.whatwg.org/#generate-a-regular-expression-and-name-list</summary>
-    public static (string RegularExpression, List<string> NameList) GenerateRegularExpressionAndNameList(List<UrlPatternPart> partList, UrlPatternCompileOptions options)
+    /// <param name="partList">The parts of the component.</param>
+    /// <param name="options">The options of the component.</param>
+    /// <param name="forBacktrackingEngine">
+    /// Whether the regular expression is run by a backtracking engine: a repeated segment wildcard whose separator can occur
+    /// inside a segment is then written without nested quantifiers (see <see cref="GenerateRepeatedSegmentWildcardRegexp"/>),
+    /// with lookaheads that the non-backtracking engine of .NET does not support.
+    /// </param>
+    public static (string RegularExpression, List<string> NameList) GenerateRegularExpressionAndNameList(List<UrlPatternPart> partList, UrlPatternCompileOptions options, bool forBacktrackingEngine = false)
     {
         var result = new StringBuilder("^");
         var nameList = new List<string>();
@@ -628,6 +635,13 @@ internal static class UrlPatternParser
                 continue;
             }
 
+            if (forBacktrackingEngine && part.Type == UrlPatternPartType.SegmentWildcard
+                && GenerateRepeatedSegmentWildcardRegexp(part, regexpValue, options) is { } repeatedSegmentRegexpValue)
+            {
+                result.Append(repeatedSegmentRegexpValue);
+                continue;
+            }
+
             result.Append("(?:").Append(EscapeRegexpString(part.Prefix))
                 .Append("((?:").Append(regexpValue)
                 .Append(")(?:").Append(EscapeRegexpString(part.Suffix)).Append(EscapeRegexpString(part.Prefix))
@@ -672,6 +686,63 @@ internal static class UrlPatternParser
 
         var result = "(?:" + EscapeRegexpString(part.Prefix) + "(" + FullWildcardRegexpValue + ")" + EscapeRegexpString(part.Suffix) + ")";
         return part.Modifier == UrlPatternPartModifier.ZeroOrMore ? result + "?" : result;
+    }
+
+    /// <summary>
+    /// The regular expression of a repeated segment wildcard (the modifier is <c>*</c> or <c>+</c>) with a prefix or a suffix,
+    /// for a backtracking engine, or null when the regular expression of the specification does not backtrack exponentially.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The specification captures "(?:C+?)(?:X(?:C+?))*", where C is the segment class and X is the separator (the suffix and
+    /// the prefix). When C matches every code point of X (e.g. "/tags{-:tag}+", or "{:pair&amp;}+" in the search, where C
+    /// matches any code point), the group matches any string of C+, in many ways: a match tries every way to split the input
+    /// between the iterations before it fails, which is exponential. The value of the group only depends on where it ends, so
+    /// the expression below tries the same end positions in the same order, once each, in linear time. When C does not match a
+    /// code point of X, the separators of the input are the only ones the iterations can use, and the expression of the
+    /// specification does not backtrack exponentially.
+    /// </para>
+    /// <para>
+    /// After a first code point, a position is a separator when "XC" matches there. The expression of the specification tries
+    /// the positions that are not separators in increasing order (the lazy wildcard is extended one code point at a time, and an
+    /// iteration of the loop starts at each separator), up to the end of the segments; then, from the last separator to the
+    /// first one, the separator and the positions inside it (once the iterations after it fail, the wildcard extends over it).
+    /// The other ways to reach a position come after the first one. The first alternative below is the increasing pass, with a
+    /// separator and the next code point as a step, and the second one goes to each separator from the last one.
+    /// </para>
+    /// </remarks>
+    private static string? GenerateRepeatedSegmentWildcardRegexp(UrlPatternPart part, string regexpValue, UrlPatternCompileOptions options)
+    {
+        // The delimiter is "/" or "." (no other code point has the same case), or empty when C matches any code point
+        var separator = part.Suffix + part.Prefix;
+        if (options.DelimiterCodePoint.Length > 0 && separator.Contains(options.DelimiterCodePoint, StringComparison.Ordinal))
+            return null;
+
+        var separatorLength = 0;
+        for (var index = 0; index < separator.Length; index++)
+        {
+            if (!char.IsLowSurrogate(separator[index]) || index == 0 || !char.IsHighSurrogate(separator[index - 1]))
+            {
+                separatorLength++;
+            }
+        }
+
+        var characterClass = regexpValue[..^2];
+        var separatorAndCodePoint = EscapeRegexpString(separator) + characterClass;
+        var notSeparator = "(?!" + separatorAndCodePoint + ")";
+        var result = new StringBuilder();
+        result.Append("(?:").Append(EscapeRegexpString(part.Prefix)).Append('(').Append(characterClass)
+            .Append("(?:(?:").Append(notSeparator).Append(characterClass).Append('|').Append(separatorAndCodePoint).Append(")*?").Append(notSeparator)
+            .Append("|(?:(?:").Append(notSeparator).Append(characterClass).Append(")*").Append(separatorAndCodePoint).Append(")*")
+            .Append("(?:").Append(notSeparator).Append(characterClass).Append(")*(?=").Append(separatorAndCodePoint).Append(')')
+            .Append(characterClass).Append("{0,").Append(separatorLength.ToString(CultureInfo.InvariantCulture)).Append("}?)")
+            .Append(')').Append(EscapeRegexpString(part.Suffix)).Append(')');
+        if (part.Modifier == UrlPatternPartModifier.ZeroOrMore)
+        {
+            result.Append('?');
+        }
+
+        return result.ToString();
     }
 
     /// <summary>https://urlpattern.spec.whatwg.org/#escape-a-regexp-string</summary>

@@ -502,6 +502,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(decoded.Channels.Length is > 0 and <= 32, $"The audio has {decoded.Channels.Length} channels");
         var length = decoded.Channels[0].Length;
         FuzzAssert.True(length > 0, "The audio has no sample frame");
+        FuzzAssert.True((long)length * decoded.Channels.Length * sizeof(float) <= AudioDecoder.MaxDecodedSize, $"The audio of {length} frames and {decoded.Channels.Length} channels is larger than the limit");
 
         // The samples of a FLAC file are integers; those of a WAV file can be floating-point numbers, NaN included
         var isFlac = !WavDecoder.IsWav(data);

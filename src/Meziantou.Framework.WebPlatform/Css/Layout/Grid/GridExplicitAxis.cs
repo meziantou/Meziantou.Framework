@@ -139,25 +139,30 @@ internal sealed class GridExplicitAxis
         {
             // (subgrid on an axis that is not subgridded: "If there is no parent grid, or the grid container is otherwise forced to
             // establish an independent formatting context [...] the used value is the initial value, none": its line names are not used)
+            // (the expansion stops at the first track beyond the limit: the following tracks and line names are dropped)
             foreach (var segment in trackList.Segments)
             {
+                bool isComplete;
                 switch (segment.Repeat)
                 {
                     case GridRepeatKind.None:
-                        AddTracks(segment, 1);
+                        isComplete = AddTracks(segment, 1);
                         break;
 
                     case GridRepeatKind.Count:
-                        AddTracks(segment, Math.Min(segment.Count, MaxLine / Math.Max(1, segment.Tracks.Length)));
+                        isComplete = AddTracks(segment, Math.Min(segment.Count, MaxLine / Math.Max(1, segment.Tracks.Length)));
                         break;
 
                     default:
                         autoRepeatStart = tracks.Count;
                         autoFit = segment.Repeat == GridRepeatKind.AutoFit;
-                        AddTracks(segment, repetitions ?? GetAutoRepeatCount(trackList, segment, size, maxSize, minSize, gap, intrinsicSizes));
+                        isComplete = AddTracks(segment, repetitions ?? GetAutoRepeatCount(trackList, segment, size, maxSize, minSize, gap, intrinsicSizes));
                         autoRepeatCount = tracks.Count - autoRepeatStart;
                         break;
                 }
+
+                if (!isComplete)
+                    break;
             }
         }
 
@@ -246,19 +251,25 @@ internal sealed class GridExplicitAxis
             autoRepeatCount,
             autoFit);
 
-        void AddTracks(GridTrackSegment segment, int count)
+        // Returns false when a track is beyond the limit of the explicit grid: it is not added, and the expansion stops
+        bool AddTracks(GridTrackSegment segment, int count)
         {
             for (var repetition = 0; repetition < count; repetition++)
             {
                 for (var i = 0; i < segment.Tracks.Length; i++)
                 {
                     AddLineNames(tracks.Count, segment.LineNames[i]);
+                    if (tracks.Count >= MaxLine)
+                        return false;
+
                     tracks.Add(segment.Tracks[i]);
                 }
 
                 // The names of the last line of a repetition merge with the names of the first line of the next one
                 AddLineNames(tracks.Count, segment.LineNames[^1]);
             }
+
+            return true;
         }
 
         void AddLineNames(int line, string[] namesOfLine)

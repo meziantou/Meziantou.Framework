@@ -222,11 +222,9 @@ internal sealed class GridTrackList
             return null;
 
         GridRepeatKind kind;
-        var count = 1;
         if (countToken.Type == CssTokenType.Number)
         {
             kind = GridRepeatKind.Count;
-            count = (int)Math.Clamp(countToken.NumericValue, 1, int.MaxValue);
         }
         else if (countToken.IsIdent("auto-fill"))
         {
@@ -270,6 +268,15 @@ internal sealed class GridTrackList
         if (!isSubgrid)
         {
             names.Add(pendingNames);
+        }
+
+        // The count is clamped so that the repetitions stay below the track limit of the explicit grid, as Chromium does
+        // (kGridMaxTracks divided by the number of tracks, or of line name sets of a subgrid): the following tracks are dropped
+        var count = 1;
+        if (kind == GridRepeatKind.Count)
+        {
+            var maxCount = Math.Max(1, GridExplicitAxis.MaxLine / Math.Max(1, isSubgrid ? names.Count : tracks.Count));
+            count = (int)Math.Clamp(countToken.NumericValue, 1, maxCount);
         }
 
         return new GridTrackSegment(kind, count, [.. tracks], [.. names]);

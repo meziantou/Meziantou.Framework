@@ -26,6 +26,12 @@ internal abstract class PaintedImage
     public virtual double? NaturalRatio => NaturalWidth is { } width && NaturalHeight is { } height && width > 0 && height > 0 ? width / height : null;
 
     /// <summary>
+    /// Whether the fetched images drawn by the image are CORS-same-origin (https://html.spec.whatwg.org/multipage/urls-and-fetching.html#cors-same-origin):
+    /// the document must not read the pixels of an image that is not (e.g. through the float area of a shape from an image).
+    /// </summary>
+    public virtual bool IsCorsSameOrigin => true;
+
+    /// <summary>
     /// Returns the shader that paints the image in a rectangle from (0, 0) to <paramref name="size"/> (nothing outside of it for a
     /// raster image), or null when nothing is painted.
     /// </summary>
@@ -157,7 +163,7 @@ internal abstract class PaintedImage
             painter?.AnimateSvgImage(svgImage, image, style);
 
             // The natural size of the document is divided by the density of the Content-DPR header of the response
-            var svgPaintedImage = SvgPaintedImage.Create(svgImage, style, CssLinkParameters.Resolve(style, url, linkParameters, document));
+            var svgPaintedImage = SvgPaintedImage.Create(svgImage, style, CssLinkParameters.Resolve(style, url, linkParameters, document), image.IsCorsSameOrigin);
             return image.ContentDpr == 1 ? svgPaintedImage : new ScaledImage(svgPaintedImage, 1 / image.ContentDpr);
         }
 
@@ -192,6 +198,8 @@ internal abstract class PaintedImage
 
         public override double? NaturalRatio => input.NaturalRatio;
 
+        public override bool IsCorsSameOrigin => input.IsCorsSameOrigin;
+
         public override DisplayShader? CreateShader(PhysicalSize size) => input.CreateShader(size);
 
         public override void Draw(DisplayListBuilder builder, PhysicalRect destination, Node? source) => input.Draw(builder, destination, source);
@@ -205,6 +213,8 @@ internal abstract class PaintedImage
         public override double? NaturalWidth => Image.Width * zoom;
 
         public override double? NaturalHeight => Image.Height * zoom;
+
+        public override bool IsCorsSameOrigin => Image.IsCorsSameOrigin;
 
         // The edges of the image are clamped (as the images drawn by the browsers: a scaled image does not fade at its edges); the
         // users of the shader paint only the rectangle of the image
@@ -225,13 +235,15 @@ internal abstract class PaintedImage
     /// it is painted by its document laid out in the rectangle it is drawn in, clipped to the rectangle, with the link parameters
     /// passed by the element that draws it.
     /// </summary>
-    internal sealed class SvgPaintedImage(SvgImage image, double zoom, string? colorScheme, string? preserveAspectRatio = null, CssLinkParameterValues? linkParameters = null) : PaintedImage
+    internal sealed class SvgPaintedImage(SvgImage image, double zoom, string? colorScheme, string? preserveAspectRatio = null, CssLinkParameterValues? linkParameters = null, bool isCorsSameOrigin = true) : PaintedImage
     {
         public SvgImage Image { get; } = image;
 
+        public override bool IsCorsSameOrigin => isCorsSameOrigin;
+
         /// <summary>Creates the image used by an element: the color scheme of the image is the used color scheme of the element.</summary>
-        public static SvgPaintedImage Create(SvgImage image, ComputedStyle style, CssLinkParameterValues? linkParameters)
-            => new(image, style.Layout.EffectiveZoom, CssValueComputer.GetUsedColorScheme(style), linkParameters: linkParameters);
+        public static SvgPaintedImage Create(SvgImage image, ComputedStyle style, CssLinkParameterValues? linkParameters, bool isCorsSameOrigin)
+            => new(image, style.Layout.EffectiveZoom, CssValueComputer.GetUsedColorScheme(style), linkParameters: linkParameters, isCorsSameOrigin: isCorsSameOrigin);
 
         public override double? NaturalWidth => Image.NaturalSize.Width * zoom;
 
@@ -305,6 +317,8 @@ internal abstract class PaintedImage
         public override double? NaturalWidth => input.NaturalWidth;
 
         public override double? NaturalHeight => input.NaturalHeight;
+
+        public override bool IsCorsSameOrigin => input.IsCorsSameOrigin;
 
         public override DisplayShader? CreateShader(PhysicalSize size)
             => size.Width > 0 && size.Height > 0 && input.CreateShader(size) is { } content ? new FilteredShader(content, size, filters) : null;
@@ -419,6 +433,8 @@ internal abstract class PaintedImage
         public override double? NaturalWidth { get; }
 
         public override double? NaturalHeight { get; }
+
+        public override bool IsCorsSameOrigin => _images.TrueForAll(static entry => entry.Image.IsCorsSameOrigin);
 
         private double? Average(Func<PaintedImage, double?> getDimension)
         {

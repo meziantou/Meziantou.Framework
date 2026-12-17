@@ -426,7 +426,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     /// whitespace (e.g. " ", the serialization of an empty custom property) is empty, serialized as a space as in a style sheet
     /// (https://drafts.csswg.org/css-variables-1/#serializing-custom-props, https://github.com/w3c/csswg-drafts/issues/9847).
     /// </summary>
-    private static List<CssLonghandValue>? ParsePropertyValue(string? atRule, string property, string value, bool quirks = false)
+    internal static List<CssLonghandValue>? ParsePropertyValue(string? atRule, string property, string value, bool quirks = false)
     {
         var values = CssParser.ParseListOfComponentValues(value, out var preprocessed);
         var first = values.FindIndex(v => v is not CssPreservedToken { Type: CssTokenType.Whitespace });

@@ -170,6 +170,27 @@ internal sealed partial class ShaderCompiler
         return (int)Math.Clamp(value.Int, 0, int.MaxValue);
     }
 
+    /// <summary>
+    /// The element count of an array: its constant count, the override-expression of an override-sized array evaluated with
+    /// the values of the pipeline (the module is shared by the pipelines), or null for a runtime-sized array.
+    /// </summary>
+    private int? GetArrayCount(WgslArrayType array)
+    {
+        if (array.OverrideCount is not { } countExpression)
+            return array.Count;
+
+        var value = (WgslScalarConst)_overrides.Evaluate(countExpression);
+        return (int)Math.Clamp(value.Int, 0, int.MaxValue);
+    }
+
+    /// <summary>The size of the store type of a workgroup variable, with the override-sized arrays and buffers sized by the values of the pipeline.</summary>
+    private int GetWorkgroupVariableSize(WgslType type) => type switch
+    {
+        WgslArrayType { OverrideCount: not null } array => (int)Math.Min((long)GetArrayCount(array).GetValueOrDefault() * WgslLayout.StrideOf(array), int.MaxValue),
+        WgslBufferType { OverrideSize: not null } buffer => GetBufferSize(buffer),
+        _ => WgslLayout.SizeOf(type),
+    };
+
     private ShaderValue OffsetPointer(ShaderValue pointer, WgslType type, int offset)
     {
         var hasEnd = type.ComponentCount == 3;
@@ -225,7 +246,7 @@ internal sealed partial class ShaderCompiler
                 break;
             case WgslArrayType array:
                 stride = WgslLayout.StrideOf(array);
-                count = array.Count ?? array.ResolvedCount;
+                count = GetArrayCount(array);
                 break;
             default:
                 throw new InvalidOperationException($"Cannot index {composite.Name}");
@@ -305,7 +326,7 @@ internal sealed partial class ShaderCompiler
         {
             WgslVectorType vector => ((WgslType)vector.Element, vector.Size),
             WgslMatrixType matrix => (matrix.ColumnType, matrix.Columns),
-            WgslArrayType array => (array.Element, array.Count ?? array.ResolvedCount ?? 0),
+            WgslArrayType array => (array.Element, GetArrayCount(array) ?? 0),
             _ => throw new InvalidOperationException($"Cannot index {composite.Type.Name}"),
         };
 

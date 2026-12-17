@@ -356,7 +356,8 @@ sample is published with Native AOT on CI), and the same document gives the same
   destination is reduced in proportion), and the samples stay in the source rectangle.
 - **Strokes**: the pens of the drawing API (joins, caps, miter limit, dashes); a line drawn with a paint that is not a stroke
   is a hairline. A rectangle stroked without width or without height is the stroke of a line with its joins, and nothing is
-  drawn for one that has neither (`strokeRect()`).
+  drawn for one that has neither (`strokeRect()`). A path whose dash pattern gives more than 1 million dashes along its
+  length is stroked without dashes, as in Chromium (Skia gives up dashing beyond that count).
 - **Text**: the backend does no layout and no shaping. A glyph run is drawn by id at the positions of the layout
   (`FillGlyphs`, `StrokeGlyphs`), with a font of Meziantou.Framework.Imaging made from the face the layout measured the text
   with (the two libraries share the font reader of Meziantou.Framework.Fonts, so a font file is read once), per face and

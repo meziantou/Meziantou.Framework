@@ -432,7 +432,11 @@ public sealed class OfflineAudioContext : BaseAudioContext
                     if (channel >= output.NumberOfChannels)
                         continue;
 
-                    source[..count].CopyTo(Buffer.GetWritableChannel(channel)[(int)offset..]);
+                    var target = Buffer.GetWritableChannel(channel);
+                    if (!target.IsEmpty)
+                    {
+                        source[..count].CopyTo(target[(int)offset..]);
+                    }
                 }
             }
 

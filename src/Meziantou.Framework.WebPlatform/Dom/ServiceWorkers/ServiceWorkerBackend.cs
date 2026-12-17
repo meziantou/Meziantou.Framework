@@ -18,7 +18,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <para>
 /// The browsing contexts that share a backend share the registrations, but each browsing context group runs its own
 /// instances of the service workers (as several browser sessions of the same profile): a registration changed by a group is
-/// read by the other groups when they look it up for the first time.
+/// read by the other groups when they look it up for the first time. A registration that a group unregisters (or that a
+/// <c>Clear-Site-Data</c> response clears) is removed from all the groups, which do not save it again.
 /// </para>
 /// </remarks>
 public abstract class ServiceWorkerBackend

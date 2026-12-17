@@ -490,9 +490,8 @@ internal sealed class SmilAnimations(Document document)
             // The document order of the elements gives their priorities
             if (_elements.Count > 1)
             {
-                var order = 0;
                 var indexes = new Dictionary<SvgAnimationElement, int>(_elements.Count);
-                AssignOrder(document, indexes, ref order);
+                AssignOrder(document, indexes);
                 foreach (var element in _elements)
                 {
                     element.DocumentOrder = indexes.GetValueOrDefault(element, int.MaxValue);
@@ -552,10 +551,27 @@ internal sealed class SmilAnimations(Document document)
         return true;
     }
 
-    private static void AssignOrder(Node root, Dictionary<SvgAnimationElement, int> indexes, ref int order)
+    /// <summary>
+    /// Numbers the animation elements in the order of a pre-order walk of the tree, the shadow tree of an element before its
+    /// children. The walk uses an explicit stack, so a deeply nested tree does not use one stack frame per level.
+    /// </summary>
+    private static void AssignOrder(Node root, Dictionary<SvgAnimationElement, int> indexes)
     {
-        for (var node = root.FirstChild; node is not null; node = node.NextSibling)
+        var order = 0;
+        var stack = new Stack<Node>();
+        if (root.FirstChild is { } first)
         {
+            stack.Push(first);
+        }
+
+        while (stack.TryPop(out var node))
+        {
+            // The pushed nodes are visited in reverse order: the shadow tree, then the children, then the next sibling
+            if (node.NextSibling is { } next)
+            {
+                stack.Push(next);
+            }
+
             if (node is SvgAnimationElement animation)
             {
                 indexes[animation] = order++;
@@ -563,14 +579,14 @@ internal sealed class SmilAnimations(Document document)
 
             if (node is Element element)
             {
-                if (element.AttachedShadowRoot is { } shadowRoot)
+                if (element.FirstChild is { } child)
                 {
-                    AssignOrder(shadowRoot, indexes, ref order);
+                    stack.Push(child);
                 }
 
-                if (element.FirstChild is not null)
+                if (element.AttachedShadowRoot?.FirstChild is { } shadowChild)
                 {
-                    AssignOrder(element, indexes, ref order);
+                    stack.Push(shadowChild);
                 }
             }
         }

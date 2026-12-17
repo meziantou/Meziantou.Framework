@@ -30,12 +30,23 @@ internal readonly record struct Fragmentainer(double Start, double End, double B
 /// </remarks>
 internal sealed class FragmentSlicer
 {
+    /// <summary>
+    /// The maximum number of fragments that the copies made by a slicing create (the copies of the monolithic fragments in the
+    /// next pages, the repeated table headers and footers, see <see cref="TryCloneSubtree"/>): a large subtree copied in each of
+    /// thousands of fragmentainers would create billions of fragments. Past it, the next fragmentainers get no copy (the
+    /// monolithic content does not continue in them, the header or the footer is not repeated there).
+    /// </summary>
+    internal const int MaxClonedFragments = 1_000_000;
+
     private readonly FragmentationFlow _flow;
     private readonly FlowMap _map;
     private readonly List<Fragmentainer> _fragmentainers;
     private readonly WritingDirection _writingDirection;
     private Dictionary<FlowMap, FlowMap>? _extendedMaps;
     private double[]? _noOpenOffsets;
+
+    // The number of fragments that the copies can still create (shared with the slicers of the nested fragmentation contexts)
+    private readonly CloneBudget _cloneBudget;
 
     // The edges of the boxes with box-decoration-break: clone around the fragment that is sliced (see CloneRestart)
     private double _clonedStartEdges;
@@ -52,11 +63,22 @@ internal sealed class FragmentSlicer
     /// <param name="fragmentainers">The fragmentainers.</param>
     /// <param name="writingDirection">The writing mode of the fragmentation context.</param>
     public FragmentSlicer(FragmentationFlow flow, FlowMap map, List<Fragmentainer> fragmentainers, WritingDirection writingDirection)
+        : this(flow, map, fragmentainers, writingDirection, new CloneBudget())
+    {
+    }
+
+    private FragmentSlicer(FragmentationFlow flow, FlowMap map, List<Fragmentainer> fragmentainers, WritingDirection writingDirection, CloneBudget cloneBudget)
     {
         _flow = flow;
         _map = map;
         _fragmentainers = fragmentainers;
         _writingDirection = writingDirection;
+        _cloneBudget = cloneBudget;
+    }
+
+    private sealed class CloneBudget
+    {
+        public int Remaining { get; set; } = MaxClonedFragments;
     }
 
     /// <summary>A fragment placed in a fragmentainer: its logical offset in the fragmentainer (the block offset after the display offset).</summary>
@@ -213,12 +235,65 @@ internal sealed class FragmentSlicer
 
         var result = new (Fragment, double)[last - first + 1];
         result[0] = (fragment, topOffset);
+        var count = 1;
+        var subtreeSize = 0;
         for (var index = first + 1; index <= last; index++)
         {
-            result[index - first] = (fragment.CloneSubtree(), map.GetOffsetIn(index, top));
+            // (past the limit of the copies, the next pages do not continue the fragment)
+            if (TryCloneSubtree(fragment, ref subtreeSize, isRepeated: false) is not { } copy)
+                break;
+
+            result[index - first] = (copy, map.GetOffsetIn(index, top));
+            count++;
+        }
+
+        if (count < result.Length)
+        {
+            Array.Resize(ref result, count);
         }
 
         return new Slices(first, result) { BoxEnd = last };
+    }
+
+    /// <summary>
+    /// Returns a copy of a fragment and of its descendants (see <see cref="Fragment.CloneSubtree"/>), or null when it would exceed
+    /// the number of fragments that the copies can still create (see <see cref="MaxClonedFragments"/>).
+    /// </summary>
+    /// <param name="fragment">The fragment.</param>
+    /// <param name="subtreeSize">The number of fragments of its subtree, counted by a previous call, or 0.</param>
+    /// <param name="isRepeated">Whether the copy is painted in addition to the fragment (see <see cref="Fragment.CloneSubtree"/>).</param>
+    private Fragment? TryCloneSubtree(Fragment fragment, ref int subtreeSize, bool isRepeated)
+    {
+        if (subtreeSize == 0)
+        {
+            subtreeSize = CountSubtree(fragment, _cloneBudget.Remaining);
+        }
+
+        if (subtreeSize > _cloneBudget.Remaining)
+            return null;
+
+        _cloneBudget.Remaining -= subtreeSize;
+        return fragment.CloneSubtree(isRepeated);
+    }
+
+    /// <summary>Returns the number of fragments of the subtree of a fragment, or a number larger than <paramref name="limit"/> when it is larger.</summary>
+    private static int CountSubtree(Fragment fragment, int limit)
+    {
+        var count = 0;
+        var stack = new Stack<Fragment>();
+        stack.Push(fragment);
+        while (stack.TryPop(out var current))
+        {
+            if (++count > limit)
+                return count;
+
+            foreach (var child in current.ChildrenSpan)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return count;
     }
 
     /// <summary>Returns the index of the fragmentainer that contains a position of the strip (in the flow of the fragmentation context root).</summary>
@@ -291,7 +366,7 @@ internal sealed class FragmentSlicer
 
             // A box whose content starts with a column spanner has nothing before it: as in the browsers (a position at the end of
             // the columns before a spanner is at the start of the columns after it), its first fragment is after the spanner
-            if (spannerBoxes is not null && ReferenceEquals(map, _map) && ContainsSpanner((BoxFragment)fragment, spannerBoxes))
+            if (spannerBoxes is not null && ReferenceEquals(map, _map) && FragmentationFlow.ContainsSpanner((BoxFragment)fragment, spannerBoxes))
             {
                 top = SkipSpannersAt(top);
                 bottom = Math.Max(top, bottom);
@@ -343,7 +418,7 @@ internal sealed class FragmentSlicer
 
         // A fragment in a single fragmentainer is kept, unless it contains a column spanner (placed by the multi-column container)
         // or parallel flows (which have their own breaks)
-        if (!hasGroup && !isTruncated && (spannerBoxes is null || !ContainsSpanner(box, spannerBoxes)))
+        if (!hasGroup && !isTruncated && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
         {
             var last = Math.Clamp(Math.Max(borderBoxLast, map.MapEnd(ClampToColumns(_flow.GetSubtreeEnd(fragment, bottom), isEnd: true), top).Index), first, Math.Max(first, cap));
             if (first == last)
@@ -599,8 +674,10 @@ internal sealed class FragmentSlicer
         // https://drafts.csswg.org/css-break-3/#break-decoration: the edges of the box at the breaks
         var blockStart = _writingDirection.BlockStart;
         var blockEnd = _writingDirection.BlockEnd;
+        var headerSize = 0;
+        var footerSize = 0;
         var result = new (Fragment Fragment, double BlockOffset)[lastIndex - firstIndex + 1];
-        if (result.Length == 1 && !isTruncated && (spannerBoxes is null || !ContainsSpanner(box, spannerBoxes)))
+        if (result.Length == 1 && !isTruncated && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
             return new Slices(first, [(fragment, topOffset)]);
 
         for (var index = firstIndex; index <= lastIndex; index++)
@@ -677,7 +754,10 @@ internal sealed class FragmentSlicer
                 if (repeated is { Header: { } header, IsHeaderDisabled: false } && index > first && index <= lastBodyIndex)
                 {
                     var inline = FragmentationFlow.GetBlockRange(header, box.Size, writingDirection, 0).Inline;
-                    sections.Insert(0, (header.CloneSubtree(isRepeated: true), inline, openOffsets[index] + (clone ? startEdges : 0), true));
+                    if (TryCloneSubtree(header, ref headerSize, isRepeated: true) is { } headerCopy)
+                    {
+                        sections.Insert(0, (headerCopy, inline, openOffsets[index] + (clone ? startEdges : 0), true));
+                    }
                 }
 
                 if (repeated is { Footer: { } footer, IsFooterDisabled: false } && index < footerIndex)
@@ -694,7 +774,10 @@ internal sealed class FragmentSlicer
                         footerOffset = Math.Min(footerOffset, rowEndPlacement.Offset + repeated.FooterSize - repeated.FooterBlockSize);
                     }
 
-                    sections.Add((footer.CloneSubtree(isRepeated: true), inline, footerOffset, true));
+                    if (TryCloneSubtree(footer, ref footerSize, isRepeated: true) is { } footerCopy)
+                    {
+                        sections.Add((footerCopy, inline, footerOffset, true));
+                    }
                 }
             }
 
@@ -994,7 +1077,7 @@ internal sealed class FragmentSlicer
         var spannerSlices = new List<(BoxFragment Spanner, List<(int Index, Fragment Fragment, double BlockOffset)> Slices)>(nested.Spanners.Count);
         foreach (var spanner in nested.Spanners)
         {
-            var slicer = new FragmentSlicer(spanner.Flow, spanner.Map, _fragmentainers, _writingDirection);
+            var slicer = new FragmentSlicer(spanner.Flow, spanner.Map, _fragmentainers, _writingDirection, _cloneBudget);
             var slices = slicer.SliceBox(spanner.Fragment, _writingDirection.ToLogical(spanner.Fragment.Size).Block, spanner.End);
             spannerSlices.Add((spanner.Fragment, slices));
             foreach (var slice in slices)
@@ -1018,7 +1101,7 @@ internal sealed class FragmentSlicer
             columns.Add(new Fragmentainer(column.Start, column.End, column.BlockSize, column.DisplayOffset, new LogicalOffset(MultiColumnFormattingContext.GetColumnInlineOffset(column.IndexInRow, nested.ColumnStride), column.BlockOffset)));
         }
 
-        var placed = new FragmentSlicer(nested.Flow, nested.Map, columns, nested.WritingDirection).Slice(nested.Children, nested.StripSize, nested.SpannerBoxes);
+        var placed = new FragmentSlicer(nested.Flow, nested.Map, columns, nested.WritingDirection, _cloneBudget).Slice(nested.Children, nested.StripSize, nested.SpannerBoxes);
         var clone = box.Box.Style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone;
         var blockStart = _writingDirection.BlockStart;
         var blockEnd = _writingDirection.BlockEnd;
@@ -1244,17 +1327,5 @@ internal sealed class FragmentSlicer
         }
 
         return position;
-    }
-
-    /// <summary>Returns whether the in-flow descendants of a fragment include a column spanner.</summary>
-    private static bool ContainsSpanner(BoxFragment fragment, HashSet<ContainerBox> spannerBoxes)
-    {
-        foreach (var child in fragment.ChildrenSpan)
-        {
-            if (child is BoxFragment childBox && (spannerBoxes.Contains(childBox.Box) || ContainsSpanner(childBox, spannerBoxes)))
-                return true;
-        }
-
-        return false;
     }
 }

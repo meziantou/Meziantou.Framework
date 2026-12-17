@@ -30,6 +30,12 @@ internal static partial class CssValueComputer
     /// </summary>
     public const double MaximumFontSize = 1_000_000;
 
+    /// <summary>
+    /// The maximum length of a color whose currentcolor keywords are replaced with an inherited color-hdr(): each keyword copies
+    /// the inherited color, so the length could double at each level of the tree (the same bound as the substitution of var()).
+    /// </summary>
+    private const int MaxInheritedHdrColorLength = 1024 * 1024;
+
     private static readonly ConcurrentDictionary<string, bool> ColorProperties = new(StringComparer.Ordinal);
 
     /// <summary>The initial values that are defined in prose by the specifications.</summary>
@@ -2466,6 +2472,11 @@ internal static partial class CssValueComputer
         // currentcolor is replaced with it, e.g. color-mix(in srgb, currentcolor, red) keeps the color-hdr() of the parent
         if (!style.IsHighlight && value.Contains("currentcolor", StringComparison.Ordinal) && GetInheritedColor(style) is var inherited && inherited.Contains("color-hdr(", StringComparison.Ordinal))
         {
+            // A longer color is invalid at computed-value time, so the element inherits the color of its parent
+            // (https://drafts.csswg.org/css-variables/#long-variables)
+            if ((long)value.AsSpan().Count("currentcolor") * inherited.Length + value.Length > MaxInheritedHdrColorLength)
+                return inherited;
+
             value = ReplaceCurrentColor(value, inherited);
         }
 

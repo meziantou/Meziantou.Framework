@@ -170,6 +170,61 @@ public sealed class TableFormattingContextTests : IDisposable
         Assert.Equal(Rect(0, 30, 10, 10), GetRect(document, "b"));
     }
 
+    /// <summary>Returns the layout state of the table grid box of a table that is laid out.</summary>
+    private static TableState GetTableState(Document document, string id)
+    {
+        var wrapper = (ContainerBox)document.GetLayoutEngine().BoxTree!.GetPrincipalBox(document.GetElementById(id)!)!;
+        foreach (var child in wrapper.Children)
+        {
+            if (child is ContainerBox { Kind: ContainerBoxKind.TableGrid } grid)
+                return Assert.IsType<TableState>(grid.LayoutState);
+        }
+
+        throw new InvalidOperationException("No table grid box");
+    }
+
+    [Fact]
+    public void ColumnCount_IsLimited()
+    {
+        // The columns and the cells after the maximum number of columns: the spans are clamped, the cells that start after it are
+        // in the last column and span one row
+        var columns = string.Concat(Enumerable.Repeat("<col span=1000>", 11));
+        var cells = string.Concat(Enumerable.Repeat("<td colspan=1000></td>", 11));
+        var document = Parse($"<table id=t1>{columns}<tr><td id=a>X</td></tr></table><table id=t2><tr>{cells}<td id=b rowspan=2>X</td></tr><tr><td>X</td></tr></table>");
+        Assert.Equal(10, GetRect(document, "a").Width);
+        Assert.Equal(10, GetRect(document, "b").Height);
+
+        var model = GetTableState(document, "t1").Model;
+        Assert.Equal(TableGridModel.MaxColumns, model.Columns.Count);
+        Assert.Equal(new[] { (9000, 1000), (10_000, 0), (0, 10_000) }, model.ColumnBoxes.TakeLast(3).Select(box => (box.StartColumn, box.ColumnCount)).ToArray()); // (the cols are in an implied colgroup)
+
+        model = GetTableState(document, "t2").Model;
+        Assert.Equal(TableGridModel.MaxColumns, model.Columns.Count);
+        Assert.Equal(new[] { (9000, 1000, 1), (9999, 1, 1), (9999, 1, 1) }, model.Cells.Skip(9).Take(3).Select(cell => (cell.Column, cell.ColumnSpan, cell.RowSpan)).ToArray());
+        Assert.Equal((0, 1), (model.Cells[^1].Column, model.Cells[^1].Row));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task CollapsedBorders_LargeGridOfFewCells()
+    {
+        await Task.Yield();
+
+        // A few cells that span many columns and many empty rows: the rows do not cost the columns of the table, and the borders of
+        // a grid that is much larger than its cells are not resolved (the table and its cells have no border)
+        var cells = string.Concat(Enumerable.Repeat("<td colspan=1000 style='border: 2px solid'></td>", 100));
+        var rows = string.Concat(Enumerable.Repeat("<tr>", 20_000));
+        var document = Parse($"<table id=t style='border-collapse: collapse; border: 4px solid'><tr>{cells}<td id=a>X</td>{rows}</table><table id=small style='border-collapse: collapse'><tr><td id=b style='border: 2px solid'>X</td></tr></table>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(10, GetRect(document, "a").Width);
+        Assert.Equal(12, GetRect(document, "b").Width);
+
+        var state = GetTableState(document, "t");
+        Assert.Equal(TableGridModel.MaxColumns, state.Model.Columns.Count);
+        Assert.Equal(20_001, state.Model.Rows.Count);
+        Assert.Equal(0, state.CollapsedBorders!.RowCount);
+        Assert.Equal(0, state.CollapsedBorders.TableBorder.InlineStart);
+    }
+
     [Fact]
     public void HeaderAndFooterGroupsAreReordered()
     {

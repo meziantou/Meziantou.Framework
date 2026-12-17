@@ -10,6 +10,13 @@ internal sealed record DecodedAudio(float[][] Channels, float SampleRate);
 /// </summary>
 internal static class AudioDecoder
 {
+    /// <summary>
+    /// The maximum size, in bytes, of the samples of all the channels of a decoded audio, before and after its resampling: the
+    /// size of the largest channel of an <see cref="AudioBuffer"/>. A small compressed stream (e.g. FLAC constant subframes) can
+    /// describe much more audio than its size.
+    /// </summary>
+    internal static long MaxDecodedSize => Array.MaxLength;
+
     /// <summary>Decodes an audio file and resamples it to <paramref name="sampleRate"/>.</summary>
     /// <exception cref="InvalidDataException">The format is not supported, the file is invalid, or the decoded audio does not fit in an <see cref="AudioBuffer"/>.</exception>
     public static DecodedAudio Decode(ReadOnlySpan<byte> data, float sampleRate)
@@ -38,10 +45,10 @@ internal static class AudioDecoder
     private static DecodedAudio DecodeFile(ReadOnlySpan<byte> data, float sampleRate)
     {
         if (WavDecoder.IsWav(data))
-            return WavDecoder.Decode(data, (rate, frames) => CheckLength(frames, rate, sampleRate));
+            return WavDecoder.Decode(data, (rate, frames, channels) => CheckLength(frames, channels, rate, sampleRate));
 
         if (FlacDecoder.TryGetStreamOffset(data, out var offset))
-            return FlacDecoder.Decode(data[offset..], (rate, frames) => CheckLength(frames, rate, sampleRate));
+            return FlacDecoder.Decode(data[offset..], (rate, frames, channels) => CheckLength(frames, channels, rate, sampleRate));
 
         throw new InvalidDataException("The format of the audio is not supported (only WAV and FLAC are decoded)");
     }
@@ -56,8 +63,8 @@ internal static class AudioDecoder
         return (long)Math.Ceiling((frames * targetRate / sourceRate) - 1e-7);
     }
 
-    /// <summary>Rejects the audio whose resampled length does not fit in an <see cref="AudioBuffer"/>, before its samples are decoded.</summary>
-    private static void CheckLength(long frames, double sourceRate, double targetRate)
+    /// <summary>Rejects the audio whose resampled length does not fit in an <see cref="AudioBuffer"/>, or whose samples are larger than <see cref="MaxDecodedSize"/>, before its samples are decoded.</summary>
+    private static void CheckLength(long frames, int channels, double sourceRate, double targetRate)
     {
         if (sourceRate is < AudioBuffer.MinSampleRate or > AudioBuffer.MaxSampleRate)
             throw new InvalidDataException($"The sample rate {sourceRate} of the audio is not between {AudioBuffer.MinSampleRate} and {AudioBuffer.MaxSampleRate}");
@@ -65,5 +72,8 @@ internal static class AudioDecoder
         var length = GetResampledLength(frames, sourceRate, targetRate);
         if (length * sizeof(float) > Array.MaxLength)
             throw new InvalidDataException($"The audio of {frames} frames resampled from {sourceRate} Hz to {targetRate} Hz has {length} frames: it does not fit in an AudioBuffer");
+
+        if (Math.Max(frames, length) * channels * sizeof(float) > MaxDecodedSize)
+            throw new InvalidDataException($"The audio of {frames} frames and {channels} channels resampled from {sourceRate} Hz to {targetRate} Hz is larger than {MaxDecodedSize} bytes");
     }
 }

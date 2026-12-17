@@ -485,7 +485,12 @@ internal sealed partial class HtmlTreeBuilder
                 PopCurrentNode();
                 InsertElementAtAdjustedInsertionLocation(template);
                 PushOpenElement(template);
-                template.StartSourcePatch(src, start, end, buffered, sanitizes);
+
+                // The fetched content is sanitized as the children of the template would be (see BeginPatchSanitization), and its
+                // scripts run only when the scripts parsed by this parser run (not in the HTML streamed by a safe method, for example)
+                var sourceSanitizer = sanitizes ? GetPatchSanitizer() : Sanitizer;
+                var runScripts = !sanitizes && ScriptingMode != ParserScriptingMode.Inert;
+                template.StartSourcePatch(src, start, end, buffered, sourceSanitizer, runScripts);
             }
             else if (buffered)
             {
@@ -605,15 +610,18 @@ internal sealed partial class HtmlTreeBuilder
         if (!patch.Sanitizes)
             return;
 
+        Sanitizer = GetPatchSanitizer();
+    }
+
+    /// <summary>The configuration of the safe sanitization of the content of a template with the tentative <c>sanitize</c> attribute (see <see cref="BeginPatchSanitization"/>).</summary>
+    private SanitizerConfiguration GetPatchSanitizer()
+    {
         if (Sanitizer is { } outer)
-        {
-            Sanitizer = SanitizerConfiguration.GetEffectiveConfiguration(outer, safe: true);
-            return;
-        }
+            return SanitizerConfiguration.GetEffectiveConfiguration(outer, safe: true);
 
         var configuration = SanitizerConfiguration.CreateDefault();
         configuration.ApplyDefaults(permissiveDefaults: false);
-        Sanitizer = SanitizerConfiguration.GetEffectiveConfiguration(configuration, safe: true);
+        return SanitizerConfiguration.GetEffectiveConfiguration(configuration, safe: true);
     }
 
     /// <summary>

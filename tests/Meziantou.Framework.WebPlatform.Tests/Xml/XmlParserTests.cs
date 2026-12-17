@@ -226,6 +226,17 @@ public sealed class XmlParserTests
         Assert.Throws<XmlException>(() => XmlDocumentParser.ParseDocument("<html>&nbsp;</html>"));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task XhtmlExternalEntity_ManyReferences_CreateTheDtdOnce()
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        const int Count = 200_000;
+        var xml = "<!DOCTYPE root [<!ENTITY e PUBLIC '-//W3C//DTD XHTML 1.1//EN' 'unused'>]><root>" + string.Concat(Enumerable.Repeat("&e;", Count)) + "a</root>";
+        var document = XmlDocumentParser.ParseDocument(xml);
+        Assert.Equal("a", document.DocumentElement!.TextContent);
+    }
+
     [Fact]
     public void ExternalEntities_AreNotLoaded()
     {

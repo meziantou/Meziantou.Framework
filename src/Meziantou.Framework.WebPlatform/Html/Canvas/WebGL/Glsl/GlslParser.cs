@@ -929,6 +929,9 @@ internal sealed partial class GlslParser
         if (instanceName is not null)
         {
             var structure = new GlslStructDefinition(nameToken.Text, block.Members.Select(m => new GlslStructField(m.Name, m.Type, m.Precision)).ToList());
+            if (structure.SlotCount > MaxVariableSlots)
+                Fail(instanceToken, "Size of declared variable exceeds implementation-defined limit");
+
             var type = GlslType.GetStruct(structure);
             if (arrayLength > 0)
                 type = type.MakeArray(arrayLength);

@@ -284,10 +284,25 @@ public sealed class BoxTreeTests : IDisposable
     [InlineData("de-DE", "\u201E", "\u201A")]
     [InlineData("ja", "\u300C", "\u300E")]
     [InlineData("zz", "\u201C", "\u2018")]
+    [InlineData("el-POLYTON", "\u00AB", "\u2018")]
+    [InlineData("el-polyton-GR", "\u00AB", "\u2018")]
+    [InlineData("el-polytonic", "\u00AB", "\u201C")]
+    [InlineData("fr-CH-variant1-variant2", "\u00AB", "\u2039")]
     public void Quotes_AutoUsesTheQuotationMarksOfTheLanguage(string language, string open, string nestedOpen)
     {
         // https://drafts.csswg.org/css-content-3/#valdef-quotes-auto: the marks of the longest prefix of the language tag (CLDR)
         Assert.Equal([open, nestedOpen], Meziantou.Framework.WebPlatform.Css.Layout.LanguageQuotes.Get(language)[..3].Where((_, index) => index != 1));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Quotes_AutoWithALongLanguageTagTakesLinearTime()
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        // Tags with a million subtags: the prefixes longer than the longest locale are skipped
+        Assert.Equal("\u2039", LanguageQuotes.Get("fr-CH" + string.Concat(Enumerable.Repeat("-a", 1_000_000)))[2]);
+        Assert.Equal("\u2018", LanguageQuotes.Get(string.Concat(Enumerable.Repeat("a-", 1_000_000)))[2]);
     }
 
     [Fact]

@@ -116,9 +116,18 @@ internal static class TextDirectives
             return result;
 
         var text = SearchableText.Create(document);
+
+        // A directive that is repeated is searched once
+        var matches = new Dictionary<TextDirective, (int Start, int End)?>();
         foreach (var directive in directives)
         {
-            if (FindRange(text, directive) is var (start, end))
+            if (!matches.TryGetValue(directive, out var match))
+            {
+                match = FindRange(text, directive);
+                matches.Add(directive, match);
+            }
+
+            if (match is var (start, end))
             {
                 var (startNode, startOffset) = text.GetPosition(start, isEnd: false);
                 var (endNode, endOffset) = text.GetPosition(end, isEnd: true);
@@ -187,14 +196,11 @@ internal static class TextDirectives
                     rangeSearchStart = endStart + 1;
                 }
 
+                // No end text (followed by the suffix) after this start: the following starts end after this one, so the end
+                // texts after them are among the ones already tried, and they have none either. Trying them would take a
+                // quadratic time in the number of matches.
                 if (!found)
-                {
-                    // No end text after this start: the following starts have none either
-                    if (directive.Suffix is null)
-                        return null;
-
-                    continue;
-                }
+                    return null;
             }
             else if (directive.Suffix is { } suffix && text.MatchAt(suffix, text.SkipWhiteSpace(matchEnd), wordEndBounded: true) is null)
             {

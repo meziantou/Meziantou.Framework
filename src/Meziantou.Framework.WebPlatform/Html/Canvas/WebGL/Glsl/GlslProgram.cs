@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 
@@ -123,15 +124,18 @@ internal sealed class GlslStageProgram
 
     public void AddBlockCopy(int binding, (int Offset, int Address, bool IsBool)[] slots) => _blockCopies.Add((binding, slots));
 
-    /// <summary>Prepares an invocation: resets the state, clears the outputs and the globals, copies the uniform blocks.</summary>
-    public void Prepare(IGlslEnvironment environment, int[] bindings)
+    /// <summary>
+    /// Prepares an invocation: resets the state, clears the outputs and the globals, copies the uniform blocks. The invocation
+    /// may run <paramref name="loopBudget"/> loop iterations.
+    /// </summary>
+    public void Prepare(IGlslEnvironment environment, int[] bindings, int loopBudget)
     {
         var machine = Machine;
         var m = machine.Memory;
         machine.Halted = false;
         machine.Discarded = false;
         machine.Aborted = false;
-        machine.Budget = GlslMachine.LoopBudget;
+        machine.Budget = loopBudget;
         machine.Environment = environment;
         foreach (var (start, count) in _clearRanges)
             Array.Clear(m, start, count);
@@ -173,6 +177,7 @@ internal sealed class GlslProgram
     private readonly Dictionary<string, int> _fragDataLocations = new(StringComparer.Ordinal);
     private readonly bool[] _varyingIsFlat = [];
     private readonly GlslFragmentOutput _fragmentOutput = new();
+    private long _drawBudget = DefaultDrawBudget;
 
     internal GlslProgram(string infoLog)
     {
@@ -224,6 +229,14 @@ internal sealed class GlslProgram
                 _fragmentOutput.Written[output.Location + i] = true;
         }
     }
+
+    /// <summary>
+    /// The work that the invocations of a draw call may do together: each invocation and each loop iteration costs 1. Every
+    /// invocation also has its own budget of <see cref="GlslMachine.LoopBudget"/> iterations; this one bounds the time of a
+    /// draw call that runs many invocations, as the watchdog of the GPU process of Chromium and the timeout detection of
+    /// the GPU drivers do.
+    /// </summary>
+    public const long DefaultDrawBudget = 1_000_000_000;
 
     public bool Success { get; }
 
@@ -432,6 +445,22 @@ internal sealed class GlslProgram
         }
     }
 
+    /// <summary>
+    /// Starts a draw call: its invocations share <paramref name="budget"/> (see <see cref="DefaultDrawBudget"/>), and the
+    /// invocation that exceeds it throws <see cref="GlslDrawBudgetExceededException"/>.
+    /// </summary>
+    public void BeginDraw(long budget) => _drawBudget = budget;
+
+    private int GetInvocationLoopBudget() => (int)Math.Clamp(_drawBudget - 1, 0, GlslMachine.LoopBudget);
+
+    /// <summary>Charges an invocation and its loop iterations to the budget of the draw call.</summary>
+    private void ChargeInvocation(GlslMachine machine, int loopBudget)
+    {
+        _drawBudget -= 1L + loopBudget - machine.Budget;
+        if (_drawBudget < 0)
+            throw new GlslDrawBudgetExceededException();
+    }
+
     /// <summary>Runs the vertex shader for one vertex. The attributes are indexed by location (missing ones are (0, 0, 0, 1)).</summary>
     public GlslVertexOutput RunVertex(ReadOnlySpan<GlslAttributeValue> attributesByLocation, int vertexId, int instanceId, IGlslEnvironment environment)
     {
@@ -441,7 +470,8 @@ internal sealed class GlslProgram
 
         var stage = _vertex;
         var m = stage.Machine.Memory;
-        stage.Prepare(environment, UniformBlockBindings);
+        var loopBudget = GetInvocationLoopBudget();
+        stage.Prepare(environment, UniformBlockBindings, loopBudget);
         foreach (var (address, type, location) in Attributes)
         {
             var columns = type.IsMatrix ? type.Columns : 1;
@@ -462,6 +492,7 @@ internal sealed class GlslProgram
             m[stage.GetAddress(instanceIdVariable)] = GlslBits.F(instanceId);
 
         stage.Execute();
+        ChargeInvocation(stage.Machine, loopBudget);
         if (stage.Machine.Aborted)
             return output;
 
@@ -514,7 +545,8 @@ internal sealed class GlslProgram
 
         var stage = _fragment;
         var m = stage.Machine.Memory;
-        stage.Prepare(environment, UniformBlockBindings);
+        var loopBudget = GetInvocationLoopBudget();
+        stage.Prepare(environment, UniformBlockBindings, loopBudget);
         var builtIns = stage.Unit.BuiltIns;
         if (builtIns.TryGetValue("gl_FragCoord", out var fragCoord))
         {
@@ -545,6 +577,7 @@ internal sealed class GlslProgram
             m[FragDepthAddress] = input.FragCoord.Z;
 
         stage.Execute();
+        ChargeInvocation(stage.Machine, loopBudget);
         return CollectFragmentOutput(stage);
     }
 
@@ -574,3 +607,8 @@ internal sealed class GlslProgram
         return output;
     }
 }
+
+/// <summary>The exception thrown when the invocations of a draw call do more work than the budget of the draw call (see <see cref="GlslProgram.DefaultDrawBudget"/>).</summary>
+[SuppressMessage("Design", "CA1032:Implement standard exception constructors", Justification = "Internal signal of the interpreter")]
+[SuppressMessage("Design", "CA1064:Exceptions should be public", Justification = "The draw call catches it and loses the context")]
+internal sealed class GlslDrawBudgetExceededException() : Exception("The draw call ran longer than its budget.");

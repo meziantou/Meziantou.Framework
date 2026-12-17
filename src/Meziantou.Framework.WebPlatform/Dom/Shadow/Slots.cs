@@ -81,29 +81,24 @@ internal static class Slots
     }
 
     /// <summary>https://dom.spec.whatwg.org/#find-flattened-slotables</summary>
+    /// <remarks>
+    /// The nested slots are expanded with an explicit stack instead of recursion, so that long chains of slots (nested shadow
+    /// hosts, or nested fallback slots) do not overflow the stack. The nodes are in the same order as with the recursive
+    /// algorithm of the specification.
+    /// </remarks>
     public static List<Node> FindFlattenedSlottables(HtmlSlotElement slot)
     {
         var result = new List<Node>();
         if (slot.GetRoot() is not ShadowRoot)
             return result;
 
-        var slottables = FindSlottables(slot);
-        if (slottables.Count == 0)
-        {
-            for (var child = slot.FirstChild; child is not null; child = child.NextSibling)
-            {
-                if (IsSlottable(child))
-                {
-                    slottables.Add(child);
-                }
-            }
-        }
-
-        foreach (var node in slottables)
+        var stack = new Stack<Node>();
+        PushSlottables(stack, slot);
+        while (stack.TryPop(out var node))
         {
             if (node is HtmlSlotElement nestedSlot && nestedSlot.GetRoot() is ShadowRoot)
             {
-                result.AddRange(FindFlattenedSlottables(nestedSlot));
+                PushSlottables(stack, nestedSlot);
             }
             else
             {
@@ -112,6 +107,30 @@ internal static class Slots
         }
 
         return result;
+
+        // Pushes the slottables of the slot, or its slottable children when it has none, in reverse order so that they are
+        // popped in tree order
+        static void PushSlottables(Stack<Node> stack, HtmlSlotElement slot)
+        {
+            var slottables = FindSlottables(slot);
+            if (slottables.Count > 0)
+            {
+                for (var i = slottables.Count - 1; i >= 0; i--)
+                {
+                    stack.Push(slottables[i]);
+                }
+
+                return;
+            }
+
+            for (var child = slot.LastChild; child is not null; child = child.PreviousSibling)
+            {
+                if (IsSlottable(child))
+                {
+                    stack.Push(child);
+                }
+            }
+        }
     }
 
     /// <summary>https://dom.spec.whatwg.org/#assign-slotables</summary>

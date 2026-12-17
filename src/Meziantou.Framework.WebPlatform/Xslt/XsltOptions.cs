@@ -14,6 +14,7 @@ public sealed record XsltOptions
 {
     internal const long DefaultMaxSteps = 100_000_000;
     internal const long DefaultMaxOutputNodes = 2_000_000;
+    internal const long DefaultMaxCharacters = 100_000_000;
 
     internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
@@ -49,8 +50,23 @@ public sealed record XsltOptions
     } = DefaultMaxOutputNodes;
 
     /// <summary>
+    /// Gets or sets the maximum number of characters of the strings and the text a transformation creates: the strings its
+    /// expressions return, and the text, the attribute values, the comments and the processing instructions of its result and
+    /// of the result tree fragments of its variables. The default is 100,000,000.
+    /// </summary>
+    public long MaxCharacters
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = DefaultMaxCharacters;
+
+    /// <summary>
     /// Gets or sets the maximum duration of a transformation, or null for no limit. The default is 10 seconds. The duration is
-    /// checked between the steps of the transformation.
+    /// checked between the steps of the transformation, and while its expressions navigate the trees.
     /// </summary>
     public TimeSpan? Timeout
     {

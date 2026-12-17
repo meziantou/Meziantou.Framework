@@ -562,7 +562,7 @@ internal sealed partial class GridLayoutAlgorithm
         Dictionary<int, double>? startBaselines = null;
         Dictionary<int, double>? endBaselines = null;
         var tracks = GetTracks(axis);
-        var participants = new List<GridSizingItem>();
+        var participants = new GridSizingItemCollection();
         CollectSizingItems(axis, participants);
         participants.RemoveAll(static participant => participant.IsPlaceholder || participant.IsHypothetical);
         foreach (var participant in participants)

@@ -174,6 +174,33 @@ public sealed class FontLoadingTests : IDisposable
     }
 
     [Fact]
+    public void FontFace_Load_SkipsManySourcesWithoutRecursion()
+    {
+        // The sources that are not found are skipped in a loop: a long src list does not exhaust the stack
+        var document = Load("");
+        var face = new FontFace("A", string.Join(", ", Enumerable.Repeat("local(Unknown)", 30_000)) + ", url(font.woff) format(woff)");
+        document.Fonts.Add(face);
+
+        _ = face.Load();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal(FontFaceLoadStatus.Loaded, face.Status);
+        Assert.Equal(["https://example.com/font.woff"], _requests.Where(r => r.Destination == RequestDestination.Font).Select(r => r.Url));
+    }
+
+    [Fact]
+    public void FontFace_Load_WithoutDocument_SkipsManyInvalidFontsWithoutRecursion()
+    {
+        // Without document, the data: URLs are loaded at once: the invalid fonts move to the next source in a loop
+        var face = new FontFace("A", string.Join(", ", Enumerable.Repeat("url(data:,x)", 30_000)) + ", url(data:font/woff;base64," + Convert.ToBase64String(FontData) + ")");
+
+        _ = face.Load();
+
+        Assert.Equal(FontFaceLoadStatus.Loaded, face.Status);
+        Assert.Equal("Ahem", face.FontFile!.Faces[0].FamilyName);
+    }
+
+    [Fact]
     public void FontFace_BinaryData()
     {
         var document = Load("");

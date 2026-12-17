@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>User guide</title>
+<style>
+  /* A body as tall as the viewport, and chapters that each start a page: the first page is narrower than the others, and the
+     left pages narrower than the right ones. Each chapter is laid out in the width of its own page. */
+  body { height: 100vh; margin: 8px; font-size: 14px; line-height: 20px }
+  @page { size: 600px 400px; margin: 30px 40px }
+  @page :first { margin-right: 240px }
+  @page :left { margin-left: 140px }
+  h1 { font-size: 24px; line-height: 32px; margin: 0 0 12px }
+  h2 { font-size: 20px; line-height: 28px; margin: 0 0 8px; break-before: page }
+  p { margin: 0 0 12px }
+</style>
+</head>
+<body>
+<h1>User guide</h1>
+<p>This guide describes the reporting service: how to install it, how to configure it, and how to print the reports.</p>
+<h2>Installation</h2>
+<p>Download the package, extract it in the folder of your choice, and run the installer. The installer creates the service and starts it.</p>
+<h2>Configuration</h2>
+<p>The configuration file lists the data sources of the reports and the folders where the printed reports are saved. Restart the service after you change it.</p>
+<h2>Printing</h2>
+<p>Each report is printed to a PDF file. The pages of the file have the size and the margins of the page rules of the template of the report.</p>
+</body>
+</html>

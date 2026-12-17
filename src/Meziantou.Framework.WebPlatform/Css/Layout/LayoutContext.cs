@@ -39,6 +39,58 @@ internal sealed class LayoutContext
     /// <summary>The number of multi-column containers whose strip is being laid out: a multi-column container laid out in a strip is nested (see <see cref="NestedColumns"/>).</summary>
     internal int MultiColumnDepth { get; set; }
 
+    /// <summary>
+    /// The number of block containers whose children are being laid out to trim the margins adjacent to their block-end edge:
+    /// each of them may lay out its children twice (see <see cref="BlockFormattingContext.MaxNestedBlockEndMarginTrimDepth"/>).
+    /// </summary>
+    internal int BlockEndMarginTrimDepth { get; set; }
+
+    /// <summary>
+    /// The number of munder, mover and munderover elements whose children all stretch along the inline axis and are being laid out:
+    /// each of them lays out its children twice (see <see cref="MathFormattingContext.MaxNestedInlineStretchDepth"/>).
+    /// </summary>
+    internal int MathInlineStretchDepth { get; set; }
+
+    /// <summary>The number of line-clamp containers whose contents are being laid out (see <see cref="LineClamp.Layout"/>).</summary>
+    internal int LineClampDepth { get; set; }
+
+    /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
+    internal int NestedLineClampRelayoutCount { get; set; }
+
+    /// <summary>The number of boxes with position options being laid out with one of them (see <see cref="AnchorPositioning.Layout"/>).</summary>
+    internal int AnchorPositionOptionDepth { get; set; }
+
+    /// <summary>The number of layouts of the boxes with position options nested in another one (see <see cref="AnchorPositioning.Layout"/>).</summary>
+    internal int NestedAnchorPositionOptionCount { get; set; }
+
+    /// <summary>The number of scroll containers being laid out again with the scrollbars that their overflow needs (see <see cref="FormattingContext.Layout"/>).</summary>
+    internal int ScrollbarRelayoutDepth { get; set; }
+
+    /// <summary>The number of layouts of the scroll containers nested in another one laid out again for its scrollbars, after their first layout (see <see cref="FormattingContext.Layout"/>).</summary>
+    internal int NestedScrollbarRelayoutCount { get; set; }
+
+    /// <summary>The scrollbars of the last layout of the scroll containers in the pass: the first guess of their next layout in the pass (see <see cref="FormattingContext.Layout"/>).</summary>
+    private Dictionary<ContainerBox, Scrollbars>? _lastScrollbars;
+
+    /// <summary>Records the scrollbars of the last layout of a scroll container in the pass (see <see cref="TryGetLastScrollbars"/>).</summary>
+    internal void SetLastScrollbars(ContainerBox box, Scrollbars scrollbars) => (_lastScrollbars ??= [])[box] = scrollbars;
+
+    /// <summary>Returns the scrollbars of the last layout of a scroll container in the pass, when it was laid out in the pass.</summary>
+    internal bool TryGetLastScrollbars(ContainerBox box, out Scrollbars scrollbars)
+    {
+        scrollbars = Scrollbars.None;
+        return _lastScrollbars is not null && _lastScrollbars.TryGetValue(box, out scrollbars);
+    }
+
+    /// <summary>
+    /// Whether the layout that measures the remaining space of the line boxes of a group (<c>text-group-align</c>, see
+    /// <see cref="TextGroupAlignment"/>) is in progress: the groups of its contents are measured, but not aligned.
+    /// </summary>
+    internal bool MeasuresTextGroup { get; set; }
+
+    /// <summary>Whether a group laid out by the layout that measures an enclosing group (see <see cref="MeasuresTextGroup"/>) was not aligned: that layout is not kept.</summary>
+    internal bool HasUnalignedTextGroup { get; set; }
+
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
 
@@ -323,6 +375,37 @@ internal sealed class LayoutContext
     /// <summary>Returns whether a new layout of a containing block was requested, and removes the request.</summary>
     internal bool TakeWrapRelayout(ContainerBox box) => _wrapRelayouts is not null && _wrapRelayouts.Remove(box);
 
+    /// <summary>The number of containing blocks being laid out again because their exclusion areas changed (see <see cref="LayoutBox"/>).</summary>
+    internal int WrapRelayoutDepth { get; set; }
+
+    /// <summary>
+    /// The number of layouts of the containing blocks laid out again because their exclusion areas changed, during the layout of
+    /// a containing block laid out again for the same reason, in the pass (see <see cref="WrappingContext.MaxNestedRelayouts"/>).
+    /// </summary>
+    internal int NestedWrapRelayoutCount { get; set; }
+
+    /// <summary>
+    /// Returns whether a containing block whose exclusion areas changed during its layout is laid out again, and removes the
+    /// request: a containing block nested in one laid out again for its exclusion areas is laid out again by each of these
+    /// layouts, so once these nested containing blocks were laid out again <see cref="WrappingContext.MaxNestedRelayouts"/>
+    /// times in the pass, the next ones keep their layout (with the areas of their previous layout).
+    /// </summary>
+    internal bool TakeAllowedWrapRelayout(ContainerBox box)
+    {
+        if (!TakeWrapRelayout(box))
+            return false;
+
+        if (WrapRelayoutDepth > 0)
+        {
+            if (NestedWrapRelayoutCount >= WrappingContext.MaxNestedRelayouts)
+                return false;
+
+            NestedWrapRelayoutCount++;
+        }
+
+        return true;
+    }
+
     /// <summary>Lays out a box with the layout algorithm of its formatting context (see <see cref="FormattingContext.For"/>).</summary>
     public BoxFragment LayoutBox(ContainerBox box, in ConstraintSpace space)
     {
@@ -332,6 +415,11 @@ internal sealed class LayoutContext
             box.LastLayoutFragment = cached;
             cached.LayoutPass = Pass;
             cached.LayoutUse = CurrentLayoutUse;
+            if (cached.IsScrollContainer && ScrollbarThickness > 0)
+            {
+                SetLastScrollbars(box, cached.ScrollbarsDisplayed);
+            }
+
             return cached;
         }
 
@@ -344,8 +432,9 @@ internal sealed class LayoutContext
         var fragment = FormattingContext.For(box).Layout(this, box, space);
 
         // https://drafts.csswg.org/css-exclusions/#exclusions-processing-model: the box is laid out again when the exclusion
-        // areas of its absolutely positioned boxes changed (see WrappingContext)
-        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && TakeWrapRelayout(box); relayout++)
+        // areas of its absolutely positioned boxes changed (see WrappingContext), unless the budget of the nested relayouts of the
+        // pass is used up (see TakeAllowedWrapRelayout)
+        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && TakeAllowedWrapRelayout(box); relayout++)
         {
             if (stateBeforeBox is { } snapshot)
             {
@@ -357,9 +446,10 @@ internal sealed class LayoutContext
                 outsideMarker.IsPlaced = false;
             }
 
+            WrapRelayoutDepth++;
             fragment = FormattingContext.For(box).Layout(this, box, space);
+            WrapRelayoutDepth--;
         }
-
 
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
         box.LastLayoutFragment = fragment;

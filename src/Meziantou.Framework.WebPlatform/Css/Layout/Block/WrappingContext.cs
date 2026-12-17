@@ -42,6 +42,12 @@ internal static class WrappingContext
     public const int MaxRelayouts = 2;
 
     /// <summary>
+    /// The number of layouts of the containing blocks laid out again because their exclusion areas changed, during the layout of
+    /// a containing block laid out again for the same reason, in a layout pass (see <see cref="LayoutContext.TakeAllowedWrapRelayout"/>).
+    /// </summary>
+    public const int MaxNestedRelayouts = 10_000;
+
+    /// <summary>
     /// Stores the exclusion areas of the absolutely positioned boxes laid out in their containing block <paramref name="host"/>
     /// (<paramref name="candidates"/> and their <paramref name="fragments"/>), and requests a new layout of the containing block
     /// when they changed (see <see cref="LayoutContext.RequestWrapRelayout"/>). The areas of the initial containing block

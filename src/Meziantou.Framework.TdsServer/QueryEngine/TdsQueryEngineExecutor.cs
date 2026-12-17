@@ -744,15 +744,16 @@ internal sealed partial class TdsQueryEngineExecutor
             .Concat(right.Aliases.Select(alias => new TdsProjectionMember(alias.Key, alias.Value.Type)))
             .ToArray();
         var carrierType = TdsProjectionTypeFactory.GetCarrierType(carrierMembers);
+        // The side of an outer join that has no matching row is NULL, so the aliases of a join it contains are NULL too
         var bindings = new List<MemberBinding>();
         foreach (var alias in left.Aliases)
         {
-            bindings.Add(Expression.Bind(carrierType.GetProperty(alias.Key)!, alias.Value.Access(leftParameter)));
+            bindings.Add(Expression.Bind(carrierType.GetProperty(alias.Key)!, BuildCarrierAliasAccess(alias.Value, leftParameter, canBeNull: isRightJoin || isFullJoin)));
         }
 
         foreach (var alias in right.Aliases)
         {
-            bindings.Add(Expression.Bind(carrierType.GetProperty(alias.Key)!, alias.Value.Access(rightParameter)));
+            bindings.Add(Expression.Bind(carrierType.GetProperty(alias.Key)!, BuildCarrierAliasAccess(alias.Value, rightParameter, canBeNull: isLeftJoin || isFullJoin)));
         }
 
         var resultBody = Expression.MemberInit(Expression.New(carrierType), bindings);
@@ -767,11 +768,28 @@ internal sealed partial class TdsQueryEngineExecutor
         var aliases = new Dictionary<string, AliasBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var member in carrierMembers)
         {
-            var isNullableAlias = isFullJoin || (isLeftJoin && right.Aliases.ContainsKey(member.Name)) || (isRightJoin && left.Aliases.ContainsKey(member.Name));
+            // An alias of the outer side of a nested join stays nullable, e.g. c in (c RIGHT JOIN o) INNER JOIN n
+            var isNullableAlias = isFullJoin ||
+                (left.Aliases.TryGetValue(member.Name, out var leftAlias) ? leftAlias.IsNullable || isRightJoin : right.Aliases[member.Name].IsNullable || isLeftJoin);
             aliases.Add(member.Name, new AliasBinding(member.Type, expression => Expression.Property(expression, member.Name), IsNullable: isNullableAlias));
         }
 
         return new QuerySource(left.Query.Provider.CreateQuery(call), carrierType, aliases);
+    }
+
+    private static Expression BuildCarrierAliasAccess(AliasBinding alias, ParameterExpression row, bool canBeNull)
+    {
+        var access = alias.Access(row);
+        if (!canBeNull || access == row || row.Type.IsValueType)
+        {
+            return access;
+        }
+
+        // A struct row of a query root cannot be NULL: it gets its default value, as it does on the outer side of a join
+        return Expression.Condition(
+            Expression.Equal(row, Expression.Constant(null, row.Type)),
+            Expression.Default(access.Type),
+            access);
     }
 
     private static IQueryable FilterNullKeys(QuerySource source, Expression key, ParameterExpression parameter)
@@ -937,10 +955,12 @@ internal sealed partial class TdsQueryEngineExecutor
             Expression.Quote(Expression.Lambda(projectedNodes, leftParameter)),
             Expression.Quote(Expression.Lambda(resultBody, leftParameter, rightParameter)));
 
+        // The aliases of the outer side of a join in the left source stay nullable
         var aliases = new Dictionary<string, AliasBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var member in carrierMembers)
         {
-            aliases.Add(member.Name, new AliasBinding(member.Type, expression => Expression.Property(expression, member.Name)));
+            var isNullableAlias = left.Aliases.TryGetValue(member.Name, out var leftAlias) && leftAlias.IsNullable;
+            aliases.Add(member.Name, new AliasBinding(member.Type, expression => Expression.Property(expression, member.Name), IsNullable: isNullableAlias));
         }
 
         return new QuerySource(left.Query.Provider.CreateQuery(call), carrierType, aliases);
@@ -1409,8 +1429,19 @@ internal sealed partial class TdsQueryEngineExecutor
     {
         var values = collectionValue.Values
             .Select(value => BuildScalar(value, aliases, parameter, parameters, cteRoots, queryExecutionContext, inExpression.Type))
-            .Select(value => value.Type == inExpression.Type ? value : ConvertExpression(value, inExpression.Type))
             .ToArray();
+
+        // Converting a nullable value to its non-nullable type throws on NULL, e.g. Id IN (Stock, 3) with an int? Stock
+        if (Array.Exists(values, value => value.Type != inExpression.Type && IsNullableValueType(value.Type)))
+        {
+            inExpression = ConvertExpression(inExpression, MakeNullableType(inExpression.Type));
+        }
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = EnsureExpressionType(values[i], inExpression.Type);
+        }
+
         var valuesArray = Expression.NewArrayInit(inExpression.Type, values);
         Expression contains = Expression.Call(
             typeof(Enumerable),
@@ -1436,6 +1467,7 @@ internal sealed partial class TdsQueryEngineExecutor
     private Expression BuildInSubqueryBoolean(SqlInBooleanExpressionQueryValue queryValue, Expression inExpression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, bool hasNot)
     {
         var subquery = TranslateInSubquery(queryValue.Value, inExpression.Type, aliases, parameter, parameters, cteRoots, queryExecutionContext);
+        inExpression = EnsureExpressionType(inExpression, subquery.ElementType);
         Expression contains = Expression.Call(
             typeof(Queryable),
             nameof(Queryable.Contains),
@@ -1606,16 +1638,16 @@ internal sealed partial class TdsQueryEngineExecutor
             source = source with { Query = source.Query.Provider.CreateQuery(whereCall) };
         }
 
+        // Converting a nullable value to its non-nullable type throws on NULL: the subquery then returns nullable values,
+        // e.g. Id IN (SELECT Stock FROM products) with an int? Stock
         var value = BuildScalar(selectExpression.Expression, scopedAliases, parameter, parameters, cteRoots, queryExecutionContext, targetType);
-        if (value.Type != targetType)
-        {
-            value = ConvertExpression(value, targetType);
-        }
+        var elementType = value.Type != targetType && IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType;
+        value = EnsureExpressionType(value, elementType);
 
         var call = Expression.Call(
             typeof(Queryable),
             nameof(Queryable.Select),
-            [source.RowType, targetType],
+            [source.RowType, elementType],
             source.Query.Expression,
             Expression.Quote(Expression.Lambda(value, parameter)));
 
@@ -1839,7 +1871,8 @@ internal sealed partial class TdsQueryEngineExecutor
                 continue;
             }
 
-            aliases[name] = new AliasBinding(binding.Type, _ => binding.Access(outerParameter), IsOuter: true);
+            // A column of the outer side of a join in the outer query is NULL for the rows that join did not match
+            aliases[name] = new AliasBinding(binding.Type, _ => binding.Access(outerParameter), IsOuter: true, IsNullable: binding.IsNullable);
         }
 
         return aliases;
@@ -2356,7 +2389,8 @@ internal sealed partial class TdsQueryEngineExecutor
         var right = BuildScalar(ParseScalarExpression(argumentTexts[1]), aliases, parameter, parameters, cteRoots, queryExecutionContext, left.Type);
         if (left.Type != right.Type)
         {
-            right = ConvertExpression(right, left.Type);
+            // Converting a nullable value to its non-nullable type throws on NULL, e.g. NULLIF(Id, Stock) with an int? Stock
+            right = ConvertExpression(right, IsNullableValueType(right.Type) ? MakeNullableType(left.Type) : left.Type);
         }
 
         var nullableLeft = EnsureNullableExpression(left);

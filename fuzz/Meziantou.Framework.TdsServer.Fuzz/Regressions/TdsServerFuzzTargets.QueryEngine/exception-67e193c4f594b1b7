@@ -1,0 +1,5 @@
+DELETE FROM products
+WHERE DAY(EOMONTH(CAST('248-4-10' AS datetime))) = 29 AND Id = 0
+SELECT TRY_CAST('l' AS XML)AX FROM customers
+CROSS APPLY Id.nodes('/Id/item') eAnIS (mp)
+RIGHT JOIN orders o ON c.Id = Id

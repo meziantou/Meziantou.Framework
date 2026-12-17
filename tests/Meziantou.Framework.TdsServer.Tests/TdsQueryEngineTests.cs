@@ -305,6 +305,80 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_RightJoin_ThenInnerJoin_LeftSourceStaysNullable()
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command =>
+            {
+                command.CommandText = """
+                    SELECT c.Id, o.Id AS OrderId, n.Id AS NullableId
+                    FROM customers c
+                    RIGHT JOIN orders o ON c.Id = o.Id
+                    INNER JOIN nullable_customers n ON o.Amount = n.Score
+                    """;
+            },
+            """
+            Id OrderId NullableId
+            NULL 3 2
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Theory]
+    [InlineData("SELECT c.Id, o.Id AS OrderId FROM customers c INNER JOIN orders o2 ON c.Id = o2.Id RIGHT JOIN orders o ON c.Id = o.Id ORDER BY o.Id", "Id OrderId\n1 1\n2 2\nNULL 3")]
+    [InlineData("SELECT c.Id, o3.Id AS OrderId FROM customers c LEFT JOIN (orders o2 INNER JOIN orders o3 ON o2.Id = o3.Id) ON c.Id = o2.Id ORDER BY c.Id", "Id OrderId\n1 1\n2 2\n4 NULL")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task SqlClient_QueryEngine_OuterJoin_WithJoinOnItsNullableSide(string commandText, string expected)
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command => command.CommandText = commandText,
+            expected,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
+    public async Task SqlClient_QueryEngine_OuterJoin_WithJoinOfStructRowsOnItsNullableSide()
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("struct_rows", _ => new[] { new StructRow(1), new StructRow(2) }.AsQueryable());
+        await ExecuteQuery(
+            queryEngineOptions,
+            command => command.CommandText = "SELECT c.Id, o.Id AS OrderId FROM struct_rows s INNER JOIN customers c ON s.Id = c.Id RIGHT JOIN orders o ON c.Id = o.Id ORDER BY o.Id",
+            """
+            Id OrderId
+            1 1
+            2 2
+            NULL 3
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
+    public async Task SqlClient_QueryEngine_RightJoin_CorrelatedSubqueryReadsNullableLeftSource()
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command =>
+            {
+                command.CommandText = """
+                    SELECT o.Id, (SELECT SUM(o2.Amount) FROM orders o2 WHERE o2.Id = c.Id) AS Total
+                    FROM customers c
+                    RIGHT JOIN orders o ON c.Id = o.Id
+                    ORDER BY o.Id
+                    """;
+            },
+            """
+            Id Total
+            1 10
+            2 20
+            3 NULL
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_FullJoin_ReturnsRowsFromBothSources()
     {
         var queryEngineOptions = CreateQueryEngineOptions();
@@ -3697,6 +3771,30 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_XmlMethod_Nodes_AfterLeftJoin_RightSourceStaysNullable()
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command =>
+            {
+                command.CommandText = """
+                    SELECT x.Id, o.Region, n.Item.value('(@id)[1]', 'int') AS ItemId
+                    FROM xml_docs x
+                    LEFT JOIN orders o ON x.Id = o.Amount
+                    CROSS APPLY x.Payload.nodes('/root/item') AS n(Item)
+                    ORDER BY n.Item.value('(@id)[1]', 'int')
+                    """;
+            },
+            """
+            Id Region ItemId
+            1 NULL 1
+            1 NULL 2
+            2 NULL 3
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_XmlMethod_Nodes_OrderByTheXmlNodeIsAnError()
     {
         // As SQL Server, an xml value cannot be sorted (error 305)
@@ -5283,6 +5381,34 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_Update_NullIfWithNullableColumn()
+    {
+        var products = CreateProducts();
+        var recordsAffected = await ExecuteNonQuery(
+            CreateWritableQueryEngineOptions(products),
+            command => command.CommandText = "UPDATE products SET Price = NULLIF(Id, Stock)");
+
+        Assert.Equal(2, recordsAffected);
+        Assert.Equal(["1 Keyboard 1 5", "2 Mouse 2 NULL"], products.Select(FormatProduct));
+    }
+
+    [Theory]
+    [InlineData("SELECT Id FROM products WHERE Id IN (Stock, 2)", "Id\n2")]
+    [InlineData("SELECT Id FROM products WHERE Id NOT IN (Stock, 3)", "Id\n1")]
+    [InlineData("SELECT Id FROM products WHERE Id IN (SELECT Stock - 3 FROM products)", "Id\n2")]
+    [InlineData("SELECT Id FROM products WHERE Id NOT IN (SELECT Stock FROM products)", "Id")]
+    [InlineData("SELECT Id FROM products WHERE Id NOT IN (SELECT Stock FROM products WHERE Stock IS NOT NULL)", "Id\n1\n2")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
+    public async Task SqlClient_QueryEngine_InList_WithNullableColumn(string commandText, string expected)
+    {
+        await ExecuteQuery(
+            CreateWritableQueryEngineOptions(CreateProducts()),
+            command => command.CommandText = commandText,
+            expected,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_Delete_RemovesTheMatchingRows()
     {
         var products = CreateProducts();
@@ -5942,6 +6068,8 @@ public sealed class TdsQueryEngineTests
     private sealed record Customer(int Id, string Name);
 
     private sealed record Order(int Id, string Region, int Amount);
+
+    private readonly record struct StructRow(int Id);
 
     private sealed record NullableCustomer(int Id, string? Name, int? Score);
 

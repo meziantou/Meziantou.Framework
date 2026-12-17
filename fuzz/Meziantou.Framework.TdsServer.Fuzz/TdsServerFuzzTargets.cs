@@ -135,9 +135,11 @@ public static partial class TdsServerFuzzTargets
             // A packet shorter than its header says
         }
 
-        CheckLogs(logger);
-        var answersPreLogin = AnswersPreLogin(data);
-        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: answersPreLogin, protocol: answersPreLogin ? GetLoginProtocol(data) : null);
+        // A MARS session logs the malformed framing of its packets, as it cannot throw it, and the client may close it,
+        // or the input end, while the session writes a response
+        CheckLogs(logger, allowIOExceptions: true);
+        var answersPreLogin = AnswersPreLogin(data, out var usesMars);
+        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: answersPreLogin, protocol: answersPreLogin ? GetLoginProtocol(data) : null, usesMars: usesMars);
     }
 
     /// <summary>
@@ -169,8 +171,15 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>Gets whether the server answers the first message of <paramref name="input"/> with a PRELOGIN response.</summary>
-    private static bool AnswersPreLogin(ReadOnlySpan<byte> input)
+    private static bool AnswersPreLogin(ReadOnlySpan<byte> input) => AnswersPreLogin(input, out _);
+
+    /// <summary>
+    /// Gets whether the server answers the first message of <paramref name="input"/> with a PRELOGIN response, and whether
+    /// this message asks for MARS, which makes the connection switch to SMP after a successful login.
+    /// </summary>
+    private static bool AnswersPreLogin(ReadOnlySpan<byte> input, out bool usesMars)
     {
+        usesMars = false;
         TdsPacket? packet;
         try
         {
@@ -192,6 +201,7 @@ public static partial class TdsServerFuzzTargets
             // The server has no certificate, so it answers NOT_SUPPORTED whatever the client asks
             _ = TdsPreLoginMessage.ParseEncryptionMode(packet.Payload);
             _ = TdsPreLoginMessage.CreateResponse(packet.Payload, TdsPreLoginEncryptionMode.NotSupported);
+            usesMars = TdsSmpConnection.IsMarsRequested(packet.Payload);
             return true;
         }
         catch (InvalidDataException)
@@ -1454,13 +1464,20 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    /// <summary>The processor logs the exceptions it turns into responses; the only expected ones are the PRELOGIN and LOGIN7 payloads it cannot parse.</summary>
-    private static void CheckLogs(RecordingLogger logger)
+    /// <summary>
+    /// The processor logs the exceptions it turns into responses; the only expected ones are the PRELOGIN and LOGIN7 payloads
+    /// it cannot parse, and, when <paramref name="allowIOExceptions"/> is <see langword="true"/>, the I/O errors that end a
+    /// MARS session: a truncated packet, or a session the client closed while the server was writing to it.
+    /// </summary>
+    private static void CheckLogs(RecordingLogger logger, bool allowIOExceptions = false)
     {
         foreach (var entry in logger.Entries)
         {
             if (entry.Level >= LogLevel.Warning)
                 throw new FuzzAssertionException($"The connection processor logged an error: {entry.Message}", entry.Exception ?? new InvalidOperationException(entry.Message));
+
+            if (allowIOExceptions && entry.Exception is IOException)
+                continue;
 
             if (entry.Exception is not null and not InvalidDataException)
                 throw new FuzzAssertionException($"Unexpected exception while parsing a login payload: {entry.Message}", entry.Exception);
@@ -1475,9 +1492,11 @@ public static partial class TdsServerFuzzTargets
     /// result. The packets have at most <paramref name="packetSize"/> bytes, until a message announces another size, which
     /// applies to the messages that follow it. When <paramref name="answersPreLogin"/> is <see langword="true"/>, the first
     /// message is the PRELOGIN response. The messages are read as a client of <paramref name="protocol"/> reads them, until
-    /// a LOGINACK token announces another TDS version.
+    /// a LOGINACK token announces another TDS version. When <paramref name="usesMars"/> is <see langword="true"/>, the output
+    /// that follows the response of a successful login is made of SMP packets. When <paramref name="allowTruncatedMessage"/>
+    /// is <see langword="true"/>, the last message may lack its last packets.
     /// </summary>
-    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true, bool answersPreLogin = false, TdsClientProtocol? protocol = null)
+    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true, bool answersPreLogin = false, TdsClientProtocol? protocol = null, bool usesMars = false, bool allowTruncatedMessage = false)
     {
         var client = protocol ?? LatestProtocolWithJson;
         var messages = new List<(byte Type, byte[] Payload)>();
@@ -1518,6 +1537,12 @@ public static partial class TdsServerFuzzTargets
 
                     var doneLength = GetDoneLength(client);
                     FuzzAssert.True(message.Length >= doneLength && message[^doneLength] is 0xFD or 0xFE, "A tabular result must end with a DONE or DONEPROC token");
+                    if (usesMars && decoded.LoginAck is not null)
+                    {
+                        messages.Add((type, message));
+                        messages.AddRange(CheckSmpResponses(output.AsSpan(position), packetSize, client));
+                        return messages;
+                    }
                 }
 
                 messages.Add((type, message));
@@ -1526,7 +1551,64 @@ public static partial class TdsServerFuzzTargets
             }
         }
 
-        FuzzAssert.True(messageType is null, "The output ends in the middle of a message");
+        FuzzAssert.True(allowTruncatedMessage || messageType is null, "The output ends in the middle of a message");
+        return messages;
+    }
+
+    /// <summary>
+    /// Checks the SMP packets that follow the response of a MARS login, and the responses that each session sends. A
+    /// session stops when the client closes it, or when the input ends, so its last response may be incomplete.
+    /// </summary>
+    internal static List<(byte Type, byte[] Payload)> CheckSmpResponses(ReadOnlySpan<byte> output, int packetSize, TdsClientProtocol protocol)
+    {
+        const int SmpHeaderLength = 16;
+        var sessionOutputs = new List<List<byte>>();
+        var currentSessionOutputs = new Dictionary<ushort, (List<byte> Output, uint SequenceNumber)>();
+        while (!output.IsEmpty)
+        {
+            FuzzAssert.True(output.Length >= SmpHeaderLength, "The output ends with a truncated SMP header");
+            FuzzAssert.Equal((byte)0x53, output[0], "Every packet of a MARS connection must be an SMP packet");
+            var flags = output[1];
+            var sessionId = BinaryPrimitives.ReadUInt16LittleEndian(output[2..]);
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(output[4..]);
+            var sequenceNumber = BinaryPrimitives.ReadUInt32LittleEndian(output[8..]);
+            FuzzAssert.True(flags is 0x02 or 0x04 or 0x08, $"The server must only send ACK, FIN and DATA packets, not 0x{flags:X2}");
+            FuzzAssert.True(length >= SmpHeaderLength && length <= output.Length, "The output ends with a truncated SMP packet");
+            if (flags != 0x08)
+            {
+                FuzzAssert.Equal((uint)SmpHeaderLength, length, "An SMP control packet must have no payload");
+                if (flags == 0x04)
+                {
+                    // A client may open a session again with the identifier of a closed one, which numbers its DATA
+                    // packets from 1 again
+                    currentSessionOutputs.Remove(sessionId);
+                }
+            }
+            else
+            {
+                // Each DATA packet carries one TDS packet. The DATA packets of a session are numbered from 1.
+                var data = output[SmpHeaderLength..(int)length];
+                FuzzAssert.True(data.Length >= 8 && BinaryPrimitives.ReadUInt16BigEndian(data[2..]) == data.Length, "An SMP DATA packet must carry one TDS packet");
+                if (!currentSessionOutputs.TryGetValue(sessionId, out var session))
+                {
+                    session = ([], 0);
+                    sessionOutputs.Add(session.Output);
+                }
+
+                FuzzAssert.Equal(session.SequenceNumber + 1, sequenceNumber, "The DATA packets of a session must be numbered in sequence from 1");
+                session.Output.AddRange(data);
+                currentSessionOutputs[sessionId] = (session.Output, sequenceNumber);
+            }
+
+            output = output[(int)length..];
+        }
+
+        var messages = new List<(byte Type, byte[] Payload)>();
+        foreach (var sessionOutput in sessionOutputs)
+        {
+            messages.AddRange(CheckResponses([.. sessionOutput], packetSize, protocol: protocol, allowTruncatedMessage: true));
+        }
+
         return messages;
     }
 
@@ -1630,6 +1712,19 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("attention", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.Attention, []), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 2"))]);
         yield return Seed("unsupported-packet", [.. preLogin, .. login, .. TdsWire.Message(0x0E, [0x01, 0x02]), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 3"))]);
         yield return Seed("login-first", login);
+
+        // MARS: after the login, each TDS packet travels in an SMP DATA packet of its session
+        var marsPreLogin = TdsWire.Message(TdsWire.PreLogin, TdsWire.MarsPreLoginPayload(TdsWire.EncryptionNotSupported));
+        yield return Seed("mars", [
+            .. marsPreLogin,
+            .. login,
+            .. TdsWire.SmpPacket(0x01, 0, 0, 4),
+            .. TdsWire.SmpPacket(0x08, 0, 1, 4, TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))),
+            .. TdsWire.SmpPacket(0x01, 1, 0, 4),
+            .. TdsWire.SmpPacket(0x08, 1, 1, 4, TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT * FROM customers"))),
+            .. TdsWire.SmpPacket(0x02, 0, 1, 6),
+            .. TdsWire.SmpPacket(0x04, 0, 1, 6),
+        ]);
 
         // The SQL Server ODBC driver of Windows speaks TDS 7.1: its LOGIN7 has no ibChangePassword and cbSSPILong
         var tds71Login = TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds71));

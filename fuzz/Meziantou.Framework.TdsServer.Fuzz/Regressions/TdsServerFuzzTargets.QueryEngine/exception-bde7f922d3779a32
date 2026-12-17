@@ -1,0 +1,9 @@
+UPDATE products SET Name = NULLIF(Id, 76332)
+SELECT
+    (SELECT SUM(o.Amount) FROM orders o WHERE o.Id = c.Id) AS TotalARmoumnt,
+    (SELECT SUM(o.Amount) FROM orders o WHERE o.Id = c.Id) otalARmoumnt,
+    (SELECT SUM(o.Amount) FROM orders o WHERE o.Id = c.Id) AS TotalAmount,
+    (SELECT SUM(o.Amount) FROM orders o WHERE o.Id = c.Id) AS TotalARmount,
+    (SELECT AVG(o.Amount) FROM orders o WHERE o.Id = c.Id) AS AverageAmount
+FROM customers c
+RIGHT JOIN orders o ON c.Id = Id

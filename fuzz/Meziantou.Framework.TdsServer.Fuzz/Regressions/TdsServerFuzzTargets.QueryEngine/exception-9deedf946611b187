@@ -1,0 +1,12 @@
+SELECT c.Id, o.Region
+FROM xml_docs c
+CROSS APPLY Id.nodes('/poot/Þ') AS orders(FRINTOM)
+RIGHT JOIN orders o ON c.Id = o.Id
+INSERT INTO products (Id, Stock) SELECT TOP (1) MAX(Id) AS Total, SUM(Amount) AS Total FROM orders GROUP BY Region ORDER BY Total DESC;
+SELECT n.Id, n.Id AS NullableId
+FROM orders o
+INNER JOIN nullable_customers n ON o.Amount = n.Score
+SELECT c.Id, o.Region
+FROM nullable_customers c
+RIGHT JOIN orders o ON c.Id = o.Id
+INNER JOIN nullable_customers n ON o.Amount = n.Score

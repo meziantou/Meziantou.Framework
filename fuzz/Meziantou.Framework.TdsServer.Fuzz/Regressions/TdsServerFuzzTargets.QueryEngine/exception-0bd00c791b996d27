@@ -1,0 +1,3 @@
+UPDATE products SET Price = NULLIF(Id, Stock)
+SELECT Payload.value('(/root//text())[251544369233]', 'nvarchar(max)') alue
+FROM xml_docs

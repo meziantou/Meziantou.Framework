@@ -1370,21 +1370,23 @@ public sealed partial class BrowsingContext : IDisposable
     }
 
     /// <summary>
-    /// Whether a document of <paramref name="sourceNavigable"/> can navigate this navigable of its frame tree, beyond the
-    /// sandboxing flags. As in the browsers:
+    /// Whether a document of <paramref name="sourceNavigable"/> can navigate this navigable, beyond the sandboxing flags.
+    /// As in the browsers:
     /// <list type="bullet">
     /// <item>A document can navigate its top-level traversable only when it is same origin with the top-level document, or
     /// with transient activation (the framebusting intervention, WPT <c>cross-origin-top-navigation-without-user-activation.window.js</c>).
     /// A sandboxed document allowed to navigate it (<c>allow-top-navigation</c>) can when its parent can. As in Safari, the
     /// navigations to a URL that is same site with the top-level document are allowed (WPT <c>location-replace-cross-site.html</c>).</item>
-    /// <item>A document can navigate another navigable of the tree only when it is same origin with the document of the
-    /// navigable or of one of its ancestors (the "familiar with" relationship, WPT <c>child-navigates-parent-cross-origin.window.js</c>).</item>
+    /// <item>A document can navigate another navigable that is not a top-level traversable, of its tree or of another tree
+    /// (e.g. a frame of its opener or of a popup), only when it is same origin with the document of the navigable or of one
+    /// of its ancestors (the "familiar with" relationship, WPT <c>child-navigates-parent-cross-origin.window.js</c>).</item>
     /// </list>
-    /// The navigables it contains, and the navigables of other trees (popups, openers), are not restricted here.
+    /// The navigables it contains, and the top-level traversables of other trees (popups, openers), are not restricted here,
+    /// as in Gecko.
     /// </summary>
     private bool IsAllowedToBeNavigatedBy(BrowsingContext sourceNavigable, Document sourceDocument, bool hasTransientActivation, UrlRecord url)
     {
-        if (!ReferenceEquals(sourceNavigable.Top, Top))
+        if (Parent is null && !ReferenceEquals(sourceNavigable.Top, Top))
             return true;
 
         for (BrowsingContext? current = this; current is not null; current = current.Parent)

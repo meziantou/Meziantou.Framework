@@ -744,6 +744,25 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("html, body { height: 100% }", "")]
+    [InlineData("html, body { height: 100% }", "<p></p>")]
+    [InlineData("html, body { height: 100% }", "<p></p><div></div>")]
+    [InlineData("body { height: 100px }", "<p></p>")]
+    [InlineData("", "<p></p>")]
+    public void Pages_LinesBeforeTheMarginOfEmptyBlocksAtTheEndOfABodyOfAFixedHeightStayInThePage(string style, string end)
+    {
+        // The last line ends 2px before the end of the page: the bottom margin of the paragraph and the empty blocks after it,
+        // at the end of the body, are after it
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } body { margin: 8px; font-size: 10px; line-height: 10px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</p>{{end}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 8d, 90d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]

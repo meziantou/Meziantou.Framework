@@ -721,7 +721,10 @@ internal static partial class ColumnBreaker
             {
                 var candidate = candidates[i].ResolveRepeated();
                 // (the forced breaks between the tracks without block size at the end of the flow, at the start of the fragmentainer, are taken)
-                if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && candidate.Position <= _position + Epsilon && IsTrackForcedBreak(candidate.Sequence)))
+                // (also, in the pages, the break in the margins before the empty boxes at the end of the contents of a box, after the
+                // page, when the content before it fits: the margins are truncated, and the empty boxes are in the next page)
+                if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && candidate.Position <= _position + Epsilon && IsTrackForcedBreak(candidate.Sequence))
+                    && !IsBreakInMarginsAtTheEnd(candidate, blockSize))
                     break;
 
                 if ((candidate.IsBeforeFloat && !_flow.BreaksBeforeFloats) || candidate.IsAfterRepeatedHeader)
@@ -1285,6 +1288,16 @@ internal static partial class ColumnBreaker
         /// it does not start that fragmentainer, so a break before it is a possible break, although it is at the position of the
         /// previous break.
         /// </summary>
+        /// <summary>
+        /// Returns whether a break is between the block-end margin of the last content of the contents of a box in the pages (a
+        /// body of a fixed block size) and the empty boxes after it (whose margins collapse through them), after the end of the
+        /// page, when that content fits in it.
+        /// </summary>
+        private bool IsBreakInMarginsAtTheEnd(BreakCandidate candidate, double blockSize) =>
+            _flow.IsPaged && _flow.OwnerItem is not null
+            && candidate.IsBetweenMargins && candidate.Appeal != BreakAppeal.Forced && GetOffset(candidate.Position) > blockSize + Epsilon
+            && candidate.Position > _position + Epsilon && GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges <= blockSize + Epsilon;
+
         private bool IsStartShifted() => !_canBreakBefore && _shift <= Epsilon && GetOffset(_position) > _startOffset + Epsilon;
 
         private bool IsBesideOverflow(double position) => position > _overflowStart + Epsilon && position < _overflowEnd - Epsilon;

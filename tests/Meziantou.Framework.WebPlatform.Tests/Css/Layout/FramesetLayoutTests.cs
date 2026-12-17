@@ -51,6 +51,19 @@ public sealed class FramesetLayoutTests : IDisposable
         Assert.Equal(Rect(603, 303, 197, 297), GetRect(document, "f"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Grid_ManyColumns_AreLaidOutInLinearTime()
+    {
+        // The offsets of the columns are computed once, not for each child
+        const int Count = 200_000;
+        var html = new System.Text.StringBuilder("<frameset frameborder=0 cols='");
+        html.Insert(html.Length, "1,", Count);
+        html.Append("*'>");
+        html.Insert(html.Length, "<frameset style='display: none'></frameset>", Count);
+        html.Append("<frameset id=last></frameset></frameset>");
+        CpuTimeBudget.Run("Laying out a frameset with many columns", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
+    }
+
     [Fact]
     public void Grid_NestedFramesetWithoutBorder()
     {

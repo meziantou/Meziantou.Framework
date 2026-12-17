@@ -684,6 +684,24 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ContentAfterAForcedBreakAfterAnEmptyBlockFillsItsPage(string style)
+    {
+        // The paragraphs are taller in the narrower first page: in the second page, laid out again in its width, they all fit
+        var words = string.Concat(Enumerable.Repeat("<i></i>", 300));
+        var lastWords = string.Concat(Enumerable.Repeat("<i></i>", 40));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { margin-right: 100px } body { margin: 8px } p { margin: 0 0 10px; line-height: 0 } i { display: inline-block; vertical-align: top; width: 16px; height: 10px } {{style}}</style>
+            <p></p><section style='break-before: page'><p id=a style='height: 50px'></p><p id=b>{{words}}</p><p id=c>{{lastWords}}</p></section>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(1, 200d, 384d)], GetPageRects(pages, document.GetElementById("c")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
     [InlineData("html, body { height: 100% }", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
     [InlineData("html, body { height: 100% }", "<p style='break-before: page'></p><p id=p style='break-before: page'></p>")]
@@ -741,6 +759,66 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(1, 364d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
         Assert.Equal([(2, 344d)], GetPageRects(pages, document.GetElementById("c")!).Select(r => (r.Page, r.Rect.Width)));
         Assert.Equal([(3, 364d)], GetPageRects(pages, document.GetElementById("d")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
+    [InlineData("", "<div></div>")]
+    [InlineData("", "<div><div></div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div><div></div></div>")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div style='margin: 5px 0'></div>")]
+    [InlineData("html, body { height: 100% }", "<div><div></div></div>")]
+    [InlineData("body { min-height: 100vh }", "<div><div></div></div>")]
+    public void Pages_BlockAfterEmptyBlocksAtABreakIsLaidOutInTheWidthOfItsPage(string style, string empty)
+    {
+        // The first page is 300px wide, the next ones 360px: the two lines of the paragraph after the empty blocks do not fit in the
+        // first page, and are not separated (orphans)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px } @page :first { margin-right: 80px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            <p id=a style='height: 270px'></p>{{empty}}<p id=b>a<br>b</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
+    [InlineData("", 292)]
+    [InlineData("", 286)]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", 292)]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", 286)]
+    [InlineData("html, body { height: 100% }", 292)]
+    [InlineData("body { display: flex; flex-direction: column }", 292)]
+    public void Pages_BlockAfterAMarginTruncatedAtABreakIsLaidOutInTheWidthOfItsPage(string style, int height)
+    {
+        // The first paragraph ends at the end of the first page, or in it, and its block-end margin after it
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px } @page :first { margin-right: 80px } body { margin: 8px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a style='height: {{height}}px'></p><p id=b style='height: 20px'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html { height: 100% } body { height: 100% }")]
+    [InlineData("body { height: 50px }")]
+    [InlineData("body { height: 300px }")]
+    public void Pages_ItemAfterAnItemPushedByABreakInAColumnFlexContainerFollowsIt(string style)
+    {
+        // The line of the first paragraph that the break crosses is pushed to the second page: the paragraph after it follows it
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } body { margin: 5px; display: flex; flex-direction: column; font-size: 10px; line-height: 10px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12</p><p id=b>after</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 5d, 95d), (1, 0d, 30d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+        Assert.Equal([(1, 40d, 10d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
     }
 
     [Theory]

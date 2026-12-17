@@ -66,7 +66,9 @@ var pages = context.RenderPages();
   such as a body with `display: flex; flex-direction: column`: its lines continue in the width of the new page. When the
   page starts in the empty rest of a box (a box taller than its content, or a flex item that contains the bottom margin of
   its last child) that has no background, border, outline or shadow, the box after it is laid out in the width of the new
-  page; that empty rest is not kept in the page.
+  page; that empty rest is not kept in the page. The same applies when the page starts after empty blocks that paint
+  nothing (an empty `div` between two sections), or after the bottom margin of a block that ends at the end of the
+  previous page, which the break truncates: the block after them starts the new page, in its width.
 - A page of another width may also start in the middle of a table row, of a flex line or of a grid row: the content of
   each cell or item continues in the width of the new page, from the line or the box where its own break is, and the
   content of all of them starts at the top of the page. As in Chromium, the cells of such a row are not aligned
@@ -128,8 +130,13 @@ var pages = context.RenderPages();
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
   Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
   block is kept.
+- As in Chromium, the items of a column flex container (a body with `display: flex; flex-direction: column`) follow each
+  other across the pages: when a page break pushes the lines of an item to the next page, the items after it move down
+  with them, also when the container has a fixed height (`height: 100%`) that the items overflow. Unlike Chromium, the
+  `orphans` and `widows` of such an item do not push it whole to the next page.
 - As in Chromium, a forced break after empty blocks (an empty paragraph at the start of the body) starts a new page, also
-  with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. A forced
+  with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. When the
+  next page has another width, its content is laid out again in that width and fills it, as in any other page. A forced
   break before the first block of the document is ignored. Unlike Chromium, as in Gecko, a forced break at the start of a
   page, after empty blocks that follow another forced break, starts no new page: the empty blocks and the content after
   them are in the same page, laid out in its width, also in a column flex container.

@@ -2293,7 +2293,7 @@ internal sealed class FragmentationFlow
             CloneEnd = context.CloneEnd,
             Repeated = context.Repeated,
             CloneOwner = context.CloneOwner,
-            CanGrow = blockSizeIsAuto || box.Box.Display.Internal == DisplayInternal.TableRow,
+            CanGrow = blockSizeIsAuto || box.Box.Display.Internal == DisplayInternal.TableRow || structure.Kind == ParallelStructureKind.FlexColumnItems,
         };
 
         List<List<Fragment>>? lines = null;

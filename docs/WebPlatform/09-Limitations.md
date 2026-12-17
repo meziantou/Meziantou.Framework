@@ -99,6 +99,11 @@ fails.
   skip. Both compare each snap area with all the others: in a scroll container with more than 1,024 snap areas, the
   scrolls snap to the aligned positions of the snap areas only. The limit only matters for scroll containers with
   thousands of snap areas.
+- **View transition snapshots.** With a rendering backend, the image of each element captured by a view transition (the
+  old state) is rasterized in a bitmap of at most 4,096 device pixels per side. The bitmaps of a transition are limited
+  to 67,108,864 device pixels in all (four bitmaps of the largest size): beyond, the images of the next elements are not
+  rasterized, and their content is painted again from their display list, as without a backend. The limit only
+  matters for transitions of many large elements.
 - **Overlapping text track cues.** The boxes of a cue are moved until they do not overlap the boxes of the cues already
   displayed over the video, line by line or to the closest free position. This search compares the boxes of the cues
   with each other: it is limited to 20,000,000 comparisons and steps per layout of the cues of a video. Beyond the

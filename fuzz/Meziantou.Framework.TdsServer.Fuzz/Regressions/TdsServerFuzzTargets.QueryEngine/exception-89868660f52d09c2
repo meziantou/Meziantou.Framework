@@ -1,0 +1,4 @@
+SELECT JSON_QUERY(-2,'$3')k
+FROM orders
+CROSS APPLY Id.nodes('/Id/9') eAnIS (mu)
+RIGHT JOIN orders o ON c.Id = Id

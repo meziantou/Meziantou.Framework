@@ -1,0 +1,4 @@
+SELECT 1Id
+FROM xml_docs
+CROSS APPLY Id.nodes('/Id/item') eAnIS (mp)
+RIGHT JOIN orders o ON c.Id = Id

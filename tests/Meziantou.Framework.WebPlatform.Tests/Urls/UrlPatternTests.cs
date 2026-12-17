@@ -166,6 +166,68 @@ public sealed class UrlPatternTests
         Assert.Equal("/", new UrlPattern(new string('*', 1000) + "s://example.com?q").Pathname);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Test_AdjacentSegmentWildcards_RejectsInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each group can end at any "-": a backtracking match that fails tries every way to split the input between the groups
+        var pattern = new UrlPattern(new UrlPatternInit { Pathname = "/:a-:b-:c-:d" });
+        var input = new UrlPatternInit { Pathname = "/" + new string('-', 5_000) + "/" };
+        Assert.False(pattern.Test(input));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Null(pattern.Exec(input));
+
+        var result = pattern.Exec(new UrlPatternInit { Pathname = "/w-x-y-z-z" });
+        Assert.NotNull(result);
+        Assert.Equal("w", result.Pathname.Groups["a"]);
+        Assert.Equal("x", result.Pathname.Groups["b"]);
+        Assert.Equal("y", result.Pathname.Groups["c"]);
+        Assert.Equal("z-z", result.Pathname.Groups["d"]);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Test_RepeatedSegmentWildcardWithPrefix_RejectsInLinearTime()
+    {
+        await Task.Yield();
+
+        // A segment wildcard matches the prefix of the next iteration: a backtracking match that fails tries every way to split
+        // the input between the iterations, which is exponential
+        var pattern = new UrlPattern(new UrlPatternInit { Pathname = "/tags{-:tag}+" });
+        var input = new UrlPatternInit { Pathname = "/tags" + string.Concat(Enumerable.Repeat("-a", 50)) + "/" };
+        Assert.False(pattern.Test(input));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Null(pattern.Exec(input));
+
+        var result = pattern.Exec(new UrlPatternInit { Pathname = "/tags-a-b-c" });
+        Assert.NotNull(result);
+        Assert.Equal("a-b-c", result.Pathname.Groups["tag"]);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Test_RegExpGroupThatNeedsBacktracking_StopsAfterTheMatchTimeout()
+    {
+        await Task.Yield();
+
+        // The lookahead needs the backtracking engine, and the adjacent loops backtrack polynomially: the match times out
+        var pattern = new UrlPattern(new UrlPatternInit { Pathname = "/((?=w)[a-x]*[w-z]*[a-x]*[w-z]*[a-x]*[w-z]*0)" });
+        Assert.False(pattern.Test(new UrlPatternInit { Pathname = "/" + new string('w', 1_000) + "1" }));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.True(pattern.Test(new UrlPatternInit { Pathname = "/wxyz0" }));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Constructor_ProtocolRegExpGroupThatNeedsBacktracking_DoesNotMatchTheSpecialSchemes()
+    {
+        await Task.Yield();
+
+        // The adjacent loops backtrack polynomially on the longest special schemes: their matches time out, and they do not match
+        var protocol = "(" + string.Concat(Enumerable.Repeat(".*", 1_000)) + "x)";
+        var pattern = new UrlPattern(new UrlPatternInit { Protocol = protocol });
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(protocol, pattern.Protocol);
+    }
+
     [Theory]
     [InlineData("*\u0002\0\0/..")]
     [InlineData("a/../..")]

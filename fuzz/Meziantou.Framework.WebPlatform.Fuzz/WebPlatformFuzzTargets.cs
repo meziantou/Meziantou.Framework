@@ -1048,8 +1048,9 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Compiles a URL pattern (its regular expressions), and matches it. <c>test</c> agrees with <c>exec</c>, and a component
-    /// that decides without its regular expression (a lone wildcard, a fixed text) decides as its regular expression does and
-    /// returns the same groups.
+    /// decides as its regular expression does and returns the same groups: the trivial components (a lone wildcard, a fixed
+    /// text) decide without their regular expression, and the other ones reject the inputs with the non-backtracking engine
+    /// when they can.
     /// </summary>
     [FuzzTarget("webplatform-urlpattern", MaxLength = 128 * 1024)]
     [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
@@ -1059,12 +1060,10 @@ public static partial class WebPlatformFuzzTargets
         try
         {
             var pattern = new UrlPattern(input, "https://example.com/a/b");
-            var exec = pattern.Exec("https://example.com/a/b?c#d");
-            FuzzAssert.Equal(exec is not null, pattern.Test("https://example.com/a/b?c#d"), "test() does not agree with exec()");
-            exec = pattern.Exec(input, "https://example.com/");
-            FuzzAssert.Equal(exec is not null, pattern.Test(input, "https://example.com/"), $"test() does not agree with exec() on {FuzzAssert.Format(input)}");
+            CheckUrlPatternTestAgreesWithExec(pattern, "https://example.com/a/b?c#d", baseUrl: null);
+            CheckUrlPatternTestAgreesWithExec(pattern, input, "https://example.com/");
             _ = pattern.HasRegExpGroups;
-            CheckUrlPatternTrivialComponents(pattern, input);
+            CheckUrlPatternComponents(pattern, input);
         }
         catch (TypeErrorException)
         {
@@ -1076,7 +1075,20 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static void CheckUrlPatternTrivialComponents(UrlPattern pattern, string input)
+    private static void CheckUrlPatternTestAgreesWithExec(UrlPattern pattern, string url, string? baseUrl)
+    {
+        // test() and exec() do not match a URL when a match of a component takes more than its match timeout, so they only
+        // agree when they match quickly (the components check that they agree with their regular expressions)
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var exec = pattern.Exec(url, baseUrl);
+        var test = pattern.Test(url, baseUrl);
+        if (stopwatch.Elapsed < TimeSpan.FromMilliseconds(500))
+        {
+            FuzzAssert.Equal(exec is not null, test, $"test() does not agree with exec() on {FuzzAssert.Format(url)}");
+        }
+    }
+
+    private static void CheckUrlPatternComponents(UrlPattern pattern, string input)
     {
         var components = Enum.GetValues<UrlPatternComponentName>();
         var values = new List<string>();
@@ -1098,9 +1110,6 @@ public static partial class WebPlatformFuzzTargets
         foreach (var name in components)
         {
             var component = pattern.GetComponent(name);
-            if (!component.IsTrivial)
-                continue;
-
             foreach (var value in values)
             {
                 // The line terminators are the only code points "." does not match, and a fixed text matches neither a prefix nor another case

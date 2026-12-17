@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
 
@@ -332,9 +333,22 @@ public sealed class UrlPattern
 
     /// <summary>
     /// Matches the components: the trivial components (a lone wildcard, a fixed text) reject most inputs with string
-    /// comparisons before any regular expression runs. The matching has no side effects, so the order does not matter.
+    /// comparisons before any regular expression runs. The matching has no side effects, so the order does not matter. A
+    /// component whose backtracking regular expression takes too long does not match (see <see cref="UrlPatternComponent"/>).
     /// </summary>
     private UrlPatternResult? Match(List<UrlPatternInput> inputs, in UrlPatternMatchInput input)
+    {
+        try
+        {
+            return MatchComponents(inputs, in input);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+    }
+
+    private UrlPatternResult? MatchComponents(List<UrlPatternInput> inputs, in UrlPatternMatchInput input)
     {
         if (!CanMatch(in input)
             || !_protocol.TryMatch(input.Protocol, out var protocolExecResult)
@@ -366,15 +380,22 @@ public sealed class UrlPattern
     /// <summary>Returns whether the components match, without creating the result (see <see cref="Match(List{UrlPatternInput}, in UrlPatternMatchInput)"/>).</summary>
     private bool IsMatch(in UrlPatternMatchInput input)
     {
-        return CanMatch(in input)
-            && _protocol.ConfirmMatch(input.Protocol)
-            && _username.ConfirmMatch(input.Username)
-            && _password.ConfirmMatch(input.Password)
-            && _hostname.ConfirmMatch(input.Hostname)
-            && _port.ConfirmMatch(input.Port)
-            && _pathname.ConfirmMatch(input.Pathname)
-            && _search.ConfirmMatch(input.Search)
-            && _hash.ConfirmMatch(input.Hash);
+        try
+        {
+            return CanMatch(in input)
+                && _protocol.ConfirmMatch(input.Protocol)
+                && _username.ConfirmMatch(input.Username)
+                && _password.ConfirmMatch(input.Password)
+                && _hostname.ConfirmMatch(input.Hostname)
+                && _port.ConfirmMatch(input.Port)
+                && _pathname.ConfirmMatch(input.Pathname)
+                && _search.ConfirmMatch(input.Search)
+                && _hash.ConfirmMatch(input.Hash);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     private bool CanMatch(in UrlPatternMatchInput input)

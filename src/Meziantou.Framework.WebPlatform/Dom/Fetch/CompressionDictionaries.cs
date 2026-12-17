@@ -110,7 +110,7 @@ internal sealed class CompressionDictionaries
     /// the dictionary as the base URL. It is not valid when it has regular expression groups, or when it is not same-origin
     /// with the dictionary (its protocol, hostname and port are not the ones of the URL of the dictionary). Creating the pattern
     /// matches its protocol against the special schemes, so a regexp group of the protocol (which is not valid) can exceed the
-    /// default match timeout of the application (catastrophic backtracking): the pattern is not valid either.
+    /// match timeout of the regular expressions of the URL patterns (catastrophic backtracking): the pattern is not valid either.
     /// </summary>
     private static UrlPattern? CreatePattern(string match, UrlRecord dictionaryUrl)
     {

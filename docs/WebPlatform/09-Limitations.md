@@ -28,6 +28,10 @@ fails.
   construct that needs backtracking (`.`, negated character classes, `\b`, lookarounds, backreferences...). Otherwise a match that takes more than 1 second fails, and the matches of all
   the inputs of a document share a budget of 2 seconds: once it is spent, the values that need such a match do not
   match the pattern (`patternMismatch`). An input matches its value again only when the value or the pattern changes.
+- **URL patterns.** A component of a URL pattern (`URLPattern`) rejects a URL that does not match in linear time, unless
+  one of its regexp groups has a construct that needs backtracking (lookarounds, backreferences...). The other URLs are
+  matched with backtracking, which also gives the groups (`exec()`): a match that takes more than 1 second fails, and
+  the URL does not match the pattern.
 - **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
   character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
   nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the

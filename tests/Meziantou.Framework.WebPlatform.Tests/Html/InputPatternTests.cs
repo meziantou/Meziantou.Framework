@@ -65,6 +65,15 @@ public sealed class InputPatternTests : IDisposable
         Assert.False(IsPatternMismatch(pattern, "anything"));
     }
 
+    [Fact]
+    public void LargePatternIsMatchedByTheNonBacktrackingEngine()
+    {
+        // With a match timeout, the non-backtracking engine of .NET does not find some matches of large patterns
+        var pattern = "[0-9]*" + new string('9', 1_500);
+        Assert.False(IsPatternMismatch(pattern, "1" + new string('9', 1_500)));
+        Assert.True(IsPatternMismatch(pattern, "1" + new string('9', 1_499) + "8"));
+    }
+
     [Fact(Timeout = 60_000)]
     public async Task PatternWithNestedQuantifiersIsMatchedInLinearTime()
     {

@@ -29,7 +29,10 @@ var document = context.Document;
 
 - Without an argument, the loader uses a shared `HttpClient` that decompresses the responses. Pass your own
   `HttpClient` to `DocumentLoader.Create(httpClient)` to set a proxy, a timeout or a handler; it should not store cookies
-  itself (`UseCookies = false`) when the browsing context has a [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar).
+  itself (`UseCookies = false`) when the browsing context has a [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar),
+  and it should not follow the redirects (`AllowAutoRedirect = false`): the redirects that the client follows are sent
+  before the library checks them. For instance, the library cannot upgrade an `http:` redirect to an
+  [HSTS host](#upgrade-the-requests-of-the-hsts-hosts), so its response is a network error.
 - The redirects are followed (up to 20), the `Referer` header is sent as a browser sends it, and the cookies of the
   [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar) are sent and stored.
 - Only the `http:` and `https:` URLs are requested. The `data:` and `blob:` URLs are handled by the library.

@@ -3629,6 +3629,39 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
     }
 
+    [Fact]
+    public void NdefReader_RevokedPermission_StopsTheScanWithoutReading()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        Assert.Equal("scanning", Run(document));
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        Run(document);
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_RevokedPermission_StopsTheScanAndAbortsThePendingOperations()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        Assert.Equal("scanning", Run(document));
+        Run(document, """
+            reader.write('Hello').catch(e => document.title += '|write:' + e.name);
+            reader.makeReadOnly().catch(e => document.title += '|makeReadOnly:' + e.name);
+            """);
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        provider.ReadTag("01", new NdefMessage([]));
+        Assert.Equal("scanning|write:NotAllowedError|makeReadOnly:NotAllowedError", Run(document));
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+        Assert.True(provider.WriteTokens[0].IsCancellationRequested);
+        Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
+    }
+
     private sealed class ManualNfcProvider : NfcProvider
     {
         public bool CompleteWrites { get; init; }

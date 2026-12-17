@@ -308,6 +308,7 @@ public sealed class NdefReader : EventTarget
     // The current scan (https://w3c-cg.github.io/web-nfc/#dfn-state: null when the state is "idle")
     private NfcOperation? _scan;
     private bool _scanning;
+    private RevocationObserver? _revocationObserver;
 
     /// <summary>Creates a reader for the current window.</summary>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader-constructor"/>
@@ -415,7 +416,20 @@ public sealed class NdefReader : EventTarget
     }
 
     // https://w3c-cg.github.io/web-nfc/#dfn-nfc-is-suspended: the readings of a hidden document are dropped
-    private bool IsScanning(NfcOperation scan) => _scan == scan && _scanning && _window.Document.IsFullyActive && !_window.Document.Hidden;
+    private bool IsScanning(NfcOperation scan)
+    {
+        if (_scan != scan || !_scanning)
+            return false;
+
+        // The scan stops when the nfc permission is revoked
+        if (Permissions.GetPermissionState(_window, PermissionName) != PermissionState.Granted)
+        {
+            StopScan(scan);
+            return false;
+        }
+
+        return _window.Document.IsFullyActive && !_window.Document.Hidden;
+    }
 
     // The steps of the scan method
     private Task StartScan(AbortSignal? signal)
@@ -431,6 +445,11 @@ public sealed class NdefReader : EventTarget
 
         var scan = new NfcOperation(onSettled: null);
         _scan = scan;
+        if (_revocationObserver is null)
+        {
+            _revocationObserver = new RevocationObserver(this);
+            _window.Options.EffectivePermissions.Register(_revocationObserver);
+        }
         signal?.AddAbortAlgorithm(() =>
         {
             scan.Abort(GetAbortReason(signal));
@@ -545,7 +564,12 @@ public sealed class NdefReader : EventTarget
     // NFC adapter, then the operation of the provider
     private Task Start(AbortSignal? signal, Func<NfcProvider, NfcPendingOperations, NfcOperation, Task> start, string errorName, string errorMessage)
     {
-        var pending = PendingOperations.GetValue(_window, _ => new NfcPendingOperations());
+        var pending = PendingOperations.GetValue(_window, static window =>
+        {
+            var operations = new NfcPendingOperations(window);
+            window.Options.EffectivePermissions.Register(operations);
+            return operations;
+        });
 
         // The operation is no longer pending once it is settled
         var operation = new NfcOperation(pending.Clear);
@@ -624,6 +648,25 @@ public sealed class NdefReader : EventTarget
         => task.Exception?.InnerException as DomException ?? new DomException(errorMessage, errorName);
 
     private static Exception GetAbortReason(AbortSignal signal) => signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason);
+
+    // The scan stops as soon as the nfc permission is revoked: the provider stops reading the tags
+    private sealed class RevocationObserver(NdefReader reader) : IPermissionObserver
+    {
+        public void OnPermissionChanged(string name)
+        {
+            if (name != PermissionName)
+                return;
+
+            reader._window.QueueGlobalTask(() =>
+            {
+                if (reader._scan is { } scan && Permissions.GetPermissionState(reader._window, PermissionName) != PermissionState.Granted)
+                {
+                    scan.Abort(DomException.NotAllowed("The nfc permission was revoked"));
+                    reader.StopScan(scan);
+                }
+            });
+        }
+    }
 }
 
 /// <summary>A scan, write or make read-only operation of an <see cref="NdefReader"/>: its promise, and the cancellation of the operation of the provider.</summary>
@@ -662,8 +705,11 @@ internal sealed class NfcOperation(Action<NfcOperation>? onSettled)
     public void Cancel() => _cancellation.Cancel();
 }
 
-/// <summary>The pending write and make read-only operations of a window.</summary>
-internal sealed class NfcPendingOperations
+/// <summary>
+/// The pending write and make read-only operations of a window. They are aborted with a <c>NotAllowedError</c> when the
+/// <c>nfc</c> permission is revoked.
+/// </summary>
+internal sealed class NfcPendingOperations(Window window) : IPermissionObserver
 {
     public NfcOperation? Write { get; set; }
 
@@ -680,6 +726,24 @@ internal sealed class NfcPendingOperations
         {
             MakeReadOnly = null;
         }
+    }
+
+    public void OnPermissionChanged(string name)
+    {
+        if (name != "nfc")
+            return;
+
+        window.QueueGlobalTask(() =>
+        {
+            if (Permissions.GetPermissionState(window, name) == PermissionState.Granted)
+                return;
+
+            NfcOperation?[] operations = [Write, MakeReadOnly];
+            foreach (var operation in operations)
+            {
+                operation?.Abort(DomException.NotAllowed("The nfc permission was revoked"));
+            }
+        });
     }
 }
 

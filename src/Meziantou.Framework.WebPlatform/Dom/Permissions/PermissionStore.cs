@@ -30,6 +30,7 @@ public sealed class PermissionStore
     private readonly Dictionary<(string Name, string? Origin), PermissionState> _states = [];
     private readonly List<WeakReference<PermissionStatus>> _statuses = [];
     private readonly List<WeakReference<MediaDevices>> _mediaDevices = [];
+    private readonly List<WeakReference<IPermissionObserver>> _observers = [];
 
     /// <summary>Returns the state of a permission for a top-level origin.</summary>
     /// <param name="name">The name of the powerful feature (e.g. <c>geolocation</c>).</param>
@@ -104,16 +105,38 @@ public sealed class PermissionStore
     }
 
     /// <summary>
+    /// Registers an object whose permission revocation algorithm (https://w3c.github.io/permissions/#dfn-permission-revocation-algorithm)
+    /// runs when the state of a permission changes. The store keeps a weak reference to it.
+    /// </summary>
+    internal void Register(IPermissionObserver observer)
+    {
+        lock (_lock)
+        {
+            _observers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            _observers.Add(new WeakReference<IPermissionObserver>(observer));
+        }
+    }
+
+    /// <summary>
     /// https://w3c.github.io/permissions/#dfn-permissionstatus-update-steps for the statuses of a permission, and the
     /// permission revocation algorithm of the <c>camera</c> and <c>microphone</c> permissions
-    /// (https://w3c.github.io/mediacapture-main/#permissions-integration).
+    /// (https://w3c.github.io/mediacapture-main/#permissions-integration) and of the registered observers.
     /// </summary>
     private void NotifyChanged(string name)
     {
         List<PermissionStatus> statuses = [];
         List<MediaDevices> mediaDevices = [];
+        List<IPermissionObserver> observers = [];
         lock (_lock)
         {
+            foreach (var reference in _observers)
+            {
+                if (reference.TryGetTarget(out var observer))
+                {
+                    observers.Add(observer);
+                }
+            }
+
             foreach (var reference in _statuses)
             {
                 if (reference.TryGetTarget(out var status) && status.Name == name)
@@ -143,5 +166,17 @@ public sealed class PermissionStore
         {
             target.OnPermissionChanged(name);
         }
+
+        foreach (var observer in observers)
+        {
+            observer.OnPermissionChanged(name);
+        }
     }
+}
+
+/// <summary>An object of a global object that a change of the state of a permission affects (see <see cref="PermissionStore.Register(IPermissionObserver)"/>).</summary>
+internal interface IPermissionObserver
+{
+    /// <summary>The state of a permission may have changed. Called from any thread: the state is read again by a task.</summary>
+    void OnPermissionChanged(string name);
 }

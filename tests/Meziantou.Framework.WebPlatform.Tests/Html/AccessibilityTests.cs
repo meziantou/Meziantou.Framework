@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -527,6 +528,41 @@ public sealed class AccessibilityTests : IDisposable
 
         parent.TextContent = "deep";
         Assert.Equal("- text: deep", body.CaptureAccessibilityTree()!.ToAriaSnapshot());
+    }
+
+    [Fact]
+    public void CaptureAccessibilityTree_DeepTreeOfRoles()
+    {
+        const int Depth = 3_000;
+        var body = GetBody("");
+        var parent = (Element)body;
+        for (var i = 0; i < Depth; i++)
+        {
+            var child = body.OwnerDocument!.CreateElement("div");
+            child.SetAttribute("role", "group");
+            parent.AppendChild(child);
+            parent = child;
+        }
+
+        parent.AppendChild(body.OwnerDocument!.CreateElement("button")).TextContent = "Deep";
+        parent.ParentNode!.AppendChild(body.OwnerDocument!.CreateElement("button")).TextContent = "Sibling";
+        var tree = body.CaptureAccessibilityTree()!;
+
+        // A small stack: the writer does not use one stack frame per level of the tree
+        string? snapshot = null;
+        var thread = new Thread(() => snapshot = tree.ToAriaSnapshot(), 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        var expected = new StringBuilder();
+        for (var i = 0; i < Depth; i++)
+        {
+            expected.Append(' ', i * 2).Append("- group:\n");
+        }
+
+        expected.Append(' ', Depth * 2).Append("- button \"Deep\"\n");
+        expected.Append(' ', (Depth - 1) * 2).Append("- button \"Sibling\"");
+        Assert.Equal(expected.ToString(), snapshot);
     }
 
     [Theory]

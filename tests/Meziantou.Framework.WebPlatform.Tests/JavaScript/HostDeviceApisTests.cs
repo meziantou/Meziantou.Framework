@@ -2755,6 +2755,38 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.False(items[2].IsAbsolute);
     }
 
+    [Fact]
+    public void Hid_ReportDescriptor_LimitsTheStringLookups()
+    {
+        // 2000 input items, each with its own range of string indices (String Minimum 0, String Maximum 0xFFFFFFFF)
+        var descriptor = new List<byte> { 0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01 };
+        for (var i = 0; i < 2000; i++)
+        {
+            descriptor.AddRange([0x89, 0x00, 0x9B, 0xFF, 0xFF, 0xFF, 0xFF, 0x81, 0x02]);
+        }
+
+        descriptor.Add(0xC0);
+        var device = new HidDeviceWithStrings([.. descriptor]);
+        var items = Assert.Single(Assert.Single(device.Collections).InputReports!).Items!;
+        Assert.Equal(2000, items.Count);
+        Assert.Equal(256, items[0].Strings!.Count);
+        Assert.Empty(items[^1].Strings!);
+        Assert.Equal(4096, device.Lookups);
+    }
+
+    private sealed class HidDeviceWithStrings(byte[] descriptor) : HidHostDevice(0x1111, 0x2222, "Device", descriptor)
+    {
+        public int Lookups { get; private set; }
+
+        public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        protected override string? GetString(uint index)
+        {
+            Lookups++;
+            return "String";
+        }
+    }
+
     // Web MIDI
 
     #region WebPlatform_MidiHostOutput

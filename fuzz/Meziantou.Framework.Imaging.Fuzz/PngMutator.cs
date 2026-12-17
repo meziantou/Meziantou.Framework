@@ -89,15 +89,26 @@ public sealed class PngMutator : IFuzzMutator
             using var compressedInput = new MemoryStream(chunkData, zlibOffset, chunkData.Length - zlibOffset);
             using var zlib = new ZLibStream(compressedInput, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            zlib.CopyTo(output);
+            var buffer = new byte[16384];
+            int read;
+            while ((read = zlib.Read(buffer)) > 0)
+            {
+                output.Write(buffer, 0, read);
+
+                // A payload that inflates beyond 1 MB is left to the byte mutations
+                if (output.Length > 1 << 20)
+                    return null;
+            }
+
             inflated = output.ToArray();
         }
-        catch (InvalidDataException)
+        catch (IOException)
         {
+            // Malformed data (InvalidDataException) or a preset dictionary (ZLibException)
             return null;
         }
 
-        if (inflated.Length == 0 || inflated.Length > 1 << 20)
+        if (inflated.Length == 0)
             return null;
 
         var count = 1 + random.Next(4);

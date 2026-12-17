@@ -680,6 +680,21 @@ public sealed class WgslTests
             => $"fn {name}() {{\n" + string.Concat(Enumerable.Range(0, variables).Select(static i => $"var v{i}: u32;\n")) + string.Concat(Enumerable.Repeat(statement + "\n", count)) + "}\n";
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Uniformity_ManyRequirements_FindsTheRequirementNotSatisfiedInLinearTime()
+    {
+        // 50,000 barriers in uniform control flow, then a barrier in non-uniform control flow: the nodes that reach the
+        // non-uniform node are found once, instead of a search from each barrier
+        var source = "@compute @workgroup_size(64) fn main(@builtin(local_invocation_index) i: u32) {\n"
+            + string.Concat(Enumerable.Repeat("workgroupBarrier();\n", 50_000))
+            + "if i == 0u { workgroupBarrier(); }\n}\n";
+
+        var error = CpuTimeBudget.Run("Analyzing the uniformity of many barriers", TimeSpan.FromSeconds(5), () => CompileError(source));
+
+        Assert.Contains("uniform", error.Text, StringComparison.Ordinal);
+        Assert.Equal(source.LastIndexOf("workgroupBarrier", StringComparison.Ordinal), error.Offset);
+    }
+
     [Fact]
     public void EntryPoint_Reflection()
     {

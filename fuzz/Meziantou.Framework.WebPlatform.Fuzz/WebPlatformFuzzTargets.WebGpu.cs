@@ -68,7 +68,17 @@ public static partial class WebPlatformFuzzTargets
             if (used.OfType<WgslVariableDeclaration>().Any(variable => variable.StoreType is { } type && WgslLayout.SizeOf(type) > WgslMaxMemoryBytes))
                 continue;
 
-            var program = ShaderCompiler.Compile(entryPoint, overrides);
+            ShaderProgram program;
+            try
+            {
+                program = ShaderCompiler.Compile(entryPoint, overrides);
+            }
+            catch (GpuBackendDeviceLostException)
+            {
+                // A shader whose memory or values are too large loses the device
+                continue;
+            }
+
             if (entryPoint.Stage == WgslShaderStage.Compute && program.WorkgroupMemorySize <= WgslMaxMemoryBytes && program.Bindings.All(binding => binding.Root >= 0))
             {
                 RunWgslCompute(program);

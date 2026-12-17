@@ -225,10 +225,12 @@ internal sealed class WgslUniformity
             var reached = Reach(roots.ConvertAll(requirement => requirement.Node));
             if (reached[MayBeNonUniform])
             {
-                // Find the requirement that is not satisfied
+                // Find the first requirement that is not satisfied: the nodes that reach MayBeNonUniform are found once, by a
+                // search of the reversed edges, instead of a search from each requirement
+                var reaching = ReachBackward(MayBeNonUniform);
                 foreach (var requirement in roots)
                 {
-                    if (Reach([requirement.Node])[MayBeNonUniform])
+                    if (reaching[requirement.Node])
                     {
                         var message = requirement.Message + " (https://gpuweb.github.io/gpuweb/wgsl/#uniformity)";
                         if (severity == WgslSeverity.Error)
@@ -286,6 +288,40 @@ internal sealed class WgslUniformity
         {
             function.Uniformity = tags;
         }
+    }
+
+    /// <summary>Returns the nodes from which a node is reachable.</summary>
+    private bool[] ReachBackward(int target)
+    {
+        var reversed = new List<int>[_edges.Count];
+        for (var node = 0; node < _edges.Count; node++)
+        {
+            foreach (var next in _edges[node])
+            {
+                (reversed[next] ??= []).Add(node);
+            }
+        }
+
+        var visited = new bool[_edges.Count];
+        visited[target] = true;
+        var stack = new Stack<int>();
+        stack.Push(target);
+        while (stack.Count > 0)
+        {
+            if (reversed[stack.Pop()] is not { } previous)
+                continue;
+
+            foreach (var node in previous)
+            {
+                if (!visited[node])
+                {
+                    visited[node] = true;
+                    stack.Push(node);
+                }
+            }
+        }
+
+        return visited;
     }
 
     private bool[] Reach(List<int> roots)

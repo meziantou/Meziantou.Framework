@@ -885,8 +885,47 @@ internal sealed class FragmentationFlow
         }
 
         Ranges.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+        _rangeMaxEnds = null;
         Groups?.Sort(static (a, b) => a.Start.CompareTo(b.Start));
     }
+
+    /// <summary>
+    /// Returns the index of the first range of <see cref="Ranges"/> such that every range before it ends at or before a position
+    /// (the ranges are sorted by start, not by end: the search uses the maximum of the ends of the ranges up to each index).
+    /// </summary>
+    public int GetFirstRangeEndingAfter(double position)
+    {
+        if (_rangeMaxEnds is null || _rangeMaxEnds.Length != Ranges.Count)
+        {
+            _rangeMaxEnds = new double[Ranges.Count];
+            var max = double.NegativeInfinity;
+            for (var i = 0; i < Ranges.Count; i++)
+            {
+                max = Math.Max(max, Ranges[i].RangeEnd);
+                _rangeMaxEnds[i] = max;
+            }
+        }
+
+        var low = 0;
+        var high = _rangeMaxEnds.Length;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (_rangeMaxEnds[middle] <= position + Epsilon)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>The maximum of the ends of the ranges of <see cref="Ranges"/> up to each index (see <see cref="GetFirstRangeEndingAfter"/>).</summary>
+    private double[]? _rangeMaxEnds;
 
     /// <summary>
     /// Returns the forced breaks of a portion of the strip, in the flow and in its parallel flows (the contents of the boxes whose

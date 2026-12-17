@@ -858,9 +858,11 @@ internal static partial class ColumnBreaker
             }
 
             // The ranges of breakable positions: the latest position in the fragmentainer
-            foreach (var unresolvedRange in _flow.Ranges)
+            // (from the first range that ends after the position: the ranges before it were passed)
+            var ranges = _flow.Ranges;
+            for (var rangeIndex = _flow.GetFirstRangeEndingAfter(_position); rangeIndex < ranges.Count; rangeIndex++)
             {
-                var range = unresolvedRange.ResolveRepeated();
+                var range = ranges[rangeIndex].ResolveRepeated();
                 if (range.Position >= scanEnd - Epsilon)
                     break;
 
@@ -871,6 +873,11 @@ internal static partial class ColumnBreaker
                 if (range.Position > limit + Epsilon)
                 {
                     shortage = Math.Min(shortage, range.Position + range.CloneEndEdges - limit);
+
+                    // (with a single origin, the next ranges start after the limit too, and their shortage is not smaller)
+                    if (_pieces.Count == 1 && range.Position - limit >= shortage - Epsilon)
+                        break;
+
                     continue;
                 }
 
@@ -2259,9 +2266,15 @@ internal static partial class ColumnBreaker
             }
         }
 
-        foreach (var range in flow.Ranges)
+        for (var rangeIndex = flow.GetFirstRangeEndingAfter(current); rangeIndex < flow.Ranges.Count; rangeIndex++)
         {
-            if (range.Position >= end - Epsilon || range.RangeEnd <= current + Epsilon || (range.FollowingMonolithicBlockSize > blockSize + Epsilon && !flow.SlicesMonolithicContent))
+            var range = flow.Ranges[rangeIndex];
+
+            // (the ranges are sorted by start: the next ones start after the end, or after the break that was found)
+            if (range.Position >= end - Epsilon || (result is { } best && best.Position <= range.Position))
+                break;
+
+            if (range.RangeEnd <= current + Epsilon || (range.FollowingMonolithicBlockSize > blockSize + Epsilon && !flow.SlicesMonolithicContent))
                 continue;
 
             // The start of the range when it is a possible break, else its end (the empty block size of the box overflows the

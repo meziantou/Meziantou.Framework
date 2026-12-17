@@ -36,6 +36,19 @@ public sealed class MultiColumnLayoutTests : IDisposable
 
     private static IReadOnlyList<BoxFragment> GetFragments(Document document, string id) => document.GetLayoutEngine().GetFragments(document.GetElementById(id)!);
 
+    [Fact(DisableParallelization = true)]
+    public void ManyEmptyBoxes_AreFragmentedInLinearTime()
+    {
+        // The breaks inside the empty block size of the boxes are searched from the first box that ends after the start of the
+        // column up to the first one after its end, not over the whole flow
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<div style='width: 100px; height: 100px; columns: 1; column-gap: 0; column-fill: auto'>");
+        html.Insert(html.Length, "<div style='height: 20px'></div>", Count);
+        html.Append("<div id=last style='height: 20px'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting many empty boxes", TimeSpan.FromSeconds(20), () => GetClientRects(Parse(html.ToString()), "last"));
+        Assert.Equal([Rect(Count / 5 * 100, 0, 100, 20)], rects);
+    }
+
     [Fact]
     public void ColumnCountAndWidth_PseudoAlgorithm()
     {

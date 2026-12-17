@@ -1126,8 +1126,11 @@ internal sealed partial class LayoutEngine
             foreach (var item in group.Items)
             {
                 // (also a box whose block size does not follow its contents that ends before the break while its contents continue
-                // after it, e.g. a body as tall as the page area of the first page followed by its block-end margin)
-                if (item.Start < position - BreakAnchorEpsilon && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)))
+                // after it, e.g. a body as tall as the page area of the first page followed by its block-end margin, or whose contents
+                // break before it for the page, e.g. at a forced break, while the flow of the container breaks at its end: the
+                // contents of the page are shorter than the page)
+                if (item.Start < position - BreakAnchorEpsilon && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)
+                    || (item.IsDefiniteBox && item.Map?.GetRange(index) is { Start: var itemStart } && itemStart > item.Start + BreakAnchorEpsilon && itemStart < position - BreakAnchorEpsilon)))
                 {
                     breakItem = item;
                     count++;
@@ -1144,8 +1147,10 @@ internal sealed partial class LayoutEngine
             // contents break before)
             // The item may also break after the break of the flow of the container, at the end of a truncated margin that contains it
             // (a forced break after a block whose block-end margin ends after the end of the fragmentainer, or a break between two
-            // blocks whose margins are truncated, the first one ending at the end of the fragmentainer)
-            var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start + BreakAnchorEpsilon
+            // blocks whose margins are truncated, the first one ending at the end of the fragmentainer), or at its own start (a
+            // forced break after empty boxes whose margins collapse with the start of the box, see ColumnBreaker.GetForcedBreakBefore:
+            // the first range of the map starts at negative infinity, a range that starts at the start of the item follows a break)
+            var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start - BreakAnchorEpsilon
                 && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)
                     || (rangeStart > position && (breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon || IsBreakAfterTruncatedMargins(breakItem.Flow, rangeStart, position)))) ? rangeStart : position;
             var inner = GetInnerBreakPosition(breakItem.Flow, start, index);

@@ -1592,7 +1592,7 @@ internal static partial class ColumnBreaker
                     {
                         // (a new generation: the parallel flows of the item start again when the item does, after a break before it)
                         var canBreakBefore = (item.CanBreakBefore && offset > Epsilon) || isResumedStart;
-                        var cursor = new FlowCursor(item.Flow, item.Map, GetForcedBreakBefore(item.Flow, item.Start), item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore, includesStart: true) { BreaksBeforeAsLastResort = item.BreaksBeforeAsLastResort };
+                        var cursor = new FlowCursor(item.Flow, item.Map, GetForcedBreakBefore(item.Flow, item.Start, breaksAtStart: offset > Epsilon), item.Flow.ContentEnd, _index, item.Flow.NextGeneration(), canBreakBefore, includesStart: true) { BreaksBeforeAsLastResort = item.BreaksBeforeAsLastResort };
                         cursor.SetOrigin(origin);
                         // (the pages slice the monolithic content that does not fit in the page instead: SlicesMonolithicContent)
                         if (!item.CanGrow && !double.IsNaN(item.LeadingMonolithicEnd) && GetItemEndOffset(item) <= blockSize + Epsilon
@@ -2139,9 +2139,14 @@ internal static partial class ColumnBreaker
     /// forced break is taken: the contents after it start the next fragmentainer, the ones before it stay before the start of the
     /// box (the origin of the fragmentainer does not change).
     /// </summary>
-    private static double GetForcedBreakBefore(FragmentationFlow flow, double start)
+    /// <param name="breaksAtStart">
+    /// Whether a forced break between two siblings at the start of the box is taken too: the box starts after the start of the
+    /// fragmentainer, after the empty boxes whose margins collapse with its start (e.g. an empty paragraph at the start of a body
+    /// as tall as the page area of the first page). As in Chromium, the boxes before the break are content of the fragmentainer.
+    /// </param>
+    private static double GetForcedBreakBefore(FragmentationFlow flow, double start, bool breaksAtStart = false)
     {
-        if (!HasForcedBreakBefore(flow, start, depth: 0))
+        if (!HasForcedBreakBefore(flow, start, breaksAtStart, depth: 0))
             return start;
 
         var contentStart = start;
@@ -2164,14 +2169,14 @@ internal static partial class ColumnBreaker
         return contentStart - (4 * Epsilon);
 
         // (also in the parallel flows of the contents before the start: the items of a flex container)
-        static bool HasForcedBreakBefore(FragmentationFlow flow, double start, int depth)
+        static bool HasForcedBreakBefore(FragmentationFlow flow, double start, bool breaksAtStart, int depth)
         {
             foreach (var candidate in flow.Candidates)
             {
-                if (candidate.Position >= start - Epsilon)
+                if (candidate.Position > start + Epsilon)
                     break;
 
-                if (candidate.Appeal == BreakAppeal.Forced)
+                if (candidate.Appeal == BreakAppeal.Forced && (candidate.Position < start - Epsilon || (breaksAtStart && candidate.IsBetweenSiblings)))
                     return true;
             }
 
@@ -2184,7 +2189,7 @@ internal static partial class ColumnBreaker
 
                     foreach (var item in group.Items)
                     {
-                        if (HasForcedBreakBefore(item.Flow, start, depth + 1))
+                        if (HasForcedBreakBefore(item.Flow, start, breaksAtStart, depth + 1))
                             return true;
                     }
                 }

@@ -684,6 +684,66 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
+    [InlineData("html, body { height: 100% }", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
+    [InlineData("html, body { height: 100% }", "<p style='break-before: page'></p><p id=p style='break-before: page'></p>")]
+    [InlineData("html, body { height: 100% }", "<p></p><p id=p style='break-before: page'></p>")]
+    [InlineData("html, body { height: 100% }", "<div><p></p></div><div><p id=p style='break-before: page'></p></div>")]
+    [InlineData("html { height: 100% }", "<p></p><p id=p style='break-before: page'></p>")]
+    [InlineData("body { height: 100% }", "<p></p><p id=p style='break-before: page'></p>")]
+    public void Pages_ForcedBreakAfterAnEmptyBlockStartsANewPage(string style, string html)
+    {
+        // As in Chromium, a forced break after an empty block (whose margins collapse through it) is honored: the first page
+        // (300px wide) contains only the empty block, and the block after the break starts the second page, in its width (400px)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { margin-right: 100px } body { margin: 8px } p { margin: 0 0 10px; height: auto } #p { height: 20px } {{style}}</style>
+            {{html}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var (page, rect) = GetPageRects(pages, document.GetElementById("p")!).Single();
+        Assert.Equal(1, page);
+        Assert.Equal(384, rect.Width);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    [InlineData("html, body { height: 100% } p { margin: 10px 0 }")]
+    public void Pages_ForcedBreakBeforeTheFirstBlockDoesNotAddABlankPage(string style)
+    {
+        // The forced break before the first block of the document is not taken (there is no content before it): the block stays on
+        // the first page (a body as tall as the page area overflows it by its margins, on a second page)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { margin: 8px } {{style}}</style>
+            <p id=p style='break-before: page; height: 20px'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(0, GetPageRects(pages, document.GetElementById("p")!).Single().Page);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("body { height: 100vh }")]
+    [InlineData("body { min-height: 100vh }")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ParagraphsAfterSuccessiveForcedBreaksAreLaidOutInTheWidthOfTheirPage(string style)
+    {
+        // Each paragraph starts a page: the first page is 300px wide, the left pages 380px and the right pages 360px
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px 0 20px } @page :first { margin-right: 80px } @page :left { margin-right: 0 } body { margin: 8px } p { margin: 0 0 10px; height: 20px } {{style}}</style>
+            <p id=a></p><p id=b style='break-before: page'></p><p id=c style='break-before: page'></p><p id=d style='break-before: page'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 364d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(2, 344d)], GetPageRects(pages, document.GetElementById("c")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(3, 364d)], GetPageRects(pages, document.GetElementById("d")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("", "<div></div>")]
     [InlineData("", "<div><div></div></div>")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div></div>")]

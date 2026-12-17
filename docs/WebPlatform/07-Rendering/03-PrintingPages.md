@@ -130,6 +130,9 @@ var pages = context.RenderPages();
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
   Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
   block is kept.
+- As in Chromium, a forced break after empty blocks (an empty paragraph at the start of the body) starts a new page, also
+  with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. A forced
+  break before the first block of the document is ignored.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header
   stays with the rows after it; a taller header is printed once, and the rows after it may start the next page (a row with

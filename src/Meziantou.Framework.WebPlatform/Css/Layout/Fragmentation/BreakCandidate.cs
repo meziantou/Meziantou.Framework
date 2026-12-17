@@ -92,6 +92,13 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
     public bool IsBetweenMargins { get; init; }
 
     /// <summary>
+    /// Whether the break is a forced break between two sibling boxes (class A): it is taken also at the start of a parallel flow,
+    /// after the empty boxes before it whose margins collapse with the start of the box of the flow (see
+    /// <c>ColumnBreaker.GetForcedBreakBefore</c>).
+    /// </summary>
+    public bool IsBetweenSiblings { get; init; }
+
+    /// <summary>
     /// How much the block-start side of the line box after the break is trimmed by <c>text-box-trim</c> when it is the first
     /// formatted line of a fragmentainer (https://drafts.csswg.org/css-inline-3/#text-box-trim: "each column of a multi-column
     /// container"): the fragmentainer starts that far after <see cref="Position"/> (the trimmed part of the line overflows its

@@ -521,7 +521,7 @@ internal static partial class TextShaper
         }
 
         var isReversed = shapedRightToLeft != isRightToLeft;
-        var buffer = workspace.Buffer;
+        var buffer = workspace.GetBuffer(end - start);
         var turkic = (synthesis & (Synthesis.Uppercase | Synthesis.Lowercase)) != Synthesis.None && TextTransformer.UsesTurkicCasing(options.Language);
         AddCharacters(buffer, codePoints, start, end, synthesis, turkic, isReversed);
 
@@ -587,10 +587,10 @@ internal static partial class TextShaper
         }
         catch (FontException)
         {
-            // The layout tables of the font cannot be used (malformed, or too much work for the text): the characters are
-            // drawn with the glyphs of the character map
+            // The layout tables of the font cannot be used (malformed, or too much work or too many glyphs for the text): the
+            // characters are drawn with the glyphs of the character map
             AddCharacters(buffer, codePoints, start, end, synthesis, turkic, isReversed);
-            workspace.ShapeWithoutLayout(face, isVertical);
+            ShapingWorkspace.ShapeWithoutLayout(buffer, face, isVertical);
             if (shapedRightToLeft)
             {
                 buffer.Reverse();

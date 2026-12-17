@@ -55,7 +55,7 @@ internal sealed partial class GridLayoutAlgorithm
     }
 
     /// <summary>The items that participate in the sizing of the axis being sized (see <see cref="CollectSizingItems(GridAxis)"/>).</summary>
-    private readonly List<GridSizingItem> _sizingItems = [];
+    private readonly GridSizingItemCollection _sizingItems = [];
 
     /// <summary>
     /// Collects the items that participate in the sizing of the tracks of an axis: the grid items, except the subgrids that are
@@ -64,9 +64,9 @@ internal sealed partial class GridLayoutAlgorithm
     /// </summary>
     private void CollectSizingItems(GridAxis axis) => CollectSizingItems(axis, _sizingItems);
 
-    private void CollectSizingItems(GridAxis axis, List<GridSizingItem> output)
+    private void CollectSizingItems(GridAxis axis, GridSizingItemCollection output)
     {
-        output.Clear();
+        output.Reset();
         foreach (var item in _items)
         {
             if (_isLanes && !_lanesPlaced && axis == _laneAxis && item.IsLanesAuto)
@@ -220,22 +220,25 @@ internal sealed partial class GridLayoutAlgorithm
         // 3. "Increase sizes to accommodate spanning items crossing content-sized tracks", by increasing span
         if (maxSpan > 1)
         {
-            var group = new List<GridSizingItem>();
-            for (var span = 2; span <= maxSpan; span++)
+            // The items are grouped by span in one pass (not a pass over all the items for each span up to the largest one)
+            var groups = new SortedDictionary<int, List<GridSizingItem>>();
+            foreach (var item in _sizingItems)
             {
-                group.Clear();
-                foreach (var item in _sizingItems)
+                if (item.Span > 1 && !SpansFlexibleTrack(item, tracks))
                 {
-                    if (item.Span == span && !SpansFlexibleTrack(item, tracks))
+                    if (!groups.TryGetValue(item.Span, out var group))
                     {
-                        group.Add(item);
+                        group = [];
+                        groups.Add(item.Span, group);
                     }
-                }
 
-                if (group.Count > 0)
-                {
-                    ResolveSpanningItems(axis, tracks, group, mode, flexible: false);
+                    group.Add(item);
                 }
+            }
+
+            foreach (var group in groups.Values)
+            {
+                ResolveSpanningItems(axis, tracks, group, mode, flexible: false);
             }
         }
 

@@ -637,9 +637,13 @@ internal sealed partial class InlineLayoutAlgorithm
 
         var position = _lineStartOffset + inlinePosition;
         var stop = Math.Floor((position / size) + 1e-9) * size;
-        while (stop - position < GetHalfCh(item.Style) - 1e-9)
+        var minAdvance = GetHalfCh(item.Style) - 1e-9;
+        var gap = stop - position;
+        if (gap < minAdvance)
         {
-            stop += size;
+            // Skip the tab stops closer than 0.5ch in one step: a tiny tab size would need millions of steps, and adding the
+            // size to a large position may not change it
+            stop += Math.Ceiling((minAdvance - gap) / size) * size;
         }
 
         return stop - position;

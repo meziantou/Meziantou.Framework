@@ -90,6 +90,29 @@ public sealed class CssAnimationsTests : IDisposable
         Assert.Equal("50px", GetComputed(document.GetElementById("target")!, "height"));
     }
 
+    [Fact(Timeout = 20_000)]
+    public async Task KeyframesWithManyRepeatedKeysAndDeclarations()
+    {
+        await Task.Yield();
+
+        const int Count = 2000;
+        var keys = string.Join(", ", Enumerable.Repeat("0%", Count));
+        var declarations = string.Join("; ", Enumerable.Range(0, Count).Select(i => $"--p{i}: {i}"));
+        var document = Load($"<style>@keyframes a {{ {keys} {{ {declarations} }} 50%, 50%, from {{ --p0: 1000 }} }} #target {{ animation: a 100s paused }}</style><div id=target></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var animation = Assert.Single(document.GetElementById("target")!.GetAnimations());
+        var effect = Assert.IsType<KeyframeEffect>(animation.Effect);
+
+        // The keyframes of an effect detached from its CSS animation are the property values as specified
+        animation.Effect = null;
+        var keyframes = effect.GetKeyframes();
+        Assert.Equal([0d, 0.5d], keyframes.Select(keyframe => keyframe.ComputedOffset));
+        Assert.Equal(Count, keyframes[0].Properties.Count);
+        Assert.Equal("1999", keyframes[0].Properties["--p1999"]);
+        Assert.Equal(new KeyValuePair<string, string>("--p0", "1000"), keyframes[0].Properties.Last());
+        Assert.Equal(new KeyValuePair<string, string>("--p0", "1000"), Assert.Single(keyframes[1].Properties));
+    }
+
     [Fact]
     public void PathInterpolation()
     {

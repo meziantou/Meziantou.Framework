@@ -401,6 +401,14 @@ internal sealed class DisplayPath
         Close();
     }
 
+    /// <summary>Adds the subpaths of a path (not its fill rule).</summary>
+    public void AddPath(DisplayPath path)
+    {
+        RoundedRect = null;
+        _verbs.AddRange(path._verbs);
+        _points.AddRange(path._points);
+    }
+
     /// <summary>Adds a closed subpath of a quadrilateral.</summary>
     public void AddQuad(PhysicalOffset p1, PhysicalOffset p2, PhysicalOffset p3, PhysicalOffset p4)
     {

@@ -13,6 +13,10 @@ internal sealed partial class SoftwareRenderer
     private const int MaxLanes = 64;
     private const int MaxQuads = MaxLanes / 4;
 
+    // The number of vertices of a draw that are fetched, shaded and assembled together, so that the memory of a draw does not
+    // depend on its vertex count. It is a multiple of the sizes of the primitives, so the primitives of a list do not cross chunks.
+    private const uint DrawChunkSize = 6 * 8192;
+
     private static readonly (double X, double Y)[] SinglePosition = [(0.5, 0.5)];
     private static readonly (double X, double Y)[] FourPositions = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.625), (0.625, 0.875)];
 
@@ -109,33 +113,63 @@ internal sealed partial class SoftwareRenderer
     private void Draw(DrawContext context, GpuDrawCommand draw, uint count, uint instanceCount, uint first, int baseVertex, uint firstInstance)
     {
         var topology = draw.Pipeline.Descriptor.Primitive.Topology;
-        var indices = GetIndices(draw, count, first, baseVertex, topology);
+
+        // The primitives of a strip share vertices with the previous primitive: a chunk starts with the last vertices of the previous chunk
+        var overlap = topology switch
+        {
+            GpuPrimitiveTopology.LineStrip => 1u,
+            GpuPrimitiveTopology.TriangleStrip => 2u,
+            _ => 0u,
+        };
+
+        var allIndices = count <= DrawChunkSize ? GetIndices(draw, 0, count, first, baseVertex, topology) : null;
         for (var instance = 0u; instance < instanceCount; instance++)
         {
-            var vertices = context.ShadeVertices(indices, firstInstance + instance);
             var primitiveIndex = 0u;
-            foreach (var primitive in AssemblePrimitives(indices, topology))
+            var start = 0u;
+            var stripStart = 0L;
+            while (true)
             {
-                var corners = new ClipVertex[primitive.Length];
-                for (var i = 0; i < primitive.Length; i++)
+                var chunkCount = Math.Min(DrawChunkSize, count - start);
+                var indices = allIndices ?? GetIndices(draw, start, chunkCount, first, baseVertex, topology);
+                var vertices = context.ShadeVertices(indices, firstInstance + instance);
+
+                // The winding of the triangles of a strip depends on their position in the strip, which can start in a previous chunk
+                var parity = (int)(Math.Max(0L, start - stripStart) & 1);
+                foreach (var primitive in AssemblePrimitives(indices, topology, parity))
                 {
-                    corners[i] = vertices[primitive[i]];
+                    var corners = new ClipVertex[primitive.Length];
+                    for (var i = 0; i < primitive.Length; i++)
+                    {
+                        corners[i] = vertices[primitive[i]];
+                    }
+
+                    switch (corners.Length)
+                    {
+                        case 3:
+                            DrawTriangle(context, corners, primitiveIndex);
+                            break;
+                        case 2:
+                            DrawLine(context, corners, primitiveIndex);
+                            break;
+                        default:
+                            DrawPoint(context, corners[0], primitiveIndex);
+                            break;
+                    }
+
+                    primitiveIndex++;
                 }
 
-                switch (corners.Length)
+                if (count - start <= DrawChunkSize)
+                    break;
+
+                var lastRestart = Array.LastIndexOf(indices, -1L);
+                if (lastRestart >= 0)
                 {
-                    case 3:
-                        DrawTriangle(context, corners, primitiveIndex);
-                        break;
-                    case 2:
-                        DrawLine(context, corners, primitiveIndex);
-                        break;
-                    default:
-                        DrawPoint(context, corners[0], primitiveIndex);
-                        break;
+                    stripStart = start + lastRestart + 1L;
                 }
 
-                primitiveIndex++;
+                start += chunkCount - overlap;
             }
 
             context.Flush();
@@ -181,10 +215,11 @@ internal sealed partial class SoftwareRenderer
         return count > 0 && instanceCount > 0;
     }
 
-    /// <summary>The vertex indices of the draw (with the base vertex); -1 is a primitive restart.</summary>
-    private static long[] GetIndices(GpuDrawCommand draw, uint count, uint first, int baseVertex, GpuPrimitiveTopology topology)
+    /// <summary>The vertex indices of <paramref name="count"/> vertices of the draw from the vertex <paramref name="start"/> (with the base vertex); -1 is a primitive restart.</summary>
+    private static long[] GetIndices(GpuDrawCommand draw, uint start, uint count, uint first, int baseVertex, GpuPrimitiveTopology topology)
     {
         var indices = new long[count];
+        first += start;
         if (!draw.Indexed || draw.IndexBuffer is not { } indexBuffer)
         {
             for (var i = 0u; i < count; i++)
@@ -215,8 +250,11 @@ internal sealed partial class SoftwareRenderer
         return indices;
     }
 
-    /// <summary>The primitives of a topology, as positions in the indices (https://gpuweb.github.io/gpuweb/#primitive-assembly).</summary>
-    private static IEnumerable<int[]> AssemblePrimitives(long[] indices, GpuPrimitiveTopology topology)
+    /// <summary>
+    /// The primitives of a topology, as positions in the indices (https://gpuweb.github.io/gpuweb/#primitive-assembly).
+    /// <paramref name="parity"/> is the position, modulo 2, of the first index in its strip when the strip starts before the indices.
+    /// </summary>
+    private static IEnumerable<int[]> AssemblePrimitives(long[] indices, GpuPrimitiveTopology topology, int parity)
     {
         var size = topology switch
         {
@@ -241,7 +279,7 @@ internal sealed partial class SoftwareRenderer
                 for (var i = start; i + size <= end; i++)
                 {
                     // The odd triangles of a strip keep their first vertex and their winding: (i, i + 2, i + 1)
-                    yield return size == 3 ? ((i - start) % 2 == 0 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) : [i, i + 1];
+                    yield return size == 3 ? ((i - start + parity) % 2 == 0 ? [i, i + 1, i + 2] : [i, i + 2, i + 1]) : [i, i + 1];
                 }
             }
             else
@@ -258,6 +296,7 @@ internal sealed partial class SoftwareRenderer
             }
 
             start = end + 1;
+            parity = 0;
         }
     }
 }

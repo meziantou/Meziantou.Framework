@@ -2515,40 +2515,22 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-in-iframe-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-in-iframe-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images when moved under canvas": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-on-body-in-iframe-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images on the body": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-on-body-in-iframe-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images on the body when moved under canvas": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-on-html-in-iframe-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images on the body": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-image-on-html-in-iframe-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images on the body": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-png-images-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2674,31 +2656,19 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-background-image-iframe-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-background-image-iframe-modified-ignored.tentative.https.sub.html": {
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-background-image-iframe-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-images-iframe-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-images-iframe-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/details-content-after-image-ignored.tentative.https.sub.html": {
     "total": 1

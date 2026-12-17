@@ -7,6 +7,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 [IdlInterface("HTMLOptionsCollection", "https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmloptionscollection")]
 public sealed class HtmlOptionsCollection : HtmlCollection
 {
+    // Same limit as Firefox (kMaxDynamicSelectLength): the length and indexed setters do not add more options
+    private const uint MaxDynamicLength = 100_000;
+
     private readonly HtmlSelectElement _select;
 
     internal HtmlOptionsCollection(HtmlSelectElement select)
@@ -26,7 +29,7 @@ public sealed class HtmlOptionsCollection : HtmlCollection
             var current = base.Length;
             if (value > current)
             {
-                if (value > 100_000)
+                if (value > MaxDynamicLength)
                     return;
 
                 _select.AppendNewOptionElements(value - current);
@@ -68,6 +71,10 @@ public sealed class HtmlOptionsCollection : HtmlCollection
         {
             if (index > length)
             {
+                // Same as Firefox, which sets the length to the index first: nothing changes above the limit
+                if (index > MaxDynamicLength)
+                    return;
+
                 _select.AppendNewOptionElements(index - length);
             }
 

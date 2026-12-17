@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -102,6 +103,19 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_TooManyChainedThreads_ThrowInsufficientExecutionStackException()
+    {
+        // The layout of a deep tree continues on new threads, which all wait with a full stack until it completes: a tree
+        // that needs more threads than the limit is not laid out (the test starts at the limit, so the first new thread is
+        // one too many)
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            Assert.Throws<InsufficientExecutionStackException>(() => document.GetLayoutEngine().EnsureLayout());
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_IncrementalPatchWithContentVisibility_DoesNotOverflowTheStack()
     {
         // After a change of the DOM, the patched box tree collects its content-visibility: auto boxes again
@@ -109,6 +123,23 @@ public sealed class LayoutEngineTests : IDisposable
         {
             var engine = document.GetLayoutEngine();
             Assert.NotNull(engine.EnsureLayout());
+            document.GetElementById("leaf")!.AppendChild(document.CreateTextNode("y"));
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Equal(1, engine.BoxTreePatchCount);
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_IncrementalPatchOfDeepSubtree_DoesNotOverflowTheStack()
+    {
+        // The patch builds the boxes of the outermost element again, with all its descendants (the ancestors of the changed
+        // leaf), and compares the counter operations of the previous and new boxes of the subtree
+        RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            document.Body!.FirstElementChild!.SetAttribute("style", "color: red");
             document.GetElementById("leaf")!.AppendChild(document.CreateTextNode("y"));
             Assert.NotNull(engine.EnsureLayout());
             Assert.Equal(1, engine.BoxTreePatchCount);
@@ -159,6 +190,20 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedInlineBoxes_LayoutShiftTracking_DoesNotOverflowTheStack()
+    {
+        // The inline boxes are not tracked, so the opacity of the text is computed from all of its nested inline ancestors
+        RunOnDeepTree(10_000, "", "span", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var entries = new List<PerformanceEntry>();
+            var observer = new PerformanceObserver(document.DefaultView!, (list, _, _) => entries.AddRange(list.GetEntries()));
+            observer.Observe(new PerformanceObserverInit { Type = "layout-shift" });
+            Assert.True(document.GetLayoutEngine().LayoutCount > 0);
+            Assert.Empty(entries);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedInlineBoxes_DoNotOverflowTheStack()
     {
         // The items of the inline formatting context are collected from the nested inline boxes (with their styles on the first
@@ -170,6 +215,135 @@ public sealed class LayoutEngineTests : IDisposable
             Assert.NotNull(engine.EnsureLayout());
             Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
             Assert.True(document.DocumentElement!.ScrollWidth > 0);
+        });
+    }
+
+    [Theory]
+    [InlineData("body::first-line { color: rgb(0, 128, 0) }", "#008000")]
+    [InlineData("", "#ff0000")]
+    public void DeeplyNestedInlineBoxes_Painting_DoesNotOverflowTheStack(string firstLineStyle, string expectedColor)
+    {
+        // The colors of the backgrounds of the inline boxes on the first line are resolved with their styles inheriting from
+        // ::first-line through all of their nested inline ancestors
+        RunOnDeepTree(10_000, "body { color: rgb(255, 0, 0) } #leaf { background: currentcolor } " + firstLineStyle, "span", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var dump = document.GetDisplayList()!.Dump();
+            Assert.Contains("fill " + expectedColor + "  [span#leaf]", dump, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("span")]
+    [InlineData("div")]
+    public void DeeplyNestedBoxes_FirstLetter_DoesNotOverflowTheStack(string element)
+    {
+        // The first letter of the body is searched in its nested inline boxes, or in its first block child
+        RunOnDeepTree(10_000, "body::first-letter { color: rgb(255, 0, 0) }", element, "<span id=leaf>xy</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("::first-letter", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("span")]
+    [InlineData("div")]
+    public void DeeplyNestedBoxes_CaretLines_DoNotOverflowTheStack(string element)
+    {
+        // The lines of the caret navigation are collected from the nested block boxes of the document, or from the nested inline
+        // boxes of the line (with the logical order of the boxes of the block container)
+        RunOnDeepTree(10_000, "", element, "<span id=leaf>abc</span>", (document, _) =>
+        {
+            var text = document.GetElementById("leaf")!.FirstChild!;
+            var line = Assert.Single(CaretLineCollector.Collect(document.GetLayoutEngine(), document, editingHost: null));
+            Assert.Equal(["a", "b", "c"], line.Units.Select(unit => unit.Text));
+            Assert.All(line.Units, unit => Assert.Same(text, unit.Node));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedInlineBoxesAroundBlock_DoNotOverflowTheStack()
+    {
+        // The nested inline boxes are split around the block, from the block container of the outermost one
+        RunOnDeepTree(10_000, "", "span", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Theory]
+    [InlineData("<span id=leaf><span id=expected>x</span></span>")]
+    [InlineData("<span id=leaf><div id=expected>x</div></span>")]
+    public void DeeplyNestedInlineBoxes_AnchorBox_DoesNotOverflowTheStack(string leaf)
+    {
+        // The anchor box of an inline anchor (or of an inline anchor split around a block, which spans the block) is searched in
+        // the fragments of its block container, through the fragments of its nested inline ancestors
+        RunOnDeepTree(10_000, "#leaf { anchor-name: --a } #positioned { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(right); width: 10px; height: 10px }", "span", leaf, (document, _) =>
+        {
+            var positioned = document.CreateElement("div");
+            positioned.Id = "positioned";
+            document.Body!.AppendChild(positioned);
+            var engine = document.GetLayoutEngine();
+            var anchorRect = engine.GetBorderBoxRect(document.GetElementById("expected")!)!.Value;
+            var positionedRect = engine.GetBorderBoxRect(positioned)!.Value;
+            Assert.True(anchorRect.Bottom > 0);
+            Assert.Equal(anchorRect.Bottom, positionedRect.Y);
+            Assert.Equal(anchorRect.Right, positionedRect.X);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedInlineBoxesAroundBlockInRuby_DoNotOverflowTheStack()
+    {
+        // The nested inline boxes of a ruby container are inlinified recursively: the block becomes an inline-level box
+        RunOnDeepTree(10_000, "body { display: ruby }", "span", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.True(tree.GetPrincipalBox(leaf)!.IsInlineLevel);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_CloneSubtree_DoesNotOverflowTheStack()
+    {
+        // A subtree is copied in the next fragmentainers of a fragmentation context (a monolithic box that continues in the next
+        // pages, a repeated table header or footer): each copy keeps the structure of its fragment, with its own parents
+        RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var root = document.GetLayoutEngine().EnsureLayout()!;
+            var copy = root.CloneSubtree(isRepeated: true);
+            Assert.Null(copy.Parent);
+            var leaf = document.GetElementById("leaf")!;
+            var count = 0;
+            var leafCopies = 0;
+            var pending = new Stack<(Fragment Fragment, Fragment Copy)>([(root, copy)]);
+            while (pending.TryPop(out var item))
+            {
+                count++;
+                Assert.NotSame(item.Fragment, item.Copy);
+                Assert.True(item.Copy.IsRepeated);
+                Assert.Equal(item.Fragment.Offset, item.Copy.Offset);
+                Assert.Equal(item.Fragment.ChildrenSpan.Length, item.Copy.ChildrenSpan.Length);
+                if (item.Copy is BoxFragment { Box: { Element: var owner, PseudoElement: null } } && ReferenceEquals(owner, leaf))
+                {
+                    leafCopies++;
+                }
+
+                for (var i = 0; i < item.Copy.ChildrenSpan.Length; i++)
+                {
+                    Assert.Same(item.Copy, item.Copy.ChildrenSpan[i].Parent);
+                    pending.Push((item.Fragment.ChildrenSpan[i], item.Copy.ChildrenSpan[i]));
+                }
+            }
+
+            Assert.True(count > 10_000);
+            Assert.Equal(1, leafCopies);
         });
     }
 
@@ -185,6 +359,63 @@ public sealed class LayoutEngineTests : IDisposable
             Assert.Equal(2, pages.Count);
             Assert.Equal(500, pages[0].Geometry.PageSize.Width);
             Assert.Equal(400, pages[1].Geometry.PageSize.Width);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_PagedTableCell_DoesNotOverflowTheStack()
+    {
+        // The fragments of the table cell, recorded during the layout of the strip, are found in the nested fragments of the strip
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 }", "div", "<table><tr><td><div style='height: 500px'></div></td></tr></table>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(2, session.GetPages().Count);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_InMonolithicBox_Pages_DoNotOverflowTheStack()
+    {
+        // The pages search the end of the content that overflows a monolithic box in all its descendants
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } body > div { contain: size; height: 100px }", "div", "<div id=leaf style='height: 50px'></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Single(session.GetPages());
+        });
+    }
+
+    [Theory]
+    [InlineData("<div id=leaf style='height: 50px'></div>", 1)]
+    [InlineData("<div style='height: 50px'></div><div id=leaf style='break-before: page; height: 50px'></div>", 2)]
+    public void DeeplyNestedBoxes_InAbsolutelyPositionedBox_Pages_DoNotOverflowTheStack(string leaf, int pageCount)
+    {
+        // An absolutely positioned box of the initial containing block stays unbroken on its page when its descendants fit in
+        // the rest of the page and have no forced page break: the pages search the end and the breaks of all its descendants
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } body > div { position: absolute; top: 0; left: 0; width: 400px }", "div", leaf, (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(pageCount, session.GetPages().Count);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxesWithBlockSize_Pages_DoNotOverflowTheStack()
+    {
+        // The contents of a box whose block size does not follow them are a parallel flow: each box adds a nested flow to break
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } div { height: 500px }", "div", "<div id=leaf></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(2, session.GetPages().Count);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_MultiColumnWithSpanner_DoNotOverflowTheStack()
+    {
+        // The boxes of a multi-column container with a column spanner are searched for the spanners they contain
+        RunOnDeepTree(10_000, "body { columns: 2; column-fill: auto; height: 300px } body::before { content: ''; display: block; height: 10px; column-span: all } body > div { height: 100px }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            Assert.NotNull(document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!));
         });
     }
 
@@ -220,6 +451,33 @@ public sealed class LayoutEngineTests : IDisposable
         RunOnDeepTree(10_000, "body > div { text-decoration: underline rgb(255, 0, 0) 1px; text-decoration-inset: 2px; text-decoration-skip-ink: none }", "div", "x", (document, _) =>
         {
             Assert.Contains("fill #ff0000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_Counters_DoNotOverflowTheStack()
+    {
+        // The counters are computed in the tree order of the boxes, from the root element, when the box of the ::before of the
+        // body needs them (before the box tree of the deep elements is built)
+        RunOnDeepTree(10_000, "div { counter-increment: c } body::before, #leaf::before { content: counter(c) }", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("generated-text \"10000\"", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ReversedCounter_DoesNotOverflowTheStack()
+    {
+        // The initial value of a reversed counter is computed from the increments of the boxes of its scope (the deep elements)
+        RunOnDeepTree(10_000, "body { counter-reset: reversed(c) } div { counter-increment: c -1 } body::before, #leaf::before { content: counter(c) }", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("generated-text \"1\"", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
         });
     }
 

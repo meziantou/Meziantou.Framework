@@ -102,6 +102,39 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Text_DeeplyNestedTextContentElements()
+    {
+        var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a<tspan id=s textLength=40 lengthAdjust=spacingAndGlyphs></tspan>b</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var tspan = Get<SvgTextContentElement>(document, "s");
+        Node parent = tspan;
+        for (var i = 0; i < 10_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "tspan"));
+        }
+
+        parent.AppendChild(document.CreateTextNode("cd"));
+
+        // A small stack: the text content elements are not walked with one stack frame per level of the tree
+        var count = 0;
+        var length = 0f;
+        var x = 0d;
+        var thread = new Thread(() =>
+        {
+            count = text.GetNumberOfChars();
+            length = tspan.GetComputedTextLength();
+            x = text.GetStartPositionOfChar(3).X;
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        // "cd" is stretched to the textLength of the outer tspan, and "b" moves after it
+        Assert.Equal(4, count);
+        Assert.Equal(40, length);
+        Assert.Equal(60, x);
+    }
+
+    [Fact]
     public void Text_OnPath()
     {
         var document = Parse("<svg><path id=p d='M 10 10 L 110 10 L 110 110'/><text style='font: 10px Ahem'><textPath id=t href='#p' startOffset=95>abc</textPath></text></svg>");
@@ -294,6 +327,23 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.False(polygon.IsPointInFill(new DomPointInit { X = 60, Y = 60 }));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Shapes_PointInStroke_TinyDashesAreSolid()
+    {
+        await Task.Yield();
+
+        // A dash too short for the length of the path (here scaled down by a large pathLength) gives too many dashes: the stroke
+        // is not dashed, as in Chromium. The last line has few dashes: the point is in a dash.
+        var document = Parse("<svg><line id=a x2=1000 stroke-width=10 stroke-dasharray=0.00001 pathLength=1e30 /><line id=b x2=1000 stroke-width=10 stroke-dasharray=1 pathLength=1e30 /><line id=c x2=1000 stroke-width=10 stroke-dasharray=100 pathLength=10000 /></svg>");
+        foreach (var id in new[] { "a", "b", "c" })
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            var line = Get<SvgGeometryElement>(document, id);
+            Assert.True(line.IsPointInStroke(new DomPointInit { X = 500.5, Y = 3 }));
+            Assert.False(line.IsPointInStroke(new DomPointInit { X = 500.5, Y = 6 }));
+        }
+    }
+
     [Fact]
     public void Ctm_TransformsAndViewBox()
     {
@@ -344,6 +394,20 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Same(document.GetElementById("u1"), document.ElementFromPoint(55, 5));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task HitTesting_ElementsTestedByAUseFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each group references the previous one 10 times: a point that misses the rect would test its 10^8 instances
+        var groups = "<g id=g0><rect width=10 height=10 /></g>" + string.Concat(Enumerable.Range(1, 8).Select(i =>
+            string.Create(CultureInfo.InvariantCulture, $"<g id=g{i}>") + string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"<use href='#g{i - 1}' />"), 10)) + "</g>"));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><defs>" + groups + "</defs><use id=u href='#g8' /></svg>");
+        Assert.Equal("s", document.ElementFromPoint(150, 150)!.Id);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal("u", document.ElementFromPoint(5, 5)!.Id);
+    }
+
     [Fact]
     public void HitTesting_DeeplyNestedGroups()
     {
@@ -386,6 +450,39 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(40, rect.X.BaseVal.Value);
         Assert.Equal(100, rect.Y.BaseVal.Value);
         Assert.Equal(40, rect.Width.BaseVal.Value);
+    }
+
+    [Fact]
+    public void SvgLength_DeeplyNestedSvgElementsWithoutViewBox()
+    {
+        var document = Parse("<svg id=root width=400 height=200></svg>");
+        Node parent = Get<SvgSvgElement>(document, "root");
+        for (var i = 0; i < 10_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "svg"));
+        }
+
+        var innermost = (Element)parent;
+        innermost.SetAttribute("width", "50%");
+        innermost.SetAttribute("height", "25%");
+        var rect = (SvgRectElement)innermost.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "rect"));
+        rect.SetAttribute("x", "10%");
+        rect.SetAttribute("y", "50%");
+
+        // A small stack: the sizes of the nested svg elements are not resolved with stack frames for each level of the tree
+        var x = 0f;
+        var y = 0f;
+        var thread = new Thread(() =>
+        {
+            x = rect.X.BaseVal.Value;
+            y = rect.Y.BaseVal.Value;
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        // The innermost svg element is 200x50: 50% and 25% of the size of the outermost one, inherited by the other ones
+        Assert.Equal(20, x);
+        Assert.Equal(25, y);
     }
 
     [Fact]
@@ -499,6 +596,20 @@ public sealed class SvgLayoutTests : IDisposable
         var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
         Assert.Equal((0d, 0d, 37d, 55d), (box.X, box.Y, box.Width, box.Height));
         Assert.Equal("s", document.ElementFromPoint(150, 150)!.Id);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task GetBBox_ElementsMeasuredByAUseFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each group references the previous one 10 times: the bounding box would measure the 10^8 instances of the rect
+        var groups = "<g id=g0><rect width=10 height=20 /></g>" + string.Concat(Enumerable.Range(1, 8).Select(i =>
+            string.Create(CultureInfo.InvariantCulture, $"<g id=g{i}>") + string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"<use href='#g{i - 1}' />"), 10)) + "</g>"));
+        var document = Parse("<svg><defs>" + groups + "</defs><use id=u href='#g8' /></svg>");
+        var box = Get<SvgGraphicsElement>(document, "u").GetBBox();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal((0d, 0d, 10d, 20d), (box.X, box.Y, box.Width, box.Height));
     }
 
     [Theory]

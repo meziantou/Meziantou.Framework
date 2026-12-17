@@ -930,10 +930,19 @@ public partial class Element : Node
             }
         }
 
+        var oldId = _id;
         _id = newId;
-        if (IsConnected && NodeDocument.HasFormAttributeElements)
+        if (!string.Equals(oldId, newId, StringComparison.Ordinal) && IsConnected && NodeDocument.HasFormAttributeElements)
         {
-            NodeDocument.OnIdChangedForFormAttributeElements();
+            if (oldId is not null)
+            {
+                NodeDocument.OnIdChangedForFormAttributeElements(oldId);
+            }
+
+            if (newId is not null)
+            {
+                NodeDocument.OnIdChangedForFormAttributeElements(newId);
+            }
         }
     }
 

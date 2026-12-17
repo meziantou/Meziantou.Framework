@@ -359,6 +359,25 @@ public sealed class MathLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GlyphAssembly_TheNumberOfGlyphsIsLimitedWhenTheAssemblyHasManyExtenders()
+    {
+        // An assembly of 1,000 tiny extenders, each repeated to reach a huge size
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        var parts = new MathAssemblyPart[1002];
+        parts[0] = new MathAssemblyPart(glyph, 0, 1, 10, IsExtender: false);
+        parts[^1] = new MathAssemblyPart(glyph, 1, 0, 10, IsExtender: false);
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            parts[i] = new MathAssemblyPart(glyph, 1, 1, 2, IsExtender: true);
+        }
+
+        var shaped = MathStretchyGlyphs.ShapeAssembly(font, 20, new MathConstruction([], parts, 0, 1), 1e9, vertical: true);
+        Assert.InRange(shaped.Glyphs.Length, parts.Length, MathStretchyGlyphs.MaxAssemblyGlyphs);
+        Assert.True(shaped.Ascent > 0);
+    }
+
+    [Fact]
     public void LargeOperator_IntrinsicSizesUseTheItalicCorrectionOfTheDisplayGlyph()
     {
         // The subscript of a large operator is moved by the italic correction of the glyph of its display size
@@ -582,4 +601,78 @@ public sealed class MathLayoutTests : IDisposable
 
         Assert.True(GetRect(document, "m").Bottom >= GetRect(document, "s7").Bottom);
     }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(MathFormattingContext.MaxNestedInlineStretchDepth, true)]
+    [InlineData(MathFormattingContext.MaxNestedInlineStretchDepth + 1, false)] // The innermost munder is laid out once, with the constraint 0
+    public void Stretching_NestedInlineStretchyScripts(int depth, bool stretched)
+    {
+        var document = Parse(GetNestedInlineStretchyScripts(depth), style: "");
+        Assert.Equal(stretched, GetRect(document, "arrow").Width >= 99);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Stretching_DeeplyNestedInlineStretchyScripts()
+    {
+        await Task.Yield();
+
+        // Each munder whose children all stretch lays them out twice: the ones nested too deeply lay them out once
+        var document = Parse(GetNestedInlineStretchyScripts(40), style: "");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.True(GetRect(document, "arrow").Width < 99);
+    }
+
+    [Fact]
+    public void EmbellishedOperator_NestedRows()
+    {
+        // The rows around the operator are an embellished operator: the outermost one has the spacing of an infix operator
+        static string GetMarkup(int depth)
+            => "<math><mn id=a>1</mn>" + string.Concat(Enumerable.Repeat("<mrow><mspace></mspace>", depth)) + "<mo>+</mo>"
+                + string.Concat(Enumerable.Repeat("</mrow>", depth)) + "<mn id=b>2</mn></math>";
+
+        var expected = GetRect(Parse(GetMarkup(1)), "b").Left;
+        Assert.True(expected > 40);
+        Assert.Equal(expected, GetRect(Parse(GetMarkup(50)), "b").Left);
+    }
+
+    [Theory]
+    [InlineData("<mo id=leaf>+</mo>", true, false)]
+    [InlineData("<mspace id=leaf></mspace>", false, true)]
+    public void EmbellishedOperator_DeeplyNestedRows(string leaf, bool isEmbellishedOperator, bool isSpaceLike)
+    {
+        // The nested rows are walked without recursion, on a thread with a small stack
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+                var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><math><mrow id=row>" + string.Concat(Enumerable.Repeat("<mrow>", 30_000)) + leaf + "</math>");
+                var tree = BoxTree.Build(document);
+                var row = tree.GetPrincipalBox(document.GetElementById("row")!)!;
+                Assert.Same(isEmbellishedOperator ? tree.GetPrincipalBox(document.GetElementById("leaf")!) : null, MathLayoutBoxes.GetCoreOperator(row));
+                Assert.Equal(isSpaceLike, MathLayoutBoxes.IsSpaceLike(row));
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+    }
+
+    /// <summary>
+    /// Returns munder elements whose children are a stretchy arrow and the next munder, nested <paramref name="depth"/> times; the
+    /// innermost one has the arrow <c>arrow</c>, stretched to the 100px of its mspace when its parent stretches its children.
+    /// </summary>
+    private static string GetNestedInlineStretchyScripts(int depth)
+        => "<math>" + string.Concat(Enumerable.Repeat("<munder><mo>&#x2192;</mo>", depth))
+            + "<munder><mo id=arrow>&#x2192;</mo><mspace width=100px height=10px></mspace></munder>"
+            + string.Concat(Enumerable.Repeat("</munder>", depth)) + "</math>";
 }

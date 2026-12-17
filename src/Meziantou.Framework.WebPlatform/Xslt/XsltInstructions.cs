@@ -96,17 +96,14 @@ internal sealed class XsltAvt
         if (ConstantValue is { } constant)
             return constant;
 
+        // Each part is counted before it is appended: the value of a part (e.g. the string value of a large node-set) can be long,
+        // and the value does not grow past the limit of the characters of the transformation
         var builder = new StringBuilder();
         foreach (var part in _parts)
         {
-            if (part is string text)
-            {
-                builder.Append(text);
-            }
-            else
-            {
-                builder.Append(XsltValues.ToStringValue(execution.Evaluate((XsltExpression)part)));
-            }
+            var value = part as string ?? XsltValues.ToStringValue(execution.Evaluate((XsltExpression)part));
+            execution.CountCharacters(value.Length);
+            builder.Append(value);
         }
 
         return builder.ToString();

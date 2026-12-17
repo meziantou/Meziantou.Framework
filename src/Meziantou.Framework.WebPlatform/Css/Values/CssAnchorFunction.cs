@@ -77,12 +77,65 @@ internal sealed class CssAnchorFunction
     /// <summary>Returns whether a function is a valid anchor function allowed in the context (its fallback can contain the allowed anchor functions).</summary>
     public static bool IsValid(CssFunction function, CssAnchorFunctions allowed) => Parse(function, allowed) is not null;
 
+    /// <summary>
+    /// The results of <see cref="Parse"/> and of the canonical <see cref="Serialize(CssFunction)"/> of the functions parsed or serialized
+    /// since the outermost call started. Validating a fallback evaluates its math function, which parses and serializes the anchor
+    /// functions it contains, and serializing the fallback evaluates it again: without them, the work would be multiplied at each level of
+    /// anchor(--a top, calc(anchor(--a top, calc(...)))). They are cleared when the outermost call returns, so a list of component
+    /// values that is modified later is parsed again.
+    /// </summary>
+    [ThreadStatic]
+    private static Results? s_results;
+
+    private sealed class Results
+    {
+        public int Depth;
+        public readonly Dictionary<(CssFunction Function, CssAnchorFunctions Allowed), CssAnchorFunction?> Parsed = [];
+        public readonly Dictionary<CssFunction, string> Serialized = new(ReferenceEqualityComparer.Instance);
+    }
+
+    private static Results EnterResults()
+    {
+        var results = s_results ??= new Results();
+        results.Depth++;
+        return results;
+    }
+
+    private static void ExitResults(Results results)
+    {
+        results.Depth--;
+        if (results.Depth == 0)
+        {
+            results.Parsed.Clear();
+            results.Serialized.Clear();
+        }
+    }
+
     /// <summary>Parses an <c>anchor()</c> or <c>anchor-size()</c> function, or returns null when it is invalid or not allowed.</summary>
     public static CssAnchorFunction? Parse(CssFunction function, CssAnchorFunctions allowed)
     {
         if (CssCalc.GetAnchorFunction(function.Name) is not { } kind || (allowed & kind) == CssAnchorFunctions.None)
             return null;
 
+        var results = EnterResults();
+        try
+        {
+            if (!results.Parsed.TryGetValue((function, allowed), out var parsed))
+            {
+                parsed = ParseCore(function, allowed, kind);
+                results.Parsed[(function, allowed)] = parsed;
+            }
+
+            return parsed;
+        }
+        finally
+        {
+            ExitResults(results);
+        }
+    }
+
+    private static CssAnchorFunction? ParseCore(CssFunction function, CssAnchorFunctions allowed, CssAnchorFunctions kind)
+    {
         var isSize = kind == CssAnchorFunctions.AnchorSize;
         var arguments = ValueMatcher.SplitAtCommas(function.Value);
         if (arguments.Count > 2)
@@ -247,13 +300,43 @@ internal sealed class CssAnchorFunction
     /// Serializes the function in its canonical form (the anchor name first, the fallback serialized as a specified value, e.g.
     /// <c>anchor(top --a, 0)</c> is <c>anchor(--a top, 0px)</c>); returns the function as written when it is not valid.
     /// </summary>
-    public static string Serialize(CssFunction function) => Serialize(function, serializeFallback: null);
+    public static string Serialize(CssFunction function)
+    {
+        var results = EnterResults();
+        try
+        {
+            if (!results.Serialized.TryGetValue(function, out var serialization))
+            {
+                serialization = Serialize(function, serializeFallback: null);
+                results.Serialized[function] = serialization;
+            }
+
+            return serialization;
+        }
+        finally
+        {
+            ExitResults(results);
+        }
+    }
 
     /// <summary>
     /// Serializes the function in its canonical form, the fallback and a math function of the side serialized by
     /// <paramref name="serializeFallback"/> and <paramref name="serializeSide"/> (e.g. their computed values) when they are set.
     /// </summary>
     public static string Serialize(CssFunction function, Func<CssComponentValue, string>? serializeFallback, Func<CssFunction, string>? serializeSide = null)
+    {
+        var results = EnterResults();
+        try
+        {
+            return SerializeCore(function, serializeFallback, serializeSide);
+        }
+        finally
+        {
+            ExitResults(results);
+        }
+    }
+
+    private static string SerializeCore(CssFunction function, Func<CssComponentValue, string>? serializeFallback, Func<CssFunction, string>? serializeSide)
     {
         if (Parse(function, CssAnchorFunctions.Anchor | CssAnchorFunctions.AnchorSize) is not { } parsed)
             return CssSerializer.SerializeValue([function], property: null);

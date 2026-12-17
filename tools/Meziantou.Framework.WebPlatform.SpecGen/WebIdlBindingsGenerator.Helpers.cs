@@ -218,14 +218,24 @@ internal sealed partial class WebIdlBindingsGenerator
     private string GetDictionaryConverter(Type type, IdlDefinition definition)
     {
         if (_dictionaryConverters.TryGetValue(type, out var name))
+        {
+            // A member of the dictionary being generated contains the same dictionary: the dictionary is recursive
+            if (_dictionariesBeingConverted.Contains(type))
+            {
+                _recursiveDictionaries.Add(type);
+            }
+
             return name;
+        }
 
         name = "ToDictionary_" + SafeName(type);
         _dictionaryConverters[type] = HelpersClass + "." + name;
+        _dictionariesBeingConverted.Add(type);
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
         var code = new StringBuilder();
         code.Append($"internal static {TypeName(type)} {name}({Realm} r, TValue value)\n{{\n");
         code.Append($"    r.CheckDictionary(value, {Literal(definition.Name)});\n");
+        var nestingPosition = code.Length;
         var assignments = new List<string>();
 
         // The members whose presence is tracked by the .NET type (e.g. ElementCreationOptions.HasCustomElementRegistry) are
@@ -334,6 +344,18 @@ internal sealed partial class WebIdlBindingsGenerator
         }
 
         code.Append('}');
+        _dictionariesBeingConverted.Remove(type);
+        if (_recursiveDictionaries.Contains(type))
+        {
+            // The nesting of a recursive dictionary is limited, so a deeply nested or cyclic object does not overflow the stack
+            if (type.GetField("MaxNestingDepth", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static) is not { IsLiteral: true })
+            {
+                Error($"The recursive dictionary {definition.Name} must declare its maximum nesting depth (a MaxNestingDepth constant in {type.FullName})");
+            }
+
+            code.Insert(nestingPosition, $"    using var nesting = r.EnterNestedDictionary({Literal(definition.Name)}, {TypeName(type)}.MaxNestingDepth);\n");
+        }
+
         if (needsDefaults)
         {
             var requiredMembers = type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute))).ToList();

@@ -177,6 +177,17 @@ public sealed class SvgAnimationTests : IDisposable
     }
 
     [Fact]
+    public void Set_TheValueIsOneValueOfTheProperty()
+    {
+        var (document, svg) = LoadPaused("<rect id=target width=10 height=10 fill=blue><set attributeName=fill to='red; position: fixed' dur=4s /></rect>");
+        var rect = document.GetElementById("target")!;
+
+        svg.SetCurrentTime(1);
+        Assert.Equal("static", GetComputedValue(rect, "position"));
+        Assert.NotEqual("rgb(255, 0, 0)", GetComputedValue(rect, "fill"));
+    }
+
+    [Fact]
     public void AnimateTransform_AnimatesTheTransformList()
     {
         var (document, svg) = LoadPaused("""
@@ -424,6 +435,32 @@ public sealed class SvgAnimationTests : IDisposable
         // The animation stops when the element is removed
         set.Remove();
         Assert.Equal(10, rect.Width.AnimVal.Value);
+    }
+
+    [Fact]
+    public void DocumentOrder_DeeplyNestedAnimationElement()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><svg id=svg><rect id=target width=10 height=10 /><g id=root></g><set href='#target' attributeName=width to=50 /></svg>");
+        var svg = (SvgSvgElement)document.GetElementById("svg")!;
+        var rect = (SvgRectElement)document.GetElementById("target")!;
+        Node parent = document.GetElementById("root")!;
+        for (var i = 0; i < 10_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "g"));
+        }
+
+        var deep = (Element)parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "set"));
+        deep.SetAttribute("href", "#target");
+        deep.SetAttribute("attributeName", "width");
+        deep.SetAttribute("to", "70");
+
+        // A small stack: the document order of the animation elements is not computed with one stack frame per level of the tree
+        var thread = new Thread(() => svg.SetCurrentTime(1), 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        // The deep animation element is before the last one in document order, so the last one has the higher priority
+        Assert.Equal(50, rect.Width.AnimVal.Value);
     }
 
     [Fact]

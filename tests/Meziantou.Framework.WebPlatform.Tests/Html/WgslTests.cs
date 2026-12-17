@@ -91,6 +91,7 @@ public sealed class WgslTests
     [InlineData("requires unrestricted_pointer_parameters; override x: u32; var<workgroup> v: array<u32, x>; fn bar(p: ptr<workgroup, array<u32, x>>) { } fn foo() { bar(&v); }")]
     [InlineData("struct S { @size(2147483647) a: f32 }")]
     [InlineData("fn f() { var a: array<u32, 2048>; for (var i = 0u; i < 2048u; i++) { a[i] = i; } }")]
+    [InlineData("const a = array<f32, 65536>(); const_assert a[65535] == 0.0; struct S { a: array<vec4f, 16383>, b: vec4f } const s = S();")]
     [InlineData("fn f() { loop { let cond = false; continue; continuing { break if cond; } } }")]
     [InlineData("fn f() { loop { continue; let cond = false; continuing { break if false; } } }")]
     [InlineData("enable subgroup_size_control; @compute @workgroup_size(8) @subgroup_size(4) fn main(@builtin(subgroup_size) size: u32) { _ = subgroupAdd(size); }")]
@@ -152,6 +153,14 @@ public sealed class WgslTests
     [InlineData("fn f() { var a: array<u32, 4096>; var b: u32; }", "function address space")]
     [InlineData("var<private> a: array<u32, 4096>; var<private> b: u32; @compute @workgroup_size(1) fn main() { a[0] = b; }", "private variables")]
     [InlineData("var<private> a: array<vec4u, 1000000000>; @compute @workgroup_size(1) fn main() { a[0].x = 1u; }", "too large")]
+    [InlineData("fn f() { _ = array<f32, 268435455>(); }", "more than the 65536 of a const-expression")]
+    [InlineData("fn f() { let x = array<f32, 2147483647>(); }", "more than the 65536 of a const-expression")]
+    [InlineData("const_assert array<f32, 2000000000>()[0] == 0.0;", "more than the 65536 of a const-expression")]
+    [InlineData("const a = array<array<f32, 46000>, 46000>();", "more than the 65536 of a const-expression")]
+    [InlineData("struct S { a: f32, b: array<f32, 65536> } fn f() { _ = S(); }", "more than the 65536 of a const-expression")]
+    [InlineData("struct S { a: array<u32, 2147483647>, b: u32 } const s = S();", "more than the 65536 of a const-expression")]
+    [InlineData("struct S { a: array<u32, 2147483647>, b: array<u32, 2147483647> } const s = S();", "too large")]
+    [InlineData("fn f() { let a = false && array<u32, 100000>()[0] == 0u; }", "more than the 65536 of a const-expression")]
     [InlineData("enable f16; const v = length(vec2(-65504.0h, -63.96875h));", "cannot be represented")]
     [InlineData("const v = faceForward(vec2f(1), vec2f(-3e38), vec2f(-3e38));", "cannot be represented")]
     [InlineData("const v = refract(vec2f(1), vec2f(0), 1e30f);", "cannot be represented")]
@@ -240,6 +249,20 @@ public sealed class WgslTests
         var tooDeepIndexes = CompileError("fn f() { var a: array<f32, 1>; _ = a" + string.Concat(Enumerable.Repeat("[0]", 2000)) + "; }");
         Assert.Equal("the expression is too deep", tooDeepIndexes.Text);
 
+        // The parentheses and the pointer operators of the left-hand side of an assignment count in the depth of its postfix chains
+        var swizzles = string.Concat(Enumerable.Repeat(".xy", 400));
+        var parenthesizedTarget = "v";
+        var pointerTarget = "v";
+        for (var i = 0; i < 3; i++)
+        {
+            parenthesizedTarget = "(" + parenthesizedTarget + ")" + swizzles;
+            pointerTarget = "*&(" + pointerTarget + ")" + swizzles;
+        }
+
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + parenthesizedTarget + " = vec2f(); }").Text);
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + pointerTarget + " += vec2f(); }").Text);
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + parenthesizedTarget + ".x++; }").Text);
+
         // The deepest expressions are compiled and run on a stack of 1 MB (the stack of the threads of the thread pool on Windows)
         var source = "@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@compute @workgroup_size(1) fn main() { out[0] = out[1]" + string.Concat(Enumerable.Repeat(" + 1", WgslParser.MaxExpressionDepth - 3)) + "; }";
         byte[]? data = null;
@@ -312,6 +335,54 @@ public sealed class WgslTests
         var text = "";
         RunOnANearlyExhaustedStack(() => text = CompileError("fn f() { _ = 1; }").Text, simulatesBrowser: true);
         Assert.Equal("the shader is too complex", text);
+    }
+
+    [Fact]
+    public void Compile_LongDependencyChainsWithoutThreads()
+    {
+        // The declarations are resolved and the call graph is sorted without nesting a call per declaration of a chain, so
+        // that the stack of the thread does not limit the length of the chains
+        const int ChainLength = 10_000;
+        var chains = "@group(0) @binding(b0) var<storage, read_write> out: array<T0>;\n"
+            + string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"const c{i} = c{i + 1} + 1;\nalias T{i} = T{i + 1};\noverride o{i} = o{i + 1} + 1;\nconst b{i} = b{i + 1};\nfn call{i}(v: T{i}) -> f32 {{ return call{i + 1}(v) + 1; }}\n"))
+            + $"const c{ChainLength} = 0;\nalias T{ChainLength} = f32;\noverride o{ChainLength} = 1i;\nconst b{ChainLength} = 0;\nfn call{ChainLength}(v: f32) -> f32 {{ return v; }}\n"
+            + "@compute @workgroup_size(1) fn main() { out[0] = call0(out[1]) + f32(c0) + f32(o0); }";
+        var cycle = string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"const c{i} = c{(i + 1) % ChainLength} + 1;\n"));
+        var recursion = string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"fn call{i}() {{ call{(i + 1) % ChainLength}(); }}\n"));
+
+        WgslModule? module = null;
+        string[] errors = [];
+        RunWithoutThreads(() =>
+        {
+            module = Compile(chains);
+            errors =
+            [
+                CompileError(cycle).Text,
+                CompileError(recursion).Text,
+                CompileError("alias A = array<B, 1>; struct B { a: C } alias C = A;").Text,
+                CompileError("const a = 1; const b = b;").Text,
+                CompileError("fn f() { g(); } fn g() { h(); } fn h() { g(); }").Text,
+            ];
+        });
+
+        Assert.True(module!.Success, string.Join('\n', module.Messages.Select(message => message.Text)));
+        var declaration = module.Unit!.Declarations.OfType<WgslValueDeclaration>().Single(declaration => declaration.Name == "c0");
+        Assert.Equal(ChainLength, ((WgslScalarConst)declaration.Constant!).Int);
+        Assert.Equal(["cyclic dependency found: 'c0'", "recursion is not allowed: 'call0'", "cyclic dependency found: 'A'", "cyclic dependency found: 'b'", "recursion is not allowed: 'g'"], errors);
+    }
+
+    /// <summary>Runs an action on a thread of 1 MB that cannot continue a deep recursion on another thread, as in a browser application.</summary>
+    private static void RunWithoutThreads(Action action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            StackGuard.SimulatesBrowser = true;
+            exception = Record.Exception(action);
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
     }
 
     internal static void RunOnANearlyExhaustedStack(Action action, bool simulatesBrowser = false)
@@ -592,6 +663,21 @@ public sealed class WgslTests
     {
         var module = CompileOk("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f { if uv.x > 0.5 { @diagnostic(warning, derivative_uniformity) { return vec4f(dpdx(uv.x)); } } return vec4f(); }");
         Assert.Contains(module.Messages, message => message.Severity == WgslSeverity.Warning);
+    }
+
+    [Fact]
+    public void Uniformity_TooManyVariablesAndControlFlow()
+    {
+        CompileOk(Function("f", variables: 500, "loop { break; }", count: 500) + Function("g", variables: 500, "if true { }", count: 500));
+
+        var loops = CompileError(Function("f", variables: 1100, "loop { break; }", count: 1000));
+        Assert.Equal("the function 'f' has too many variables, loops and branches for the uniformity analysis", loops.Text);
+
+        var branches = CompileError(Function("g", variables: 2000, "if true { }", count: 3000));
+        Assert.Equal("the function 'g' has too many variables, loops and branches for the uniformity analysis", branches.Text);
+
+        static string Function(string name, int variables, string statement, int count)
+            => $"fn {name}() {{\n" + string.Concat(Enumerable.Range(0, variables).Select(static i => $"var v{i}: u32;\n")) + string.Concat(Enumerable.Repeat(statement + "\n", count)) + "}\n";
     }
 
     [Fact]

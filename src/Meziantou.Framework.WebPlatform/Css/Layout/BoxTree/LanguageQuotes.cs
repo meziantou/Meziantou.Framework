@@ -21,6 +21,17 @@ internal static partial class LanguageQuotes
         if (string.IsNullOrEmpty(language))
             return Default;
 
+        // The prefixes longer than the longest locale have no marks: start from the longest prefix that can match, so a long
+        // tag with many subtags costs linear time instead of a lookup and a copy of the whole remaining tag per subtag
+        if (language.Length > MaxLocaleLength)
+        {
+            var end = language.AsSpan(0, MaxLocaleLength + 1).LastIndexOf('-');
+            if (end <= 0)
+                return Default;
+
+            language = language[..end];
+        }
+
         var tag = InfraAscii.ToAsciiLowercase(language);
         while (true)
         {

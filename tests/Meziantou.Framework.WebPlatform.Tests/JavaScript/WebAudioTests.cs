@@ -276,6 +276,29 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void DelayNode_InACycleWithAMaxDelayTimeBelowARenderQuantumDelaysByARenderQuantum()
+    {
+        var context = new OfflineAudioContext(1, 512, 8000);
+        var buffer = new AudioBuffer(new AudioBufferOptions { Length = 1, SampleRate = 8000 });
+        buffer.GetChannelData(0)[0] = 1;
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = buffer });
+        var gain = new GainNode(context, new GainOptions { Gain = 0.5f });
+        var delay = new DelayNode(context, new DelayOptions { MaxDelayTime = 0.001, DelayTime = 0.001 });
+        delay.DelayTime.SetValueAtTime(0, 0.02);
+        source.Connect(gain);
+        gain.Connect(delay).Connect(gain);
+        gain.Connect(context.Destination);
+        source.Start();
+
+        var samples = Render(context).GetChannelData(0);
+
+        Assert.Equal(0.5f, samples[0]);
+        Assert.Equal(0.25f, samples[128]);
+        Assert.Equal(0.125f, samples[256]);
+        Assert.Equal(0.0625f, samples[384]);
+    }
+
+    [Fact]
     public void ChannelSplitterAndMerger_SwapTheChannels()
     {
         var context = new OfflineAudioContext(2, 128, 8000);
@@ -773,6 +796,27 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void Script_TransferredChannelDataIsNoLongerReadOrWrittenByTheBuffer()
+    {
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext(1, 128, 8000);
+              const buffer = context.createBuffer(1, 4, 8000);
+              const data = buffer.getChannelData(0);
+              data[0] = 1;
+              const moved = new Float32Array(data.buffer.transfer());
+              moved[1] = 3;
+              buffer.copyToChannel(new Float32Array([5, 6, 7, 8]), 0);
+              const copy = new Float32Array([9, 9, 9, 9]);
+              buffer.copyFromChannel(copy, 0);
+              document.title = [moved.join(' '), copy.join(' '), buffer.getChannelData(0) === data, data.length, buffer.length].join();
+            </script>
+            """);
+
+        Assert.Equal("1 3 0 0,9 9 9 9,true,0,4", document.Title);
+    }
+
+    [Fact]
     public void Script_SuspendAndResume()
     {
         var document = Load("""
@@ -946,6 +990,48 @@ public sealed class WebAudioTests : IDisposable
 
         Write(0b0_000000_0, 8); // A constant subframe
         Write(1000, 16);
+        writer.AlignToByte();
+        Write(0, 16); // CRC-16
+
+        var task = new OfflineAudioContext(1, 128, 8000).DecodeAudioData(writer.ToArray());
+
+        Assert.True(task.IsFaulted);
+        Assert.Equal("EncodingError", Assert.IsType<DomException>(task.Exception!.InnerException).Name);
+    }
+
+    [Fact]
+    public void DecodeAudioData_RejectsAFlacStreamWhoseSamplesAreTooLarge()
+    {
+        // 100M frames of 8 channels: each channel fits in an AudioBuffer, but all the samples take 3.2 GB
+        var writer = new FlacBitWriter();
+        void Write(long value, int count) => writer.Write(value, count);
+        Write(0x664C6143, 32); // fLaC
+        Write(0x80, 8); // The last metadata block, STREAMINFO
+        Write(34, 24);
+        Write(4, 16);
+        Write(4, 16);
+        Write(0, 48);
+        Write(8000, 20);
+        Write(7, 3); // 8 channels
+        Write(15, 5); // 16 bits
+        Write(100_000_000, 36);
+        Write(0, 128);
+
+        Write(0xFFF8, 16); // The frame header
+        Write(6, 4); // The block size in 8 bits
+        Write(0, 4); // The sample rate of STREAMINFO
+        Write(7, 4); // 8 independent channels
+        Write(4, 3); // 16 bits
+        Write(0, 1);
+        Write(0, 8); // Frame 0
+        Write(3, 8); // Block size - 1
+        Write(0, 8); // CRC-8
+        for (var c = 0; c < 8; c++)
+        {
+            Write(0b0_000000_0, 8); // A constant subframe
+            Write(1000, 16);
+        }
+
         writer.AlignToByte();
         Write(0, 16); // CRC-16
 

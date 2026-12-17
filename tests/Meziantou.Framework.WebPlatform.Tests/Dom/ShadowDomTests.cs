@@ -68,6 +68,72 @@ public sealed class ShadowDomTests : IDisposable
     }
 
     [Fact]
+    public void AssignedNodesFlatten_NestedSlotsInTreeOrder()
+    {
+        var document = Load("<div id=outer>a<span slot=other>b</span><i>c</i>d</div>");
+        var outer = document.GetElementById("outer")!;
+
+        // The inner host is in the outer shadow tree: its slot gets a slot of the outer shadow tree, whose fallback content has
+        // nested slots
+        var outerRoot = outer.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        outerRoot.SetHtmlUnsafe("<div id=inner>q<slot id=s1>x<slot id=s2>y<slot id=s3>z</slot></slot>w</slot>r</div>");
+        var inner = outerRoot.GetElementById("inner")!;
+        var innerRoot = inner.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        innerRoot.SetHtmlUnsafe("<slot id=t1>v</slot>");
+
+        static string Describe(Node node) => node switch { Text text => text.Data, Element element => element.LocalName, _ => "?" };
+        var s1 = (HtmlSlotElement)outerRoot.GetElementById("s1")!;
+        var s3 = (HtmlSlotElement)outerRoot.GetElementById("s3")!;
+        var t1 = (HtmlSlotElement)innerRoot.GetElementById("t1")!;
+        Assert.Equal(["a", "i", "d"], s1.AssignedNodes(new AssignedNodesOptions { Flatten = true }).Select(Describe));
+        Assert.Equal(["z"], s3.AssignedNodes(new AssignedNodesOptions { Flatten = true }).Select(Describe));
+        Assert.Equal(["q", "a", "i", "d", "r"], t1.AssignedNodes(new AssignedNodesOptions { Flatten = true }).Select(Describe));
+
+        // Without the light children of the outer host, the fallback content of the nested slots is used in tree order
+        outer.ReplaceChildren();
+        Assert.Equal(["x", "y", "z", "w"], s1.AssignedNodes(new AssignedNodesOptions { Flatten = true }).Select(Describe));
+        Assert.Equal(["q", "x", "y", "z", "w", "r"], t1.AssignedNodes(new AssignedNodesOptions { Flatten = true }).Select(Describe));
+    }
+
+    [Fact]
+    public void AssignedNodesFlatten_DeeplyNestedShadowHosts_DoesNotOverflowTheStack()
+    {
+        // Each shadow tree has a host whose child is the slot of the shadow tree: the slot of the innermost shadow tree gets the
+        // slot of the enclosing shadow tree, and so on up to the light child of the outermost host
+        var document = Load("<div id=host>leaf</div>");
+        var host = document.GetElementById("host")!;
+        HtmlSlotElement? last = null;
+        for (var i = 0; i < 10_000; i++)
+        {
+            var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+            var nestedHost = shadowRoot.AppendChild(document.CreateElement("div"));
+            last = (HtmlSlotElement)nestedHost.AppendChild(document.CreateElement("slot"));
+            host = (Element)nestedHost;
+        }
+
+        var slot = last!;
+        IReadOnlyList<Node>? nodes = null;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                nodes = slot.AssignedNodes(new AssignedNodesOptions { Flatten = true });
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+        Assert.Equal("leaf", Assert.IsType<Text>(Assert.Single(nodes!)).Data);
+    }
+
+    [Fact]
     public void SetHtmlUnsafe_DeclarativeShadowRootIsNotAttachedToTheContextElement()
     {
         var document = Load("<div id=container></div>");

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -152,6 +154,35 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<style>@import url(a.css) layer(b); @import url(b.css) layer(a); @layer a { div { color: green } } @layer b { div { color: red } }</style><div id=target></div>", "rgb(0, 128, 0)")]
     [InlineData("<style>@import url(a.css) layer(b) print; @import url(b.css) layer(a); @layer a { div { color: red } } @layer b { div { color: green } }</style><div id=target></div>", "rgb(0, 128, 0)")]
     public void Cascade_Layers(string html, string expected) => Assert.Equal(expected, Get(html, "color"));
+
+    [Fact]
+    public void Cascade_LayerNameWithManyParts_DoesNotOverflowTheStack()
+    {
+        // Each part of a dotted name nests a sublayer: the ranks of the layers are assigned without a recursion per level,
+        // on a thread whose stack is 1 MB (the default stack on Windows)
+        var name = string.Join('.', Enumerable.Repeat("a", 100_000));
+        string? color = null;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var document = contexts.Create(new BrowsingContextOptions()).Navigate(_ => "<style>@layer " + name + " { div { color: red } } @layer a { div { color: green } }</style><div id=target></div>");
+                color = GetStyle(document, "#target").GetPropertyValue("color");
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+        Assert.Equal("rgb(0, 128, 0)", color);
+    }
 
     [Theory]
     [InlineData("<style>@namespace url(http://www.w3.org/1999/xhtml); [title] { color: red }</style><svg><g id=target title=a></g></svg>", "rgb(0, 0, 0)")]
@@ -738,6 +769,8 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<style>@property --b { syntax: '<length>'; inherits: false; initial-value: 4px }</style><div style='font-size: 10px'><div id=target data-foo='var(--b)' style='--b: 3em; font-size: attr(data-foo type(*))'></div></div>", "font-size", "10px")] // A cycle via the font-relative units through an attribute
     [InlineData("<style>@property --b { syntax: '<length>'; inherits: false; initial-value: 4px }</style><div id=target data-foo='5px' style='--b: 3em; font-size: attr(data-foo type(<length>), var(--b))'></div>", "font-size", "5px")] // The fallback is not used
     [InlineData("<div data-u='url(https://a.test/a.png)' style='--i: attr(data-u type(*))'><p><span id=target style='list-style-image: var(--i)'></span></p></div>", "list-style-image", "none")] // The attr()-taint of an inherited value
+    [InlineData("<style>@property --s { syntax: '<string>'; inherits: true; initial-value: '' }</style><div data-u='https://a.test/a.png' style='--s: attr(data-u)'><p id=target style='--s: var(--s); background-image: image-set(var(--s))'></p></div>", "background-image", "none")] // A cycle that inherits a tainted value
+    [InlineData("<style>@property --s { syntax: '<string>'; inherits: true; initial-value: '' }</style><div style='--s: \"https://a.test/a.png\"'><p id=target style='--s: var(--s); background-image: image-set(var(--s))'></p></div>", "background-image", "image-set(url(\"https://a.test/a.png\") 1dppx)")]
     [InlineData("<div style='--x: 1px'><p style='--y: 2px'><span><b id=target style='display: block; width: calc(var(--x) + var(--y))'></b></span></p></div>", "width", "3px")]
     [InlineData("<style>@property --r { syntax: '*'; inherits: false }</style><div style='--r: 1px'><p><span id=target style='--x: var(--r, 2px)'></span></p></div>", "--x", "2px")] // Not inherited
     [InlineData("<style>@property --r { syntax: '*'; inherits: false }</style><div style='--r: 1px'><p id=target style='--r: inherit'></p></div>", "--r", "1px")]
@@ -779,6 +812,78 @@ public sealed class ComputedStyleTests : IDisposable
             var style = GetStyle(document, selector);
             return [.. Enumerable.Range(0, (int)style.Length).Select(i => style.Item((uint)i)).Where(name => name.StartsWith("--", StringComparison.Ordinal))];
         }
+    }
+
+    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid
+    [Fact]
+    public void CustomProperties_LongChainOfReferences()
+    {
+        const int Count = 10_000;
+        var css = new StringBuilder("#target { ");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--a{i}: var(--a{i + 1}); ");
+        }
+
+        css.Append(CultureInfo.InvariantCulture, $"--a{Count}: end; }}");
+        var document = Parse("<style>" + css + "</style><div id=target></div>");
+        var style = GetStyle(document, "#target");
+
+        Assert.Equal("", style.GetPropertyValue("--a0"));
+        Assert.Equal("end", style.GetPropertyValue($"--a{Count - 10}"));
+    }
+
+    // A chain of attributes whose values reference the next attribute: at most 32 attr() functions are substituted in each other
+    [Theory]
+    [InlineData(31, "end")]
+    [InlineData(32, "")]
+    [InlineData(10_000, "")]
+    public void Attr_LongChainOfAttributes(int count, string expected)
+    {
+        var html = new StringBuilder("<div id=target style='--x: attr(data-a0 type(*))'");
+        for (var i = 0; i < count; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $" data-a{i}='attr(data-a{i + 1} type(*))'");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $" data-a{count}='end'></div>");
+
+        Assert.Equal(expected, Get(html.ToString(), "--x"));
+    }
+
+    // Each attribute uses the next one twice: the number of substituted attribute values is limited instead of growing exponentially
+    [Fact(Timeout = 60_000)]
+    public async Task Attr_AttributesUsedSeveralTimes()
+    {
+        await Task.Yield();
+        const int Count = 40;
+        var html = new StringBuilder("<div id=target style='--x: attr(data-a0 type(<custom-ident>))'");
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $" data-a{i}='if(attr(data-a{i + 1} type(<custom-ident>)) attr(data-a{i + 1} type(<custom-ident>)): b; else: a)'");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $" data-a{Count}='a'></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal("a", Get(html.ToString(), "--x"));
+    }
+
+    // Each element inherits the custom property of its parent: the ancestors are computed first, from the topmost one
+    [Theory]
+    [InlineData("inherit")]
+    [InlineData("inherit(--x)")]
+    public void CustomProperties_InheritedInDeeplyNestedElements(string value)
+    {
+        const int Depth = 20_000;
+        var document = Parse($"<style>div {{ --x: {value} }}</style><body style='--x: green'></body>");
+        Node parent = document.Body!;
+        for (var i = 0; i < Depth; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("div"));
+        }
+
+        Assert.Equal("green", document.GetStyleEngine().GetStyle((Element)parent).GetCustomPropertyValue("--x"));
     }
 
     // The styles share the computed values (see ComputedValueTable): the values that are not shared (e.g. long values) are kept by the style
@@ -862,6 +967,22 @@ public sealed class ComputedStyleTests : IDisposable
         var shadowRoot = document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
         shadowRoot.SetHtmlUnsafe("<style>@function --f() { result: 2; } #target { --a: --f() --g(); }</style><div id=target></div>");
         Assert.Equal("2 1", document.DefaultView!.GetComputedStyle(shadowRoot.GetElementById("target")!).GetPropertyValue("--a"));
+    }
+
+    [Theory]
+    [InlineData(8, "1")]
+    [InlineData(40, "")] // About 2^40 calls: the value is invalid once the number of calls exceeds the limit
+    public void CustomFunctions_ExponentialCalls(int depth, string expected)
+    {
+        // Each function calls the next one twice
+        var css = new StringBuilder();
+        for (var i = 0; i < depth; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"@function --f{i}() {{ --a: --f{i + 1}(); --b: --f{i + 1}(); result: 1; }} ");
+        }
+
+        css.Append(CultureInfo.InvariantCulture, $"@function --f{depth}() {{ result: 1; }} #target {{ --x: --f0(); }}");
+        Assert.Equal(expected, Get("<style>" + css + "</style><div id=target></div>", "--x"));
     }
 
     [Theory]
@@ -1027,6 +1148,20 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@function --f() { result: var(--c); } @mixin --m(--c) { color: --f(); } #target { color: green; @apply --m(red); }", "color", "rgb(0, 0, 0)")] // A function does not see the variables of a mixin
     [InlineData("@mixin --a { --a: a; @apply --b; } @mixin --b { --a: b; @apply --a; } #target { @apply --a; }", "--a", "b")] // Cycle
     public void Mixins(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><b id=s></b><div id=target class=a></div></div>", property));
+
+    [Fact]
+    public void Mixins_ExponentialExpansion()
+    {
+        // Each mixin applies the next one twice: the expansion of the chain is limited, so the style is computed in a short time
+        var css = new StringBuilder();
+        for (var i = 0; i < 31; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"@mixin --m{i} {{ @apply --m{i + 1}; @apply --m{i + 1}; }} ");
+        }
+
+        css.Append("@mixin --m31 { color: green; } #target { color: red; @apply --m0; }");
+        Assert.Equal("rgb(0, 128, 0)", Get("<style>" + css + "</style><div><div id=target></div></div>", "color"));
+    }
 
     [Theory]
     [InlineData("#target { @private { --c: green; } color: var(--c, red); }", "color", "rgb(0, 128, 0)")]
@@ -1285,6 +1420,16 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<body><svg><rect id=target fill=red stroke-width=2 width=10></rect></svg>", "width", "10px")]
     [InlineData("<body><svg><rect id=target fill=red style='fill: green'></rect></svg>", "fill", "rgb(0, 128, 0)")]
     [InlineData("<body><svg><circle id=target width=10></circle></svg>", "width", "auto")]
+    [InlineData("<body><svg><rect id=target fill='red; position: fixed'></rect></svg>", "position", "static")]
+    [InlineData("<body><svg><rect id=target fill='red; position: fixed'></rect></svg>", "fill", "rgb(0, 0, 0)")]
+    [InlineData("<body><svg><rect id=target fill='red !important' style='fill: green'></rect></svg>", "fill", "rgb(0, 128, 0)")]
+    [InlineData("<body><svg><rect id=target fill='red !important'></rect></svg>", "fill", "rgb(0, 0, 0)")]
+    [InlineData("<body><svg><rect id=target stroke-width='2; display: none'></rect></svg>", "display", "inline")]
+    [InlineData("<body><svg><rect id=target transform-origin='10 20; opacity: 0'></rect></svg>", "opacity", "1")]
+    [InlineData("<body><svg><rect id=target transform-origin='10 20'></rect></svg>", "transform-origin", "10px 20px")]
+    [InlineData("<body><font id=target face='serif; position: fixed'></font>", "position", "static")]
+    [InlineData("<body><font id=target face='serif; position: fixed' size=5></font>", "font-size", "24px")]
+    [InlineData("<body><font id=target face='Arial, serif'></font>", "font-family", "Arial, serif")]
     [InlineData("<body id=target rightmargin=3 bottommargin=3>", "margin-right", "8px")]
     [InlineData("<body id=target marginheight=3>", "margin-bottom", "3px")]
     [InlineData("<body><img id=target width=200.%>", "width", "1568px")]

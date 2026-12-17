@@ -25,8 +25,8 @@ internal static class FlacDecoder
         return offset + 4 <= data.Length && data.Slice(offset, 4).SequenceEqual("fLaC"u8);
     }
 
-    /// <summary>Decodes a FLAC stream starting with its <c>fLaC</c> marker; <paramref name="checkLength"/> is called with the sample rate and the number of frames of the STREAMINFO block, when known, before the samples are decoded, then with those of the decoded audio.</summary>
-    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long> checkLength)
+    /// <summary>Decodes a FLAC stream starting with its <c>fLaC</c> marker; <paramref name="checkLength"/> is called with the sample rate, the number of frames and the number of channels of the STREAMINFO block, when known, before the samples are decoded, then with those of the decoded audio.</summary>
+    public static DecodedAudio Decode(ReadOnlySpan<byte> data, Action<double, long, int> checkLength)
     {
         var offset = 4;
         StreamInfo? info = null;
@@ -56,7 +56,7 @@ internal static class FlacDecoder
 
         if (streamInfo.TotalSamples > 0)
         {
-            checkLength(streamInfo.SampleRate, streamInfo.TotalSamples);
+            checkLength(streamInfo.SampleRate, streamInfo.TotalSamples, streamInfo.Channels);
         }
 
         var output = new SampleWriter(streamInfo.Channels, streamInfo.TotalSamples);
@@ -102,7 +102,7 @@ internal static class FlacDecoder
 
         // The audio is resampled from the sample rate of the last frame, which can differ from the one of the STREAMINFO block
         // checked before the decoding (e.g. 1 Hz, whose resampled length is out of bounds)
-        checkLength(sampleRate, output.Frames);
+        checkLength(sampleRate, output.Frames, streamInfo.Channels);
 
         return new DecodedAudio(output.ToArrays(), sampleRate);
     }
@@ -455,10 +455,13 @@ internal static class FlacDecoder
             if (length <= _buffers[0].Length)
                 return;
 
-            if (length > Array.MaxLength)
-                throw new InvalidDataException("The FLAC stream has too many samples");
+            // The number of samples of the STREAMINFO block, checked before the decoding, can be unknown (0): the size of the
+            // decoded samples is also limited when the buffers grow
+            var maxLength = AudioDecoder.MaxDecodedSize / (_buffers.Length * sizeof(float));
+            if (length > maxLength)
+                throw new InvalidDataException($"The FLAC stream has more than {maxLength} frames of {_buffers.Length} channels");
 
-            var newLength = (int)Math.Min(Array.MaxLength, Math.Max(length, _buffers[0].Length * 2L));
+            var newLength = (int)Math.Min(maxLength, Math.Max(length, _buffers[0].Length * 2L));
             var buffers = new float[_buffers.Length][];
             for (var c = 0; c < buffers.Length; c++)
             {

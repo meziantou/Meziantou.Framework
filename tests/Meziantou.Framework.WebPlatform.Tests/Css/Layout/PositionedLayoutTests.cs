@@ -848,4 +848,22 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Equal((200, 0), (after.X, after.Y));
         #endregion
     }
+
+    [Fact(Timeout = 60_000)]
+    public async Task WrapFlow_NestedContainingBlocks_LaidOutInPolynomialTime()
+    {
+        await Task.Yield();
+
+        // The exclusion box of each containing block is placed at its static position, after the text: the text is moved below
+        // the exclusion area, which moves the exclusion box below the text, so the areas change at each layout and each layout of
+        // a containing block lays out the nested ones again several times
+        const int Depth = 30;
+        var html = "<style>.e { position: absolute; wrap-flow: clear; width: 10px; height: 10px }</style>"
+            + string.Concat(Enumerable.Repeat("<div style='position: relative'>XX<span class=e></span>", Depth)) + "<span id=last>X</span>" + string.Concat(Enumerable.Repeat("</div>", Depth));
+        var document = Parse(html);
+
+        var rect = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(20, rect.X);
+    }
 }

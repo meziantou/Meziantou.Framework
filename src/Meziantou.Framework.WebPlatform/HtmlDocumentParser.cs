@@ -787,7 +787,8 @@ public sealed class HtmlDocumentParser
         if (handler is null)
             return null;
 
-        return error => handler(error.ToParseError());
+        var locator = new HtmlParseErrorLocator();
+        return error => handler(error.ToParseError(locator));
     }
 
     /// <summary>https://encoding.spec.whatwg.org/#decode (the BOM, if any, is removed).</summary>

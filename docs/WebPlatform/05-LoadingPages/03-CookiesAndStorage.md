@@ -253,8 +253,9 @@ Assert.Equal("UnknownError", (await Assert.ThrowsAsync<DomException>(() => Run(d
   deleted (by `delete()`, its expiration or `Clear-Site-Data`), not when a backend has an older copy of it. The quota and
   the expiration time of a bucket are only known by the browser tab that opened it.
 - `persist()` asks [StorageOptions.RequestPersistentStorage](cref:Meziantou.Framework.WebPlatform.Dom.StorageOptions.RequestPersistentStorage), as `navigator.storage.persist()`. `estimate()` reports
-  the usage of the bucket and its quota (the `quota` option, or the quota of the origin). The quota of a bucket limits
-  its file system, not its databases nor its caches.
+  the usage of the bucket and its quota (the `quota` option, or the quota of the origin when it is smaller or the option
+  is not set). The quota of a bucket limits its file system, not its databases nor its caches. As in Chromium, the file
+  systems of the origin and of all its buckets share the quota of the origin ([StorageOptions.Quota](cref:Meziantou.Framework.WebPlatform.Dom.StorageOptions.Quota)).
 - A bucket whose `expires` time is past is deleted the next time the buckets are opened or listed. Deleting a bucket
   deletes its caches, its file system and its databases that no page keeps open.
 
@@ -286,7 +287,8 @@ As in Chromium, the service worker registrations of the origin are cleared at on
 unload: their workers are terminated (their state becomes `redundant`), the requests whose `fetch` event waits for
 its `respondWith()` promise fail, and the pages they control lose their controller (`navigator.serviceWorker.controller`
 is null after a `controllerchange` event). A registration that `unregister()` already removed, but that still controls a
-page, is cleared too.
+page, is cleared too. The browser tabs that share the [ServiceWorkerBackend](cref:Meziantou.Framework.WebPlatform.Dom.ServiceWorkerBackend) share the registrations, as the
+tabs of a browser profile: the registrations are cleared in all of them, and removed from the backend.
 
 Some data is always kept:
 

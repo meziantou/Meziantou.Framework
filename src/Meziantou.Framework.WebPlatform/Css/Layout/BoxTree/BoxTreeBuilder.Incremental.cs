@@ -416,22 +416,32 @@ internal sealed partial class BoxTreeBuilder
         return previousOperations.SequenceEqual(operations);
     }
 
-    private static void CollectCounterOperations(LayoutBox box, List<CounterOperations> operations, HashSet<LayoutBox> kept)
+    private static void CollectCounterOperations(ContainerBox root, List<CounterOperations> operations, HashSet<LayoutBox> kept)
     {
-        if (box.Element is { } element && (box is ContainerBox { IsAnonymous: false } || box.PseudoElement is not null) && HasCounterOperations(box.Style))
+        // (a walk of the boxes in tree order without recursion: the subtree may be deeper than the stack allows)
+        LayoutBox? box = root;
+        while (box is not null)
         {
-            var style = box.Style;
-            operations.Add(new CounterOperations(element, box.PseudoElement, style.GetComputedValue("counter-reset"), style.GetComputedValue("counter-increment"), style.GetComputedValue("counter-set"),
-                IsListItem(style), style.Layout.HasStyleContainment));
-        }
-
-        // (the boxes of a kept box are kept: its placeholder in the new boxes has no children)
-        if (box is ContainerBox container && !kept.Contains(box))
-        {
-            foreach (var child in container.Children)
+            if (box.Element is { } element && (box is ContainerBox { IsAnonymous: false } || box.PseudoElement is not null) && HasCounterOperations(box.Style))
             {
-                CollectCounterOperations(child, operations, kept);
+                var style = box.Style;
+                operations.Add(new CounterOperations(element, box.PseudoElement, style.GetComputedValue("counter-reset"), style.GetComputedValue("counter-increment"), style.GetComputedValue("counter-set"),
+                    IsListItem(style), style.Layout.HasStyleContainment));
             }
+
+            // (the boxes of a kept box are kept: its placeholder in the new boxes has no children)
+            if (box is ContainerBox { FirstChild: { } firstChild } && !kept.Contains(box))
+            {
+                box = firstChild;
+                continue;
+            }
+
+            while (box is not null && !ReferenceEquals(box, root) && box.NextSibling is null)
+            {
+                box = box.Parent;
+            }
+
+            box = box is null || ReferenceEquals(box, root) ? null : box.NextSibling;
         }
     }
 

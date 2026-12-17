@@ -287,7 +287,7 @@ internal sealed class SvgTextLayout
             var rootStyle = root.NodeDocument.GetStyleEngine().GetStyle(root);
             _positioningElements.Add(root);
             _elements.Add(root);
-            Collect(root, inTextPath: null);
+            Collect(root);
             _ranges[root] = (0, _items.Count);
 
             // https://drafts.csswg.org/css-text-3/#white-space-phase-2: the collapsible space at the end of the line is removed
@@ -378,7 +378,7 @@ internal sealed class SvgTextLayout
                     ApplyLineRelativeShifts(characters, absolute);
                 }
 
-                ApplyTextLength(root, characters, isVertical, lineSign, progressionSign);
+                ApplyTextLengths(characters, isVertical, lineSign, progressionSign);
                 PositionChunks(characters, isVertical, lineSign, progressionSign, absolute);
             }
 
@@ -390,31 +390,57 @@ internal sealed class SvgTextLayout
         // Content and white space processing (https://svgwg.org/svg2-draft/text.html#WhiteSpace)
         // ------------------------------------------------------------------------------------------------------------
 
-        private void Collect(Element parent, Element? inTextPath)
+        /// <summary>
+        /// Collects the characters of the text content elements of <paramref name="root"/> in tree order. The walk uses an explicit
+        /// stack of the open elements, so a deeply nested text does not use one stack frame per level of the tree.
+        /// </summary>
+        private void Collect(Element root)
         {
-            var styleEngine = parent.NodeDocument.GetStyleEngine();
-            var parentStyle = styleEngine.GetStyle(parent);
-            for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
+            var styleEngine = root.NodeDocument.GetStyleEngine();
+            var open = new Stack<CollectFrame>();
+            var current = new CollectFrame(root, styleEngine.GetStyle(root), TextPath: null, Start: 0, CssUnicodeBidi.Normal);
+            var node = root.FirstChild;
+            while (true)
             {
-                if (node is Text text)
+                if (node is null)
                 {
-                    AppendText(text, parent, parentStyle, inTextPath);
+                    // The end of the content of the current element: back to its parent, after it
+                    if (!open.TryPop(out var parentFrame))
+                        break;
+
+                    if (current.UnicodeBidi != CssUnicodeBidi.Normal)
+                    {
+                        _bidiControls.Add((_items.Count, BidiControls.GetInlineEnd(current.UnicodeBidi)));
+                    }
+
+                    _ranges[current.Element] = (current.Start, _items.Count);
+                    node = current.Element.NextSibling;
+                    current = parentFrame;
                     continue;
                 }
 
-                if (node is not SvgElement child)
+                if (node is Text text)
+                {
+                    AppendText(text, current.Element, current.Style, current.TextPath);
+                    node = node.NextSibling;
                     continue;
+                }
 
                 // https://svgwg.org/svg2-draft/text.html#TextElement: the content of a text element is text, tspan, textPath and a elements
-                var isTextPath = child is SvgTextPathElement;
-                if (!(child is SvgTSpanElement or SvgAElement || (isTextPath && inTextPath is null)))
+                var isTextPath = node is SvgTextPathElement;
+                if (node is not SvgElement child || !(child is SvgTSpanElement or SvgAElement || (isTextPath && current.TextPath is null)))
+                {
+                    node = node.NextSibling;
                     continue;
+                }
 
                 var style = styleEngine.GetStyle(child);
                 if (style.Layout.Display.IsNone)
+                {
+                    node = node.NextSibling;
                     continue;
+                }
 
-                var start = _items.Count;
                 if (child is SvgTSpanElement)
                 {
                     _positioningElements.Add(child);
@@ -429,13 +455,9 @@ internal sealed class SvgTextLayout
                     _bidiControls.Add((_items.Count, BidiControls.GetInlineStart(unicodeBidi, style.Layout.Direction == Direction.Rtl)));
                 }
 
-                Collect(child, isTextPath ? child : inTextPath);
-                if (unicodeBidi != CssUnicodeBidi.Normal)
-                {
-                    _bidiControls.Add((_items.Count, BidiControls.GetInlineEnd(unicodeBidi)));
-                }
-
-                _ranges[child] = (start, _items.Count);
+                open.Push(current);
+                current = new CollectFrame(child, style, isTextPath ? child : current.TextPath, _items.Count, unicodeBidi);
+                node = child.FirstChild;
             }
         }
 
@@ -1424,17 +1446,35 @@ internal sealed class SvgTextLayout
         /// https://svgwg.org/svg2-draft/text.html#TextLayoutAlgorithm, step 5: the textLength attributes, from the innermost
         /// elements. <c>lengthAdjust="spacing"</c> distributes the difference between the gaps of the typographic characters;
         /// <c>spacingAndGlyphs</c> stretches the advances, the positions and the glyphs. The characters after the element move by the difference.
+        /// The collected elements are visited in post-order (the children, in tree order, before their parent) with an explicit
+        /// stack of the open elements and of their next child, so a deeply nested text does not use one stack frame per level.
         /// </summary>
+        private void ApplyTextLengths(SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
+        {
+            var open = new Stack<(Element Element, Element? NextChild)>();
+            open.Push((root, root.FirstElementChild));
+            while (open.TryPop(out var entry))
+            {
+                var child = entry.NextChild;
+                while (child is not null && !_ranges.ContainsKey(child))
+                {
+                    child = child.NextElementSibling;
+                }
+
+                if (child is not null)
+                {
+                    open.Push((entry.Element, child.NextElementSibling));
+                    open.Push((child, child.FirstElementChild));
+                    continue;
+                }
+
+                ApplyTextLength(entry.Element, characters, isVertical, lineSign, progressionSign);
+            }
+        }
+
+        /// <summary>Applies the textLength attribute of <paramref name="element"/>, after the ones of its descendants.</summary>
         private void ApplyTextLength(Element element, SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
         {
-            for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
-            {
-                if (_ranges.ContainsKey(child))
-                {
-                    ApplyTextLength(child, characters, isVertical, lineSign, progressionSign);
-                }
-            }
-
             if (!_ranges.TryGetValue(element, out var range) || range.End <= range.Start || element.GetAnimatedAttributeValue("textLength") is not { } textLengthValue)
                 return;
 
@@ -1883,4 +1923,11 @@ internal sealed class SvgTextLayout
     /// <summary>A character of the content of the text, after the white space processing.</summary>
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Item(char Character, Element Element, ComputedStyle Style, Element? TextPath, bool IsCollapsibleSpace, Text TextNode, int TextOffset);
+
+    /// <summary>
+    /// An open element of the walk that collects the characters: its computed style, the textPath element it is in, the index
+    /// of its first character, and its <c>unicode-bidi</c> (to close its bidi control codes).
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct CollectFrame(Element Element, ComputedStyle Style, Element? TextPath, int Start, CssUnicodeBidi UnicodeBidi);
 }

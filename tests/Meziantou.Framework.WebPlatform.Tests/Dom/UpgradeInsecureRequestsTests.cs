@@ -611,6 +611,22 @@ public sealed class UpgradeInsecureRequestsTests : IDisposable
         Assert.Equal(0, context.Options.HttpsUpgradeAllowlist.Count);
     }
 
+    [Theory]
+    [InlineData("http://preloaded.example.com/page.html", false)]
+    [InlineData("https://preloaded.example.com/page.html", true)]
+    [InlineData("http://other.example.com/page.html", true)]
+    public void Hsts_ARedirectFollowedByTheLoaderToAnHttpUrlOfAKnownHostIsANetworkError(string redirectedUrl, bool expectedLoaded)
+    {
+        // The loader follows the redirect itself (as an HttpClient whose handler has AllowAutoRedirect = true): the http: URL
+        // cannot be upgraded anymore
+        _responses["http://site.example/"] = _ => Task.FromResult<DocumentResource?>(new DocumentResource("<title>redirected</title>") { Url = redirectedUrl, Headers = [new("Content-Type", "text/html")] });
+        var context = CreateContext(new HstsOptions { IsKnownHost = host => host is "preloaded.example.com" });
+        Navigate(context, "http://site.example/");
+        Assert.Equal(["Document http://site.example/"], Requests);
+        Assert.Equal(expectedLoaded, context.Document.Url == redirectedUrl);
+        Assert.Equal(expectedLoaded ? "redirected" : "", context.Document.Title);
+    }
+
     [Fact]
     public void Hsts_TheLearnedHostsDoNotUpgradeTheThirdPartyRequests()
     {

@@ -32,6 +32,13 @@ public sealed class RouterRule
 [IdlInterface("RouterCondition", "https://w3c.github.io/ServiceWorker/#dictdef-routercondition")]
 public sealed class RouterCondition
 {
+    /// <summary>
+    /// The maximum number of nested conditions (https://w3c.github.io/ServiceWorker/#check-router-registration-limit-algorithm,
+    /// Chromium's kServiceWorkerRouterConditionMaxRecursionDepth). The conversion of a JavaScript value throws a TypeError
+    /// beyond it, so deeply nested (or cyclic) objects do not overflow the stack.
+    /// </summary>
+    internal const int MaxNestingDepth = 10;
+
     /// <summary>Gets the pattern of the URL of the request, relative to the URL of the script of the service worker. A pattern with regular expression groups is not allowed.</summary>
     /// <seealso href="https://w3c.github.io/ServiceWorker/#dom-routercondition-urlpattern"/>
     [IdlMember("urlPattern", "https://w3c.github.io/ServiceWorker/#dom-routercondition-urlpattern")]
@@ -210,7 +217,7 @@ internal sealed record ServiceWorkerRouterRule(ServiceWorkerRouterCondition Cond
 internal static class ServiceWorkerRouter
 {
     private const int MaxConditionCount = 1024;
-    private const int MaxConditionDepth = 10;
+    private const int MaxConditionDepth = RouterCondition.MaxNestingDepth;
 
     /// <summary>
     /// Verifies the rules given to <c>addRoutes()</c> (https://w3c.github.io/ServiceWorker/#dom-installevent-addroutes, step 3),

@@ -2970,24 +2970,28 @@ internal sealed partial class LayoutEngine
     /// </summary>
     private static bool ContainsForcedPageBreak(PageBreakRules rules, BoxFragment box, bool namesBreak)
     {
-        if (box.Box.EstablishesIndependentChildrenLayout || UsedContainment.HasLayoutContainment(box.Box))
-            return false;
-
-        var children = box.ChildrenSpan;
-        BoxFragment? previous = null;
-        for (var i = 0; i < box.InFlowChildCount && i < children.Length; i++)
+        // (a loop with an explicit stack: the boxes can be nested deeper than the stack of the thread can recurse)
+        var pending = new Stack<BoxFragment>();
+        pending.Push(box);
+        while (pending.TryPop(out var current))
         {
-            if (children[i] is not BoxFragment child || child.Box.IsOutOfFlow)
+            if (current.Box.EstablishesIndependentChildrenLayout || UsedContainment.HasLayoutContainment(current.Box))
                 continue;
 
-            if (previous is not null && (PageBreakRules.IsForced(previous.Box.Style.Layout.Fragmentation.BreakAfter) || PageBreakRules.IsForced(child.Box.Style.Layout.Fragmentation.BreakBefore)
-                || (namesBreak && !string.Equals(rules.GetEndPageValue(previous), rules.GetStartPageValue(child), StringComparison.Ordinal))))
-                return true;
+            var children = current.ChildrenSpan;
+            BoxFragment? previous = null;
+            for (var i = 0; i < current.InFlowChildCount && i < children.Length; i++)
+            {
+                if (children[i] is not BoxFragment child || child.Box.IsOutOfFlow)
+                    continue;
 
-            if (ContainsForcedPageBreak(rules, child, namesBreak))
-                return true;
+                if (previous is not null && (PageBreakRules.IsForced(previous.Box.Style.Layout.Fragmentation.BreakAfter) || PageBreakRules.IsForced(child.Box.Style.Layout.Fragmentation.BreakBefore)
+                    || (namesBreak && !string.Equals(rules.GetEndPageValue(previous), rules.GetStartPageValue(child), StringComparison.Ordinal))))
+                    return true;
 
-            previous = child;
+                pending.Push(child);
+                previous = child;
+            }
         }
 
         return false;
@@ -2996,11 +3000,24 @@ internal sealed partial class LayoutEngine
     /// <summary>Returns the block-end edge of a fragment and of its descendants (in the block axis of the strip).</summary>
     private static double GetSubtreeBlockEnd(Fragment fragment, WritingDirection writingDirection, double top, double bottom)
     {
+        // (a loop with an explicit stack: the fragments can be nested deeper than the stack of the thread can recurse)
         var end = bottom;
-        foreach (var child in fragment.ChildrenSpan)
+        if (fragment.ChildrenSpan.IsEmpty)
+            return end;
+
+        var pending = new Stack<(Fragment Fragment, double Top)>();
+        pending.Push((fragment, top));
+        while (pending.TryPop(out var item))
         {
-            var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, fragment.Size, writingDirection, top);
-            end = Math.Max(end, GetSubtreeBlockEnd(child, writingDirection, childTop, childBottom));
+            foreach (var child in item.Fragment.ChildrenSpan)
+            {
+                var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, item.Fragment.Size, writingDirection, item.Top);
+                end = Math.Max(end, childBottom);
+                if (child.ChildrenSpan.Length > 0)
+                {
+                    pending.Push((child, childTop));
+                }
+            }
         }
 
         return end;

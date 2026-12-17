@@ -117,9 +117,14 @@ public partial class HtmlMediaElement
     /// <summary>
     /// Exposes the text tracks of the media resource (https://html.spec.whatwg.org/multipage/media.html#steps-to-expose-a-media-resource-specific-text-track):
     /// the tracks the player of the media backend reports, with their cues. The tracks are loaded and disabled.
+    /// The metadata within the content, such as subtitles, is only exposed when the media data is CORS-same-origin
+    /// (https://html.spec.whatwg.org/multipage/media.html#security-and-privacy-considerations).
     /// </summary>
     private void ExposeMediaResourceSpecificTextTracks(MediaPlayer player)
     {
+        if (!IsMediaDataCorsSameOrigin)
+            return;
+
         foreach (var info in player.TextTracks)
         {
             var track = new TextTrack(this, info.Kind, info.Label, info.Language, info.Id, info.Kind is TextTrackKind.Chapters or TextTrackKind.Metadata ? info.InBandMetadataTrackDispatchType : "");

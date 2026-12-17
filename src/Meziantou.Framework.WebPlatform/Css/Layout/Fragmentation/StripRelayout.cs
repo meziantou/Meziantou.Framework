@@ -225,10 +225,14 @@ internal sealed class StripRelayout
 
         static PhysicalRect? FindInStrip(ReadOnlySpan<Fragment> children, ContainerBox box, PhysicalOffset offset)
         {
+            // (a loop with a stack of the fragments to visit, in tree order: the fragments may be deeply nested)
             PhysicalRect? found = null;
-            foreach (var child in children)
+            var pending = new Stack<(Fragment Fragment, PhysicalOffset ParentOffset)>();
+            Push(pending, children, offset);
+            while (pending.TryPop(out var item))
             {
-                var childOffset = offset + child.Offset;
+                var (child, parentOffset) = item;
+                var childOffset = parentOffset + child.Offset;
                 if (child is BoxFragment childBox && ReferenceEquals(childBox.Box, box))
                 {
                     var rect = new PhysicalRect(childOffset, child.Size);
@@ -236,13 +240,18 @@ internal sealed class StripRelayout
                     continue;
                 }
 
-                if (child.ChildrenSpan.Length > 0 && FindInStrip(child.ChildrenSpan, box, childOffset) is { } nestedRect)
-                {
-                    found = found is { } existing ? existing.Union(nestedRect) : nestedRect;
-                }
+                Push(pending, child.ChildrenSpan, childOffset);
             }
 
             return found;
+        }
+
+        static void Push(Stack<(Fragment Fragment, PhysicalOffset ParentOffset)> pending, ReadOnlySpan<Fragment> children, PhysicalOffset parentOffset)
+        {
+            for (var i = children.Length - 1; i >= 0; i--)
+            {
+                pending.Push((children[i], parentOffset));
+            }
         }
     }
 
@@ -416,12 +425,13 @@ internal sealed class StripRelayout
     /// <summary>Finds the fragments of the recorded boxes in the in-flow content of the strip, and their block ranges in the strip.</summary>
     private void Find(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double parentTop, List<(BoxFragment Fragment, double Top, double Bottom)> found)
     {
-        foreach (var child in children)
+        // (a loop with a stack of the fragments to visit, in tree order: the fragments may be deeply nested)
+        var pending = new Stack<(BoxFragment Fragment, PhysicalSize ParentSize, double ParentTop)>();
+        Push(pending, children, parentSize, parentTop);
+        while (pending.TryPop(out var item))
         {
-            if (child is not BoxFragment childBox || childBox.Box.IsOutOfFlow || childBox.Box.IsOutsideMarker)
-                continue;
-
-            var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
+            var (childBox, size, offset) = item;
+            var (top, bottom, _) = FragmentationFlow.GetBlockRange(childBox, size, writingDirection, offset);
             var box = childBox.Box;
             if ((_floatAvoiders?.ContainsKey(box) ?? false) || (_alignedBoxes?.Contains(box) ?? false) || (_collapsedEndMargins?.ContainsKey(box) ?? false) || (_tableCells?.Contains(box) ?? false))
             {
@@ -431,7 +441,18 @@ internal sealed class StripRelayout
             // (the boxes of another block direction are monolithic, the nested multi-column containers have their own strip)
             if (childBox.WritingDirection.BlockStart == writingDirection.BlockStart && !box.Style.Layout.IsMultiColumnContainer)
             {
-                Find(childBox.ChildrenSpan[..childBox.InFlowChildCount], childBox.Size, writingDirection, top, found);
+                Push(pending, childBox.ChildrenSpan[..childBox.InFlowChildCount], childBox.Size, top);
+            }
+        }
+
+        static void Push(Stack<(BoxFragment Fragment, PhysicalSize ParentSize, double ParentTop)> pending, ReadOnlySpan<Fragment> children, PhysicalSize parentSize, double parentTop)
+        {
+            for (var i = children.Length - 1; i >= 0; i--)
+            {
+                if (children[i] is BoxFragment childBox && !childBox.Box.IsOutOfFlow && !childBox.Box.IsOutsideMarker)
+                {
+                    pending.Push((childBox, parentSize, parentTop));
+                }
             }
         }
     }

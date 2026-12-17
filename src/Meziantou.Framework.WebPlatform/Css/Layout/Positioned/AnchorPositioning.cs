@@ -63,6 +63,13 @@ internal static class AnchorPositioning
     private const int MaxPositionOptions = 64;
 
     /// <summary>
+    /// The number of layouts of the boxes with position options nested in another one, in a layout pass: each position option tried
+    /// by a box lays out its subtree, and the boxes of the subtree try their position options again, so once the nested boxes were
+    /// laid out this many times, the next ones keep their current option (see <see cref="IsNestedOptionBudgetUsedUp"/>).
+    /// </summary>
+    private const int MaxNestedOptionLayouts = 10_000;
+
+    /// <summary>
     /// Returns whether an absolutely positioned box uses the anchor positioning: an anchor function, <c>position-area</c>, a default
     /// anchor (<c>position-anchor</c>), position options, <c>anchor-center</c> or <c>position-visibility: no-overflow</c> (which
     /// applies to the absolutely positioned boxes without anchor too). Restores the computed style of the box when it was replaced by
@@ -119,12 +126,20 @@ internal static class AnchorPositioning
         var layout = new AnchorLayout(query, baseStyle, containingBlockRect, containingBlock, state, hostFragment)
         {
             ComputesTransitionValues = box.Element is not null && CssTransitionUpdater.MayHaveTransitions(baseStyle),
+            HasPositionOptions = options.Count > 1,
         };
 
         AnchorAttempt? chosen = null;
         if (options.Count == 1)
         {
             chosen = layout.Try(options[0], hypothetical: recalculate);
+        }
+        else if (IsNestedOptionBudgetUsedUp(context))
+        {
+            // A box nested in another box with position options is laid out by each option of its ancestor: once the nested
+            // boxes were laid out too many times in the pass, the next ones keep their current option (the last successful position
+            // option, or the base styles), which keeps the cost of nested boxes whose options do not fit linear in their depth
+            chosen = layout.Try(options.Find(option => option.Text == state.LastSuccessfulOption) ?? options[0], hypothetical: recalculate);
         }
         else
         {
@@ -148,7 +163,7 @@ internal static class AnchorPositioning
                 // As in the browsers, the current option is tried first with the current scroll offsets (a hypothetical anchor
                 // recalculation point) when its default scroll shift makes it overflow
                 AnchorAttempt? freshAttempt = null;
-                if (!recalculate)
+                if (!recalculate && !IsNestedOptionBudgetUsedUp(context))
                 {
                     freshAttempt = layout.Try(first, hypothetical: true);
                     if (freshAttempt.Fits)
@@ -164,6 +179,9 @@ internal static class AnchorPositioning
                     {
                         if (ReferenceEquals(option, first) || option.Text == state.LastSuccessfulOption)
                             continue;
+
+                        if (IsNestedOptionBudgetUsedUp(context))
+                            break;
 
                         var attempt = layout.Try(option, hypothetical: true);
                         if (attempt.Fits)
@@ -268,6 +286,12 @@ internal static class AnchorPositioning
         engine.RegisterAnchorPositionedFragment(state);
         return chosen.Result.Fragment;
     }
+
+    /// <summary>
+    /// Returns whether the box being laid out is nested in a box with position options (laid out with one of them), and the nested
+    /// boxes with position options were laid out <see cref="MaxNestedOptionLayouts"/> times in the pass: it does not try other position options.
+    /// </summary>
+    private static bool IsNestedOptionBudgetUsedUp(LayoutContext context) => context.AnchorPositionOptionDepth > 0 && context.NestedAnchorPositionOptionCount >= MaxNestedOptionLayouts;
 
     /// <summary>
     /// Makes the children of an anchor-positioned box inherit the style it is laid out with: "The resulting styles are applied to
@@ -610,6 +634,9 @@ internal static class AnchorPositioning
         /// <summary>Whether the attempts compute the values of the after-change style used by the transitions (the box may have transitions).</summary>
         public bool ComputesTransitionValues { get; init; }
 
+        /// <summary>Whether the box has position options (<c>position-try-fallbacks</c>): its attempts count in the layouts of the nested boxes (see <see cref="IsNestedOptionBudgetUsedUp"/>).</summary>
+        public bool HasPositionOptions { get; init; }
+
         /// <summary>Replaces the computed style of the box (with the transitions started by the layout).</summary>
         public void ReplaceBaseStyle(ComputedStyle style) => _baseStyle = style;
 
@@ -644,7 +671,25 @@ internal static class AnchorPositioning
             var box = query.Box;
             box.Style = resolution.Style;
             UpdateInheritedStyles(box);
-            var result = PositionedLayout.LayoutInContainingBlock(query.Context, query.Candidate, resolution.ContainingBlockRect, containingBlock, resolution.Parameters);
+
+            // (the boxes with position options of the subtree are nested in this one, see IsNestedOptionBudgetUsedUp)
+            var context = query.Context;
+            if (HasPositionOptions)
+            {
+                if (context.AnchorPositionOptionDepth > 0)
+                {
+                    context.NestedAnchorPositionOptionCount++;
+                }
+
+                context.AnchorPositionOptionDepth++;
+            }
+
+            var result = PositionedLayout.LayoutInContainingBlock(context, query.Candidate, resolution.ContainingBlockRect, containingBlock, resolution.Parameters);
+            if (HasPositionOptions)
+            {
+                context.AnchorPositionOptionDepth--;
+            }
+
             var fragment = result.Fragment;
             var marginBox = fragment.MarginBoxRect.Translate(fragment.Offset);
             var imcb = result.InsetModifiedContainingBlock;

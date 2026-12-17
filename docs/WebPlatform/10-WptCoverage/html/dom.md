@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 70,634 | 70,658 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 637 | 1,823 | 0 | 35% |
+| [Tentative](#tentative-tests) | 639 | 1,823 | 0 | 35% |
 | [Reftests](#reftests) | 127 | 127 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **71,402** | **72,612** | **0** | **98%** |
+| **All** | **71,404** | **72,612** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5 (0 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 11 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -258,9 +258,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`documents/resource-metadata-management/document-promises-with-document-open.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
 | [`documents/resource-metadata-management/document-promises.tentative.html`](https://wpt.fyi/results/html/dom/documents/resource-metadata-management/document-promises.tentative.html) | Fail | 2 / 8 | none | NOT IMPLEMENTED | the `document.parsed`, `document.contentLoaded` and `document.loaded` promises (https://github.com/whatwg/html/pull/1936, tentative): they are `undefined` |
 | [`partial-updates/tentative/fragment/sanitize-default.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-default.html) | Timeout | 0 / 1 | C | TEST BUG | the targeted templates are sanitized, but the single subtest also checks an in-place `<template for sanitize>`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
-| [`partial-updates/tentative/fragment/sanitize-nested.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-nested.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | the inheritance of the sanitizer of the enclosing parse by `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): the sanitization of the fetched content only depends on the `sanitize` attribute of the template, so `sanitize="unsafe"` runs the scripts inside `streamHTML()` or inside the content of a safe outer `template src`, and a default `template src` inside `streamHTMLUnsafe({sanitizer})` does not apply the bespoke sanitizer (with `removeUnsafe()`) |
+| [`partial-updates/tentative/fragment/sanitize-nested.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-nested.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | the inheritance of the sanitizer of the enclosing parse by `<template for src>` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): the sanitization of the fetched content only depends on the `sanitize` attribute of the template, so `sanitize="unsafe"` runs the scripts inside `streamHTML()` or inside the content of a safe outer `template src`, and a default `template src` inside `streamHTMLUnsafe({sanitizer})` does not apply the bespoke sanitizer (with `removeUnsafe()`) |
 | [`partial-updates/tentative/fragment/sanitize-regular.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-regular.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `sanitize` IDL attribute of `HTMLTemplateElement` (declarative partial updates, https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md): `template.sanitize` is `undefined` (only the content attribute is read by the parser) |
-| [`partial-updates/tentative/fragment/sanitize-unsafe.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html) | Fail | 2 / 3 | C | TEST BUG | the targeted templates are not sanitized, but the single subtest also checks an in-place `<template for sanitize="random">`: the in-place `<template for="">` of the declarative partial updates (an empty `for` inserts the content before the template, then removes it) is not implemented: it contradicts the prepare content patching steps of the HTML Standard (an empty marker name patches nothing, https://html.spec.whatwg.org/multipage/scripting.html#prepare-content-patching) and the tests of the empty `for` attribute (`template-for-empty.html`, the "Empty marker name" subtests of `html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html`), which every browser passes; fails in every browser |
+| [`partial-updates/tentative/fragment/sanitize-unsafe.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html) | Pass | 3 / 3 | C |  |  |
 | [`partial-updates/tentative/fragment/src-cancel.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-cancel.html) | Pass | 1 / 1 | CFS |  |  |
 | [`partial-updates/tentative/fragment/src-csp-cors.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html) | Pass | 2 / 2 | C |  |  |
 | [`partial-updates/tentative/fragment/src-csp.sub.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/src-csp.sub.html) | Pass | 1 / 1 | CFS |  |  |

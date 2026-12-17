@@ -236,6 +236,13 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>
+    /// Returns the used value of a color property as if every link was unvisited (see <see cref="GetUsedValue"/>): the value
+    /// that the decisions that affect the layout read, so that the visited links never change the layout (e.g. whether a form
+    /// control keeps its native appearance).
+    /// </summary>
+    internal string GetUnvisitedUsedValue(string property) => GetResolvedValue(property, forceColors: Environment.ForcedColors);
+
+    /// <summary>
     /// Returns the used background color of the canvas, which is the one of the style (of the root element, or of the body
     /// element whose background is propagated). "UAs must propagate the forced-color-adjust value set on the root element to the
     /// document viewport (where it can affect e.g. the canvas background). Note that forced-color-adjust is not propagated from

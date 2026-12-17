@@ -39,7 +39,7 @@ internal static class WptMediaAudioDecoder
         return null;
     }
 
-    private static void CheckLength(double sampleRate, long frames)
+    private static void CheckLength(double sampleRate, long frames, int _)
     {
         if (frames > sampleRate * MaxDurationSeconds)
             throw new InvalidDataException("The audio is too long");

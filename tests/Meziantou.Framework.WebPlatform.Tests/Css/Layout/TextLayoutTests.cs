@@ -98,6 +98,18 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal(20, texts[^1].GetRectInRoot().X);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task TabSize_Tiny()
+    {
+        await Task.Yield();
+
+        // The 500 million tab stops closer than 0.5ch (500px) are skipped in one step
+        var document = Parse("<div id=d style='white-space: pre; tab-size: 0.000001px; font-size: 1000px'>X\tX</div>");
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(1500, texts[^1].GetRectInRoot().X, 0.01);
+    }
+
     [Fact]
     public void LetterSpacing_NotAppliedAtTheEndOfTheLine()
     {
@@ -662,6 +674,36 @@ public sealed class TextLayoutTests : IDisposable
     }
 
     [Fact]
+    public void TextGroupAlign_NestedGroupInAGroupWithoutRemainingSpace()
+    {
+        // The line of the outer group leaves no space: the inner group is aligned by itself
+        var document = Parse("""
+            <div id=d style='width: 100px; white-space: pre; text-group-align: end'>XXXXXXXXXX<div style='text-group-align: end'>XXXX
+            XX</div></div>
+            """);
+        var texts = GetTextFragments(document, "d");
+        Assert.Equal(3, texts.Count);
+        Assert.Equal(0, texts[0].GetRectInRoot().X);
+        Assert.Equal(60, texts[1].GetRectInRoot().X);
+        Assert.Equal(60, texts[2].GetRectInRoot().X);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task TextGroupAlign_DeeplyNestedGroups()
+    {
+        await Task.Yield();
+
+        // Each group is aligned by itself: the line of each one leaves 80px
+        const int Depth = 60;
+        var html = "<div id=d style='width: 100px'>" + string.Concat(Enumerable.Repeat("<div style='text-group-align: end'>XX", Depth)) + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>";
+        var document = Parse(html);
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Depth, texts.Count);
+        Assert.All(texts, text => Assert.Equal(80, text.GetRectInRoot().X));
+    }
+
+    [Fact]
     public void LetterSpacing_RunOfAtomicInlines()
     {
         // A run of atomic inlines is a typographic character unit: the spacing is after the run, and not at the end of a line
@@ -682,6 +724,38 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal("XX XX", GetText(texts[0]));
         Assert.Equal("XX XX", GetText(texts[1]));
         Assert.Equal("XXXXXXXX", GetText(texts[2]));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task TextWrapStyle_BalanceManyGroupsOfLines()
+    {
+        await Task.Yield();
+
+        // Each inline size tried for a group breaks only the lines of the group again, not the 8000 lines of the content
+        var content = string.Concat(Enumerable.Repeat("XX XX XX XX<br>", 4000));
+        var document = Parse($"<div id=d style='width: 80px; text-wrap-style: balance'>{content}</div>");
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(8000, texts.Count);
+        Assert.Equal("XX XX", GetText(texts[0]));
+        Assert.Equal("XX XX", GetText(texts[1]));
+        Assert.Equal("XX XX", GetText(texts[^2]));
+        Assert.Equal("XX XX", GetText(texts[^1]));
+    }
+
+    [Fact]
+    public void TextWrapStyle_BalanceManyGroupsOfLinesNextToAFloat()
+    {
+        // The lines are laid out again for each reduction tried for a group: the groups after a number of laid out lines are
+        // broken greedily ("XX XX XX" and "XX")
+        var content = string.Concat(Enumerable.Repeat("XX XX XX XX<br>", 4000));
+        var document = Parse($"<div style='float: left; width: 10px; height: 10px'></div><div id=d style='width: 90px; text-wrap-style: balance'>{content}</div>");
+        var texts = GetTextFragments(document, "d");
+        Assert.Equal(8000, texts.Count);
+        Assert.Equal("XX XX", GetText(texts[0]));
+        Assert.Equal("XX XX", GetText(texts[1]));
+        Assert.Equal("XX XX XX", GetText(texts[^2]));
+        Assert.Equal("XX", GetText(texts[^1]));
     }
 
     [Fact]

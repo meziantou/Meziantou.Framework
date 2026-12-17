@@ -4,7 +4,7 @@ using Meziantou.Framework.WebPlatform.WebCodecs;
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>The state of a transferred track, with which the receiving steps create the received track.</summary>
-internal sealed record TransferredTrackState(string Id, MediaTrackKinds Kind, string Label, MediaTrackConstraints Constraints, Dictionary<string, object> Settings, bool Enabled, bool Muted, string ContentHint);
+internal sealed record TransferredTrackState(string Id, MediaTrackKinds Kind, string Label, MediaTrackConstraints Constraints, Dictionary<string, object> Settings, bool Enabled, bool Muted, string ContentHint, bool HidesPanTiltZoom);
 
 /// <summary>A sink of the media pushed by the source of a track (see <see cref="MediaStreamTrackSource.PushesMedia"/>).</summary>
 internal interface IMediaStreamTrackSink
@@ -55,7 +55,7 @@ public partial class MediaStreamTrack : IStructuredTransferable
     }
 
     /// <summary>The state of the track given to the track received by a transfer (read on the thread of the track).</summary>
-    internal TransferredTrackState GetTransferredState() => new(Id, Source.Kind, Label, _constraints, new Dictionary<string, object>(_settings, StringComparer.Ordinal), _enabled, Muted, _contentHint);
+    internal TransferredTrackState GetTransferredState() => new(Id, Source.Kind, Label, _constraints, new Dictionary<string, object>(_settings, StringComparer.Ordinal), _enabled, Muted, _contentHint, HidesPanTiltZoom);
 
     /// <summary>Creates the track received by a transfer (the transfer-receiving steps), in the global object of the receiver.</summary>
     internal static MediaStreamTrack CreateTransferredTrack(GlobalScope global, MediaStreamTrackSource source, TransferredTrackState state)
@@ -65,6 +65,7 @@ public partial class MediaStreamTrack : IStructuredTransferable
             Id = state.Id,
             _enabled = state.Enabled,
             _contentHint = state.ContentHint,
+            HidesPanTiltZoom = state.HidesPanTiltZoom,
         };
     }
 

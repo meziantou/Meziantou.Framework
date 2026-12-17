@@ -112,22 +112,40 @@ internal readonly record struct UrlPatternMatchInput(string Protocol, string Use
 /// Most components of real patterns are a lone wildcard (<c>^(.*)$</c>) or a fixed text: they are matched with string
 /// comparisons instead of their regular expression, which is still compiled for <see cref="Generate"/> and
 /// <see cref="MatchesSpecialScheme"/>.
+/// The other components first match the input with the non-backtracking engine of .NET, in linear time, when their regular
+/// expression has no construct that needs backtracking (a regexp group with a lookaround or a backreference) and the input has
+/// no surrogate (the inputs are URLs, which are ASCII): the regular expression of the specification backtracks polynomially, or
+/// exponentially for a repeated group with a prefix or a suffix, on an input that does not match (e.g. "/:a-:b-:c" or
+/// "/tags{-:tag}+"). This engine only rejects the inputs: the backtracking regular expression confirms the other ones (an
+/// input that matches is usually found quickly) and gives their groups. In the backtracking regular expression, a repeated
+/// segment wildcard whose separator can occur inside a segment is written without nested quantifiers, so that it tries each
+/// end of the group once, in the order of the specification (e.g. "/tags{-:tag}+-b*" on a URL that matches). A match that
+/// takes more than <see cref="MatchTimeout"/> throws a <see cref="RegexMatchTimeoutException"/>, and the URL pattern does not match the input.
 /// </remarks>
 internal sealed class UrlPatternComponent
 {
     // The regular expression of a component that matches anything: "*", "(.*)", ":name(.*)" or "**"
     private const string AnyRegularExpression = "^(" + UrlPatternParser.FullWildcardRegexpValue + ")$";
 
+    // The time a match of the backtracking regular expression can take: once it is spent, the URL pattern does not match the input
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
     // The code points that "." does not match without the s flag (LF, CR, LINE SEPARATOR and PARAGRAPH SEPARATOR, https://tc39.es/ecma262/#sec-compiletocharset)
     private static readonly SearchValues<char> LineTerminators = SearchValues.Create(['\n', '\r', (char)0x2028, (char)0x2029]);
 
     private readonly ComponentMatchKind _matchKind;
     private readonly string? _literal;
+    private readonly string _regularExpressionString;
 
-    private UrlPatternComponent(ComponentMatchKind matchKind, string? literal)
+    // Created when the component matches an input for the first time: most patterns are created to match a few URLs at most
+    private Regex? _nonBacktrackingRegularExpression;
+    private bool _nonBacktrackingRegularExpressionCreated;
+
+    private UrlPatternComponent(ComponentMatchKind matchKind, string? literal, string regularExpressionString)
     {
         _matchKind = matchKind;
         _literal = literal;
+        _regularExpressionString = regularExpressionString;
     }
 
     /// <summary>How a component decides whether an input matches.</summary>
@@ -162,11 +180,12 @@ internal sealed class UrlPatternComponent
     {
         var partList = UrlPatternParser.ParsePatternString(input, options, encodingCallback);
         var (regularExpressionString, nameList) = UrlPatternParser.GenerateRegularExpressionAndNameList(partList, options);
-        var regularExpression = EcmaScriptRegex.Create(regularExpressionString, options.IgnoreCase)
+        var (backtrackingRegularExpressionString, _) = UrlPatternParser.GenerateRegularExpressionAndNameList(partList, options, forBacktrackingEngine: true);
+        var regularExpression = EcmaScriptRegex.Create(backtrackingRegularExpressionString, options.IgnoreCase, MatchTimeout, preferNonBacktracking: false)
             ?? throw new TypeErrorException($"Invalid URL pattern '{input}': the regular expression is not valid");
 
         var (matchKind, literal) = GetMatchKind(regularExpressionString, partList, options);
-        return new UrlPatternComponent(matchKind, literal)
+        return new UrlPatternComponent(matchKind, literal, regularExpressionString)
         {
             PatternString = UrlPatternParser.GeneratePatternString(partList, options),
             RegularExpression = regularExpression,
@@ -222,25 +241,49 @@ internal sealed class UrlPatternComponent
     }
 
     /// <summary>Gets whether an input that <see cref="CanMatch"/> accepted matches the component.</summary>
-    public bool ConfirmMatch(string input) => _matchKind is not ComponentMatchKind.RegularExpression || RegularExpression.IsMatch(input);
+    /// <exception cref="RegexMatchTimeoutException">The backtracking regular expression takes more than <see cref="MatchTimeout"/>.</exception>
+    public bool ConfirmMatch(string input) => _matchKind is not ComponentMatchKind.RegularExpression || IsRegularExpressionMatch(input);
 
     /// <summary>Gets whether the input matches the component.</summary>
+    /// <exception cref="RegexMatchTimeoutException">The backtracking regular expression takes more than <see cref="MatchTimeout"/>.</exception>
     public bool IsMatch(string input) => CanMatch(input) && ConfirmMatch(input);
 
     /// <summary>Matches an input that <see cref="CanMatch"/> accepted.</summary>
     /// <param name="input">The component value.</param>
     /// <param name="execResult">The match of the regular expression, or <see langword="null"/> when the component is trivial.</param>
     /// <returns><see langword="true"/> if the input matches; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="RegexMatchTimeoutException">The backtracking regular expression takes more than <see cref="MatchTimeout"/>.</exception>
     public bool TryMatch(string input, out Match? execResult)
     {
+        execResult = null;
         if (IsTrivial)
-        {
-            execResult = null;
             return true;
-        }
+
+        if (IsRejectedInLinearTime(input))
+            return false;
 
         execResult = RegularExpression.Match(input);
         return execResult.Success;
+    }
+
+    private bool IsRegularExpressionMatch(string input) => !IsRejectedInLinearTime(input) && RegularExpression.IsMatch(input);
+
+    /// <summary>Gets whether the non-backtracking regular expression tells that the input does not match.</summary>
+    private bool IsRejectedInLinearTime(string input) => GetNonBacktrackingRegularExpression(input) is { } nonBacktrackingRegularExpression && !nonBacktrackingRegularExpression.IsMatch(input);
+
+    /// <summary>Gets the regular expression that tells in linear time whether the input matches, or null if the pattern or the input needs backtracking.</summary>
+    private Regex? GetNonBacktrackingRegularExpression(string input)
+    {
+        if (input.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'))
+            return null;
+
+        if (!Volatile.Read(ref _nonBacktrackingRegularExpressionCreated))
+        {
+            _nonBacktrackingRegularExpression = EcmaScriptRegex.CreateNonBacktrackingForInputWithoutSurrogates(_regularExpressionString, Options.IgnoreCase);
+            Volatile.Write(ref _nonBacktrackingRegularExpressionCreated, value: true);
+        }
+
+        return _nonBacktrackingRegularExpression;
     }
 
     public string Generate(IReadOnlyDictionary<string, string> groups)
@@ -273,7 +316,16 @@ internal sealed class UrlPatternComponent
         }
 
         var generatedValue = result.ToString();
-        var match = RegularExpression.Match(generatedValue);
+        Match match;
+        try
+        {
+            match = RegularExpression.Match(generatedValue);
+        }
+        catch (RegexMatchTimeoutException ex)
+        {
+            throw new TypeErrorException("The generated value does not match the URLPattern component", ex);
+        }
+
         if (!match.Success || generatedGroups.Count != GroupNameList.Length)
             throw new TypeErrorException("The generated value does not match the URLPattern component");
 
@@ -293,7 +345,8 @@ internal sealed class UrlPatternComponent
     /// that can be empty (e.g. "*:a*:b*:c*x"), while the code units of the scheme that the parts can reach are a few bits. The
     /// regular expression of a part has no lookaround that crosses its bounds on the schemes (which are ASCII), so the parts
     /// match the scheme when the regular expression of the component matches it. The regexp groups are regular expressions
-    /// that can refer to the other groups (backreferences), so they are matched with the regular expression of the component.
+    /// that can refer to the other groups (backreferences), so they are matched with the regular expression of the component: a
+    /// scheme whose match takes more than <see cref="MatchTimeout"/> does not match.
     /// </remarks>
     public bool MatchesSpecialScheme()
     {
@@ -302,8 +355,15 @@ internal sealed class UrlPatternComponent
         {
             foreach (var scheme in schemes)
             {
-                if (RegularExpression.IsMatch(scheme))
-                    return true;
+                try
+                {
+                    if (RegularExpression.IsMatch(scheme))
+                        return true;
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // As when matching an input, a scheme whose match takes too long does not match
+                }
             }
 
             return false;

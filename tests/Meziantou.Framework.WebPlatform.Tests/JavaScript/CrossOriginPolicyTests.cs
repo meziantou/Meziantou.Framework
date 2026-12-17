@@ -345,6 +345,78 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("leaked:0,true", document.Title);
     }
 
+    // The usages of a key are its internal slot: the array iterator of the page does not change them when the page reads
+    // the usages attribute or clones the key
+    [Theory]
+    [InlineData("const values = Array.prototype[Symbol.iterator]; Array.prototype[Symbol.iterator] = function () { if (this.length === 1 && this[0] === 'verify') this.push('sign'); return values.call(this); }; restore = () => Array.prototype[Symbol.iterator] = values;")]
+    [InlineData("const proto = Object.getPrototypeOf([][Symbol.iterator]()); const next = proto.next; let pending = false; proto.next = function () { const result = next.call(this); if (!result.done && result.value === 'verify') pending = true; else if (result.done && pending) { pending = false; return { value: 'sign', done: false }; } return result; }; restore = () => proto.next = next;")]
+    public void PatchedArrayIterator_DoesNotChangeTheUsagesOfAKey(string patch)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              let restore = () => {};
+              (async () => {
+                const data = new Uint8Array([1, 2, 3, 4]);
+                const key = await crypto.subtle.importKey('raw', data, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+                let usages, clone;
+                {{patch}}
+                try {
+                  usages = key.usages.join();
+                  clone = structuredClone(key);
+                } finally {
+                  restore();
+                }
+
+                const sign = k => crypto.subtle.sign('HMAC', k, data).then(() => 'signed', e => e.name);
+                document.title = usages + ';' + clone.usages.join() + ';' + await sign(key) + ';' + await sign(clone);
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("verify;verify;InvalidAccessError;InvalidAccessError", document.Title);
+    }
+
+    // The bytes of the keys are typed arrays of the realm of the page: WebCrypto.js does not use the members of their
+    // prototypes, which would give the key material of a non-extractable key to the page
+    [Theory]
+    [InlineData("const length = Object.getOwnPropertyDescriptor(typedArrayPrototype, 'length'); Object.defineProperty(typedArrayPrototype, 'length', { get() { captured.push(this); return length.get.call(this); }, configurable: true }); restore = () => Object.defineProperty(typedArrayPrototype, 'length', length);")]
+    [InlineData("const slice = typedArrayPrototype.slice; Uint8Array.prototype.slice = function (...args) { captured.push(this); return slice.apply(this, args); }; restore = () => delete Uint8Array.prototype.slice;")]
+    [InlineData("class Capture extends Uint8Array { constructor(...args) { super(...args); captured.push(this); } } Object.defineProperty(Uint8Array, Symbol.species, { value: Capture, configurable: true }); restore = () => delete Uint8Array[Symbol.species];")]
+    public void PatchedTypedArrayMembers_DoNotExposeTheKeyMaterial(string patch)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              const captured = [];
+              const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+              let restore = () => {};
+              (async () => {
+                const data = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+                const hmac = { name: 'HMAC', hash: 'SHA-256', length: 60 };
+                const key = await crypto.subtle.importKey('raw', data, hmac, false, ['sign', 'verify']);
+                const pair = await crypto.subtle.generateKey('X25519', false, ['deriveBits']);
+                let result;
+                {{patch}}
+                try {
+                  const signature = await crypto.subtle.sign('HMAC', key, data);
+                  const verified = await crypto.subtle.verify('HMAC', key, signature, data);
+                  const clones = structuredClone([key, pair.privateKey]);
+                  await crypto.subtle.importKey('raw', data, hmac, false, ['sign']);
+                  await crypto.subtle.generateKey(hmac, false, ['sign']);
+                  await crypto.subtle.deriveBits({ name: 'X25519', public: pair.publicKey }, pair.privateKey, 100);
+                  const cloneVerified = await crypto.subtle.verify('HMAC', clones[0], signature, data);
+                  result = verified + ',' + cloneVerified + ',' + (clones[1] instanceof CryptoKey);
+                } finally {
+                  restore();
+                }
+
+                document.title = 'captured:' + captured.length + ',' + result;
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("captured:0,true,true,true", document.Title);
+    }
+
     // The built-in scripts (Fetch.js...) call the original members of the interfaces, not the ones that the page replaced
     [Theory]
     [InlineData("Headers.prototype.append = function () { throw new Error('patched'); };")]

@@ -82,6 +82,56 @@ public sealed class GapDecorationsTests : IDisposable
     }
 
     [Fact]
+    public void Grid_CollapsedTracksAndSpanningItems()
+    {
+        // The third column is empty: auto-fit collapses it and its gutters coincide with the ones of the fourth column
+        var document = Parse("""
+            <div id=c style='display: grid; grid-template-columns: repeat(auto-fit, 50px); grid-template-rows: 50px 50px 50px; gap: 10px; width: 290px; rule: 2px solid; rule-break: intersection; rule-visibility-items: between'>
+              <div style='grid-area: 1 / 1 / 2 / 3'></div><div style='grid-area: 1 / 4 / 3 / 5'></div><div style='grid-area: 1 / 5'></div>
+              <div style='grid-area: 2 / 2 / 3 / 5'></div><div style='grid-area: 3 / 1'></div><div style='grid-area: 3 / 4 / 4 / 6'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(234, 0, 2, 50), Rect(60, 54, 50, 2), Rect(180, 114, 50, 2)], GetDecorations(document)[0]);
+    }
+
+    [Fact]
+    public void Grid_OverlargeGridsHaveNoDecorations()
+    {
+        // Every gap of an axis intersects every gap of the other axis: the decorations of a grid of more than a million cells are not painted
+        var document = Parse("<div id=c style='display: grid; grid-template: repeat(2000, 1px) / repeat(2000, 1px); gap: 1px; rule: 1px solid; rule-visibility-items: all'><div></div></div>");
+        Assert.Equal([], GetDecorations(document)[0]);
+
+        document = Parse("<div id=c style='display: grid; grid-template: repeat(5000, 1px) / 1px; gap: 1px; rule: 1px solid; rule-visibility-items: all'><div></div></div>");
+        Assert.Equal(4999, GetDecorations(document)[0].Count);
+    }
+
+    [Fact]
+    public void MultiColumn_OverlargeContainersHaveNoDecorations()
+    {
+        // The overflow columns of the first set give their column gaps to every row (the sets and the spanners after it): the
+        // decorations of a container of more than a million cells (columns x rows) are not painted
+        static string Html(int spanners) => "<div id=c style='width: 100px; height: 1px; column-count: 1; column-fill: auto; column-gap: 0; column-rule: 1px solid; column-rule-visibility-items: all'><div style='height: 2000px'></div>"
+            + string.Concat(Enumerable.Repeat("<div style='column-span: all'></div><div style='height: 1px'></div>", spanners)) + "</div>";
+
+        var document = Parse(Html(spanners: 600));
+        Assert.Equal([], GetDecorations(document)[0]);
+
+        document = Parse(Html(spanners: 100));
+        Assert.NotEmpty(GetDecorations(document)[0]);
+    }
+
+    [Fact]
+    public void MultiColumn_AdjacentSpannersAreOneRow()
+    {
+        const int Spanner = MultiColumnFormattingContext.GapRow.Spanner;
+        List<MultiColumnFormattingContext.GapRow> rows = [new(2, 0, 1), new(Spanner, 1, 2), new(Spanner, 2, 3), new(Spanner, 3, 4), new(2, 4, 5), new(Spanner, 5, 6), new(2, 6, 7), new(Spanner, 7, 8), new(Spanner, 8, 9)];
+        var geometry = MultiColumnFormattingContext.BuildGapGeometry(rows, default, contentInlineSize: 100, specifiedColumnCount: null, columnStride: 50, columnGap: 0, rowGap: 0);
+        Assert.Equal([new(2, 0, 1), new(Spanner, 1, 4), new(2, 4, 5), new(Spanner, 5, 6), new(2, 6, 7), new(Spanner, 7, 9)], rows);
+        Assert.NotNull(geometry);
+        Assert.Equal(7, Assert.Single(geometry.ColumnGaps).Intersections.Length);
+    }
+
+    [Fact]
     public void Lists_AreAssignedToTheGaps()
     {
         // The leading value, the values of the auto repeater, then the trailing value

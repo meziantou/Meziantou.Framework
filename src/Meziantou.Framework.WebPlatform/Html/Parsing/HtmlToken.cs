@@ -40,6 +40,8 @@ internal sealed class HtmlTagToken
 {
     private HtmlTokenAttribute[] _attributes;
     private int _attributeCount;
+    private int _attributeSetHashCode;
+    private bool _hasAttributeSetHashCode;
 
     public HtmlTagToken(string name, TagId tagId, HtmlTokenAttribute[] attributes, bool selfClosing)
     {
@@ -74,6 +76,28 @@ internal sealed class HtmlTagToken
 
         attributes.CopyTo(_attributes);
         _attributeCount = attributes.Length;
+        _hasAttributeSetHashCode = false;
+    }
+
+    /// <summary>
+    /// Gets a hash code of the attributes (local name, namespace and value) that does not depend on their order: tokens with the
+    /// same attributes have the same hash code. It is computed once: the attributes of a kept token do not change.
+    /// </summary>
+    public int GetAttributeSetHashCode()
+    {
+        if (!_hasAttributeSetHashCode)
+        {
+            var hashCode = 0;
+            foreach (ref var attribute in Attributes)
+            {
+                hashCode = unchecked(hashCode + HashCode.Combine(attribute.LocalName, attribute.Namespace, attribute.Value));
+            }
+
+            _attributeSetHashCode = hashCode;
+            _hasAttributeSetHashCode = true;
+        }
+
+        return _attributeSetHashCode;
     }
 
     public bool SelfClosing { get; set; }

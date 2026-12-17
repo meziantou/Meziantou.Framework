@@ -699,17 +699,29 @@ internal sealed class FragmentationFlow
     /// </summary>
     private double GetOverflowEnd(BoxFragment box, double top, double bottom)
     {
-        if (box.IsScrollContainer || (_writingDirection.IsHorizontal ? box.ClipsOverflowY : box.ClipsOverflowX))
+        if (ClipsOverflow(box) || box.ChildrenSpan.IsEmpty)
             return bottom;
 
+        // (the descendants are visited with a stack instead of a recursion: the tree may be deeper than the stack allows)
         var end = bottom;
-        foreach (var child in box.ChildrenSpan)
+        var pending = new Stack<(BoxFragment Box, double Top)>();
+        pending.Push((box, top));
+        while (pending.TryPop(out var item))
         {
-            var (childTop, childBottom, _) = GetBlockRange(child, box.Size, _writingDirection, top);
-            end = Math.Max(end, child is BoxFragment childBox ? GetOverflowEnd(childBox, childTop, childBottom) : childBottom);
+            foreach (var child in item.Box.ChildrenSpan)
+            {
+                var (childTop, childBottom, _) = GetBlockRange(child, item.Box.Size, _writingDirection, item.Top);
+                end = Math.Max(end, childBottom);
+                if (child is BoxFragment childBox && !ClipsOverflow(childBox))
+                {
+                    pending.Push((childBox, childTop));
+                }
+            }
         }
 
         return end;
+
+        bool ClipsOverflow(BoxFragment fragment) => fragment.IsScrollContainer || (_writingDirection.IsHorizontal ? fragment.ClipsOverflowY : fragment.ClipsOverflowX);
     }
 
     /// <summary>Returns the start of the gap that ends at a position (the end of the content before a break after the gap), else the position.</summary>
@@ -1833,12 +1845,23 @@ internal sealed class FragmentationFlow
     }
 
     /// <summary>Returns whether the in-flow descendants of a fragment include a column spanner.</summary>
-    private static bool ContainsSpanner(BoxFragment fragment, HashSet<ContainerBox> spannerBoxes)
+    internal static bool ContainsSpanner(BoxFragment fragment, HashSet<ContainerBox> spannerBoxes)
     {
-        foreach (var child in fragment.ChildrenSpan)
+        // (the descendants are visited with a stack instead of a recursion: the tree may be deeper than the stack allows)
+        var pending = new Stack<BoxFragment>();
+        pending.Push(fragment);
+        while (pending.TryPop(out var current))
         {
-            if (child is BoxFragment childBox && (spannerBoxes.Contains(childBox.Box) || ContainsSpanner(childBox, spannerBoxes)))
-                return true;
+            foreach (var child in current.ChildrenSpan)
+            {
+                if (child is BoxFragment childBox)
+                {
+                    if (spannerBoxes.Contains(childBox.Box))
+                        return true;
+
+                    pending.Push(childBox);
+                }
+            }
         }
 
         return false;

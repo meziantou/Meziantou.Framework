@@ -352,10 +352,12 @@ internal sealed class XsltExpression
     /// <summary>Evaluates the expression with a context node, a context position and a context size.</summary>
     public object Evaluate(XPathNavigator node, int position = 1, int size = 1)
     {
-        XsltExecution.GetCurrent().CheckLimits();
+        var execution = XsltExecution.GetCurrent();
+        execution.CheckLimits();
+        object value;
         try
         {
-            return XsltValues.FromXPath(node.Evaluate(_expression, new XsltContextIterator(node, position, size)));
+            value = XsltValues.FromXPath(node.Evaluate(_expression, new XsltContextIterator(node, position, size)));
         }
         catch (XPathException ex)
         {
@@ -368,6 +370,14 @@ internal sealed class XsltExpression
 
             throw new XsltException($"Error while evaluating '{Text}': {ex.Message}", ex);
         }
+
+        // A chain of variables or parameters that doubles a string reaches gigabytes in a few steps
+        if (value is string text)
+        {
+            execution.CountCharacters(text.Length);
+        }
+
+        return value;
     }
 
     /// <summary>Evaluates an expression whose result must be a node-set (https://www.w3.org/TR/xslt-10/#section-Applying-Template-Rules).</summary>

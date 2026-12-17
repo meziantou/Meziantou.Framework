@@ -268,6 +268,29 @@ public sealed class ImageBitmapTests : IDisposable
     }
 
     [Fact]
+    public void Metadata_ExifOrientation_LargeCompressedRawProfilesAreNotDecompressed()
+    {
+        var header = Chunk("IHDR", [0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0]);
+        var large = Chunk("zTXt", [.. "Raw profile type exif"u8, 0, 0, .. Deflate(new byte[64 * 1024 * 1024])]);
+        var medium = Chunk("iTXt", [.. "Raw profile type exif"u8, 0, 1, 0, 0, 0, .. Deflate(new byte[900 * 1024])]);
+        var chunks = new List<byte>();
+        chunks.AddRange(ImageMetadata.PngSignature);
+        chunks.AddRange(header);
+        chunks.AddRange(large);
+        for (var i = 0; i < 50; i++)
+        {
+            chunks.AddRange(medium);
+        }
+
+        chunks.AddRange(Chunk("IDAT", []));
+        byte[] png = [.. chunks];
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(ExifOrientation.TopLeft, ImageMetadata.GetExifOrientation(png));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 16_000_000);
+    }
+
+    [Fact]
     public void Metadata_AnimationRepetitionCount()
     {
         // GIF: the NETSCAPE2.0 application extension (0: forever), played once without it

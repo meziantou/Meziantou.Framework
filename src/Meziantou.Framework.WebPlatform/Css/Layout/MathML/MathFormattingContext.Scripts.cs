@@ -7,6 +7,14 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal sealed partial class MathFormattingContext
 {
     /// <summary>
+    /// The maximum number of munder, mover and munderover elements whose children all stretch along the inline axis that such an
+    /// element is nested in for it to stretch its children to the widest of them. Each of these elements lays out its children
+    /// twice, so the time of the layout grows exponentially with their depth: an element nested more deeply lays out its children
+    /// once, with the stretch size constraint 0.
+    /// </summary>
+    internal const int MaxNestedInlineStretchDepth = 8;
+
+    /// <summary>
     /// https://w3c.github.io/mathml-core/#subscripts-and-superscripts-msub-msup-msubsup and
     /// https://w3c.github.io/mathml-core/#prescripts-and-tensor-indices-mmultiscripts: a base and pairs of subscripts and
     /// superscripts (msub and msup have one script of the pair; mmultiscripts may have prescripts).
@@ -276,16 +284,45 @@ internal sealed partial class MathFormattingContext
         if (toStretch.Count == 0)
             return;
 
-        if (others.Count == 0)
+        if (others.Count > 0)
+        {
+            StretchUnderOverChildren(context, box, boxes, children, toStretch, others, mode);
+            return;
+        }
+
+        // All the children stretch: they are laid out with the constraint 0, then stretched to the widest of them, so each of
+        // these layouts lays out twice the under/over scripts nested in them whose children all stretch too (a script nested
+        // more deeply is laid out once with the constraint 0, see MaxNestedInlineStretchDepth)
+        var stretchesAgain = context.MathInlineStretchDepth < MaxNestedInlineStretchDepth;
+        if (stretchesAgain)
+        {
+            context.MathInlineStretchDepth++;
+        }
+
+        try
         {
             foreach (var i in toStretch)
             {
                 children[i] = Measure(context, box, boxes[i], MathStretchConstraint.Inline(0), mode);
             }
 
-            others = toStretch;
+            if (stretchesAgain)
+            {
+                StretchUnderOverChildren(context, box, boxes, children, toStretch, toStretch, mode);
+            }
         }
+        finally
+        {
+            if (stretchesAgain)
+            {
+                context.MathInlineStretchDepth--;
+            }
+        }
+    }
 
+    /// <summary>Lays out the stretchy children of munder, mover and munderover again, stretched to the widest of the measured children <paramref name="others"/>.</summary>
+    private static void StretchUnderOverChildren(LayoutContext context, ContainerBox box, List<ContainerBox> boxes, MathChild[] children, List<int> toStretch, List<int> others, MathMode mode)
+    {
         double target = 0;
         foreach (var i in others)
         {

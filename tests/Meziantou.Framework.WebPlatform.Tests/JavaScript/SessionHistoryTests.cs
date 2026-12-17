@@ -190,6 +190,67 @@ public sealed class SessionHistoryTests : IDisposable
         Assert.Equal("b,null,false", document.Title);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task ReplaceChildren_TheUnloadEventHandlersCanMoveTheParentIntoTheNode()
+    {
+        await Task.Yield();
+        var document = Load("""
+            <div id=a><iframe srcdoc="b"></iframe></div>
+            <script>
+              var a = document.getElementById('a');
+              window.onload = () => {
+                var node = document.createElement('p');
+                frames[0].onpagehide = () => node.appendChild(a);
+                var result;
+                try {
+                  a.replaceChildren(node);
+                } catch (e) {
+                  result = e.name;
+                }
+
+                document.title = [result, a.parentNode === node, node.parentNode, a.childNodes.length].join();
+              };
+            </script>
+            """);
+
+        // The children are removed, but the node, which now contains the parent, is not inserted: the tree has no cycle
+        Assert.Equal("HierarchyRequestError,true,,0", document.Title);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+    }
+
+    [Theory(Timeout = 60_000)]
+    [InlineData("b.appendChild(a)", "HierarchyRequestError,null,p,null")]
+    [InlineData("document.body.appendChild(d)", "NotFoundError,null,body,null")]
+    public async Task ReplaceChild_TheUnloadEventHandlersOfTheRemovedNodeCanChangeTheTree(string handler, string expected)
+    {
+        await Task.Yield();
+        var document = Load($$"""
+            <div id=a><span id=c></span><span id=d></span></div><p id=b><iframe srcdoc="b"></iframe></p>
+            <script>
+              var a = document.getElementById('a');
+              var b = document.getElementById('b');
+              var c = document.getElementById('c');
+              var d = document.getElementById('d');
+              window.onload = () => {
+                frames[0].onpagehide = () => {{handler}};
+                var result;
+                try {
+                  a.replaceChild(b, c);
+                } catch (e) {
+                  result = e.name;
+                }
+
+                document.title = [result, String(c.parentNode), a.parentNode.localName, String(b.parentNode)].join();
+              };
+            </script>
+            """);
+
+        // The handler moves the parent into the node, or the reference child to another parent: the child is removed, but
+        // the node is not inserted
+        Assert.Equal(expected, document.Title);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+    }
+
     [Fact]
     public void SandboxedIframe_CannotNavigateItsParent()
     {

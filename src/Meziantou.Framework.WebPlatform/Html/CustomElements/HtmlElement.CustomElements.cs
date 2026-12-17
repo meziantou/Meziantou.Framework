@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Html;
 using File = Meziantou.Framework.WebPlatform.Dom.FileApi.File;
 
@@ -209,7 +210,14 @@ public partial class HtmlElement
 
 public partial class Document
 {
-    private List<WeakReference<HtmlElement>>? _formAttributeElements;
+    private const int MinFormAttributeCompactionThreshold = 64;
+
+    // The elements with a form attribute, indexed by the value of the attribute, like the ID target observers of Chromium and
+    // the form ID observers of WebKit: an ID that is inserted, removed or changed resets the form owner of the elements whose
+    // form attribute refers to this ID only, as the form owner of the other elements does not depend on it.
+    private Dictionary<string, List<FormAttributeRegistration>>? _formAttributeElements;
+    private int _formAttributeRegistrationCount;
+    private int _formAttributeCompactionThreshold = MinFormAttributeCompactionThreshold;
 
     /// <summary>
     /// Registers a form-associated custom element or an input element with a form attribute, whose form owner depends on the
@@ -217,35 +225,69 @@ public partial class Document
     /// </summary>
     internal void RegisterFormAttributeElement(HtmlElement element)
     {
-        _formAttributeElements ??= [];
-        foreach (var reference in _formAttributeElements)
+        if (element.GetAttributeValue("form") is not { } formId)
+            return;
+
+        if ((element.RareDataOrNull as ElementRareData)?.FormAttributeRegistration is { } current && ReferenceEquals(current.Document, this) && string.Equals(current.FormId, formId, StringComparison.Ordinal))
+            return;
+
+        // The previous registration of the element, if any, is no longer current: it is removed when its list is walked or compacted
+        var registration = new FormAttributeRegistration(this, element, formId);
+        element.ElementRareData.FormAttributeRegistration = registration;
+        _formAttributeElements ??= new(StringComparer.Ordinal);
+        ref var list = ref CollectionsMarshal.GetValueRefOrAddDefault(_formAttributeElements, formId, out _);
+        list ??= [];
+        list.Add(registration);
+        _formAttributeRegistrationCount++;
+        if (_formAttributeRegistrationCount > _formAttributeCompactionThreshold)
         {
-            if (reference.TryGetTarget(out var existing) && ReferenceEquals(existing, element))
-                return;
+            CompactFormAttributeElements();
+        }
+    }
+
+    /// <summary>Removes the registrations of the collected elements and the registrations that are no longer current (amortized constant time per registration).</summary>
+    private void CompactFormAttributeElements()
+    {
+        var count = 0;
+        foreach (var (formId, list) in _formAttributeElements!)
+        {
+            list.RemoveAll(static registration => !registration.IsCurrent);
+            if (list.Count == 0)
+            {
+                _formAttributeElements.Remove(formId);
+            }
+
+            count += list.Count;
         }
 
-        _formAttributeElements.Add(new WeakReference<HtmlElement>(element));
+        _formAttributeRegistrationCount = count;
+        _formAttributeCompactionThreshold = Math.Max(MinFormAttributeCompactionThreshold, count * 2);
     }
 
     /// <summary>
-    /// Resets the form owner of the form-associated custom elements and of the input elements with a form attribute, when an
-    /// element with an ID is inserted into or removed from the document, or when the ID of an element changes: the form owner of
-    /// a radio button may change, so the other radio buttons of its new group are unchecked when it is checked.
+    /// Resets the form owner of the form-associated custom elements and of the input elements whose form attribute is the given
+    /// ID, when an element with this ID is inserted into or removed from the document, or when the ID of an element changes from
+    /// or to this ID: the form owner of a radio button may change, so the other radio buttons of its new group are unchecked when
+    /// it is checked.
     /// </summary>
-    internal void OnIdChangedForFormAttributeElements()
+    internal void OnIdChangedForFormAttributeElements(string id)
     {
-        if (_formAttributeElements is null)
+        if (_formAttributeElements is null || !_formAttributeElements.TryGetValue(id, out var list))
             return;
 
-        foreach (var reference in _formAttributeElements.ToArray())
+        _formAttributeRegistrationCount -= list.RemoveAll(static registration => !registration.IsCurrent);
+        if (list.Count == 0)
         {
-            if (!reference.TryGetTarget(out var element))
-            {
-                _formAttributeElements.Remove(reference);
-                continue;
-            }
+            _formAttributeElements.Remove(id);
+            return;
+        }
 
-            if (!ReferenceEquals(element.NodeDocument, this) || !element.HasAttributeWithLocalName("form"))
+        foreach (var registration in list.ToArray())
+        {
+            if (!registration.Element.TryGetTarget(out var element))
+                continue;
+
+            if (!ReferenceEquals(element.NodeDocument, this) || !string.Equals(element.GetAttributeValue("form"), id, StringComparison.Ordinal))
                 continue;
 
             if (element.IsCustomizedFormAssociatedCustomElement)
@@ -259,5 +301,18 @@ public partial class Document
         }
     }
 
-    internal bool HasFormAttributeElements => _formAttributeElements is { Count: > 0 };
+    internal bool HasFormAttributeElements => _formAttributeRegistrationCount > 0;
+
+    /// <summary>The registration of an element with a form attribute in the elements of a document indexed by the value of this attribute.</summary>
+    internal sealed class FormAttributeRegistration(Document document, HtmlElement element, string formId)
+    {
+        public Document Document { get; } = document;
+
+        public WeakReference<HtmlElement> Element { get; } = new(element);
+
+        public string FormId { get; } = formId;
+
+        /// <summary>Gets whether the element is alive and this registration is its last one (its form attribute or its document did not change since).</summary>
+        public bool IsCurrent => Element.TryGetTarget(out var element) && ReferenceEquals((element.RareDataOrNull as ElementRareData)?.FormAttributeRegistration, this);
+    }
 }

@@ -344,7 +344,8 @@ using var screenshot = canvas.TakeScreenshot();
 - A snapshot refers to the canvases of the element (as in Chromium): `DrawElementImage()` draws their current bitmap, so the
   drawings made by the `paint` event of a nested canvas, which fires first, are drawn with the snapshot recorded by the same
   rendering update, and a change of their bitmap fires the `paint` event of the canvas. A change in the document of an iframe
-  of the element, at any depth, changes the snapshot too. The colors that are not in sRGB are kept when the color space of the
+  of the same origin in the element, at any depth, changes the snapshot too; the documents of other origins, which the
+  snapshots leave out, never fire the `paint` event (neither their changes nor the `paint` events of their canvases). The colors that are not in sRGB are kept when the color space of the
   canvas contains them (`color(display-p3 1 0 0)` in a Display P3 canvas). An element image
   ([CaptureElementImage](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement.CaptureElementImage)) keeps the bitmaps
   of the time it was captured. A canvas that is not origin-clean (tainted by cross-origin data) is not drawn.
@@ -366,9 +367,11 @@ using var screenshot = canvas.TakeScreenshot();
 - The snapshots leave out the content that the scripts must not read (read-back-allowed rendering): the images that are not
   CORS-same-origin (also the CSS images, the video posters and the images of `embed` and `object` elements), the iframes
   of other origins and the canvases tainted by cross-origin data, and the links are painted with their unvisited colors.
-  The content the library cannot leave out taints the canvas that draws the snapshot instead (`getImageData()` and
-  `toDataURL()` then throw a `SecurityError`): an iframe of the same origin that displays images of other origins, or a
-  visited link in its document or in one of its nested documents. The SVG resources referenced from outside the drawable
+  As in Chromium, the iframes of the same origin, at any depth, are painted again for the snapshot without their images that
+  are not CORS-same-origin and their iframes of other origins, and with the unvisited colors of their links, so that neither
+  the snapshot nor the `paint` events depend on that content (e.g. whether a link is visited). The frozen
+  frame of an iframe whose rendering is suppressed by a view transition cannot be painted again: it taints the canvas that
+  draws the snapshot instead (`getImageData()` and `toDataURL()` then throw a `SecurityError`). The SVG resources referenced from outside the drawable
   subtree are still used. A filter (or a backdrop filter) whose `feImage` primitives draw an image that is not
   CORS-same-origin is not applied in a snapshot. The methods of the proposal for WebGL and WebGPU,
   `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.

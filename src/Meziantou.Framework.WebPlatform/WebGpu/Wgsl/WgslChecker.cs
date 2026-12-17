@@ -65,10 +65,7 @@ internal sealed partial class WgslChecker
             }
         }
 
-        foreach (var declaration in _unit.Declarations)
-        {
-            Resolve(declaration);
-        }
+        ResolveDeclarations();
 
         foreach (var assertion in _unit.ConstAsserts)
         {
@@ -307,6 +304,201 @@ internal sealed partial class WgslChecker
     }
 
     // ---- Module-scope declarations (resolved on demand: they may be used before they are declared)
+
+    /// <summary>
+    /// Resolves the module-scope declarations after the declarations they refer to, found by a depth-first walk with an explicit
+    /// stack: a chain of declarations that refer to the next one (e.g. <c>const c0 = c1; const c1 = c2;</c>) does not nest a
+    /// resolution per declaration, so the stack of the thread does not limit its length. Reports the first cyclic dependency
+    /// (https://gpuweb.github.io/gpuweb/wgsl/#module-scope) as the resolution on demand does.
+    /// </summary>
+    private void ResolveDeclarations()
+    {
+        // false while the declaration is on the stack, true once it is resolved
+        var visited = new Dictionary<WgslDeclaration, bool>();
+        var stack = new Stack<(WgslDeclaration Declaration, List<WgslDeclaration> Dependencies, int Next)>();
+        var expressions = new Stack<WgslExpression>();
+        foreach (var root in _unit.Declarations)
+        {
+            if (!visited.TryAdd(root, false))
+                continue;
+
+            stack.Push((root, GetDependencies(root, expressions), 0));
+            while (stack.TryPop(out var entry))
+            {
+                if (entry.Next == entry.Dependencies.Count)
+                {
+                    Resolve(entry.Declaration);
+                    visited[entry.Declaration] = true;
+                    continue;
+                }
+
+                stack.Push(entry with { Next = entry.Next + 1 });
+                var dependency = entry.Dependencies[entry.Next];
+                if (visited.TryGetValue(dependency, out var resolved))
+                {
+                    if (!resolved)
+                    {
+                        _diagnostics.Fail(dependency.NameOffset, dependency.Name.Length, $"cyclic dependency found: '{dependency.Name}'");
+                    }
+
+                    continue;
+                }
+
+                visited.Add(dependency, false);
+                stack.Push((dependency, GetDependencies(dependency, expressions), 0));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The module-scope declarations that the resolution of a declaration looks up, in the order of the lookups: the names of its
+    /// types, of its initializer and of the arguments of its attributes that are expressions (the names of <c>@builtin</c>,
+    /// <c>@interpolate</c> and <c>@diagnostic</c> are not looked up). The body of a function is checked once all are resolved.
+    /// </summary>
+    private List<WgslDeclaration> GetDependencies(WgslDeclaration declaration, Stack<WgslExpression> expressions)
+    {
+        var dependencies = new List<WgslDeclaration>();
+        switch (declaration)
+        {
+            case WgslAliasDeclaration alias:
+                AddDependencies(alias.TypeExpression);
+                break;
+
+            case WgslStructDeclaration structure:
+                foreach (var member in structure.Members)
+                {
+                    AddDependencies(member.TypeExpression);
+                    AddAttributeDependencies(member.Attributes, ["location", "blend_src"]);
+                }
+
+                // The layout reads @align and @size once the members are resolved
+                foreach (var member in structure.Members)
+                {
+                    AddAttributeDependencies(member.Attributes, ["align", "size"]);
+                }
+
+                break;
+
+            case WgslValueDeclaration value:
+                if (value.Kind == WgslValueKind.Override)
+                {
+                    AddAttributeDependencies(value.Attributes, ["id"]);
+                }
+
+                AddDependencies(value.TypeExpression);
+                AddDependencies(value.Initializer);
+                break;
+
+            case WgslVariableDeclaration variable:
+                AddAllDependencies(variable.Template);
+                AddDependencies(variable.TypeExpression);
+                AddAttributeDependencies(variable.Attributes, ["group", "binding"]);
+                AddDependencies(variable.Initializer);
+                break;
+
+            case WgslFunctionDeclaration function:
+                foreach (var parameter in function.Parameters)
+                {
+                    AddDependencies(parameter.TypeExpression);
+                }
+
+                AddDependencies(function.ReturnTypeExpression);
+                AddAttributeDependencies(function.Attributes, ["workgroup_size", "subgroup_size"]);
+                break;
+        }
+
+        return dependencies;
+
+        void AddAttributeDependencies(List<WgslAttribute> attributes, ReadOnlySpan<string> names)
+        {
+            foreach (var attribute in attributes)
+            {
+                if (names.Contains(attribute.Name))
+                {
+                    AddAllDependencies(attribute.Arguments);
+                }
+            }
+        }
+
+        void AddAllDependencies(List<WgslExpression>? roots)
+        {
+            PushAll(roots);
+            AddPushedDependencies();
+        }
+
+        void AddDependencies(WgslExpression? root)
+        {
+            if (root is not null)
+            {
+                expressions.Push(root);
+                AddPushedDependencies();
+            }
+        }
+
+        // Adds the names of the expressions on the stack, from left to right
+        void AddPushedDependencies()
+        {
+            while (expressions.TryPop(out var expression))
+            {
+                switch (expression)
+                {
+                    case WgslIdentifierExpression identifier:
+                        AddName(identifier.Name);
+                        PushAll(identifier.TemplateArguments);
+                        break;
+
+                    case WgslCallExpression call:
+                        // The callee is looked up first, then the arguments are checked, then the template arguments of a constructor
+                        AddName(call.Callee.Name);
+                        PushAll(call.Callee.TemplateArguments);
+                        PushAll(call.Arguments);
+                        break;
+
+                    case WgslIndexExpression index:
+                        expressions.Push(index.Index);
+                        expressions.Push(index.Base);
+                        break;
+
+                    case WgslMemberExpression member:
+                        expressions.Push(member.Base);
+                        break;
+
+                    case WgslUnaryExpression unary:
+                        expressions.Push(unary.Operand);
+                        break;
+
+                    case WgslBinaryExpression binary:
+                        expressions.Push(binary.Right);
+                        expressions.Push(binary.Left);
+                        break;
+
+                    case WgslParenthesizedExpression parenthesized:
+                        expressions.Push(parenthesized.Inner);
+                        break;
+                }
+            }
+        }
+
+        // Pushes expressions so that they are popped in order
+        void PushAll(List<WgslExpression>? children)
+        {
+            if (children is null)
+                return;
+
+            for (var i = children.Count - 1; i >= 0; i--)
+            {
+                expressions.Push(children[i]);
+            }
+        }
+
+        void AddName(string name)
+        {
+            if (_globals.TryGetValue(name, out var dependency))
+            {
+                dependencies.Add(dependency);
+            }
+        }
+    }
 
     private void ResolveOnNewStack(WgslDeclaration declaration)
         => StackGuard.RunOnNewStack(() =>
@@ -1585,52 +1777,45 @@ internal sealed partial class WgslChecker
     private List<WgslFunctionDeclaration> SortFunctions()
     {
         var sorted = new List<WgslFunctionDeclaration>();
+
+        // A depth-first walk with an explicit stack, so the stack of the thread does not limit the length of a chain of calls.
+        // false while the function is on the stack, true once it is sorted.
         var states = new Dictionary<WgslFunctionDeclaration, bool>();
+        var stack = new Stack<(WgslFunctionDeclaration Function, HashSet<WgslFunctionDeclaration>.Enumerator Callees)>();
         foreach (var declaration in _unit.Declarations)
         {
-            if (declaration is WgslFunctionDeclaration function)
+            if (declaration is not WgslFunctionDeclaration root || !states.TryAdd(root, false))
+                continue;
+
+            stack.Push((root, root.Callees.GetEnumerator()));
+            while (stack.TryPop(out var entry))
             {
-                Visit(function);
+                var (function, callees) = entry;
+                if (!callees.MoveNext())
+                {
+                    states[function] = true;
+                    sorted.Add(function);
+                    continue;
+                }
+
+                var callee = callees.Current;
+                stack.Push((function, callees));
+                if (states.TryGetValue(callee, out var done))
+                {
+                    if (!done)
+                    {
+                        _diagnostics.Fail(callee.NameOffset, callee.Name.Length, $"recursion is not allowed: '{callee.Name}'");
+                    }
+
+                    continue;
+                }
+
+                states.Add(callee, false);
+                stack.Push((callee, callee.Callees.GetEnumerator()));
             }
         }
 
         return sorted;
-
-        void Visit(WgslFunctionDeclaration function)
-        {
-            if (states.TryGetValue(function, out var done))
-            {
-                if (!done)
-                {
-                    _diagnostics.Fail(function.NameOffset, function.Name.Length, $"recursion is not allowed: '{function.Name}'");
-                }
-
-                return;
-            }
-
-            states[function] = false;
-            foreach (var callee in function.Callees)
-            {
-                if (StackGuard.HasSufficientStack)
-                {
-                    Visit(callee);
-                }
-                else
-                {
-                    VisitOnNewStack(callee);
-                }
-            }
-
-            states[function] = true;
-            sorted.Add(function);
-        }
-
-        void VisitOnNewStack(WgslFunctionDeclaration function)
-            => StackGuard.RunOnNewStack(() =>
-            {
-                Visit(function);
-                return true;
-            });
     }
 
     private static void ComputeTransitiveUses(WgslFunctionDeclaration function)

@@ -908,6 +908,11 @@ internal sealed class GlslPreprocessor
                         continue;
                     }
 
+                    // Each use of a parameter copies the whole argument: check the budget before the copy, so that a large
+                    // argument used many times fails before the body is built (Push checks the same total).
+                    if (preprocessor._expandedTokens + body.Count + arguments[parameterIndex].Count >= MaxExpandedTokens)
+                        preprocessor._diagnostics.Fail(token.File, token.Line, macro.Name, "macro expansion is too large");
+
                     var first = true;
                     foreach (var argumentToken in arguments[parameterIndex])
                     {

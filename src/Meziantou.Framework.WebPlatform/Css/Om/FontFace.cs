@@ -143,6 +143,10 @@ public sealed class FontFace
     private bool _cspChecked;
     private HashSet<string>? _blockedUrls;
 
+    // LoadSource is running: a call made meanwhile records the source to load next (see LoadSource)
+    private bool _isLoadingSource;
+    private int _nextSourceIndex = -1;
+
     /// <summary>Creates a font face whose source is a list of URLs (the value of the <c>src</c> descriptor of @font-face, e.g. <c>url(font.woff)</c>).</summary>
     /// <seealso href="https://drafts.csswg.org/css-font-loading/#dom-fontface-fontface"/>
     [IdlMember("constructor", "https://drafts.csswg.org/css-font-loading/#dom-fontface-fontface")]
@@ -793,7 +797,35 @@ public sealed class FontFace
     }
 
     /// <summary>Fetches the sources in order until one of them is a font (https://drafts.csswg.org/css-fonts/#font-face-src-loading).</summary>
+    /// <remarks>
+    /// The sources that are skipped, and the loads that fail at once (a task run without event loop), move to the next
+    /// source in a loop rather than by a recursive call, so a long src list does not exhaust the stack.
+    /// </remarks>
     private void LoadSource(List<FontSource> sources, int index)
+    {
+        if (_isLoadingSource)
+        {
+            _nextSourceIndex = index;
+            return;
+        }
+
+        _isLoadingSource = true;
+        try
+        {
+            while (index >= 0)
+            {
+                _nextSourceIndex = -1;
+                LoadSourceCore(sources, index);
+                index = _nextSourceIndex;
+            }
+        }
+        finally
+        {
+            _isLoadingSource = false;
+        }
+    }
+
+    private void LoadSourceCore(List<FontSource> sources, int index)
     {
         if (index >= sources.Count)
         {

@@ -21,11 +21,18 @@ internal static class CssKeyframesResolver
         var (defaultEasingFunction, defaultEasingText) = ParseEasing(defaultEasing) ?? (CssEasing.Linear, "linear");
         // The values are declared in the tree of the style sheet (https://drafts.csswg.org/css-scoping/#shadow-names)
         var source = CascadedValueSource.Create(rule.ParentStyleSheet?.BaseUrl ?? baseUrl, treeScope: rule.ParentStyleSheet?.OwnerNode?.GetRootNode(), mixin: null);
-        var keyframes = new List<ProcessedKeyframe>();
+        // The keyframes by offset (or timeline offset), easing function and composite operation
+        var builders = new List<KeyframeBuilder>();
+        var keyframesByOffset = new Dictionary<(double Offset, string Easing, CompositeOperationOrAuto Composite), KeyframeBuilder>();
+        var keyframesByRangeOffset = new Dictionary<(TimelineRangeBoundary RangeOffset, string Easing, CompositeOperationOrAuto Composite), KeyframeBuilder>();
+        var order = 0;
+        var blockIndex = 0;
         foreach (var child in rule.ChildRules)
         {
             if (child is not CssKeyframeRule keyframeRule)
                 continue;
+
+            blockIndex++;
 
             // The animation-timing-function and animation-composition of the block are its easing function and composite operation
             var easingFunction = defaultEasingFunction;
@@ -61,13 +68,12 @@ internal static class CssKeyframesResolver
             {
                 // https://drafts.csswg.org/scroll-animations-1/#named-range-keyframes: a timeline range name and a percentage (e.g.
                 // entry 10%) attach the keyframe to a point of the timeline
-                ProcessedKeyframe? keyframe;
+                KeyframeBuilder? builder;
                 if (ParseOffset(key) is { } offset)
                 {
-                    keyframe = keyframes.Find(k => k.RangeOffset is null && k.ComputedOffset == offset && k.Easing == easingText && k.Composite == composite);
-                    if (keyframe is null)
+                    if (!keyframesByOffset.TryGetValue((offset, easingText, composite), out builder))
                     {
-                        keyframe = new ProcessedKeyframe
+                        builder = new KeyframeBuilder(new ProcessedKeyframe
                         {
                             Offset = offset,
                             ComputedOffset = offset,
@@ -75,23 +81,22 @@ internal static class CssKeyframesResolver
                             EasingFunction = easingFunction,
                             Composite = composite,
                             Source = source,
-                        };
-                        keyframes.Add(keyframe);
+                        }, order++);
+                        keyframesByOffset.Add((offset, easingText, composite), builder);
+                        builders.Add(builder);
                     }
                 }
                 else if (TimelineRangeBoundary.ParseKeyframeSelector(ValueMatcher.RemoveWhitespace(Syntax.CssParser.ParseListOfComponentValues(key))) is { } rangeOffset)
                 {
                     // A keyframe merged with a later block moves to the position of the later block, as in the browsers (WPT
                     // merge-timeline-offset-keyframes.html)
-                    keyframe = keyframes.Find(k => Equals(k.RangeOffset, rangeOffset) && k.Easing == easingText && k.Composite == composite);
-                    if (keyframe is not null)
+                    if (keyframesByRangeOffset.TryGetValue((rangeOffset, easingText, composite), out builder))
                     {
-                        keyframes.Remove(keyframe);
-                        keyframes.Add(keyframe);
+                        builder.Order = order++;
                     }
                     else
                     {
-                        keyframe = new ProcessedKeyframe
+                        builder = new KeyframeBuilder(new ProcessedKeyframe
                         {
                             RangeOffset = rangeOffset,
                             ComputedOffset = double.NaN,
@@ -99,8 +104,9 @@ internal static class CssKeyframesResolver
                             EasingFunction = easingFunction,
                             Composite = composite,
                             Source = source,
-                        };
-                        keyframes.Add(keyframe);
+                        }, order++);
+                        keyframesByRangeOffset.Add((rangeOffset, easingText, composite), builder);
+                        builders.Add(builder);
                     }
                 }
                 else
@@ -108,21 +114,43 @@ internal static class CssKeyframesResolver
                     continue;
                 }
 
+                // A key repeated in a block (e.g. 0%, from) merges the same declarations again: they are already the last ones
+                if (builder.LastBlock == blockIndex)
+                    continue;
+
+                builder.LastBlock = blockIndex;
+
                 // The declarations of a block merged into the keyframe of a previous block are after its declarations
+                var keyframe = builder.Keyframe;
                 keyframe.DeclarationOrder ??= new(StringComparer.Ordinal);
-                var position = keyframe.DeclarationOrder.Count == 0 ? 0 : keyframe.DeclarationOrder.Values.Max() + 1;
                 foreach (var declaration in declarations)
                 {
                     keyframe.Longhands[declaration.Name] = declaration;
-                    keyframe.DeclarationOrder[declaration.Name] = position++;
-                    keyframe.Properties.RemoveAll(p => p.Key == declaration.Name);
-                    keyframe.Properties.Add(new(declaration.Name, declaration.Value));
+                    keyframe.DeclarationOrder[declaration.Name] = builder.NextDeclarationPosition++;
                 }
             }
         }
 
-        // A stable sort by offset (the keyframes with a timeline offset are after the other ones, in their order)
-        keyframes = [.. keyframes.OrderBy(k => k.RangeOffset is null ? k.ComputedOffset : double.PositiveInfinity)];
+        // The property values as specified, in the order of their last declaration
+        foreach (var builder in builders)
+        {
+            var keyframe = builder.Keyframe;
+            if (keyframe.DeclarationOrder is { } declarationOrder)
+            {
+                foreach (var (name, _) in declarationOrder.OrderBy(entry => entry.Value))
+                {
+                    keyframe.Properties.Add(new(name, keyframe.Longhands[name].Value));
+                }
+            }
+        }
+
+        // A stable sort by offset (the keyframes with a timeline offset are after the other ones, in the order of the blocks
+        // they were last merged with)
+        var keyframes = builders
+            .OrderBy(builder => builder.Keyframe.RangeOffset is null ? builder.Keyframe.ComputedOffset : double.PositiveInfinity)
+            .ThenBy(builder => builder.Order)
+            .Select(builder => builder.Keyframe)
+            .ToList();
 
         // The implicit keyframes at 0% and 100% for the properties that are not specified at these offsets
         var properties = new HashSet<string>(StringComparer.Ordinal);
@@ -231,4 +259,19 @@ internal static class CssKeyframesResolver
         "accumulate" => CompositeOperationOrAuto.Accumulate,
         _ => null,
     };
+
+    /// <summary>A keyframe being built from the blocks of a @keyframes rule.</summary>
+    private sealed class KeyframeBuilder(ProcessedKeyframe keyframe, int order)
+    {
+        public ProcessedKeyframe Keyframe { get; } = keyframe;
+
+        /// <summary>The position of the keyframe in the order of the blocks (a keyframe with a timeline offset moves to its last block).</summary>
+        public int Order { get; set; } = order;
+
+        /// <summary>The position of the next declaration merged into the keyframe.</summary>
+        public int NextDeclarationPosition { get; set; }
+
+        /// <summary>The index of the last block merged into the keyframe.</summary>
+        public int LastBlock { get; set; }
+    }
 }

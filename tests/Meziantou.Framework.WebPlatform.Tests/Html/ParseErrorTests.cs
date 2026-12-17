@@ -63,6 +63,39 @@ public sealed class ParseErrorTests
         Assert.Equal(["(1,21): unexpected-null-character", "(1,21): unexpected-null-character"], Parse("<!DOCTYPE html><p>ab\0"));
     }
 
+    [Theory]
+    [InlineData("<p>a\r\nb\0\rc\u0001\nd\r\n\0<b>\r</p>")]
+    [InlineData("<!DOCTYPE html><table>\r\nab\u0001<p\u0001>\rcd\0<tr\0></table>\r")]
+    [InlineData("\r\n\r\n\u0001\r\r\0\n\n<p a\u0001=\"\r\n\u0001\">\u0001\r")]
+    public void Errors_HaveTheLineAndColumnOfTheirOffset(string html)
+    {
+        // The positions are computed incrementally: they match a computation from the start of the input, including for
+        // the errors reported before the position of the previous error
+        var errors = new List<HtmlParseError>();
+        HtmlDocumentParser.ParseDocument(html, new HtmlParserOptions { ParseErrorHandler = errors.Add });
+
+        Assert.Contains(errors, error => error.Line > 2);
+        foreach (var error in errors)
+        {
+            var line = 1;
+            var column = 1;
+            for (var i = 0; i < Math.Min(error.Offset, html.Length); i++)
+            {
+                if (html[i] == '\n' || (html[i] == '\r' && (i + 1 >= html.Length || html[i + 1] != '\n')))
+                {
+                    line++;
+                    column = 1;
+                }
+                else if (html[i] != '\r')
+                {
+                    column++;
+                }
+            }
+
+            Assert.Equal((line, column), (error.Line, error.Column));
+        }
+    }
+
     [Fact]
     public void Documentation_ParseErrors()
     {

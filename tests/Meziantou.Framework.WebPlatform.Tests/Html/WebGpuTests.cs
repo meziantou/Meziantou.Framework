@@ -1137,6 +1137,32 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_TheComponentsOfTheValuesCopiedAtOnceAreCountedInTheBudget()
+    {
+        // Each iteration loads an array of 4,096 components: about 4,000 statements, but 4,000,000 components
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, 4096>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    var sum = 0u;
+                    for (var i = 0u; i < 1000u; i++) {
+                        let values = out;
+                        sum += values[i];
+                    }
+
+                    out[0] = sum;
+                }`;
+            const lost = runCompute(code, 16384, 1).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, await lost].join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown,AbortError", result);
+    }
+
+    [Fact]
     public void Compute_LosesTheDeviceWhenTheShaderRunsTooLong()
     {
         var result = Run(CreateDevice + RunCompute + """

@@ -282,11 +282,27 @@ internal sealed class ShaderExecution
         _reservedSteps -= count;
     }
 
+    /// <summary>The number of components of a value that a statement copies without counting them.</summary>
+    private const int UncountedComponents = 16;
+
+    /// <summary>
+    /// Counts the copy of a value of many components (an array, a structure) by the lanes of a mask: one statement per
+    /// component, so that copying large values in a loop is bounded by the budget as the statements are.
+    /// </summary>
+    public void ChargeComponents(ulong[] mask, int componentCount)
+    {
+        if (componentCount > UncountedComponents)
+        {
+            Charge((long)ShaderMask.Count(mask) * componentCount);
+        }
+    }
+
     // ---- Memory accesses
 
     /// <summary>Loads a value of a type from the memory a pointer register points to.</summary>
     public void Load(uint[] pointer, ShaderTypeLayout layout, uint[] destination, ulong[] mask)
     {
+        ChargeComponents(mask, layout.ComponentCount);
         var lanes = Lanes;
         foreach (var lane in ShaderMask.Lanes(mask))
         {
@@ -304,6 +320,7 @@ internal sealed class ShaderExecution
     /// <summary>Stores a value of a type to the memory a pointer register points to (the helper lanes do not write the buffers).</summary>
     public void Store(uint[] pointer, ShaderTypeLayout layout, uint[] value, int valueComponentOffset, ulong[] mask)
     {
+        ChargeComponents(mask, layout.ComponentCount);
         var lanes = Lanes;
         foreach (var lane in ShaderMask.Lanes(mask))
         {

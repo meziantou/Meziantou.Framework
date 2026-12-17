@@ -464,6 +464,7 @@ internal sealed partial class ShaderCompiler
     /// <summary>Copies components of a register to another register for the lanes of a mask.</summary>
     internal static void CopyComponents(ShaderExecution execution, ulong[] mask, int source, int sourceOffset, int destination, int destinationOffset, int count)
     {
+        execution.ChargeComponents(mask, count);
         var lanes = execution.Lanes;
         var from = execution.Registers[source];
         var to = execution.Registers[destination];

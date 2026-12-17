@@ -49,6 +49,45 @@ public sealed class MultiColumnLayoutTests : IDisposable
         Assert.Equal([Rect(Count / 5 * 100, 0, 100, 20)], rects);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void FlowMap_ManyFragmentainers_AreFoundInConstantTime()
+    {
+        // The break end and the range of positions of a fragmentainer are found without scanning the other fragmentainers
+        const int Count = 50_000;
+        var map = new FlowMap();
+        var blockSizes = new List<double>();
+        for (var i = 0; i < Count; i++)
+        {
+            map.Add(i * 10, i, i * 10, isBreak: i > 0);
+            map.SetBreakEnd(i, 11);
+            map.SetBreakEnd(i, 12);
+            blockSizes.Add(10);
+        }
+
+        var results = CpuTimeBudget.Run("Finding the break ends and ranges of many fragmentainers", TimeSpan.FromSeconds(1), () =>
+        {
+            var breakEnds = new double?[Count];
+            var ranges = new (double Start, double End)?[Count + 1];
+            for (var i = 0; i < Count; i++)
+            {
+                breakEnds[i] = map.GetBreakEnd(i);
+                ranges[i] = map.GetRange(i);
+            }
+
+            ranges[Count] = map.GetRange(Count);
+            return (BreakEnds: breakEnds, Ranges: ranges, UnbreakableOverflow: map.GetUnbreakableOverflow(0, blockSizes));
+        });
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal(12, results.BreakEnds[i]);
+            Assert.Equal((i * 10d, i == Count - 1 ? double.PositiveInfinity : (i + 1) * 10d), results.Ranges[i]);
+        }
+
+        Assert.Equal(Count * 2, results.UnbreakableOverflow);
+        Assert.Null(results.Ranges[Count]);
+    }
+
     [Fact]
     public void AlignContent_BrokenBoxes_AreLaidOutAgainALimitedNumberOfTimes()
     {

@@ -32,33 +32,22 @@ internal sealed class FlowMap
 
     public int Count => _pieces.Count;
 
-    /// <summary>The block size that the flow uses in the fragmentainers where it is broken (see <see cref="GetBreakEnd"/>).</summary>
-    private List<(int Index, double Offset)>? _breakEnds;
+    /// <summary>The block size that the flow uses in the fragmentainers where it is broken (see <see cref="GetBreakEnd"/>), by fragmentainer.</summary>
+    private Dictionary<int, double>? _breakEnds;
 
     /// <summary>
     /// Records the offset in a fragmentainer where the flow is broken: the block size of the fragmentainer, or the end of the
     /// unbreakable content of the flow that overflows it.
     /// </summary>
-    public void SetBreakEnd(int index, double offset) => (_breakEnds ??= []).Add((index, offset));
+    /// <remarks>The last offset recorded in a fragmentainer is the one of its break.</remarks>
+    public void SetBreakEnd(int index, double offset) => (_breakEnds ??= [])[index] = offset;
 
     /// <summary>
     /// Returns the offset in a fragmentainer where the boxes of the flow that are broken at its end end (see
     /// <see cref="SetBreakEnd"/>), or null when the flow is not broken in it: a parallel flow is not broken where the
     /// unbreakable content of another flow that overflows the fragmentainer ends.
     /// </summary>
-    public double? GetBreakEnd(int index)
-    {
-        if (_breakEnds is not null)
-        {
-            for (var i = _breakEnds.Count - 1; i >= 0; i--)
-            {
-                if (_breakEnds[i].Index == index)
-                    return _breakEnds[i].Offset;
-            }
-        }
-
-        return null;
-    }
+    public double? GetBreakEnd(int index) => _breakEnds is not null && _breakEnds.TryGetValue(index, out var offset) ? offset : null;
 
     /// <summary>
     /// Returns the sum of the parts of the unbreakable content of the flow that overflow the fragmentainers where it is broken
@@ -70,10 +59,9 @@ internal sealed class FlowMap
         var result = 0d;
         if (_breakEnds is not null)
         {
-            for (var i = 0; i < _breakEnds.Count; i++)
+            foreach (var (index, offset) in _breakEnds)
             {
-                var (index, offset) = _breakEnds[i];
-                if (index >= from && index < blockSizes.Count && IsLastBreakEnd(i))
+                if (index >= from && index < blockSizes.Count)
                 {
                     result += Math.Max(0, offset - blockSizes[index]);
                 }
@@ -81,18 +69,6 @@ internal sealed class FlowMap
         }
 
         return result;
-
-        // (the last offset recorded in a fragmentainer is the one of its break, see GetBreakEnd)
-        bool IsLastBreakEnd(int i)
-        {
-            for (var j = i + 1; j < _breakEnds.Count; j++)
-            {
-                if (_breakEnds[j].Index == _breakEnds[i].Index)
-                    return false;
-            }
-
-            return true;
-        }
     }
 
     /// <summary>
@@ -130,7 +106,7 @@ internal sealed class FlowMap
     /// <summary>Returns a copy of the map.</summary>
     public FlowMap Clone()
     {
-        var result = new FlowMap { _truncations = _truncations is null ? null : [.. _truncations], _startShifts = _startShifts is null ? null : [.. _startShifts], _breakEnds = _breakEnds is null ? null : [.. _breakEnds], _cloneRestarts = _cloneRestarts is null ? null : new(_cloneRestarts) };
+        var result = new FlowMap { _truncations = _truncations is null ? null : [.. _truncations], _startShifts = _startShifts is null ? null : [.. _startShifts], _breakEnds = _breakEnds is null ? null : new(_breakEnds), _cloneRestarts = _cloneRestarts is null ? null : new(_cloneRestarts) };
         result._pieces.AddRange(_pieces);
         return result;
     }
@@ -240,20 +216,33 @@ internal sealed class FlowMap
     /// <summary>Returns the range of positions of the strip that are in a fragmentainer (the first one starts at -∞, the last one ends at +∞), or null when the flow has no content in it.</summary>
     public (double Start, double End)? GetRange(int index)
     {
-        double? start = null;
-        for (var i = 0; i < _pieces.Count; i++)
+        // (the pieces are in the order of the fragmentainers: the first piece of the fragmentainer is found by a binary search)
+        var low = 0;
+        var high = _pieces.Count;
+        while (low < high)
         {
-            if (_pieces[i].Index == index)
+            var middle = (low + high) / 2;
+            if (_pieces[middle].Index < index)
             {
-                start ??= _pieces[i].From;
+                low = middle + 1;
             }
-            else if (_pieces[i].Index > index)
+            else
             {
-                return start is { } value ? (value, _pieces[i].From) : null;
+                high = middle;
             }
         }
 
-        return start is { } last ? (last, double.PositiveInfinity) : null;
+        if (low == _pieces.Count || _pieces[low].Index != index)
+            return null;
+
+        var start = _pieces[low].From;
+        for (var i = low + 1; i < _pieces.Count; i++)
+        {
+            if (_pieces[i].Index > index)
+                return (start, _pieces[i].From);
+        }
+
+        return (start, double.PositiveInfinity);
     }
 
     /// <summary>Returns whether a fragmentainer is the first one of the flow.</summary>

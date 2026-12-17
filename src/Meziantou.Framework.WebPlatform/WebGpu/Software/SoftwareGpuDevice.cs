@@ -49,7 +49,7 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
     {
         lock (_lock)
         {
-            if (_destroyed || size < 0 || size > Options.MemoryBudget - _allocated)
+            if (_destroyed || !Options.ReserveMemory(size))
                 return false;
 
             _allocated += size;
@@ -63,7 +63,15 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         {
             _allocated -= size;
         }
+
+        Options.ReleaseMemory(size);
     }
+
+    // The device is collected once the page references neither the device nor its resources: their bytes return to the
+    // budget of the backend
+#pragma warning disable MA0055 // The finalizer returns the bytes of a collected device to the budget of the backend
+    ~SoftwareGpuDevice() => Options.ReleaseMemory(Interlocked.Exchange(ref _allocated, 0));
+#pragma warning restore MA0055
 
     private static SoftwareGpuBuffer GetStorage(GpuBuffer buffer) => (SoftwareGpuBuffer)buffer.Storage!;
 

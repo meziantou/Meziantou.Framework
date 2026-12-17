@@ -286,6 +286,31 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreateBuffer_TheDevicesOfTheBackendShareTheMemoryBudget()
+    {
+        var result = Run("""
+            async function check(device, size) {
+                device.pushErrorScope('out-of-memory');
+                const buffer = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST });
+                const error = await device.popErrorScope();
+                return [error?.constructor.name ?? 'ok', buffer];
+            }
+
+            const first = await (await navigator.gpu.requestAdapter()).requestDevice();
+            const second = await (await navigator.gpu.requestAdapter()).requestDevice();
+            const results = [];
+            const [firstResult, firstBuffer] = await check(first, 768 * 1024);
+            results.push(firstResult);
+            results.push((await check(second, 768 * 1024))[0]);
+            firstBuffer.destroy();
+            results.push((await check(second, 768 * 1024))[0]);
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { MemoryBudget = 1024 * 1024 } });
+
+        Assert.Equal("ok,GPUOutOfMemoryError,ok", result);
+    }
+
+    [Fact]
     public void Validation_FollowsTheDetailsOfTheSpecification()
     {
         var result = Run(CreateDevice + """

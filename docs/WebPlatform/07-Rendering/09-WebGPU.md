@@ -58,8 +58,10 @@ the implementation of the adapters. It defaults to
 [SoftwareWebGpuBackend](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend) to change its limits:
 
 - [MemoryBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MemoryBudget): the bytes of the buffers,
-  textures and query sets of a device (4 GiB by default). A larger allocation is an out-of-memory error, which the pages
-  catch with the `out-of-memory` error scopes.
+  textures and query sets of all the devices of the backend (4 GiB by default). A larger allocation is an out-of-memory
+  error, which the pages catch with the `out-of-memory` error scopes. The resources count until they are destroyed, or
+  until the garbage collector collects their device. `WebGpuBackend.Software`, the default backend, is shared by the
+  browsing contexts that do not set another one.
 - [ShaderStepBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.ShaderStepBudget): the shader
   statements a command buffer can run (1 billion by default). A command buffer that runs more is stopped and its device
   is lost, as a GPU watchdog does, so a shader that never ends cannot block the event loop.

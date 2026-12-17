@@ -102,6 +102,17 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Text_LineRelativeBaselineShiftOfManyElements_IsLaidOut()
+    {
+        // Each tspan is an aligned subtree: the subtree of each character is found in constant time
+        const int Count = 40_000;
+        var document = Parse("<style>tspan { baseline-shift: top }</style><svg><text id=t x=0 y=20 style='font: 10px Ahem'>" + string.Concat(Enumerable.Repeat("<tspan>a</tspan>", Count)) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(10 * (Count - 1), text.GetStartPositionOfChar(Count - 1).X);
+        Assert.Equal(text.GetStartPositionOfChar(0).Y, text.GetStartPositionOfChar(Count - 1).Y);
+    }
+
+    [Fact]
     public void Text_DeeplyNestedTextContentElements()
     {
         var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a<tspan id=s textLength=40 lengthAdjust=spacingAndGlyphs></tspan>b</text></svg>");

@@ -709,6 +709,7 @@ internal sealed class SvgTextLayout
             // shifts of the ancestors of the root of an aligned subtree do not move it)
             var subtreeRoots = new Element?[characters.Length];
             var subtrees = new List<(Element Root, double Top, double Bottom)>();
+            var subtreeIndexes = new Dictionary<Element, int>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < characters.Length; i++)
             {
                 ref var character = ref characters[i];
@@ -743,9 +744,9 @@ internal sealed class SvgTextLayout
                     continue;
                 }
 
-                var index = subtrees.FindIndex(subtree => ReferenceEquals(subtree.Root, subtreeRoot));
-                if (index < 0)
+                if (!subtreeIndexes.TryGetValue(subtreeRoot, out var index))
                 {
+                    subtreeIndexes.Add(subtreeRoot, subtrees.Count);
                     subtrees.Add((subtreeRoot, top, bottom));
                 }
                 else
@@ -786,7 +787,7 @@ internal sealed class SvgTextLayout
                 var shift = 0d;
                 if (subtreeRoots[i] is { } subtreeRoot)
                 {
-                    var (_, top, bottom) = subtrees.Find(subtree => ReferenceEquals(subtree.Root, subtreeRoot));
+                    var (_, top, bottom) = subtrees[subtreeIndexes[subtreeRoot]];
                     shift = GetLineRelativeShift(styleEngine.GetStyle(subtreeRoot)) switch
                     {
                         BaselineShiftKind.Bottom => lineBottom - bottom,

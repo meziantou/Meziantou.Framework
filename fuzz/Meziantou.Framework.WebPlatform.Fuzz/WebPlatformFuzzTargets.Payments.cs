@@ -27,9 +27,9 @@ public static partial class WebPlatformFuzzTargets
 
     /// <summary>
     /// Parses the input as a payment method manifest, and checks the properties of the result: the default applications are
-    /// distinct <c>https:</c> URLs, the supported origins are distinct serializations of <c>https:</c> origins, and the manifest
-    /// written back as JSON parses to the same manifest. The input as a payment method identifier is valid when it is a valid
-    /// URL-based identifier or a valid standardized identifier.
+    /// distinct <c>https:</c> URLs, the supported origins are distinct serializations of <c>https:</c> origins, their counts are
+    /// within the limits, and the manifest written back as JSON parses to the same manifest. The input as a payment method
+    /// identifier is valid when it is a valid URL-based identifier or a valid standardized identifier.
     /// </summary>
     [FuzzTarget("webplatform-payment-method-manifest")]
     [FuzzSeedSource(nameof(GetPaymentMethodManifestSeeds))]
@@ -39,6 +39,7 @@ public static partial class WebPlatformFuzzTargets
         var manifest = PaymentMethodManifest.Parse(data, PaymentMethodManifestUrl);
         if (manifest is not null)
         {
+            FuzzAssert.True(manifest.DefaultApplications.Count <= PaymentMethodManifest.MaxDefaultApplications && manifest.SupportedOrigins.Count <= PaymentMethodManifest.MaxSupportedOrigins, "The manifest has too many entries");
             FuzzAssert.Equal(manifest.DefaultApplications.Count, manifest.DefaultApplications.Distinct(StringComparer.Ordinal).Count(), "The default applications are not distinct");
             foreach (var application in manifest.DefaultApplications)
             {
@@ -123,6 +124,8 @@ public static partial class WebPlatformFuzzTargets
             """{"supported_origins": ["https://user:pass@bob.example"]}""",
             """{"supported_origins": ["/relative"]}""",
             """{"default_applications": ["\uD800.json"]}""",
+            """{"default_applications": [""" + string.Join(",", Enumerable.Range(0, 100).Select(i => $"\"app{i}.json\"")) + "]}",
+            """{"default_applications": [""" + string.Join(",", Enumerable.Range(0, 101).Select(i => $"\"app{i}.json\"")) + "]}",
             "[]",
             "not json",
             "https://example.com/pay",

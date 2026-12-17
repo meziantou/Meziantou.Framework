@@ -4867,6 +4867,18 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(supportedOrigins, manifest is null ? null : string.Join(' ', manifest.SupportedOrigins));
     }
 
+    [Fact]
+    public void PaymentMethodManifest_Parse_LimitsTheNumberOfEntries()
+    {
+        static PaymentMethodManifest? Parse(string name, int count, Func<int, string> entry)
+            => PaymentMethodManifest.Parse(System.Text.Encoding.UTF8.GetBytes($$"""{"{{name}}": [{{string.Join(',', Enumerable.Range(0, count).Select(i => '"' + entry(i) + '"'))}}]}"""), "https://pay.example/pay/manifest.json");
+
+        Assert.Equal(100, Parse("default_applications", 100, i => $"app{i}.json")?.DefaultApplications.Count);
+        Assert.Null(Parse("default_applications", 101, i => $"app{i}.json"));
+        Assert.Equal(100_000, Parse("supported_origins", 100_000, i => $"https://a{i}.example")?.SupportedOrigins.Count);
+        Assert.Null(Parse("supported_origins", 100_001, i => $"https://a{i}.example"));
+    }
+
     [Theory]
     [InlineData("<https://pay.example/manifest.json>; rel=\"payment-method-manifest\"", "https://pay.example/manifest.json")]
     [InlineData("<manifest.json>; rel=payment-method-manifest", "manifest.json")]

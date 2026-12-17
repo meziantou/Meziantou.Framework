@@ -135,6 +135,24 @@ public sealed class UnicodeSegmentationConformanceTests
         Assert.Equal(expected, Enumerable.Range(0, text.Length).Where(i => boundaries[i]).ToArray());
     }
 
+    // The regional indicators before each position are not counted again for each one (WB15, WB16)
+    [Fact(DisableParallelization = true)]
+    public void WordBoundaries_ManyRegionalIndicators_InLinearTime()
+    {
+        const int Count = 300_000;
+        var text = "a" + string.Concat(Enumerable.Repeat("\U0001F1E6́", Count));
+        var boundaries = CpuTimeBudget.Run("Finding the word boundaries of many regional indicators", TimeSpan.FromSeconds(5), () =>
+        {
+            var result = new bool[text.Length];
+            WordBoundaries.GetBoundaries(text, result);
+            return result;
+        });
+
+        // A boundary after the letter, then a boundary every two regional indicators (each one with its combining mark)
+        var expected = new[] { 0, 1 }.Concat(Enumerable.Range(1, (Count - 1) / 2).Select(i => 1 + (i * 6))).ToArray();
+        Assert.Equal(expected, Enumerable.Range(0, text.Length).Where(i => boundaries[i]).ToArray());
+    }
+
     [Theory]
     [InlineData("word", true)]
     [InlineData("42", true)]

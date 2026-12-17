@@ -63,10 +63,19 @@ internal static class WordBoundaries
                 }
             }
 
+            // The number of regional indicators that end at each effective character (WB15, WB16) is counted as the text is
+            // read, not again for each one
+            var regionalIndicatorPosition = 0;
+            var regionalIndicators = 0;
             boundaries[0] = true;
             for (var index = 1; index < count; index++)
             {
-                boundaries[starts[index]] = IsBoundary(text, starts, properties[..count], bases, effective[..effectiveCount], index, tailored);
+                for (; regionalIndicatorPosition < bases[index]; regionalIndicatorPosition++)
+                {
+                    regionalIndicators = (WordBreak)(properties[effective[regionalIndicatorPosition]] & 0x1F) == WordBreak.RegionalIndicator ? regionalIndicators + 1 : 0;
+                }
+
+                boundaries[starts[index]] = IsBoundary(text, starts, properties[..count], bases, effective[..effectiveCount], index, tailored, regionalIndicators);
             }
         }
         finally
@@ -198,7 +207,8 @@ internal static class WordBoundaries
     private static bool IsMidNumLetQ(WordBreak value) => value is WordBreak.MidNumLet or WordBreak.SingleQuote;
 
     /// <summary>Whether there is a boundary before the code point <paramref name="index"/> (https://www.unicode.org/reports/tr29/#Word_Boundary_Rules).</summary>
-    private static bool IsBoundary(ReadOnlySpan<char> text, ReadOnlySpan<int> starts, ReadOnlySpan<byte> properties, ReadOnlySpan<int> bases, ReadOnlySpan<int> effective, int index, bool tailored)
+    /// <param name="regionalIndicatorsBefore">The number of consecutive regional indicators before the effective character of the code point.</param>
+    private static bool IsBoundary(ReadOnlySpan<char> text, ReadOnlySpan<int> starts, ReadOnlySpan<byte> properties, ReadOnlySpan<int> bases, ReadOnlySpan<int> effective, int index, bool tailored, int regionalIndicatorsBefore)
     {
         var previous = (WordBreak)(properties[index - 1] & 0x1F);
         var next = (WordBreak)(properties[index] & 0x1F);
@@ -275,15 +285,7 @@ internal static class WordBoundaries
 
         // WB15, WB16: do not break within emoji flag sequences (an odd number of regional indicators before the position)
         if (left == WordBreak.RegionalIndicator && right == WordBreak.RegionalIndicator)
-        {
-            var regionalIndicators = 0;
-            for (var i = position - 1; i >= 0 && Get(properties, effective, i) == WordBreak.RegionalIndicator; i--)
-            {
-                regionalIndicators++;
-            }
-
-            return regionalIndicators % 2 == 0;
-        }
+            return regionalIndicatorsBefore % 2 == 0;
 
         // WB999
         return true;

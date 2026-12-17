@@ -1354,4 +1354,23 @@ public sealed class InlineFormattingContextTests : IDisposable
         var rect = CpuTimeBudget.Run("Laying out many out-of-flow boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
         Assert.Equal(new PhysicalRect(0, 0, 10, 10), rect);
     }
+
+    [Fact(DisableParallelization = true)]
+    public void NoWrap_DeepInlineBoxesInSeparateBranches_AreLaidOutInLinearTime()
+    {
+        // The nearest common ancestor of two adjacent texts is found by walking their ancestors once
+        const int Branches = 4;
+        const int Depth = 50_000;
+        var html = new System.Text.StringBuilder("<div id=d style='width: 30px'><span style='white-space: nowrap'>X</span>");
+        for (var i = 0; i < Branches; i++)
+        {
+            html.Insert(html.Length, "<span>", Depth);
+            html.Append("XX\u200B");
+            html.Insert(html.Length, "</span>", Depth);
+        }
+
+        html.Append("</div>");
+        var rect = CpuTimeBudget.Run("Laying out deep inline boxes in separate branches", TimeSpan.FromSeconds(10), () => GetRect(Parse(html.ToString()), "d"));
+        Assert.Equal(40, rect.Height);
+    }
 }

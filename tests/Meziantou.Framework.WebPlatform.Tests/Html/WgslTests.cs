@@ -321,6 +321,54 @@ public sealed class WgslTests
         Assert.Equal("the shader is too complex", text);
     }
 
+    [Fact]
+    public void Compile_LongDependencyChainsWithoutThreads()
+    {
+        // The declarations are resolved and the call graph is sorted without nesting a call per declaration of a chain, so
+        // that the stack of the thread does not limit the length of the chains
+        const int ChainLength = 10_000;
+        var chains = "@group(0) @binding(b0) var<storage, read_write> out: array<T0>;\n"
+            + string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"const c{i} = c{i + 1} + 1;\nalias T{i} = T{i + 1};\noverride o{i} = o{i + 1} + 1;\nconst b{i} = b{i + 1};\nfn call{i}(v: T{i}) -> f32 {{ return call{i + 1}(v) + 1; }}\n"))
+            + $"const c{ChainLength} = 0;\nalias T{ChainLength} = f32;\noverride o{ChainLength} = 1i;\nconst b{ChainLength} = 0;\nfn call{ChainLength}(v: f32) -> f32 {{ return v; }}\n"
+            + "@compute @workgroup_size(1) fn main() { out[0] = call0(out[1]) + f32(c0) + f32(o0); }";
+        var cycle = string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"const c{i} = c{(i + 1) % ChainLength} + 1;\n"));
+        var recursion = string.Concat(Enumerable.Range(0, ChainLength).Select(static i => $"fn call{i}() {{ call{(i + 1) % ChainLength}(); }}\n"));
+
+        WgslModule? module = null;
+        string[] errors = [];
+        RunWithoutThreads(() =>
+        {
+            module = Compile(chains);
+            errors =
+            [
+                CompileError(cycle).Text,
+                CompileError(recursion).Text,
+                CompileError("alias A = array<B, 1>; struct B { a: C } alias C = A;").Text,
+                CompileError("const a = 1; const b = b;").Text,
+                CompileError("fn f() { g(); } fn g() { h(); } fn h() { g(); }").Text,
+            ];
+        });
+
+        Assert.True(module!.Success, string.Join('\n', module.Messages.Select(message => message.Text)));
+        var declaration = module.Unit!.Declarations.OfType<WgslValueDeclaration>().Single(declaration => declaration.Name == "c0");
+        Assert.Equal(ChainLength, ((WgslScalarConst)declaration.Constant!).Int);
+        Assert.Equal(["cyclic dependency found: 'c0'", "recursion is not allowed: 'call0'", "cyclic dependency found: 'A'", "cyclic dependency found: 'b'", "recursion is not allowed: 'g'"], errors);
+    }
+
+    /// <summary>Runs an action on a thread of 1 MB that cannot continue a deep recursion on another thread, as in a browser application.</summary>
+    private static void RunWithoutThreads(Action action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            StackGuard.SimulatesBrowser = true;
+            exception = Record.Exception(action);
+        }, maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+    }
+
     internal static void RunOnANearlyExhaustedStack(Action action, bool simulatesBrowser = false)
     {
         Exception? exception = null;

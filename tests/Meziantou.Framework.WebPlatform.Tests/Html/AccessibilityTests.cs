@@ -602,4 +602,28 @@ public sealed class AccessibilityTests : IDisposable
         parent.TextContent = "Save";
         Assert.Equal("Save", button.ComputedName);
     }
+
+    [Fact]
+    public void ComputedName_OfDialogWithDeepHeading()
+    {
+        // The dialog is named by its first heading in tree order: the one at the end of the deep chain comes before "Other"
+        var dialog = Get("<div id=target role=dialog><h2>Other</h2></div>");
+        var document = dialog.OwnerDocument!;
+        var chain = document.CreateElement("div");
+        Node parent = chain;
+        for (var i = 0; i < 5_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("div"));
+        }
+
+        parent.AppendChild(document.CreateElement("h2")).TextContent = "Deep";
+        dialog.InsertBefore(chain, dialog.FirstChild);
+
+        // A small stack: the search of the heading does not use one stack frame per level of the tree
+        string? name = null;
+        var thread = new Thread(() => name = dialog.ComputedName, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal("Deep", name);
+    }
 }

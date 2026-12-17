@@ -871,16 +871,23 @@ internal static partial class Accessibility
         /// <summary>The first heading descendant, in depth-first order, that is not hidden.</summary>
         private Element? FindFirstHeading(Element element)
         {
-            foreach (var child in GetChildren(element))
+            // An explicit stack of the children being enumerated at each level: a deeply nested document does not overflow the call stack
+            var stack = new Stack<AccessibleChildren.Enumerator>();
+            stack.Push(GetChildren(element).GetEnumerator());
+            while (stack.TryPop(out var children))
             {
-                if (child is not Element childElement || IsHiddenInTree(childElement))
+                if (!children.MoveNext())
+                    continue;
+
+                // The enumerator is a struct: the advanced copy goes back on the stack, so the siblings come after the descendants
+                stack.Push(children);
+                if (children.Current is not Element childElement || IsHiddenInTree(childElement))
                     continue;
 
                 if (GetRole(childElement) == "heading")
                     return childElement;
 
-                if (FindFirstHeading(childElement) is { } heading)
-                    return heading;
+                stack.Push(GetChildren(childElement).GetEnumerator());
             }
 
             return null;

@@ -796,6 +796,27 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void Script_TransferredChannelDataIsNoLongerReadOrWrittenByTheBuffer()
+    {
+        var document = Load("""
+            <script>
+              const context = new OfflineAudioContext(1, 128, 8000);
+              const buffer = context.createBuffer(1, 4, 8000);
+              const data = buffer.getChannelData(0);
+              data[0] = 1;
+              const moved = new Float32Array(data.buffer.transfer());
+              moved[1] = 3;
+              buffer.copyToChannel(new Float32Array([5, 6, 7, 8]), 0);
+              const copy = new Float32Array([9, 9, 9, 9]);
+              buffer.copyFromChannel(copy, 0);
+              document.title = [moved.join(' '), copy.join(' '), buffer.getChannelData(0) === data, data.length, buffer.length].join();
+            </script>
+            """);
+
+        Assert.Equal("1 3 0 0,9 9 9 9,true,0,4", document.Title);
+    }
+
+    [Fact]
     public void Script_SuspendAndResume()
     {
         var document = Load("""

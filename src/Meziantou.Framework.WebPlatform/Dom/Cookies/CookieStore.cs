@@ -441,7 +441,7 @@ public sealed class CookieStore : EventTarget, ICookieChangeListener
         // Step 22: the storage failures are not reported, except the blocking of the unpartitioned cookies in a third-party
         // context (as in Chromium, the promise is rejected: the cookie cannot be set by this context)
         var context = GetContext(url);
-        if (!partitioned && cookieJar.IsUnpartitionedCookieAccessBlocked(context))
+        if ((!partitioned || CookieJar.GetPartitionKey(context) is null) && cookieJar.IsUnpartitionedCookieAccessBlocked(context))
             return false;
 
         cookieJar.ReceiveCookie(context, encodedName, encodedValue, attributes);

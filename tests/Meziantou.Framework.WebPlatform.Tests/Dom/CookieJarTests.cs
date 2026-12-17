@@ -218,6 +218,21 @@ public sealed class CookieJarTests
     }
 
     [Fact]
+    public void PartitionedCookies_OfAnOpaqueTopLevelOriginAreBlockedWithTheThirdPartyCookies()
+    {
+        // The cookie would have no partition key: it would be an unpartitioned cookie of the embedded site
+        var jar = new CookieJar { BlockThirdPartyCookies = true };
+        new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "null", Origin = "null" }
+            .StoreCookies(["a=1; Secure; SameSite=None; Partitioned"]);
+        Assert.Empty(jar.GetCookies());
+
+        jar.BlockThirdPartyCookies = false;
+        new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "null", Origin = "null" }
+            .StoreCookies(["a=1; Secure; SameSite=None; Partitioned"]);
+        Assert.Null(Assert.Single(jar.GetCookies()).PartitionKey);
+    }
+
+    [Fact]
     public void OriginBoundCookies_AreBoundToTheSchemeAndThePortThatSetThem()
     {
         var jar = new CookieJar { OriginBound = true };

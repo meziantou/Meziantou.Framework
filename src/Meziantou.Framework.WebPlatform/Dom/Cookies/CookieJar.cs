@@ -664,11 +664,11 @@ public sealed class CookieJar
 
             cookie.PartitionKey = GetPartitionKey(context);
         }
-        else if (IsUnpartitionedCookieAccessBlocked(context))
-        {
-            // A third-party context whose unpartitioned cookies are blocked cannot set them
+
+        // A third-party context whose unpartitioned cookies are blocked cannot set them, including a Partitioned cookie that
+        // has no partition key (its top-level origin is opaque): it would be unpartitioned
+        if (cookie.PartitionKey is null && IsUnpartitionedCookieAccessBlocked(context))
             return false;
-        }
 
         // Steps 20-22: the prefixes, matched case-insensitively
         if (!CheckPrefixes(cookie, attributes))

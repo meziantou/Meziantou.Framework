@@ -199,7 +199,8 @@ using var screenshot = context.TakeScreenshot();
 - A line box is placed where it fits in the shape, from its top: the edges of the shapes are sampled every pixel, and a
   line is broken into several segments when a shape or `shape-subtract` cuts it.
 - `shape-padding` insets the shapes, and `shape-subtract` removes shapes from them, each expanded by its own
-  `shape-margin` (the one of the text element for a basic shape).
+  `shape-margin` (the one of the text element for a basic shape). Each property uses its first 64 values: the next ones
+  are ignored.
 - The segments are aligned by `text-align` (`justify` widens the spaces); `text-anchor` and the `x`, `y`, `dx`, `dy` and
   `rotate` attributes do not apply. The text that does not fit in the last shape is not rendered.
 

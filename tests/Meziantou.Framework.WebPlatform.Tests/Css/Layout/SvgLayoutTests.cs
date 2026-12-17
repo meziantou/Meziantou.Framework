@@ -344,6 +344,25 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(100 - Math.Sqrt((50 * 50) - (45.5 * 45.5)), circle.X, 0.2);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Text_ShapeInsideAndShapeSubtract_TheNumberOfShapesIsLimited()
+    {
+        // The values have at most 1,000 shapes (the longer lists are invalid), of which the first 64 are used: the hole in 65th
+        // position does not break the line
+        var holes = string.Concat(Enumerable.Repeat("url(#hole) ", 1_000));
+        var document = Parse($"""
+            <svg>
+              <rect id=r x=0 y=0 width=200 height=30 /><rect id=hole x=0 y=0 width=40 height=30 />
+              <text id=t style='font: 20px/30px Ahem; shape-inside: {string.Concat(Enumerable.Repeat("url(#r) ", 1_000))}; shape-subtract: {holes}'>aa</text>
+              <text id=u style='font: 20px/30px Ahem; shape-inside: url(#r); shape-subtract: {string.Concat(Enumerable.Repeat("url(#missing) ", 64))} url(#hole)'>aa</text>
+            </svg>
+            """);
+        var start = CpuTimeBudget.Run("Laying out text in many shapes", TimeSpan.FromSeconds(2), () => Get<SvgTextContentElement>(document, "t").GetStartPositionOfChar(0));
+
+        Assert.Equal((40d, 21d), (start.X, start.Y));
+        Assert.Equal((0d, 21d), (Get<SvgTextContentElement>(document, "u").GetStartPositionOfChar(0).X, Get<SvgTextContentElement>(document, "u").GetStartPositionOfChar(0).Y));
+    }
+
     [Fact]
     public void Path_ManyLargeCurves_FlattenedPointsAreLimited()
     {

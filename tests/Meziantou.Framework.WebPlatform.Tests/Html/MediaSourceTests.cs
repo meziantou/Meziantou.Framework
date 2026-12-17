@@ -408,6 +408,64 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void QuotaExceededError_IsThrownWhenTheIncompleteSegmentExceedsTheCapacity()
+    {
+        var document = Load("""
+            await open();
+            const buffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            await append(buffer, 'init a=1\n');
+
+            // A segment whose end never comes: its bytes are kept until the capacity (12 KiB) is reached
+            await append(buffer, 'media 1:0:1');
+            let count = 0;
+            try {
+              for (; count < 100; count++) await append(buffer, ' '.repeat(1000));
+            } catch (e) {
+              log.push(e.name, buffer.updating);
+            }
+
+            log.push(count);
+            done();
+            """);
+
+        Assert.Equal("QuotaExceededError|false|12", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void QuotaExceededError_UsesTheVideoCapacityBeforeTheFirstInitializationSegment()
+    {
+        var document = Load("""
+            await open();
+            const videoBuffer = source.addSourceBuffer('video/fake; codecs="f1"');
+            const audioBuffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            const segment = (text, length) => {
+              const data = new Uint8Array(length).fill(32);
+              data.set(encode(text));
+              data[length - 1] = 10;
+              return data;
+            };
+
+            // The tracks are not known yet: the first append (20 MiB of video) fits the capacity of a video buffer (150 MiB)
+            videoBuffer.appendBuffer(segment('init v=2:320x240\nmedia 2:0:1:k', 20 * 1024 * 1024));
+            await event(videoBuffer, 'updateend');
+            log.push(ranges(videoBuffer.buffered));
+
+            // The capacity of a buffer whose tracks are audio tracks is 12 MiB
+            await append(audioBuffer, 'init a=1\n');
+            try {
+              audioBuffer.appendBuffer(segment('media 1:0:1', 13 * 1024 * 1024));
+              log.push('appended');
+            } catch (e) {
+              log.push(e.name);
+            }
+
+            done();
+            """, new FakeBackend { DefaultCapacity = true });
+
+        Assert.Equal("[0,1)|QuotaExceededError", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
     public void ManagedMediaSource_StreamsUntilTheElementHasEnoughData()
     {
         var document = Load("""
@@ -836,6 +894,9 @@ public sealed class MediaSourceTests : IDisposable
 
     private sealed class FakeBackend : MediaBackend
     {
+        /// <summary>Whether the source buffers have the default capacity of the library (instead of 12 KiB).</summary>
+        public bool DefaultCapacity { get; init; }
+
         public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs)
         {
             if (mimeType is not ("video/fake" or "audio/fake" or "video/mp4" or "audio/mp4"))
@@ -846,16 +907,16 @@ public sealed class MediaSourceTests : IDisposable
 
         public override MediaPlayer? CreatePlayer(MediaResource resource) => null;
 
-        public override MediaSegmentParser? CreateSegmentParser(string mimeType, IReadOnlyList<string> codecs) => mimeType is "video/fake" or "audio/fake" or "video/mp4" or "audio/mp4" ? new FakeParser() : null;
+        public override MediaSegmentParser? CreateSegmentParser(string mimeType, IReadOnlyList<string> codecs) => mimeType is "video/fake" or "audio/fake" or "video/mp4" or "audio/mp4" ? new FakeParser(DefaultCapacity ? null : 12 * 1024) : null;
     }
 
     /// <summary>Each line of the byte stream is a segment.</summary>
-    private sealed class FakeParser : MediaSegmentParser
+    private sealed class FakeParser(long? capacity) : MediaSegmentParser
     {
         private readonly HashSet<long> _audioTracks = [];
 
-        /// <summary>A small capacity, to fill a source buffer with a few appends.</summary>
-        public override long? BufferCapacity => 12 * 1024;
+        /// <summary>A small capacity (12 KiB), to fill a source buffer with a few appends.</summary>
+        public override long? BufferCapacity => capacity;
 
         public override MediaSegmentParseResult Parse(ReadOnlyMemory<byte> input)
         {

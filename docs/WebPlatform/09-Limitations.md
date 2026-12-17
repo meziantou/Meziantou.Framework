@@ -42,6 +42,10 @@ fails.
   such elements, does not stretch its children to the widest of them: each of these elements lays out its children
   twice to find this width, so the time of the layout grows exponentially with the depth. As in Chromium, an IndexedDB
   key whose arrays are nested more than 2000 levels deep is not a valid key (a `DataError`); Firefox allows 64 levels.
+- **Deeply nested trees.** The recursions of the rendering (the layout and the painting of nested boxes...) continue on
+  a new thread with a 16 MB stack when the stack of the current thread is nearly exhausted, and the current thread
+  waits. A recursion chains at most 32 of these threads, which bounds its stack to 512 MB: a deeper recursion throws an
+  `InsufficientExecutionStackException`. The layout of a tree nested 10,000 levels deep uses about half of this limit.
 - **Nested line-clamp containers.** A line-clamp container (`line-clamp`, `-webkit-line-clamp`) is laid out several
   times to find its clamp point, and each of these layouts lays out the line-clamp containers nested in it. The engine
   usually reuses the layouts of the nested containers, but not in the layouts that do not use the results of the

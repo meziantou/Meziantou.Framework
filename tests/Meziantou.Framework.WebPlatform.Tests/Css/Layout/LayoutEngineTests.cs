@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -99,6 +100,19 @@ public sealed class LayoutEngineTests : IDisposable
         thread.Join();
         if (exception is not null)
             throw new InvalidOperationException("The action failed", exception);
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_TooManyChainedThreads_ThrowInsufficientExecutionStackException()
+    {
+        // The layout of a deep tree continues on new threads, which all wait with a full stack until it completes: a tree
+        // that needs more threads than the limit is not laid out (the test starts at the limit, so the first new thread is
+        // one too many)
+        RunOnDeepTree(1_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            StackGuard.ChainedThreads = StackGuard.MaxChainedThreads;
+            Assert.Throws<InsufficientExecutionStackException>(() => document.GetLayoutEngine().EnsureLayout());
+        });
     }
 
     [Fact]

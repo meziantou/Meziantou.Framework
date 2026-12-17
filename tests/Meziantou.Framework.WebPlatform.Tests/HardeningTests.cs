@@ -587,6 +587,40 @@ public sealed class HardeningTests
         Assert.Throws<TypeErrorException>(() => new UrlPattern(pathname, "https://example.com/"));
     }
 
+    [Fact]
+    public void StackGuard_DeepRecursion_ChainsALimitedNumberOfThreads()
+    {
+        // A recursion continues on a new thread when the stack is nearly exhausted, and all these threads wait with a full
+        // stack until it completes: a recursion stops once it has chained the maximum number of threads (the test starts near
+        // the limit, so it can start only two new threads)
+        const int RemainingThreads = 2;
+        var exhaustedStacks = 0;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            Infra.StackGuard.ChainedThreads = Infra.StackGuard.MaxChainedThreads - RemainingThreads;
+            exception = Record.Exception(() => Recurse());
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InsufficientExecutionStackException>(exception);
+        Assert.Equal(RemainingThreads + 1, exhaustedStacks);
+
+        int Recurse()
+        {
+            if (Infra.StackGuard.HasSufficientStack)
+                return Recurse() + 1;
+
+            // The stack of the last thread is exhausted too: the guard does not start another one (the test stops the
+            // recursion if the guard does not)
+            if (++exhaustedStacks > RemainingThreads + 1)
+                return 0;
+
+            return Infra.StackGuard.RunOnNewStack(Recurse);
+        }
+    }
+
     [Theory]
     [InlineData("9", null)]
     [InlineData("0x", null)]

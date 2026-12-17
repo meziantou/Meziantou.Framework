@@ -102,6 +102,39 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Text_DeeplyNestedTextContentElements()
+    {
+        var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a<tspan id=s textLength=40 lengthAdjust=spacingAndGlyphs></tspan>b</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var tspan = Get<SvgTextContentElement>(document, "s");
+        Node parent = tspan;
+        for (var i = 0; i < 10_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "tspan"));
+        }
+
+        parent.AppendChild(document.CreateTextNode("cd"));
+
+        // A small stack: the text content elements are not walked with one stack frame per level of the tree
+        var count = 0;
+        var length = 0f;
+        var x = 0d;
+        var thread = new Thread(() =>
+        {
+            count = text.GetNumberOfChars();
+            length = tspan.GetComputedTextLength();
+            x = text.GetStartPositionOfChar(3).X;
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        // "cd" is stretched to the textLength of the outer tspan, and "b" moves after it
+        Assert.Equal(4, count);
+        Assert.Equal(40, length);
+        Assert.Equal(60, x);
+    }
+
+    [Fact]
     public void Text_OnPath()
     {
         var document = Parse("<svg><path id=p d='M 10 10 L 110 10 L 110 110'/><text style='font: 10px Ahem'><textPath id=t href='#p' startOffset=95>abc</textPath></text></svg>");

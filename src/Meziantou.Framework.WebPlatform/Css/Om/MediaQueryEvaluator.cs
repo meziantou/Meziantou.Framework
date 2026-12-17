@@ -215,14 +215,21 @@ internal static class MediaQueryEvaluator
         if (environment.MatchAllMediaQueries)
             return true;
 
+        var matches = false;
         foreach (var query in queries)
         {
             // An invalid media query is "not all"; a media query that evaluates to unknown does not match
             if (query is not null && query.Evaluate(environment) == true)
-                return true;
+            {
+                // In a custom media query, the next queries are evaluated too: their references can close a cycle
+                if (!CustomMediaCondition.IsEvaluating)
+                    return true;
+
+                matches = true;
+            }
         }
 
-        return false;
+        return matches;
     }
 
     private static MediaQuery?[] GetOrParse(string text)
@@ -995,6 +1002,13 @@ internal static class MediaQueryEvaluator
         [ThreadStatic]
         private static List<string>? s_evaluating;
 
+        /// <summary>
+        /// Whether a custom media query is being evaluated: the conditions and the queries of a list are then all evaluated, without
+        /// short-circuit, so that a cycle is found whatever the order of the branches (e.g. <c>(width > 0) or (--a)</c> in
+        /// <c>--a</c>). The result of each custom media query is computed once per evaluation.
+        /// </summary>
+        public static bool IsEvaluating => s_evaluating is { Count: > 0 };
+
         public override bool? Evaluate(MediaEnvironment environment)
         {
             if (environment.CustomMedia?.GetValueOrDefault(name) is not { } rule)
@@ -1068,7 +1082,7 @@ internal static class MediaQueryEvaluator
             foreach (var condition in conditions)
             {
                 result = And(result, condition.Evaluate(environment));
-                if (result == false)
+                if (result == false && !CustomMediaCondition.IsEvaluating)
                     return false;
             }
 
@@ -1084,7 +1098,7 @@ internal static class MediaQueryEvaluator
             foreach (var condition in conditions)
             {
                 result = Or(result, condition.Evaluate(environment));
-                if (result == true)
+                if (result == true && !CustomMediaCondition.IsEvaluating)
                     return true;
             }
 

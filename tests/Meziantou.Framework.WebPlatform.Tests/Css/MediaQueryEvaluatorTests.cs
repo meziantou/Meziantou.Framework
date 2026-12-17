@@ -509,6 +509,10 @@ public sealed class MediaQueryEvaluatorTests
             @custom-media --d (--d);
             @custom-media --e (--f) and (--f);
             @custom-media --f (width > 0);
+            @custom-media --g (width > 0) or (--g);
+            @custom-media --h (width > 0), (--h);
+            @custom-media --i (width > 0) or (--j);
+            @custom-media --j (--i);
             """);
 
         Assert.False(MediaQueryEvaluator.Matches("(--a)", environment));
@@ -518,6 +522,13 @@ public sealed class MediaQueryEvaluatorTests
         Assert.True(MediaQueryEvaluator.Matches("(--e)", environment));
         Assert.True(MediaQueryEvaluator.Matches("(--e) and (--f)", environment));
         Assert.False(MediaQueryEvaluator.Matches("(--undefined)", environment));
+
+        // A loop after a branch that matches is found too: the branches of a custom media query are all evaluated
+        Assert.False(MediaQueryEvaluator.Matches("(--g)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--h)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--i)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--j)", environment));
+        Assert.True(MediaQueryEvaluator.Matches("(width > 0) or (--g)", environment));
     }
 
     private static MediaEnvironment CreateEnvironmentWithCustomMedia(string css)

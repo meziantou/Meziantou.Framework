@@ -226,6 +226,21 @@ public sealed class GlslTests
         Assert.True(allocated < 256L * 1024 * 1024, $"Allocated {allocated} bytes");
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Preprocessor_ManyParameters_SubstitutedInLinearTime()
+    {
+        // The parameter of each token of the body is resolved once, not searched in the list of parameters at each invocation
+        // (the names have the same length: comparing them reads their characters)
+        const int Count = 30_000;
+        var prefix = new string('p', 64);
+        var parameters = string.Join(',', Enumerable.Range(0, Count).Select(i => $"{prefix}{i:D5}"));
+        var body = string.Concat(Enumerable.Repeat($" {prefix}zzzzz", Count));
+        var arguments = string.Join(',', Enumerable.Repeat("1", Count));
+        var source = $"#define A({parameters}){body}\n" + string.Concat(Enumerable.Repeat($"A({arguments})\n", 4)) + "void main() { }";
+
+        CpuTimeBudget.Run("Substituting many macro parameters", TimeSpan.FromSeconds(5), () => CompileError(source, GlslShaderStage.Vertex));
+    }
+
     [Fact]
     public void Preprocessor_CommentsAndContinuations()
     {

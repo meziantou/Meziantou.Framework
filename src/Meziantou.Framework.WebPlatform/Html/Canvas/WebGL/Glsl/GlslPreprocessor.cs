@@ -581,12 +581,13 @@ internal sealed class GlslPreprocessor
             }
             else
             {
+                var parameterNames = new HashSet<string>(StringComparer.Ordinal);
                 while (true)
                 {
                     if (index >= line.Count || line[index].Kind != GlslTokenKind.Identifier)
                         _diagnostics.Fail(hash.File, hash.Line, index < line.Count ? line[index].Text : name, "invalid macro parameter");
 
-                    if (macro.Parameters.Contains(line[index].Text))
+                    if (!parameterNames.Add(line[index].Text))
                         _diagnostics.Fail(hash.File, hash.Line, line[index].Text, "macro has duplicate parameter names");
 
                     macro.Parameters.Add(line[index].Text);
@@ -794,6 +795,8 @@ internal sealed class GlslPreprocessor
 
     private sealed class Macro(string name)
     {
+        private int[]? _bodyParameterIndexes;
+
         public string Name { get; } = name;
 
         public bool FunctionLike { get; set; }
@@ -805,6 +808,28 @@ internal sealed class GlslPreprocessor
         public List<string> Parameters { get; } = [];
 
         public List<GlslToken> Body { get; } = [];
+
+        /// <summary>The index of the parameter of each token of the body (-1 for a token that is not a parameter), computed once.</summary>
+        public int[] GetBodyParameterIndexes()
+        {
+            if (_bodyParameterIndexes is not null)
+                return _bodyParameterIndexes;
+
+            var parameters = new Dictionary<string, int>(Parameters.Count, StringComparer.Ordinal);
+            for (var i = 0; i < Parameters.Count; i++)
+            {
+                parameters.TryAdd(Parameters[i], i);
+            }
+
+            var indexes = new int[Body.Count];
+            for (var i = 0; i < Body.Count; i++)
+            {
+                indexes[i] = Body[i].Kind == GlslTokenKind.Identifier && parameters.TryGetValue(Body[i].Text, out var index) ? index : -1;
+            }
+
+            _bodyParameterIndexes = indexes;
+            return indexes;
+        }
 
         /// <summary>The number of expansions of the macro in progress (the macro is not expanded again inside them).</summary>
         public int Disabled { get; set; }
@@ -899,7 +924,7 @@ internal sealed class GlslPreprocessor
                 for (var i = 0; i < macro.Body.Count; i++)
                 {
                     var bodyToken = macro.Body[i];
-                    var parameterIndex = bodyToken.Kind == GlslTokenKind.Identifier ? macro.Parameters.IndexOf(bodyToken.Text) : -1;
+                    var parameterIndex = macro.GetBodyParameterIndexes()[i];
                     if (parameterIndex < 0)
                     {
                         bodyToken.Line = token.Line;

@@ -984,12 +984,48 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private (int Start, int End) GetRubyAnnotationItems(int itemIndex)
     {
-        var result = (Start: 0, End: Items.Length);
+        _rubyAnnotationItems ??= ComputeRubyAnnotationItems();
+        return itemIndex < _rubyAnnotationItems.Length && _rubyAnnotationItems[itemIndex] is { End: > 0 } range ? range : (0, Items.Length);
+    }
+
+    /// <summary>The range of the items of the innermost annotation of each item (see <see cref="GetRubyAnnotationItems"/>), or null when not computed.</summary>
+    private (int Start, int End)[]? _rubyAnnotationItems;
+
+    /// <summary>
+    /// Computes the innermost annotation of each item in one pass: the ranges of the annotations nest (the boxes of the annotations
+    /// are nested), so the innermost annotation of an item is the last one opened before it that is still open.
+    /// </summary>
+    private (int Start, int End)[] ComputeRubyAnnotationItems()
+    {
+        var result = new (int Start, int End)[Items.Length];
+        var annotations = new List<(int Start, int End)>(_rubyAnnotations.Count);
         foreach (var annotation in _rubyAnnotations)
         {
-            if (annotation.StartItem <= itemIndex && itemIndex < annotation.EndItem && annotation.EndItem - annotation.StartItem < result.End - result.Start)
+            if (annotation.EndItem > annotation.StartItem)
             {
-                result = (annotation.StartItem, annotation.EndItem);
+                annotations.Add((annotation.StartItem, annotation.EndItem));
+            }
+        }
+
+        // (the outer annotations first at the same start)
+        annotations.Sort(static (a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : b.End.CompareTo(a.End));
+        var open = new Stack<(int Start, int End)>();
+        var next = 0;
+        for (var item = 0; item < result.Length; item++)
+        {
+            while (next < annotations.Count && annotations[next].Start <= item)
+            {
+                open.Push(annotations[next++]);
+            }
+
+            while (open.TryPeek(out var top) && top.End <= item)
+            {
+                open.Pop();
+            }
+
+            if (open.TryPeek(out var innermost))
+            {
+                result[item] = innermost;
             }
         }
 

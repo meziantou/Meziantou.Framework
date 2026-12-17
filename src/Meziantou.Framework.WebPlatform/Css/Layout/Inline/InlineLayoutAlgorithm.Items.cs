@@ -104,6 +104,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _wrapAvoidDepthsComputed = false;
         _hyphenWordStart = -1;
         _hyphenWordEnd = -1;
+        _rubyAnnotationItems = null;
         if (TryRestoreItemsData())
             return;
 

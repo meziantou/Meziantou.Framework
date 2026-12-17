@@ -326,4 +326,15 @@ public sealed class RubyLayoutTests : IDisposable
         Assert.Equal(Count * 20, rect.X);
         Assert.True(rect.Y < GetRect(document, "last").Y);
     }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyAnnotationsWithClosingPunctuation_AreLaidOutInLinearTime()
+    {
+        // The innermost annotation of each item is found once for the spacing of the punctuation of all the annotations
+        const int Count = 20_000;
+        var html = new System.Text.StringBuilder("<div style='width: 200px'>");
+        html.Insert(html.Length, "<ruby>\u6F22<rt>\u300D\u300D</rt></ruby>", Count);
+        html.Append("<ruby id=last>\u6F22<rt>\u300D\u300D</rt></ruby></div>");
+        _ = CpuTimeBudget.Run("Laying out many ruby annotations with closing punctuation", TimeSpan.FromSeconds(25), () => GetRect(Parse(html.ToString()), "last"));
+    }
 }

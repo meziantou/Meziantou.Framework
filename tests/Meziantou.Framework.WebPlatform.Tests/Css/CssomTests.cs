@@ -270,6 +270,28 @@ public sealed class CssomTests
         Assert.Same(sheet, styleRule.ParentStyleSheet);
     }
 
+    // The order of the @import and @namespace rules is checked as they are appended, not from the first rule for each of them
+    [Fact(DisableParallelization = true)]
+    public void StyleSheets_ManyNamespaceRules_ParsedInLinearTime()
+    {
+        const int Count = 200_000;
+        var css = new System.Text.StringBuilder("@import url(a.css); @layer x;");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append("@namespace p").Append(i).Append(" url(u);");
+        }
+
+        css.Append("a { color: red } @namespace late url(x); @import url(late.css); @layer y;");
+        var rules = CpuTimeBudget.Run("Parsing many @namespace rules", TimeSpan.FromSeconds(5), () => HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>" + css + "</style>").StyleSheets[0].CssRules);
+
+        Assert.Equal((uint)Count + 4, rules.Length);
+        Assert.IsType<CssImportRule>(rules[0]);
+        Assert.IsType<CssLayerStatementRule>(rules[1]);
+        Assert.IsType<CssNamespaceRule>(rules[Count + 1]);
+        Assert.IsType<CssStyleRule>(rules[Count + 2]);
+        Assert.IsType<CssLayerStatementRule>(rules[Count + 3]);
+    }
+
     [Theory]
     [InlineData("(width:100px)", "(width: 100px)", "", "(width: 100px)")]
     [InlineData("NAMe   (inline-sizE  < 1300px )", "NAMe (inline-size < 1300px)", "NAMe", "(inline-size < 1300px)")]

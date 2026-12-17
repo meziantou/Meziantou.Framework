@@ -155,36 +155,34 @@ internal sealed partial class CssRuleParser
         CssParser.ConsumeStylesheetContents(new CssComponentValueStream(values), nodes, reportErrors: false);
         ListPool<CssComponentValue>.Return(values);
         var rules = new List<CssRule>(nodes.Count);
+        var orderState = 0;
         foreach (var node in nodes)
         {
             var rule = ConvertRule(node, CssRuleContext.TopLevel);
             if (rule is null)
                 continue;
 
-            // The @import and @namespace rules after other rules are ignored (https://drafts.csswg.org/css-cascade-5/#at-import)
-            if (rule is CssImportRule && (!allowImport || !CanAppend(rules, rule)))
+            // The @import and @namespace rules after other rules are ignored (https://drafts.csswg.org/css-cascade-5/#at-import).
+            // The state of the order of the rules is updated as they are appended, so that the rules are not checked again
+            // for each @import and @namespace rule.
+            if (rule is CssImportRule && !allowImport)
+                continue;
+
+            var nextOrderState = GetNextOrderState(orderState, rule);
+            if (nextOrderState < 0)
                 continue;
 
             if (rule is CssNamespaceRule namespaceRule)
             {
-                if (!CanAppend(rules, rule))
-                    continue;
-
                 AddNamespace(namespaceRule);
             }
 
+            orderState = nextOrderState;
             rules.Add(rule);
         }
 
         ListPool<CssSyntaxNode>.Return(nodes);
         return rules;
-    }
-
-    /// <summary>Returns whether the rule can be appended at the end of the rules of a style sheet.</summary>
-    private static bool CanAppend(List<CssRule> rules, CssRule rule)
-    {
-        var copy = new List<CssRule>(rules) { rule };
-        return IsValidOrder(copy);
     }
 
     /// <summary>
@@ -196,28 +194,28 @@ internal sealed partial class CssRuleParser
         var state = 0;
         foreach (var rule in rules)
         {
-            switch (rule)
-            {
-                case CssImportRule:
-                    if (state > 0)
-                        return false;
-
-                    break;
-                case CssLayerStatementRule when state == 0:
-                    break;
-                case CssNamespaceRule:
-                    if (state > 1)
-                        return false;
-
-                    state = 1;
-                    break;
-                default:
-                    state = 2;
-                    break;
-            }
+            state = GetNextOrderState(state, rule);
+            if (state < 0)
+                return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Returns the state of the order of the rules (see <see cref="IsValidOrder"/>) after a rule: 0 while there are only
+    /// @import rules and @layer statements, 1 after a @namespace rule, 2 after another rule, or -1 when the rule cannot follow
+    /// the previous ones.
+    /// </summary>
+    private static int GetNextOrderState(int state, CssRule rule)
+    {
+        return rule switch
+        {
+            CssImportRule => state > 0 ? -1 : state,
+            CssLayerStatementRule when state == 0 => state,
+            CssNamespaceRule => state > 1 ? -1 : 1,
+            _ => 2,
+        };
     }
 
     /// <summary>Parses a rule (https://drafts.csswg.org/css-syntax-3/#parse-a-rule) and keeps the source for the original text.</summary>

@@ -827,10 +827,11 @@ internal sealed class FragmentationFlow
             {
                 var (_, bottom, _) = GetBlockRange(last, stripSize, writingDirection, parentTop: 0);
                 var marginEnd = Math.Min(writingDirection.ToLogical(stripSize).Block, bottom + GetCollapsedBlockEndMargin(last, writingDirection));
-                if (marginEnd > bottom + Epsilon)
+                var marginStart = Math.Max(bottom, GetContentEnd(children[..(i + 1)], stripSize, writingDirection, parentTop: 0));
+                if (marginEnd > marginStart + Epsilon)
                 {
-                    (_gaps ??= []).Add((bottom, marginEnd));
-                    TrailingMargin = (bottom, marginEnd);
+                    (_gaps ??= []).Add((marginStart, marginEnd));
+                    TrailingMargin = (marginStart, marginEnd);
                 }
             }
 
@@ -1343,8 +1344,14 @@ internal sealed class FragmentationFlow
                 continue;
             }
 
+            // (not an empty box whose margins collapse through it: it is placed after these margins, which are truncated at a break,
+            // and it has no content of its own, see https://drafts.csswg.org/css2/#collapsing-margins)
             var clippedBottom = Math.Min(bottom, context.ClipEnd);
-            ContentEnd = Math.Max(ContentEnd, clippedBottom);
+            if (child is not BoxFragment { CollapsedMargins.CollapsedThrough: true })
+            {
+                ContentEnd = Math.Max(ContentEnd, clippedBottom);
+            }
+
             if (group is not null && group.ItemsByFragment.ContainsKey(child))
                 continue;
 
@@ -2218,11 +2225,14 @@ internal sealed class FragmentationFlow
         // (the space that the minimum block size of the box adds after its contents is not a margin)
         var marginLimit = double.IsNaN(box.IntrinsicBlockSize) ? contentEnd : Math.Min(contentEnd, top + box.IntrinsicBlockSize - edges.BlockEnd);
         if (contentEnd - lastInFlowEnd > Epsilon && !HasDefiniteBlockSize(box) && GetLastInFlowChild(box) is BoxFragment lastChild
-            && Math.Min(marginLimit, lastInFlowEnd + GetCollapsedBlockEndMargin(lastChild, _writingDirection)) is var marginEnd && marginEnd > lastInFlowEnd + Epsilon)
+            && Math.Min(marginLimit, lastInFlowEnd + GetCollapsedBlockEndMargin(lastChild, _writingDirection)) is var marginEnd
+            && Math.Max(lastInFlowEnd, GetContentEnd(children[..Math.Min(inFlowCount, children.Length)], box.Size, box.WritingDirection, top)) is var lastMarginStart
+            && marginEnd > lastMarginStart + Epsilon)
         {
             // The block-end margin of the last child, in the box (a block formatting context root, a box with a block-end padding):
-            // it is truncated when it adjoins a break (https://drafts.csswg.org/css-break-3/#break-margins)
-            (_gaps ??= []).Add((lastInFlowEnd, marginEnd));
+            // it is truncated when it adjoins a break (https://drafts.csswg.org/css-break-3/#break-margins); not the part of it
+            // where the contents of the children that overflow them end
+            (_gaps ??= []).Add((lastMarginStart, marginEnd));
         }
 
         if (contentEnd - lastInFlowEnd > Epsilon)
@@ -2729,10 +2739,33 @@ internal sealed class FragmentationFlow
 
             var (_, childBottom, _) = GetBlockRange(child, box.Size, _writingDirection, top);
             margin = Math.Max(margin, GetCollapsedBlockEndMargin(child, _writingDirection));
-            return subtreeEnd > childBottom + Epsilon && subtreeEnd <= childBottom + margin + Epsilon ? childBottom : null;
+            var marginStart = Math.Max(childBottom, GetContentEnd(children[..(i + 1)], box.Size, _writingDirection, top));
+            return subtreeEnd > marginStart + Epsilon && subtreeEnd <= childBottom + margin + Epsilon ? marginStart : null;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns the block-end edge of the in-flow content of children (their boxes and the contents that overflow them): the part
+    /// of the block-end margin of the last child that is before it is not empty (a box before the last child, or the contents
+    /// of a child, may end after the border box of the last child).
+    /// </summary>
+    private double GetContentEnd(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double parentTop)
+    {
+        var end = double.NegativeInfinity;
+        foreach (var child in children)
+        {
+            if (child is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
+                continue;
+
+            // (an empty box whose margins collapse through it is placed after these margins: it has no content of its own, see
+            // https://drafts.csswg.org/css2/#collapsing-margins)
+            var (_, bottom, _) = GetBlockRange(child, parentSize, writingDirection, parentTop);
+            end = Math.Max(end, GetSubtreeEnd(child, child is BoxFragment { CollapsedMargins.CollapsedThrough: true } ? double.NegativeInfinity : bottom));
+        }
+
+        return end;
     }
 
     /// <summary>

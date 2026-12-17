@@ -601,6 +601,24 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_LastLineOfABlockOverlappedByTheMarginOfTheLastBlockIsNotTruncated(string style)
+    {
+        // The last block is pulled up by a negative margin: the end of its block-end margin is the end of the content, but the
+        // first block ends in that margin, so it is not a margin that the end of the last page truncates
+        var lines = string.Concat(Enumerable.Repeat("<i></i>", 61));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { margin: 0 } i { display: inline-block; vertical-align: top; width: 390px; height: 10px } {{style}}</style>
+            <div>{{lines}}<i id=last></i></div><div style='height: 20px; margin: -40px 0 20px'></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal([(2, new PhysicalRect(0, 10, 390, 10))], GetPageRects(pages, document.GetElementById("last")!));
+    }
+
+    [Theory]
     [InlineData("", "<div style='height: 290px; flex: none'></div>", "")]
     [InlineData("html, body { height: 100% }", "<div style='height: 290px; flex: none'></div>", "")]
     [InlineData("html { height: 100% } body { min-height: 100% }", "<div style='height: 290px; flex: none'></div>", "")]

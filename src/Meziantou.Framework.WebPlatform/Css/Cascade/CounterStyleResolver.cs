@@ -113,13 +113,14 @@ internal sealed class CounterStyleResolver
     /// </summary>
     public string Generate(CounterStyle style, long value, WritingMode writingMode, Direction direction)
     {
-        List<CounterStyle>? visited = null;
+        // A set, so that a long chain of fallback styles is walked in linear time
+        HashSet<CounterStyle>? visited = null;
         while (true)
         {
             if (style.Generate(value, writingMode, direction) is { } representation)
                 return representation;
 
-            visited ??= [];
+            visited ??= new(ReferenceEqualityComparer.Instance);
             visited.Add(style);
             style = Resolve(style.Fallback);
             if (visited.Contains(style))

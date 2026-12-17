@@ -542,6 +542,29 @@ public sealed class UpgradeInsecureRequestsTests : IDisposable
     }
 
     [Fact]
+    public void Hsts_CopyOfTheOptions_DoesNotShareTheLearnedHosts()
+    {
+        ServeStrictTransportSecurity("https://secure.example.com/", "max-age=60");
+        var context = CreateContext(HstsOptions.Default);
+        Navigate(context, "https://secure.example.com/");
+        Assert.Equal(1, context.Options.HstsHosts.Count);
+
+        var copy = _contexts.Create(context.Options with { });
+        Assert.Equal(0, copy.Options.HstsHosts.Count);
+        Assert.NotSame(context.Options.ShownNotifications, copy.Options.ShownNotifications);
+        Assert.NotSame(context.Options.OriginsRequiringUserMediation, copy.Options.OriginsRequiringUserMediation);
+        Assert.NotSame(context.Options.IdentityCredentials, copy.Options.IdentityCredentials);
+        Assert.NotSame(context.Options.HttpsUpgradeAllowlist, copy.Options.HttpsUpgradeAllowlist);
+
+        _requests.Clear();
+        Navigate(copy, "http://secure.example.com/page.html");
+        context.Navigate("http://secure.example.com/page.html");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(["Document http://secure.example.com/page.html", "Document https://secure.example.com/page.html"], Requests);
+        Assert.Same(context.Options.HstsHosts, context.Options.HstsHosts);
+    }
+
+    [Fact]
     public void Hsts_Null_DisablesHsts()
     {
         ServeStrictTransportSecurity("https://secure.example.com/", "max-age=60");

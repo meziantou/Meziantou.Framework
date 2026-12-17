@@ -561,5 +561,8 @@ The `WebTransport` sessions of the scripts of the secure contexts are establishe
   the certificate must match one of the hashes.
 - The statistics of `getStats()` count the payload of the streams and the datagrams. `bytesAcknowledged` is absent when
   the connection does not know it (MsQuic does not report it).
+- [ReceiveDatagramAsync](cref:Meziantou.Framework.WebPlatform.Dom.WebTransportConnection.ReceiveDatagramAsync) is not called while 16 received datagrams wait for the event loop:
+  the queue of the connection keeps the datagrams that the page cannot process yet (the queue of `Meziantou.Framework.WebTransport`
+  drops the oldest ones when it is full).
 - The sessions of a document are closed when the document is unloaded, and the sessions of a worker when the worker ends.
 - `exportKeyingMaterial()` is not supported.

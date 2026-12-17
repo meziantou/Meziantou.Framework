@@ -11,9 +11,13 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// (<see cref="DomEventLoop.BeginOperation"/>); waiting for the server (a read, an incoming stream, a datagram) is not, as for
 /// a WebSocket that waits for a message.
 /// </summary>
-#pragma warning disable CA1001 // The CancellationTokenSource has no timer: it is canceled when the session ends, and needs no disposal
+#pragma warning disable CA1001 // The CancellationTokenSource has no timer and the SemaphoreSlim no wait handle: they need no disposal
 internal sealed class WebTransportHostSession
 {
+    // The received datagrams whose task did not run yet. The reading waits for the event loop beyond this number, so the
+    // bounded queue of the connection, which drops the oldest datagrams, is the buffer of the datagrams the page cannot process
+    private const int MaxPendingDatagrams = 16;
+
     // The sessions of a global object, closed when its document is unloaded or its worker ends
     private static readonly ConditionalWeakTable<GlobalScope, List<WebTransportHostSession>> ActiveSessions = [];
 
@@ -21,6 +25,7 @@ internal sealed class WebTransportHostSession
     private readonly DomEventLoop _eventLoop;
     private readonly IWebTransportSessionEvents _events;
     private readonly CancellationTokenSource _cancellation = new();
+    private readonly SemaphoreSlim _pendingDatagrams = new(MaxPendingDatagrams);
     private readonly Lock _streamsLock = new();
     private readonly List<WebTransportHostStream> _streams = [];
     private WebTransportConnection? _connection;
@@ -221,9 +226,11 @@ internal sealed class WebTransportHostSession
         {
             while (true)
             {
+                await _pendingDatagrams.WaitAsync(_cancellation.Token).ConfigureAwait(false);
                 var datagram = await connection.ReceiveDatagramAsync(_cancellation.Token).ConfigureAwait(false);
                 QueueTask(() =>
                 {
+                    _pendingDatagrams.Release();
                     if (_state == SessionState.Connected)
                     {
                         _events.Datagram(datagram);

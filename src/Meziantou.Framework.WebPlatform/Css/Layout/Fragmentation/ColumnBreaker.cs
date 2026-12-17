@@ -765,6 +765,14 @@ internal static partial class ColumnBreaker
                     // The fragmentainer ends in the margins between the content before the break and the content after it: the
                     // margins adjoining the break are truncated (https://drafts.csswg.org/css-break-3/#break-margins)
                     var endBefore = GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges;
+                    // (a forced break is taken there: the margins before it are truncated)
+                    if (candidate is { Appeal: BreakAppeal.Forced, IsBetweenMargins: true } && endBefore <= blockSize + Epsilon && candidate.Position > _position + Epsilon
+                        && ColumnBreaker.IsValid(_flow, candidate.Position, _position))
+                    {
+                        forced = candidate;
+                        break;
+                    }
+
                     // (also in the part of the last line box that text-box-trim trims at the end of the fragmentainer)
                     if ((candidate.IsBetweenMargins || candidate.EndTrim > Epsilon) && endBefore <= blockSize + Epsilon && candidate.Position > _position + Epsilon && IsValid(candidate.Position))
                     {

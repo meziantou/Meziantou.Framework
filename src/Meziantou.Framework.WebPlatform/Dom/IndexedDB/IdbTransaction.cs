@@ -212,7 +212,7 @@ public sealed class IdbTransaction : EventTarget
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Abort(ex as DomException ?? new DomException("The transaction could not be started: " + ex.Message, "UnknownError"));
+                Abort(ex as DomException ?? new DomException("The transaction could not be started", "UnknownError"));
                 return;
             }
 
@@ -342,7 +342,8 @@ public sealed class IdbTransaction : EventTarget
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            error = new DomException("The operation failed: " + ex.Message, "UnknownError");
+            // As in the browsers, the script gets a generic UnknownError: the message of the backend can contain paths
+            error = new DomException("The operation failed", "UnknownError");
         }
 
         // https://w3c.github.io/IndexedDB/#asynchronously-execute-a-request: an error while committing aborts the
@@ -451,7 +452,7 @@ public sealed class IdbTransaction : EventTarget
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Abort(ex as DomException ?? new DomException("The transaction could not be committed: " + ex.Message, "UnknownError"));
+            Abort(ex as DomException ?? new DomException("The transaction could not be committed", "UnknownError"));
             return;
         }
 

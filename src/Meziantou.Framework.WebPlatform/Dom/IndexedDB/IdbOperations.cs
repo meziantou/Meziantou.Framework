@@ -169,9 +169,9 @@ internal static class IdbOperations
         {
             serialized = StructuredValueEncoding.Decode(value);
         }
-        catch (FormatException ex)
+        catch (FormatException)
         {
-            throw new DomException("The value could not be read: " + ex.Message, "NotReadableError");
+            throw new DomException("The value could not be read", "NotReadableError");
         }
 
         return operations.Deserialize(serialized);

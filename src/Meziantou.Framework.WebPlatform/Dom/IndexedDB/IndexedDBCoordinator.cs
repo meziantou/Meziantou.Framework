@@ -241,7 +241,7 @@ internal abstract class IndexedDBConnectionRequest(IndexedDBDatabaseState state,
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Finish(ex as DomException ?? new DomException("The database could not be opened: " + ex.Message, "UnknownError"));
+                Finish(ex as DomException ?? new DomException("The database could not be opened", "UnknownError"));
             }
         });
     }
@@ -346,7 +346,7 @@ internal abstract class IndexedDBConnectionRequest(IndexedDBDatabaseState state,
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Finish(ex as DomException ?? new DomException("The database could not be opened: " + ex.Message, "UnknownError"));
+                Finish(ex as DomException ?? new DomException("The database could not be opened", "UnknownError"));
             }
         });
     }

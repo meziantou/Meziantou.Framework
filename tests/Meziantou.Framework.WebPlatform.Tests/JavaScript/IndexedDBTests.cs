@@ -104,6 +104,32 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db');
+              request.onsuccess = () => document.title = 'success';
+              request.onerror = () => document.title = request.error.name + ': ' + request.error.message;
+            </script>
+            """, new FailingBackend());
+
+        Assert.Empty(_errors);
+        Assert.Equal("UnknownError: The database could not be opened", document.Title);
+    }
+
+    private sealed class FailingBackend : IndexedDBBackend
+    {
+        public override IReadOnlyList<IndexedDBDatabaseInfo> GetDatabases(string origin) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override IndexedDBDatabaseSchema? GetDatabase(string origin, string name) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override void DeleteDatabase(string origin, string name) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override IndexedDBBackendTransaction BeginTransaction(string origin, string name, IdbTransactionMode mode, IReadOnlyList<long> objectStoreIds) => throw new IOException("C:\\Users\\name\\db is locked");
+    }
+
+    [Fact]
     public void StorageBuckets_DeletingABucketOfACredentiallessIframeKeepsTheBucketOfThePage()
     {
         var document = Load("""

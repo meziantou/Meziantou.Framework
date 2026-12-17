@@ -1777,7 +1777,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return Adapter.CreateException(ToJsError(exception));
     }
 
-    /// <summary>Returns the JavaScript value of a .NET exception thrown by the DOM.</summary>
+    /// <summary>
+    /// Returns the JavaScript value of a .NET exception thrown by the DOM. An exception that is not a web error (e.g. an
+    /// <see cref="InvalidOperationException"/> of the application) is an <c>Error</c> whose message does not tell its details.
+    /// </summary>
     public TValue ToJsError(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -1792,7 +1795,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             EvalErrorException => CreateError("EvalError", exception.Message),
             AbortSignalException { Reason: var reason } => ToJs(reason),
             ArgumentException => CreateError("TypeError", exception.Message),
-            _ => CreateError("Error", exception.GetType().Name + ": " + exception.Message + "\n" + exception.StackTrace),
+
+            // As in the browsers, the script does not see the details of an internal error (its message can contain paths,
+            // host names or the errors of the network)
+            _ => CreateError("Error", "An internal error occurred"),
         };
     }
 

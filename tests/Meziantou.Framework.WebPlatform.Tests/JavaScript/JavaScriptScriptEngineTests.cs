@@ -429,6 +429,30 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Bindings_AnInternalErrorDoesNotTellItsDetailsToTheScript()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UserPromptHandler = (_, _) => throw new InvalidOperationException("C:\\Users\\name\\secret.txt"),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              try {
+                alert('a');
+              } catch (e) {
+                document.title = e.name + ': ' + e.message + ' ' + e.stack.includes('secret');
+              }
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("Error: An internal error occurred false", document.Title);
+    }
+
+    [Fact]
     public void UserPromptHandler_WithoutHandler_ConfirmReturnsFalseAndPromptReturnsNull()
     {
         var document = Load("<script>alert('a'); document.title = [confirm('b'), prompt('c') === null].join();</script>");

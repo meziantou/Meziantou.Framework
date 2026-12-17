@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handbook</title>
+<style>
+  /* Chapters that each start a page, an empty section between two of them, and an empty paragraph at the end: the last
+     chapter fits in its page. Chromium prints a blank page for the empty section; the library, as Gecko, does not
+     (print-known-differences.json). Before the fix, the library broke the last chapter in two pages although it fits */
+  @page { size: 400px 300px; margin: 30px }
+  body { margin: 8px; font-size: 10px; line-height: 12px }
+  p { margin: 0 0 10px }
+  .chapter { break-before: page }
+</style>
+</head>
+<body>
+<p>Cover</p>
+<p class="chapter">Contents</p>
+<p class="chapter"></p>
+<p class="chapter">The last chapter starts here. Its first paragraph wraps over a few lines, so that the chapter is taller than the space that the breaker kept before the fix, but shorter than its page.</p>
+<p>Its second paragraph also wraps over a few lines of text, and ends well before the end of the page.</p>
+<p>Its third paragraph is the last one with text.</p>
+<p></p>
+</body>
+</html>

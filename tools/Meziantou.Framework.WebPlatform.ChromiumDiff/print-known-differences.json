@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "fixture": "chapters-empty-section.html",
+    "scenario": "*",
+    "reason": "Chromium prints a blank page for the empty paragraph between two forced breaks (the library, as Gecko, does not: WPT css/css-page/page-name-zero-height-001-print.html)"
+  }
+]

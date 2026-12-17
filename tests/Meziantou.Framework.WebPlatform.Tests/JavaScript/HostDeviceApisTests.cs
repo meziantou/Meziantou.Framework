@@ -217,6 +217,26 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("DataError", Run(document, "go({ text: 'text' })"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Share_FailingHandler_DoesNotExposeTheMessageOfTheException(bool asynchronous)
+    {
+        var document = Load("<p>", new BrowsingContextOptions
+        {
+            Share = asynchronous
+                ? async (_, _) =>
+                {
+                    await Task.Delay(1);
+                    throw new InvalidOperationException(@"C:\host\share.dll is missing");
+                }
+                : (_, _) => throw new InvalidOperationException(@"C:\host\share.dll is missing"),
+        });
+        Activate(document);
+
+        Assert.Equal("DataError|The share failed", await RunAsync(document, "navigator.share({ text: 'text' }).catch(e => document.title = e.name + '|' + e.message)"));
+    }
+
     [Fact]
     public void Share_WithoutUserActivation_IsRejectedWithNotAllowedError()
     {

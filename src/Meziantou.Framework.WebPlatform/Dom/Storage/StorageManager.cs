@@ -207,10 +207,11 @@ public sealed class StorageManager
             estimate = new StorageEstimate { Usage = (ulong)Math.Max(0, GetUsage(global, storageKey)), Quota = (ulong)effectiveQuota };
         }
 #pragma warning disable CA1031 // "If ... failure, reject promise with a TypeError": the errors of the backends
-        catch (Exception ex)
+        catch (Exception)
 #pragma warning restore CA1031
         {
-            return Task.FromException<StorageEstimate>(new TypeErrorException("The usage of the storage could not be estimated: " + ex.Message));
+            // The message of the exception of the backend is not given to the page
+            return Task.FromException<StorageEstimate>(new TypeErrorException("The usage of the storage could not be estimated"));
         }
 
         var completion = new TaskCompletionSource<StorageEstimate>();

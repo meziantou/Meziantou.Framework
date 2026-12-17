@@ -114,7 +114,8 @@ public sealed partial class Navigator
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _isSharing = false;
-            return Task.FromException(new DomException("The share failed: " + ex.Message, "DataError"));
+            // The message of the exception of the host is not given to the page
+            return Task.FromException(new DomException("The share failed", "DataError"));
         }
 
         if (result.IsCompleted)
@@ -159,7 +160,7 @@ public sealed partial class Navigator
                 }
                 else
                 {
-                    completion.TrySetException(new DomException("The share failed: " + completed.Exception?.GetBaseException().Message, "DataError"));
+                    completion.TrySetException(new DomException("The share failed", "DataError"));
                 }
             });
         }

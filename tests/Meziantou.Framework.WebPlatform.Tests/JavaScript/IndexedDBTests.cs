@@ -392,6 +392,33 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void StorageEstimate_FailingBackend_DoesNotExposeTheMessageOfTheException()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = _loader, CacheStorage = new FailingUsageCacheStorageBackend() });
+        context.Navigate("https://example.com/", _ => "<script>navigator.storage.estimate().catch(e => document.title = e.name + '|' + e.message)</script>");
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("TypeError|The usage of the storage could not be estimated", context.Document.Title);
+    }
+
+    private sealed class FailingUsageCacheStorageBackend : CacheStorageBackend
+    {
+        private readonly InMemoryCacheStorageBackend _storage = new();
+
+        public override long GetUsage(string origin) => throw new InvalidOperationException(@"C:\host\caches.db is locked");
+
+        public override IReadOnlyList<string> GetCacheNames(string origin) => _storage.GetCacheNames(origin);
+
+        public override bool CreateCache(string origin, string name) => _storage.CreateCache(origin, name);
+
+        public override bool DeleteCache(string origin, string name) => _storage.DeleteCache(origin, name);
+
+        public override IReadOnlyList<CacheEntry> GetEntries(string origin, string name, string? urlWithoutQuery) => _storage.GetEntries(origin, name, urlWithoutQuery);
+
+        public override void ApplyBatch(string origin, string name, IReadOnlyList<long> removedEntryIds, IReadOnlyList<CacheEntry> addedEntries) => _storage.ApplyBatch(origin, name, removedEntryIds, addedEntries);
+    }
+
+    [Fact]
     public void StorageBuckets_TheBlockedRequestOfARemovedIframeIsCanceled()
     {
         var document = Load("""

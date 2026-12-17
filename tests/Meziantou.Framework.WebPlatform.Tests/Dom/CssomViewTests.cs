@@ -139,6 +139,36 @@ public sealed class CssomViewTests : IDisposable
         Assert.Equal("i", document.ElementFromPoint(30, 130)!.Id);
     }
 
+    [Theory]
+    [InlineData("0,0,10,10", "area")]
+    [InlineData("0;0 10,10", "area")]
+    [InlineData("+0,-.5e1x,1e1,10.9", "area")]
+    [InlineData("0,0,1e400,10", "i")]
+    [InlineData("a,0,10,10", "area")]
+    [InlineData("0,0,10", "i")]
+    public void ElementFromPoint_ImageMapCoords_AreParsedAsFloatingPointNumbers(string coords, string expected)
+    {
+        // https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-a-list-of-floating-point-numbers: the
+        // number prefix of each item; an error (an infinite value) is 0
+        var document = Parse($"""
+            <map name=m><area id=area shape=rect coords='{coords}' href='#'></map>
+            <img id=i usemap='#m' style='display: block; width: 50px; height: 50px'>
+            """);
+        Assert.Equal(expected, document.ElementFromPoint(5, 5)!.Id);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ElementFromPoint_ImageMapWithLongCoords_IsHitTestedInLinearTime()
+    {
+        // The number prefix of a long item is found in one pass, not by parsing each of its prefixes
+        var document = Parse($"""
+            <map name=m><area id=area shape=rect coords='0,0,10,{new string('9', 200_000)}' href='#'></map>
+            <img id=i usemap='#m' style='display: block; width: 50px; height: 50px'>
+            """);
+        var element = CpuTimeBudget.Run("Hit testing an area with long coords", TimeSpan.FromSeconds(5), () => document.ElementFromPoint(5, 5));
+        Assert.Equal("i", element!.Id);
+    }
+
     [Fact]
     public void ElementFromPoint_RoundedOverflowClip()
     {

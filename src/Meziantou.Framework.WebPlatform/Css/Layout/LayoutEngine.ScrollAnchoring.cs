@@ -251,7 +251,11 @@ internal sealed partial class LayoutEngine
     /// its fragments (of the text fragments of all the runs of a text node), each extended to the bottom of its scrollable
     /// overflow unless it clips its overflow (as Blink). Returns false when the box has no fragment in the scroll container.
     /// </summary>
-    private bool TryGetScrollAnchoringRect(LayoutBox box, ScrollState state, out PhysicalRect rect)
+    /// <param name="box">The box.</param>
+    /// <param name="state">The scrolling box.</param>
+    /// <param name="rect">The scroll anchoring bounding rect.</param>
+    /// <param name="mapper">The mappings of the fragments to the visible contents of the scrolling box, reused between the calls, or null.</param>
+    private bool TryGetScrollAnchoringRect(LayoutBox box, ScrollState state, out PhysicalRect rect, VisibleContentsMapper? mapper = null)
     {
         rect = default;
         var found = false;
@@ -266,7 +270,7 @@ internal sealed partial class LayoutEngine
                     local = local with { Height = bottom - local.Y };
                 }
 
-                if (!TryMapToVisibleContents(fragment, local, state, out var mapped))
+                if (!(mapper is null ? TryMapToVisibleContents(fragment, local, state, out var mapped) : mapper.TryMap(fragment, local, out mapped)))
                     return false;
 
                 rect = found ? rect.Union(mapped) : mapped;
@@ -312,6 +316,164 @@ internal sealed partial class LayoutEngine
         static PhysicalOffset Transform(double[] matrix, PhysicalOffset point) => LayoutTransforms.TryTransformPoint(matrix, point, out var transformed) ? transformed : point;
     }
 
+    /// <summary>
+    /// Maps the rectangles of the fragments of a scrolling box to its visible contents, as <see cref="TryMapToVisibleContents"/>,
+    /// for the anchor node selection, which examines nested candidates: the mapping of a fragment is computed once, from the one
+    /// of its parent, instead of walking all its ancestors for each candidate. The transforms that are affine in the plane are
+    /// composed with the offsets; the other ones (with a perspective) are applied to the points.
+    /// </summary>
+    private sealed class VisibleContentsMapper
+    {
+        private readonly Dictionary<Fragment, Mapping> _mappings = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Fragment> _path = [];
+        private ScrollState _state = null!;
+
+        /// <summary>Starts the mappings to the visible contents of a scrolling box.</summary>
+        public void Reset(ScrollState state)
+        {
+            _state = state;
+            _mappings.Clear();
+        }
+
+        /// <summary>Whether a fragment is the scroll container or one of its descendants.</summary>
+        public bool IsInScroller(Fragment fragment) => GetMapping(fragment).InScroller;
+
+        /// <summary>Maps a rectangle in the coordinates of a fragment to the visible contents. Returns false when the fragment is not in the scroll container.</summary>
+        public bool TryMap(Fragment fragment, PhysicalRect rect, out PhysicalRect result)
+        {
+            result = default;
+            var mapping = GetMapping(fragment);
+            if (!mapping.InScroller)
+                return false;
+
+            var quad = mapping.Transform.Apply(new PhysicalQuad(rect));
+            var scroller = _state.Fragment;
+            for (var next = mapping.Next; next is not null; next = mapping.Next)
+            {
+                var matrix = GetTransform(next)!;
+                quad = new PhysicalQuad(Transform(matrix, quad.P1), Transform(matrix, quad.P2), Transform(matrix, quad.P3), Transform(matrix, quad.P4)).Translate(GetScrolledOffset(next));
+                if (ReferenceEquals(next.Parent, scroller))
+                    break;
+
+                // (the mapping of the parent was computed with the one of the fragment)
+                mapping = _mappings[next.Parent!];
+                quad = mapping.Transform.Apply(quad);
+            }
+
+            // The scroll position of the children of the viewport is applied by ToViewport, not by GetScrolledOffset
+            if (_state.IsViewport)
+            {
+                quad = quad.Translate(-_state.Offset);
+            }
+
+            result = quad.Bounds;
+            return true;
+
+            static PhysicalOffset Transform(double[] matrix, PhysicalOffset point) => LayoutTransforms.TryTransformPoint(matrix, point, out var transformed) ? transformed : point;
+        }
+
+        private Mapping GetMapping(Fragment fragment)
+        {
+            if (_mappings.TryGetValue(fragment, out var mapping))
+                return mapping;
+
+            // The ancestors whose mapping is not known yet are collected, then mapped from the outermost one
+            var scroller = _state.Fragment;
+            _path.Clear();
+            var current = fragment;
+            while (true)
+            {
+                if (current is null)
+                {
+                    mapping = new Mapping(InScroller: false, AffineTransform.Identity, Next: null);
+                    break;
+                }
+
+                if (ReferenceEquals(current, scroller))
+                {
+                    mapping = new Mapping(InScroller: true, AffineTransform.Identity, Next: null);
+                    break;
+                }
+
+                if (_mappings.TryGetValue(current, out mapping))
+                    break;
+
+                _path.Add(current);
+                current = current.Parent;
+            }
+
+            for (var i = _path.Count - 1; i >= 0; i--)
+            {
+                var item = _path[i];
+                if (mapping.InScroller)
+                {
+                    // The point is transformed, moved by the offset of the fragment, then mapped as a point of the parent
+                    var offset = AffineTransform.Translation(GetScrolledOffset(item));
+                    if (GetTransform(item) is not { } matrix)
+                    {
+                        mapping = mapping with { Transform = mapping.Transform.Multiply(offset) };
+                    }
+                    else if (AffineTransform.TryCreate(matrix, out var affine))
+                    {
+                        mapping = mapping with { Transform = mapping.Transform.Multiply(offset).Multiply(affine) };
+                    }
+                    else
+                    {
+                        mapping = new Mapping(InScroller: true, AffineTransform.Identity, item);
+                    }
+                }
+
+                _mappings[item] = mapping;
+            }
+
+            return mapping;
+        }
+
+        /// <summary>
+        /// The mapping of the coordinates of a fragment: the affine transform to the coordinates of <see cref="Next"/>, a fragment
+        /// whose transform has a perspective (its transform, then its offset, then the mapping of its parent apply), or to the
+        /// coordinates of the scroll container when it is null.
+        /// </summary>
+        private readonly record struct Mapping(bool InScroller, AffineTransform Transform, Fragment? Next);
+    }
+
+    /// <summary>An affine transform of the plane: x' = A x + C y + E, y' = B x + D y + F.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct AffineTransform(double A, double B, double C, double D, double E, double F)
+    {
+        public static AffineTransform Identity => new(1, 0, 0, 1, 0, 0);
+
+        public static AffineTransform Translation(PhysicalOffset offset) => new(1, 0, 0, 1, offset.X, offset.Y);
+
+        /// <summary>Returns the affine transform of a transformation matrix that has no perspective in the plane z = 0.</summary>
+        public static bool TryCreate(double[] m, out AffineTransform transform)
+        {
+            // (a point whose w is not positive is not transformed, see LayoutTransforms.TryTransformPoint)
+            if (m[3] != 0 || m[7] != 0 || !(m[15] > 0))
+            {
+                transform = default;
+                return false;
+            }
+
+            var w = m[15];
+            transform = new AffineTransform(m[0] / w, m[1] / w, m[4] / w, m[5] / w, m[12] / w, m[13] / w);
+            return true;
+        }
+
+        /// <summary>Returns the transform that applies <paramref name="inner"/>, then this transform.</summary>
+        public AffineTransform Multiply(AffineTransform inner) => new(
+            (A * inner.A) + (C * inner.B),
+            (B * inner.A) + (D * inner.B),
+            (A * inner.C) + (C * inner.D),
+            (B * inner.C) + (D * inner.D),
+            (A * inner.E) + (C * inner.F) + E,
+            (B * inner.E) + (D * inner.F) + F);
+
+        public PhysicalOffset Apply(PhysicalOffset point) => new((A * point.X) + (C * point.Y) + E, (B * point.X) + (D * point.Y) + F);
+
+        public PhysicalQuad Apply(PhysicalQuad quad) => new(Apply(quad.P1), Apply(quad.P2), Apply(quad.P3), Apply(quad.P4));
+    }
+
     /// <summary>The status of a box examined by the anchor node selection (Blink's WalkStatus).</summary>
     private enum AnchorWalkStatus
     {
@@ -331,6 +493,7 @@ internal sealed partial class LayoutEngine
     /// <summary>The anchor node selection of the scrolling boxes before a layout pass (https://drafts.csswg.org/css-scroll-anchoring/#anchor-node-selection).</summary>
     private sealed class ScrollAnchorSearch(LayoutEngine engine, BoxTree boxTree, StyleEngine? styleEngine)
     {
+        private readonly VisibleContentsMapper _mapper = new();
         private ScrollState _state = null!;
         private ContainerBox _scrollerBox = null!;
         private PhysicalRect _visibleRect;
@@ -359,6 +522,7 @@ internal sealed partial class LayoutEngine
             _scrollerBox = state.Fragment!.Box;
             _anchor = null;
             _sawRemovedNode = false;
+            _mapper.Reset(state);
             _visibleRect = state.ContainerStyle is { } containerStyle ? ScrollIntoView.ApplyScrollPadding(state.Scrollport, containerStyle.Overflow.ScrollPadding) : state.Scrollport;
 
             // "For each priority candidate PC in order specified, check if PC is a viable candidate in S. If so, perform the candidate
@@ -483,7 +647,7 @@ internal sealed partial class LayoutEngine
             if (style.Layout.Display.IsNone || !CandidateMayMoveWithScroller(candidate, style))
                 return AnchorWalkStatus.Skip;
 
-            if (!engine.TryGetScrollAnchoringRect(candidate, _state, out var rect))
+            if (!engine.TryGetScrollAnchoringRect(candidate, _state, out var rect, _mapper))
                 return AnchorWalkStatus.Skip;
 
             // Fully visible, partially visible or fully clipped (https://drafts.csswg.org/css-scroll-anchoring/#fully-visible): a box
@@ -513,14 +677,7 @@ internal sealed partial class LayoutEngine
             if (engine.GetFirstFragment(candidate) is not { } first)
                 return true;
 
-            var scroller = _state.Fragment;
-            for (Fragment? fragment = first; fragment is not null; fragment = fragment.Parent)
-            {
-                if (ReferenceEquals(fragment, scroller))
-                    return true;
-            }
-
-            return false;
+            return _mapper.IsInScroller(first);
         }
 
         /// <summary>
@@ -619,10 +776,13 @@ internal sealed partial class LayoutEngine
             if (boxTree.Viewport is not { } viewport)
                 return;
 
-            var stack = new Stack<ContainerBox>();
-            stack.Push(viewport);
-            while (stack.TryPop(out var container))
+            // Each container is visited with its nearest scroll container (or the viewport), and its nearest scroll container or
+            // root element (the containers themselves included), so that the changes of the boxes do not walk their ancestors
+            var stack = new Stack<(ContainerBox Container, ContainerBox Scroller, ContainerBox? OutOfFlowScroller)>();
+            stack.Push((viewport, viewport, IsScrollContainer(viewport) ? viewport : null));
+            while (stack.TryPop(out var item))
             {
+                var (container, scroller, outOfFlowScroller) = item;
                 for (var child = container.FirstChild; child is not null; child = child.NextSibling)
                 {
                     if (child is not ContainerBox box)
@@ -635,34 +795,32 @@ internal sealed partial class LayoutEngine
                     if (style is not null && style.Layout.Display.IsNone)
                         continue;
 
-                    stack.Push(box);
+                    var isScrollContainer = IsScrollContainer(box);
+                    stack.Push((box, isScrollContainer || box.Kind == ContainerBoxKind.Viewport ? box : scroller, isScrollContainer || container.Kind == ContainerBoxKind.Viewport ? box : outOfFlowScroller));
                     if (style is null || ReferenceEquals(style, box.Style))
                         continue;
 
-                    if (style.Layout.IsAbsolutelyPositioned != box.Style.Layout.IsAbsolutelyPositioned)
+                    if (style.Layout.IsAbsolutelyPositioned != box.Style.Layout.IsAbsolutelyPositioned && outOfFlowScroller is not null)
                     {
-                        for (var ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
-                        {
-                            if (ancestor.Parent is { Kind: ContainerBoxKind.Viewport } || engine.GetFirstFragment(ancestor) is BoxFragment { IsScrollContainer: true })
-                            {
-                                (_outOfFlowChanges ??= new(ReferenceEqualityComparer.Instance)).Add(ancestor);
-                                break;
-                            }
-                        }
+                        (_outOfFlowChanges ??= new(ReferenceEqualityComparer.Instance)).Add(outOfFlowScroller);
                     }
 
                     if (IsOverflowAnchorNone(style) != IsOverflowAnchorNone(box.Style))
                     {
-                        for (var ancestor = box.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                        for (ContainerBox? ancestor = scroller; ancestor is not null; ancestor = ancestor.Parent)
                         {
-                            if (ancestor.Kind == ContainerBoxKind.Viewport || engine.GetFirstFragment(ancestor) is BoxFragment { IsScrollContainer: true })
+                            // (a scroll container already marked was marked with the ones that contain it)
+                            if ((ancestor.Kind == ContainerBoxKind.Viewport || IsScrollContainer(ancestor))
+                                && !(_overflowAnchorChanges ??= new(ReferenceEqualityComparer.Instance)).Add(ancestor))
                             {
-                                (_overflowAnchorChanges ??= new(ReferenceEqualityComparer.Instance)).Add(ancestor);
+                                break;
                             }
                         }
                     }
                 }
             }
+
+            bool IsScrollContainer(ContainerBox box) => engine.GetFirstFragment(box) is BoxFragment { IsScrollContainer: true };
         }
     }
 }

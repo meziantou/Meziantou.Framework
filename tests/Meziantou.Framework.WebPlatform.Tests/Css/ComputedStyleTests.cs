@@ -635,6 +635,24 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("none", style.BorderBottomStyle);
     }
 
+    // The forwarded parts are looked up by name, not by a scan of the part element map of the shadow tree for each mapping
+    [Fact(DisableParallelization = true)]
+    public void Shadow_Part_ManyExportparts_InLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse($"<style>#outer::part(q{Count - 1}) {{ color: green }}</style><div id=outer></div>");
+        var outerShadow = document.GetElementById("outer")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var exportParts = string.Join(',', Enumerable.Range(0, Count).Select(i => $"p{i}:q{i}"));
+        outerShadow.SetHtmlUnsafe($"<div id=middle exportparts='{exportParts}, p0:q0'></div>");
+        var innerShadow = outerShadow.GetElementById("middle")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        innerShadow.SetHtmlUnsafe(string.Concat(Enumerable.Range(0, Count).Select(i => $"<span part='p{i} p{i}'></span>")));
+        var window = document.DefaultView!;
+        var colors = CpuTimeBudget.Run("Computing the styles of parts forwarded by many mappings", TimeSpan.FromSeconds(5), () =>
+            (window.GetComputedStyle((Element)innerShadow.LastChild!).Color, window.GetComputedStyle(innerShadow.QuerySelector("span")!).Color));
+
+        Assert.Equal(("rgb(0, 128, 0)", "rgb(0, 0, 0)"), colors);
+    }
+
     [Theory]
     [InlineData("a", "a:a")]
     [InlineData(" a , b : c ,, d:e:f, g h, ::before: i, j: ::k", "a:a b:c ::before:i")]

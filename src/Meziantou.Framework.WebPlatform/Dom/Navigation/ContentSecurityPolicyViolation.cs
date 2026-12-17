@@ -363,6 +363,10 @@ internal sealed class ContentSecurityPolicyViolation
             Method = "POST",
             Client = Environment,
             Origin = HasNoGlobal ? Url.SerializeOrigin() : Environment.SerializeOrigin(),
+
+            // A violation without global object (e.g. frame-ancestors) is reported for a response, whose endpoint does not get
+            // the URL of the reporting environment (the document of the container), as the referrer of its report is empty
+            Referrer = HasNoGlobal ? "no-referrer" : "client",
             Destination = RequestDestination.Report,
             CredentialsMode = FetchCredentialsMode.SameOrigin,
             Keepalive = true,

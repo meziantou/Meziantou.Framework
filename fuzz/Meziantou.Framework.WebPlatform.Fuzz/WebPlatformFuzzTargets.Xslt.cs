@@ -16,7 +16,7 @@ public static partial class WebPlatformFuzzTargets
 
     // The transformations that do not end (an exponential recursion, a loop over a large node-set) stop at these limits with
     // the error of the transformation (no time limit: the result of a transformation does not depend on the load of the machine)
-    private static readonly XsltLimits FuzzXsltLimits = new() { MaxSteps = 200_000, MaxOutputNodes = 20_000, MaxTemplateDepth = 256, MaxDocuments = 4, Timeout = null };
+    private static readonly XsltLimits FuzzXsltLimits = new() { MaxSteps = 200_000, MaxOutputNodes = 20_000, MaxCharacters = 1_000_000, MaxTemplateDepth = 256, MaxDocuments = 4, Timeout = null };
 
     /// <summary>The tokens of the XSLT target: the instructions, the attributes, the functions of XSLT and of XPath.</summary>
     private static string[] XsltTokens =>

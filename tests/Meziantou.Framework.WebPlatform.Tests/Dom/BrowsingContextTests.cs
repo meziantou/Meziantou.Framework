@@ -2930,6 +2930,7 @@ public sealed class BrowsingContextTests
             {
                 MaxSteps = 1_000_000,         // instructions, expressions, patterns and copied nodes
                 MaxOutputNodes = 100_000,     // nodes of the result and of the variables
+                MaxCharacters = 10_000_000,   // characters of the strings and of the text
                 Timeout = TimeSpan.FromSeconds(2),
             },
             ConsoleMessage = (_, message) => messages.Add(message.Text),

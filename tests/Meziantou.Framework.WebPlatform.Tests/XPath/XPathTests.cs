@@ -1366,6 +1366,77 @@ public sealed class XPathTests
     }
 
     [Fact]
+    public void Xslt_Limits_StopTheStringsAndTheTextThatGrow()
+    {
+        static string Transform(string content, int n, long maxCharacters)
+        {
+            var processor = new XsltProcessor { Limits = new XsltLimits { MaxCharacters = maxCharacters, Timeout = null } };
+            processor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet("""<xsl:output method="text"/>""" + content, """ xmlns:exsl="http://exslt.org/common" """)));
+            processor.SetParameter("", "n", n);
+            var source = XmlDocumentParser.ParseDocument("<root>" + new string('a', 1000) + "</root>");
+            return processor.TransformToFragment(source, HtmlDocumentParser.ParseDocument("<!DOCTYPE html>")).TextContent ?? "";
+        }
+
+        static void AssertOperationError(string content, int n)
+        {
+            Assert.Equal("OperationError", Assert.Throws<DomException>(() => Transform(content, n, maxCharacters: 1_000_000)).Name);
+        }
+
+        // A parameter that doubles a string at each call: 2^n characters
+        const string Doubling = """
+            <xsl:param name="n"/>
+            <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="s" select="'a'"/><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+            <xsl:template name="t">
+              <xsl:param name="s"/>
+              <xsl:param name="n"/>
+              <xsl:choose>
+                <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="s" select="concat($s, $s)"/><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                <xsl:otherwise><xsl:value-of select="string-length($s)"/></xsl:otherwise>
+              </xsl:choose>
+            </xsl:template>
+            """;
+        Assert.Equal("1024", Transform(Doubling, 10, maxCharacters: 1_000_000));
+        AssertOperationError(Doubling, 24);
+
+        // The same with the text nodes of exsl:node-set()
+        const string NodeSetDoubling = """
+            <xsl:param name="n"/>
+            <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="s" select="exsl:node-set('a')"/><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+            <xsl:template name="t">
+              <xsl:param name="s"/>
+              <xsl:param name="n"/>
+              <xsl:choose>
+                <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="s" select="exsl:node-set(concat($s, $s))"/><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                <xsl:otherwise><xsl:value-of select="string-length($s)"/></xsl:otherwise>
+              </xsl:choose>
+            </xsl:template>
+            """;
+        Assert.Equal("1024", Transform(NodeSetDoubling, 10, maxCharacters: 1_000_000));
+        AssertOperationError(NodeSetDoubling, 24);
+
+        // The text of the result: a text of the source copied 2^n times, in a text node, an attribute or a comment
+        foreach (var copy in new[] { """<xsl:value-of select="/root"/>""", """<e a="{/root}"/>""", """<xsl:comment><xsl:value-of select="/root"/></xsl:comment>""" })
+        {
+            var copies = $"""
+                <xsl:param name="n"/>
+                <xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="n" select="$n"/></xsl:call-template></xsl:template>
+                <xsl:template name="t">
+                  <xsl:param name="n"/>
+                  <xsl:choose>
+                    <xsl:when test="$n &gt; 0"><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:when>
+                    <xsl:otherwise>{copy}</xsl:otherwise>
+                  </xsl:choose>
+                </xsl:template>
+                """;
+            Transform(copies, 4, maxCharacters: 1_000_000);
+            AssertOperationError(copies, 12);
+        }
+
+        Assert.True(XsltOptions.Default.MaxCharacters < long.MaxValue);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new XsltOptions { MaxCharacters = -1 });
+    }
+
+    [Fact]
     public void Xslt_Limits_StopTheEvaluationOfAnExpression()
     {
         // A single expression with nested predicates visits the nodes a cubic number of times: the duration is checked

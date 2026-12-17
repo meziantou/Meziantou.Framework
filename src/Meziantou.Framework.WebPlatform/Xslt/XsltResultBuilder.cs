@@ -87,6 +87,7 @@ internal sealed class XsltResultBuilder
         }
 
         _execution.CountOutputNode();
+        _execution.CountCharacters(value.Length);
         try
         {
             element.SetAttributeNS(ns, prefix is null ? localName : prefix + ":" + localName, value);
@@ -144,6 +145,7 @@ internal sealed class XsltResultBuilder
         if (text.Length == 0)
             return;
 
+        _execution.CountCharacters(text.Length);
         _elementOpen = false;
         _pendingText.Append(text);
     }
@@ -161,6 +163,7 @@ internal sealed class XsltResultBuilder
         }
 
         _execution.CountOutputNode();
+        _execution.CountCharacters(data.Length);
         _current.AppendNode(new Comment(_document, data));
     }
 
@@ -172,6 +175,7 @@ internal sealed class XsltResultBuilder
         // The data cannot contain "?>" (https://www.w3.org/TR/xslt-10/#section-Creating-Processing-Instructions)
         data = data.Replace("?>", "? >", StringComparison.Ordinal);
         _execution.CountOutputNode();
+        _execution.CountCharacters(data.Length);
         _current.AppendNode(new ProcessingInstruction(_document, target, data, validate: false));
     }
 

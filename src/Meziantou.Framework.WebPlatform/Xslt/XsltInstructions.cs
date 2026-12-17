@@ -109,6 +109,7 @@ internal sealed class XsltAvt
             }
         }
 
+        execution.CountCharacters(builder.Length);
         return builder.ToString();
     }
 }

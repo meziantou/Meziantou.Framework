@@ -2529,19 +2529,30 @@ internal sealed class FragmentationFlow
 
         if (lines is not null)
         {
-            foreach (var line in lines)
+            for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
             {
+                var line = lines[lineIndex];
                 if (line.Count == 0)
                     continue;
 
                 // The items in the order of the block axis (column-reverse)
+                // (the items at the same position stay in the order of the content: the sort compares their indexes)
                 var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root);
-                var fragments = line.ToArray();
-                var size = box.Size;
-                var writingDirection = box.WritingDirection;
-                // (the items at the same position stay in the order of the content)
-                var order = line;
-                Array.Sort(fragments, (a, b) => GetBlockRange(a, size, writingDirection, 0).Top.CompareTo(GetBlockRange(b, size, writingDirection, 0).Top) is var result and not 0 ? result : order.IndexOf(a).CompareTo(order.IndexOf(b)));
+                var tops = new double[line.Count];
+                var indexes = new int[line.Count];
+                for (var i = 0; i < line.Count; i++)
+                {
+                    tops[i] = GetBlockRange(line[i], box.Size, box.WritingDirection, 0).Top;
+                    indexes[i] = i;
+                }
+
+                Array.Sort(indexes, (a, b) => tops[a].CompareTo(tops[b]) is var result and not 0 ? result : a.CompareTo(b));
+                var fragments = new Fragment[line.Count];
+                for (var i = 0; i < fragments.Length; i++)
+                {
+                    fragments[i] = line[indexes[i]];
+                }
+
                 var (lineStart, _, _) = GetBlockRange(fragments[0], box.Size, box.WritingDirection, top);
                 var lineEnd = lineStart;
                 foreach (var fragment in fragments)
@@ -2562,7 +2573,7 @@ internal sealed class FragmentationFlow
                     MarginEnd = fragments[^1] is BoxFragment last ? Math.Max(0, _writingDirection.ToLogical(last.Margin).BlockEnd) : 0,
                     CanGrow = true,
                     CountsForTrack = true,
-                    Line = lines.IndexOf(line),
+                    Line = lineIndex,
                 };
 
                 flow.OwnerItem = item;
@@ -3382,15 +3393,14 @@ internal sealed class ParallelStructure
     {
         var result = new List<BoxFragment>();
         var positions = new List<double>();
-        var lines = new List<int>();
+        var lines = new Dictionary<int, int>();
         foreach (var item in Items)
         {
             var (top, bottom, _) = FragmentationFlow.GetBlockRange(item.Fragment, container.Size, container.WritingDirection, 0);
             var position = first ? top : -bottom;
-            var index = lines.IndexOf(item.Line);
-            if (index < 0)
+            if (!lines.TryGetValue(item.Line, out var index))
             {
-                lines.Add(item.Line);
+                lines.Add(item.Line, result.Count);
                 result.Add(item.Fragment);
                 positions.Add(position);
             }

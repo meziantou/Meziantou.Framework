@@ -686,6 +686,19 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
         Assert.Equal([Rect(50, 0, 20, 20)], rects);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void FlexColumnMultiLine_ManyItemsAndLines_AreFragmentedInLinearTime()
+    {
+        // The items of a line are sorted without searching their indexes, and the lines without searching theirs
+        const int Count = 20_000;
+        var html = new System.Text.StringBuilder("<div style='display: flex; flex-direction: column; flex-wrap: wrap; height: 50px'>");
+        html.Insert(html.Length, "<div style='width: 0; height: 0'></div>", Count);
+        html.Insert(html.Length, "<div style='width: 0; height: 50px'></div>", Count);
+        html.Append("<div id=b style='width: 10px; height: 50px; break-before: column'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting a multi-line column flex container with many items and lines", TimeSpan.FromSeconds(30), () => GetClientRects(Parse(html.ToString()), "b"));
+        Assert.Single(rects);
+    }
+
     [Fact]
     public void GridLanes_ForcedBreakInContainerThatFits()
     {

@@ -142,7 +142,10 @@ public partial class HtmlIFrameElement
         if (NodeDocument.BrowsingContext is null || ContentNavigable is not null)
             return;
 
-        BrowsingContext.CreateChildNavigable(this);
+        // The iframe is nested too deeply to have a content navigable
+        if (!BrowsingContext.CreateChildNavigable(this))
+            return;
+
         ProcessIframeAttributes(initialInsertion: true);
     }
 
@@ -276,7 +279,10 @@ public partial class HtmlFrameElement
         if (NodeDocument.BrowsingContext is null || ContentNavigable is not null)
             return;
 
-        BrowsingContext.CreateChildNavigable(this);
+        // The frame is nested too deeply to have a content navigable
+        if (!BrowsingContext.CreateChildNavigable(this))
+            return;
+
         ProcessFrameAttributes(initialInsertion: true);
     }
 

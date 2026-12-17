@@ -1095,6 +1095,33 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Iframe_NestedInInitialAboutBlankDocuments_DepthIsLimited()
+    {
+        using var context = new BrowsingContext();
+        var document = Load(context, "<p>root</p>");
+
+        // Each iframe is inserted in the initial about:blank document of the previous one: as in the browsers, the frames
+        // nested too deeply have no content navigable
+        var depth = 0;
+        HtmlIFrameElement iframe;
+        while (true)
+        {
+            iframe = (HtmlIFrameElement)document.CreateElement("iframe");
+            document.DocumentElement!.AppendChild(iframe);
+            if (iframe.ContentDocument is not { } childDocument || depth >= 500)
+                break;
+
+            document = childDocument;
+            depth++;
+        }
+
+        Assert.Equal(20, depth);
+        Assert.Null(iframe.ContentWindow);
+        context.EventLoop.RunUntilIdle();
+        Assert.True(document.IsFullyActive);
+    }
+
+    [Fact]
     public void Iframe_Removal_DestroysTheBrowsingContext()
     {
         using var context = new BrowsingContext();

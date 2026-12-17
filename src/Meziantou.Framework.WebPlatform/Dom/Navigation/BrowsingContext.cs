@@ -68,7 +68,10 @@ public sealed partial class BrowsingContext : IDisposable
 {
     private const string AboutBlank = "about:blank";
 
-    /// <summary>The maximum number of ancestors of a navigable that navigates (Firefox allows 10 nested frames).</summary>
+    /// <summary>
+    /// The maximum number of ancestors of a navigable that navigates, and of the parent of a new child navigable (Firefox
+    /// allows 10 nested frames).
+    /// </summary>
     private const int MaxNestingDepth = 20;
     private static readonly UrlRecord AboutSrcdocUrl = UrlParser.Parse("about:srcdoc", baseUrl: null)!;
     private static int s_nextNavigationId;
@@ -4177,11 +4180,20 @@ public sealed partial class BrowsingContext : IDisposable
         Options.BrowsingContextDestroyed?.Invoke(CallbackContext.For(this));
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/document-sequences.html#create-a-new-child-navigable</summary>
-    internal static void CreateChildNavigable(Element element)
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/document-sequences.html#create-a-new-child-navigable. As in the browsers, which
+    /// limit the number and the depth of the frames, no navigable is created when the parent has <see cref="MaxNestingDepth"/>
+    /// ancestors: the initial about:blank documents could nest navigables endlessly, and the walks of the ancestors or of the
+    /// descendants of a navigable recurse once per level.
+    /// </summary>
+    /// <returns>Whether the navigable is created.</returns>
+    internal static bool CreateChildNavigable(Element element)
     {
         var parentDocument = element.NodeDocument;
         var parent = parentDocument.BrowsingContext!;
+        if (parent.GetNestingDepth() >= MaxNestingDepth)
+            return false;
+
         var navigable = new BrowsingContext(parent.Options, parent, element, groupOwner: null, creator: null, name: "");
         if (!navigable.TryTakeOverNestedHistory())
         {
@@ -4192,6 +4204,7 @@ public sealed partial class BrowsingContext : IDisposable
         (parentDocument.ChildNavigables ??= []).Add(navigable);
         parent.Options.ScriptEngine?.OnChildNavigablesChanged(parent.Window);
         parent.Options.BrowsingContextCreated?.Invoke(CallbackContext.For(navigable));
+        return true;
     }
 
     /// <summary>

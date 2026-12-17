@@ -1396,4 +1396,35 @@ public sealed class InlineFormattingContextTests : IDisposable
         var rect = CpuTimeBudget.Run("Laying out deep inline boxes in separate branches", TimeSpan.FromSeconds(10), () => GetRect(Parse(html.ToString()), "d"));
         Assert.Equal(40, rect.Height);
     }
+
+    [Theory]
+    [InlineData("XX <span style='wrap-inside: avoid'>YY ZZ</span>", "XX|YY ZZ")]
+    [InlineData("XX <span style='wrap-inside: avoid'>Y <span style='wrap-inside: avoid'>Z Z</span></span>", "XX|Y Z Z")]
+    [InlineData("XX <span style='wrap-inside: avoid'>YY ZZZ</span>", "XX|YY|ZZZ")]
+    public void WrapInsideAvoid_BreaksOutsideOfTheBoxFirst(string html, string expected)
+    {
+        var document = Parse($"<div id=d style='width: 50px'>{html}</div>");
+        Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void WrapInsideAvoid_DeeplyNestedBoxes_AreLaidOutInLinearTime()
+    {
+        // The number of boxes of wrap-inside: avoid around each opportunity is computed without walking the range of each box (the
+        // words are laid out on two lines)
+        const int Depth = 10_000;
+        const int Count = 600_000;
+        var html = new System.Text.StringBuilder("<div id=r>X</div><div id=d style='width: 7000000px'>");
+        html.Insert(html.Length, "<span style='wrap-inside: avoid'>", Depth);
+        html.Insert(html.Length, "X ", Count);
+        html.Insert(html.Length, "</span>", Depth);
+        html.Append("</div>");
+        var (height, lineHeight) = CpuTimeBudget.Run("Laying out deeply nested boxes of wrap-inside: avoid", TimeSpan.FromSeconds(10), () =>
+        {
+            var document = Parse(html.ToString());
+            return (GetRect(document, "d").Height, GetRect(document, "r").Height);
+        });
+
+        Assert.Equal(lineHeight * 2, height);
+    }
 }

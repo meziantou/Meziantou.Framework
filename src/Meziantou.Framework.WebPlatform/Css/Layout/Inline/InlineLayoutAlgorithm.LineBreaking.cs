@@ -1067,6 +1067,9 @@ internal sealed partial class InlineLayoutAlgorithm
 
         _wrapAvoidDepthsComputed = true;
         _wrapAvoidDepths = null;
+
+        // (the ranges of the boxes are added to a difference array, summed once: the cost does not depend on the nesting)
+        int[]? differences = null;
         var openStarts = new Stack<int>();
         foreach (ref readonly var item in Items)
         {
@@ -1082,10 +1085,22 @@ internal sealed partial class InlineLayoutAlgorithm
             if (!openStarts.TryPop(out var start))
                 continue;
 
-            _wrapAvoidDepths ??= new byte[_length + 1];
-            for (var position = start + 1; position < item.Start; position++)
+            differences ??= new int[_length + 2];
+            if (start + 1 < item.Start)
             {
-                _wrapAvoidDepths[position] = (byte)Math.Min(MaxWrapAvoidDepth, _wrapAvoidDepths[position] + 1);
+                differences[start + 1]++;
+                differences[item.Start]--;
+            }
+        }
+
+        if (differences is not null)
+        {
+            _wrapAvoidDepths = new byte[_length + 1];
+            var depth = 0;
+            for (var position = 0; position <= _length; position++)
+            {
+                depth += differences[position];
+                _wrapAvoidDepths[position] = (byte)Math.Min(MaxWrapAvoidDepth, depth);
             }
         }
 

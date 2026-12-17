@@ -99,6 +99,23 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEmpty(_errors);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void XPathEvaluate_ScriptTimeout()
+    {
+        // Nested predicates that count all the elements: about 10^10 moves
+        var script = "<div>" + string.Concat(Enumerable.Repeat("<p></p>", 100)) + "</div>" + """
+            <script>
+              try { document.evaluate('count(//*[count(//*[count(//*[count(//*[count(//*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
+            </script>
+            <script>document.title += '|next'</script>
+            """;
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) });
+        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the script timeout", TimeSpan.FromSeconds(10), () => Load(script, engine));
+        Assert.Equal("|next", document.Title);
+        Assert.NotEmpty(_errors);
+    }
+
     [Fact]
     public void Documentation_Random()
     {

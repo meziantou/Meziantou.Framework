@@ -1364,6 +1364,43 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void IdleDetector_RevokedPermission_StopsTheDetectorWithoutStatusChange()
+    {
+        var permissions = new PermissionStore();
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var document = Load("<script>" + IdleScript + "start();</script>", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = new IdleStateProvider() } });
+        Run(document);
+
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+
+        // The detector is stopped: starting it again checks the permission
+        Run(document, "detector.start().catch(e => log.push(e.name))");
+        Assert.Equal("started|active,unlocked|NotAllowedError", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void IdleDetector_RevokedPermission_StopsTheDetector()
+    {
+        var idleState = new IdleStateProvider();
+        var permissions = new PermissionStore();
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var document = Load("<script>" + IdleScript + "start();</script>", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = idleState } });
+        Run(document);
+
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+        Run(document);
+        idleState.Status = new IdleStatus();
+        Run(document);
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+
+        Assert.Equal("started|active,unlocked", Run(document, "done()"));
+    }
+
+    [Fact]
     public void IdleDetector_DeniedPermission_IsRejectedWithNotAllowedError()
     {
         var permissions = new PermissionStore();

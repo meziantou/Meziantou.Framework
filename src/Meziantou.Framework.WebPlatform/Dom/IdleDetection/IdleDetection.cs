@@ -182,6 +182,7 @@ public sealed class IdleDetector : EventTarget
     private readonly GlobalScope _global;
     private DetectorState _state;
     private TimeSpan _threshold;
+    private RevocationObserver? _revocationObserver;
 
     /// <summary>The version of the timer that makes the user idle: a timer only runs while its version is the current one.</summary>
     private int _timerVersion;
@@ -321,6 +322,12 @@ public sealed class IdleDetector : EventTarget
             Update(fireEvent: false);
             result.TrySetResult();
             _global.Options.IdleDetection?.Provider?.Register(this);
+            if (_revocationObserver is null)
+            {
+                _revocationObserver = new RevocationObserver(this);
+                _global.Options.EffectivePermissions.Register(_revocationObserver);
+            }
+
             _global.QueueGlobalTask(() =>
             {
                 if (_state == DetectorState.Started)
@@ -353,6 +360,13 @@ public sealed class IdleDetector : EventTarget
     {
         if (_state != DetectorState.Started)
             return;
+
+        // The detector stops when the idle-detection permission is revoked
+        if (Permissions.GetPermissionState(_global, PermissionName) == PermissionState.Denied)
+        {
+            Stop();
+            return;
+        }
 
         var status = IdleStatus.Default;
         if (_global.Options.IdleDetection?.Provider is { } provider)
@@ -399,6 +413,24 @@ public sealed class IdleDetector : EventTarget
         if (fireEvent)
         {
             FireEvent(new Event("change"));
+        }
+    }
+
+    // The detector stops as soon as the idle-detection permission is revoked
+    private sealed class RevocationObserver(IdleDetector detector) : IPermissionObserver
+    {
+        public void OnPermissionChanged(string name)
+        {
+            if (name != PermissionName)
+                return;
+
+            detector._global.QueueGlobalTask(() =>
+            {
+                if (detector._state == DetectorState.Started && Permissions.GetPermissionState(detector._global, PermissionName) == PermissionState.Denied)
+                {
+                    detector.Stop();
+                }
+            });
         }
     }
 }

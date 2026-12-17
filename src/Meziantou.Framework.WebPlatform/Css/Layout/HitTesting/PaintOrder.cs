@@ -392,12 +392,7 @@ internal static class PaintOrder
     {
         for (var inline = block.SplitInlineParent; inline is { IsInlineBox: true }; inline = inline.Parent)
         {
-            var first = inline;
-            while (first.PreviousContinuation is { } previous)
-            {
-                first = previous;
-            }
-
+            var first = inline.FirstContinuation;
             if (first.FirstFragment is BoxFragment fragment && IsLayer(fragment))
                 return first;
         }
@@ -719,15 +714,7 @@ internal static class PaintOrder
 
     /// <summary>Returns the first fragment of an inline box (of its first part, when it is split around a block) when it establishes a stacking context, or null.</summary>
     private static BoxFragment? GetInlineStackingContext(ContainerBox inline)
-    {
-        var first = inline;
-        while (first.PreviousContinuation is { } previous)
-        {
-            first = previous;
-        }
-
-        return first.FirstFragment is BoxFragment { EstablishesStackingContext: true } fragment ? fragment : null;
-    }
+        => inline.FirstContinuation.FirstFragment is BoxFragment { EstablishesStackingContext: true } fragment ? fragment : null;
 
     /// <summary>Paints the floats of an inline box that establishes a stacking context (see <see cref="GetInlineStackingContextOfFloat"/>), when the fragment is its first fragment.</summary>
     private static void PaintFloatsOfInlineStackingContext(BoxFragment context, List<PaintItem> output, bool markers)

@@ -184,6 +184,12 @@ internal sealed class ContainerBox : LayoutBox
     public ContainerBox? PreviousContinuation { get => _rareData?.PreviousContinuation; internal set => GetRareData().PreviousContinuation = value; }
 
     /// <summary>
+    /// The first part of an inline box split around block-level boxes (see <see cref="Continuation"/>), or the box itself when it
+    /// is the first part or is not split: the parts do not walk the chain of the previous parts.
+    /// </summary>
+    public ContainerBox FirstContinuation { get => _rareData?.FirstContinuation ?? this; internal set => GetRareData().FirstContinuation = value; }
+
+    /// <summary>
     /// Whether the box skips its contents (https://drafts.csswg.org/css-contain-2/#skips-its-contents): <c>content-visibility:
     /// hidden</c>, <c>content-visibility: auto</c> when the element is not relevant to the user (<see cref="IsContentVisibilityAuto"/>,
     /// updated before each layout pass by <see cref="ContentRelevancy"/>), or a closed <c>details</c> element (the boxes of its
@@ -525,6 +531,7 @@ internal sealed class ContainerBox : LayoutBox
         public Scrollbars AssumedScrollbars;
         public ContainerBox? Continuation;
         public ContainerBox? PreviousContinuation;
+        public ContainerBox? FirstContinuation;
         public ComputedStyle? FirstLineStyle;
         public string? GeneratedImage;
         public MarkerSymbol MarkerSymbol;

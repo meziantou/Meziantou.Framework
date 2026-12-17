@@ -127,6 +127,18 @@ public sealed class PaintingTests : IDisposable
         return result;
     }
 
+    [Fact(DisableParallelization = true)]
+    public void SplitInline_ManyBlocks_ArePaintedInLinearTime()
+    {
+        // The blocks split out of an inline box find the first part of the inline box without walking the parts before them
+        const int Count = 50_000;
+        var html = new System.Text.StringBuilder("<span style='color: rgb(0, 128, 0)'>");
+        html.Insert(html.Length, "a<div></div>", Count);
+        html.Append("a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div></span>");
+        var ids = CpuTimeBudget.Run("Painting the blocks split out of an inline box", TimeSpan.FromSeconds(40), () => GetPaintedIds(Parse(html.ToString())));
+        Assert.Contains("last", ids);
+    }
+
     [Fact]
     public void FormControls_NativeFrame()
     {

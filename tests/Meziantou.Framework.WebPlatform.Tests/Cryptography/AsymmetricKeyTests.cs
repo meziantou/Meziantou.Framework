@@ -63,6 +63,59 @@ public sealed class AsymmetricKeyTests
     }
 
     [Fact]
+    public void Rsa_Oaep_FindsTheSeparatorAndChecksThePadding()
+    {
+        using var rsa = RSA.Create(1024);
+        var key = ImportRsa(rsa);
+
+        // The messages of every length, whose separator is at every position of the padding
+        for (var length = 0; length <= 128 - 66; length++)
+        {
+            var message = RandomNumberGenerator.GetBytes(length);
+            Assert.Equal(message, key.DecryptOaep("SHA-256", [], rsa.Encrypt(message, RSAEncryptionPadding.OaepSHA256)));
+        }
+
+        // DB = lHash || PS || 0x01 || M, with a byte of PS that is not zero, or without 0x01
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [2, 0, 1, 42]))).Name);
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [0]))).Name);
+        Assert.Equal([42], key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [1, 42])));
+        Assert.Equal([0, 1], key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [1, 0, 1])));
+
+        // EM = 0x00 || maskedSeed || maskedDB (RFC 8017 section 7.1.1), with MGF1 and SHA-256, where DB = lHash || zeros || end
+        static byte[] EncryptOaepDataBlock(RsaKey key, byte[] end)
+        {
+            var db = new byte[128 - 32 - 1];
+            SHA256.HashData([]).CopyTo(db, 0);
+            end.CopyTo(db, db.Length - end.Length);
+
+            var seed = RandomNumberGenerator.GetBytes(32);
+            Xor(db, Mgf1(seed, db.Length));
+            Xor(seed, Mgf1(db, 32));
+            byte[] encoded = [0, .. seed, .. db];
+            return RsaKey.I2Osp(BigInteger.ModPow(RsaKey.Os2Ip(encoded), key.E, key.N), 128);
+        }
+
+        static byte[] Mgf1(byte[] seed, int length)
+        {
+            var mask = new List<byte>();
+            for (var counter = 0; mask.Count < length; counter++)
+            {
+                mask.AddRange(SHA256.HashData([.. seed, (byte)(counter >> 24), (byte)(counter >> 16), (byte)(counter >> 8), (byte)counter]));
+            }
+
+            return [.. mask.Take(length)];
+        }
+
+        static void Xor(byte[] target, byte[] mask)
+        {
+            for (var i = 0; i < target.Length; i++)
+            {
+                target[i] ^= mask[i];
+            }
+        }
+    }
+
+    [Fact]
     public void Rsa_GenerateWithAnyPublicExponent()
     {
         var key = RsaKey.Generate(512, 3);

@@ -308,6 +308,27 @@ public sealed class BrowsingContextTests
         Assert.Null(Activity.Current);
     }
 
+    // As the OpenTelemetry semantic conventions require, the credentials of the URLs are not traced; as in System.Net.Http, the query is not traced either
+    [Fact]
+    public void Telemetry_RedactsTheCredentialsAndTheQueryOfTheUrls()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+        Load(context, "<script>var x = 1;</script>", "https://user:password@example.com/page.html?token=secret#fragment");
+        Load(context, "<p>a</p>", "https://example.com/other.html?");
+
+        var navigations = listener.Activities.Where(activity => activity.OperationName == "webplatform.navigation").ToArray();
+        Assert.Equal(["https://REDACTED:REDACTED@example.com/page.html?*", "https://example.com/other.html?"], navigations.Select(activity => activity.GetTagItem("url.full")));
+        var script = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.script");
+        Assert.Equal("https://REDACTED:REDACTED@example.com/page.html?*", script.GetTagItem("url.full"));
+    }
+
     [Fact]
     public void Telemetry_TracesTheLayoutPhases()
     {

@@ -587,6 +587,34 @@ public sealed class MediaSourceTests : IDisposable
         Assert.Null(ClearKey.ParseResponse(record));
     }
 
+    [Fact]
+    public void EncryptedMedia_PersistentLicense_IsLimitedByTheQuotaOfTheStorage()
+    {
+        const string PersistentPrelude = EncryptedMediaPrelude + """
+            const persistentConfiguration = { ...configuration, persistentState: 'required', sessionTypes: ['persistent-license'] };
+            const keys = await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [persistentConfiguration])).createMediaKeys();
+            """;
+        var document = Load(PersistentPrelude + """
+            const session = keys.createSession('persistent-license');
+            session.generateRequest('keyids', keyIdsInitData);
+            await event(session, 'message');
+            try { await session.update(license('persistent-license')); } catch (e) { log.push(e.name); }
+            done();
+            """, mediaKeysStorage: new InMemoryMediaKeysStorageBackend { Quota = 16 });
+        Assert.Equal("QuotaExceededError", document.Title);
+
+        // The quota applies to each origin; a session that replaces another one counts the difference of their sizes
+        var storage = new InMemoryMediaKeysStorageBackend { Quota = 1000 };
+        storage.Save("https://example.com", "org.w3.clearkey", "1", new byte[600]);
+        Assert.Throws<QuotaExceededError>(() => storage.Save("https://example.com", "org.w3.clearkey", "2", new byte[600]));
+        Assert.False(storage.Exists("https://example.com", "org.w3.clearkey", "2"));
+        storage.Save("https://other.example", "org.w3.clearkey", "2", new byte[600]);
+        storage.Save("https://example.com", "org.w3.clearkey", "1", new byte[100]);
+        storage.Save("https://example.com", "org.w3.clearkey", "2", new byte[600]);
+        Assert.True(storage.Delete("https://example.com", "org.w3.clearkey", "2"));
+        storage.Save("https://example.com", "org.w3.clearkey", "3", new byte[600]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

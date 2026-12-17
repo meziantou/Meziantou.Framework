@@ -43,11 +43,32 @@ public abstract class MediaKeysStorageBackend
     public virtual bool Exists(string origin, string keySystem, string sessionId) => Load(origin, keySystem, sessionId) is not null;
 }
 
-/// <summary>A <see cref="MediaKeysStorageBackend"/> that keeps the sessions in memory.</summary>
+/// <summary>
+/// A <see cref="MediaKeysStorageBackend"/> that keeps the sessions in memory. The sessions of an origin are limited by
+/// <see cref="Quota"/>.
+/// </summary>
 public sealed class InMemoryMediaKeysStorageBackend : MediaKeysStorageBackend
 {
+    // The fixed size counted for each session
+    private const int SessionOverhead = 128;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<(string Origin, string KeySystem, string SessionId), byte[]> _sessions = [];
+    private readonly Dictionary<string, long> _usages = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the number of bytes that the sessions of an origin can use: a session that would exceed it is not stored, and
+    /// <see cref="Save"/> throws a <see cref="QuotaExceededError"/>. The default is 64 MiB.
+    /// </summary>
+    public long Quota
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = 64L * 1024 * 1024;
 
     /// <inheritdoc/>
     public override byte[]? Load(string origin, string keySystem, string sessionId)
@@ -66,7 +87,14 @@ public sealed class InMemoryMediaKeysStorageBackend : MediaKeysStorageBackend
         ArgumentNullException.ThrowIfNull(sessionId);
         lock (_lock)
         {
-            _sessions[(origin, keySystem, sessionId)] = data.ToArray();
+            var key = (origin, keySystem, sessionId);
+            var delta = (long)data.Length - (_sessions.TryGetValue(key, out var previous) ? previous.Length : -SessionOverhead);
+            var usage = _usages.GetValueOrDefault(origin);
+            if (delta > 0 && usage + delta > Quota)
+                throw new QuotaExceededError("The quota of the media key sessions is exceeded", quota: null, requested: null);
+
+            _sessions[key] = data.ToArray();
+            _usages[origin] = usage + delta;
         }
     }
 
@@ -75,7 +103,20 @@ public sealed class InMemoryMediaKeysStorageBackend : MediaKeysStorageBackend
     {
         lock (_lock)
         {
-            return _sessions.Remove((origin, keySystem, sessionId));
+            if (!_sessions.Remove((origin, keySystem, sessionId), out var data))
+                return false;
+
+            var usage = _usages[origin] - data.Length - SessionOverhead;
+            if (usage == 0)
+            {
+                _usages.Remove(origin);
+            }
+            else
+            {
+                _usages[origin] = usage;
+            }
+
+            return true;
         }
     }
 

@@ -9800,6 +9800,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryMediaKeysStorageBackend : Meziantou.Framework.WebPlatform.Dom.MediaKeysStorageBackend
     {
+        public long Quota { get => throw null; init { } }
         public override bool Delete(string origin, string keySystem, string sessionId) => throw null;
         public override bool Exists(string origin, string keySystem, string sessionId) => throw null;
         public override byte[]? Load(string origin, string keySystem, string sessionId) => throw null;

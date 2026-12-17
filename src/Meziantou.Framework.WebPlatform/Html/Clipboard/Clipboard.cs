@@ -295,6 +295,12 @@ public sealed class Clipboard : EventTarget
             return;
 
         _clipboardChangePending = false;
+
+        // The access may have been withdrawn since the change
+        var document = Window.Document;
+        if (!ReferenceEquals(document.BrowsingContext?.Document, document) || !document.IsFullyActive || !ClipboardPermissions.CanReceiveClipboardChange(Window))
+            return;
+
         FireClipboardChange();
     }
 

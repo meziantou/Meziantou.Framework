@@ -573,6 +573,26 @@ public sealed class ClipboardTests : IDisposable
         Assert.Equal(expected, Run(document));
     }
 
+    [Theory]
+    [InlineData(true, "clipboardchange")]
+    [InlineData(false, "")]
+    public void SystemClipboardChange_PendingEvent_ChecksThePermissionWhenTheDocumentGainsTheFocus(bool allowedOnFocus, string expected)
+    {
+        var clipboard = new SystemClipboard();
+        var allowed = true;
+        var document = Load("""
+            <script>navigator.clipboard.addEventListener('clipboardchange', e => document.title += e.type);</script>
+            """, clipboard, permission: (_, _) => allowed);
+        var context = document.BrowsingContext!;
+        context.HasSystemFocus = false;
+        clipboard.WriteText("x");
+        Assert.Equal("", Run(document));
+
+        allowed = allowedOnFocus;
+        context.HasSystemFocus = true;
+        Assert.Equal(expected, Run(document));
+    }
+
     [Fact]
     public void ClipboardChangeEvent_Constructor()
     {

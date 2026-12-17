@@ -40,6 +40,35 @@ public sealed class AnchorPositioningTests : IDisposable
 
     private static HtmlElement Get(Document document, string id) => (HtmlElement)document.GetElementById(id)!;
 
+    [Fact(Timeout = 60_000)]
+    public async Task AnchorFunction_FallbacksNestedInMathFunctionsAreParsedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Validating the fallback evaluates its calc(), which parses and serializes the nested anchor function, and serializing the
+        // fallback evaluates it again: each nested function is parsed and serialized once
+        const int Depth = 40;
+        var value = "0px";
+        var expected = "anchor(--a top, calc(1px))";
+        for (var i = 0; i < Depth; i++)
+        {
+            value = "anchor(--a top, calc(" + value + " + 1px))";
+            if (i > 0)
+            {
+                expected = "anchor(--a top, calc(1px + " + expected + "))";
+            }
+        }
+
+        var document = Parse("<div id=static></div><div id=positioned style='position: absolute'></div>");
+        Get(document, "static").Style.SetProperty("top", value);
+        Get(document, "positioned").Style.SetProperty("top", value);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal(expected, Get(document, "static").Style.GetPropertyValue("top"));
+        Assert.Equal("40px", GetComputedValue(document, "static", "top"));
+        Assert.Equal(40, GetRect(document, "positioned").Y);
+    }
+
     [Fact]
     public void LastSuccessfulPositionOption_IsKeptWhenNoOptionFits()
     {

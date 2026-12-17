@@ -244,7 +244,8 @@ internal sealed class AudioSampleReader(AudioContext context)
 
     public void Read(IAudioSampleSource source, AudioBus output, int length, float gain)
     {
-        var sampleRate = source.AudioSampleRate;
+        // The sample rate is limited as the one of an AudioBuffer: the frames of a quantum fit in the buffer
+        var sampleRate = Math.Clamp(source.AudioSampleRate, 0, (int)AudioBuffer.MaxSampleRate);
         var channels = Math.Clamp(source.AudioChannelCount, 1, 32);
         var step = sampleRate / (double)context.SampleRate;
         if (_renderingRun != context.RenderingRun || !ReferenceEquals(source, _source) || sampleRate != _sourceSampleRate)

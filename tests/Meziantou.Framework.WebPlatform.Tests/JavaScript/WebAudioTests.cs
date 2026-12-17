@@ -150,6 +150,30 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void AudioSampleReader_SampleRateOfTheSource_IsLimited()
+    {
+        // The frames of a quantum at the sample rate of the source would overflow the size of the buffer
+        var context = new AudioContext(new AudioContextOptions { SampleRate = 3000 });
+        var reader = new AudioSampleReader(context);
+        var output = new AudioBus(32, 128);
+        reader.Read(new LargeSampleRateSource(), output, 128, gain: 1);
+
+        Assert.Equal(32, output.NumberOfChannels);
+        Assert.All(output.GetChannelSpan(31).ToArray(), sample => Assert.Equal(0.5f, sample));
+    }
+
+    private sealed class LargeSampleRateSource : IAudioSampleSource
+    {
+        public int AudioSampleRate => int.MaxValue;
+
+        public int AudioChannelCount => 32;
+
+        public long AudioPosition => 1L << 40;
+
+        public void ReadAudio(long position, Span<float> destination) => destination.Fill(0.5f);
+    }
+
+    [Fact]
     public void AudioBufferSourceNode_PlaysTheBufferWithSubSampleStart()
     {
         var context = new OfflineAudioContext(1, 128, 8000);

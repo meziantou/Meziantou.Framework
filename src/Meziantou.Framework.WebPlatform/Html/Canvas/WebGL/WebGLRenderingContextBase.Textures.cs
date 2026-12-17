@@ -815,7 +815,7 @@ public abstract partial class WebGLRenderingContextBase
         }
     }
 
-    private protected void TexSubImageFromSource(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, uint format, uint type, object? source, bool is3D)
+    private protected void TexSubImageFromSource(uint target, int level, int xoffset, int yoffset, int zoffset, int width, int height, uint format, uint type, object? source, bool is3D, int depth = 1)
     {
         var image = GetSubImageTarget(target, level, is3D, out _);
         if (image is null || !ValidateSubImageFormat(image, format, type))
@@ -830,13 +830,21 @@ public abstract partial class WebGLRenderingContextBase
             (width, height) = (bitmap.Width, bitmap.Height);
         }
 
-        if (!IsInImage(image, xoffset, yoffset, zoffset, width, height, 1))
+        // The layers are validated together, before the source is decoded (once, for all the layers)
+        if (!IsInImage(image, xoffset, yoffset, zoffset, width, height, depth))
         {
             SynthesizeError(INVALID_VALUE);
             return;
         }
 
-        WriteDecoded(image, DecodeSourceBitmap(bitmap, width, height, format), xoffset, yoffset, zoffset);
+        if (depth == 0)
+            return;
+
+        var decoded = DecodeSourceBitmap(bitmap, width, height, format);
+        for (var z = 0; z < depth; z++)
+        {
+            WriteDecoded(image, decoded, xoffset, yoffset, zoffset + z);
+        }
     }
 
     // ---- Compressed textures

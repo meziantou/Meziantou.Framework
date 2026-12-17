@@ -555,6 +555,28 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("true,0 255 0 255,2 4 6,0", result);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void WebGL2_TexSubImage3DFromSource_ValidatesTheDepthFirst()
+    {
+        // The layers are validated before the source is decoded, once for all of them
+        var result = CpuTimeBudget.Run("Validating the depth of texSubImage3D", TimeSpan.FromSeconds(5), () => Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const source = new ImageData(new Uint8ClampedArray([255, 0, 0, 255]), 1, 1);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 2);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 2, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 20000000, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, -1, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            document.title = results.join();
+            """));
+
+        Assert.Equal("0,1281,1281", result);
+    }
+
     [Fact]
     public void WebGL2_LimitsTheStorageOfTheTextures()
     {

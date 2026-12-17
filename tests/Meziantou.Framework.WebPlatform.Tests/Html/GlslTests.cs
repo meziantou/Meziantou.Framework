@@ -210,6 +210,23 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Preprocessor_LargeArgumentUsedManyTimesFailsBeforeBuildingTheBody()
+    {
+        // B13 expands to 16,384 tokens and A uses its parameter 1,000 times: the substituted body would have 16 million tokens
+        var source = "#define B0 x x\n"
+            + string.Concat(Enumerable.Range(1, 13).Select(i => $"#define B{i} B{i - 1} B{i - 1}\n"))
+            + "#define A(x)" + string.Concat(Enumerable.Repeat(" x", 1000)) + "\n"
+            + "A(B13)\nvoid main() { }";
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var log = CompileError(source, GlslShaderStage.Vertex);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Contains("macro expansion is too large", log, StringComparison.Ordinal);
+        Assert.True(allocated < 256L * 1024 * 1024, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void Preprocessor_CommentsAndContinuations()
     {
         CompileOk("// comment é\n/* block\n comment ü */ void main() { gl_Position = vec4(0); }", GlslShaderStage.Vertex);

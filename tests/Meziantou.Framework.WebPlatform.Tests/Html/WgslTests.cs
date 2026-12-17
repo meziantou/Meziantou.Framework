@@ -247,6 +247,20 @@ public sealed class WgslTests
         var tooDeepIndexes = CompileError("fn f() { var a: array<f32, 1>; _ = a" + string.Concat(Enumerable.Repeat("[0]", 2000)) + "; }");
         Assert.Equal("the expression is too deep", tooDeepIndexes.Text);
 
+        // The parentheses and the pointer operators of the left-hand side of an assignment count in the depth of its postfix chains
+        var swizzles = string.Concat(Enumerable.Repeat(".xy", 400));
+        var parenthesizedTarget = "v";
+        var pointerTarget = "v";
+        for (var i = 0; i < 3; i++)
+        {
+            parenthesizedTarget = "(" + parenthesizedTarget + ")" + swizzles;
+            pointerTarget = "*&(" + pointerTarget + ")" + swizzles;
+        }
+
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + parenthesizedTarget + " = vec2f(); }").Text);
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + pointerTarget + " += vec2f(); }").Text);
+        Assert.Equal("the expression is too deep", CompileError("fn f() { var v: vec2f; " + parenthesizedTarget + ".x++; }").Text);
+
         // The deepest expressions are compiled and run on a stack of 1 MB (the stack of the threads of the thread pool on Windows)
         var source = "@group(0) @binding(0) var<storage, read_write> out: array<f32>;\n@compute @workgroup_size(1) fn main() { out[0] = out[1]" + string.Concat(Enumerable.Repeat(" + 1", WgslParser.MaxExpressionDepth - 3)) + "; }";
         byte[]? data = null;

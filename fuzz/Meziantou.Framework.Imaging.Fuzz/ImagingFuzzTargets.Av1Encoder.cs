@@ -21,12 +21,21 @@ public static partial class ImagingFuzzTargets
         // The options: the effort, the chroma format and the bit depth; the quality; the width; the height; the page and
         // the samples that change
 
-        // Intra block copy is for the frames of 16 superblocks of 64x64 samples: one row of them is the smallest frame
-        var isWide = (widthByte & 0x80) != 0;
-        var width = isWide ? 961 + (widthByte & 63) : 1 + (widthByte & 127);
-        var height = 1 + (heightByte % (isWide ? 20 : 72));
-        var isLossless = qualityByte > 100;
+        // Intra block copy is for the frames of 16 superblocks of 64x64 samples: one row of them is the smallest frame. The
+        // search of the effort 9 takes about a millisecond for each sample of a frame, and the instrumentation of the fuzzer
+        // multiplies it by 20: its wide frames have one row of samples, the others at most 32x16 samples
         var effort = (options & 1) != 0 ? 9 : (options >> 1) & 7;
+        var isHighestEffort = effort is 9;
+        var isWide = (widthByte & 0x80) != 0;
+        var width = isWide ? 961 + (widthByte & 63) : 1 + (widthByte & (isHighestEffort ? 31 : 127));
+        var height = (isWide, isHighestEffort) switch
+        {
+            (true, true) => 1,
+            (true, false) => 1 + (heightByte % 20),
+            (false, true) => 1 + (heightByte % 16),
+            (false, false) => 1 + (heightByte % 72),
+        };
+        var isLossless = qualityByte > 100;
         var format = (options >> 4) & 3;
         var bitDepth = 8 + (2 * ((options >> 6) % 3));
         var isMonochrome = format is 0;

@@ -511,7 +511,15 @@ public sealed class ImageCollection : IDisposable
         if (Ktx2Format.MatchesSignature(prefix[..available]))
             return Ktx2CollectionReader.Create(input, configuration);
 
-        var format = Image.DetectFormat(prefix[..available]);
+        // A codec can match a prefix whose format is not known yet (an AVIF or HEIC file type box with a 64-bit size): the
+        // loader decodes it with that codec, so it is a single image of the codec's format too
+        var codec = ImageCodecRegistry.Default.Detect(prefix[..available]);
+        var format = codec?.GetDetectedFormat(prefix[..available]) ?? ImageFormat.Unknown;
+        if (format == ImageFormat.Unknown && codec is not null)
+        {
+            format = codec.Format;
+        }
+
         if (format == ImageFormat.Pnm)
             return PnmCollectionReader.Create(input, configuration);
 

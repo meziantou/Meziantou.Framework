@@ -131,9 +131,10 @@ internal static class TiffResolutionLevels
                 // The metadata of a level is not read: the image has the metadata of the page
                 level = TiffPage.Resolve(directory, page.Index, context, readMetadata: false);
             }
-            catch (Exception exception) when (exception is InvalidImageContentException or UnsupportedImageFeatureException)
+            catch (Exception exception) when (exception is InvalidImageContentException or UnsupportedImageFeatureException or ImageResourceLimitException)
             {
-                // A level that cannot be decoded is not used: the page itself is still decoded
+                // A level that cannot be decoded is not used: the page itself is still decoded. A directory beyond the
+                // limits is larger than the page, which is within them: it is not a reduced resolution of the page
                 directory.Dispose();
                 continue;
             }

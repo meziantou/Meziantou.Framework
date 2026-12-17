@@ -660,6 +660,20 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void AFileTypeBoxWithA64BitSizeIsNotACollection()
+    {
+        // The detection prefix does not hold the brands that tell AVIF from HEIC, but the AVIF codec decodes the file: the
+        // collection reports a single image, as for any other AVIF file
+        var builder = Still();
+        builder.MajorBrand = "mif1";
+        builder.LargeSizeBoxes.Add(HeifFileBuilder.FileTypeBox);
+        var data = builder.Build();
+        Assert.Equal(ImageFormat.Unknown, Image.DetectFormat(data.AsSpan(0, Image.FormatDetectionPrefixLength)));
+        Assert.Equal((8, 6), (Image.Identify(data).Width, Image.Identify(data).Height));
+        Assert.Throws<UnsupportedImageFeatureException>(() => ImageCollection.Load(data));
+    }
+
+    [Fact]
     public void MalformedBoxesAreInvalidContent()
     {
         // Two file type boxes

@@ -123,7 +123,8 @@ size, and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions
 
 - An image is used when it is marked as a reduced-resolution image (`NewSubfileType` bit 0, or `SubfileType` 2) and not
   as a transparency mask, its size is the size of the page divided by a power of two (rounded down or up), and its pixels
-  have the format and the color model of the page. The other images, and those that cannot be read, are ignored.
+  have the format and the color model of the page. The other images, those that cannot be read and those beyond the
+  [resource limits](cref:Meziantou.Framework.Imaging.ImageResourceLimits), are ignored.
 - The image has the size of the reduced-resolution image and the metadata of the page (orientation, color profile).
 - A [Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) is in pixels of the full page: the image holds the pixels of the reduced-resolution image that cover it.
 - [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reports the size of the page. An [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) lists every image of the file, the reduced-resolution

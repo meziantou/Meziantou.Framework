@@ -240,6 +240,9 @@ public sealed class FileSystemWritableFileStream
     private long _length;
     private long _seekOffset;
 
+    // The bytes that the quota counts for the buffer until the stream is closed (see FileSystemCoordinator.GetReservedBytes)
+    private long _reservedBytes;
+
     internal FileSystemWritableFileStream(FileSystemFileHandle handle, FileSystemLock fileLock, byte[] buffer, string mode)
     {
         _handle = handle;
@@ -335,6 +338,8 @@ public sealed class FileSystemWritableFileStream
     internal void Release()
     {
         _handle.Coordinator.ReleaseLock(_lock);
+        _handle.Coordinator.AddReservedBytes(_handle.Origin, -_reservedBytes);
+        _reservedBytes = 0;
         _buffer = [];
         _length = 0;
         _handle.Global.UnregisterFileSystemResource(this);
@@ -355,8 +360,18 @@ public sealed class FileSystemWritableFileStream
         if (length > _length)
         {
             // https://fs.spec.whatwg.org/#write-a-chunk: "If the operations modifying stream's [[buffer]] in the previous steps
-            // failed due to exceeding the storage quota, reject p with a QuotaExceededError"
-            StorageManager.CheckQuota(_handle.Global, _handle.Backend, _handle.Origin, length);
+            // failed due to exceeding the storage quota, reject p with a QuotaExceededError". The buffers of the other open
+            // streams count in the usage: the buffer of this stream is reserved until the stream is closed.
+            var coordinator = _handle.Coordinator;
+            lock (coordinator.Gate)
+            {
+                if (length > _reservedBytes)
+                {
+                    StorageManager.CheckQuota(_handle.Global, _handle.Backend, _handle.Origin, length - _reservedBytes);
+                    coordinator.AddReservedBytes(_handle.Origin, length - _reservedBytes);
+                    _reservedBytes = length;
+                }
+            }
         }
 
         if (length > _buffer.Length)

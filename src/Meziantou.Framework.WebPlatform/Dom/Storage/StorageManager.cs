@@ -232,17 +232,22 @@ public sealed class StorageManager
     /// Throws a <see cref="QuotaExceededError"/> when the file system of the origin cannot grow by <paramref name="additionalBytes"/>
     /// (https://storage.spec.whatwg.org/#storage-quota): the usage of the file systems of the storage key (its default
     /// bucket and its storage buckets) would exceed <see cref="StorageOptions.Quota"/>, or the usage of the file system of a
-    /// storage bucket created with a quota would exceed the quota of the bucket.
+    /// storage bucket created with a quota would exceed the quota of the bucket. The buffers of the open writable streams of
+    /// the storage key count in its usage.
     /// </summary>
     internal static void CheckQuota(GlobalScope global, FileSystemBackend backend, string origin, long additionalBytes)
     {
-        // The file system of a storage bucket created with a quota is also limited by the quota of the bucket
-        if (global.EnvironmentDocument.EnvironmentBrowsingContext?.StorageBuckets.GetQuota(origin) is { } bucketQuota && FileSystemHandle.Run(() => backend.GetUsage(origin)) + additionalBytes > bucketQuota)
+        // The file system of a storage bucket created with a quota is also limited by the quota of the bucket, which counts the
+        // buffers of the open writable streams of the bucket
+        if (global.EnvironmentDocument.EnvironmentBrowsingContext?.StorageBuckets.GetQuota(origin) is { } bucketQuota
+            && FileSystemHandle.Run(() => backend.GetUsage(origin)) + backend.Coordinator.GetBucketReservedBytes(origin) + additionalBytes > bucketQuota)
+        {
             throw QuotaExceeded();
+        }
 
         // As in Chromium, the buckets of a storage key share the quota of the storage key
         var quota = (global.Options.Storage ?? StorageOptions.Default).Quota;
-        var usage = FileSystemHandle.Run(() => GetFileSystemUsage(backend, origin));
+        var usage = FileSystemHandle.Run(() => GetFileSystemUsage(backend, origin)) + backend.Coordinator.GetReservedBytes(origin);
         if (usage + additionalBytes > quota)
             throw QuotaExceeded();
 

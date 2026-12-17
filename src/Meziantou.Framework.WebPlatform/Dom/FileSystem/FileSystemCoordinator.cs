@@ -44,10 +44,61 @@ internal sealed class FileSystemCoordinator(FileSystemBackend backend)
     private readonly Lock _gate = new();
     private readonly Dictionary<(string Origin, string PathKey), (FileSystemLockMode Mode, int Count)> _locks = [];
 
+    // The sizes of the buffers of the open writable streams, by storage key (the key of its default bucket) and by bucket
+    private readonly Dictionary<string, long> _reservedBytes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _bucketReservedBytes = new(StringComparer.Ordinal);
+
     public FileSystemBackend Backend { get; } = backend;
 
     /// <summary>The mutex of the file system queue: the checks and the changes of an operation are atomic for the other threads.</summary>
     public Lock Gate => _gate;
+
+    /// <summary>
+    /// Returns the number of bytes of the buffers of the open writable streams of the storage key of <paramref name="origin"/>
+    /// (its default bucket and its storage buckets): the quota counts them, as they are written when the streams are closed.
+    /// </summary>
+    public long GetReservedBytes(string origin)
+    {
+        lock (_gate)
+        {
+            return _reservedBytes.GetValueOrDefault(StorageKey.GetDefaultBucketKey(origin));
+        }
+    }
+
+    /// <summary>
+    /// Returns the number of bytes of the buffers of the open writable streams of the bucket of <paramref name="origin"/> only
+    /// (not the other buckets of its storage key): the quota of a storage bucket counts them.
+    /// </summary>
+    public long GetBucketReservedBytes(string origin)
+    {
+        lock (_gate)
+        {
+            return _bucketReservedBytes.GetValueOrDefault(origin);
+        }
+    }
+
+    /// <summary>Changes the number of bytes reserved by the open writable streams of the bucket of <paramref name="origin"/> (and of its storage key).</summary>
+    public void AddReservedBytes(string origin, long delta)
+    {
+        lock (_gate)
+        {
+            Add(_reservedBytes, StorageKey.GetDefaultBucketKey(origin), delta);
+            Add(_bucketReservedBytes, origin, delta);
+        }
+
+        static void Add(Dictionary<string, long> reservations, string key, long delta)
+        {
+            var reserved = reservations.GetValueOrDefault(key) + delta;
+            if (reserved <= 0)
+            {
+                reservations.Remove(key);
+            }
+            else
+            {
+                reservations[key] = reserved;
+            }
+        }
+    }
 
     // The names do not contain '/'
     private static string GetPathKey(IReadOnlyList<string> path) => string.Join('/', path);

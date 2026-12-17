@@ -3042,6 +3042,33 @@ public sealed class BrowsingContextTests
         Assert.Equal("root", context.Document.DocumentElement!.LocalName);
     }
 
+    // The synchronous loads of the stylesheets end with the timeout of the transformation
+    [Fact(Timeout = 60_000)]
+    public async Task XmlDocument_XsltStylesheetIncludeThatDoesNotComplete_FailsAfterTheTimeout()
+    {
+        await Task.Yield();
+        var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+        {
+            if (url == "https://example.com/style.xsl")
+                return new DocumentResource("""<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:include href="slow.xsl"/><xsl:template match="/"><r/></xsl:template></xsl:stylesheet>""") { Headers = [new("Content-Type", "text/xsl")] };
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return null;
+        });
+        var messages = new List<string>();
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            DocumentLoader = loader,
+            Xslt = new XsltOptions { Timeout = TimeSpan.FromMilliseconds(200) },
+            ConsoleMessage = (_, message) => messages.Add(message.Text),
+        });
+        context.Navigate("https://example.com/doc.xml", _ => new DocumentResource("""<?xml-stylesheet type="text/xsl" href="style.xsl"?><root>a</root>""") { Headers = [new("Content-Type", "application/xml")] });
+        context.EventLoop.RunUntilIdle();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal("root", context.Document.DocumentElement!.LocalName);
+        Assert.Contains(messages, message => message.StartsWith("XSLT transformation failed", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Documentation_XsltLimits()
     {

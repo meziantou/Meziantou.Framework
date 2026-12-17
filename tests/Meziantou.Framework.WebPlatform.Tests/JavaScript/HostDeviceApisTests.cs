@@ -5910,6 +5910,19 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void KeyboardMap_ProviderError_IsRejectedWithoutItsMessage()
+    {
+        var document = Load("<p>", new BrowsingContextOptions { KeyboardMap = new KeyboardMapOptions { Provider = new FailingKeyboardLayoutProvider() } });
+
+        Assert.Equal("InvalidStateError|The keyboard layout is not available", Run(document, "navigator.keyboard.getLayoutMap().catch(e => document.title = e.name + '|' + e.message)"));
+    }
+
+    private sealed class FailingKeyboardLayoutProvider : KeyboardLayoutProvider
+    {
+        public override IReadOnlyDictionary<string, string> GetLayout() => throw new InvalidOperationException(@"C:\host\keyboard.dll is missing");
+    }
+
+    [Fact]
     public void KeyboardMap_ParallelCalls_ReturnTheSamePromise()
     {
         var document = Load("<script>const p = navigator.keyboard.getLayoutMap(); const same = p === navigator.keyboard.getLayoutMap(); p.then(() => document.title = same + ',' + (p === navigator.keyboard.getLayoutMap()));</script>");

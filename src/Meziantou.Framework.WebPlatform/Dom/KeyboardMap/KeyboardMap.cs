@@ -255,10 +255,11 @@ public sealed partial class Keyboard
                 layout = _window.Options.KeyboardMap?.Provider?.GetLayout() ?? KeyboardLayoutProvider.UsQwerty;
             }
 #pragma warning disable CA1031 // An error of the provider rejects the promise
-            catch (Exception ex)
+            catch (Exception)
 #pragma warning restore CA1031
             {
-                promise.TrySetException(new DomException("The keyboard layout is not available: " + ex.Message, "InvalidStateError"));
+                // The message of the exception of the host is not given to the page
+                promise.TrySetException(new DomException("The keyboard layout is not available", "InvalidStateError"));
                 return;
             }
 

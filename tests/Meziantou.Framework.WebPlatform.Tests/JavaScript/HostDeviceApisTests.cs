@@ -6363,6 +6363,31 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void DeviceOrientation_FocusInCrossOriginFrame_FiresNoEvent()
+    {
+        var sensors = new DeviceSensorProvider();
+        var orientation = sensors.AddSensor(DeviceSensorType.RelativeOrientation);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" srcdoc="<input>"></iframe>
+            <script>
+              window.log = [];
+              window.ondeviceorientation = e => log.push([e.alpha, e.beta, e.gamma].join());
+              window.done = () => document.title = log.join('|');
+            </script>
+            """, new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = sensors }, Permissions = GrantedSensorPermissions() });
+
+        Run(document, "document.querySelector('iframe').focus()");
+        orientation.Update(DeviceSensorReading.FromEulerAngles(alpha: 1, beta: 2, gamma: 3));
+        Run(document);
+
+        Run(document, "document.querySelector('iframe').blur()");
+        orientation.Update(DeviceSensorReading.FromEulerAngles(alpha: 10, beta: 20, gamma: 30));
+        Run(document);
+
+        Assert.Equal("10,20,30", Run(document, "done()"));
+    }
+
+    [Fact]
     public void DeviceOrientation_WithoutSensor_FiresANullEvent()
     {
         var document = Load("<script>window.addEventListener('deviceorientation', e => document.title = [e.alpha, e.beta, e.gamma, e.absolute].join());</script>");

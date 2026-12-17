@@ -1254,8 +1254,9 @@ internal static class Fetching
             return await HttpNetworkOrCacheFetchAsync(request, isAuthenticationFetch, isNewConnectionFetch: true, cancellationToken).ConfigureAwait(false);
         }
 
-        // The credentials of the URL that were accepted are remembered for the origin
-        if (isAuthenticationFetch && response.Status != 401 && request.CurrentUrl.IncludesCredentials)
+        // The credentials of the URL that were accepted are remembered for the origin, unless the request comes from another
+        // origin: a page cannot choose the credentials that the requests of the other pages send to an origin
+        if (isAuthenticationFetch && response.Status != 401 && request.CurrentUrl.IncludesCredentials && (request.UseUrlCredentials || (!request.TaintedOrigin && IsSameOrigin(request.CurrentUrl, request.Origin))))
         {
             caches?.SetAuthenticationEntry(request.CurrentUrl, Encoding.UTF8.GetString(PercentEncoding.PercentDecode(request.CurrentUrl.Username)), Encoding.UTF8.GetString(PercentEncoding.PercentDecode(request.CurrentUrl.Password)));
         }

@@ -45,7 +45,8 @@ var document = context.Document;
   `HttpClient` (100 seconds by default).
 - There is no prompt for the HTTP authentication (`401` with `WWW-Authenticate`): when the URL of the request has
   credentials (`https://user:password@example.com/`), they answer the challenge, as in the browsers, also for the
-  subresources (images, scripts...). Once accepted, they are used for the other requests to the same origin.
+  subresources (images, scripts...). Once accepted, they are used for the other requests to the same origin, unless they
+  come from the URL of a subresource of another origin: a page cannot choose the credentials of another origin.
 
 ## Upgrade the navigations to HTTPS
 

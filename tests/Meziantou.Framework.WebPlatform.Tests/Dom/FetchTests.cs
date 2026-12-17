@@ -222,6 +222,22 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void Fetch_CrossOriginSubresourceWithUrlCredentials_DoesNotRememberThem()
+    {
+        _loader.Handler = request => !request.Url.EndsWith("/secured.js", StringComparison.Ordinal) ? null
+            : HeaderList.Get(request.Headers, "Authorization") == "Basic dXNlcjpwYXNz"
+                ? new DocumentResource("document.title += 'ok;'") { Headers = [new("Content-Type", "text/javascript")] }
+                : new DocumentResource("") { StatusCode = 401, Headers = [new("WWW-Authenticate", "Basic")] };
+        var document = Load("""
+            <script src="https://user:pass@other.example/secured.js"></script>
+            <script src="https://other.example/secured.js"></script>
+            """);
+
+        // A page cannot choose the credentials that the requests of the other pages send to another origin
+        Assert.Equal("ok;", document.Title);
+    }
+
+    [Fact]
     public void Fetch_ClearSiteDataCookies_ClearsTheAuthenticationEntries()
     {
         _loader.Handler = request => request.Url.EndsWith("/logout.js", StringComparison.Ordinal)

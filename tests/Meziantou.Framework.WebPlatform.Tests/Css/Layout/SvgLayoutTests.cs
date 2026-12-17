@@ -123,6 +123,16 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact(DisableParallelization = true)]
+    public void Text_LongTypographicCharacter_IsLaidOutInLinearTime()
+    {
+        // A base letter and 200,000 combining marks are one typographic character: its other characters are at its position
+        var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a" + new string('́', 200_000) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var position = CpuTimeBudget.Run("Laying out a long typographic character", TimeSpan.FromSeconds(3), () => text.GetStartPositionOfChar(200_000));
+        Assert.Equal(10, position.X);
+    }
+
+    [Fact(DisableParallelization = true)]
     public void Text_ShapeInsideLongWordThatDoesNotFit_IsLaidOutInLinearTime()
     {
         // A word slightly wider than the shape: the width it needs is computed once, not at each position of the shape

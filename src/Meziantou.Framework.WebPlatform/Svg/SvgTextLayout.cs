@@ -1894,6 +1894,7 @@ internal sealed class SvgTextLayout
         /// </summary>
         private void FinalizeCharacters(SvgTextCharacter[] characters, bool isVertical, int lineSign, WritingMode mode, double[] rotations)
         {
+            var clusterStart = 0;
             for (var i = 0; i < characters.Length; i++)
             {
                 ref var character = ref characters[i];
@@ -1922,14 +1923,14 @@ internal sealed class SvgTextLayout
                     character.Rotation += rotations[i];
                 }
 
-                if (!character.IsClusterStart && i > 0)
+                if (character.IsClusterStart)
                 {
-                    var first = i - 1;
-                    while (first > 0 && !characters[first].IsClusterStart)
-                    {
-                        first--;
-                    }
-
+                    clusterStart = i;
+                }
+                else if (i > 0)
+                {
+                    // The other characters of a typographic character are at the position of its first one
+                    var first = clusterStart;
                     character.Position = characters[first].Position;
                     character.Progression = characters[first].Progression;
                     character.Across = characters[first].Across;

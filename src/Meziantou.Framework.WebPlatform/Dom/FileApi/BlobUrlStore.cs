@@ -25,8 +25,9 @@ internal sealed class BlobUrlStore
     private readonly Dictionary<string, BlobUrlEntry> _entries = new(StringComparer.Ordinal);
 
     // The URLs of the media sources (https://w3c.github.io/media-source/#mediasource-object-url): they are not blob URL
-    // entries for the fetches (fetching them is a network error); a media element resolves them to attach the source
-    private readonly Dictionary<string, (MediaSource Source, Document Environment)> _mediaSources = new(StringComparer.Ordinal);
+    // entries for the fetches (fetching them is a network error); a media element of the same origin and of the same
+    // partition resolves them to attach the source
+    private readonly Dictionary<string, (MediaSource Source, Document Environment, StorageKey? StorageKey)> _mediaSources = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
 
     /// <summary>Gets the store used by a document: the one of its browsing context group (the one of the creator of a worker for the document of a worker).</summary>
@@ -58,13 +59,15 @@ internal sealed class BlobUrlStore
     /// same site with its top-level document but embedded by a cross-site document, also uses the URLs of the first-party
     /// contexts of its origin, as in Chromium: the storage access clears the cross-site ancestor bit of its key.
     /// </summary>
-    public static bool IsSamePartition(BlobUrlEntry entry, Document environment)
+    public static bool IsSamePartition(BlobUrlEntry entry, Document environment) => IsSamePartitionKey(entry.StorageKey, environment);
+
+    private static bool IsSamePartitionKey(StorageKey? entryStorageKey, Document environment)
     {
         var storageKey = StorageKey.Obtain(environment);
-        if (entry.StorageKey == storageKey)
+        if (entryStorageKey == storageKey)
             return true;
 
-        return (environment.EnvironmentHasStorageAccess || environment.StorageAccessGranted) && storageKey is { HasCrossSiteAncestor: true } partitionedKey && entry.StorageKey == partitionedKey.ToFirstParty();
+        return (environment.EnvironmentHasStorageAccess || environment.StorageAccessGranted) && storageKey is { HasCrossSiteAncestor: true } partitionedKey && entryStorageKey == partitionedKey.ToFirstParty();
     }
 
     /// <summary>Adds an entry for a media source (https://w3c.github.io/media-source/#mediasource-object-url).</summary>
@@ -73,21 +76,26 @@ internal sealed class BlobUrlStore
         var url = "blob:" + environment.SerializeOrigin() + "/" + Guid.NewGuid().ToString("D");
         lock (_lock)
         {
-            _mediaSources[url] = (source, environment);
+            _mediaSources[url] = (source, environment, StorageKey.Obtain(environment));
         }
 
         return url;
     }
 
-    /// <summary>Returns the media source a <c>blob:</c> URL references, or null.</summary>
-    public MediaSource? ResolveMediaSource(UrlRecord url)
+    /// <summary>
+    /// Returns the media source a <c>blob:</c> URL references, or null: the URL of another origin or of another partition
+    /// (https://w3c.github.io/FileAPI/#check-for-same-partition-blob-url-usage) is not resolved, as for the blob URL entries.
+    /// </summary>
+    public MediaSource? ResolveMediaSource(UrlRecord url, Document environment)
     {
         if (url.Scheme != "blob")
             return null;
 
         lock (_lock)
         {
-            return _mediaSources.TryGetValue(url.Serialize(excludeFragment: true), out var entry) ? entry.Source : null;
+            return _mediaSources.TryGetValue(url.Serialize(excludeFragment: true), out var entry) && Document.IsSameOrigin(entry.Environment, environment) && IsSamePartitionKey(entry.StorageKey, environment)
+                ? entry.Source
+                : null;
         }
     }
 
@@ -103,7 +111,7 @@ internal sealed class BlobUrlStore
         {
             if (_mediaSources.TryGetValue(key, out var mediaSource))
             {
-                if (Document.IsSameOrigin(mediaSource.Environment, environment))
+                if (Document.IsSameOrigin(mediaSource.Environment, environment) && mediaSource.StorageKey == storageKey)
                 {
                     _mediaSources.Remove(key);
                 }

@@ -93,6 +93,23 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void ObjectUrl_IsNotResolvedByAnotherOrigin()
+    {
+        // The frame is sandboxed: its origin is opaque, and the URL of the media source of its parent is not resolved
+        var document = Load("""
+            const url = URL.createObjectURL(source);
+            source.addEventListener('sourceopen', () => log.push('sourceopen'));
+            window.onmessage = e => { log.push(e.data, source.readyState); done(); };
+            const frame = document.createElement('iframe');
+            frame.sandbox = 'allow-scripts';
+            frame.srcdoc = '<video src="' + url + '" onerror="parent.postMessage(\'error \' + this.error.code, \'*\')"></video>';
+            document.body.append(frame);
+            """);
+
+        Assert.Equal("error 4|closed", document.Title);
+    }
+
+    [Fact]
     public void IsTypeSupported_AsksTheBackend()
     {
         var document = Load("""

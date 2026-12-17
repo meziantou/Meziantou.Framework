@@ -15,6 +15,10 @@ internal sealed class SvgPathGeometry
     private const double ArcTolerance = 1e-9;
 
     private readonly List<Piece> _pieces = [];
+
+    // The distance along the path at the end of each piece, and the index of the next piece that has a length (computed on first use)
+    private readonly List<double> _ends = [];
+    private int[]? _nextPiecesWithLength;
     private SvgPoint _current;
 
     public SvgPathGeometry(List<SvgPathCommand> commands)
@@ -64,6 +68,7 @@ internal sealed class SvgPathGeometry
 
         _pieces.Add(new Piece(commandIndex, segment, start, length));
         TotalLength += length;
+        _ends.Add(TotalLength);
         _current = segment.Target;
     }
 
@@ -105,18 +110,14 @@ internal sealed class SvgPathGeometry
     {
         distance = Math.Clamp(distance, 0, TotalLength);
         var point = GetPointAtLength(distance);
-        var piece = FindPiece(distance, out var offset);
+        var index = FindPieceIndex(distance, out var offset);
+        var piece = _pieces[index];
         if (piece.Length <= 0)
         {
             // At a moveto (or a segment without length): the start of the next segment that has a length
-            var index = _pieces.IndexOf(piece);
-            for (var i = index + 1; i < _pieces.Count; i++)
+            if (GetNextPieceWithLength(index) is var next and >= 0)
             {
-                if (_pieces[i].Length > 0)
-                {
-                    (piece, offset) = (_pieces[i], 0);
-                    break;
-                }
+                (piece, offset) = (_pieces[next], 0);
             }
         }
 
@@ -143,25 +144,60 @@ internal sealed class SvgPathGeometry
     /// <summary>Returns the index of the path command at the distance along the path, clamped to [0, total length].</summary>
     public int GetCommandIndexAtLength(double distance) => FindPiece(distance, out _).CommandIndex;
 
-    /// <summary>The first piece whose end is at or after the distance, and the distance from the start of the piece.</summary>
-    private Piece FindPiece(double distance, out double offset)
+    /// <summary>
+    /// The first piece whose end is at or after the distance, and the distance from the start of the piece: a binary search of
+    /// the distances at the ends of the pieces (they are sums of lengths that are not negative).
+    /// </summary>
+    private Piece FindPiece(double distance, out double offset) => _pieces[FindPieceIndex(distance, out offset)];
+
+    /// <summary>Returns the index of the first piece after a piece that has a length, or -1.</summary>
+    private int GetNextPieceWithLength(int index)
     {
-        distance = Math.Clamp(distance, 0, TotalLength);
-        var accumulated = 0d;
-        foreach (var piece in _pieces)
+        if (_nextPiecesWithLength is null)
         {
-            if (accumulated + piece.Length >= distance)
+            var next = new int[_pieces.Count];
+            var following = -1;
+            for (var i = _pieces.Count - 1; i >= 0; i--)
             {
-                offset = distance - accumulated;
-                return piece;
+                next[i] = following;
+                if (_pieces[i].Length > 0)
+                {
+                    following = i;
+                }
             }
 
-            accumulated += piece.Length;
+            _nextPiecesWithLength = next;
         }
 
-        var last = _pieces[^1];
-        offset = last.Length;
-        return last;
+        return _nextPiecesWithLength[index];
+    }
+
+    private int FindPieceIndex(double distance, out double offset)
+    {
+        distance = Math.Clamp(distance, 0, TotalLength);
+        var low = 0;
+        var high = _ends.Count;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (_ends[middle] >= distance)
+            {
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
+            }
+        }
+
+        if (low < _pieces.Count)
+        {
+            offset = distance - (low == 0 ? 0 : _ends[low - 1]);
+            return low;
+        }
+
+        offset = _pieces[^1].Length;
+        return _pieces.Count - 1;
     }
 
     private static double CubicLength(SvgPoint p0, SvgPoint p1, SvgPoint p2, SvgPoint p3, int depth)

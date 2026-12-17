@@ -302,6 +302,32 @@ public sealed class SvgPathDataTests
         Assert.Equal(1000, length);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void GetPointAtLength_ManySegments_FindsTheSegmentByBinarySearch()
+    {
+        // 100,000 segments: each lookup is logarithmic in the number of segments
+        var geometry = new SvgPathGeometry(SvgPathData.Parse("M 0 0" + string.Concat(Enumerable.Repeat(" h 1 m 0 0", 50_000))));
+        var points = CpuTimeBudget.Run("Finding points along many segments", TimeSpan.FromSeconds(5), () =>
+        {
+            var result = new (double X, double TangentX)[50_000];
+            for (var i = 0; i < result.Length; i++)
+            {
+                var (point, tangent) = geometry.GetPointAndTangentAtLength(i + 0.5);
+                result[i] = (point.X, tangent.X);
+            }
+
+            return result;
+        });
+        for (var i = 0; i < points.Length; i++)
+        {
+            Assert.Equal(i + 0.5, points[i].X, 6);
+            Assert.Equal(1, points[i].TangentX, 6);
+        }
+
+        var (end, endTangent) = geometry.GetPointAndTangentAtLength(3);
+        Assert.Equal((3d, 1d), (end.X, endTangent.X));
+    }
+
     [Fact]
     public void Geometry_FollowsTheChangesOfTheDProperty()
     {

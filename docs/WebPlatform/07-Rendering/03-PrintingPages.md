@@ -131,7 +131,8 @@ var pages = context.RenderPages();
   Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
   block is kept.
 - As in Chromium, a forced break after empty blocks (an empty paragraph at the start of the body) starts a new page, also
-  with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. A forced
+  with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. When the
+  next page has another width, its content is laid out again in that width and fills it, as in any other page. A forced
   break before the first block of the document is ignored.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header

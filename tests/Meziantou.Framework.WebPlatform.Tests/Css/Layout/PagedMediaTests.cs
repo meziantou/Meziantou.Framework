@@ -684,6 +684,24 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ContentAfterAForcedBreakAfterAnEmptyBlockFillsItsPage(string style)
+    {
+        // The paragraphs are taller in the narrower first page: in the second page, laid out again in its width, they all fit
+        var words = string.Concat(Enumerable.Repeat("<i></i>", 300));
+        var lastWords = string.Concat(Enumerable.Repeat("<i></i>", 40));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { margin-right: 100px } body { margin: 8px } p { margin: 0 0 10px; line-height: 0 } i { display: inline-block; vertical-align: top; width: 16px; height: 10px } {{style}}</style>
+            <p></p><section style='break-before: page'><p id=a style='height: 50px'></p><p id=b>{{words}}</p><p id=c>{{lastWords}}</p></section>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(1, 200d, 384d)], GetPageRects(pages, document.GetElementById("c")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
     [InlineData("html, body { height: 100% }", "<div><div><p style='break-before: page'></p></div></div><div><div><p id=p style='break-before: page'></p></div></div>")]
     [InlineData("html, body { height: 100% }", "<p style='break-before: page'></p><p id=p style='break-before: page'></p>")]

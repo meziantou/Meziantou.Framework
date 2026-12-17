@@ -269,6 +269,18 @@ public sealed class AccessibilityTests : IDisposable
         Assert.Equal(("A", "BX"), (target.ComputedName, inner.ComputedName));
     }
 
+    // The elements of the identifiers are found in one walk of the tree, not one walk per identifier
+    [Fact(DisableParallelization = true)]
+    public void AttrAssociatedElements_ManyMissingIdentifiers_InLinearTime()
+    {
+        const int Count = 100_000;
+        var ids = string.Join(' ', Enumerable.Range(0, Count).Select(i => "m" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var target = Get($"<div id=target aria-labelledby='b {ids} a b'></div>" + string.Concat(Enumerable.Repeat("<p></p>", Count)) + "<span id=a></span><span id=b></span><span id=a></span>");
+        var elements = CpuTimeBudget.Run("Finding the elements of many missing identifiers", TimeSpan.FromSeconds(30), () => target.AriaLabelledByElements);
+        var document = target.OwnerDocument!;
+        Assert.Equal([document.GetElementById("b")!, document.GetElementById("a")!, document.GetElementById("b")!], elements);
+    }
+
     [Fact]
     public async Task ComputedName_AriaOwnsCycleIsIgnored()
     {

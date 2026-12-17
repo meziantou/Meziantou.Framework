@@ -177,6 +177,50 @@ public sealed class ColorFontTests : IDisposable
         static void Write32(byte[] data, int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset), value);
     }
 
+    // The number of colors mixed by palette-mix() is limited: a font can have 65535 entries in its palettes
+    [Fact(DisableParallelization = true)]
+    public void FontPalette_PaletteMixOfManyEntries_IsLimited()
+    {
+        const int EntryCount = 0xFFFF;
+        var colr = new byte[14 + 6 + 4];
+        BinaryPrimitives.WriteUInt16BigEndian(colr.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(colr.AsSpan(4), 14);
+        BinaryPrimitives.WriteUInt32BigEndian(colr.AsSpan(8), 20);
+        BinaryPrimitives.WriteUInt16BigEndian(colr.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(colr.AsSpan(14), 5);
+        BinaryPrimitives.WriteUInt16BigEndian(colr.AsSpan(18), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(colr.AsSpan(20), 10);
+
+        // CPAL: 1 palette of 65535 red entries
+        var cpal = new byte[14 + (EntryCount * 4)];
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(2), EntryCount);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(4), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), EntryCount);
+        BinaryPrimitives.WriteUInt32BigEndian(cpal.AsSpan(8), 14);
+        for (var i = 0; i < EntryCount; i++)
+        {
+            cpal[14 + (i * 4) + 2] = 255;
+            cpal[14 + (i * 4) + 3] = 255;
+        }
+
+        var glyphs = FontFile.Load(AddTables(BundledFonts.Ahem.Font.Data.Span, ("COLR", colr), ("CPAL", cpal)))!.Faces[0].ColorGlyphs!;
+        Assert.Equal(EntryCount, glyphs.PaletteEntryCount);
+        var document = Load("<p>a</p>");
+        var style = document.GetStyleEngine().GetStyle(document.Body!);
+
+        // Mixing the palettes of the many entries in many functions behaves as normal
+        var red = DisplayColor.FromRgb(255, 0, 0);
+        var value = "palette-mix(in srgb, " + string.Join(", ", Enumerable.Repeat("palette-mix(in srgb, normal, normal)", 300)) + ")";
+        var palette = CpuTimeBudget.Run("Mixing the palettes of many entries", TimeSpan.FromSeconds(5), () => FontPalette.Resolve(style, glyphs, ["Test"], value));
+
+        Assert.Equal(EntryCount, palette.Colors.Count);
+        Assert.All(palette.Colors, color => Assert.Equal(red, color));
+
+        // A function within the limit mixes the colors
+        palette = FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, normal, palette-mix(in srgb, normal, normal))");
+        Assert.Equal(red, palette.Colors[EntryCount - 1]);
+    }
+
     /// <summary>Adds tables to an OpenType font (or replaces them): the table directory is written again, without checksums.</summary>
     private static byte[] AddTables(ReadOnlySpan<byte> font, params (string Tag, byte[] Data)[] added)
     {

@@ -18,6 +18,12 @@ internal sealed class FontPalette
     /// <summary>The maximum depth of the nested palette-mix() functions.</summary>
     private const int MaxMixDepth = 16;
 
+    /// <summary>
+    /// The maximum number of colors mixed by the palette-mix() functions of a value (the number of entries of the palette of the
+    /// font, for each palette of each function): beyond it, the function behaves as <c>normal</c>.
+    /// </summary>
+    internal const int MaxMixedColorCount = 1 << 18;
+
     private FontPalette(OpenTypeColorGlyphs glyphs, DisplayColor[] colors)
     {
         Glyphs = glyphs;
@@ -181,7 +187,8 @@ internal sealed class FontPalette
     /// </summary>
     internal static FontPalette Resolve(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, string value)
     {
-        var colors = glyphs.PaletteCount == 0 ? [] : ResolveColors(style, glyphs, families, ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)), depth: 0);
+        var budget = MaxMixedColorCount;
+        var colors = glyphs.PaletteCount == 0 ? [] : ResolveColors(style, glyphs, families, ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)), depth: 0, ref budget);
         return new FontPalette(glyphs, Array.ConvertAll(colors, static color => DisplayColor.Parse(color) ?? DisplayColor.Transparent));
     }
 
@@ -198,7 +205,7 @@ internal sealed class FontPalette
     }
 
     /// <summary>Returns the colors (absolute CSS colors) of the palette a value of <c>font-palette</c> selects.</summary>
-    private static string[] ResolveColors(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, List<CssComponentValue> value, int depth)
+    private static string[] ResolveColors(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, List<CssComponentValue> value, int depth, ref int budget)
     {
         switch (value)
         {
@@ -214,7 +221,7 @@ internal sealed class FontPalette
             case [CssPreservedToken { Type: CssTokenType.Ident } identifier] when identifier.Value.StartsWith("--", StringComparison.Ordinal) && FindRule(style, families, identifier.Value) is { } rule:
                 return ApplyRule(style, glyphs, rule);
 
-            case [CssFunction function] when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "palette-mix") && depth < MaxMixDepth && Mix(style, glyphs, families, function, depth) is { } mixed:
+            case [CssFunction function] when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "palette-mix") && depth < MaxMixDepth && Mix(style, glyphs, families, function, depth, ref budget) is { } mixed:
                 return mixed;
 
             default:
@@ -344,7 +351,7 @@ internal sealed class FontPalette
     /// (https://drafts.csswg.org/css-color-5/#color-mix) of the colors of the entry in the palettes, with the color
     /// interpolation method and the percentages of the function. Returns null when the function is not valid.
     /// </summary>
-    private static string[]? Mix(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, CssFunction function, int depth)
+    private static string[]? Mix(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, CssFunction function, int depth, ref int budget)
     {
         var arguments = CssValueComputer.SplitArguments(function.Value);
         string? method = null;
@@ -356,6 +363,16 @@ internal sealed class FontPalette
             start = 1;
         }
 
+        // Each palette mixes the colors of all the entries: the work of the whole value is limited, before the palettes are resolved
+        var cost = (long)Math.Max(1, glyphs.PaletteEntryCount) * (arguments.Count - start);
+        if (cost > budget)
+        {
+            budget = 0;
+            return null;
+        }
+
+        budget -= (int)cost;
+
         var palettes = new List<(string[] Colors, string? Percentage)>();
         for (var i = start; i < arguments.Count; i++)
         {
@@ -363,13 +380,13 @@ internal sealed class FontPalette
             switch (arguments[i])
             {
                 case [var palette]:
-                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1), null));
+                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1, ref budget), null));
                     break;
                 case [var palette, CssPreservedToken { Type: CssTokenType.Percentage } percentage]:
-                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1), percentage.Token.ToString()));
+                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1, ref budget), percentage.Token.ToString()));
                     break;
                 case [CssPreservedToken { Type: CssTokenType.Percentage } percentage, var palette]:
-                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1), percentage.Token.ToString()));
+                    palettes.Add((ResolveColors(style, glyphs, families, [palette], depth + 1, ref budget), percentage.Token.ToString()));
                     break;
                 default:
                     return null;

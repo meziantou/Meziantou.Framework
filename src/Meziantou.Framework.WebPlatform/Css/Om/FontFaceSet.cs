@@ -391,9 +391,10 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
             faces.Add(face);
         }
 
+        var connected = new HashSet<FontFace>(faces);
         foreach (var face in _cssConnectedFaces)
         {
-            if (!faces.Contains(face))
+            if (!connected.Contains(face))
             {
                 if (face.Rule is { } rule && _facesByRule.TryGetValue(rule, out var current) && ReferenceEquals(current, face))
                 {
@@ -694,7 +695,20 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
         {
             var engine = _document.GetStyleEngine();
             var cssFaces = candidates.Where(face => face.Rule is not null).OrderBy(face => engine.GetFontFaceLayer(face.Rule!)).ToList();
-            candidates.RemoveAll(face => face.Rule is not null && cssFaces.FindLastIndex(other => other.Style == face.Style && other.Weight == face.Weight && other.Stretch == face.Stretch && other.UnicodeRange == face.UnicodeRange) != cssFaces.IndexOf(face));
+
+            // (the faces are compared once: the last face of each set of descriptors wins)
+            var descriptors = new HashSet<(string Style, string Weight, string Stretch, string UnicodeRange)>();
+            var winners = new HashSet<FontFace>();
+            for (var i = cssFaces.Count - 1; i >= 0; i--)
+            {
+                var face = cssFaces[i];
+                if (descriptors.Add((face.Style, face.Weight, face.Stretch, face.UnicodeRange)))
+                {
+                    winners.Add(face);
+                }
+            }
+
+            candidates.RemoveAll(face => face.Rule is not null && !winners.Contains(face));
         }
 
         var capabilities = candidates.ConvertAll(face => FontSelectionCapabilities.FromDescriptors(face.GetDescriptorValue("font-weight"), face.GetDescriptorValue("font-width"), face.GetDescriptorValue("font-style"), face.FontFile?.Faces[0]));
@@ -725,6 +739,10 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
 
         var engine = _document.GetStyleEngine();
         var toLoad = new List<FontFace>();
+        var toLoadSet = new HashSet<FontFace>();
+
+        // The faces of a family matched for a style: the texts of the document share few styles
+        var matches = new Dictionary<(string Family, FontSlope Slope, double Weight, double Width), List<FontFace>>();
 
         // (the text of the shadow trees too, in shadow-including tree order: WPT css/css-shadow/font-face-*.html)
         foreach (var node in _document.ShadowIncludingInclusiveDescendants())
@@ -847,11 +865,24 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
                 if (family.IsGeneric)
                     continue;
 
-                var matched = MatchFamily(faces, family.Name, slope, weight, width);
+                if (!matches.TryGetValue((family.Name, slope, weight, width), out var matched))
+                {
+                    matched = MatchFamily(faces, family.Name, slope, weight, width);
+                    matches.Add((family.Name, slope, weight, width), matched);
+                }
+
                 if (matched.Count == 0)
                     continue;
 
-                toLoad.AddRange(matched.Where(face => face.Status == FontFaceLoadStatus.Unloaded && !toLoad.Contains(face) && face.SupportsAnyCharacter(text)));
+                foreach (var face in matched)
+                {
+                    if (face.Status == FontFaceLoadStatus.Unloaded && !toLoadSet.Contains(face) && face.SupportsAnyCharacter(text))
+                    {
+                        toLoadSet.Add(face);
+                        toLoad.Add(face);
+                    }
+                }
+
                 break;
             }
         }

@@ -5029,6 +5029,25 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task SecurePaymentConfirmation_PaymentPolicy_OnlyAllowsThePaymentCredentials()
+    {
+        var options = new BrowsingContextOptions { WebAuthentication = new WebAuthenticationOptions { Authenticators = CreatePlatformAuthenticator() } };
+        var document = Load("<iframe allow=\"publickey-credentials-create 'none'\" srcdoc='<p>'></iframe>", options);
+        var frame = document.BrowsingContext!.Children[0].Document;
+        Run(frame, SecurePaymentConfirmationScript);
+
+        Assert.Equal("public-key", await RunAsync(frame, "go(enroll().then(c => c.type))"));
+        Assert.Equal("NotAllowedError", await RunAsync(frame, """
+            go(navigator.credentials.create({ publicKey: {
+              rp: { name: 'Bank' },
+              user: { id: new Uint8Array([2]), name: 'jane', displayName: 'Jane' },
+              challenge: new Uint8Array([1]),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            } }).then(c => c.type))
+            """));
+    }
+
+    [Fact]
     public async Task SecurePaymentConfirmation_Show_AppliesTheDetailsPromise()
     {
         // The transaction is signed with the total of the promise given to show(), and a rejected promise aborts the request

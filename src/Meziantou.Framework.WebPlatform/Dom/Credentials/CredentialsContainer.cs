@@ -507,8 +507,9 @@ public sealed class CredentialsContainer
             return Task.FromException<Credential?>(DomException.NotSupported("Only one type of credential can be created"));
 
         // Secure Payment Confirmation adds payment as an alternative create permissions policy of public-key
-        // (https://w3c.github.io/secure-payment-confirmation/#sctn-permissions-policy)
-        if (options.PublicKey is not null && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.PublicKeyCredentialsCreate) && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Payment))
+        // (https://w3c.github.io/secure-payment-confirmation/#sctn-permissions-policy) for the registrations of the payment
+        // credentials (the payment extension with isPayment), as in Chromium
+        if (options.PublicKey is not null && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.PublicKeyCredentialsCreate) && !(options.PublicKey.Extensions?.Payment is { IsPayment: true } && PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Payment)))
             return Task.FromException<Credential?>(DomException.NotAllowed("The document is not allowed to use the publickey-credentials-create feature (nor the payment feature)"));
 
         if (options.Digital is not null && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.DigitalCredentialsCreate))

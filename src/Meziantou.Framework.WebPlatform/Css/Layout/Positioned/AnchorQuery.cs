@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -101,6 +102,7 @@ internal sealed class AnchorQuery
     private readonly List<BoxFragment>? _laidOut;
     private readonly bool _includesViewportScroll;
     private Dictionary<ContainerBox, AnchorBox?>? _anchorBoxes;
+    private Dictionary<TreeScopedName, ContainerBox?>? _namedAnchors;
 
     /// <summary>Whether the anchor box being computed is in a fixed positioned box of the viewport.</summary>
     private bool _inFixedBox;
@@ -195,21 +197,29 @@ internal sealed class AnchorQuery
     /// </summary>
     public ContainerBox? FindNamedAnchor(TreeScopedName name)
     {
-        var candidates = GetAnchorNameIndex().GetValueOrDefault(name.Name);
-        if (candidates is null)
-            return null;
+        // (the anchor() functions of the properties of the position options reference the same names: each one is searched once)
+        _namedAnchors ??= [];
+        if (_namedAnchors.TryGetValue(name, out var result))
+            return result;
 
-        for (var i = candidates.Count - 1; i >= 0; i--)
+        if (GetAnchorNameIndex().GetValueOrDefault(name.Name) is { } candidates)
         {
-            if (IsTarget(candidates[i], name))
-                return candidates[i];
+            for (var i = candidates.Count - 1; i >= 0; i--)
+            {
+                if (IsTarget(candidates[i], name))
+                {
+                    result = candidates[i];
+                    break;
+                }
+            }
         }
 
-        return null;
+        _namedAnchors[name] = result;
+        return result;
     }
 
     private bool IsTarget(ContainerBox candidate, TreeScopedName name)
-        => HasName(candidate, name) && IsInScope(candidate, name.Name) && IsLookupInScope(candidate, name) && IsAcceptableAnchor(candidate) && GetAnchorBox(candidate) is not null;
+        => HasName(candidate, name) && IsAcceptableAnchor(candidate) && IsInScope(candidate, name.Name) && IsLookupInScope(candidate, name) && GetAnchorBox(candidate) is not null;
 
     /// <summary>Returns the parent element of the box in the flat tree, or the originating element of a pseudo-element.</summary>
     private Element? GetParentElement() => Box.Element is { } element ? Box.PseudoElement is not null ? element : HtmlElement.GetFlatTreeParent(element) as Element : null;
@@ -340,19 +350,29 @@ internal sealed class AnchorQuery
         }
     }
 
-    /// <summary>Returns whether an absolutely positioned box with the same containing block as the box was laid out before it.</summary>
+    /// <summary>
+    /// Returns whether an absolutely positioned box with the same containing block as the box was laid out before it (the boxes of
+    /// the fragments laid out are in a set of the pass, extended with the fragments appended since the last query).
+    /// </summary>
     private bool IsLaidOut(ContainerBox box)
     {
         if (_laidOut is null)
             return false;
 
-        foreach (var fragment in _laidOut)
+        ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(_context.LaidOutBoxes, _laidOut, out _);
+        if (entry.Boxes is null || entry.Count > _laidOut.Count)
         {
-            if (ReferenceEquals(fragment.Box, box))
-                return true;
+            entry = (0, entry.Boxes ?? new HashSet<ContainerBox>(ReferenceEqualityComparer.Instance));
+            entry.Boxes.Clear();
         }
 
-        return false;
+        for (var i = entry.Count; i < _laidOut.Count; i++)
+        {
+            entry.Boxes.Add(_laidOut[i].Box);
+        }
+
+        entry.Count = _laidOut.Count;
+        return entry.Boxes.Contains(box);
     }
 
     /// <summary>

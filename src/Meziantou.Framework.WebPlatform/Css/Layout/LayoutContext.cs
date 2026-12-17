@@ -237,6 +237,12 @@ internal sealed class LayoutContext
     /// </summary>
     internal Dictionary<string, List<ContainerBox>>? AnchorNameIndex { get; set; }
 
+    /// <summary>
+    /// The boxes of the lists of the absolutely positioned boxes laid out by a containing block (see <see cref="AnchorQuery"/>),
+    /// extended as the boxes are laid out (<c>Count</c>: the number of fragments of the list in the set).
+    /// </summary>
+    internal Dictionary<List<BoxFragment>, (int Count, HashSet<ContainerBox> Boxes)> LaidOutBoxes => field ??= new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The embellished operators of the MathML boxes, found once during the pass (see <see cref="MathOperatorCache"/>).</summary>
     internal MathOperatorCache MathOperators => field ??= new();
 

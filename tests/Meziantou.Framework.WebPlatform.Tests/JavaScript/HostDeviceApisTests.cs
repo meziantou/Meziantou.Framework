@@ -5347,6 +5347,31 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void IdentityCredential_OpaqueEmbedders_DoNotShareTheConnectedAccounts()
+    {
+        var loader = new IdentityProviderLoader();
+        loader.Pages["file:///top.html"] = new DocumentResource("<iframe allow='identity-credentials-get' src='https://example.com/rp.html'></iframe>") { Headers = [new("Content-Type", "text/html")] };
+        loader.Pages["https://example.com/rp.html"] = new DocumentResource("<script>" + FedCmScript + "</script>") { Headers = [new("Content-Type", "text/html")] };
+        var document = Load("<p>", new BrowsingContextOptions { DocumentLoader = loader, UserAgentUI = new FirstAccountChooser() });
+        var context = document.BrowsingContext!;
+        Document LoadFrame()
+        {
+            context.Navigate("file:///top.html");
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal("null", context.Document.DefaultView!.Origin);
+            return context.Children[0].Document;
+        }
+
+        var frame = LoadFrame();
+        Assert.Equal("identity|token-for-1234|false|https://idp.example/fedcm.json", Run(frame, "go(navigator.credentials.get(options('required')))"));
+        Assert.Equal("identity|token-for-1234|true|https://idp.example/fedcm.json", Run(frame, "go(navigator.credentials.get(options('silent')))"));
+
+        // Another opaque top-level origin is not the embedder of the connection
+        frame = LoadFrame();
+        Assert.Equal("NetworkError", Run(frame, "go(navigator.credentials.get(options('silent')))"));
+    }
+
+    [Fact]
     public void IdentityCredential_TokenError_IsShownAndRejected()
     {
         var loader = new IdentityProviderLoader { TokenResponse = """{ "error": { "error": "access_denied", "url": "/error" } }""" };
@@ -5534,6 +5559,8 @@ public sealed class HostDeviceApisTests : IDisposable
 
         public string? ContinuationPage { get; init; }
 
+        public Dictionary<string, DocumentResource> Pages { get; } = new(StringComparer.Ordinal);
+
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             lock (Requests)
@@ -5552,7 +5579,7 @@ public sealed class HostDeviceApisTests : IDisposable
                 "https://idp.example/disconnect" => Json("{ \"account_id\": \"" + GetField(request, "account_hint") + "\" }", cors: true),
                 "https://idp.example/continue" => new DocumentResource(ContinuationPage ?? "<script>IdentityProvider.resolve({ value: 42 })</script>") { Headers = [new("Content-Type", "text/html")] },
                 "https://third-party.example/frame" => new DocumentResource("<script>IdentityProvider.resolve('stolen', { accountId: '5678' }).then(() => parent.postMessage('resolved', '*'), e => parent.postMessage(e.name, '*'));</script>") { Headers = [new("Content-Type", "text/html")] },
-                _ => null,
+                _ => Pages.GetValueOrDefault(path),
             };
             return ValueTask.FromResult(resource);
 

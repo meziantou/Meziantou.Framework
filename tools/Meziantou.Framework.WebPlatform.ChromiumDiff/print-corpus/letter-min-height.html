@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Letter with an attachment</title>
+<style>
+  /* A body at least as tall as the viewport, as the layouts that keep the footer at the bottom make it, and a forced break after a paragraph whose bottom margin crosses the end of the page (https://github.com/meziantou/Meziantou.Framework/pull/6580) */
+  @page { size: 400px 300px; margin: 20px }
+  @page :first { margin-right: 120px }
+  @page :left { margin-right: 0 }
+  body { margin: 0; min-height: 100vh; font-size: 13px; line-height: 20px }
+  p { margin: 0 0 30px }
+  .attachment { break-before: page }
+  h2 { font-size: 16px; margin: 0 0 10px }
+</style>
+</head>
+<body>
+<p>Building committee<br>12 Garden Street<br>Springfield</p>
+<p>December 17</p>
+<p>Dear members,<br>please find the schedule attached.</p>
+<p>Best regards,<br>The secretary</p>
+<section class="attachment">
+<h2>The schedule of the works</h2>
+<p>The committee met on the first Monday of the month to review the progress of the renovation of the north wing, the budget of the coming year and the schedule of the works that remain.</p>
+<p>The contractor reported that the roof was finished two weeks ahead of the plan, and that the windows of the second floor will be replaced before the end of the month, once the scaffolding is moved.</p>
+<p>The heating of the meeting rooms was tested during the cold days of the last week: the temperature stayed above nineteen degrees in every room, with the new valves set to their default position.</p>
+</section>
+</body>
+</html>

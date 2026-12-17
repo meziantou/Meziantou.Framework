@@ -50,6 +50,18 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact(DisableParallelization = true)]
+    public void ManyMonolithicBoxes_AreFragmentedInLinearTime()
+    {
+        // Whether a position is inside a monolithic box is found without scanning the boxes before it that end before it
+        const int Count = 90_000;
+        var html = new System.Text.StringBuilder("<div style='width: 100px; height: 100px; columns: 1; column-gap: 0; column-fill: auto'>");
+        html.Insert(html.Length, "<div style='height: 10px; contain: size'></div>", Count);
+        html.Append("<div id=last style='height: 10px; contain: size'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting many monolithic boxes", TimeSpan.FromSeconds(20), () => GetClientRects(Parse(html.ToString()), "last"));
+        Assert.Equal([Rect(Count / 10 * 100, 0, 100, 10)], rects);
+    }
+
+    [Fact(DisableParallelization = true)]
     public void FlowMap_ManyFragmentainers_AreFoundInConstantTime()
     {
         // The break end and the range of positions of a fragmentainer are found without scanning the other fragmentainers

@@ -1017,6 +1017,10 @@ internal sealed class FragmentationFlow
             var index = FindLastStartingBefore(adjusted);
             for (var i = index; i >= 0; i--)
             {
+                // (no interval before this one ends after the position)
+                if (_maxEnds![i] <= adjusted + Epsilon)
+                    break;
+
                 var (start, end) = _unbreakables[i];
                 if (start < adjusted - Epsilon && end > adjusted + Epsilon)
                 {

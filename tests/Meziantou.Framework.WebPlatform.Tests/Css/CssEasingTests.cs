@@ -81,4 +81,24 @@ public sealed class CssEasingTests
 
     [Fact]
     public void Parse_Linear_IsKeyword() => Assert.True(CssEasing.Parse("linear")!.IsLinear);
+
+    // The parsed values are cached for the process: the long ones are not kept, and the cache is cleared when it is full
+    [Fact]
+    public void Parse_Cache_IsBounded()
+    {
+        var longValue = "linear(" + string.Join(", ", Enumerable.Range(0, CssEasing.MaxCachedLength).Select(i => i % 2)) + ")";
+        Assert.NotNull(CssEasing.Parse(longValue));
+        Assert.False(CssEasing.IsCached(longValue));
+        Assert.Null(CssEasing.Parse("invalid-" + new string('a', CssEasing.MaxCachedLength)));
+
+        // The cache keeps caching the new values after many distinct values
+        for (var i = 0; i < 10_000; i++)
+        {
+            CssEasing.Parse("steps(" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
+        }
+
+        const string Last = "steps(10001, jump-start)";
+        Assert.NotNull(CssEasing.Parse(Last));
+        Assert.True(CssEasing.IsCached(Last));
+    }
 }

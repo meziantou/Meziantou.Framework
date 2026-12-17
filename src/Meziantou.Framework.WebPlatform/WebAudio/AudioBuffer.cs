@@ -95,9 +95,10 @@ public sealed class AudioBuffer
         if (!(sampleRate >= MinSampleRate && sampleRate <= MaxSampleRate))
             throw new DomException($"The sample rate {sampleRate} is not between {MinSampleRate} and {MaxSampleRate}", "NotSupportedError");
 
-        // The memory of the samples must be allocatable
-        if ((long)length * sizeof(float) > Array.MaxLength)
-            throw new DomException($"The buffer of {length} frames is too large", "NotSupportedError");
+        // The memory of the samples must be allocatable: an implementation limit of the size of all the channels together (the
+        // size of the largest array)
+        if ((long)numberOfChannels * length * sizeof(float) > Array.MaxLength)
+            throw new DomException($"The buffer of {numberOfChannels} channels of {length} frames is too large", "NotSupportedError");
     }
 
     /// <summary>Gets the sample rate in Hz.</summary>

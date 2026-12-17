@@ -141,6 +141,15 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void AudioBuffer_TotalSizeOfTheChannels_IsLimited()
+    {
+        // Each channel could be allocated, but not the 32 channels together
+        var exception = Assert.Throws<DomException>(() => new AudioBuffer(new AudioBufferOptions { NumberOfChannels = 32, Length = 100_000_000, SampleRate = 8000 }));
+        Assert.Equal("NotSupportedError", exception.Name);
+        Assert.Equal(2u, new AudioBuffer(new AudioBufferOptions { NumberOfChannels = 2, Length = 1000, SampleRate = 8000 }).NumberOfChannels);
+    }
+
+    [Fact]
     public void AudioBufferSourceNode_PlaysTheBufferWithSubSampleStart()
     {
         var context = new OfflineAudioContext(1, 128, 8000);

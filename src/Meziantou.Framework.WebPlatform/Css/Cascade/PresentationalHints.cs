@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
@@ -393,7 +394,11 @@ internal static partial class PresentationalHints
         "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-width", "text-anchor", "text-decoration", "text-overflow",
         "text-rendering", "transform-origin", "unicode-bidi", "vector-effect", "visibility", "white-space", "word-spacing", "writing-mode");
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w.%-])(?<number>[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)(?![\w.%])", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    // The number is an atomic group, so the regex matches in linear time: a shorter number would be followed by a digit, a
+    // period or a letter, which the lookahead rejects, so backtracking into the number never finds another match. Without a
+    // timeout, a short value is not rejected when the thread is suspended for a while (e.g. by a slow GC on a loaded machine).
+    [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "The regex matches in linear time")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![\w.%-])(?<number>(?>[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?))(?![\w.%])", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.ExplicitCapture)]
     private static partial System.Text.RegularExpressions.Regex UnitlessNumber();
 
     /// <summary>Returns the declarations of the presentation attributes of an SVG element, or null.</summary>

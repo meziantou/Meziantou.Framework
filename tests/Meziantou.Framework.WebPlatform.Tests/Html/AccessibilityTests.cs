@@ -68,16 +68,20 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<div style='display:contents'><button id=target>x</button></div>", "button")]
     public void ComputedRole(string html, string expected) => Assert.Equal(expected, Get(html).ComputedRole);
 
-    [Fact(Timeout = 60_000)]
-    public async Task ComputedRole_DeeplyNestedListItemsNotInAList()
+    [Fact]
+    public void ComputedRole_DeeplyNestedListItemsNotInAList()
     {
-        await Task.Yield();
+        // The role of a list item used to search its ancestors again for each of its li ancestors: an exponential time in their
+        // number, which never ends at this depth. Most of the time is spent computing the styles of the ancestors
         var html = string.Concat(Enumerable.Repeat("<li><section>", 2_000)) + "<li id=target>x";
-        var target = Get(html);
-        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
 
-        Assert.Equal("generic", target.ComputedRole);
-        Assert.Equal("generic", target.OwnerDocument!.QuerySelector("li")!.ComputedRole);
+        var roles = CpuTimeBudget.Run("Computing the roles of nested list items", TimeSpan.FromSeconds(30), () =>
+        {
+            var target = Get(html);
+            return (target.ComputedRole, target.OwnerDocument!.QuerySelector("li")!.ComputedRole);
+        });
+
+        Assert.Equal(("generic", "generic"), roles);
     }
 
     [Fact]

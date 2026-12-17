@@ -1555,10 +1555,12 @@ public sealed class XPathTests
             """;
         Assert.Equal("""<r xmlns:p="urn:other"><b xmlns:p="urn:p" xmlns:q="urn:q"><p:c q:x="1"><p:d/></p:c></b></r>""", TransformToXml(CopyOfElement, """<a xmlns:p="urn:p" xmlns:q="urn:q"><b><p:c q:x="1"><p:d/></p:c></b></a>"""));
 
-        // The namespaces in scope of a copied element are looked up in a constant time: the copy of 500 children of an element
-        // with 5,000 namespace declarations takes a linear time for each child, not a quadratic one
-        const int NamespaceCount = 5_000;
-        const int ChildCount = 500;
+        // The namespaces in scope of a copied element are looked up in a constant time: the copy of 200 children of an element
+        // with 10,000 namespace declarations takes a linear time for each child, not a quadratic one (the quadratic version took
+        // 24 to 29 s of CPU time for each stylesheet in Release, the linear one 0.1 to 0.9 s in Release and Debug). The time
+        // limit of the transformation is disabled: it is wall-clock time, which a loaded CI runner exceeds
+        const int NamespaceCount = 10_000;
+        const int ChildCount = 200;
         var source = new StringBuilder("<root");
         for (var i = 0; i < NamespaceCount; i++)
         {
@@ -1566,9 +1568,12 @@ public sealed class XPathTests
         }
 
         source.Append('>').Insert(source.Length, "<c/>", ChildCount).Append("</root>");
+        var document = XmlDocumentParser.ParseDocument(source.ToString());
         foreach (var stylesheet in new[] { CopyOf, Copy })
         {
-            var result = CreateProcessor(stylesheet).TransformToDocument(XmlDocumentParser.ParseDocument(source.ToString()));
+            var processor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+            processor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+            var result = CpuTimeBudget.Run("Copying elements under many namespace declarations", TimeSpan.FromSeconds(5), () => processor.TransformToDocument(document));
             var root = result.DocumentElement!;
             Assert.Equal((uint)NamespaceCount, root.Attributes.Length);
             Assert.Equal("urn:4999", root.LookupNamespaceUri("p4999"));

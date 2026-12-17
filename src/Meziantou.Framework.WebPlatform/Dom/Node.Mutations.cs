@@ -425,9 +425,9 @@ public abstract partial class Node
     /// </summary>
     private void ConnectedIdSteps()
     {
-        if (AsElement is { IdValue: not null } && NodeDocument.HasFormAttributeElements)
+        if (AsElement is { IdValue: { } id } && NodeDocument.HasFormAttributeElements)
         {
-            NodeDocument.OnIdChangedForFormAttributeElements();
+            NodeDocument.OnIdChangedForFormAttributeElements(id);
         }
     }
 
@@ -927,9 +927,9 @@ public abstract partial class Node
         }
 
         // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner: an element with an ID is removed from the document
-        if (isParentConnected && document.HasFormAttributeElements && ContainsElementWithId(node))
+        if (isParentConnected && document.HasFormAttributeElements)
         {
-            document.OnIdChangedForFormAttributeElements();
+            OnElementsWithIdRemoved(document, node);
         }
 
         if (document.HasMutationObservers)
@@ -949,15 +949,16 @@ public abstract partial class Node
         ChildrenChangedSteps(childrenInserted: false);
     }
 
-    private static bool ContainsElementWithId(Node node)
+    /// <summary>Resets the form owner of the elements whose form attribute refers to the ID of an element of the removed subtree.</summary>
+    private static void OnElementsWithIdRemoved(Document document, Node node)
     {
         for (Node? current = node; current is not null; current = current.GetNextInTreeOrder(node))
         {
-            if (current is Element { IdValue: not null })
-                return true;
+            if (current is Element { IdValue: { } id })
+            {
+                document.OnIdChangedForFormAttributeElements(id);
+            }
         }
-
-        return false;
     }
 
     /// <summary>https://dom.spec.whatwg.org/#move</summary>

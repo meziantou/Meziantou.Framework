@@ -62,6 +62,44 @@ public sealed class FormSubmissionTests : IDisposable
         Assert.False(destination.Checked);
     }
 
+    [Fact]
+    public void RadioButton_FormAttributeChangedBackAndThenTheIdChanges_UnchecksItsNewGroup()
+    {
+        var document = Load("<form id=x><input type=radio name=g id=other></form><input type=radio name=g form=a id=moving>");
+        var other = (HtmlInputElement)document.GetElementById("other")!;
+        var moving = (HtmlInputElement)document.GetElementById("moving")!;
+        moving.SetAttribute("form", "b");
+        moving.SetAttribute("form", "a");
+        other.Checked = true;
+        moving.Checked = true;
+        Assert.True(other.Checked);
+
+        // The ID of the form becomes the value of the form attribute: the form owner of the radio button changes
+        document.GetElementById("x")!.Id = "a";
+        Assert.Same(document.GetElementById("a"), moving.Form);
+        Assert.True(moving.Checked);
+        Assert.False(other.Checked);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ManyElementsWithAFormAttributeAndManyIds_ParsesInLinearTime()
+    {
+        await Task.Yield();
+        const int Count = 50_000;
+        var html = new StringBuilder();
+        html.Append("<form id=f></form>");
+        html.Insert(html.Length, "<input form=f>", Count);
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append("<div id=d").Append(i).Append("></div>");
+        }
+
+        var document = Load(html.ToString());
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var form = (HtmlFormElement)document.GetElementById("f")!;
+        Assert.Equal((uint)Count, form.Elements.Length);
+    }
+
     [Theory]
     [InlineData("application/x-www-form-urlencoded", "application/x-www-form-urlencoded", "a=1&b=x%0D%0Ay")]
     [InlineData("text/plain", "text/plain", "a=1\r\nb=x\r\ny\r\n")]

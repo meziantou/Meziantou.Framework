@@ -37,7 +37,7 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>
     /// Parses a session description: the number of the invalid line is a line of the text, a parsed description serializes
     /// to a description that parses to the same serialization, and the codecs and the header extensions of its media
-    /// descriptions are read without throwing.
+    /// descriptions are read without throwing (a payload type has one codec).
     /// </summary>
     [FuzzTarget("webplatform-webrtc-sdp")]
     [FuzzSeedSource(nameof(GetSdpSeeds))]
@@ -61,7 +61,9 @@ public static partial class WebPlatformFuzzTargets
         foreach (var section in description.Media)
         {
             FuzzAssert.True(section.Port is >= 0 and <= 65535, "The port of a media description is out of range");
-            foreach (var codec in RtcPeerConnection.ParseCodecs(section))
+            var codecs = RtcPeerConnection.ParseCodecs(section);
+            FuzzAssert.Equal(codecs.Count, codecs.DistinctBy(codec => codec.PayloadType).Count(), "A payload type is described twice");
+            foreach (var codec in codecs)
             {
                 FuzzAssert.True(codec.PayloadType <= 127, "The payload type of a codec is out of range");
                 FuzzAssert.True(section.Formats.Contains(codec.PayloadType.ToString(System.Globalization.CultureInfo.InvariantCulture)), "A codec is not a format of the media description");
@@ -210,6 +212,9 @@ public static partial class WebPlatformFuzzTargets
             "v=0\r\no=- 3 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\n" +
             "a=fingerprint:sha-256 0F:74:31:25:CB:A2:13:EC:28:6F:6D:2C:61:FF:5D:C2:BC:B9:DB:3D:98:14:8D:1A:BB:EA:33:0C:A4:60:A8:8E\r\na=setup:actpass\r\n" +
             "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:v\r\na=recvonly\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\na=rid:a recv\r\na=rid:b recv\r\na=simulcast:recv a;~b\r\n",
+
+            // Repeated formats, with several a=fmtp and a=rtcp-fb lines for a format
+            "v=0\no=- 0 3 IN IP4 127.0.0.1\ns=-\nt=0 0\nm=video 9 UDP/TLS/RTP/SAVPF 96 97 96 97\na=rtpmap:96 VP8/90000\na=rtcp-fb:96 nack\na=rtcp-fb:96 nack pli\na=fmtp:96 a=1\na=fmtp:96 a=2\na=rtpmap:97 rtx/90000\na=fmtp:97 apt=96\n",
             "Invalid SDP",
             "!<Invalid SDP Content>;",
             "v=0\r\n",

@@ -397,6 +397,40 @@ public sealed class SpeculationRulesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("https://example.com/next.html", "https://example.com/?token=1")]
+    [InlineData("https://sub.example.com/next.html", "null")]
+    public async Task Prerender_ActivationFrom_IsTheEntryOfASameOriginInitiator(string url, string expected)
+    {
+        _loader.Resources[url] = new DocumentResource("""
+            <script>
+              const from = navigation.activation?.from;
+              document.title = from ? from.url : 'null';
+            </script>
+            """) { Headers = [new("Supports-Loading-Mode", "credentialed-prerender")] };
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            SpeculativeLoading = SpeculativeLoadingOptions.Default,
+        });
+        context.Navigate("https://example.com/?token=1", _ => $$"""
+            <meta name="referrer" content="unsafe-url">
+            <script type="speculationrules">{ "prerender": [{ "urls": ["{{url}}"] }] }</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Single(RequestsOf(url));
+
+        context.Document.DefaultView!.Location.Href = url;
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        // As in the specification, the previous entry of the activation is exposed only when it is same-origin
+        Assert.Equal(url, context.Document.Url);
+        Assert.Equal(expected, context.Document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Theory]
     [InlineData(false, "same-origin true,cross-origin false")]
     [InlineData(true, "same-origin true,cross-origin true")]
     public async Task Prerender_NestedCrossOriginFrames_WaitForTheActivationUnlessTheirContainerDocumentOptedIn(bool optIn, string expected)

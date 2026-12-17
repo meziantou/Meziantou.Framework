@@ -236,7 +236,7 @@ internal sealed class SvgPathGeometry
         var left = Math.Abs(middle - from) / 6 * (speedFrom + (4 * speedLeft) + speedMiddle);
         var right = Math.Abs(to - middle) / 6 * (speedMiddle + (4 * speedRight) + speedTo);
         var difference = left + right - whole;
-        if (depth >= MaxSubdivisionDepth || Math.Abs(difference) <= 15 * tolerance)
+        if (depth >= MaxSubdivisionDepth || !double.IsFinite(difference) || Math.Abs(difference) <= 15 * tolerance)
             return left + right + (difference / 15);
 
         return AdaptiveSimpson(arc, from, middle, speedFrom, speedLeft, speedMiddle, left, tolerance / 2, depth + 1)

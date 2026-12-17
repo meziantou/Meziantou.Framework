@@ -286,6 +286,22 @@ public sealed class SvgPathDataTests
         Assert.Equal(expected, ((SvgPathElement)document.GetElementById("target")!).GetTotalLength(), 0.001f);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Arc_EndpointsBelowThePrecisionOfTheEllipse_IsAStraightLine()
+    {
+        // In the space of the ellipse, both endpoints are the same point: the arc has no center and is a line
+        Assert.False(SvgPathData.SvgArc.TryCreate(new SvgPathData.SvgPoint(1e20, 0), 1e30, 1e30, 45, largeArc: false, sweep: false, new SvgPathData.SvgPoint(1e20, 1), out _));
+
+        var length = CpuTimeBudget.Run("Measuring arcs whose endpoints are below the precision of their ellipse", TimeSpan.FromSeconds(2), () =>
+        {
+            var path = CreatePath("M 1e20 0" + string.Concat(Enumerable.Repeat(" A 1e30 1e30 45 0 0 1e20 1 A 1e30 1e30 45 0 0 1e20 0", 500)));
+            var totalLength = path.GetTotalLength();
+            path.GetPointAtLength(totalLength / 2);
+            return totalLength;
+        });
+        Assert.Equal(1000, length);
+    }
+
     [Fact]
     public void Geometry_FollowsTheChangesOfTheDProperty()
     {

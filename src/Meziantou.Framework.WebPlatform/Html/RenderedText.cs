@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Html;
 
@@ -227,8 +228,23 @@ internal sealed class RenderedText
         Svg,
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private bool CollectChildrenOnNewStack(Node parent, ComputedStyle parentStyle, ChildrenMode mode)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            CollectChildren(parent, parentStyle, mode);
+            return true;
+        });
+
     private void CollectChildren(Node parent, ComputedStyle parentStyle, ChildrenMode mode)
     {
+        // The text of a deeply nested tree is collected on a new stack instead of overflowing the stack of the thread
+        if (!StackGuard.HasSufficientStack)
+        {
+            CollectChildrenOnNewStack(parent, parentStyle, mode);
+            return;
+        }
+
         Element? summary = null;
         if (mode == ChildrenMode.ClosedDetails)
         {

@@ -131,6 +131,20 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedElements_InnerTextAndSelectedText_DoNotOverflowTheStack()
+    {
+        RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            Assert.Equal("x", document.Body!.InnerText);
+            var range = document.CreateRange();
+            range.SelectNodeContents(document.Body);
+            var selection = document.GetSelection()!;
+            selection.AddRange(range);
+            Assert.Equal("x", selection.ToString());
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_IncrementalPatchOfDeepSubtree_DoesNotOverflowTheStack()
     {
         // The patch builds the boxes of the outermost element again, with all its descendants (the ancestors of the changed

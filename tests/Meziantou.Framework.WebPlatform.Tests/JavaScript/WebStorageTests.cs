@@ -48,6 +48,23 @@ public sealed class WebStorageTests : IDisposable
     }
 
     [Fact]
+    public void StorageShed_TheOriginsOfASiteShareFiveTimesTheQuota()
+    {
+        var shed = new StorageShed(quota: 10);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(shed.SetItem($"https://a{i}.example.com", "key", "1234567"));
+        }
+
+        Assert.False(shed.SetItem("https://a5.example.com", "key", "1"));
+        Assert.True(shed.SetItem("https://other.example", "key", "1234567"));
+
+        // An item that is removed or replaced by a smaller one frees space for the other origins of the site
+        Assert.True(shed.SetItem("https://a0.example.com", "key", "1"));
+        Assert.True(shed.SetItem("https://a5.example.com", "key", "1"));
+    }
+
+    [Fact]
     public void LocalStorage_MethodsAndNamedProperties()
     {
         var document = Load("""

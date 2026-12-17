@@ -176,6 +176,8 @@ Assert.Equal([new("theme", "dark")], storage.GetItems("https://example.com"));
 <!-- endref -->
 
 - The items are kept per origin, with a quota of 5 Mi characters per origin (`new StorageShed(quota)` sets another one).
+  As the group limit of Firefox, the origins of a site (`a.example.com` and `b.example.com`, also in the frames of the
+  other sites) share five times the quota.
   [GetOrigins](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.GetOrigins), [GetItems](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.GetItems), [SetItem](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.SetItem) and [Clear](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.Clear) read and change them from .NET.
 - To keep the items between runs, derive from [WebStoragePersistence](cref:Meziantou.Framework.WebPlatform.Dom.WebStoragePersistence) and give it to the shed:
   `new StorageShed(persistence)`.

@@ -14,7 +14,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </para>
 /// <para>
 /// The items of a storage area are limited by <see cref="Quota"/>: the sum of the lengths of the keys and the values, in
-/// UTF-16 code units. <c>setItem()</c> throws a <c>QuotaExceededError</c> when the new item would exceed it.
+/// UTF-16 code units. <c>setItem()</c> throws a <c>QuotaExceededError</c> when the new item would exceed it. As the group
+/// limit of Firefox, the storage areas of the origins of a site (e.g. <c>a.example.com</c> and <c>b.example.com</c>, in
+/// all the partitions) share five times the quota.
 /// </para>
 /// </remarks>
 public sealed class StorageShed
@@ -22,8 +24,12 @@ public sealed class StorageShed
     /// <summary>The default quota of a storage area: 5 Mi UTF-16 code units (https://storage.spec.whatwg.org/#registered-storage-endpoints: 5 MiB).</summary>
     public const long DefaultQuota = 5 * 1024 * 1024;
 
+    // The storage areas of the origins of a site share this number of times the quota of an area
+    private const int SiteQuotaFactor = 5;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<StorageKey, StorageArea> _areas = [];
+    private readonly Dictionary<string, StorageAreaGroup> _siteGroups = new(StringComparer.Ordinal);
 
     // The browsing contexts created by the application whose groups use the shed (the windows that receive the storage events)
     private readonly List<WeakReference<BrowsingContext>> _browsingContexts = [];
@@ -150,12 +156,26 @@ public sealed class StorageShed
         {
             if (!_areas.TryGetValue(storageKey, out var area))
             {
-                area = storageKey.PartitionNonce is null && storageKey.IsFirstParty && Persistence is { } persistence ? new StorageArea(Quota, persistence, storageKey.Origin) : new StorageArea(Quota);
+                var group = GetSiteGroup(storageKey);
+                area = storageKey.PartitionNonce is null && storageKey.IsFirstParty && Persistence is { } persistence ? new StorageArea(Quota, persistence, storageKey.Origin, group) : new StorageArea(Quota, group);
                 _areas.Add(storageKey, area);
             }
 
             return area;
         }
+    }
+
+    /// <summary>The group of the storage areas of the site of the origin of a storage key (the origin itself when it is opaque).</summary>
+    private StorageAreaGroup GetSiteGroup(StorageKey storageKey)
+    {
+        var site = Urls.UrlParser.Parse(storageKey.Origin, baseUrl: null) is { } url && OriginRecord.FromUrl(url) is { IsOpaque: false } origin ? origin.SerializeSite() : storageKey.Origin;
+        if (!_siteGroups.TryGetValue(site, out var group))
+        {
+            group = new StorageAreaGroup(Quota * SiteQuotaFactor);
+            _siteGroups.Add(site, group);
+        }
+
+        return group;
     }
 
     /// <summary>The number of bytes of the items of the storage key (their UTF-16 code units), for <c>navigator.storage.estimate()</c>: 0 when its area is not loaded.</summary>
@@ -174,10 +194,16 @@ public sealed class StorageShed
     internal void CopyTo(StorageShed target)
     {
         lock (_lock)
+        lock (target._lock)
         {
             foreach (var (key, area) in _areas)
             {
-                target._areas[key] = area.Clone();
+                if (target._areas.Remove(key, out var previous))
+                {
+                    previous.Clear(persist: false);
+                }
+
+                target._areas[key] = area.Clone(target.GetSiteGroup(key));
             }
         }
     }
@@ -372,19 +398,22 @@ internal sealed class StorageArea
     private readonly Lock _lock = new();
     private readonly OrderedDictionary<string, string> _map = new(StringComparer.Ordinal);
     private readonly long _quota;
+    private readonly StorageAreaGroup? _group;
     private readonly WebStoragePersistence? _persistence;
     private readonly string _origin = "";
     private long _size;
 
-    public StorageArea(long quota)
+    public StorageArea(long quota, StorageAreaGroup? group = null)
     {
         _quota = quota;
+        _group = group;
     }
 
     /// <summary>Creates a map with the persisted items of the origin, whose changes are stored by the persistence.</summary>
-    public StorageArea(long quota, WebStoragePersistence persistence, string origin)
+    public StorageArea(long quota, WebStoragePersistence persistence, string origin, StorageAreaGroup? group = null)
     {
         _quota = quota;
+        _group = group;
         _persistence = persistence;
         _origin = origin;
         foreach (var (key, value) in persistence.LoadItems(origin))
@@ -404,6 +433,9 @@ internal sealed class StorageArea
             _map[key] = value;
             _size += value.Length;
         }
+
+        // The loaded items count in the size of the site, even beyond its quota
+        _group?.Add(_size);
     }
 
     /// <summary>The number of UTF-16 code units of the keys and of the values.</summary>
@@ -498,6 +530,9 @@ internal sealed class StorageArea
             if (newSize > _quota && newSize > _size)
                 throw new QuotaExceededError("The quota of the storage area is exceeded", quota: null, requested: null);
 
+            if (_group is not null && !_group.TryAdd(newSize - _size))
+                throw new QuotaExceededError("The quota of the storage areas of the site is exceeded", quota: null, requested: null);
+
             if (_persistence is not null)
             {
                 try
@@ -506,6 +541,7 @@ internal sealed class StorageArea
                 }
                 catch (Exception ex)
                 {
+                    _group?.Add(_size - newSize);
                     throw new QuotaExceededError("The item cannot be stored", ex);
                 }
             }
@@ -527,6 +563,7 @@ internal sealed class StorageArea
             _persistence?.RemoveItem(_origin, key);
             _map.Remove(key);
             _size -= key.Length + oldValue.Length;
+            _group?.Add(-(key.Length + oldValue.Length));
             return true;
         }
     }
@@ -545,23 +582,54 @@ internal sealed class StorageArea
             }
 
             _map.Clear();
+            _group?.Add(-_size);
             _size = 0;
             return true;
         }
     }
 
-    /// <summary>Returns a copy of the map in memory (the session storage, which is not persisted).</summary>
-    public StorageArea Clone()
+    /// <summary>Returns a copy of the map in memory (the session storage, which is not persisted), whose size counts in <paramref name="group"/>.</summary>
+    public StorageArea Clone(StorageAreaGroup? group)
     {
         lock (_lock)
         {
-            var clone = new StorageArea(_quota) { _size = _size };
+            var clone = new StorageArea(_quota, group) { _size = _size };
             foreach (var (key, value) in _map)
             {
                 clone._map.Add(key, value);
             }
 
+            group?.Add(_size);
             return clone;
+        }
+    }
+}
+
+/// <summary>The storage areas of the origins of a site in a <see cref="StorageShed"/>: their total size is limited.</summary>
+internal sealed class StorageAreaGroup(long quota)
+{
+    private readonly Lock _lock = new();
+    private long _size;
+
+    /// <summary>Adds the growth of an area, and returns false when it would exceed the quota of the group.</summary>
+    public bool TryAdd(long delta)
+    {
+        lock (_lock)
+        {
+            if (delta > 0 && _size + delta > quota)
+                return false;
+
+            _size += delta;
+            return true;
+        }
+    }
+
+    /// <summary>Adds a change of the size of an area, beyond the quota (the loaded and copied items).</summary>
+    public void Add(long delta)
+    {
+        lock (_lock)
+        {
+            _size += delta;
         }
     }
 }

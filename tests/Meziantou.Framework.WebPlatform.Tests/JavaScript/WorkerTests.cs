@@ -614,6 +614,33 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Worker_BlobUrls_AreRevokedWhenTheWorkerOfADestroyedDocumentEnds()
+    {
+        AddScript("https://example.com/dir/blob.js", "postMessage(URL.createObjectURL(new Blob(['hello'])));");
+        var document = Load("""
+            <iframe></iframe>
+            <script>
+              const worker = new frames[0].Worker('blob.js');
+              worker.onmessage = e => document.title = e.data;
+            </script>
+            """);
+
+        var url = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse(await WaitForTitleAsync(document), baseUrl: null)!;
+        var store = Meziantou.Framework.WebPlatform.Dom.FileApi.BlobUrlStore.Get(document);
+        Assert.NotNull(store.Resolve(url));
+
+        // The document that created the worker is destroyed, which ends the worker: the URLs it created are revoked
+        document.QuerySelector("iframe")!.Remove();
+        var stopwatch = Stopwatch.StartNew();
+        while (store.Resolve(url) is not null)
+        {
+            Assert.True(stopwatch.Elapsed < Timeout, "The blob URL of the worker is not revoked");
+            await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task BroadcastChannel_BetweenAWindowAndAWorker()
     {
         AddScript("https://example.com/dir/worker.js", """

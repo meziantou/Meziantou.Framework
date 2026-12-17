@@ -31,6 +31,7 @@ internal sealed class WorkerAgent
         Owner = owner;
         Options = owner.Options;
         CreatorDocument = owner.EnvironmentDocument;
+        BlobUrlStore = Dom.FileApi.BlobUrlStore.Get(CreatorDocument);
         CookieJar = CreatorDocument.CookieJar;
         CreatorIsSecureContext = owner.IsSecureContext;
         CreatorCrossOriginIsolated = owner.CrossOriginIsolated;
@@ -86,6 +87,12 @@ internal sealed class WorkerAgent
     public Document? CreatorDocument { get; }
 
     public CookieJar? CookieJar { get; }
+
+    /// <summary>
+    /// The blob URL store of the worker (https://w3c.github.io/FileAPI/#BlobURLStore): the store of its creator when it was
+    /// created, or null for a service worker (see <see cref="Dom.FileApi.BlobUrlStore.Get(Document)"/>).
+    /// </summary>
+    public Dom.FileApi.BlobUrlStore? BlobUrlStore { get; }
 
     public bool CreatorIsSecureContext { get; }
 

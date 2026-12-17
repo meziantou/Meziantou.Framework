@@ -30,9 +30,16 @@ internal sealed class BlobUrlStore
     private readonly Dictionary<string, (MediaSource Source, Document Environment, StorageKey? StorageKey)> _mediaSources = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
 
-    /// <summary>Gets the store used by a document: the one of its browsing context group (the one of the creator of a worker for the document of a worker).</summary>
+    /// <summary>
+    /// Gets the store used by a document: the one of its browsing context group (the one of the creator of a worker for the
+    /// document of a worker). A worker uses the store resolved when it was created for its whole life: its creator may be
+    /// destroyed, and lose its browsing context, while the worker still runs.
+    /// </summary>
     public static BlobUrlStore Get(Document document)
     {
+        if (document.WorkerGlobal?.Agent.BlobUrlStore is { } workerStore)
+            return workerStore;
+
         return document.EnvironmentBrowsingContext?.Top.BlobUrls ?? DocumentStores.GetValue(document.EnvironmentRootDocument, static _ => new BlobUrlStore());
     }
 

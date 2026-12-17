@@ -40,7 +40,8 @@ fails.
   its children twice to find these margins, so the time of the layout grows exponentially with the depth. A `munder`,
   `mover` or `munderover` element whose children are all stretchy operators along the inline axis, nested in 8 or more
   such elements, does not stretch its children to the widest of them: each of these elements lays out its children
-  twice to find this width, so the time of the layout grows exponentially with the depth.
+  twice to find this width, so the time of the layout grows exponentially with the depth. As in Chromium, an IndexedDB
+  key whose arrays are nested more than 2000 levels deep is not a valid key (a `DataError`); Firefox allows 64 levels.
 - **Nested line-clamp containers.** A line-clamp container (`line-clamp`, `-webkit-line-clamp`) is laid out several
   times to find its clamp point, and each of these layouts lays out the line-clamp containers nested in it. The engine
   usually reuses the layouts of the nested containers, but not in the layouts that do not use the results of the

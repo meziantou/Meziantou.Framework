@@ -70,6 +70,51 @@ public sealed class StorageEncodingTests
     }
 
     [Fact]
+    public void Keys_DeeplyNestedArrays_RoundTrip()
+    {
+        const int Depth = 100_000;
+        var key = IdbKey.FromNumber(1);
+        for (var i = 0; i < Depth; i++)
+        {
+            key = IdbKey.FromArray([IdbKey.FromString("a"), key]);
+        }
+
+        var encoded = key.Encode();
+        var decoded = IdbKey.Decode(encoded);
+        Assert.Equal(key, decoded);
+        Assert.Equal(encoded, decoded.Encode());
+
+        var text = decoded.ToString();
+        Assert.Equal(string.Concat(Enumerable.Repeat("[\"a\", ", Depth)) + "1" + new string(']', Depth), text);
+
+        var value = Assert.IsType<object?[]>(DotNetIndexedDBValueOperations.Instance.ConvertToValue(decoded));
+        for (var i = 1; i < Depth; i++)
+        {
+            Assert.Equal("a", value[0]);
+            value = Assert.IsType<object?[]>(value[1]);
+        }
+
+        Assert.Equal(new object?[] { "a", 1d }, value);
+    }
+
+    [Fact]
+    public void Keys_ListsNestedTooDeeply_AreNotValidKeys()
+    {
+        object?[] list = [1];
+        for (var i = 1; i < IdbKey.MaximumDepth; i++)
+        {
+            list = [list];
+        }
+
+        Assert.NotNull(DotNetIndexedDBValueOperations.Instance.ConvertToKey(list));
+        Assert.Null(DotNetIndexedDBValueOperations.Instance.ConvertToKey(new object?[] { list }));
+
+        var cyclic = new List<object?>();
+        cyclic.Add(cyclic);
+        Assert.Null(DotNetIndexedDBValueOperations.Instance.ConvertToKey(cyclic));
+    }
+
+    [Fact]
     public void Keys_NegativeZeroIsZero()
     {
         Assert.Equal(IdbKey.FromNumber(0), IdbKey.FromNumber(-0.0));

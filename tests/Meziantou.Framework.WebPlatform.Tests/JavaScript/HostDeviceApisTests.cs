@@ -3065,6 +3065,45 @@ public sealed class HostDeviceApisTests : IDisposable
             """));
     }
 
+    private sealed class SharedIconProvider : ContactsProvider
+    {
+        public WebPlatform.Dom.FileApi.Blob Icon { get; } = new(["icon"], new WebPlatform.Dom.FileApi.BlobPropertyBag { Type = "image/png" });
+
+        public override Task<IReadOnlyList<UserContact>> SelectAsync(ContactPickerRequest request)
+            => Task.FromResult<IReadOnlyList<UserContact>>([new UserContact { Icons = [Icon] }]);
+    }
+
+    [Fact]
+    public async Task Contacts_Select_IconsAreNewBlobsOfTheWindow()
+    {
+        // The provider returns the same Blob to the windows of both origins: each select() gets its own Blob, in the realm of the window
+        var options = new BrowsingContextOptions { Contacts = new ContactsOptions { Provider = new SharedIconProvider() } };
+        const string SelectScript = """
+            (async () => {
+              const icon = (await navigator.contacts.select(['icon']))[0].icon[0];
+              window.icon = icon;
+              document.title = [icon instanceof Blob, icon.constructor === Blob, icon.type, await icon.text()].join();
+            })()
+            """;
+
+        var document = Load("", options);
+        Activate(document);
+        Assert.Equal("true,true,image/png,icon", await RunAsync(document, SelectScript));
+
+        var other = Load("", options, "https://other.example/");
+        Activate(other);
+        Assert.Equal("true,true,image/png,icon", await RunAsync(other, SelectScript));
+
+        Activate(other);
+        Assert.Equal("false", await RunAsync(other, """
+            (async () => {
+              const previous = window.icon;
+              const icon = (await navigator.contacts.select(['icon']))[0].icon[0];
+              document.title = icon === previous;
+            })()
+            """));
+    }
+
     [Fact]
     public async Task Contacts_WithoutProvider_SupportsNoProperty()
     {

@@ -1099,7 +1099,9 @@ var options = new BrowsingContextOptions
 
 - `getDevices()` returns the connected devices that the origin can use (override
   [IsAllowed](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.IsAllowed) to use your own permission storage), and
-  `device.forget()` revokes the permission. The devices of the
+  `device.forget()` revokes the permission, as [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.Revoke)
+  does: as in Chromium, the `USBDevice` objects of the origin are then disconnected from the device (their session
+  ends, and their operations fail with a `NotFoundError`). The devices of the
   [WebUSB blocklist](https://github.com/WICG/webusb/blob/main/blocklist.txt) (security keys) are never offered.
 - An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
   `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque

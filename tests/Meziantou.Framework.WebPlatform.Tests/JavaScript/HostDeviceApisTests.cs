@@ -1836,6 +1836,38 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Usb_RevokedPermission_DisconnectsTheDevice()
+    {
+        var usb = new UsbProvider();
+        var device = new LoopbackUsbDevice();
+        usb.Connect(device);
+        usb.Allow(device, "https://example.com");
+        var document = Load("<script>" + UsbScript + "</script>", new BrowsingContextOptions { Usb = new UsbOptions { Provider = usb } });
+
+        Assert.Equal("true", await RunAsync(document, """
+            navigator.usb.getDevices().then(async ([device]) => {
+              window.device = device;
+              await device.open();
+              await device.selectConfiguration(1);
+              await device.claimInterface(0);
+              document.title = device.opened;
+            })
+            """));
+
+        usb.Revoke(device, "https://example.com");
+        await RunAsync(document);
+        Assert.Equal("false,NotFoundError,NotFoundError,0", await RunAsync(document, """
+            (async () => {
+              const results = [device.opened];
+              await device.transferIn(1, 3).catch(e => results.push(e.name));
+              await device.open().catch(e => results.push(e.name));
+              results.push((await navigator.usb.getDevices()).length);
+              document.title = results.join();
+            })()
+            """));
+    }
+
+    [Fact]
     public async Task Usb_ConnectAndDisconnectEvents()
     {
         var usb = new UsbProvider();

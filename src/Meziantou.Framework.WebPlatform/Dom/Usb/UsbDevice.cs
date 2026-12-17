@@ -565,6 +565,21 @@ public sealed class UsbDevice
         Array.Fill(_claimedInterface, value: false);
     }
 
+    /// <summary>
+    /// The origin is not allowed to use the device anymore (<see cref="Forget"/>, or <see cref="UsbProvider.Revoke"/>): as
+    /// in Chromium, the object is disconnected from the device, its pending operations fail with a <c>NotFoundError</c>,
+    /// and its session ends.
+    /// </summary>
+    internal void OnPermissionRevoked()
+    {
+        var session = _session;
+        OnDisconnected();
+        if (session is not null)
+        {
+            _ = CloseSessionAsync(session);
+        }
+    }
+
     /// <summary>Whether an interface of a configuration is claimed (https://usb.spec.whatwg.org/#usbinterface-find-if-the-interface-is-claimed).</summary>
     /// <remarks>As in Chromium, the configuration is the current one when it has its value (an object created by the scripts too).</remarks>
     internal bool IsClaimed(UsbInterface usbInterface)

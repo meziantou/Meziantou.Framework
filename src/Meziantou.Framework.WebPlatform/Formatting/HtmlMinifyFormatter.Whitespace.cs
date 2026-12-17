@@ -24,6 +24,10 @@ public sealed partial class HtmlMinifyFormatter
         private readonly StyleEngine _styleEngine;
         private readonly Dictionary<Element, ElementInfo> _elements = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<(Element Element, bool After), string?> _pseudoTexts = [];
+
+        /// <summary>Whether the nodes are in a head element (see <see cref="IsInHead"/>).</summary>
+        private readonly Dictionary<Node, bool> _inHead = new(ReferenceEqualityComparer.Instance);
+        private readonly List<Node> _inHeadPath = [];
         private readonly Dictionary<Text, string> _texts;
 
         /// <summary>The lists of the contexts that were processed, reused by the next contexts.</summary>
@@ -468,15 +472,33 @@ public sealed partial class HtmlMinifyFormatter
             element.TagId is TagId.Img or TagId.Input or TagId.Textarea or TagId.Select or TagId.Button or TagId.Iframe or TagId.Embed or
                 TagId.Object or TagId.Video or TagId.Audio or TagId.Canvas or TagId.Meter or TagId.Progress;
 
-        private static bool IsInHead(Element element)
+        /// <summary>
+        /// Returns whether the element is in a head element. The results of its ancestors are cached, so that the nested
+        /// elements do not walk all their ancestors.
+        /// </summary>
+        private bool IsInHead(Element element)
         {
+            var result = false;
             for (Node? node = element; node is not null; node = node.ParentNode)
             {
+                if (_inHead.TryGetValue(node, out result))
+                    break;
+
+                _inHeadPath.Add(node);
                 if (node is Element { IsHtmlNamespace: true, TagId: TagId.Head })
-                    return true;
+                {
+                    result = true;
+                    break;
+                }
             }
 
-            return false;
+            foreach (var node in _inHeadPath)
+            {
+                _inHead[node] = result;
+            }
+
+            _inHeadPath.Clear();
+            return result;
         }
 
         /// <summary>Returns the text of a ::before or ::after pseudo-element, null when it has no content.</summary>

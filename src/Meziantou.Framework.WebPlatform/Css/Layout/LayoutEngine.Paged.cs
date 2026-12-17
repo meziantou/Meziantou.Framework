@@ -1143,8 +1143,10 @@ internal sealed partial class LayoutEngine
             // be parallel flows too, e.g. a body as tall as the root element, whose margins make it overflow the root: their
             // contents break before)
             // The item may also break after the break of the flow of the container, at the end of a truncated margin that contains it
-            // (a forced break after a block whose block-end margin ends after the end of the fragmentainer)
-            var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start + BreakAnchorEpsilon
+            // (a forced break after a block whose block-end margin ends after the end of the fragmentainer), or at its own start (a
+            // forced break after empty boxes whose margins collapse with the start of the box, see ColumnBreaker.GetForcedBreakBefore:
+            // the first range of the map starts at negative infinity, a range that starts at the start of the item follows a break)
+            var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start - BreakAnchorEpsilon
                 && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)
                     || (rangeStart > position && breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon)) ? rangeStart : position;
             var inner = GetInnerBreakPosition(breakItem.Flow, start, index);

@@ -2623,7 +2623,7 @@ internal sealed class FragmentationFlow
             var forcedPosition = Math.Max(previousBottom, nextTop - marginStart);
             var marginEnd = previous is BoxFragment marginBox ? Math.Max(0, GetCollapsedBlockEndMargin(marginBox, _writingDirection)) : 0;
             var isBetweenMargins = forcedPosition - previousBottom <= marginEnd + Epsilon;
-            AddCandidate(new BreakCandidate(forcedPosition, previousBottom, BreakAppeal.Forced) { EndsWithContent = endsWithContent, IsBetweenMargins = isBetweenMargins }, context);
+            AddCandidate(new BreakCandidate(forcedPosition, previousBottom, BreakAppeal.Forced) { EndsWithContent = endsWithContent, IsBetweenMargins = isBetweenMargins, IsBetweenSiblings = true }, context);
             if (isBetweenMargins && forcedPosition > previousBottom + Epsilon)
             {
                 // (the truncated margin: the boxes that end in it end at the break, see ColumnBreaker.Advance)

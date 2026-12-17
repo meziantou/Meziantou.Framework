@@ -214,6 +214,46 @@ public sealed class WebSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task Message_LongerThanTheLimitFailsTheConnection()
+    {
+        // A compressed message that inflates to more than the limit, and that never ends
+        using var server = new LoopbackServer();
+        var context = CreateContext(DocumentLoader.Create());
+        var serverTask = Task.Run(async () =>
+        {
+            var (socket, _) = await server.AcceptAsync(deflate: true);
+            using (socket)
+            {
+                var chunk = new byte[16 * 1024 * 1024];
+                try
+                {
+                    for (var i = 0; i <= WebSocket.MaxMessageLength / chunk.Length; i++)
+                    {
+                        await socket.SendAsync(chunk, WebSocketMessageType.Binary, endOfMessage: false, CancellationToken.None);
+                    }
+                }
+                catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or IOException)
+                {
+                }
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var document = Load(context, $$"""
+            <script>
+              const ws = new WebSocket('ws://127.0.0.1:{{server.Port}}/');
+              const log = [];
+              ws.onmessage = () => log.push('message');
+              ws.onerror = () => log.push('error');
+              ws.onclose = e => { log.push('close:' + e.code); document.title = log.join('|'); };
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Contains("close:", StringComparison.Ordinal), () => document.Title);
+        Assert.Equal("error|close:1006", document.Title);
+        await serverTask;
+    }
+
+    [Fact]
     public void Constructor_ValidatesTheUrlAndTheProtocols()
     {
         var context = CreateContext(new StubLoader());

@@ -19960,6 +19960,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public const ushort Closed = 3;
         public const ushort Closing = 2;
         public const ushort Connecting = 0;
+        public const int MaxMessageLength = 268435456;
         public const ushort Open = 1;
         public Meziantou.Framework.WebPlatform.Dom.BinaryType BinaryType { get => throw null; set { } }
         public ulong BufferedAmount { get => throw null; }

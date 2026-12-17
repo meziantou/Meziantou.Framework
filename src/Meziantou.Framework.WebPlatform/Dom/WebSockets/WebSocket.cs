@@ -24,6 +24,10 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// global object cannot connect: its <see cref="ReadyState"/> is <see cref="Closed"/>.
 /// </para>
 /// <para>
+/// A received message is limited to <see cref="MaxMessageLength"/> bytes (once decompressed): a longer message fails the
+/// connection.
+/// </para>
+/// <para>
 /// A WebSocket that is connecting or closing is an asynchronous operation of its event loop (see
 /// <see cref="DomEventLoop.RunUntilIdleAsync"/>), as are the messages that are being sent. An open connection that waits
 /// for messages is not: <see cref="DomEventLoop.RunUntilIdleAsync"/> does not wait for the next message. The WebSockets of
@@ -37,6 +41,13 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 public sealed class WebSocket : EventTarget
 #pragma warning restore CA1001
 {
+    /// <summary>
+    /// The maximum length of a received message, once decompressed (256 MiB, as <see cref="DocumentLoader.DefaultMaxResponseBodyLength"/>):
+    /// a longer message fails the connection.
+    /// </summary>
+    [NotInIdl("The limit of the received messages")]
+    public const int MaxMessageLength = 256 * 1024 * 1024;
+
     private const int ReceiveBufferSize = 16 * 1024;
 
     /// <summary>The WebSockets of each global object that are not closed, for the unloading document cleanup steps.</summary>
@@ -707,6 +718,13 @@ public sealed class WebSocket : EventTarget
                             _flowControl?.OnCloseFrameProcessed();
                         }
                     });
+                    return;
+                }
+
+                // A message that never ends, or that inflates to more than the limit, fails the connection
+                if ((long)message.WrittenCount + result.Count > MaxMessageLength)
+                {
+                    _eventLoop!.QueueTask(() => OnConnectionError(webSocket, abnormalClosure: false));
                     return;
                 }
 

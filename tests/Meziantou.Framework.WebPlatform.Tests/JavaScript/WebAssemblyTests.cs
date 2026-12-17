@@ -1462,6 +1462,71 @@ public sealed class WebAssemblyTests : IDisposable
     }
 
     [Fact]
+    public void SharedMemoryWaiters_AsyncWaitsAreLimitedPerAgent()
+    {
+        using var memory = new BlockingSharedMemory();
+        var waiters = new WasmSharedMemoryWaiters(memory);
+        using var agent = new CancellationTokenSource();
+        using var otherAgent = new CancellationTokenSource();
+        var completions = 0;
+        try
+        {
+            for (var i = 0; i < WasmSharedMemoryWaiters.MaxAsyncWaitsPerAgent; i++)
+            {
+                Assert.True(waiters.WaitAsync(0, 0, 4, timeout: null, _ => Interlocked.Increment(ref completions), agent.Token));
+            }
+
+            // The agent cannot add more waits, but the other agents still can
+            Assert.False(waiters.WaitAsync(0, 0, 4, timeout: null, _ => { }, agent.Token));
+            Assert.True(waiters.WaitAsync(0, 0, 4, timeout: null, _ => Interlocked.Increment(ref completions), otherAgent.Token));
+        }
+        finally
+        {
+            agent.Cancel();
+            otherAgent.Cancel();
+            memory.ReleaseAll();
+        }
+
+        // The waits of a stopped agent end, and free their places
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (Volatile.Read(ref completions) < WasmSharedMemoryWaiters.MaxAsyncWaitsPerAgent + 1)
+        {
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), "The waits did not end");
+            Thread.Sleep(10);
+        }
+    }
+
+    /// <summary>A shared memory whose waits block until they time out or the memory is notified.</summary>
+    private sealed class BlockingSharedMemory : WasmMemory, IDisposable
+    {
+        private readonly ManualResetEventSlim _released = new();
+
+        public override WasmMemoryType Type { get; } = new(minimum: 1, maximum: 1, is64: false, shared: true);
+
+        public override byte[] Data => throw new NotSupportedException();
+
+        public override ulong Size => 1;
+
+        public override ulong Grow(ulong delta) => throw new NotSupportedException();
+
+        public void ReleaseAll() => _released.Set();
+
+        public void Dispose() => _released.Dispose();
+
+        public override uint AtomicNotify(ulong address, uint count)
+        {
+            _released.Set();
+            return 0;
+        }
+
+        public override WasmWaitResult AtomicWait(ulong address, long expected, int size, TimeSpan? timeout, WasmWaitSignal? signal = null)
+        {
+            signal?.Attach(static () => true);
+            return _released.Wait(timeout ?? System.Threading.Timeout.InfiniteTimeSpan) ? WasmWaitResult.Ok : WasmWaitResult.TimedOut;
+        }
+    }
+
+    [Fact]
     public async Task Documentation_WebAssemblySharedMemory()
     {
         #region WebPlatformWasm_SharedMemory

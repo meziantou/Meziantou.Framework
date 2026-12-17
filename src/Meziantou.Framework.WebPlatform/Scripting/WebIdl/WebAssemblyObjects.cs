@@ -182,7 +182,8 @@ internal sealed class WebAssemblyHost(IWebIdlHost host, Func<ulong, ulong, WasmS
 /// The waiters of the data block of a shared memory: <c>Atomics.wait</c>, <c>Atomics.waitAsync</c> and <c>Atomics.notify</c>
 /// use the atomic instructions of the memory, so that the scripts and the WebAssembly code notify each other. A blocking
 /// wait waits on the thread of the agent; an asynchronous wait waits on a thread of its own (at most
-/// <see cref="MaxAsyncWaits"/> in the process), which stops when the agent stops.
+/// <see cref="MaxAsyncWaits"/> in the process and <see cref="MaxAsyncWaitsPerAgent"/> per agent), which stops when the agent
+/// stops.
 /// </summary>
 /// <remarks>
 /// The memory is referenced weakly: the native memory keeps the data block alive, which references its waiters, so a
@@ -195,12 +196,20 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
     /// <summary>The maximum number of asynchronous waits of the process: each one has a thread.</summary>
     internal const int MaxAsyncWaits = 1024;
 
+    /// <summary>
+    /// The maximum number of asynchronous waits of an agent (identified by the token that stops its waits), so that the waits
+    /// of an agent do not use all the waits of the process.
+    /// </summary>
+    internal const int MaxAsyncWaitsPerAgent = MaxAsyncWaits / 8;
+
     /// <summary>How long the caller of <see cref="WaitAsync"/> stays a waiter after the thread of the wait is about to wait.</summary>
     private static readonly TimeSpan HandOffDuration = TimeSpan.FromMilliseconds(1);
 
     /// <summary>The maximum duration of the hand-off of a wait, or of the cancellation of a wait.</summary>
     private static readonly TimeSpan MaxHandOffDuration = TimeSpan.FromSeconds(1);
 
+    private static readonly Lock AsyncWaitsLock = new();
+    private static readonly Dictionary<CancellationToken, int> AgentAsyncWaits = [];
     private static int s_asyncWaits;
 
     private readonly WeakReference<WasmMemory> _memory = new(target);
@@ -240,11 +249,8 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
             return true;
         }
 
-        if (Interlocked.Increment(ref s_asyncWaits) > MaxAsyncWaits)
-        {
-            Interlocked.Decrement(ref s_asyncWaits);
+        if (!TryAddAsyncWait(cancellationToken))
             return false;
-        }
 
         var wait = new AsyncWait(memory, byteIndex, expectedValue, size, timeout, completed, cancellationToken);
         try
@@ -253,7 +259,7 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
         }
         catch
         {
-            Interlocked.Decrement(ref s_asyncWaits);
+            RemoveAsyncWait(cancellationToken);
             throw;
         }
 
@@ -284,6 +290,36 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
 
             if (handedOff || System.Diagnostics.Stopwatch.GetElapsedTime(start) > MaxHandOffDuration)
                 return true;
+        }
+    }
+
+    private static bool TryAddAsyncWait(CancellationToken agent)
+    {
+        lock (AsyncWaitsLock)
+        {
+            AgentAsyncWaits.TryGetValue(agent, out var agentWaits);
+            if (s_asyncWaits >= MaxAsyncWaits || agentWaits >= MaxAsyncWaitsPerAgent)
+                return false;
+
+            s_asyncWaits++;
+            AgentAsyncWaits[agent] = agentWaits + 1;
+            return true;
+        }
+    }
+
+    private static void RemoveAsyncWait(CancellationToken agent)
+    {
+        lock (AsyncWaitsLock)
+        {
+            s_asyncWaits--;
+            if (AgentAsyncWaits.TryGetValue(agent, out var agentWaits) && agentWaits > 1)
+            {
+                AgentAsyncWaits[agent] = agentWaits - 1;
+            }
+            else
+            {
+                AgentAsyncWaits.Remove(agent);
+            }
         }
     }
 
@@ -399,7 +435,7 @@ internal sealed class WasmSharedMemoryWaiters(WasmMemory target) : ISharedDataBl
             }
             finally
             {
-                Interlocked.Decrement(ref s_asyncWaits);
+                RemoveAsyncWait(cancellationToken);
             }
         }
     }

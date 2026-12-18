@@ -517,6 +517,26 @@ public sealed class WasmRuntimeTests
     }
 
     [Theory]
+    [InlineData("(module (func (result i32) unreachable))")]
+    [InlineData("(module (func (result (ref any)) unreachable unreachable))")]
+    [InlineData("(module (func (result i32 i64) (block unreachable) unreachable))")]
+    public void GetStack_EndOfUnreachableCodeIsInTheStackOfTheFunction(string text)
+    {
+        // Fuzz regression: the end of a function returns its results, which no instruction pushed
+        using var runtime = new WasmRuntime();
+        var module = (ManagedModule)runtime.Compile(WasmRuntime.WatToWasm(text));
+        var code = Assert.Single(module.Info.Code);
+        var stack = code.GetStack(module.Info);
+        Assert.NotNull(stack);
+        Assert.Equal(code.Results.Length, stack.Heights[^1]);
+        for (var i = 0; i < code.Code.Length; i++)
+        {
+            Assert.InRange(stack.Pops[i], 0, stack.Heights[i]);
+            Assert.InRange(stack.Heights[i], 0, code.MaxStackHeight);
+        }
+    }
+
+    [Theory]
     [InlineData("empty")]
     [InlineData("truncated")]
     [InlineData("corrupted")]

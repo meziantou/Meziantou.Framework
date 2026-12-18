@@ -56,6 +56,12 @@ internal static class TdsResponseSerializer
     /// <summary>The number of 1/300 seconds in a day, the unit of the time of a <c>datetime</c> value.</summary>
     private const long SqlDateTimeUnitsPerDay = 300 * 60 * 60 * 24;
 
+    /// <summary>The days from 1900-01-01 to 1753-01-01, the first day of a <c>datetime</c> value.</summary>
+    private const int SqlDateTimeMinDays = -53690;
+
+    /// <summary>The days from 1900-01-01 to 9999-12-31, the last day of a <c>datetime</c> value.</summary>
+    private const int SqlDateTimeMaxDays = 2958463;
+
     private static readonly UInt128 MaxDecimalMagnitude = ComputeMaxDecimalMagnitude();
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
@@ -1525,24 +1531,24 @@ internal static class TdsResponseSerializer
     /// <remarks>
     /// The time is rounded to the nearest 1/300 second, as SQL Server and <see cref="System.Data.SqlTypes.SqlDateTime"/>
     /// do: .123 is sent as 37/300 (.1233) and the client reads .123, where truncating would give 36/300 (.120). A time
-    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day. On 9999-12-31, there is no
-    /// next day: as SQL Server does (error 242), such a value is out of the range of <c>datetime</c>, whose last value is
-    /// 23:59:59.997.
+    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day. As SQL Server does (error
+    /// 242), a value out of the range of <c>datetime</c> once rounded, before 1753-01-01 or after 9999-12-31 23:59:59.997,
+    /// is rejected.
     /// </remarks>
-    /// <exception cref="OverflowException">The value rounds past 9999-12-31 23:59:59.997.</exception>
+    /// <exception cref="OverflowException">The value, once rounded, is before 1753-01-01 or after 9999-12-31 23:59:59.997.</exception>
     private static void WriteSqlDateTimeValue(BinaryWriter writer, DateTime value)
     {
         var days = (value.Date - SqlEpoch).Days;
         var units = ((value.TimeOfDay.Ticks * 300) + (TimeSpan.TicksPerSecond / 2)) / TimeSpan.TicksPerSecond;
         if (units == SqlDateTimeUnitsPerDay)
         {
-            if (value.Date == DateTime.MaxValue.Date)
-            {
-                throw new OverflowException($"The value '{value.ToString("O", CultureInfo.InvariantCulture)}' rounds past 9999-12-31 23:59:59.997, the last value of datetime");
-            }
-
             days++;
             units = 0;
+        }
+
+        if (days is < SqlDateTimeMinDays or > SqlDateTimeMaxDays)
+        {
+            throw new OverflowException($"The value '{value.ToString("O", CultureInfo.InvariantCulture)}' is out of the range of datetime, from 1753-01-01 00:00:00 to 9999-12-31 23:59:59.997");
         }
 
         writer.Write(days);

@@ -52,6 +52,8 @@ local DNSSEC validation. The response is returned only when its signature is val
   other error in the TSIG record throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). [BadSignature](cref:Meziantou.Framework.DnsClient.Response.DnsResponseCode.BadSignature) has the value 16 of [BadVersion](cref:Meziantou.Framework.DnsClient.Response.DnsResponseCode.BadVersion): compare the
   values, not the names.
 - The signature of a response is the [DnsTsigRecord](cref:Meziantou.Framework.DnsClient.Response.Records.DnsTsigRecord), the last of its [AdditionalRecords](cref:Meziantou.Framework.DnsClient.Response.DnsResponseMessage.AdditionalRecords).
+  Its algorithm name must not be compressed (RFC 8945): a response whose TSIG record has a compression pointer in the
+  algorithm name throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException), signed or not.
 
 ## Use DNS cookies
 

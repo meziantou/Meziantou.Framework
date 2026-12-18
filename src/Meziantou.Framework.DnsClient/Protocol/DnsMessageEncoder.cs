@@ -601,7 +601,8 @@ internal static class DnsMessageEncoder
 
     private static DnsTsigRecord ParseTsigRecord(ref DnsWireReader reader)
     {
-        var algorithm = reader.ReadDomainName();
+        // RFC 8945 section 4.2: the algorithm name must not be compressed
+        var algorithm = reader.ReadUncompressedDomainName();
         var timeSigned = ((ulong)reader.ReadUInt16() << 32) | reader.ReadUInt32();
         var fudge = reader.ReadUInt16();
         var macLength = reader.ReadUInt16();

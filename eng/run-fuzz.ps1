@@ -222,10 +222,11 @@ foreach ($target in $Targets) {
             [void]$body.AppendLine()
             [void]$body.AppendLine("Run the target on the input, on any OS (found on $architecture, a failure of a hardware intrinsics path only reproduces there):")
             [void]$body.AppendLine()
-            [void]$body.AppendLine('```bash')
+            # PowerShell, so that the commands run on Windows too, without a Unix shell
+            [void]$body.AppendLine('```powershell')
             [void]$body.AppendLine('dotnet tool restore')
             if ($first.Length -le $MaxIssueInputLength) {
-                [void]$body.AppendLine("echo '$([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($first.FullName)))' | base64 --decode > $($first.Name)")
+                [void]$body.AppendLine("[System.IO.File]::WriteAllBytes(""`$PWD/$($first.Name)"", [Convert]::FromBase64String('$([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($first.FullName)))'))")
             }
 
             [void]$body.AppendLine("dotnet fuzz repro --project $Project --framework $Framework --target $target $($limits -join ' ') $($first.Name)")
@@ -233,7 +234,7 @@ foreach ($target in $Targets) {
             [void]$body.AppendLine()
             [void]$body.AppendLine("Once fixed, add the input to ``$Project/Regressions/$($regressionFolders[$target])``, so that the tests of the project keep checking it:")
             [void]$body.AppendLine()
-            [void]$body.AppendLine('```bash')
+            [void]$body.AppendLine('```powershell')
             [void]$body.AppendLine("dotnet fuzz promote --project $Project --target $target $($first.Name)")
             [void]$body.AppendLine("dotnet test --project $Project")
             [void]$body.AppendLine('```')

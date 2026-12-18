@@ -19,6 +19,14 @@ internal static class DockerApiTransport
 
     private static readonly SearchValues<char> TcpAuthorityTerminators = SearchValues.Create("/\\?#");
 
+    private static readonly SearchValues<char> UriSlashes = SearchValues.Create("/\\");
+
+    /// <summary>The characters of the user information of an address that Go's <c>url.Parse</c> accepts, except <c>@</c>.</summary>
+    private static readonly SearchValues<char> UserInfoCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._:~!$&'()*+,;=%");
+
+    /// <summary>The bidirectional control characters, which <see cref="Uri"/> removes from the address.</summary>
+    private static readonly SearchValues<char> BidiControlCharacters = SearchValues.Create("\u200E\u200F\u202A\u202B\u202C\u202D\u202E");
+
     /// <summary>A daemon to connect to. The certificates of <see cref="Tls"/> are loaded by <see cref="TlsCredentials.Load"/>, and belong to the connection.</summary>
     internal sealed class Endpoint
     {
@@ -414,13 +422,13 @@ internal static class DockerApiTransport
             if (!isContextHost)
                 address = CompleteTcpAddress(address);
 
-            if (Uri.TryCreate(scheme + address, UriKind.Absolute, out var tcpUri))
+            if (TryCreateHttpUri(scheme + address, out var tcpUri))
             {
                 endpoint = Endpoint.ForHttp(tcpUri, tls, source);
                 return true;
             }
         }
-        else if (Uri.TryCreate(dockerHost, UriKind.Absolute, out var uri) &&
+        else if (TryCreateHttpUri(dockerHost, out var uri) &&
                  (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) || uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
         {
             endpoint = Endpoint.ForHttp(uri, uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? tls : null, source);
@@ -429,6 +437,52 @@ internal static class DockerApiTransport
 
         endpoint = null;
         return false;
+    }
+
+    /// <summary>
+    /// Creates the address of a daemon reached over HTTP. An IPv6 address must be closed before the authority ends and be followed only by the port,
+    /// as Go's <c>url.Parse</c> requires in the docker CLI. On .NET 10, <see cref="Uri"/> accepts more, such as a prefix length (<c>[::1/64]</c>) or text after
+    /// the address (<c>[::1][::1]</c>, read as the path), and can throw when it reads such a host. <see cref="Uri"/> also removes the bidirectional control
+    /// characters, which changes the host (<c>tcp://&#x202E;:80</c> would connect to <c>localhost</c>), while the docker CLI keeps them, in a host that never resolves.
+    /// The user information has the characters that Go accepts (<c>validUserinfo</c>), except <c>@</c>, where Go and <see cref="Uri"/> do not end it at the same place.
+    /// </summary>
+    private static bool TryCreateHttpUri(string value, [NotNullWhen(true)] out Uri? uri)
+    {
+        if (!IsSupportedAddress(value))
+        {
+            uri = null;
+            return false;
+        }
+
+        return Uri.TryCreate(value, UriKind.Absolute, out uri);
+    }
+
+    private static bool IsSupportedAddress(string value)
+    {
+        if (value.AsSpan().ContainsAny(BidiControlCharacters))
+            return false;
+
+        var schemeEnd = value.IndexOf(':', StringComparison.Ordinal);
+        var address = value.AsSpan(schemeEnd + 1);
+        var addressStart = address.IndexOfAnyExcept(UriSlashes);
+        address = addressStart < 0 ? [] : address[addressStart..];
+        var authorityLength = address.IndexOfAny(TcpAuthorityTerminators);
+        var authority = authorityLength < 0 ? address : address[..authorityLength];
+
+        // Go ends the user information at the last '@', and Uri at the first one: they only agree when there is one
+        var userInfoLength = authority.LastIndexOf('@');
+        if (userInfoLength >= 0 && authority[..userInfoLength].ContainsAnyExcept(UserInfoCharacters))
+            return false;
+
+        var hostAndPort = authority[(userInfoLength + 1)..];
+        if (hostAndPort.StartsWith('['))
+        {
+            var end = hostAndPort.IndexOf(']');
+            if (end < 0 || (end + 1 < hostAndPort.Length && hostAndPort[end + 1] is not ':'))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>

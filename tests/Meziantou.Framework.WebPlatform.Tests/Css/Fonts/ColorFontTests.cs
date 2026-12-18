@@ -245,6 +245,46 @@ public sealed class ColorFontTests : IDisposable
         Assert.NotSame(FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"), FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"));
     }
 
+    // A shared palette is used by the documents of several threads: they create it and fill its layers at the same time
+    [Fact]
+    public async Task FontPalette_SharedPalette_IsUsedByConcurrentThreads()
+    {
+        var face = FontFile.Load(ColorFont)!.Faces[0];
+        var glyphs = face.ColorGlyphs!;
+        var a = face.GetGlyphId('A');
+        var b = face.GetGlyphId('B');
+        var x = face.GetGlyphId('x');
+        const int WorkerCount = 8;
+        using var barrier = new Barrier(WorkerCount);
+        var workers = Enumerable.Range(0, WorkerCount).Select(worker => Task.Run(() =>
+        {
+            barrier.SignalAndWait(TestContext.Current.CancellationToken);
+            var palette = FontPalette.GetSharedPalette(glyphs, 0);
+            var order = worker % 2 == 0 ? new[] { a, b, x } : [x, b, a];
+            for (var i = 0; i < 100; i++)
+            {
+                foreach (var glyph in order)
+                {
+                    if (glyph == x)
+                    {
+                        Assert.False(palette.TryGetLayers(glyph, out _));
+                        continue;
+                    }
+
+                    Assert.True(palette.TryGetLayers(glyph, out var layers));
+                    Assert.Equal(glyph == a ? [Yellow, White] : [Blue, Black], layers.Select(layer => layer.Color!.Value));
+                    Assert.Equal([81, 277], layers.Select(layer => (int)layer.GlyphId));
+                }
+            }
+
+            return palette;
+        }, TestContext.Current.CancellationToken)).ToArray();
+
+        var palettes = await Task.WhenAll(workers);
+        Assert.All(palettes, palette => Assert.Same(palettes[0], palette));
+        Assert.Same(palettes[0], FontPalette.GetSharedPalette(glyphs, 0));
+    }
+
     /// <summary>Adds tables to an OpenType font (or replaces them): the table directory is written again, without checksums.</summary>
     private static byte[] AddTables(ReadOnlySpan<byte> font, params (string Tag, byte[] Data)[] added)
     {

@@ -23,6 +23,9 @@ public static partial class PdfFuzzTargets
     // The fixtures that are encrypted with a user password use this one
     private const string FixturePassword = "user";
 
+    // The prefix of the resources that are the seeds of pdf-document only: the damaged and encrypted fixtures
+    private const string DocumentSeedsPrefix = "document-seeds/";
+
     private const int BitmapWidth = 61;
     private const int BitmapHeight = 23;
 
@@ -500,9 +503,8 @@ public static partial class PdfFuzzTargets
             yield return (name, [0, .. data]);
         }
 
-        const string Prefix = "document-seeds/";
         var assembly = typeof(PdfFuzzTargets).Assembly;
-        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(DocumentSeedsPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();

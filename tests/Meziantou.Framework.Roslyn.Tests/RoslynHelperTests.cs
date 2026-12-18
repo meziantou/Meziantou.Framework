@@ -3303,4 +3303,384 @@ public sealed class RoslynHelperTests
         Assert.True(parenthesized.HasAnnotation(Microsoft.CodeAnalysis.Simplification.Simplifier.Annotation));
     }
 #endif
+
+    [Fact]
+    public void ReadmeExample_CSharpVirtualCharService()
+    {
+        #region Roslyn_CSharpVirtualCharService
+        var syntaxTree = CSharpSyntaxTree.ParseText("""var text = "G\u006fo";""");
+        var token = syntaxTree.GetRoot().DescendantTokens().First(token => token.IsKind(SyntaxKind.StringLiteralToken));
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+        Assert.False(chars.IsDefault); // default when the literal has errors
+        Assert.Equal("Goo", chars.CreateString());
+
+        // The second character of the value is written "\u006f" in the source
+        Assert.Equal('o', chars[1].Value);
+        Assert.Equal(@"\u006f", syntaxTree.GetText().ToString(chars[1].Span));
+
+        // The location of the character, to report a diagnostic on it
+        var location = Location.Create(syntaxTree, chars[1].Span);
+        Assert.Equal(13, location.GetLineSpan().StartLinePosition.Character);
+        #endregion
+    }
+
+    // The literals are separated by lines of "====". Meziantou.Framework.Roslyn.Fuzz uses them as seeds.
+    private const string VirtualCharLiterals = """""
+        "abc"
+        ====
+        ""
+        ====
+        "G\u006fo"
+        ====
+        "a\tb\\c\"d\'e\0\a\b\f\n\r\v"
+        ====
+        "\x41\x041\x0041\x41g\x4"
+        ====
+        "\U0001F600 \U00000041 \U0010FFFF"
+        ====
+        "\uD83D\uDE00 \uD83D \uDE00"
+        ====
+        "😀 é"
+        ====
+        'a'
+        ====
+        '\''
+        ====
+        '\u0041'
+        ====
+        '\x4'
+        ====
+        '"'
+        ====
+        @"a""b\c"
+        ====
+        @""
+        ====
+        @"line 1
+        line 2"
+        ====
+        "abc"u8
+        ====
+        "a\nb"U8
+        ====
+        @"a""b"u8
+        ====
+        """a "b" c"""
+        ====
+        """"a """ b""""
+        ====
+        """x"""u8
+        ====
+        """
+            line 1
+              line 2
+            """
+        ====
+        """
+
+            after an empty line
+            """
+        ====
+        """
+            a
+            """u8
+        ====
+        $"a{x}b{{c}}d\n"
+        ====
+        $"{x,5:X2}"
+        ====
+        $"\u0041{x}\t"
+        ====
+        $@"a""{x}""{{}}"
+        ====
+        @$"a{x}"
+        ====
+        $"""a{x}b"""
+        ====
+        $$"""{{{x}}} {a} "b" """
+        ====
+        $"""
+            a {x}
+              b {x:X2}
+            c
+            """
+        ====
+        $"""
+            {x} after
+            """
+        ====
+        $$"""
+            {a}
+                {{x}} b
+            """
+        """"";
+
+    public static TheoryData<string> GetVirtualCharLiterals()
+    {
+        var data = new TheoryData<string>();
+        foreach (var literal in VirtualCharLiterals.ReplaceLineEndings("\n").Split("\n====\n"))
+        {
+            data.Add(literal);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(GetVirtualCharLiterals))]
+    public void CSharpVirtualCharService_ConvertsLiterals(string literal)
+    {
+        var syntaxTree = ParseVirtualCharLiteral(literal);
+        var tokens = GetVirtualCharTokens(syntaxTree);
+        Assert.NotEmpty(tokens);
+        foreach (var token in tokens)
+        {
+            AssertVirtualChars(token, CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token));
+        }
+    }
+
+    [Theory]
+    [InlineData(""" "G\u006fo" """, "G:1:1,o:2:6,o:8:1")]
+    [InlineData(""" "a\tb" """, "a:1:1,U+0009:2:2,b:4:1")]
+    [InlineData(""" "\x41g" """, "A:1:4,g:5:1")]
+    [InlineData(""" "\x0041\x41" """, "A:1:6,A:7:4")]
+    [InlineData(""" "\U0001F600" """, "U+D83D:1:6,U+DE00:7:4")]
+    [InlineData(""" @"a""b" """, "a:2:1,\":3:2,b:5:1")]
+    [InlineData(""" '\'' """, "':1:2")]
+    [InlineData(""" "ab"u8 """, "a:1:1,b:2:1")]
+    [InlineData(""""
+        """a"b"""
+        """", "a:3:1,\":4:1,b:5:1")]
+    public void CSharpVirtualCharService_Spans(string literal, string expected)
+    {
+        var token = SyntaxFactory.ParseExpression(literal.Trim()).GetFirstToken();
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        Assert.Equal(expected, string.Join(",", EnumerateVirtualChars(chars).Select(ch => FormatVirtualChar(ch))));
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_InterpolatedString()
+    {
+        var syntaxTree = ParseVirtualCharLiteral("""$"a{x}b{{\t{x:X2}" """);
+        var tokens = GetVirtualCharTokens(syntaxTree);
+
+        Assert.Equal(["a", "b{\t", "X2"], tokens.Select(token => CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token).CreateString()));
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_MultiLineRawString_RemovesIndentation()
+    {
+        var syntaxTree = ParseVirtualCharLiteral(""""
+            """
+                a
+                  b
+                """
+            """");
+        var token = GetVirtualCharTokens(syntaxTree).Single();
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        Assert.Equal("a\n  b", chars.CreateString().ReplaceLineEndings("\n"));
+        var text = syntaxTree.GetText();
+        Assert.Equal("a", text.ToString(chars[0].Span));
+        Assert.Null(chars.Find(chars[0].Span.Start - 1)); // the indentation is not part of the value
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_MultiLineRawString_IndentationWithControlZ()
+    {
+        // The C# lexer considers U+001A as whitespace
+        var syntaxTree = ParseVirtualCharLiteral("\"\"\"\n\u001Aa\n\u001A\"\"\"");
+        var token = GetVirtualCharTokens(syntaxTree).Single();
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        Assert.Equal("a", token.ValueText);
+        Assert.Equal("a", chars.CreateString());
+    }
+
+#if ROSLYN_4_12_OR_GREATER
+    [Fact]
+    public void CSharpVirtualCharService_EscapeCharacter()
+    {
+        var token = SyntaxFactory.ParseExpression("""
+            "a\eb"
+            """, options: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)).GetFirstToken();
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        Assert.Equal("a\u001bb", chars.CreateString());
+        Assert.Equal(new TextSpan(2, 2), chars[1].Span);
+    }
+#endif
+
+    [Theory]
+    [InlineData(""" "\q" """)]
+    [InlineData(""" "abc """)]
+    [InlineData(""" "\U00110000" """)]
+    [InlineData(""" 'ab' """)]
+    [InlineData(""" abc """)]
+    [InlineData(""" 42 """)]
+    public void CSharpVirtualCharService_ReturnsDefaultForInvalidOrNonLiteralTokens(string expression)
+    {
+        var token = SyntaxFactory.ParseExpression(expression.Trim()).GetFirstToken();
+
+        Assert.True(CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token).IsDefault);
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_ReturnsDefaultInDirectives()
+    {
+        var syntaxTree = CSharpSyntaxTree.ParseText("""
+            #line 1 "a\b.cs"
+            #pragma checksum "file.cs" "{ff1816ec-aa5e-4d10-87f7-6f4963833460}" "ab007f1d23d9"
+            class C { }
+            """);
+        var tokens = syntaxTree.GetRoot().DescendantTokens(descendIntoTrivia: true).Where(token => token.IsKind(SyntaxKind.StringLiteralToken)).ToArray();
+
+        Assert.HasCount(4, tokens);
+        Assert.All(tokens, token => Assert.True(CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token).IsDefault));
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_ReturnsDefaultForSkippedTokens()
+    {
+        // The parser skips the literal. Since Roslyn 5.3, it is a malformed raw string literal whose diagnostics are on the trivia instead of the token.
+        var syntaxTree = CSharpSyntaxTree.ParseText("a@\0\"\"\"\"b\\c\"", CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview));
+        var tokens = syntaxTree.GetRoot().DescendantTokens(descendIntoTrivia: true)
+            .Where(token => token.Parent is SkippedTokensTriviaSyntax && token.Kind() is SyntaxKind.StringLiteralToken or SyntaxKind.SingleLineRawStringLiteralToken)
+            .ToArray();
+
+        Assert.NotEmpty(tokens);
+        Assert.All(tokens, token => Assert.True(CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token).IsDefault));
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_TokenWithoutSyntaxTree()
+    {
+        var token = SyntaxFactory.Literal("a\tb");
+
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        Assert.Equal("a\tb", chars.CreateString());
+        Assert.Equal(new TextSpan(2, 2), chars[1].Span);
+    }
+
+    [Fact]
+    public void CSharpVirtualCharService_TryGetEscapeCharacter()
+    {
+        Assert.True(CSharpVirtualCharService.Instance.TryGetEscapeCharacter(new VirtualChar('\t', new TextSpan(0, 1)), out var escapedChar));
+        Assert.Equal('t', escapedChar);
+        Assert.True(CSharpVirtualCharService.Instance.TryGetEscapeCharacter(new VirtualChar('\0', new TextSpan(0, 1)), out escapedChar));
+        Assert.Equal('0', escapedChar);
+        Assert.False(CSharpVirtualCharService.Instance.TryGetEscapeCharacter(new VirtualChar('a', new TextSpan(0, 1)), out _));
+        Assert.False(CSharpVirtualCharService.Instance.TryGetEscapeCharacter(new VirtualChar('\'', new TextSpan(0, 1)), out _));
+    }
+
+    [Fact]
+    public void VirtualCharSequence_GetSubSequenceAndFind()
+    {
+        var token = SyntaxFactory.ParseExpression(""" "ab\tcd" """.Trim()).GetFirstToken();
+        var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+
+        var subSequence = chars.GetSubSequence(new TextSpan(1, 3));
+
+        Assert.Equal("b\tc", subSequence.CreateString());
+        Assert.Equal('\t', subSequence.Find(4)?.Value);
+        Assert.Null(subSequence.Find(1));
+        Assert.Null(subSequence.Find(7));
+        Assert.True(subSequence.GetSubSequence(new TextSpan(3, 0)).IsEmpty);
+        Assert.Throws<ArgumentOutOfRangeException>(() => subSequence[3]);
+        Assert.True(default(VirtualCharSequence).IsDefault);
+        Assert.True(VirtualCharSequence.Empty.IsEmpty);
+        Assert.False(VirtualCharSequence.Empty.IsDefault);
+    }
+
+    [Fact]
+    public void VirtualChar_EmptySpan_Throws()
+    {
+        Assert.Throws<ArgumentException>("span", () => new VirtualChar('a', default));
+    }
+
+    private static SyntaxTree ParseVirtualCharLiteral(string literal)
+    {
+        var syntaxTree = CSharpSyntaxTree.ParseText(
+            "class C { void M(int x, int a) { _ = " + literal + "; } }",
+            CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview));
+        Assert.DoesNotContain(syntaxTree.GetDiagnostics(), diagnostic => diagnostic.Severity is DiagnosticSeverity.Error);
+        return syntaxTree;
+    }
+
+    private static SyntaxToken[] GetVirtualCharTokens(SyntaxTree syntaxTree)
+    {
+        return syntaxTree.GetRoot().DescendantTokens()
+            .Where(token => token.Kind() is SyntaxKind.StringLiteralToken or SyntaxKind.CharacterLiteralToken or SyntaxKind.Utf8StringLiteralToken
+                or SyntaxKind.SingleLineRawStringLiteralToken or SyntaxKind.MultiLineRawStringLiteralToken
+                or SyntaxKind.Utf8SingleLineRawStringLiteralToken or SyntaxKind.Utf8MultiLineRawStringLiteralToken
+                or SyntaxKind.InterpolatedStringTextToken)
+            .ToArray();
+    }
+
+    private static string FormatVirtualChar(VirtualChar ch)
+    {
+        var value = char.IsSurrogate(ch.Value) || char.IsControl(ch.Value) ? string.Create(CultureInfo.InvariantCulture, $"U+{(int)ch.Value:X4}") : ch.ToString();
+        return string.Create(CultureInfo.InvariantCulture, $"{value}:{ch.Span.Start}:{ch.Span.Length}");
+    }
+
+    private static List<VirtualChar> EnumerateVirtualChars(VirtualCharSequence chars)
+    {
+        var result = new List<VirtualChar>();
+        foreach (var ch in chars)
+        {
+            result.Add(ch);
+        }
+
+        return result;
+    }
+
+    private static void AssertVirtualChars(SyntaxToken token, VirtualCharSequence chars)
+    {
+        Assert.False(chars.IsDefault, token.ToString());
+
+        // The value text of the interpolated strings that are not raw strings keeps the braces escaped
+        var expectedValue = token.ValueText;
+        if (token.IsKind(SyntaxKind.InterpolatedStringTextToken) && token.Parent?.Parent is InterpolatedStringExpressionSyntax interpolatedString
+            && interpolatedString.StringStartToken.Kind() is SyntaxKind.InterpolatedStringStartToken or SyntaxKind.InterpolatedVerbatimStringStartToken)
+        {
+            expectedValue = expectedValue.Replace("{{", "{", StringComparison.Ordinal).Replace("}}", "}", StringComparison.Ordinal);
+        }
+
+        Assert.Equal(expectedValue, chars.CreateString());
+
+        var text = token.SyntaxTree!.GetText();
+        var isMultiLineRawString = token.Kind() is SyntaxKind.MultiLineRawStringLiteralToken or SyntaxKind.Utf8MultiLineRawStringLiteralToken
+            || token.Parent?.Parent is InterpolatedStringExpressionSyntax { StringStartToken.RawKind: (int)SyntaxKind.InterpolatedMultiLineRawStringStartToken };
+        VirtualChar? previous = null;
+        foreach (var ch in EnumerateVirtualChars(chars))
+        {
+            Assert.True(token.Span.Contains(ch.Span));
+            if (previous is { } previousChar)
+            {
+                if (isMultiLineRawString)
+                {
+                    Assert.True(previousChar.Span.End <= ch.Span.Start);
+                }
+                else
+                {
+                    Assert.Equal(previousChar.Span.End, ch.Span.Start);
+                }
+            }
+
+            if (ch.Span.Length is 1)
+            {
+                Assert.Equal(text[ch.Span.Start], ch.Value);
+            }
+
+            Assert.Equal(ch, chars.Find(ch.Span.Start));
+            previous = ch;
+        }
+    }
 }

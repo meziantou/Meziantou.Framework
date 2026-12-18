@@ -2856,7 +2856,8 @@ public static partial class PdfFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string extension)
     {
         var assembly = typeof(PdfFuzzTargets).Assembly;
-        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        // The damaged and encrypted fixtures under DocumentSeedsPrefix are the seeds of pdf-document only
+        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(extension, StringComparison.Ordinal) && !name.StartsWith(DocumentSeedsPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();

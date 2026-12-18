@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework</RootNamespace>
-    <Version>2.0.39</Version>
+    <Version>2.0.40</Version>
     <Description>Convert HTML fragments to Markdown</Description>
     <PackageTags>html, markdown, converter, conversion</PackageTags>
   </PropertyGroup>

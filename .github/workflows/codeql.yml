@@ -23,6 +23,13 @@ jobs:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-26.04
     timeout-minutes: 240
+    env:
+      # CodeQL extracts the compiler inputs and does not use the diagnostics of the Roslyn analyzers, which the
+      # run_analyzers job of ci.yml reports. They take most of the compilation time and memory of the biggest
+      # libraries (WebPlatform: about 9.5 GB instead of 3.6 GB per target framework), so the runner ran out of memory
+      # ("The hosted runner lost communication with the server") or the build exceeded the job timeout.
+      # Source generators still run.
+      RunAnalyzers: false
     strategy:
       fail-fast: false
       matrix:

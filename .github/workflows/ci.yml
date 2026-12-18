@@ -88,6 +88,13 @@ jobs:
       # (WebPlatform: 295 s of 825 s). The test_trimming jobs compile the libraries of the trimming harnesses with
       # them, so this job only runs them on the trimmable libraries left out of the harnesses (Directory.Build.targets).
       SkipValidatedTrimAnalyzers: true
+      # Each test project copies its dependencies to its output directory, for each target framework (about 70 MB),
+      # so building every project filled the disk of the runner ("No space left on device"). Hard links take no space.
+      # This job only builds: nothing writes to the output files, which would change the files they link to.
+      CreateHardLinksForCopyLocalIfPossible: true
+      CreateHardLinksForCopyFilesToOutputDirectoryIfPossible: true
+      CreateHardLinksForAdditionalFilesIfPossible: true
+      CreateHardLinksForCopyAdditionalFilesIfPossible: true
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -131,6 +138,10 @@ jobs:
       - name: Skip build
         if: steps.build-project.outputs.has-project != 'true'
         run: Write-Host "No project was impacted. Skipping build."
+
+      - name: Report disk usage
+        if: always()
+        run: df -h
 
       - uses: actions/upload-artifact@v7.0.2
         if: always()

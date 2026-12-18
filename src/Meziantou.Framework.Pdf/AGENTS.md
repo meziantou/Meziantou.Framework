@@ -235,7 +235,7 @@ Signs and verifies the signatures of documents, with `System.Security.Cryptograp
 | `tests/Meziantou.Framework.Pdf.InteropTests` | `qpdf --check` of what the library writes, the objects the parser reads compared with `qpdf --json`, TestGrammar, `pdftotext` and `pdfinfo` |
 | `tests/Meziantou.Framework.Pdf.Fixtures` | The fixtures, their templates and the manifest ([README](../../tests/Meziantou.Framework.Pdf.Fixtures/README.md)) |
 | `tests/Meziantou.Framework.Pdf.Corpus` | No-crash tests over the external corpora pinned in `corpus.json` (`expectations/`, `corpus-skip.txt`), fetched from the snapshots of the mirror of `corpus.mirror.json` |
-| `fuzz/Meziantou.Framework.Pdf.FuzzTests` | Deterministic mutation fuzzing of the fixtures, the filters and the parser, and the committed regressions |
+| `fuzz/Meziantou.Framework.Pdf.Fuzz` | Coverage-guided fuzz targets (`dotnet fuzz`, [fuzz/README.md](../../fuzz/README.md)): reading, rendering and writing documents, the filters, the parser, and the tools that rewrite documents; `dotnet test` replays their seeds and their regressions |
 
 ```shell
 dotnet test --project tests/Meziantou.Framework.Pdf.Tests/Meziantou.Framework.Pdf.Tests.csproj
@@ -243,7 +243,7 @@ dotnet test --project tests/Meziantou.Framework.Pdf.InteropTests/Meziantou.Frame
 dotnet run eng/pdf/fetch-tests.cs
 dotnet run eng/pdf/fetch-tests.cs -- --publish # after a change of corpus.json: publishes the snapshots and writes corpus.mirror.json (tools/Meziantou.Framework.TestCorpus/readme.md)
 dotnet test --project tests/Meziantou.Framework.Pdf.Corpus/Meziantou.Framework.Pdf.Corpus.csproj
-dotnet test --project fuzz/Meziantou.Framework.Pdf.FuzzTests/Meziantou.Framework.Pdf.FuzzTests.csproj
+dotnet test --project fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj
 ```
 
 - **Expected values come from independent sources**: hand-computed values, the specification, files written by hand
@@ -257,6 +257,6 @@ dotnet test --project fuzz/Meziantou.Framework.Pdf.FuzzTests/Meziantou.Framework
   exceptions may be listed. After a change of the reader, run the corpus tests with `PDF_UPDATE_EXPECTATIONS=1` on one
   target framework and review the diff: an expectation that disappears is an improvement, one that appears is a
   regression to explain.
-- **Fuzzing**: the default budget runs in CI. Longer campaigns: `MEZIANTOU_FRAMEWORK_PDF_FUZZ_ITERATIONS`,
-  `MEZIANTOU_FRAMEWORK_PDF_FUZZ_SEED`, `MEZIANTOU_FRAMEWORK_PDF_FUZZ_CASE_TIMEOUT_SECONDS`. A failure is minimized and
-  committed to `FuzzRegressions/`.
+- **Fuzzing**: `eng/run-fuzz.ps1` fuzzes the targets of `fuzz/Meziantou.Framework.Pdf.Fuzz` (see
+  [fuzz/README.md](../../fuzz/README.md)). A failure is fixed, and its input committed under
+  `Regressions/<type>.<method>/`.

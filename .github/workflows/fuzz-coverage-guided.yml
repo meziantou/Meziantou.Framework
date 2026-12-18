@@ -195,7 +195,7 @@ env:
       { "project": "Meziantou.Framework.MsQuic.Fuzz",              "component": "msquic",                "day": 4 },
       { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
       { "project": "Meziantou.Framework.OpenTelemetryCollector.Fuzz", "component": "opentelemetry-collector", "day": 4 },
-      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 2 },
+      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 3 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
       { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
       { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },

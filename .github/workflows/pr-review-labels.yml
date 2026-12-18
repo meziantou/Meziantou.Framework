@@ -151,7 +151,7 @@ jobs:
               Invoke-GitHubApi @("repos/$env:REPOSITORY/issues/$env:PR_NUMBER/comments", '-F', "body=@$commentPath") | Out-Null
               Write-Host "Comment: added"
             }
-            elseif ($comments[0].body.Replace("`r`n", "`n").Trim() -ne $body.Replace("`r`n", "`n").Trim()) {
+            elseif ($comments[0].body.Replace("`r`n", "`n").Trim() -cne $body.Replace("`r`n", "`n").Trim()) {
               Invoke-GitHubApi @('--method', 'PATCH', "repos/$env:REPOSITORY/issues/comments/$($comments[0].id)", '-F', "body=@$commentPath") | Out-Null
               Write-Host "Comment: updated"
             }

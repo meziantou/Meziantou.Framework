@@ -116,7 +116,18 @@ internal sealed class OggDemuxer : MediaDemuxer
 
             var mode = (packet[0] & stream.ModeMask) >> 1;
             var blockSize = mode < stream.ModeBlockFlags.Length && stream.ModeBlockFlags[mode] ? stream.BlockSize1 : stream.BlockSize0;
-            duration = stream.PreviousBlockSize == 0 ? blockSize / 2 : (stream.PreviousBlockSize + blockSize) / 4;
+            if (stream.PreviousBlockSize == 0)
+            {
+                // The first audio packet only primes the overlap of the decoder, which outputs no sample for it: the
+                // samples of the next packet start the stream, so the first one ends at 0 (as FFmpeg 9 times it)
+                duration = blockSize / 2;
+                stream.Samples -= duration;
+            }
+            else
+            {
+                duration = (stream.PreviousBlockSize + blockSize) / 4;
+            }
+
             stream.PreviousBlockSize = blockSize;
         }
 

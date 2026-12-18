@@ -299,7 +299,7 @@ public sealed class SystemMediaCodecBackendTests
     [InlineData(true)]
     public async Task VideoElement_PaintsTheColorOfTheSeekedSegment(bool preferSoftwareDecoding)
     {
-        // h264-colors.mp4 (generate.py): 4 segments of 1 second, green, blue, red, white, with B-frames and a key frame per
+        // h264-colors.mp4 (tools/Meziantou.Framework.WebPlatform.MediaFixtures): 4 segments of 1 second, green, blue, red, white, with B-frames and a key frame per
         // second. A <video> element decodes it with the H.264 decoder of the operating system and paints the frame of its
         // position in the screenshot of the page
         var codecs = CreateBackend(new SystemMediaCodecOptions { PreferSoftwareDecoding = preferSoftwareDecoding });
@@ -400,7 +400,7 @@ public sealed class SystemMediaCodecBackendTests
         AssertVideoColor(context, SegmentColors[3], video.CurrentTime);
     }
 
-    /// <summary>The colors of the segments of 1 second of h264-colors.mp4 (<c>SEGMENT_COLORS</c> of generate.py).</summary>
+    /// <summary>The colors of the segments of 1 second of h264-colors.mp4 (<c>segmentColors</c> of tools/Meziantou.Framework.WebPlatform.MediaFixtures).</summary>
     private static readonly Rgba32[] SegmentColors = [new(0, 255, 0), new(0, 0, 255), new(255, 0, 0), new(255, 255, 255)];
 
     /// <summary>Checks the color of the center and two corners of the 128x128 video in the screenshot of the page.</summary>

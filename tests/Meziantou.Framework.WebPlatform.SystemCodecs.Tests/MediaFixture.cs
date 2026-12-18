@@ -4,7 +4,7 @@ using Meziantou.Framework.WebPlatform.WebCodecs;
 namespace Meziantou.Framework.WebPlatform.SystemCodecs.Tests;
 
 /// <summary>
-/// The packets of a media fixture, demuxed by FFmpeg (<c>tests/Meziantou.Framework.WebPlatform.Tests/MediaContainers/Fixtures/generate.py</c>).
+/// The packets of a media fixture, demuxed by FFmpeg (<c>tools/Meziantou.Framework.WebPlatform.MediaFixtures</c>).
 /// The video has 10 frames of 64x64 pixels at 25 frames per second: the top-left quadrant is gray (16 + 20 * frame index),
 /// the other ones are red, green and blue. The audio is a sine of 1 kHz, amplitude 1/8 (the default of the sine source of
 /// FFmpeg), on two channels, for 0.5 second.

@@ -4,7 +4,7 @@ using Meziantou.Framework.WebPlatform.Media.Containers.Demuxing;
 namespace Meziantou.Framework.WebPlatform.Tests.MediaContainers;
 
 /// <summary>
-/// The demuxers compared with FFmpeg: the fixtures of <c>MediaContainers/Fixtures</c> (<c>generate.py</c>) have the packets that
+/// The demuxers compared with FFmpeg: the fixtures of <c>MediaContainers/Fixtures</c> (<c>tools/Meziantou.Framework.WebPlatform.MediaFixtures</c>) have the packets that
 /// FFmpeg demuxes from each file.
 /// </summary>
 public sealed class MediaDemuxerTests

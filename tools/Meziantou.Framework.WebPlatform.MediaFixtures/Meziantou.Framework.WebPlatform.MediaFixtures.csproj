@@ -1,0 +1,20 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <!--
+    Generates the media fixtures of tests/Meziantou.Framework.WebPlatform.Tests/MediaContainers/Fixtures with the FFmpeg and
+    FFprobe of Meziantou.Prebuilt. It is NEVER run by the tests. Usage: see Program.cs. Single target framework so that
+    `dotnet run` needs no framework argument.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(MinimumTargetFramework)</TargetFramework>
+    <ValidateProjectTargets>false</ValidateProjectTargets>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The numbers of the JSON files are culture-independent -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The FFmpeg version (and its encoders: libx264, libx265, libvpx, libaom, LAME, libvorbis, libopus) pins the bytes of the fixtures -->
+    <PackageReference Include="Meziantou.Prebuilt" Version="3.20.0" />
+  </ItemGroup>
+</Project>

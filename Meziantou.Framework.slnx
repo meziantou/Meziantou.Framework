@@ -837,6 +837,7 @@
     <Project Path="tools/Meziantou.Framework.Uri.UrlTestData.Generator/Meziantou.Framework.Uri.UrlTestData.Generator.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.Analyzers/Meziantou.Framework.WebPlatform.Analyzers.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.ChromiumDiff/Meziantou.Framework.WebPlatform.ChromiumDiff.csproj" />
+    <Project Path="tools/Meziantou.Framework.WebPlatform.MediaFixtures/Meziantou.Framework.WebPlatform.MediaFixtures.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.SpecGen/Meziantou.Framework.WebPlatform.SpecGen.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.SpecUpdate/Meziantou.Framework.WebPlatform.SpecUpdate.csproj" />
     <Project Path="tools/Meziantou.Framework.Yaml.TestSuite.Generator/Meziantou.Framework.Yaml.TestSuite.Generator.csproj" />

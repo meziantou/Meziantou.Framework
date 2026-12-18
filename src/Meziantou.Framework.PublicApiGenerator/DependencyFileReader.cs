@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace Meziantou.Framework.PublicApiGenerator;
@@ -49,7 +50,7 @@ internal static class DependencyFileReader
         using (document)
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (document.RootElement.ValueKind is JsonValueKind.Object && document.RootElement.TryGetProperty("targets", out var targets) && targets.ValueKind is JsonValueKind.Object)
+            if (document.RootElement.ValueKind is JsonValueKind.Object && TryGetProperty(document.RootElement, "targets", out var targets) && targets.ValueKind is JsonValueKind.Object)
             {
                 foreach (var target in targets.EnumerateObject())
                 {
@@ -74,27 +75,55 @@ internal static class DependencyFileReader
 
     private static void AddAssetNames(HashSet<string> names, JsonElement library, string propertyName)
     {
-        if (!library.TryGetProperty(propertyName, out var assets) || assets.ValueKind is not JsonValueKind.Object)
+        if (!TryGetProperty(library, propertyName, out var assets) || assets.ValueKind is not JsonValueKind.Object)
             return;
 
         foreach (var asset in assets.EnumerateObject())
         {
-            string assetPath;
-            try
-            {
-                assetPath = asset.Name;
-            }
-            catch (InvalidOperationException)
-            {
-                // The name contains an escaped unpaired surrogate, so it is not the path of a file
+            if (!TryGetName(asset, out var assetPath))
                 continue;
-            }
 
             var name = GetAssemblyName(assetPath);
             if (name is not null)
             {
                 names.Add(name);
             }
+        }
+    }
+
+    /// <summary>
+    /// Gets the value of a property as <see cref="JsonElement.TryGetProperty(string, out JsonElement)"/> does (the last property of the name wins),
+    /// but skips the properties whose names contain an escaped unpaired surrogate, which <see cref="JsonElement.TryGetProperty(string, out JsonElement)"/>
+    /// cannot compare and throws an <see cref="InvalidOperationException"/> for.
+    /// </summary>
+    private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)
+    {
+        value = default;
+        var found = false;
+        foreach (var property in element.EnumerateObject())
+        {
+            if (TryGetName(property, out var name) && string.Equals(name, propertyName, StringComparison.Ordinal))
+            {
+                value = property.Value;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool TryGetName(JsonProperty property, [NotNullWhen(true)] out string? name)
+    {
+        try
+        {
+            name = property.Name;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            // The name contains an escaped unpaired surrogate, so it is neither a property of the format nor the path of a file
+            name = null;
+            return false;
         }
     }
 

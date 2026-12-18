@@ -2652,6 +2652,27 @@ public sealed class PublicApiGeneratorTests
     }
 
     [Fact]
+    public void DependencyFile_PropertyNamesWithUnpairedSurrogates_AreSkipped()
+    {
+        var names = DependencyFileReader.ReadExternalAssemblyNames("""
+            {
+              "targets": {
+                "t": {
+                  "Package/1.0.0": {
+                    "runtime": { "lib/A.dll": {}, "lib/\ud800.dll": {} },
+                    "compile": { "lib/B.dll": {} },
+                    "run\udc00": {}
+                  }
+                }
+              },
+              "tar\ud800": {}
+            }
+            """u8.ToArray());
+
+        Assert.Equal(["A", "B"], names.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task AssemblyReferences_DependencyFile_NotReadWhenDisabled()
     {
         await using var temporaryDirectory = TemporaryDirectory.Create();

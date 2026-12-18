@@ -229,6 +229,19 @@ public sealed class TopoJsonTests
     }
 
     [Fact]
+    public void Format_SignedZero()
+    {
+        GeoFeatureCollection features = [new GeoFeature(new GeoLineString([new(-0d, 0), new(0, -0d), new(1, 1)]))];
+
+        // The positions are written as they are: -0 and 0 are not merged, so the bounds are those of the written positions
+        var json = TopoJson.Format(features);
+        Assert.Equal(
+            """{"type":"Topology","bbox":[-0,-0,1,1],"objects":{"features":{"type":"GeometryCollection","geometries":[{"type":"LineString","arcs":[0]}]}},"arcs":[[[-0,0],[0,-0],[1,1]]]}""",
+            json);
+        Assert.Equal(json, TopoJson.Format(TopoJson.Parse(json)));
+    }
+
+    [Fact]
     public void Format_RoundTrips()
     {
         var objects = TopoJson.ParseObjects(Sample);

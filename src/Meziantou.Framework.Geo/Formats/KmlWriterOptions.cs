@@ -7,13 +7,13 @@ public sealed class KmlWriterOptions
     public bool Indented { get; set; }
 
     /// <summary>
-    /// Gets or sets the property whose value, when it is a <see cref="string"/>, becomes the <c>name</c> of the placemark,
+    /// Gets or sets the property whose value, written as text when it is not <see langword="null"/>, becomes the <c>name</c> of the placemark,
     /// or <see langword="null"/> to write every property in the <c>ExtendedData</c>. The default is <c>name</c>.
     /// </summary>
     public string? NameProperty { get; set; } = "name";
 
     /// <summary>
-    /// Gets or sets the property whose value, when it is a <see cref="string"/>, becomes the <c>description</c> of the
+    /// Gets or sets the property whose value, written as text when it is not <see langword="null"/>, becomes the <c>description</c> of the
     /// placemark, or <see langword="null"/> to write every property in the <c>ExtendedData</c>. The default is <c>description</c>.
     /// </summary>
     public string? DescriptionProperty { get; set; } = "description";

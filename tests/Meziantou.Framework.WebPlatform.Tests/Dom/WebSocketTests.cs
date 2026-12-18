@@ -296,13 +296,19 @@ public sealed class WebSocketTests : IDisposable
         startSending.SetResult();
 
         // The WebSocket stops reading the connection once more than 64 MiB of messages are queued (64 messages of 1 MiB), and the
-        // server cannot send the other ones. The count is checked until it stops changing, once the server has sent a message
+        // server cannot send the other ones. The server sends at least 64 messages before the WebSocket stops reading, so the count
+        // is checked until it stops changing only once it reaches 64: a slow machine can pause the server for a while before
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (Volatile.Read(ref sent) < 64 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
         var previous = -1;
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while ((Volatile.Read(ref sent) is 0 || Volatile.Read(ref sent) != previous) && Volatile.Read(ref sent) < MessageCount && DateTime.UtcNow < deadline)
+        while (Volatile.Read(ref sent) != previous && Volatile.Read(ref sent) < MessageCount && DateTime.UtcNow < deadline)
         {
             previous = Volatile.Read(ref sent);
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(2000, TestContext.Current.CancellationToken);
         }
 
         Assert.InRange(Volatile.Read(ref sent), 64, MessageCount / 2);

@@ -183,6 +183,23 @@ public sealed class MermaidDocumentTests
         Assert.Contains("<desc>A description\non two lines</desc>", svg, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("flowchart LR\n    A\n")]
+    [InlineData("journey\n    section S\n      T: 5: Me\n")]
+    public void AccessibilityWithUnicodeLineSeparators(string diagram)
+    {
+        // As in Mermaid, the line feed ends the value: U+2028, U+2029 and U+0085 are part of it
+        var lines = diagram.Split('\n');
+        var text = lines[0] + "\n    accTitle: A\u2028B\u2029C\u0085D\n    accDescr: E\u2028F\n" + string.Join('\n', lines[1..]);
+        var content = MermaidDocument.Parse(text).Content;
+        Assert.Equal("A\u2028B\u2029C\u0085D", ((Diagram)content).AccessibleTitle);
+        Assert.Equal("E\u2028F", ((Diagram)content).Description);
+
+        var written = MermaidWriter.Write(content);
+        Assert.Contains("accTitle: A\u2028B\u2029C\u0085D\n", written, StringComparison.Ordinal);
+        Assert.Equal(written, MermaidWriter.Write(MermaidDocument.Parse(written).Content));
+    }
+
     [Fact]
     public void Write()
     {

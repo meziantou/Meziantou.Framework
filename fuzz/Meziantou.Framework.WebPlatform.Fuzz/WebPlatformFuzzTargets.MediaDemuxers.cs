@@ -124,7 +124,12 @@ public static partial class WebPlatformFuzzTargets
                     }
                 }
 
-                FuzzAssert.Equal(MediaPlayerError.None, player.Error, "The player failed: " + player.ErrorMessage);
+                // The decoders never fail: the player fails only on the data that the demuxer reports as invalid
+                if (player.Error is not MediaPlayerError.None)
+                {
+                    FuzzAssert.Equal(MediaPlayerError.Decode, player.Error, "The player failed: " + player.ErrorMessage);
+                    FuzzAssert.True(HasDemuxerError(bytes), $"The player failed on data that the demuxer reads: {player.ErrorMessage}");
+                }
                 FuzzAssert.True(player.DroppedVideoFrames <= player.TotalVideoFrames, "More frames are dropped than displayed");
             }
         }
@@ -137,6 +142,18 @@ public static partial class WebPlatformFuzzTargets
         catch (InvalidDataException)
         {
         }
+    }
+
+    private static bool HasDemuxerError(byte[] bytes)
+    {
+        if (MediaDemuxer.Create(bytes, isComplete: true) is not { } demuxer)
+            return false;
+
+        while (demuxer.TryReadPacket(out _) is MediaDemuxerReadStatus.Packet)
+        {
+        }
+
+        return demuxer.Error is not null;
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetMediaDemuxerSeeds()

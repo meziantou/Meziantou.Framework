@@ -39,7 +39,7 @@ var options = new Dom.BrowsingContextOptions
   [Audio and video codecs](10-AudioAndVideoCodecs.md)).
 - [BrowsingContextOptions.MediaBackend](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaBackend): a
   [DecodingMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.DecodingMediaBackend) plays the media elements with
-  the codecs, and `MetadataMediaBackend` plays the files whose codecs the machine does not have (see
+  the codecs, and [MetadataMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MetadataMediaBackend) plays the files whose codecs the machine does not have (see
   [Decode the media elements](12-AudioAndVideo.md#decode-the-media-elements)).
 
 The package only decodes: the encoders of WebCodecs and `MediaRecorder` are not supported.
@@ -58,7 +58,7 @@ answer what the machine decodes.
 | AV1 (`av01`) | Hardware decoder only (Apple M3 and later) | AV1 Video Extension | `gst-plugins-bad` (dav1d) or `gst-libav` |
 | AAC (`mp4a.40.2`, `mp4a.40.5`, `mp4a.40.29`, `mp4a.67`) | Yes | Yes | `gst-libav` |
 | MP3 (`mp3`) | Yes | Yes | `gst-plugins-good` |
-| FLAC (`flac`) | Yes | Yes | `gst-plugins-good` |
+| FLAC (`flac`) | Yes, decoded by the package | Yes, decoded by the package | Yes, decoded by the package |
 | Opus (`opus`) | Yes | Yes | `gst-plugins-base` |
 | Vorbis (`vorbis`) | Yes | No | `gst-plugins-base` |
 | PCM (`pcm-u8`, `pcm-s16`, `pcm-s24`, `pcm-s32`, `pcm-f32`, `ulaw`, `alaw`) | Yes, converted by the package | Yes, converted by the package | Yes, converted by the package |

@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.SystemCodecs\Meziantou.Framework.WebPlatform.SystemCodecs.csproj" />
+    <!-- The screenshots of the video elements -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.json;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp4;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.webm;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.m4a;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp3;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.ogg;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.flac" Link="Fixtures\%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

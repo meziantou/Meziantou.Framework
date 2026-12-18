@@ -379,8 +379,10 @@ internal sealed class MatroskaDemuxer : MediaDemuxer
         var frameDuration = duration is { } blockDuration ? ToMicroseconds(blockDuration) / frames.Count : defaultDuration / 1000;
         foreach (var (offset, length) in frames)
         {
-            AddPacket(track.Id, blockOffset + offset, length, timestamp, frameDuration, isKey);
-            timestamp += frameDuration;
+            // Without a duration, the frames of a lace get the duration of their content, so that they have their own timestamps
+            var packetDuration = frameDuration == 0 && !track.IsVideo && frames.Count > 1 ? CodecConfigurations.AudioPacketDuration(track, block.Slice(offset, length)) : frameDuration;
+            AddPacket(track.Id, blockOffset + offset, length, timestamp, packetDuration, isKey);
+            timestamp += packetDuration;
         }
     }
 

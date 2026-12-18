@@ -472,7 +472,20 @@ internal sealed class Mp4Demuxer : MediaDemuxer
         if (sampleCount > MaxPackets)
             throw new InvalidDataException("A track has too many samples");
 
+        // The tables must describe the samples they claim before they are expanded: the sizes, or their bytes in the file
         var count = (int)sampleCount;
+        if (sizes.Length >= 12)
+        {
+            var constantSize = BinaryPrimitives.ReadUInt32BigEndian(sizes[4..]);
+            if (constantSize == 0 ? 12 + (4L * count) > sizes.Length : IsContentComplete && (long)constantSize * count > Content.Length)
+                throw new InvalidDataException("The sample sizes are truncated");
+        }
+        else if (compactSizes.Length < 12 || 12 + (((long)count * compactSizes[7]) + 7) / 8 > compactSizes.Length)
+        {
+            throw new InvalidDataException("The sample sizes are truncated");
+        }
+
+        ChargeSamples(count);
         var sampleSizes = new int[count];
         if (sizes.Length >= 12)
         {
@@ -586,6 +599,9 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
     private void ParseMovieFragment(ReadOnlySpan<byte> fragment, long fragmentOffset)
     {
+        // ISO/IEC 14496-12, 8.8.7: without an explicit base, the data of a track fragment follows the data of the previous one,
+        // and the data of the first one starts at the movie fragment box
+        long? previousDataEnd = null;
         foreach (var child in ReadChildren(fragment))
         {
             if (child.Type != "traf")
@@ -598,7 +614,7 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
             var flags = BinaryPrimitives.ReadUInt32BigEndian(header) & 0xFFFFFF;
             var position = 8;
-            var baseOffset = fragmentOffset;
+            var baseOffset = (flags & 0x20000) != 0 ? fragmentOffset : previousDataEnd ?? fragmentOffset;
             if ((flags & 0x1) != 0 && position + 8 <= header.Length)
             {
                 baseOffset = (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(header[position..]), long.MaxValue / 2);
@@ -634,19 +650,22 @@ internal sealed class Mp4Demuxer : MediaDemuxer
                 ? (tfdt[0] == 1 && tfdt.Length >= 12 ? (long)Math.Min(BinaryPrimitives.ReadUInt64BigEndian(tfdt[4..]), long.MaxValue / 4) : BinaryPrimitives.ReadUInt32BigEndian(tfdt[4..]))
                 : state.NextDecodeTime;
 
+            // A run without a data offset follows the data of the previous run
+            var dataPosition = baseOffset;
             foreach (var run in ReadChildren(trackFragment))
             {
                 if (run.Type == "trun")
                 {
-                    decodeTime = ParseTrackRun(trackFragment.Slice(run.Offset, run.Length), state, baseOffset, decodeTime, defaultDuration, defaultSize, defaultFlags);
+                    decodeTime = ParseTrackRun(trackFragment.Slice(run.Offset, run.Length), state, baseOffset, ref dataPosition, decodeTime, defaultDuration, defaultSize, defaultFlags);
                 }
             }
 
             state.NextDecodeTime = decodeTime;
+            previousDataEnd = dataPosition;
         }
     }
 
-    private long ParseTrackRun(ReadOnlySpan<byte> run, TrackState state, long baseOffset, long decodeTime, uint defaultDuration, uint defaultSize, uint defaultFlags)
+    private long ParseTrackRun(ReadOnlySpan<byte> run, TrackState state, long baseOffset, ref long dataPosition, long decodeTime, uint defaultDuration, uint defaultSize, uint defaultFlags)
     {
         if (run.Length < 8)
             return decodeTime;
@@ -655,13 +674,13 @@ internal sealed class Mp4Demuxer : MediaDemuxer
         var flags = BinaryPrimitives.ReadUInt32BigEndian(run) & 0xFFFFFF;
         var count = BinaryPrimitives.ReadUInt32BigEndian(run[4..]);
         var position = 8;
-        var offset = baseOffset;
+        var offset = dataPosition;
         if ((flags & 0x1) != 0)
         {
             if (position + 4 > run.Length)
                 return decodeTime;
 
-            offset += BinaryPrimitives.ReadInt32BigEndian(run[position..]);
+            offset = baseOffset + BinaryPrimitives.ReadInt32BigEndian(run[position..]);
             position += 4;
         }
 
@@ -681,6 +700,12 @@ internal sealed class Mp4Demuxer : MediaDemuxer
 
         if (count > MaxPackets)
             throw new InvalidDataException("A track run has too many samples");
+
+        // The samples of a run without sizes have the default size (at least 1 byte): a complete resource holds their data
+        if ((flags & 0x200) == 0 && IsContentComplete && count * (long)Math.Max(defaultSize, 1) > Content.Length)
+            throw new InvalidDataException("The samples of a track run are larger than the resource");
+
+        ChargeSamples(count);
 
         for (var i = 0; i < count; i++)
         {
@@ -722,6 +747,7 @@ internal sealed class Mp4Demuxer : MediaDemuxer
             decodeTime += duration;
         }
 
+        dataPosition = offset;
         return decodeTime;
     }
 

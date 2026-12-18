@@ -35,7 +35,6 @@ internal static class AppleInterop
     public const uint KAudioFormatLinearPcm = 0x6C70636D; // 'lpcm'
     public const uint KAudioFormatMpeg4Aac = 0x61616320; // 'aac '
     public const uint KAudioFormatMpegLayer3 = 0x2E6D7033; // '.mp3'
-    public const uint KAudioFormatFlac = 0x666C6163; // 'flac'
     public const uint KAudioFormatOpus = 0x6F707573; // 'opus'
     public const uint KAudioFormatVorbis = 0x766F7262; // 'vorb'
 

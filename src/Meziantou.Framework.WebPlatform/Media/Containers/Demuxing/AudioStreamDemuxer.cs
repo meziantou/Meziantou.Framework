@@ -299,7 +299,13 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
     private int ReadFlacPacket(ReadOnlySpan<byte> data, bool isLast)
     {
         if (ReadFlacFrameHeader(data) is not { } header)
+        {
+            // A frame header has at most 16 bytes: the end of a resource that is not complete may cut it
+            if (!isLast && data.Length < 16)
+                return 0;
+
             throw new InvalidDataException("A FLAC frame header is invalid");
+        }
 
         // The next frame header: a sync code with a valid header
         var end = -1;
@@ -583,6 +589,8 @@ internal sealed class AudioStreamDemuxer(AudioStreamFormat format) : MediaDemuxe
         if (header.Layer != 3)
             return null;
 
+        // The Xing and VBRI headers are in the frame: the bytes after it are the next frames
+        frame = frame[..Math.Min(frame.Length, header.FrameLength)];
         var isMpeg1 = header.SamplesPerFrame == 1152;
         var sideInfo = isMpeg1 ? (header.Channels == 1 ? 17 : 32) : (header.Channels == 1 ? 9 : 17);
         var offset = 4 + sideInfo;

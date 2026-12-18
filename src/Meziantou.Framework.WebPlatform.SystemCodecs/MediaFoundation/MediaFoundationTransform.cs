@@ -53,32 +53,55 @@ internal sealed class MediaFoundationTransform : IDisposable
 
         var activates = Enumerate(category, majorType, subtype);
         MediaFoundationTransform? result = null;
-        foreach (var activate in activates)
+        var index = 0;
+        try
         {
-            if (result is not null || ActivateObject(activate, IidImfTransform, out var transform) < 0)
+            for (; index < activates.Count && result is null; index++)
             {
-                Release(activate);
-                continue;
-            }
-
-            var mediaType = CreateMediaType(majorType, subtype);
-            try
-            {
-                configureInput(mediaType);
-                if (SetInputType(transform, mediaType) >= 0)
+                var activate = activates[index];
+                if (ActivateObject(activate, IidImfTransform, out var transform) < 0)
                 {
-                    result = new MediaFoundationTransform(activate, transform);
+                    Release(activate);
                     continue;
                 }
-            }
-            finally
-            {
-                Release(mediaType);
-            }
 
-            Release(transform);
-            ShutdownObject(activate);
-            Release(activate);
+                var accepted = false;
+                try
+                {
+                    var mediaType = CreateMediaType(majorType, subtype);
+                    try
+                    {
+                        configureInput(mediaType);
+                        accepted = SetInputType(transform, mediaType) >= 0;
+                    }
+                    finally
+                    {
+                        Release(mediaType);
+                    }
+                }
+                finally
+                {
+                    // The transform that does not accept the stream, or whose configuration failed, is released with its activation object
+                    if (accepted)
+                    {
+                        result = new MediaFoundationTransform(activate, transform);
+                    }
+                    else
+                    {
+                        Release(transform);
+                        ShutdownObject(activate);
+                        Release(activate);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            // The activation objects that were not tried
+            for (; index < activates.Count; index++)
+            {
+                Release(activates[index]);
+            }
         }
 
         return result;

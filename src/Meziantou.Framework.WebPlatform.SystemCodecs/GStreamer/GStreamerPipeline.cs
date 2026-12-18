@@ -133,8 +133,12 @@ internal sealed class GStreamerPipeline : IDisposable
         {
             _ = gst_app_src_end_of_stream(_source);
             var stopwatch = Stopwatch.StartNew();
-            while (gst_app_sink_is_eos(_sink) == 0 && stopwatch.Elapsed < EndOfStreamWait)
+            while (gst_app_sink_is_eos(_sink) == 0)
             {
+                // The samples the decoders hold would be lost: the end of the stream is an error, not a silent truncation
+                if (stopwatch.Elapsed >= EndOfStreamWait)
+                    throw new InvalidDataException("The GStreamer decoder did not reach the end of the stream");
+
                 Pull(TimeSpan.FromMilliseconds(20), onSample);
             }
 

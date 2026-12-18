@@ -32,7 +32,8 @@ internal static class CodecAudioDecoder
         var reader = demuxer.CreateTrackReader(track.Id);
         try
         {
-            while (reader.TryReadPacket(out var packet) is MediaDemuxerReadStatus.Packet)
+            MediaDemuxerReadStatus status;
+            while ((status = reader.TryReadPacket(out var packet)) is MediaDemuxerReadStatus.Packet)
             {
                 var chunk = new EncodedAudioChunk(new EncodedAudioChunkInit
                 {
@@ -44,15 +45,16 @@ internal static class CodecAudioDecoder
                 output.Add(decoder.Decode(chunk));
             }
 
+            // An invalid resource is an error, even after valid packets
+            if (status is MediaDemuxerReadStatus.Error)
+                throw new InvalidDataException(demuxer.Error ?? "The file is invalid");
+
             output.Add(decoder.Flush());
         }
         catch (Exception ex) when (ex is not InvalidDataException and not OutOfMemoryException)
         {
             throw new InvalidDataException("The audio cannot be decoded: " + ex.Message, ex);
         }
-
-        if (demuxer.Error is { } error && output.FrameCount == 0)
-            throw new InvalidDataException(error);
 
         return output.ToDecodedAudio();
     }

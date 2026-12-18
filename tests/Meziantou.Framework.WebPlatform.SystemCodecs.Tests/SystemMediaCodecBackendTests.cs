@@ -1,4 +1,7 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.WebCodecs;
 
@@ -288,6 +291,59 @@ public sealed class SystemMediaCodecBackendTests
         Assert.True(duration is >= 0.49 and < 0.6, $"Duration {duration}");
         var rms = Math.Sqrt(decoded.Channels[0].AsSpan(4800, 9600).ToArray().Average(sample => (double)sample * sample));
         Assert.True(rms is > 0.08 and < 0.097, $"RMS {rms}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VideoElement_PaintsTheColorOfTheSeekedSegment(bool preferSoftwareDecoding)
+    {
+        // h264-colors.mp4 (generate.py): 4 segments of 1 second, green, blue, red, white, with B-frames and a key frame per
+        // second. A <video> element decodes it with the H.264 decoder of the operating system and paints the frame of its
+        // position in the screenshot of the page
+        var codecs = CreateBackend(new SystemMediaCodecOptions { PreferSoftwareDecoding = preferSoftwareDecoding });
+        Assert.SkipUnless(codecs.IsConfigSupported(new VideoDecoderConfig { Codec = "avc1.4d000a" }), "The machine has no H.264 decoder");
+
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            Viewport = new ViewportOptions { Width = 128, Height = 128 },
+            RenderingBackend = new ImagingRenderingBackend(),
+            MediaBackend = MediaBackend.Combine(new DecodingMediaBackend(codecs), MetadataMediaBackend.Instance),
+        });
+        await context.NavigateAsync("https://example.com/", _ => "<style>body { margin: 0; background: black }</style><video style='display: block; width: 128px; height: 128px'></video>");
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+        video.SrcObject = new Dom.FileApi.Blob([File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "h264-colors.mp4"))]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(HtmlMediaElement.HaveEnoughData, video.ReadyState);
+        Assert.Equal(4, video.Duration, 0.01);
+        Assert.Equal((64u, 64u), (video.VideoWidth, video.VideoHeight));
+
+        // Forward through every segment, then backward to segments that start from an earlier key frame
+        (double Time, Rgba32 Color)[] positions =
+        [
+            (0.5, new Rgba32(0, 255, 0)),
+            (1.5, new Rgba32(0, 0, 255)),
+            (2.5, new Rgba32(255, 0, 0)),
+            (3.5, new Rgba32(255, 255, 255)),
+            (1.05, new Rgba32(0, 0, 255)),
+            (0.95, new Rgba32(0, 255, 0)),
+            (2.95, new Rgba32(255, 0, 0)),
+        ];
+        foreach (var (time, color) in positions)
+        {
+            video.CurrentTime = time;
+            await context.EventLoop.RunUntilIdleAsync();
+            Assert.False(video.Seeking);
+
+            using var screenshot = context.TakeScreenshot();
+            foreach (var (x, y) in new[] { (64, 64), (8, 8), (120, 120) })
+            {
+                var pixel = screenshot.Frames[0][x, y];
+                Assert.True(
+                    Math.Abs(pixel.R - color.R) <= 12 && Math.Abs(pixel.G - color.G) <= 12 && Math.Abs(pixel.B - color.B) <= 12 && pixel.A == 255,
+                    $"At {time}s, the pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}), expected ({color.R}, {color.G}, {color.B})");
+            }
+        }
     }
 
     private static MediaCodecBackend CreateBackend(SystemMediaCodecOptions options)

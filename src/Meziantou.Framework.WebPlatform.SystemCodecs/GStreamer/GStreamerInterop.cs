@@ -161,6 +161,10 @@ internal static class GStreamerInterop
 
     private static bool Initialize()
     {
+        // The offsets of the fields of the GStreamer structures read by the decoders are the ones of a 64-bit process
+        if (!Environment.Is64BitProcess)
+            return false;
+
         var assembly = typeof(GStreamerInterop).Assembly;
         foreach (var library in new[] { GLibLibrary, GstLibrary, GstAppLibrary })
         {

@@ -27,6 +27,7 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
     private int _channels;
     private int _sampleRate;
     private long? _nextTimestamp;
+    private readonly AudioInputTimeline _timeline = new();
 
     public MediaFoundationAudioDecoder(MediaCodecString codec, AudioDecoderConfig config, byte[]? description)
     {
@@ -39,7 +40,6 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
     {
         MediaCodec.Aac => MfAudioFormatAac,
         MediaCodec.Mp3 => MfAudioFormatMp3,
-        MediaCodec.Flac => MfAudioFormatFlac,
         MediaCodec.Opus => MfAudioFormatOpus,
         _ => null,
     };
@@ -51,28 +51,40 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
         if (data.IsEmpty)
             throw new InvalidDataException("The chunk is empty");
 
+        // A chunk that does not follow the previous one: the samples decoded so far keep their time, the next ones take the time of the chunk
+        List<AudioData>? previous = null;
+        if (_transform is not null && _timeline.IsDiscontinuity(chunk))
+        {
+            previous = [.. Flush()];
+        }
+
         _transform ??= CreateTransform(data) ?? throw new InvalidDataException($"Media Foundation has no decoder that accepts the stream '{_codec}'");
         _nextTimestamp ??= chunk.Timestamp;
+        _timeline.Add(chunk);
 
-        var packet = _isAdts ? AudioBitstreams.RemoveAdtsHeaders(data) : data.ToArray();
-        var sample = MediaFoundationTransform.CreateSample(packet, chunk.Timestamp, chunk.Duration, isKey: true);
-        try
+        // The frames of an ADTS chunk are given one by one
+        foreach (var packet in _isAdts ? AudioBitstreams.SplitAdtsFrames(data) : [data.ToArray()])
         {
-            _transform.ProcessInput(sample, OnOutput, OnStreamChange);
-        }
-        finally
-        {
-            Release(sample);
+            var sample = MediaFoundationTransform.CreateSample(packet, chunk.Timestamp, chunk.Duration, isKey: true);
+            try
+            {
+                _transform.ProcessInput(sample, OnOutput, OnStreamChange);
+            }
+            finally
+            {
+                Release(sample);
+            }
         }
 
         _transform.ProcessOutputs(OnOutput, OnStreamChange);
-        return TakeOutputs();
+        return previous is null ? TakeOutputs() : [.. previous, .. TakeOutputs()];
     }
 
     public override IReadOnlyList<AudioData> Flush()
     {
         _transform?.Drain(OnOutput, OnStreamChange);
         _nextTimestamp = null;
+        _timeline.Reset();
         return TakeOutputs();
     }
 
@@ -86,6 +98,7 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
 
         _outputs.Clear();
         _nextTimestamp = null;
+        _timeline.Reset();
     }
 
     protected override void Dispose(bool disposing)
@@ -111,8 +124,6 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
         var sampleRate = (int)_config.SampleRate;
         var channels = (int)_config.NumberOfChannels;
         byte[]? userData = null;
-        var bitsPerSample = 0;
-        List<byte[]?>? userDataCandidates = null;
         switch (_codec.Codec)
         {
             case MediaCodec.Aac:
@@ -143,49 +154,25 @@ internal sealed class MediaFoundationAudioDecoder : MediaAudioDecoder
 
                 break;
 
-            case MediaCodec.Flac:
-                if (_description is not null && AudioBitstreams.ReadFlacStreamInfo(_description) is var (_, flacRate, flacChannels, streamInfo))
-                {
-                    (sampleRate, channels) = (flacRate, flacChannels);
-                    bitsPerSample = (((streamInfo[12] & 1) << 4) | (streamInfo[13] >> 4)) + 1;
-
-                    // The format of the user data of the FLAC decoder is not documented: the STREAMINFO block, with or without its header
-                    userDataCandidates = [streamInfo, [0x80, 0, 0, 34, .. streamInfo], _description];
-                }
-
-                break;
-
             case MediaCodec.Opus:
                 userData = _description;
                 break;
         }
 
-        MediaFoundationTransform? transform = null;
-        foreach (var candidate in userDataCandidates ?? [userData])
+        var transform = MediaFoundationTransform.Create(MftCategoryAudioDecoder, MfMediaTypeAudio, subtype, mediaType =>
         {
-            transform = MediaFoundationTransform.Create(MftCategoryAudioDecoder, MfMediaTypeAudio, subtype, mediaType =>
+            SetUInt32(mediaType, MfMtAudioSamplesPerSecond, (uint)sampleRate);
+            SetUInt32(mediaType, MfMtAudioNumChannels, (uint)channels);
+            if (_codec.Codec == MediaCodec.Aac)
             {
-                SetUInt32(mediaType, MfMtAudioSamplesPerSecond, (uint)sampleRate);
-                SetUInt32(mediaType, MfMtAudioNumChannels, (uint)channels);
-                if (bitsPerSample > 0)
-                {
-                    SetUInt32(mediaType, MfMtAudioBitsPerSample, (uint)bitsPerSample);
-                }
+                SetUInt32(mediaType, MfMtAacPayloadType, 0);
+            }
 
-                if (_codec.Codec == MediaCodec.Aac)
-                {
-                    SetUInt32(mediaType, MfMtAacPayloadType, 0);
-                }
-
-                if (candidate is not null)
-                {
-                    SetBlob(mediaType, MfMtUserData, candidate);
-                }
-            });
-
-            if (transform is not null)
-                break;
-        }
+            if (userData is not null)
+            {
+                SetBlob(mediaType, MfMtUserData, userData);
+            }
+        });
 
         try
         {

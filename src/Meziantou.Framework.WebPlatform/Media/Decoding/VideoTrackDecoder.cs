@@ -16,7 +16,15 @@ internal interface IMediaPacketSource
 /// <summary>An <see cref="IMediaPacketSource"/> that reads a track of a <see cref="MediaDemuxer"/>.</summary>
 internal sealed class DemuxerPacketSource(MediaDemuxerTrackReader reader) : IMediaPacketSource
 {
-    public MediaDemuxerReadStatus TryReadPacket(out MediaDemuxedPacket packet) => reader.TryReadPacket(out packet);
+    /// <exception cref="InvalidDataException">The resource is invalid from the next packet on.</exception>
+    public MediaDemuxerReadStatus TryReadPacket(out MediaDemuxedPacket packet)
+    {
+        var status = reader.TryReadPacket(out packet);
+        if (status is MediaDemuxerReadStatus.Error)
+            throw new InvalidDataException(reader.Error ?? "The media resource is invalid");
+
+        return status;
+    }
 
     public bool Seek(long timestamp) => reader.Seek(timestamp);
 }

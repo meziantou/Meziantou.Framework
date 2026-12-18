@@ -155,7 +155,24 @@ def probe(name):
         file.write("\n")
 
 
+# The colors of the segments of h264-colors.mp4, one per second (RGB): the end-to-end test of the video element seeks in
+# each segment and checks the color of its screenshot
+SEGMENT_COLORS = [(0, 255, 0), (0, 0, 255), (255, 0, 0), (255, 255, 255)]
+
+
+def encode_color_segments():
+    """A video of 4 seconds, 64x64 pixels at 10 frames per second, with a key frame per second and B-frames."""
+    data = bytearray()
+    for color in SEGMENT_COLORS:
+        data += bytes(color) * (WIDTH * HEIGHT) * 10
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", "10", "-i", "-",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-bf", "2", "-g", "10", "-movflags", "+faststart", "h264-colors.mp4"],
+        input=bytes(data), check=True)
+
+
 def main():
+    encode_color_segments()
     encode_video("h264.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-g", "10", "-x264-params", "bframes=2:b-adapt=0:rc-lookahead=4", "-movflags", "+faststart"])
     encode_video("hevc.mp4", ["-c:v", "libx265", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-x265-params", "log-level=error:bframes=2:keyint=10", "-movflags", "+faststart"])
     encode_video("vp8.webm", ["-c:v", "libvpx", "-b:v", "500k", "-g", "10"])
@@ -170,4 +187,5 @@ def main():
         probe(name)
 
 
-main()
+if __name__ == "__main__":
+    main()

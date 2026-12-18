@@ -37,6 +37,9 @@ internal enum MediaDemuxerReadStatus
 
     /// <summary>There are no more packets.</summary>
     EndOfStream,
+
+    /// <summary>The resource is invalid from the next packet on (<see cref="MediaDemuxer.Error"/>): the packets read before are valid.</summary>
+    Error,
 }
 
 /// <summary>
@@ -56,6 +59,7 @@ internal abstract class MediaDemuxer
 
     private readonly List<MediaDemuxedTrack> _tracks = [];
     private readonly List<Entry> _entries = [];
+    private long _chargedSamples;
     private int _cursor;
 
     /// <summary>Gets the bytes received from the start of the resource.</summary>
@@ -186,7 +190,35 @@ internal abstract class MediaDemuxer
         }
 
         packet = default;
-        return IsIndexComplete || Error is not null ? MediaDemuxerReadStatus.EndOfStream : MediaDemuxerReadStatus.NeedMoreData;
+        if (Error is not null)
+            return MediaDemuxerReadStatus.Error;
+
+        return IsIndexComplete ? MediaDemuxerReadStatus.EndOfStream : MediaDemuxerReadStatus.NeedMoreData;
+    }
+
+    /// <summary>
+    /// Returns the end of the packets of a track that can be read now, in microseconds: the end of the packets indexed in
+    /// order until the first one whose bytes are not downloaded yet.
+    /// </summary>
+    internal long GetAvailableEnd(long trackId)
+    {
+        long end = 0;
+        long? previousTimestamp = null;
+        foreach (var entry in _entries)
+        {
+            if (entry.TrackId != trackId)
+                continue;
+
+            if (entry.Data is null && entry.Offset + entry.Size > Content.Length)
+                break;
+
+            // A packet without duration (the blocks of WebM) lasts until the next one: its duration is estimated from the previous one
+            var duration = entry.Duration > 0 ? entry.Duration : Math.Max(0, entry.Timestamp - (previousTimestamp ?? entry.Timestamp));
+            end = Math.Max(end, entry.Timestamp + duration);
+            previousTimestamp = entry.Timestamp;
+        }
+
+        return end;
     }
 
     /// <summary>
@@ -221,7 +253,8 @@ internal abstract class MediaDemuxer
                     continue;
                 }
 
-                if (entry.IsKey)
+                // The first of the key packets of a time (the frames of a lace without duration share the time of their block)
+                if (entry.IsKey && (keyIndex < 0 || _entries[keyIndex].Timestamp != entry.Timestamp))
                 {
                     keyIndex = i;
                 }
@@ -284,6 +317,17 @@ internal abstract class MediaDemuxer
         }
     }
 
+    /// <summary>
+    /// Counts the samples that a table of the resource describes, before they are expanded, the samples of the tracks that
+    /// are not decoded included: the resource cannot make the demuxer work for more than <see cref="MaxPackets"/> samples.
+    /// </summary>
+    protected void ChargeSamples(long count)
+    {
+        _chargedSamples += count;
+        if (count < 0 || _chargedSamples > MaxPackets)
+            throw new InvalidDataException("The resource has too many packets");
+    }
+
     private void AddEntry(Entry entry)
     {
         if (_entries.Count >= MaxPackets)
@@ -311,6 +355,9 @@ internal sealed class MediaDemuxerTrackReader(MediaDemuxer demuxer, long trackId
     private int _cursor;
 
     public long TrackId => trackId;
+
+    /// <summary>Gets the reason why the resource is invalid, or null.</summary>
+    public string? Error => demuxer.Error;
 
     public MediaDemuxerReadStatus TryReadPacket(out MediaDemuxedPacket packet) => demuxer.TryReadTrackPacket(ref _cursor, trackId, out packet);
 

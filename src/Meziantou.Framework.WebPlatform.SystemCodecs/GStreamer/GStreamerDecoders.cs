@@ -159,12 +159,20 @@ internal sealed class GStreamerAudioDecoder(MediaCodecString codec, AudioDecoder
     private readonly List<AudioData> _outputs = [];
     private GStreamerPipeline? _pipeline;
     private long? _nextTimestamp;
+    private readonly AudioInputTimeline _timeline = new();
 
     public override IReadOnlyList<AudioData> Decode(EncodedAudioChunk chunk)
     {
         var data = chunk.Data.Span;
         if (data.IsEmpty)
             throw new InvalidDataException("The chunk is empty");
+
+        // A chunk that does not follow the previous one: the samples decoded so far keep their time, the next ones take the time of the chunk
+        List<AudioData>? previous = null;
+        if (_pipeline is not null && _timeline.IsDiscontinuity(chunk))
+        {
+            previous = [.. Flush()];
+        }
 
         if (_pipeline is null)
         {
@@ -178,8 +186,9 @@ internal sealed class GStreamerAudioDecoder(MediaCodecString codec, AudioDecoder
         }
 
         _nextTimestamp ??= chunk.Timestamp;
+        _timeline.Add(chunk);
         _pipeline.Push(data, chunk.Timestamp, chunk.Duration, OnSample);
-        return TakeOutputs();
+        return previous is null ? TakeOutputs() : [.. previous, .. TakeOutputs()];
     }
 
     /// <summary>The headers of the streams whose decoders read them in-band.</summary>
@@ -190,9 +199,6 @@ internal sealed class GStreamerAudioDecoder(MediaCodecString codec, AudioDecoder
 
         return codec.Codec switch
         {
-            // "fLaC" and the metadata blocks
-            MediaCodec.Flac => [description],
-
             // The identification header, and an empty comment header
             MediaCodec.Opus => [description, [.. "OpusTags"u8, 0, 0, 0, 0, 0, 0, 0, 0]],
 
@@ -244,6 +250,7 @@ internal sealed class GStreamerAudioDecoder(MediaCodecString codec, AudioDecoder
         _pipeline?.Dispose();
         _pipeline = null;
         _nextTimestamp = null;
+        _timeline.Reset();
         return TakeOutputs();
     }
 
@@ -252,6 +259,7 @@ internal sealed class GStreamerAudioDecoder(MediaCodecString codec, AudioDecoder
         _pipeline?.Dispose();
         _pipeline = null;
         _nextTimestamp = null;
+        _timeline.Reset();
         foreach (var output in _outputs)
         {
             output.Close();

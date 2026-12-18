@@ -45,7 +45,6 @@ internal static class GStreamerCaps
         MediaCodec.Aac when audioSpecificConfig is not null => $"audio/mpeg,mpegversion=(int)4,stream-format=(string)raw,codec_data=(buffer){Convert.ToHexStringLower(audioSpecificConfig)},rate=(int){sampleRate},channels=(int){channels}",
         MediaCodec.Aac => "audio/mpeg,mpegversion=(int)4,stream-format=(string)raw",
         MediaCodec.Mp3 => "audio/mpeg,mpegversion=(int)1,layer=(int)3",
-        MediaCodec.Flac => "audio/x-flac",
         MediaCodec.Opus => GetOpusCaps(audioSpecificConfig),
         MediaCodec.Vorbis => "audio/x-vorbis",
         _ => null,

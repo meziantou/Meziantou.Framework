@@ -12,7 +12,11 @@ internal static class AudioBitstreams
         if (data.Length < 7 || data[0] != 0xFF || (data[1] & 0xF6) != 0xF0)
             return null;
 
+        // A header followed by a CRC has 9 bytes
         var protectionAbsent = (data[1] & 1) != 0;
+        if (!protectionAbsent && data.Length < 9)
+            return null;
+
         var objectType = ((data[2] >> 6) & 3) + 1;
         var frequencyIndex = (data[2] >> 2) & 0xF;
         var channelConfiguration = ((data[2] & 1) << 2) | ((data[3] >> 6) & 3);
@@ -26,17 +30,35 @@ internal static class AudioBitstreams
         return (config, protectionAbsent ? 7 : 9);
     }
 
-    /// <summary>Removes the ADTS headers of a chunk (a chunk holds one frame, or several frames in a row).</summary>
-    public static byte[] RemoveAdtsHeaders(ReadOnlySpan<byte> data)
+    /// <summary>
+    /// Splits a chunk of ADTS frames (one frame, or several frames in a row) into raw AAC frames, without their headers. A
+    /// chunk that does not start with an ADTS header is one raw frame.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The bytes after a frame are not an ADTS frame.</exception>
+    public static List<byte[]> SplitAdtsFrames(ReadOnlySpan<byte> data)
     {
-        if (ReadAdtsHeader(data) is not { } header)
-            return data.ToArray();
+        if (ReadAdtsHeader(data) is null)
+            return [data.ToArray()];
 
-        var frameLength = ((data[3] & 3) << 11) | (data[4] << 3) | (data[5] >> 5);
-        if (frameLength < header.HeaderLength || frameLength > data.Length)
-            return data[header.HeaderLength..].ToArray();
+        var frames = new List<byte[]>();
+        while (!data.IsEmpty)
+        {
+            if (ReadAdtsHeader(data) is not { } header)
+                throw new InvalidDataException("The bytes after an ADTS frame are not an ADTS frame");
 
-        return data[header.HeaderLength..frameLength].ToArray();
+            // The last frame of a chunk may be shorter than its header says: the decoder gets what there is
+            var frameLength = ((data[3] & 3) << 11) | (data[4] << 3) | (data[5] >> 5);
+            if (frameLength < header.HeaderLength || frameLength > data.Length)
+            {
+                frames.Add(data[header.HeaderLength..].ToArray());
+                break;
+            }
+
+            frames.Add(data[header.HeaderLength..frameLength].ToArray());
+            data = data[frameLength..];
+        }
+
+        return frames;
     }
 
     /// <summary>Gets the sample rate and the channel count of an <c>AudioSpecificConfig</c> (ISO/IEC 14496-3), without the extensions.</summary>

@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Tests" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz" />
   </ItemGroup>
 </Project>

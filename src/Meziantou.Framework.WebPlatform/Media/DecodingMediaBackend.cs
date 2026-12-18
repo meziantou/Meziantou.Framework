@@ -119,24 +119,27 @@ public sealed class DecodingMediaBackend : MediaBackend
 
         VideoTrackDecoder? video = null;
         AudioTrackDecoder? audio = null;
+        var trackIds = new List<long>(2);
         try
         {
             if (SelectVideoTrack(demuxer, resource) is { } videoTrack && Codecs.CreateVideoDecoder(CreateVideoConfig(videoTrack)) is { } videoDecoder)
             {
                 video = new VideoTrackDecoder(new DemuxerPacketSource(demuxer.CreateTrackReader(videoTrack.Id)), videoDecoder);
+                trackIds.Add(videoTrack.Id);
             }
 
             if (SelectAudioTrack(demuxer) is { } audioTrack && Codecs.CreateAudioDecoder(CreateAudioConfig(audioTrack)) is { } audioDecoder)
             {
                 var (sampleRate, channelCount) = GetOutputFormat(audioTrack);
                 audio = new AudioTrackDecoder(new DemuxerPacketSource(demuxer.CreateTrackReader(audioTrack.Id)), audioDecoder, sampleRate, channelCount);
+                trackIds.Add(audioTrack.Id);
             }
 
             if (video is null && audio is null)
                 return null;
 
             _demuxers.Remove(resource);
-            var player = new DecodingMediaPlayer(resource.TimeProvider, info, resource.IsComplete, demuxer, video, audio);
+            var player = new DecodingMediaPlayer(resource.TimeProvider, info, resource.IsComplete, demuxer, [.. trackIds], video, audio);
             video = null;
             audio = null;
             return player;

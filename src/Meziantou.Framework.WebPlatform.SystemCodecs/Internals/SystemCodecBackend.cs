@@ -22,6 +22,10 @@ internal abstract class SystemCodecBackend(SystemMediaCodecOptions options) : Me
         if (PcmAudioDecoder.IsPcm(codec.Codec))
             return true;
 
+        // FLAC is decoded by the library, with the STREAMINFO block of the description
+        if (codec.Codec == MediaCodec.Flac)
+            return config.Description is byte[] description && AudioBitstreams.ReadFlacStreamInfo(description) is { SampleRate: > 0 };
+
         return _support.GetOrAdd((codec.Codec, codec.Profile, 0), static (key, state) => state.Backend.IsAudioCodecSupported(state.Codec), (Backend: this, Codec: codec));
     }
 
@@ -43,6 +47,10 @@ internal abstract class SystemCodecBackend(SystemMediaCodecOptions options) : Me
 
         if (PcmAudioDecoder.IsPcm(codec.Codec))
             return new PcmAudioDecoder(codec.Codec, config.SampleRate, config.NumberOfChannels);
+
+        // FLAC is decoded by the library on every operating system
+        if (codec.Codec == MediaCodec.Flac)
+            return FlacAudioDecoder.Create(config.Description as byte[]);
 
         return CreateAudioDecoderCore(config, codec, config.Description as byte[]);
     }

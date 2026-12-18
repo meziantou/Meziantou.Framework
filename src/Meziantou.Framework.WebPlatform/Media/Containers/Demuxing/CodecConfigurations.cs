@@ -227,6 +227,35 @@ internal static class CodecConfigurations
         return frameSize * frameCount;
     }
 
+    /// <summary>
+    /// Gets the duration of an audio packet whose container gives none, in microseconds, from its content: Opus, AAC (1024
+    /// samples per frame) and MPEG audio. Returns 0 for the other codecs.
+    /// </summary>
+    public static long AudioPacketDuration(MediaDemuxedTrack track, ReadOnlySpan<byte> packet)
+    {
+        if (track.Codec == "opus")
+            return OpusPacketSamples(packet) * 1_000_000L / 48000;
+
+        if (track.SampleRate <= 0)
+            return 0;
+
+        var samples = track.Codec switch
+        {
+            _ when track.Codec.StartsWith("mp4a.40.", StringComparison.Ordinal) || track.Codec == "mp4a.67" => 1024,
+            "mp3" when packet.Length >= 4 && packet[0] == 0xFF && (packet[1] & 0xE0) == 0xE0 => ((packet[1] >> 1) & 3, (packet[1] >> 3) & 3) switch
+            {
+                (3, _) => 384, // Layer I
+                (2, _) => 1152, // Layer II
+                (1, 3) => 1152, // Layer III, MPEG-1
+                (1, _) => 576, // Layer III, MPEG-2 and 2.5
+                _ => 0,
+            },
+            _ => 0,
+        };
+
+        return samples * 1_000_000L / track.SampleRate;
+    }
+
     /// <summary>Builds the FLAC description of WebCodecs (the "fLaC" marker and the metadata blocks) from a STREAMINFO block (34 bytes).</summary>
     public static byte[] FlacDescription(ReadOnlySpan<byte> streamInfo)
     {

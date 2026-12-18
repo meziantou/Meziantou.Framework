@@ -29,6 +29,7 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
     private double _sampleRate;
     private bool _isAdts;
     private long? _nextTimestamp;
+    private readonly AudioInputTimeline _timeline = new();
 
     public AppleAudioDecoder(MediaCodecString codec, AudioDecoderConfig config, byte[]? description)
     {
@@ -42,7 +43,6 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
     {
         MediaCodec.Aac => KAudioFormatMpeg4Aac,
         MediaCodec.Mp3 => KAudioFormatMpegLayer3,
-        MediaCodec.Flac => KAudioFormatFlac,
         MediaCodec.Opus => KAudioFormatOpus,
         MediaCodec.Vorbis => KAudioFormatVorbis,
         _ => 0,
@@ -59,9 +59,22 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
             CreateConverter(data);
         }
 
-        var packet = _isAdts ? AudioBitstreams.RemoveAdtsHeaders(data) : data.ToArray();
+        // A chunk that does not follow the previous one: the samples decoded so far keep their time, the next ones take the time of the chunk
+        List<AudioData>? previous = null;
+        if (_timeline.IsDiscontinuity(chunk))
+        {
+            previous = [.. Flush()];
+        }
+
         _nextTimestamp ??= chunk.Timestamp;
-        return Convert(packet, endOfStream: false);
+        _timeline.Add(chunk);
+        var outputs = new List<AudioData>(previous ?? []);
+        foreach (var packet in _isAdts ? AudioBitstreams.SplitAdtsFrames(data) : [data.ToArray()])
+        {
+            outputs.AddRange(Convert(packet, endOfStream: false));
+        }
+
+        return outputs;
     }
 
     public override IReadOnlyList<AudioData> Flush()
@@ -74,6 +87,7 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
             var result = Convert(packet: null, endOfStream: true);
             _ = AudioConverterReset(_converter);
             _nextTimestamp = null;
+            _timeline.Reset();
             return result;
         }
     }
@@ -88,6 +102,7 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
             }
 
             _nextTimestamp = null;
+            _timeline.Reset();
         }
     }
 
@@ -150,16 +165,6 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
 
                 break;
 
-            case MediaCodec.Flac:
-                if (_description is null || AudioBitstreams.ReadFlacStreamInfo(_description) is not { } streamInfo)
-                    throw new InvalidDataException("The FLAC configuration has no STREAMINFO block");
-
-                input.FramesPerPacket = (uint)streamInfo.MaximumBlockSize;
-                input.SampleRate = streamInfo.SampleRate;
-                input.ChannelsPerFrame = (uint)streamInfo.Channels;
-                cookie = CreateFlacCookie(streamInfo.StreamInfo);
-                break;
-
             case MediaCodec.Opus:
                 input.SampleRate = 48000;
                 input.FramesPerPacket = 960;
@@ -220,19 +225,6 @@ internal sealed class AppleAudioDecoder : MediaAudioDecoder
                     throw new InvalidDataException($"The description of the configuration is invalid ({FourCharCode(status)})");
             }
         }
-    }
-
-    private static byte[] CreateFlacCookie(byte[] streamInfo)
-    {
-        // The 'dfLa' box of the MP4 files, with its header: the version and the flags, then the STREAMINFO metadata block,
-        // marked as the last one. AudioToolbox rejects the content of the box without its header.
-        var result = new byte[8 + 4 + 4 + streamInfo.Length];
-        BinaryPrimitives.WriteInt32BigEndian(result, result.Length);
-        "dfLa"u8.CopyTo(result.AsSpan(4));
-        result[12] = 0x80;
-        result[15] = (byte)streamInfo.Length;
-        streamInfo.CopyTo(result, 16);
-        return result;
     }
 
     private List<AudioData> Convert(byte[]? packet, bool endOfStream)

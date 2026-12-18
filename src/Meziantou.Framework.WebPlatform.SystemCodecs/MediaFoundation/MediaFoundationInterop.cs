@@ -57,7 +57,6 @@ internal static class MediaFoundationInterop
     public static readonly Guid MfAudioFormatMp3 = WaveFormat(0x0055);
     public static readonly Guid MfAudioFormatAac = WaveFormat(0x1610);
     public static readonly Guid MfAudioFormatOpus = WaveFormat(0x704F);
-    public static readonly Guid MfAudioFormatFlac = WaveFormat(0xF1AC);
 
     public static readonly Guid MfMtMajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     public static readonly Guid MfMtSubtype = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");

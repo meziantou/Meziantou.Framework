@@ -120,6 +120,45 @@ public sealed class DecodingMediaBackendTests
     }
 
     [Fact]
+    public void Player_IncompleteResourcePlaysTheReceivedPackets()
+    {
+        var content = File.ReadAllBytes(MediaDemuxerTests.FixturePath("vp9.webm"));
+        var backend = new DecodingMediaBackend(new FakeCodecs("vp09"));
+        var resource = new MediaResource("https://example.com/vp9.webm", contentType: null, content.AsMemory(0, content.Length - 60), isComplete: false, isVideoElement: true, _clock);
+        Assert.Equal(MediaResourceMatch.Supported, backend.Match(resource));
+        using var player = backend.CreatePlayer(resource);
+        Assert.NotNull(player);
+
+        // The frames received can be played: the position stops at their end while the last ones download
+        Assert.Equal(MediaReadyState.HaveFutureData, player.ReadyState);
+        var buffered = Assert.Single(player.Buffered);
+        Assert.InRange(buffered.End, 0.1, 0.39);
+        Assert.Equal(0, GetFrameIndex(player));
+        player.Play();
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(buffered.End, player.CurrentTime);
+        Assert.Equal(MediaReadyState.HaveMetadata, player.ReadyState);
+
+        player.OnDataReceived(content, isComplete: true);
+        Assert.Equal(MediaReadyState.HaveEnoughData, player.ReadyState);
+    }
+
+    [Fact]
+    public void Player_InvalidDataAfterValidPacketsIsADecodeError()
+    {
+        // A page of an unknown version follows the pages of the Ogg file
+        byte[] content = [.. File.ReadAllBytes(MediaDemuxerTests.FixturePath("opus.ogg")), .. "OggS"u8, 1, .. new byte[22]];
+        var backend = new DecodingMediaBackend(new FakeCodecs("opus"));
+        using var player = backend.CreatePlayer(new MediaResource("https://example.com/opus.ogg", contentType: null, content, isComplete: true, isVideoElement: false, _clock));
+        Assert.NotNull(player);
+
+        var samples = new float[2 * 48000];
+        player.ReadAudio(0, samples);
+        Assert.Equal(MediaPlayerError.Decode, player.Error);
+        Assert.Throws<InvalidDataException>(() => AudioDecoder.Decode(content, 48000, new FakeCodecs("opus")));
+    }
+
+    [Fact]
     public void Player_DecoderFailureIsADecodeError()
     {
         var backend = new DecodingMediaBackend(new FakeCodecs("vp09") { Fail = true });

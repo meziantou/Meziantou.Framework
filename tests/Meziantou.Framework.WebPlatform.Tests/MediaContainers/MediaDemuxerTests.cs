@@ -94,6 +94,45 @@ public sealed class MediaDemuxerTests
 
     [Theory]
     [MemberData(nameof(Fixtures))]
+    public void Demux_ReceivedInTwoParts_GivesThePacketsOfTheFile(string name)
+    {
+        // Every cut of the headers and of the first packets (a FLAC frame header, the end of an MP3 frame...), then a few others
+        var expected = ExpectedFixture.Load(name);
+        var content = File.ReadAllBytes(FixturePath(name));
+        for (var length = 1; length < content.Length; length += length < 512 ? 1 : 211)
+        {
+            var demuxer = MediaDemuxer.Create(content.AsMemory(0, length), isComplete: false);
+            var packets = new List<MediaDemuxedPacket>();
+            if (demuxer is null)
+            {
+                demuxer = MediaDemuxer.Create(content, isComplete: true);
+            }
+            else
+            {
+                packets.AddRange(ReadAll(demuxer));
+                demuxer.Update(content, isComplete: true);
+            }
+
+            Assert.NotNull(demuxer);
+            packets.AddRange(ReadAll(demuxer));
+            Assert.True(demuxer.Error is null, $"Cut at {length}: {demuxer.Error}");
+            Assert.Equal(expected.Packets.Count, packets.Count);
+        }
+    }
+
+    [Fact]
+    public void Demux_InvalidDataAfterValidPackets_IsAnError()
+    {
+        // A page of an unknown version follows the pages of the Ogg file
+        byte[] content = [.. File.ReadAllBytes(FixturePath("opus.ogg")), .. "OggS"u8, 1, .. new byte[22]];
+        var demuxer = MediaDemuxer.Create(content, isComplete: true)!;
+        Assert.NotEmpty(ReadAll(demuxer));
+        Assert.Equal(MediaDemuxerReadStatus.Error, demuxer.TryReadPacket(out _));
+        Assert.NotNull(demuxer.Error);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
     public void Seek_RestartsAtPrecedingKeyPacket(string name)
     {
         var expected = ExpectedFixture.Load(name);

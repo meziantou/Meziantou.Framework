@@ -124,6 +124,34 @@ jobs:
       - run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
         if: steps.build-project.outputs.has-project == 'true'
 
+      # The compilations of WebPlatform are the biggest of the repository. In the build of all the projects, the four of
+      # them (net10.0 and net11.0, with and without WebPlatformIdlMetadata) started at the same time, next to the other
+      # projects, and the runner ran out of memory. This step compiles them one at a time, with the same properties as the
+      # next step, which then finds them up to date. Their references still build in parallel.
+      - name: Build WebPlatform
+        if: steps.build-project.outputs.has-project == 'true'
+        env:
+          PROJECT: ${{ steps.build-project.outputs.project }}
+        run: |
+          $project = "src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj"
+          if ($env:PROJECT -ne "eng/build.proj" -and -not (Select-String -LiteralPath $env:PROJECT -Pattern $project -SimpleMatch -Quiet)) {
+            Write-Host "The delta build does not contain WebPlatform."
+            exit 0
+          }
+
+          $arguments = @("-mt", "--configuration", "Release", "/p:IsOfficialBuild=true", "/p:SkipUnsupportedPlatforms=false")
+          foreach ($framework in "net10.0", "net11.0") {
+            dotnet build $project @arguments --framework $framework /bl:build.webplatform.$framework.binlog
+            if ($LASTEXITCODE -ne 0) { throw "Failed to build $project for $framework" }
+          }
+
+          # Without the analyzers, the two compilations of this variant need less than half the memory
+          dotnet build $project @arguments /p:WebPlatformIdlMetadata=true /bl:build.webplatform.idlmetadata.binlog
+          if ($LASTEXITCODE -ne 0) { throw "Failed to build $project with WebPlatformIdlMetadata" }
+
+          # The compiler server keeps the memory of these compilations (about 8.5 GB) when it goes on to the next step
+          dotnet build-server shutdown
+
       # Analyzers are disabled when building the tests (RunAnalyzers=false) and the IDExxxx
       # diagnostics are only reported in Release with IsOfficialBuild.
       # -graph schedules each project once its references are built. Without it, a project that

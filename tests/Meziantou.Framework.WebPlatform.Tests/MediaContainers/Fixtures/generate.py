@@ -3,7 +3,7 @@
 demuxes from it (JSON). The demuxer tests compare their packets with the JSON; the decoder tests decode the packets of
 the JSON.
 
-Run it in the container that Dockerfile describes (FFmpeg of Debian):
+Run it in the container that Dockerfile describes (FFmpeg of Ubuntu):
     docker build -t mf-media-tools tests/Meziantou.Framework.WebPlatform.Tests/MediaContainers/Fixtures
     docker run --rm -v "$PWD/tests/Meziantou.Framework.WebPlatform.Tests/MediaContainers/Fixtures:/fixtures" -w /fixtures mf-media-tools python3 generate.py
 

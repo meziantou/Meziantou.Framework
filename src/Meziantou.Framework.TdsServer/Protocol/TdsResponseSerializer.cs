@@ -1525,9 +1525,11 @@ internal static class TdsResponseSerializer
     /// <remarks>
     /// The time is rounded to the nearest 1/300 second, as SQL Server and <see cref="System.Data.SqlTypes.SqlDateTime"/>
     /// do: .123 is sent as 37/300 (.1233) and the client reads .123, where truncating would give 36/300 (.120). A time
-    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day. On 9999-12-31, the last
-    /// day a client can read, it is the last 1/300 second of the day instead, 23:59:59.997.
+    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day. On 9999-12-31, there is no
+    /// next day: as SQL Server does (error 242), such a value is out of the range of <c>datetime</c>, whose last value is
+    /// 23:59:59.997.
     /// </remarks>
+    /// <exception cref="OverflowException">The value rounds past 9999-12-31 23:59:59.997.</exception>
     private static void WriteSqlDateTimeValue(BinaryWriter writer, DateTime value)
     {
         var days = (value.Date - SqlEpoch).Days;
@@ -1536,13 +1538,11 @@ internal static class TdsResponseSerializer
         {
             if (value.Date == DateTime.MaxValue.Date)
             {
-                units--;
+                throw new OverflowException($"The value '{value.ToString("O", CultureInfo.InvariantCulture)}' rounds past 9999-12-31 23:59:59.997, the last value of datetime");
             }
-            else
-            {
-                days++;
-                units = 0;
-            }
+
+            days++;
+            units = 0;
         }
 
         writer.Write(days);

@@ -114,7 +114,8 @@ The type of a column sets the SQL Server type the client receives, and how the v
 - `datetime` counts time in 1/300 seconds. As SQL Server does, the time of a `DateTime` column is rounded to the nearest
   1/300 second, which the client reads rounded to the millisecond: 12:30:45.123 and 12:30:45.997 are read unchanged,
   12:30:45.002 is read as 12:30:45.003, and 12:30:45.999 as 12:30:46, so 23:59:59.999 becomes midnight of the next day.
-  On 9999-12-31, the last day a client can read, it becomes 23:59:59.997 instead.
+  As SQL Server does, a value that rounds past 9999-12-31 23:59:59.997, the last value of `datetime`, such as
+  23:59:59.999 on 9999-12-31 or `DateTime.MaxValue`, makes the whole response an error (50005).
   Use [DateTime2](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTime2) to keep the full precision of a `DateTime`.
 - `json` is a recent SQL Server type. As SQL Server does, the server sends a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column, or a `Json`
   output parameter, as `json` only to the clients that ask for it when they log in (the JSONSUPPORT feature of LOGIN7),

@@ -758,14 +758,14 @@ public static partial class TdsServerFuzzTargets
         {
             response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, protocol);
         }
-        catch (OverflowException) when (result.ResultSets.Any(HasDecimalOverflow))
+        catch (OverflowException) when (result.ResultSets.Any(HasOverflow))
         {
             // A decimal column has a single scale: the values whose magnitude does not fit in decimal(38, scale) once
-            // rescaled to the largest scale of the column cannot be sent
+            // rescaled to the largest scale of the column cannot be sent. Nor can a datetime that rounds past the last day.
             return;
         }
 
-        FuzzAssert.False(result.ResultSets.Any(HasDecimalOverflow), "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+        FuzzAssert.False(result.ResultSets.Any(HasOverflow), "A decimal column whose values do not fit in decimal(38, scale), or a datetime past 9999-12-31 23:59:59.997, must be rejected");
         CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket, protocol), protocol);
     }
 
@@ -856,7 +856,7 @@ public static partial class TdsServerFuzzTargets
             result.StreamedResultSets = ReadResultSetsAsync();
         }
 
-        var hasOverflow = source.ResultSets.Any(HasDecimalOverflow);
+        var hasOverflow = source.ResultSets.Any(HasOverflow);
         try
         {
             TdsStreamedResponse.WriteAsync(response, result, isRpc: (interruptionByte & 0x80) != 0, logger, cancellationTokenSource.Token).GetAwaiter().GetResult();
@@ -890,7 +890,7 @@ public static partial class TdsServerFuzzTargets
 
         if (decoded.Errors.Count == 0)
         {
-            FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+            FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale), or a datetime past 9999-12-31 23:59:59.997, must be rejected");
             FuzzAssert.False(isInterrupted, "The error of the rows must be sent");
             FuzzAssert.Equal(source.ResultSets.Count, expected.ResultSets.Count, "Every result set must be enumerated");
             CheckDecodedResult(expected, decoded, protocol);
@@ -1102,6 +1102,27 @@ public static partial class TdsServerFuzzTargets
         return new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(localTicks >= 0 && localTicks <= DateTime.MaxValue.Ticks ? offset : TimeSpan.Zero);
     }
 
+    /// <summary>Gets whether a result set holds a value the serializer rejects with an <see cref="OverflowException"/>.</summary>
+    private static bool HasOverflow(TdsResultSet resultSet) => HasDecimalOverflow(resultSet) || HasDateTimeOverflow(resultSet);
+
+    private static bool HasDateTimeOverflow(TdsResultSet resultSet)
+    {
+        for (var i = 0; i < resultSet.Columns.Count; i++)
+        {
+            if (resultSet.Columns[i].ColumnType is TdsColumnType.DateTime && resultSet.Rows.Any(row => row[i] is { } value && IsDateTimeOverflow(ToDateTime(value))))
+                return true;
+        }
+
+        return false;
+
+        static DateTime ToDateTime(object value) => value switch
+        {
+            DateOnly date => date.ToDateTime(TimeOnly.MinValue),
+            DateTimeOffset dateTimeOffset => dateTimeOffset.DateTime,
+            _ => (DateTime)value,
+        };
+    }
+
     private static bool HasDecimalOverflow(TdsResultSet resultSet)
     {
         for (var i = 0; i < resultSet.Columns.Count; i++)
@@ -1295,17 +1316,20 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// Gets the days since 1900-01-01 and the 1/300 seconds of a datetime value, rounded to the nearest as
     /// <see cref="System.Data.SqlTypes.SqlDateTime"/> computes them. A time that rounds up to the end of the day is
-    /// midnight of the next day, except on 9999-12-31, the last day a client can read, where it is 23:59:59.997.
+    /// midnight of the next day. On 9999-12-31, there is no next day: see <see cref="IsDateTimeOverflow"/>.
     /// </summary>
     private static TdsWire.DecodedDateTime GetDateTimeWireValue(DateTime value)
     {
         var days = (value.Date - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days;
         var ticks300 = (uint)(((double)value.TimeOfDay.Ticks / TimeSpan.TicksPerMillisecond * 0.3) + 0.5);
-        if (ticks300 < 300 * 60 * 60 * 24)
-            return new(days, ticks300);
-
-        return value.Date == DateTime.MaxValue.Date ? new(days, ticks300 - 1) : new(days + 1, 0);
+        return ticks300 < 300 * 60 * 60 * 24 ? new(days, ticks300) : new(days + 1, 0);
     }
+
+    /// <summary>
+    /// Gets whether a datetime value rounds past 9999-12-31 23:59:59.997, the last value of datetime, which SQL Server
+    /// rejects as out of range.
+    /// </summary>
+    private static bool IsDateTimeOverflow(DateTime value) => GetDateTimeWireValue(value).Days > (DateTime.MaxValue - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days;
 
     private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
     {

@@ -1582,16 +1582,30 @@ public sealed class TdsServerProtocolTests
     }
 
     [Fact]
-    public async Task SqlClient_ResultSet_DateTimeColumn_LastDay_IsNotRoundedPastTheLastDay()
+    public async Task SqlClient_ResultSet_DateTimeColumn_LastDay_RoundsDownToTheLastValue()
     {
-        // 23:59:59.999 rounds up to midnight of the next day, which does not exist after 9999-12-31
         var resultSet = new TdsResultSet();
         resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
-        resultSet.Rows.Add([DateTime.MaxValue]);
+        resultSet.Rows.Add([new DateTime(9999, 12, 31, 23, 59, 59, 998, DateTimeKind.Unspecified)]);
 
         var values = await ReadRowAsync(resultSet);
 
         Assert.Equal(SqlDateTime.MaxValue.Value, values[0]);
+    }
+
+    [Theory]
+    [InlineData("9999-12-31T23:59:59.9990000")]
+    [InlineData("9999-12-31T23:59:59.9999999")]
+    public async Task SqlClient_ResultSet_DateTimeColumn_RoundedPastTheLastDay_ReturnsError(string value)
+    {
+        // As SQL Server does (error 242), a value that rounds up to midnight after 9999-12-31 is out of the range of datetime
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([DateTime.ParseExact(value, "O", CultureInfo.InvariantCulture)]);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => ReadRowAsync(resultSet));
+
+        Assert.Equal(50005, exception.Number);
     }
 
     [Fact]

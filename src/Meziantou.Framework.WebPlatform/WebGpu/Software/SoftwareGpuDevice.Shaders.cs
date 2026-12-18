@@ -76,7 +76,7 @@ internal sealed partial class SoftwareGpuDevice
         return resources;
     }
 
-    private void ExecuteDispatch(GpuDispatchCommand dispatch)
+    private void ExecuteDispatch(GpuDispatchCommand dispatch, ShaderBudget budget)
     {
         var pipeline = dispatch.Pipeline;
         var cache = pipeline.Program;
@@ -104,7 +104,6 @@ internal sealed partial class SoftwareGpuDevice
         var (sizeX, sizeY, sizeZ) = pipeline.WorkgroupSize;
         var lanes = (int)(sizeX * sizeY * sizeZ);
         var workgroups = (long)countX * countY * countZ;
-        var budget = new ShaderBudget(Options.ShaderStepBudget);
         var sharedRoots = CreateRoots(program, lanes, dispatch.BindGroups, dispatch.Immediates);
         var resources = CreateResources(program, dispatch.BindGroups);
 
@@ -190,6 +189,10 @@ internal sealed partial class SoftwareGpuDevice
                 }
             }
 
+            // Each invocation counts as a statement, so that the workgroups of a shader that runs few statements are bounded by
+            // the budget too
+            execution.Charge(lanes);
+
             // The workgroup variables are zero-initialized for each workgroup
             Array.Clear(execution.Roots[ShaderProgram.WorkgroupRoot].Data);
             program.Run(execution, ShaderMask.Create(lanes));
@@ -233,5 +236,5 @@ internal sealed partial class SoftwareGpuDevice
         register[((componentOffset + 2) * lanes) + lane] = z;
     }
 
-    private void ExecuteRenderCommands(GpuRenderPassCommand pass) => new SoftwareRenderer(Options, pass).Run();
+    private void ExecuteRenderCommands(GpuRenderPassCommand pass, ShaderBudget budget) => new SoftwareRenderer(pass, budget).Run();
 }

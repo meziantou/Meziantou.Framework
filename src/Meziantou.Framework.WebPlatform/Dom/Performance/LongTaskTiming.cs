@@ -120,15 +120,15 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
         if (OriginRecord.IsSameOrigin(culprit.Document.Origin, destination.Document.Origin))
         {
             if (destinationContext is null || culpritContext is null)
-                return ("same-origin", culprit);
+                return ("same-origin", GetWindowWithReadableContainer(destination, culprit));
 
             if (IsAncestor(culpritContext, destinationContext))
-                return ("same-origin-ancestor", culprit);
+                return ("same-origin-ancestor", GetWindowWithReadableContainer(destination, culprit));
 
             if (IsAncestor(destinationContext, culpritContext))
                 return ("same-origin-descendant", GetReadableContainerWindow(destination, culpritContext));
 
-            return ("same-origin", culprit);
+            return ("same-origin", GetWindowWithReadableContainer(destination, culprit));
         }
 
         if (destinationContext is null || culpritContext is null)
@@ -160,6 +160,13 @@ public sealed class PerformanceLongTaskTiming : PerformanceEntry
 
         return null;
     }
+
+    /// <summary>
+    /// The culprit, when its container is an element of a document of the origin of the destination, or null: the container
+    /// of a same-origin window nested in a cross-origin document (e.g. A embeds two B frames) is not exposed to the destination.
+    /// </summary>
+    private static Window? GetWindowWithReadableContainer(Window destination, Window culprit)
+        => culprit.BrowsingContext?.Container is { } container && OriginRecord.IsSameOrigin(container.NodeDocument.Origin, destination.Document.Origin) ? culprit : null;
 
     private static bool IsAncestor(BrowsingContext ancestor, BrowsingContext context)
     {

@@ -108,8 +108,11 @@ internal sealed class IdentityProviderFetcher(Window window)
     /// <summary>The serialization of the origin of the site (the document).</summary>
     public string RpOrigin => Document.Origin.Serialize();
 
-    /// <summary>The serialization of the origin of the top-level document (the embedder).</summary>
-    public string EmbedderOrigin => (Document.BrowsingContext?.Top.Document ?? Document).Origin.Serialize();
+    /// <summary>
+    /// The key of the origin of the top-level document (the embedder) in the connected accounts: its serialization, or for an
+    /// opaque origin, which is only same origin with itself, a string unique to the origin.
+    /// </summary>
+    public string EmbedderOrigin => (Document.BrowsingContext?.Top.Document ?? Document).Origin.GetPermissionKey();
 
     /// <summary>https://w3c-fedid.github.io/FedCM/#manifest-url: a URL of a member of the config file, relative to the config URL, same origin with it and potentially trustworthy, or null.</summary>
     public static UrlRecord? ComputeManifestUrl(UrlRecord configUrl, string? value)

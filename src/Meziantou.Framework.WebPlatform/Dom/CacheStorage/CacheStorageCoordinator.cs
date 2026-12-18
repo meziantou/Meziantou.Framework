@@ -9,9 +9,10 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 internal sealed class CacheStorageCoordinator(CacheStorageBackend backend)
 {
     private readonly Lock _lock = new();
+
+    // The handles of the caches of the backend. The handle of a deleted cache is only referenced by the Cache objects that
+    // use it: its entries are released with them.
     private readonly Dictionary<(string Origin, string Name), CacheHandle> _handles = [];
-    private readonly Dictionary<long, CacheHandle> _handlesById = [];
-    private long _nextHandleId = 1;
 
     public CacheStorageBackend Backend { get; } = backend;
 
@@ -21,26 +22,25 @@ internal sealed class CacheStorageCoordinator(CacheStorageBackend backend)
     /// <summary>https://w3c.github.io/ServiceWorker/#cache-storage-has</summary>
     public bool Has(string origin, string name) => Backend.GetCacheNames(origin).Contains(name, StringComparer.Ordinal);
 
-    /// <summary>https://w3c.github.io/ServiceWorker/#cache-storage-open: returns the id of the handle of the cache (created when it does not exist).</summary>
-    public long Open(string origin, string name)
+    /// <summary>https://w3c.github.io/ServiceWorker/#cache-storage-open: returns the handle of the cache (created when it does not exist).</summary>
+    public CacheHandle Open(string origin, string name)
     {
         lock (_lock)
         {
             Backend.CreateCache(origin, name);
             if (!_handles.TryGetValue((origin, name), out var handle))
             {
-                handle = new CacheHandle(this, _nextHandleId++, origin, name);
+                handle = new CacheHandle(this, origin, name);
                 _handles.Add((origin, name), handle);
-                _handlesById.Add(handle.Id, handle);
             }
 
-            return handle.Id;
+            return handle;
         }
     }
 
     /// <summary>
     /// https://w3c.github.io/ServiceWorker/#cache-storage-delete: the cache is removed from the backend, and the
-    /// <c>Cache</c> objects that use it keep its entries in memory.
+    /// <c>Cache</c> objects that use it keep its entries in memory (the coordinator does not reference the handle anymore).
     /// </summary>
     public bool Delete(string origin, string name)
     {
@@ -55,14 +55,6 @@ internal sealed class CacheStorageCoordinator(CacheStorageBackend backend)
             }
 
             return Backend.DeleteCache(origin, name);
-        }
-    }
-
-    public CacheHandle GetHandle(long id)
-    {
-        lock (_lock)
-        {
-            return _handlesById.TryGetValue(id, out var handle) ? handle : throw new InvalidOperationException($"The cache {id} does not exist");
         }
     }
 
@@ -206,14 +198,12 @@ internal sealed record CacheOperation(CachedRequest Request, CachedResponse? Res
 /// A cache used by <c>Cache</c> objects (https://w3c.github.io/ServiceWorker/#dfn-relevant-request-response-list): the
 /// cache of the backend, or the entries kept in memory when the cache is deleted.
 /// </summary>
-internal sealed class CacheHandle(CacheStorageCoordinator coordinator, long id, string origin, string name)
+internal sealed class CacheHandle(CacheStorageCoordinator coordinator, string origin, string name)
 {
     private List<CacheEntry>? _doomedEntries;
     private long _nextDoomedId;
 
     public Lock Lock { get; } = new();
-
-    public long Id { get; } = id;
 
     public string Origin { get; } = origin;
 

@@ -90,6 +90,18 @@ public sealed class HyphenatorTests
     [InlineData("x-unknown")]
     public void Languages_NoDictionary(string? language) => Assert.Null(HyphenationDictionary.Get(language));
 
+    // The prefixes of the language tag are not copied for each subtag
+    [Fact(DisableParallelization = true)]
+    public void Languages_LongTag_MappedInLinearTime()
+    {
+        var subtags = string.Concat(Enumerable.Repeat("-a", 500_000));
+        var locales = CpuTimeBudget.Run("Mapping long language tags", TimeSpan.FromSeconds(5), () => (
+            HyphenationDictionary.Get("en-US" + subtags)?.Locale,
+            HyphenationDictionary.Get("de" + subtags)?.Locale,
+            HyphenationDictionary.Get("zz" + subtags)?.Locale));
+        Assert.Equal(("en-us", "de-1996", (string?)null), locales);
+    }
+
     [Fact]
     public void Dictionaries_AreShared()
     {

@@ -280,6 +280,8 @@ internal static class NavigationalPrefetch
             if (failure || locationUrl is not { Scheme: "http" or "https" } || !ReferrerPolicies.IsPotentiallyTrustworthy(locationUrl)
                 || (IsCrossSite(document, locationUrl) && !IsSufficientlyStrict(record.ReferrerPolicy.Length == 0 ? document.ReferrerPolicy : record.ReferrerPolicy))
                 || HasConflictingCredentials(document, navigable, locationUrl)
+                // The prefetch cannot follow a redirect to another origin without hiding the IP address of the client
+                || (record.RequiresAnonymousClientIp && !IsSameOrigin(document, locationUrl) && !navigable.Options.SpeculativeLoading.AnonymousClientIpSupported)
                 // As in Chromium, a prefetch fails when it is redirected from or to a URL that a service worker controls
                 || record.ServiceWorkerMatched || ServiceWorkerFetchHandling.HasActiveWorker(navigable, locationUrl)
                 || (document.ContentSecurityPoliciesOrNull is not null && ContentSecurityPolicy.ShouldBlockNavigationRequest(document, request.Url, locationUrl, isFormSubmission: false, request.RedirectCount + 1)))

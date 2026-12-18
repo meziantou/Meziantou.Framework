@@ -63,6 +63,59 @@ public sealed class AsymmetricKeyTests
     }
 
     [Fact]
+    public void Rsa_Oaep_FindsTheSeparatorAndChecksThePadding()
+    {
+        using var rsa = RSA.Create(1024);
+        var key = ImportRsa(rsa);
+
+        // The messages of every length, whose separator is at every position of the padding
+        for (var length = 0; length <= 128 - 66; length++)
+        {
+            var message = RandomNumberGenerator.GetBytes(length);
+            Assert.Equal(message, key.DecryptOaep("SHA-256", [], rsa.Encrypt(message, RSAEncryptionPadding.OaepSHA256)));
+        }
+
+        // DB = lHash || PS || 0x01 || M, with a byte of PS that is not zero, or without 0x01
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [2, 0, 1, 42]))).Name);
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [0]))).Name);
+        Assert.Equal([42], key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [1, 42])));
+        Assert.Equal([0, 1], key.DecryptOaep("SHA-256", [], EncryptOaepDataBlock(key, [1, 0, 1])));
+
+        // EM = 0x00 || maskedSeed || maskedDB (RFC 8017 section 7.1.1), with MGF1 and SHA-256, where DB = lHash || zeros || end
+        static byte[] EncryptOaepDataBlock(RsaKey key, byte[] end)
+        {
+            var db = new byte[128 - 32 - 1];
+            SHA256.HashData([]).CopyTo(db, 0);
+            end.CopyTo(db, db.Length - end.Length);
+
+            var seed = RandomNumberGenerator.GetBytes(32);
+            Xor(db, Mgf1(seed, db.Length));
+            Xor(seed, Mgf1(db, 32));
+            byte[] encoded = [0, .. seed, .. db];
+            return RsaKey.I2Osp(BigInteger.ModPow(RsaKey.Os2Ip(encoded), key.E, key.N), 128);
+        }
+
+        static byte[] Mgf1(byte[] seed, int length)
+        {
+            var mask = new List<byte>();
+            for (var counter = 0; mask.Count < length; counter++)
+            {
+                mask.AddRange(SHA256.HashData([.. seed, (byte)(counter >> 24), (byte)(counter >> 16), (byte)(counter >> 8), (byte)counter]));
+            }
+
+            return [.. mask.Take(length)];
+        }
+
+        static void Xor(byte[] target, byte[] mask)
+        {
+            for (var i = 0; i < target.Length; i++)
+            {
+                target[i] ^= mask[i];
+            }
+        }
+    }
+
+    [Fact]
     public void Rsa_GenerateWithAnyPublicExponent()
     {
         var key = RsaKey.Generate(512, 3);
@@ -73,6 +126,33 @@ public sealed class AsymmetricKeyTests
 
         Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 65536));
         Assert.Throws<WebCryptoException>(() => RsaKey.Generate(1024, 1));
+    }
+
+    [Fact]
+    public void Rsa_GenerateChecksTheModulusLengthFirst()
+    {
+        // 2^modulusLength is not computed for an unsupported length
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(int.MaxValue, 65537)).Name);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+    }
+
+    [Fact]
+    public void Rsa_KeysLongerThanTheBrowserLimitsAreNotSupported()
+    {
+        // A modulus of 16392 bits, and a public exponent of 65 bits
+        var longModulus = (BigInteger.One << 16391) + 1;
+        Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.Create(longModulus, 65537, d: null, p: null, q: null, dp: null, dq: null, qi: null)).Name);
+
+        using var rsa = RSA.Create(1024);
+        var n = RsaKey.Os2Ip(rsa.ExportParameters(includePrivateParameters: false).Modulus!);
+        Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.Create(n, (BigInteger.One << 64) + 1, d: null, p: null, q: null, dp: null, dq: null, qi: null)).Name);
+        Assert.Equal(1024, RsaKey.Create(n, ulong.MaxValue, d: null, p: null, q: null, dp: null, dq: null, qi: null).Length);
+
+        // The generation rejects the public exponents that Create rejects, and the generated keys can be created again
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(512, (BigInteger.One << 64) + 1)).Name);
+        var generated = RsaKey.Generate(512, ulong.MaxValue);
+        Assert.Equal(512, RsaKey.Create(generated.N, generated.E, generated.D, generated.P, generated.Q, generated.DP, generated.DQ, generated.QI).Length);
     }
 
     [Fact]
@@ -104,6 +184,12 @@ public sealed class AsymmetricKeyTests
         var derived = EcKey.CreatePrivate(curve, key.D!, x: null, y: null);
         Assert.Equal(key.X, derived.X);
         Assert.Equal(key.Y, derived.Y);
+
+        // The extreme scalars 1 and n - 1 (the derivation blinds the scalar): G and -G
+        var one = EcKey.CreatePrivate(curve, RsaKey.I2Osp(BigInteger.One, curve.OrderLength), x: null, y: null);
+        Assert.Equal(curve.G.X, new BigInteger(one.X, isUnsigned: true, isBigEndian: true));
+        var minusOne = EcKey.CreatePrivate(curve, RsaKey.I2Osp(curve.N - 1, curve.OrderLength), x: null, y: null);
+        Assert.Equal(curve.P - curve.G.Y, new BigInteger(minusOne.Y, isUnsigned: true, isBigEndian: true));
 
         // The compressed form decodes to the same point
         var compressed = new byte[1 + curve.FieldLength];

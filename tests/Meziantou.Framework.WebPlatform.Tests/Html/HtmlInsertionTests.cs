@@ -194,6 +194,21 @@ public sealed class HtmlInsertionTests
         Assert.Equal(data, pi.Data);
     }
 
+    // The duplicate pseudo-attributes are found with a set, not by comparing each one with the ones before it
+    [Fact(DisableParallelization = true)]
+    public void ProcessingInstruction_ManyPseudoAttributes()
+    {
+        const int Count = 200_000;
+        var data = string.Join(' ', Enumerable.Range(0, Count).Select(i => $"a{i}=\"\""));
+        var values = CpuTimeBudget.Run("Parsing many pseudo-attributes", TimeSpan.FromSeconds(5), () =>
+        {
+            var last = new Document().CreateProcessingInstruction("t", data).GetAttribute("a" + (Count - 1));
+            var duplicate = new Document().CreateProcessingInstruction("t", data + " a0=\"\"").GetAttribute("a0");
+            return (last, duplicate);
+        });
+        Assert.Equal(("", (string?)null), values);
+    }
+
     [Fact]
     public void HtmlParser_ReplacesNullInProcessingInstructionData()
     {

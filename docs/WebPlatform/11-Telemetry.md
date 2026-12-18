@@ -134,8 +134,11 @@ listening does not change the time the pages see.
   display name is the method (e.g. `Runtime.callFunctionOn`). The work of a command of a page on the thread of its browser
   context is its child (the scripts it evaluates, the layouts, the screenshots), so the spans show whether a slow test waits
   for the protocol or for the page. `webplatform.devtools.target_session` is `false` for the commands of the browser.
-- `url.full` is set for the `http:`, `https:` and `file:` URLs only (a `data:` URL contains its body). The fetch activity
-  ends when its response is available, before its body is read.
+- `url.full` is set for the `http:`, `https:` and `file:` URLs only (a `data:` URL contains its body), without the
+  fragment. As the OpenTelemetry semantic conventions require, the user name and the password of the URL are replaced by
+  `REDACTED`, and, as in `System.Net.Http`, the query is replaced by `*`, since it often contains tokens or signatures
+  (`https://REDACTED:REDACTED@example.com/page?*`). The fetch activity ends when its response is available, before its
+  body is read.
 - `webplatform.fetch.cache_state` is `local` for a response of the HTTP cache, and `validated` for a stored response
   validated by the server.
 

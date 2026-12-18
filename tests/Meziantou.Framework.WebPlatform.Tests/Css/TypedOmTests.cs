@@ -216,6 +216,25 @@ public sealed class TypedOmTests : IDisposable
     }
 
     [Fact]
+    public void UnparsedValue_SharedFallbacks_SerializationIsLimited()
+    {
+        var value = new CssUnparsedValue(["a"]);
+        for (var i = 0; i < 2; i++)
+        {
+            value = new CssUnparsedValue([new CssVariableReferenceValue("--a", value), new CssVariableReferenceValue("--a", value)]);
+        }
+
+        Assert.Equal("var(--a,var(--a,a)var(--a,a))var(--a,var(--a,a)var(--a,a))", value.ToString());
+
+        for (var i = 2; i < 64; i++)
+        {
+            value = new CssUnparsedValue([new CssVariableReferenceValue("--a", value), new CssVariableReferenceValue("--a", value)]);
+        }
+
+        Assert.Throws<RangeErrorException>(value.ToString);
+    }
+
+    [Fact]
     public void MathValue_DeeplyNested_DoesNotOverflowTheStack()
     {
         const int Depth = 100_000;

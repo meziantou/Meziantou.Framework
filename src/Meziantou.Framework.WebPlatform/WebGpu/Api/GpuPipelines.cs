@@ -96,7 +96,7 @@ public abstract class GpuPipelineBase : GpuObjectBase
         uint immediateSize = 0;
         foreach (var (entryPoint, _) in entryPoints)
         {
-            var (size, slots) = GpuShaderReflection.GetImmediates(entryPoint);
+            var (size, slots) = GpuShaderReflection.GetImmediates(entryPoint, device.Limit(GpuLimit.MaxImmediateSize));
             immediateSize = Math.Max(immediateSize, size);
             if (slots.Length > RequiredImmediateSlots.Length)
             {

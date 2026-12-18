@@ -59,10 +59,14 @@ public class SourceBuffer : EventTarget
     /// <summary>
     /// The size of the media segments a source buffer keeps before it is full (the buffer full flag), unless the media
     /// backend gives another one (<see cref="MediaSegmentParser.BufferCapacity"/>): 150 MB with a video track, 12 MB for
-    /// audio, as in Chromium. The frames that were played are evicted first.
+    /// audio, as in Chromium (150 MB before the first initialization segment). The frames that were played are evicted
+    /// first.
     /// </summary>
     private const long VideoCapacity = 150 * 1024 * 1024;
     private const long AudioCapacity = 12 * 1024 * 1024;
+
+    // The minimum number of bytes counted for a frame: about the memory of its record (BufferedFrame)
+    private const int MinFrameByteCount = 64;
 
     private enum AppendState
     {
@@ -309,13 +313,14 @@ public class SourceBuffer : EventTarget
     /// Appends segment data (https://w3c.github.io/media-source/#dom-sourcebuffer-appendbuffer): the data is parsed in a
     /// task (<c>updatestart</c>, then <c>update</c> or <c>error</c>, then <c>updateend</c>). Throws an
     /// <c>InvalidStateError</c> when the source buffer is removed or updating, or when the media element has an error, and a
-    /// <c>QuotaExceededError</c> when the buffer is full.
+    /// <c>QuotaExceededError</c> when the buffer is full, or when the data and the bytes not parsed yet exceed the capacity of
+    /// the buffer.
     /// </summary>
     /// <seealso href="https://w3c.github.io/media-source/#dom-sourcebuffer-appendbuffer"/>
     [IdlMember("appendBuffer", "https://w3c.github.io/media-source/#dom-sourcebuffer-appendbuffer")]
     public void AppendBuffer(ReadOnlySpan<byte> data)
     {
-        var parent = PrepareAppend();
+        var parent = PrepareAppend(data.Length);
         if (_inputBuffer.Length < _inputLength + data.Length)
         {
             Array.Resize(ref _inputBuffer, Math.Max(_inputLength + data.Length, _inputBuffer.Length * 2));
@@ -594,7 +599,7 @@ public class SourceBuffer : EventTarget
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>https://w3c.github.io/media-source/#sourcebuffer-prepare-append</summary>
-    private MediaSource PrepareAppend()
+    private MediaSource PrepareAppend(long newDataLength)
     {
         var parent = Parent;
         ThrowIfUpdating();
@@ -605,6 +610,11 @@ public class SourceBuffer : EventTarget
         RunCodedFrameEviction(parent);
         if (_bufferFull)
             throw new QuotaExceededError("The SourceBuffer is full: remove buffered data before appending", quota: null, requested: null);
+
+        // As in Chromium, the data that cannot fit in the buffer is rejected: the bytes of an incomplete segment are kept
+        // until the rest of the segment is appended
+        if (_inputLength + newDataLength > Math.Min(Capacity, Array.MaxLength))
+            throw new QuotaExceededError("The data exceeds the capacity of the SourceBuffer", quota: null, requested: null);
 
         return parent;
     }
@@ -721,17 +731,21 @@ public class SourceBuffer : EventTarget
         }
     }
 
-    private bool IsFull
+    private bool IsFull => ByteCount >= Capacity;
+
+    private long Capacity
     {
         get
         {
-            var hasVideo = false;
+            // The kind of the tracks is not known before the first initialization segment: the larger limit applies, so that
+            // a first append with an initialization segment and video frames is not rejected
+            var hasVideo = _tracks.Count == 0;
             foreach (var track in _tracks)
             {
                 hasVideo |= track.Buffer.IsVideo;
             }
 
-            return ByteCount >= (_parser.BufferCapacity ?? (hasVideo ? VideoCapacity : AudioCapacity));
+            return _parser.BufferCapacity ?? (hasVideo ? VideoCapacity : AudioCapacity);
         }
     }
 
@@ -943,7 +957,8 @@ public class SourceBuffer : EventTarget
                 return false;
         }
 
-        var frameByteCount = frames.Count == 0 ? 0 : byteCount / frames.Count;
+        // A frame counts at least the memory of its record: the buffer of a segment with many frames and few bytes gets full
+        var frameByteCount = frames.Count == 0 ? 0 : Math.Max(byteCount / frames.Count, MinFrameByteCount);
         foreach (var frame in frames)
         {
             var trackBuffer = FindTrackBuffer(frame.TrackId)!;

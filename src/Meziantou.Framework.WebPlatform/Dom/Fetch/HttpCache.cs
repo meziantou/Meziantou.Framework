@@ -18,12 +18,20 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// A partial response (<c>206</c>) with a single range is stored (https://httpwg.org/specs/rfc9111.html#incomplete.responses):
 /// it answers the range requests whose range it contains, and a request without range completes it with a range request of
 /// the rest of the representation. A stored complete response answers the range requests too. A <c>HEAD</c> request does not
-/// use the stored response of a <c>GET</c> request. The cache is used by the threads of the workers.
+/// use the stored response of a <c>GET</c> request. The cache is used by the threads of the workers. The stored responses
+/// are limited to <see cref="MaxSize"/> bytes: the responses of the least recently used URLs are evicted beyond it, as the
+/// browsers evict the entries of their disk cache.
 /// </remarks>
 internal sealed class HttpCache
 {
     /// <summary>The longest body that is stored.</summary>
     internal const int MaxBodyLength = 16 * 1024 * 1024;
+
+    /// <summary>The default number of bytes of the stored responses (<see cref="MaxSize"/>).</summary>
+    internal const long DefaultMaxSize = 256L * 1024 * 1024;
+
+    // The fixed size counted for each stored response (its headers and its key)
+    private const int EntryOverhead = 1024;
 
     // https://httpwg.org/specs/rfc9110.html#overview.of.status.codes: the statuses that are heuristically cacheable
     private static readonly HashSet<int> HeuristicallyCacheableStatuses = [200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 501];
@@ -39,6 +47,26 @@ internal sealed class HttpCache
     private readonly Lock _lock = new();
     private readonly Dictionary<string, List<HttpCacheEntry>> _entries = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revalidations = new(StringComparer.Ordinal);
+
+    // The keys of the entries, from the least recently used to the most recently used, and the size of the stored responses
+    private readonly LinkedList<string> _recentlyUsedKeys = [];
+    private readonly Dictionary<string, LinkedListNode<string>> _recentlyUsedNodes = new(StringComparer.Ordinal);
+    private long _size;
+
+    /// <summary>The number of bytes of the stored responses beyond which the least recently used ones are evicted.</summary>
+    internal long MaxSize { get; set; } = DefaultMaxSize;
+
+    /// <summary>The number of bytes of the stored responses: the length of their bodies, and a fixed size for each response.</summary>
+    internal long Size
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _size;
+            }
+        }
+    }
 
     // The keys of the entries whose response has a No-Vary-Search header, and their URL, by the key without the query
     private readonly Dictionary<string, Dictionary<string, UrlRecord>> _searchVariants = new(StringComparer.Ordinal);
@@ -80,6 +108,7 @@ internal sealed class HttpCache
         lock (_lock)
         {
             var selected = _entries.TryGetValue(key, out var entries) ? SelectEntry(entries, searchVarianceUrls: null) : null;
+            var selectedKey = key;
             if (_searchVariants.TryGetValue(GetKeyWithoutQuery(key), out var variants) && ParseUrlOfKey(key) is { } url)
             {
                 foreach (var (variantKey, variantUrl) in variants)
@@ -88,8 +117,14 @@ internal sealed class HttpCache
                         && SelectEntry(variantEntries, (variantUrl, url)) is { } entry && (selected is null || entry.ResponseTime > selected.ResponseTime))
                     {
                         selected = entry;
+                        selectedKey = variantKey;
                     }
                 }
+            }
+
+            if (selected is not null)
+            {
+                MarkAsRecentlyUsed(selectedKey);
             }
 
             return selected;
@@ -139,7 +174,19 @@ internal sealed class HttpCache
     /// <summary>Removes the entries of a key.</summary>
     private void RemoveEntries(string key)
     {
-        _entries.Remove(key);
+        if (_entries.Remove(key, out var entries))
+        {
+            foreach (var entry in entries)
+            {
+                _size -= GetSize(entry);
+            }
+        }
+
+        if (_recentlyUsedNodes.Remove(key, out var node))
+        {
+            _recentlyUsedKeys.Remove(node);
+        }
+
         var keyWithoutQuery = GetKeyWithoutQuery(key);
         if (_searchVariants.TryGetValue(keyWithoutQuery, out var variants) && variants.Remove(key) && variants.Count == 0)
         {
@@ -165,9 +212,47 @@ internal sealed class HttpCache
             if (entry.Status == 206 && entries.Exists(existing => existing.Status != 206 && existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders)))
                 return;
 
+            foreach (var existing in entries)
+            {
+                if (existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders))
+                {
+                    _size -= GetSize(existing);
+                }
+            }
+
             entries.RemoveAll(existing => existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders));
             entries.Add(entry);
+            _size += GetSize(entry);
             IndexSearchVariance(key, entry);
+            MarkAsRecentlyUsed(key);
+
+            // The responses of the least recently used URLs are evicted
+            while (_size > MaxSize && _recentlyUsedKeys.First is { } leastRecentlyUsed && leastRecentlyUsed.Value != key)
+            {
+                RemoveEntries(leastRecentlyUsed.Value);
+            }
+
+            // The other responses of the URL (its other Vary variants) are evicted, from the oldest one, when they alone exceed the limit
+            while (_size > MaxSize && entries.Count > 1)
+            {
+                _size -= GetSize(entries[0]);
+                entries.RemoveAt(0);
+            }
+        }
+    }
+
+    private static long GetSize(HttpCacheEntry entry) => entry.Body.LongLength + EntryOverhead;
+
+    private void MarkAsRecentlyUsed(string key)
+    {
+        if (_recentlyUsedNodes.TryGetValue(key, out var node))
+        {
+            _recentlyUsedKeys.Remove(node);
+            _recentlyUsedKeys.AddLast(node);
+        }
+        else
+        {
+            _recentlyUsedNodes[key] = _recentlyUsedKeys.AddLast(key);
         }
     }
 

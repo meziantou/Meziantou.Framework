@@ -542,6 +542,29 @@ public sealed class UpgradeInsecureRequestsTests : IDisposable
     }
 
     [Fact]
+    public void Hsts_CopyOfTheOptions_DoesNotShareTheLearnedHosts()
+    {
+        ServeStrictTransportSecurity("https://secure.example.com/", "max-age=60");
+        var context = CreateContext(HstsOptions.Default);
+        Navigate(context, "https://secure.example.com/");
+        Assert.Equal(1, context.Options.HstsHosts.Count);
+
+        var copy = _contexts.Create(context.Options with { });
+        Assert.Equal(0, copy.Options.HstsHosts.Count);
+        Assert.NotSame(context.Options.ShownNotifications, copy.Options.ShownNotifications);
+        Assert.NotSame(context.Options.OriginsRequiringUserMediation, copy.Options.OriginsRequiringUserMediation);
+        Assert.NotSame(context.Options.IdentityCredentials, copy.Options.IdentityCredentials);
+        Assert.NotSame(context.Options.HttpsUpgradeAllowlist, copy.Options.HttpsUpgradeAllowlist);
+
+        _requests.Clear();
+        Navigate(copy, "http://secure.example.com/page.html");
+        context.Navigate("http://secure.example.com/page.html");
+        context.EventLoop.RunUntilIdle();
+        Assert.Equal(["Document http://secure.example.com/page.html", "Document https://secure.example.com/page.html"], Requests);
+        Assert.Same(context.Options.HstsHosts, context.Options.HstsHosts);
+    }
+
+    [Fact]
     public void Hsts_Null_DisablesHsts()
     {
         ServeStrictTransportSecurity("https://secure.example.com/", "max-age=60");
@@ -900,5 +923,32 @@ public sealed class UpgradeInsecureRequestsTests : IDisposable
         Assert.Equal(HstsHostStore.MaxCount, store.Count);
         Assert.False(store.Contains("host0.example", clock));
         Assert.True(store.Contains("host1.example", clock));
+    }
+
+    [Fact]
+    public void HstsHostStore_TheHostsOfASiteDoNotEvictTheOtherSites()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var store = new HstsHostStore();
+        store.Add("bank.example", new StrictTransportSecurityHeader(60, IncludeSubdomains: false), clock);
+        for (var i = 0; i < 20_000; i++)
+        {
+            store.Add("a" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".site.example", new StrictTransportSecurityHeader(31536000, IncludeSubdomains: false), clock);
+        }
+
+        // A site keeps at most MaxCountPerSite hosts: its latest hosts
+        Assert.True(store.Contains("bank.example", clock));
+        Assert.Equal(HstsHostStore.MaxCountPerSite + 1, store.Count);
+        Assert.True(store.Contains("a19999.site.example", clock));
+        Assert.False(store.Contains("a0.site.example", clock));
+
+        // When the store is full, the sites that have the most hosts lose their hosts first
+        for (var i = 0; i < HstsHostStore.MaxCount; i++)
+        {
+            store.Add("s" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".other" + (i % 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".example", new StrictTransportSecurityHeader(31536000, IncludeSubdomains: false), clock);
+        }
+
+        Assert.Equal(HstsHostStore.MaxCount, store.Count);
+        Assert.True(store.Contains("bank.example", clock));
     }
 }

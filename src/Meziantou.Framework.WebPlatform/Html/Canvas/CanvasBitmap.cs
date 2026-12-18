@@ -225,6 +225,11 @@ internal sealed class CanvasBitmap
     public BitmapPixels GetPixels()
     {
         var pixelFormat = Options.ColorType == CanvasColorType.Float16 ? ImageDataPixelFormat.RgbaFloat16 : ImageDataPixelFormat.RgbaUnorm8;
+
+        // A bitmap larger than the limit has no surface: it has no pixels (it is serialized as "data:,", as in the browsers)
+        if (BitmapPixels.IsTooLarge(Width, Height))
+            return new BitmapPixels(0, 0, [], IsOriginClean, pixelFormat, Options.ColorSpace);
+
         var pixels = new byte[(long)Width * Height * (pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4)];
         if (Width > 0 && Height > 0)
         {

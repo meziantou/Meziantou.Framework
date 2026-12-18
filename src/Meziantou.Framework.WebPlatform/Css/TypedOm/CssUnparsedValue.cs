@@ -145,7 +145,9 @@ public sealed class CssUnparsedValue : CssStyleValue, IReadOnlyList<CssUnparsedS
     /// Serializes the segments. A script can make a value contain itself (the fallback of one of its references, directly or
     /// not): the fallback of a reference whose value is being serialized (the value or one of the values that contain it) is
     /// omitted, so the serialization ends. A script can also nest fallbacks deeply, so the values being serialized are kept
-    /// on an explicit stack instead of the stack of the thread.
+    /// on an explicit stack instead of the stack of the thread. A value can be the fallback of several references, so the
+    /// serialization can be exponentially longer than the number of values: past <see cref="CssMathValue.MaxSerializationLength"/>,
+    /// it throws a RangeError, as a JavaScript engine does for a string that is too long.
     /// </summary>
     internal void Serialize(StringBuilder builder)
     {
@@ -153,8 +155,12 @@ public sealed class CssUnparsedValue : CssStyleValue, IReadOnlyList<CssUnparsedS
         HashSet<CssUnparsedValue>? path = null; // The values on the parents stack
         var current = this;
         var index = 0;
+        var maxLength = builder.Length + CssMathValue.MaxSerializationLength;
         while (true)
         {
+            if (builder.Length > maxLength)
+                throw new RangeErrorException("The serialization of the unparsed value is too long");
+
             if (index == current._tokens.Count)
             {
                 if (parents is null || !parents.TryPop(out var parent))

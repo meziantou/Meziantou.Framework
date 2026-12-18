@@ -885,8 +885,47 @@ internal sealed class FragmentationFlow
         }
 
         Ranges.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+        _rangeMaxEnds = null;
         Groups?.Sort(static (a, b) => a.Start.CompareTo(b.Start));
     }
+
+    /// <summary>
+    /// Returns the index of the first range of <see cref="Ranges"/> such that every range before it ends at or before a position
+    /// (the ranges are sorted by start, not by end: the search uses the maximum of the ends of the ranges up to each index).
+    /// </summary>
+    public int GetFirstRangeEndingAfter(double position)
+    {
+        if (_rangeMaxEnds is null || _rangeMaxEnds.Length != Ranges.Count)
+        {
+            _rangeMaxEnds = new double[Ranges.Count];
+            var max = double.NegativeInfinity;
+            for (var i = 0; i < Ranges.Count; i++)
+            {
+                max = Math.Max(max, Ranges[i].RangeEnd);
+                _rangeMaxEnds[i] = max;
+            }
+        }
+
+        var low = 0;
+        var high = _rangeMaxEnds.Length;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (_rangeMaxEnds[middle] <= position + Epsilon)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>The maximum of the ends of the ranges of <see cref="Ranges"/> up to each index (see <see cref="GetFirstRangeEndingAfter"/>).</summary>
+    private double[]? _rangeMaxEnds;
 
     /// <summary>
     /// Returns the forced breaks of a portion of the strip, in the flow and in its parallel flows (the contents of the boxes whose
@@ -978,6 +1017,10 @@ internal sealed class FragmentationFlow
             var index = FindLastStartingBefore(adjusted);
             for (var i = index; i >= 0; i--)
             {
+                // (no interval before this one ends after the position)
+                if (_maxEnds![i] <= adjusted + Epsilon)
+                    break;
+
                 var (start, end) = _unbreakables[i];
                 if (start < adjusted - Epsilon && end > adjusted + Epsilon)
                 {
@@ -2490,19 +2533,30 @@ internal sealed class FragmentationFlow
 
         if (lines is not null)
         {
-            foreach (var line in lines)
+            for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
             {
+                var line = lines[lineIndex];
                 if (line.Count == 0)
                     continue;
 
                 // The items in the order of the block axis (column-reverse)
+                // (the items at the same position stay in the order of the content: the sort compares their indexes)
                 var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root);
-                var fragments = line.ToArray();
-                var size = box.Size;
-                var writingDirection = box.WritingDirection;
-                // (the items at the same position stay in the order of the content)
-                var order = line;
-                Array.Sort(fragments, (a, b) => GetBlockRange(a, size, writingDirection, 0).Top.CompareTo(GetBlockRange(b, size, writingDirection, 0).Top) is var result and not 0 ? result : order.IndexOf(a).CompareTo(order.IndexOf(b)));
+                var tops = new double[line.Count];
+                var indexes = new int[line.Count];
+                for (var i = 0; i < line.Count; i++)
+                {
+                    tops[i] = GetBlockRange(line[i], box.Size, box.WritingDirection, 0).Top;
+                    indexes[i] = i;
+                }
+
+                Array.Sort(indexes, (a, b) => tops[a].CompareTo(tops[b]) is var result and not 0 ? result : a.CompareTo(b));
+                var fragments = new Fragment[line.Count];
+                for (var i = 0; i < fragments.Length; i++)
+                {
+                    fragments[i] = line[indexes[i]];
+                }
+
                 var (lineStart, _, _) = GetBlockRange(fragments[0], box.Size, box.WritingDirection, top);
                 var lineEnd = lineStart;
                 foreach (var fragment in fragments)
@@ -2523,7 +2577,7 @@ internal sealed class FragmentationFlow
                     MarginEnd = fragments[^1] is BoxFragment last ? Math.Max(0, _writingDirection.ToLogical(last.Margin).BlockEnd) : 0,
                     CanGrow = true,
                     CountsForTrack = true,
-                    Line = lines.IndexOf(line),
+                    Line = lineIndex,
                 };
 
                 flow.OwnerItem = item;
@@ -2677,23 +2731,39 @@ internal sealed class FragmentationFlow
             return;
         }
 
-        var siblings = parent.ChildrenSpan;
-        for (var i = 0; i < parent.InFlowChildCount && i < siblings.Length; i++)
+        // (the values of the rows are combined once for all the breaks between the items of the container, in the order of the items)
+        _lanesRowBreaks ??= new(ReferenceEqualityComparer.Instance);
+        if (!_lanesRowBreaks.TryGetValue(parent, out var rowBreaks))
         {
-            if (siblings[i] is not BoxFragment item || !itemRows.TryGetValue(item.Box, out var rows))
-                continue;
-
-            if (rows.Start == nextRows.Start)
+            rowBreaks = (new Dictionary<int, BreakBetween>(), new Dictionary<int, BreakBetween>());
+            var siblings = parent.ChildrenSpan;
+            for (var i = 0; i < parent.InFlowChildCount && i < siblings.Length; i++)
             {
-                before = Combine(before, GetBreakBefore(item));
+                if (siblings[i] is not BoxFragment item || !itemRows.TryGetValue(item.Box, out var rows))
+                    continue;
+
+                var itemBefore = GetBreakBefore(item);
+                rowBreaks.BeforeByStart[rows.Start] = rowBreaks.BeforeByStart.TryGetValue(rows.Start, out var startValue) ? Combine(startValue, itemBefore) : itemBefore;
+                var itemAfter = GetBreakAfter(item);
+                rowBreaks.AfterByEnd[rows.End] = rowBreaks.AfterByEnd.TryGetValue(rows.End, out var endValue) ? Combine(endValue, itemAfter) : itemAfter;
             }
 
-            if (rows.End == nextRows.Start)
-            {
-                after = Combine(after, GetBreakAfter(item));
-            }
+            _lanesRowBreaks[parent] = rowBreaks;
+        }
+
+        if (rowBreaks.BeforeByStart.TryGetValue(nextRows.Start, out var combinedBefore))
+        {
+            before = Combine(before, combinedBefore);
+        }
+
+        if (rowBreaks.AfterByEnd.TryGetValue(nextRows.Start, out var combinedAfter))
+        {
+            after = Combine(after, combinedAfter);
         }
     }
+
+    /// <summary>The break values of the items of the grid lanes containers whose lanes are rows, combined per row (see <see cref="CombineLanesRowBreaks"/>).</summary>
+    private Dictionary<BoxFragment, (Dictionary<int, BreakBetween> BeforeByStart, Dictionary<int, BreakBetween> AfterByEnd)>? _lanesRowBreaks;
 
     /// <summary>
     /// Returns the positive block-start margin of a box after a forced break, collapsed with the block-start margins of its first
@@ -3327,15 +3397,14 @@ internal sealed class ParallelStructure
     {
         var result = new List<BoxFragment>();
         var positions = new List<double>();
-        var lines = new List<int>();
+        var lines = new Dictionary<int, int>();
         foreach (var item in Items)
         {
             var (top, bottom, _) = FragmentationFlow.GetBlockRange(item.Fragment, container.Size, container.WritingDirection, 0);
             var position = first ? top : -bottom;
-            var index = lines.IndexOf(item.Line);
-            if (index < 0)
+            if (!lines.TryGetValue(item.Line, out var index))
             {
-                lines.Add(item.Line);
+                lines.Add(item.Line, result.Count);
                 result.Add(item.Fragment);
                 positions.Add(position);
             }

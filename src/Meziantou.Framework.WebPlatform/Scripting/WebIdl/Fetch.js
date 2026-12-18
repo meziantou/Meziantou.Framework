@@ -913,14 +913,26 @@
   // fetch() (https://fetch.spec.whatwg.org/#fetch-method)
   // ------------------------------------------------------------------------------------------------------------------
 
+  // The number of bytes of the body of the internal response of an opaque response that are read before something needs
+  // it: the reading then waits, as the network buffers of the browsers fill when a body is not read
+  const maxBufferedInternalBodyLength = 16 * 1024 * 1024;
+
   // The body of the internal response of an opaque response that arrives over time: the scripts cannot read it, so it is
   // read in the background, and the body of the internal response is set at its end. The waiters are called once it is
-  // read (or failed, e.g. the fetch was aborted).
+  // read (or failed, e.g. the fetch was aborted). Without waiters, the reading pauses after maxBufferedInternalBodyLength
+  // bytes, and the first waiter (e.g. cache.put() or respondWith()) resumes it.
   function drainInternalBody(reader, internal) {
     const state = ObjectCreate(null);
     state.done = false;
     state.error = null;
     state.waiters = [];
+    let paused = false;
+    state.resume = () => {
+      if (paused) {
+        paused = false;
+        readNext();
+      }
+    };
     const chunks = [];
     let length = 0;
     const finish = (error) => {
@@ -949,7 +961,11 @@
       } else {
         append(chunks, chunk);
         length += apply(typedArrayByteLength, chunk, []);
-        readNext();
+        if (length >= maxBufferedInternalBodyLength && state.waiters.length === 0) {
+          paused = true;
+        } else {
+          readNext();
+        }
       }
     });
     readNext();
@@ -1214,6 +1230,7 @@
     if (internalBody !== null && internalBody !== undefined) {
       if (!internalBody.done) {
         append(internalBody.waiters, () => cacheSupport.readBody(record, onBytes, onError));
+        internalBody.resume();
         return;
       }
 

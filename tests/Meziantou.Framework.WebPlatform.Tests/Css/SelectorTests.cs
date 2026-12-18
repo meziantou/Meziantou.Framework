@@ -567,6 +567,19 @@ public sealed class SelectorTests
         Assert.Equal("SyntaxError", exception.Name);
     }
 
+    // The parsed selectors are cached for the process: the long ones are not kept
+    [Fact]
+    public void SelectorCache_LongSelectorsAreNotCached()
+    {
+        var document = Parse("<!DOCTYPE html><p id=a class=x></p>");
+        var shortSelector = "p.x:not(#x" + Guid.NewGuid().ToString("N") + ")";
+        var longSelector = "p.x:not(" + string.Join(", ", Enumerable.Range(0, SelectorCache.MaxCachedSelectorLength).Select(i => "#i" + i.ToString(CultureInfo.InvariantCulture))) + ")";
+        Assert.Equal("a", document.QuerySelector(shortSelector)!.Id);
+        Assert.Equal("a", document.QuerySelector(longSelector)!.Id);
+        Assert.True(SelectorCache.IsCached(shortSelector));
+        Assert.False(SelectorCache.IsCached(longSelector));
+    }
+
     [Fact]
     public void FormPseudoClasses()
     {
@@ -576,6 +589,63 @@ public sealed class SelectorTests
         Assert.Equal(["c"], document.QuerySelectorAll(":required").Select(n => ((Element)n).Id));
         Assert.Equal(["d", "e"], document.QuerySelectorAll(":default").Select(n => ((Element)n).Id));
         Assert.Equal(["d"], document.QuerySelectorAll(":checked").Select(n => ((Element)n).Id));
+    }
+
+    // The children of the fieldset are not walked for each control
+    [Fact(DisableParallelization = true)]
+    public void Disabled_ManyControlsInADisabledFieldset_MatchedInLinearTime()
+    {
+        const int Count = 200_000;
+        var document = Parse("<!DOCTYPE html><fieldset disabled>" + string.Concat(Enumerable.Repeat("<input>", Count)) + "<legend><input id=a></legend><legend><input id=b></legend></fieldset>");
+        var (disabled, enabled) = CpuTimeBudget.Run("Matching :disabled and :enabled in a fieldset of many controls", TimeSpan.FromSeconds(5), () =>
+            (document.QuerySelectorAll("input:disabled").Count, document.QuerySelectorAll("input:enabled").Select(n => ((Element)n).Id).ToArray()));
+
+        Assert.Equal(Count + 1, disabled);
+        Assert.Equal(["a"], enabled);
+    }
+
+    // The children of the fieldset before its first legend are not walked for each control of the legend
+    [Fact(DisableParallelization = true)]
+    public void Disabled_ManyControlsInTheFirstLegendAfterManyChildren_MatchedInLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse("<!DOCTYPE html><fieldset disabled>" + string.Concat(Enumerable.Repeat("<div></div>", Count)) + "<legend>" + string.Concat(Enumerable.Repeat("<input>", Count)) + "</legend><legend><input id=b></legend></fieldset>");
+        var fieldset = document.QuerySelector("fieldset")!;
+        var counts = CpuTimeBudget.Run("Matching :disabled and :enabled in the first legend after many children", TimeSpan.FromSeconds(5), () =>
+        {
+            var enabled = document.QuerySelectorAll("input:enabled").Count;
+            var disabled = document.QuerySelectorAll("input:disabled").Select(n => ((Element)n).Id).ToArray();
+
+            // The first legend changes when the children of the fieldset change
+            fieldset.InsertBefore(document.CreateElement("legend"), fieldset.FirstChild);
+            var disabledInNewFirstLegend = document.QuerySelectorAll("input:disabled").Count;
+            fieldset.RemoveChild(fieldset.FirstChild!);
+            var enabledAfterRemoval = document.QuerySelectorAll("input:enabled").Count;
+            return (Enabled: enabled, Disabled: disabled, DisabledInNewFirstLegend: disabledInNewFirstLegend, EnabledAfterRemoval: enabledAfterRemoval);
+        });
+
+        Assert.Equal(Count, counts.Enabled);
+        Assert.Equal(["b"], counts.Disabled);
+        Assert.Equal(Count + 1, counts.DisabledInNewFirstLegend);
+        Assert.Equal(Count, counts.EnabledAfterRemoval);
+    }
+
+    // The default button of the form is not searched from the root for each button
+    [Fact(DisableParallelization = true)]
+    public void Default_ManySubmitButtons_MatchedInLinearTime()
+    {
+        const int Count = 150_000;
+        var document = Parse("<!DOCTYPE html><div>" + string.Concat(Enumerable.Repeat("<p></p>", Count)) + "</div><form id=f></form><input type=checkbox id=c checked form=f><button id=b form=f></button>" + string.Concat(Enumerable.Repeat("<input type=submit form=f>", Count)));
+        var (defaults, defaultsAfterChange) = CpuTimeBudget.Run("Matching :default with many submit buttons", TimeSpan.FromSeconds(5), () =>
+        {
+            var defaults = document.QuerySelectorAll(":default").Select(n => (Element)n).ToArray();
+            document.GetElementById("b")!.SetAttribute("type", "button");
+            return (defaults, document.QuerySelectorAll(":default").Select(n => (Element)n).ToArray());
+        });
+
+        Assert.Equal(["c", "b"], defaults.Select(element => element.Id));
+        Assert.Equal(2, defaultsAfterChange.Length);
+        Assert.Equal("submit", defaultsAfterChange[1].GetAttribute("type"));
     }
 
     [Fact]

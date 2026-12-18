@@ -9764,6 +9764,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryCacheStorageBackend : Meziantou.Framework.WebPlatform.Dom.CacheStorageBackend
     {
+        public long Quota { get => throw null; init { } }
         public override void ApplyBatch(string origin, string name, System.Collections.Generic.IReadOnlyList<long> removedEntryIds, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.CacheEntry> addedEntries) { }
         public override bool CreateCache(string origin, string name) => throw null;
         public override bool DeleteCache(string origin, string name) => throw null;
@@ -9790,6 +9791,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryIndexedDBBackend : Meziantou.Framework.WebPlatform.Dom.IndexedDBBackend
     {
+        public long Quota { get => throw null; init { } }
         public override Meziantou.Framework.WebPlatform.Dom.IndexedDBBackendTransaction BeginTransaction(string origin, string name, Meziantou.Framework.WebPlatform.Dom.IdbTransactionMode mode, System.Collections.Generic.IReadOnlyList<long> objectStoreIds) => throw null;
         public override void DeleteDatabase(string origin, string name) { }
         public override Meziantou.Framework.WebPlatform.Dom.IndexedDBDatabaseSchema? GetDatabase(string origin, string name) => throw null;
@@ -9799,6 +9801,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryMediaKeysStorageBackend : Meziantou.Framework.WebPlatform.Dom.MediaKeysStorageBackend
     {
+        public long Quota { get => throw null; init { } }
         public override bool Delete(string origin, string keySystem, string sessionId) => throw null;
         public override bool Exists(string origin, string keySystem, string sessionId) => throw null;
         public override byte[]? Load(string origin, string keySystem, string sessionId) => throw null;
@@ -19960,6 +19963,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public const ushort Closed = 3;
         public const ushort Closing = 2;
         public const ushort Connecting = 0;
+        public const int MaxMessageLength = 268435456;
         public const ushort Open = 1;
         public Meziantou.Framework.WebPlatform.Dom.BinaryType BinaryType { get => throw null; set { } }
         public ulong BufferedAmount { get => throw null; }

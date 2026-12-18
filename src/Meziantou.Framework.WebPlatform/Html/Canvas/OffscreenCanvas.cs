@@ -195,13 +195,17 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
     /// Returns an <see cref="ImageBitmap"/> of the bitmap and replaces the bitmap with a new transparent black bitmap
     /// (https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-transfertoimagebitmap).
     /// </summary>
-    /// <exception cref="DomException">An <c>InvalidStateError</c> when the canvas is detached or has no context.</exception>
+    /// <exception cref="DomException">An <c>InvalidStateError</c> when the canvas is detached or has no context. An <c>UnknownError</c> when the canvas has more pixels than the bitmaps can hold, as in Chromium.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-transfertoimagebitmap"/>
     [IdlMember("transferToImageBitmap", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreencanvas-transfertoimagebitmap")]
     public ImageBitmap TransferToImageBitmap()
     {
         if (IsDetached)
             throw new DomException("The OffscreenCanvas is detached", "InvalidStateError");
+
+        // A canvas larger than the limit has no pixels to transfer (Chromium throws an UnknownError when it cannot create the bitmap)
+        if (RenderingContext is not null && BitmapPixels.IsTooLarge(_width, _height))
+            throw new DomException("The OffscreenCanvas is too large to be transferred to an ImageBitmap", "UnknownError");
 
         switch (RenderingContext)
         {

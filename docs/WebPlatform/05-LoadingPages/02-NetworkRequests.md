@@ -45,7 +45,8 @@ var document = context.Document;
   `HttpClient` (100 seconds by default).
 - There is no prompt for the HTTP authentication (`401` with `WWW-Authenticate`): when the URL of the request has
   credentials (`https://user:password@example.com/`), they answer the challenge, as in the browsers, also for the
-  subresources (images, scripts...). Once accepted, they are used for the other requests to the same origin.
+  subresources (images, scripts...). Once accepted, they are used for the other requests to the same origin, unless they
+  come from the URL of a subresource of another origin: a page cannot choose the credentials of another origin.
 
 ## Upgrade the navigations to HTTPS
 
@@ -314,7 +315,8 @@ Assert.Equal(bytes, script.ContentBytes?.ToArray());
   partial responses (`206`) of the range requests are stored too: a fresh stored response (complete or partial) answers
   the range requests whose range it contains, and a request without `Range` header completes a stored partial response
   that starts at the first byte with a request of the rest of the representation (`Range: bytes=<next byte>-`, with an
-  `If-Range` header when the partial response has a validator).
+  `If-Range` header when the partial response has a validator). The cache holds at most 256 MiB of responses: beyond it,
+  the responses of the least recently used URLs are evicted.
 - A `421 Misdirected Request` response is retried once, as the browsers retry it on a new connection: the loader gets
   the request again. A request whose body is a `ReadableStream` is not retried (its body cannot be sent again).
 - The opaque range responses (`206` or `416`) of the range requests (e.g. of a media element) are network errors for the
@@ -459,7 +461,8 @@ var options = new BrowsingContextOptions { NetworkErrorLogging = networkErrorLog
   The `success_fraction` (0 by default) and `failure_fraction` (1 by default) members sample the reports.
 - A policy with `include_subdomains` also applies to the subdomains of its origin, for their DNS failures only (the URL of
   the report is then the origin of the request).
-- The reports are not visible to the `ReportingObserver`s. The cache can be shared by several browsing contexts.
+- The reports are not visible to the `ReportingObserver`s. The cache can be shared by several browsing contexts. It keeps
+  at most 1000 policies, as Chromium: a new policy evicts the expired policies, or else the least recently used one.
 
 ## Downloads
 
@@ -508,7 +511,11 @@ Assert.Equal(["https://example.com/export.csv report.csv: id,name\n1,Ada\n", "ht
 
 The `WebSocket` connections of the scripts are opened by [DocumentLoader.ConnectWebSocketAsync](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.ConnectWebSocketAsync): the loader of
 [DocumentLoader.Create()](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create) connects to the server, and a custom loader can filter the connections or return
-an in-memory connection. The scripts can also use `WebSocketStream`, the
+an in-memory connection. A received message is limited to 256 MiB once decompressed
+([WebSocket.MaxMessageLength](cref:Meziantou.Framework.WebPlatform.Dom.WebSocket.MaxMessageLength)): a longer message fails
+the connection. The connection is not read while 64 MiB of received messages wait for the event loop to fire their
+`message` event, so a server that sends faster than the page processes the messages is slowed down. The scripts can also
+use `WebSocketStream`, the
 [proposal](https://github.com/whatwg/websockets/pull/48) that Chromium ships, whose connection is opened the same way:
 
 - The `opened` promise gives a `ReadableStream` of the received messages (a string for a text message, a `Uint8Array` for
@@ -554,5 +561,8 @@ The `WebTransport` sessions of the scripts of the secure contexts are establishe
   the certificate must match one of the hashes.
 - The statistics of `getStats()` count the payload of the streams and the datagrams. `bytesAcknowledged` is absent when
   the connection does not know it (MsQuic does not report it).
+- [ReceiveDatagramAsync](cref:Meziantou.Framework.WebPlatform.Dom.WebTransportConnection.ReceiveDatagramAsync) is not called while 16 received datagrams wait for the event loop:
+  the queue of the connection keeps the datagrams that the page cannot process yet (the queue of `Meziantou.Framework.WebTransport`
+  drops the oldest ones when it is full).
 - The sessions of a document are closed when the document is unloaded, and the sessions of a worker when the worker ends.
 - `exportKeyingMaterial()` is not supported.

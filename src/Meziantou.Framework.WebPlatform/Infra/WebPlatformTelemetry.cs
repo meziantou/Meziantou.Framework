@@ -247,8 +247,33 @@ internal static class WebPlatformTelemetry
         // The data: URLs contain their body, and the blob: URLs are not meaningful outside of the page
         if (url.Scheme is "http" or "https" or "file")
         {
-            activity.SetTag(UrlFullTagName, url.Serialize(excludeFragment: true));
+            activity.SetTag(UrlFullTagName, GetRedactedUrl(url));
         }
+    }
+
+    /// <summary>
+    /// Serializes a URL for the <c>url.full</c> tag, without its fragment: as the OpenTelemetry semantic conventions require, the
+    /// credentials are replaced by <c>REDACTED</c>, and, as in System.Net.Http, the query is replaced by <c>*</c> (it often
+    /// contains tokens or signatures).
+    /// </summary>
+    internal static string GetRedactedUrl(Urls.UrlRecord url)
+    {
+        if (url.IncludesCredentials || url.Query is { Length: > 0 })
+        {
+            url = url.Clone();
+            if (url.IncludesCredentials)
+            {
+                url.Username = "REDACTED";
+                url.Password = "REDACTED";
+            }
+
+            if (url.Query is { Length: > 0 })
+            {
+                url.Query = "*";
+            }
+        }
+
+        return url.Serialize(excludeFragment: true);
     }
 
     private static Measure Start(string activityName, Histogram<double> histogram, EventLoopMetrics? metrics = null)
@@ -659,9 +684,9 @@ internal static class WebPlatformTelemetry
             activity.SetTag(ScriptTypeTagName, type);
 
             // The data: URLs contain their body, and the blob: URLs are not meaningful outside of the page
-            if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            if (Urls.UrlParser.Parse(url, baseUrl: null) is { Scheme: "http" or "https" or "file" } parsedUrl)
             {
-                activity.SetTag(UrlFullTagName, url);
+                activity.SetTag(UrlFullTagName, GetRedactedUrl(parsedUrl));
             }
         }
 

@@ -161,15 +161,19 @@ internal static class GpuShaderReflection
 
     /// <summary>
     /// The immediate data statically used by an entry point: the size of its immediate variable (0 if none), and the 4-byte slots
-    /// that hold the bytes of the variable that are not padding.
+    /// that hold the bytes of the variable that are not padding. The slots are empty when the size exceeds <paramref name="maxSize"/>
+    /// (the pipeline is then invalid).
     /// </summary>
-    public static (uint Size, bool[] Slots) GetImmediates(WgslFunctionDeclaration entryPoint)
+    public static (uint Size, bool[] Slots) GetImmediates(WgslFunctionDeclaration entryPoint, ulong maxSize)
     {
         foreach (var declaration in entryPoint.TransitiveGlobals)
         {
             if (declaration is WgslVariableDeclaration { AddressSpace: WgslAddressSpace.Immediate, StoreType: { } type })
             {
                 var size = WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+                if ((ulong)size > maxSize)
+                    return ((uint)size, []);
+
                 var slots = new bool[size / 4];
                 MarkImmediateSlots(type, 0, slots);
                 return ((uint)size, slots);

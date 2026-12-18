@@ -63,6 +63,43 @@ public sealed class PermissionsTests : IDisposable
     }
 
     [Fact]
+    public void RequestPermission_OpaqueOrigins_DoNotShareTheAnswer()
+    {
+        var permissions = new PermissionStore();
+        var requests = 0;
+        Document LoadSandboxed()
+        {
+            var context = _contexts.Create(new BrowsingContextOptions
+            {
+                ScriptEngine = _engine,
+                UnhandledScriptError = (_, error) => _errors.Add(error),
+                Permissions = permissions,
+                RequestPermission = (_, _) =>
+                {
+                    requests++;
+                    return PermissionState.Granted;
+                },
+            });
+            var document = context.Navigate("https://example.com/", _ => new DocumentResource("""
+                <script>
+                  navigator.permissions.query({ name: 'notifications' }).then(status => {
+                    document.title = status.state;
+                    return Notification.requestPermission();
+                  }).then(permission => document.title += ',' + permission);
+                </script>
+                """) { Headers = [new("Content-Type", "text/html"), new("Content-Security-Policy", "sandbox allow-scripts")] });
+            context.EventLoop.RunUntilIdle();
+            Assert.Empty(_errors);
+            return document;
+        }
+
+        Assert.Equal("prompt,granted", LoadSandboxed().Title);
+        Assert.Equal("prompt,granted", LoadSandboxed().Title);
+        Assert.Equal(2, requests);
+        Assert.Equal(PermissionState.Prompt, permissions.GetState("notifications", "null"));
+    }
+
+    [Fact]
     public void Query_ReturnsTheStateOfThePermissionStore()
     {
         var permissions = new PermissionStore();

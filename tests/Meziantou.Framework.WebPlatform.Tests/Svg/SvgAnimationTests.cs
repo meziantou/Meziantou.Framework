@@ -76,6 +76,38 @@ public sealed class SvgAnimationTests : IDisposable
         svg.SetCurrentTime(1);
         Assert.Equal(expected, link.Href.AnimVal);
     }
+    [Fact(DisableParallelization = true)]
+    public void Begin_ManyOffsets_AreInsertedAndFoundInLogarithmicTime()
+    {
+        // The instance times are sorted: they are inserted and found by a binary search
+        var begin = string.Join(';', Enumerable.Range(1, 100_000).Select(i => $"{i * 10}ms"));
+        var width = CpuTimeBudget.Run("Animating with many begin offsets", TimeSpan.FromSeconds(1), () =>
+        {
+            var (document, svg) = LoadPaused($"<rect id=target width=10 height=10><animate attributeName=width from=10 to=110 dur=5ms begin='{begin}' /></rect>");
+            var rect = (SvgRectElement)document.GetElementById("target")!;
+            svg.SetCurrentTime(0.0125f);
+            return rect.Width.AnimVal.Value;
+        });
+        Assert.InRange(width, 55, 65);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Seek_ManyElementsWhoseIntervalsChangeOften_AreUpdatedWithABudget()
+    {
+        // Each element begins again when it ends, every millisecond: the intervals of the 1,500 elements change 1,000 times
+        // before the target time. The dependents of an element are indexed, and the update stops at an intermediate time
+        // once it visited too many elements
+        var animations = string.Concat(Enumerable.Range(0, 1_500).Select(i => $"<animate id=a{i} attributeName=width from=10 to=110 dur=1ms begin='0s; a{i}.end' />"));
+        var (document, svg) = LoadPaused($"<rect id=target width=10 height=10>{animations}</rect>");
+        var width = CpuTimeBudget.Run("Seeking many elements whose intervals change often", TimeSpan.FromSeconds(15), () =>
+        {
+            svg.SetCurrentTime(1.0005f);
+            return ((SvgRectElement)document.GetElementById("target")!).Width.AnimVal.Value;
+        });
+
+        Assert.InRange(width, 55, 65);
+    }
+
     [Fact]
     public void Animate_FreezesTheLastValue()
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Media;
@@ -272,6 +273,26 @@ public sealed class TextTrackTests : IDisposable
         Assert.Equal(2, cues.Count);
         Assert.Same(region, cues[0].Region);
         Assert.Null(cues[1].Region);
+    }
+
+    // The regions are found by identifier, not by a scan of all the regions for each region setting
+    [Fact(DisableParallelization = true)]
+    public void Parser_ManyRegionsAndRegionSettings_InLinearTime()
+    {
+        const int Count = 200_000;
+        var text = new StringBuilder("WEBVTT\n\n");
+        for (var i = 0; i < Count; i++)
+        {
+            text.Append("REGION\nid:r").Append(i % 1000).Append("\n\n");
+        }
+
+        text.Append("00:00.000 --> 00:01.000").Insert(text.Length, " region:x", Count).Append(" region:r999\ncue\n");
+        var bytes = Encoding.UTF8.GetBytes(text.ToString());
+        var regions = new List<VttRegion>();
+        var cues = new List<VttCue>();
+        Assert.True(CpuTimeBudget.Run("Parsing many regions and region settings", TimeSpan.FromSeconds(30), () => WebVttParser.Parse(bytes, cues.Add, regions)));
+        Assert.Equal(Count, regions.Count);
+        Assert.Same(regions[^1], Assert.Single(cues).Region);
     }
 
     [Fact]
@@ -660,6 +681,25 @@ public sealed class TextTrackTests : IDisposable
         return [.. video.CueDisplay!.Items.Where(item => item.Cue?.DisplayState?.IsIgnored != true).Select(item => engine.GetBorderBoxRect(item.Element)).Where(rect => rect is not null).Select(rect => rect!.Value.Translate(new PhysicalOffset(-origin.X, -origin.Y)))];
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Rendering_ManyCuesAreMovedUntilThePlacementWorkIsUsedUp()
+    {
+        // The cues that do not snap to lines are moved to the closest position where they do not overlap: the search is cubic
+        // in the number of cues, the next cues stay at their position once the work of the placement is used up
+        const int Count = 200;
+        var cues = new VttCue[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            cues[i] = new VttCue(0, 5, "x") { SnapToLines = false, Line = 50, Size = 1, Position = 50 };
+        }
+
+        var (video, _) = LoadVideoWithCues("", cues);
+        var rects = CpuTimeBudget.Run("Placing many overlapping cues", TimeSpan.FromSeconds(5), () => GetCueRects(video));
+        Assert.Equal(Count, rects.Length);
+        Assert.True(rects[1].Right <= rects[0].Left || rects[1].Left >= rects[0].Right || rects[1].Bottom <= rects[0].Top || rects[1].Top >= rects[0].Bottom, rects[1].ToString());
+        Assert.Equal(rects[^2], rects[^1]);
+    }
+
     [Fact]
     public void Rendering_CuesAreStackedFromTheBottomOfTheVideo()
     {
@@ -748,6 +788,17 @@ public sealed class TextTrackTests : IDisposable
 
         // The elements of the cues are not exposed: they are not hit
         Assert.Same(video, video.OwnerDocument.ElementFromPoint(160, 170));
+    }
+
+    // The user agent styles of the cues contain their positions: the cache of their parsed declarations is bounded
+    [Fact]
+    public void Rendering_ManyCuePositions_UserAgentStyleCacheIsBounded()
+    {
+        var region = new VttRegion { Id = "r" };
+        var cues = Enumerable.Range(0, StyleEngine.MaxCachedWebVttUserAgentDeclarationCount + 100).Select(i => new VttCue(0, 5, "x") { Region = region, Position = i / 64d }).ToArray();
+        var (video, _) = LoadVideoWithCues("", cues);
+        Assert.NotEmpty(GetCueRects(video));
+        Assert.InRange(StyleEngine.CachedWebVttUserAgentDeclarationCount, 0, StyleEngine.MaxCachedWebVttUserAgentDeclarationCount);
     }
 
     [Fact]

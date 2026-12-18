@@ -227,6 +227,18 @@ public sealed class PositionedLayoutTests : IDisposable
         Assert.Equal(new PhysicalRect(0, 0, 30, 30), GetRect(document, "a"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Absolute_DeeplyNestedInlineContainingBlocks()
+    {
+        // The boxes of the deepest inline containing blocks are laid out first: the depth of each one is computed once, not in
+        // each pass over the boxes
+        const int Depth = 1000;
+        var document = Parse(string.Concat(Enumerable.Repeat("<span style='position: relative'>X<b style='position: absolute; width: 1px; height: 1px'></b>", Depth))
+            + "<i id=a style='position: absolute; left: 0; top: 0; width: 1px; height: 1px'></i>" + string.Concat(Enumerable.Repeat("</span>", Depth)));
+        var rect = CpuTimeBudget.Run("Laying out boxes in deeply nested inline containing blocks", TimeSpan.FromSeconds(10), () => GetRect(document, "a"));
+        Assert.Equal(new PhysicalRect(10 * (Depth - 1), 0, 1, 1), rect);
+    }
+
     [Fact]
     public void Fixed_ViewportUnlessTransformedAncestor()
     {

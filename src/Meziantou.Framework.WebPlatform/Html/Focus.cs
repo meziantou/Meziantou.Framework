@@ -1418,22 +1418,11 @@ internal static class FocusModel
 
     /// <summary>
     /// Whether the active sandboxing flag set of the document has the sandboxed automatic features browsing context flag
-    /// (https://html.spec.whatwg.org/multipage/browsers.html#sandboxed-automatic-features-browsing-context-flag): the sandbox
-    /// attribute of its iframe does not have the allow-scripts keyword.
+    /// (https://html.spec.whatwg.org/multipage/browsers.html#sandboxed-automatic-features-browsing-context-flag): set by the
+    /// sandbox attribute of its iframe (without the allow-scripts keyword) when it was navigated, inherited from the sandboxed
+    /// ancestors, or set by a CSP sandbox directive.
     /// </summary>
-    private static bool IsSandboxedAutomaticFeatures(Document document)
-    {
-        if (document.BrowsingContext?.Container is not HtmlIFrameElement iframe || iframe.GetAttributeValue("sandbox") is not { } sandbox)
-            return false;
-
-        foreach (var token in sandbox.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (token.Equals("allow-scripts", StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        return true;
-    }
+    private static bool IsSandboxedAutomaticFeatures(Document document) => (document.ActiveSandboxingFlags & SandboxingFlags.AutomaticFeatures) != SandboxingFlags.None;
 
     /// <summary>
     /// Whether the document is same origin with the documents of its ancestor navigables, or the <c>allow</c> attribute of its

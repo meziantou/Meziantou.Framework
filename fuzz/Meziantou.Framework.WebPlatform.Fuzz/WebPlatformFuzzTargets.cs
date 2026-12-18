@@ -99,6 +99,7 @@ public static partial class WebPlatformFuzzTargets
         "{", "}", "(", ")", "[", "]", ";", ":", ",", "/*", "*/", "!important", "url(", "\\", "\"", "'", "<!--", "-->", "#", ".", "%", "e+1", "--x",
         "@media", "@supports", "@import", "@layer", "@container", "@font-face", "@keyframes", "@page", "@namespace", "@property", "@scope",
         "@starting-style", "@counter-style", "@font-feature-values", "@position-try", "@view-transition", "@charset \"utf-8\";",
+        "@private", "@function --f(", "@mixin --m(", "result:",
         "var(", "calc(", "min(", "max(", "clamp(", "attr(", "env(", "if(", "rgb(", "color-mix(", "light-dark(", "linear-gradient(", "image-set(",
         "&", ">", "+", "~", "*", "::before", ":hover", ":is(", ":has(", ":nth-child(2n+1 of", "U+0-7F",
     ];

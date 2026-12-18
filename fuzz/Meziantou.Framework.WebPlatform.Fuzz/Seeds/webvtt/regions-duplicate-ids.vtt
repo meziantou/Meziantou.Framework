@@ -1,0 +1,16 @@
+WEBVTT
+
+REGION
+id:a width:40%
+
+REGION
+id:b
+
+REGION
+id:a lines:5
+
+00:00.000 --> 00:01.000 region:x region:a
+in the last region a
+
+00:01.000 --> 00:02.000 region:b region:unknown
+in no region

@@ -18,7 +18,7 @@ public sealed class SpeculationRulesTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private BrowsingContext Load(string html, SpeculativeLoadingOptions? speculativeLoading = null, WebPlatformFeatures? features = null, TimeProvider? timeProvider = null)
+    private BrowsingContext Load(string html, SpeculativeLoadingOptions? speculativeLoading = null, WebPlatformFeatures? features = null, TimeProvider? timeProvider = null, StorageOptions? storage = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
@@ -28,6 +28,7 @@ public sealed class SpeculationRulesTests : IDisposable
             SpeculativeLoading = speculativeLoading ?? SpeculativeLoadingOptions.Default,
             Features = features,
             TimeProvider = timeProvider,
+            Storage = storage,
         });
 
         context.Navigate("https://example.com/", _ => html);
@@ -66,6 +67,23 @@ public sealed class SpeculationRulesTests : IDisposable
         // The records are the ones of the document that prefetched: another document fetches the URL
         Assert.Equal("next", context.Document.Title);
         Assert.Equal(2, RequestsOf("https://example.com/next.html").Count);
+        Assert.Empty(_errors);
+    }
+
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData(""", "requires": ["anonymous-client-ip-when-cross-origin"]""", 0)]
+    public async Task ListRule_RedirectToAnotherOrigin_RequiresTheAnonymousClientIp(string requires, int expectedRequests)
+    {
+        _loader.Resources["https://example.com/redirect"] = new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "https://other.example/next.html")] };
+        _loader.Resources["https://other.example/next.html"] = new DocumentResource("<title>next</title>");
+        Load($$"""
+            <script type="speculationrules">{ "prefetch": [{ "urls": ["/redirect"], "referrer_policy": "no-referrer"{{requires}} }] }</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Single(RequestsOf("https://example.com/redirect"));
+        Assert.Equal(expectedRequests, RequestsOf("https://other.example/next.html").Count);
         Assert.Empty(_errors);
     }
 
@@ -379,6 +397,40 @@ public sealed class SpeculationRulesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("https://example.com/next.html", "https://example.com/?token=1")]
+    [InlineData("https://sub.example.com/next.html", "null")]
+    public async Task Prerender_ActivationFrom_IsTheEntryOfASameOriginInitiator(string url, string expected)
+    {
+        _loader.Resources[url] = new DocumentResource("""
+            <script>
+              const from = navigation.activation?.from;
+              document.title = from ? from.url : 'null';
+            </script>
+            """) { Headers = [new("Supports-Loading-Mode", "credentialed-prerender")] };
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            SpeculativeLoading = SpeculativeLoadingOptions.Default,
+        });
+        context.Navigate("https://example.com/?token=1", _ => $$"""
+            <meta name="referrer" content="unsafe-url">
+            <script type="speculationrules">{ "prerender": [{ "urls": ["{{url}}"] }] }</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Single(RequestsOf(url));
+
+        context.Document.DefaultView!.Location.Href = url;
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        // As in the specification, the previous entry of the activation is exposed only when it is same-origin
+        Assert.Equal(url, context.Document.Url);
+        Assert.Equal(expected, context.Document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Theory]
     [InlineData(false, "same-origin true,cross-origin false")]
     [InlineData(true, "same-origin true,cross-origin true")]
     public async Task Prerender_NestedCrossOriginFrames_WaitForTheActivationUnlessTheirContainerDocumentOptedIn(bool optIn, string expected)
@@ -491,6 +543,38 @@ public sealed class SpeculationRulesTests : IDisposable
         await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("prerenderingchange,worker false", context.Document.Title);
         Assert.Equal((0, 0), (context.Window.ScreenX, context.Window.ScreenY));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task Prerender_DelaysThePersistenceOfTheStorageBucketsUntilTheActivation()
+    {
+        var requests = new List<string>();
+        _loader.Resources["https://example.com/next.html"] = new DocumentResource("""
+            <title>next</title>
+            <script>
+              window.log = [];
+              navigator.storageBuckets.open('drafts', { persisted: true }).then(bucket => {
+                log.push('open ' + document.prerendering);
+                return bucket.persist();
+              }).then(persisted => { log.push('persist ' + persisted + ' ' + document.prerendering); document.title = log.join(); });
+              document.addEventListener('prerenderingchange', () => log.push('prerenderingchange'));
+            </script>
+            """);
+        var context = Load("""
+            <title>initiator</title>
+            <script type="speculationrules">{ "prerender": [{ "urls": ["next.html"] }] }</script>
+            """, storage: new StorageOptions { RequestPersistentStorage = origin => { requests.Add(origin); return true; } });
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Single(RequestsOf("https://example.com/next.html"));
+
+        // The host is not asked while the document is prerendering
+        Assert.Empty(requests);
+
+        context.Document.DefaultView!.Location.Href = "https://example.com/next.html";
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("prerenderingchange,open false,persist true false", context.Document.Title);
+        Assert.Equal(["https://example.com"], requests);
         Assert.Empty(_errors);
     }
 

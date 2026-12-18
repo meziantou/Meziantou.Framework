@@ -308,6 +308,27 @@ public sealed class BrowsingContextTests
         Assert.Null(Activity.Current);
     }
 
+    // As the OpenTelemetry semantic conventions require, the credentials of the URLs are not traced; as in System.Net.Http, the query is not traced either
+    [Fact]
+    public void Telemetry_RedactsTheCredentialsAndTheQueryOfTheUrls()
+    {
+        using var listener = new ScopedActivityListener(new ScopedActivityListenerOptions
+        {
+            SourceNames = ["Meziantou.Framework.WebPlatform"],
+            SamplingResult = ActivitySamplingResult.AllDataAndRecorded,
+        });
+
+        using var engine = TestScriptEngines.CreateDisposable();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+        Load(context, "<script>var x = 1;</script>", "https://user:password@example.com/page.html?token=secret#fragment");
+        Load(context, "<p>a</p>", "https://example.com/other.html?");
+
+        var navigations = listener.Activities.Where(activity => activity.OperationName == "webplatform.navigation").ToArray();
+        Assert.Equal(["https://REDACTED:REDACTED@example.com/page.html?*", "https://example.com/other.html?"], navigations.Select(activity => activity.GetTagItem("url.full")));
+        var script = Assert.Single(listener.Activities, activity => activity.OperationName == "webplatform.script");
+        Assert.Equal("https://REDACTED:REDACTED@example.com/page.html?*", script.GetTagItem("url.full"));
+    }
+
     [Fact]
     public void Telemetry_TracesTheLayoutPhases()
     {
@@ -473,6 +494,78 @@ public sealed class BrowsingContextTests
         await context.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         Assert.Equal("b", document.GetElementById("b")!.TextContent);
         Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
+    }
+
+    // The bytes are not prescanned again for each chunk while the XML declaration that starts them has not ended
+    [Fact(DisableParallelization = true)]
+    public void Navigate_StreamedResponse_LongXmlDeclaration_SniffedInLinearTime()
+    {
+        using var context = new BrowsingContext();
+        var chunks = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<?xml"u8.ToArray())
+        {
+            Headers = [new("Content-Type", "text/html")],
+            RemainingContentBytes = chunks.Reader.ReadAllAsync(),
+        });
+
+        var chunk = new byte[100];
+        chunk.AsSpan().Fill((byte)'a');
+        for (var i = 0; i < 20_000; i++)
+        {
+            chunks.Writer.TryWrite(chunk);
+        }
+
+        chunks.Writer.TryWrite(" encoding='utf-8'?><p id=b>café"u8.ToArray());
+        chunks.Writer.Complete();
+
+        // The chunks are received by the tasks of the event loop: it runs on the thread whose CPU time is measured
+        var (text, characterSet) = CpuTimeBudget.Run("Sniffing a long XML declaration", TimeSpan.FromSeconds(5), () =>
+        {
+            RunUntilIdleOnCurrentThread(context.EventLoop);
+            return (document.GetElementById("b")!.TextContent, document.CharacterSet);
+        });
+        Assert.Equal(("café", "UTF-8"), (text, characterSet));
+
+        // Runs the tasks of the event loop on the current thread until no task is queued and no asynchronous operation is in progress
+        static void RunUntilIdleOnCurrentThread(DomEventLoop eventLoop)
+        {
+            var gate = new object();
+            var signaled = false;
+            eventLoop.WorkSignal = () =>
+            {
+                lock (gate)
+                {
+                    signaled = true;
+                    Monitor.Pulse(gate);
+                }
+            };
+
+            try
+            {
+                while (true)
+                {
+                    eventLoop.RunUntilIdle();
+
+                    // An operation queues its task before it ends: the operations are checked before the tasks
+                    if (!eventLoop.HasPendingOperations && !eventLoop.HasPendingWork)
+                        return;
+
+                    lock (gate)
+                    {
+                        while (!signaled)
+                        {
+                            Monitor.Wait(gate);
+                        }
+
+                        signaled = false;
+                    }
+                }
+            }
+            finally
+            {
+                eventLoop.WorkSignal = null;
+            }
+        }
     }
 
     [Fact]
@@ -1122,6 +1215,34 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Iframe_NumberOfNavigablesOfAPageIsLimited()
+    {
+        using var context = new BrowsingContext();
+        var document = Load(context, "<p>root</p>");
+
+        // As in Chrome, a page has at most 1000 frames: the frames of the nested documents count too
+        var outer = (HtmlIFrameElement)document.CreateElement("iframe");
+        document.DocumentElement!.AppendChild(outer);
+        var nestedDocument = outer.ContentDocument!;
+        var iframes = new List<HtmlIFrameElement>();
+        for (var i = 0; i < BrowsingContext.MaxDescendantNavigables + 10; i++)
+        {
+            var iframe = (HtmlIFrameElement)(i % 2 == 0 ? document : nestedDocument).CreateElement("iframe");
+            (i % 2 == 0 ? document : nestedDocument).DocumentElement!.AppendChild(iframe);
+            iframes.Add(iframe);
+        }
+
+        Assert.Equal(BrowsingContext.MaxDescendantNavigables - 1, iframes.Count(iframe => iframe.ContentWindow is not null));
+        Assert.Null(iframes[^1].ContentWindow);
+
+        // Removing a frame makes room for another one
+        iframes[0].Remove();
+        var last = (HtmlIFrameElement)document.CreateElement("iframe");
+        document.DocumentElement.AppendChild(last);
+        Assert.NotNull(last.ContentWindow);
+    }
+
+    [Fact]
     public void Iframe_Removal_DestroysTheBrowsingContext()
     {
         using var context = new BrowsingContext();
@@ -1174,6 +1295,28 @@ public sealed class BrowsingContextTests
         context.EventLoop.RunUntilIdle();
         Assert.Equal("https://example.com/dir/page.html", document.Url);
         Assert.Null(document.QuerySelector(":target"));
+    }
+
+    // The element indicated by the fragment is found once: the tree is not walked again for each matched element
+    [Fact(DisableParallelization = true)]
+    public void Target_FragmentThatIndicatesNoElement_MatchedInLinearTime()
+    {
+        using var context = new BrowsingContext();
+        var html = string.Concat(Enumerable.Repeat("<p></p>", 100_000)) + "<a name=last></a>";
+        var (document, targets) = CpuTimeBudget.Run("Matching :target with a fragment that indicates no element", TimeSpan.FromSeconds(30), () =>
+        {
+            var loaded = Load(context, html, "https://example.com/dir/page.html#missing");
+            return (loaded, loaded.QuerySelectorAll(":target, :target-within"));
+        });
+        Assert.Empty(targets);
+
+        // The cached element follows the changes of the tree and of the fragment
+        context.Window.Location.Hash = "last";
+        Assert.Equal("a", document.QuerySelector(":target")!.LocalName);
+        document.QuerySelector("a")!.SetAttribute("name", "other");
+        Assert.Null(document.QuerySelector(":target"));
+        document.Body!.FirstElementChild!.Id = "last";
+        Assert.Same(document.Body.FirstElementChild, document.QuerySelector(":target"));
     }
 
     [Fact]
@@ -2897,6 +3040,33 @@ public sealed class BrowsingContextTests
         context.Navigate("https://example.com/cross.xml", _ => new DocumentResource("""<?xml-stylesheet type="text/xsl" href="https://other.example/style.xsl"?><root>a</root>""") { Headers = [new("Content-Type", "application/xml")] });
         context.EventLoop.RunUntilIdle();
         Assert.Equal("root", context.Document.DocumentElement!.LocalName);
+    }
+
+    // The synchronous loads of the stylesheets end with the timeout of the transformation
+    [Fact(Timeout = 60_000)]
+    public async Task XmlDocument_XsltStylesheetIncludeThatDoesNotComplete_FailsAfterTheTimeout()
+    {
+        await Task.Yield();
+        var loader = new DelegateDocumentLoader(async (url, cancellationToken) =>
+        {
+            if (url == "https://example.com/style.xsl")
+                return new DocumentResource("""<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:include href="slow.xsl"/><xsl:template match="/"><r/></xsl:template></xsl:stylesheet>""") { Headers = [new("Content-Type", "text/xsl")] };
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return null;
+        });
+        var messages = new List<string>();
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            DocumentLoader = loader,
+            Xslt = new XsltOptions { Timeout = TimeSpan.FromMilliseconds(200) },
+            ConsoleMessage = (_, message) => messages.Add(message.Text),
+        });
+        context.Navigate("https://example.com/doc.xml", _ => new DocumentResource("""<?xml-stylesheet type="text/xsl" href="style.xsl"?><root>a</root>""") { Headers = [new("Content-Type", "application/xml")] });
+        context.EventLoop.RunUntilIdle();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal("root", context.Document.DocumentElement!.LocalName);
+        Assert.Contains(messages, message => message.StartsWith("XSLT transformation failed", StringComparison.Ordinal));
     }
 
     [Fact]

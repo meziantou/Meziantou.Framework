@@ -30,6 +30,15 @@ internal class NodeRareData
     /// <summary><see cref="ChildrenVersion"/> plus one when <see cref="ChildTypeIndexes"/> was computed, or 0.</summary>
     public int ChildTypeIndexesStamp;
 
+    /// <summary>
+    /// The number of element children, cached with their indexes (see <see cref="Element.ElementIndex"/>) for :nth-last-child()
+    /// and sibling-count(), and valid when <see cref="ElementChildCountStamp"/> is <see cref="ChildrenVersion"/> plus one.
+    /// </summary>
+    public int ElementChildCount;
+
+    /// <summary><see cref="ChildrenVersion"/> plus one when <see cref="ElementChildCount"/> was computed, or 0.</summary>
+    public int ElementChildCountStamp;
+
     private NodeCollectionCache? _collections;
 
     /// <summary>Returns the live collection of a <c>getElementsBy*()</c> method of the node (see <see cref="NodeCollectionCache"/>).</summary>

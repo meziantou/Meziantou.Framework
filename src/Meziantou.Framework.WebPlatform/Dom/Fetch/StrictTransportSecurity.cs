@@ -178,14 +178,19 @@ internal readonly record struct StrictTransportSecurityHeader(long MaxAgeSeconds
 
 /// <summary>
 /// The Known HSTS Hosts learned from the responses (https://www.rfc-editor.org/rfc/rfc6797#section-8.1). It is thread-safe and
-/// holds at most <see cref="MaxCount"/> hosts (the entries that expire first are removed).
+/// holds at most <see cref="MaxCount"/> hosts, and at most <see cref="MaxCountPerSite"/> hosts of a site (a registrable
+/// domain): the entries that expire first of the site that has the most hosts are removed, so that the hosts of a site do
+/// not evict the policies of the other sites.
 /// </summary>
 internal sealed class HstsHostStore
 {
     public const int MaxCount = 10_000;
 
+    public const int MaxCountPerSite = 500;
+
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, (DateTimeOffset ExpiresAt, bool IncludeSubdomains)> _hosts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (DateTimeOffset ExpiresAt, bool IncludeSubdomains, string Site)> _hosts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _siteCounts = new(StringComparer.Ordinal);
 
     public int Count
     {
@@ -222,6 +227,7 @@ internal sealed class HstsHostStore
                         return true;
 
                     lookup.Remove(suffix);
+                    DecrementSiteCount(entry.Site);
                 }
 
                 var dot = suffix.IndexOf('.');
@@ -241,28 +247,90 @@ internal sealed class HstsHostStore
         {
             if (header.MaxAgeSeconds == 0)
             {
-                _hosts.Remove(host);
+                Remove(host);
                 return;
             }
 
             var now = timeProvider.GetUtcNow();
-            if (_hosts.Count >= MaxCount && !_hosts.ContainsKey(host))
+            var expiresAt = now.AddSeconds(header.MaxAgeSeconds);
+            if (_hosts.TryGetValue(host, out var existing))
+            {
+                _hosts[host] = (expiresAt, header.IncludeSubdomains, existing.Site);
+                return;
+            }
+
+            var site = GetSite(host);
+            if (_siteCounts.GetValueOrDefault(site) >= MaxCountPerSite)
+            {
+                RemoveFirstExpiring(site);
+            }
+
+            if (_hosts.Count >= MaxCount)
             {
                 foreach (var (knownHost, entry) in _hosts)
                 {
                     if (entry.ExpiresAt <= now)
                     {
-                        _hosts.Remove(knownHost);
+                        Remove(knownHost);
                     }
                 }
 
                 if (_hosts.Count >= MaxCount)
                 {
-                    _hosts.Remove(_hosts.MinBy(entry => entry.Value.ExpiresAt).Key);
+                    // The sites that have the most hosts lose their entry that expires first
+                    var largestCount = _siteCounts.Values.Max();
+                    RemoveFirstExpiring(knownSite => _siteCounts[knownSite] == largestCount);
                 }
             }
 
-            _hosts[host] = (now.AddSeconds(header.MaxAgeSeconds), header.IncludeSubdomains);
+            _hosts.Add(host, (expiresAt, header.IncludeSubdomains, site));
+            _siteCounts[site] = _siteCounts.GetValueOrDefault(site) + 1;
+        }
+    }
+
+    // The registrable domain of the host, or the host when it has none
+    private static string GetSite(string host)
+        => Urls.HostParser.Parse(host) is { } parsedHost && Urls.PublicSuffixList.GetRegistrableDomain(parsedHost) is { } registrableDomain ? registrableDomain : host;
+
+    private void RemoveFirstExpiring(string site) => RemoveFirstExpiring(knownSite => knownSite == site);
+
+    private void RemoveFirstExpiring(Func<string, bool> siteFilter)
+    {
+        string? firstHost = null;
+        var firstExpiresAt = DateTimeOffset.MaxValue;
+        foreach (var (knownHost, entry) in _hosts)
+        {
+            if ((firstHost is null || entry.ExpiresAt < firstExpiresAt) && siteFilter(entry.Site))
+            {
+                firstHost = knownHost;
+                firstExpiresAt = entry.ExpiresAt;
+            }
+        }
+
+        if (firstHost is not null)
+        {
+            Remove(firstHost);
+        }
+    }
+
+    private void Remove(string host)
+    {
+        if (_hosts.Remove(host, out var entry))
+        {
+            DecrementSiteCount(entry.Site);
+        }
+    }
+
+    private void DecrementSiteCount(string site)
+    {
+        var count = _siteCounts.GetValueOrDefault(site) - 1;
+        if (count <= 0)
+        {
+            _siteCounts.Remove(site);
+        }
+        else
+        {
+            _siteCounts[site] = count;
         }
     }
 }

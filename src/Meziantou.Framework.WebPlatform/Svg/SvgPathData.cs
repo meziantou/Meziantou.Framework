@@ -492,6 +492,12 @@ internal static class SvgPathData
             }
 
             var userCenter = new SvgPoint((cos * center.X * rx) - (sin * center.Y * ry), (sin * center.X * rx) + (cos * center.Y * ry));
+
+            // Endpoints that differ by less than the precision of the coordinates in the space of the ellipse (or values that are
+            // not finite) have no center: the arc is a straight line
+            if (!double.IsFinite(userCenter.X) || !double.IsFinite(userCenter.Y) || !double.IsFinite(theta1) || !double.IsFinite(sweepAngle) || !double.IsFinite(rx) || !double.IsFinite(ry))
+                return false;
+
             arc = new SvgArc(userCenter, rx, ry, cos, sin, theta1, sweepAngle);
             return true;
         }

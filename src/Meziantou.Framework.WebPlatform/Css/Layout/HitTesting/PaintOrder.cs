@@ -187,6 +187,7 @@ internal static class PaintOrder
     {
         // A depth-first traversal of the fragment tree with the stacking context that collects the layers of each fragment
         var stack = new Stack<(Fragment Fragment, BoxFragment StackingContext)>();
+        var ancestorStackingContexts = new Dictionary<ContainerBox, BoxFragment?>(ReferenceEqualityComparer.Instance);
         stack.Push((root, root));
         while (stack.TryPop(out var entry))
         {
@@ -210,13 +211,13 @@ internal static class PaintOrder
                 if (child is BoxFragment excludedBox && (excluded?.Contains(excludedBox) == true || excludedBox.Box.IsInTopLayer))
                 {
                     // The boxes of the top layer and their adopted descendants are painted in their own stacking contexts
-                    childContext = excludedBox.EstablishesStackingContext ? excludedBox : GetAncestorStackingContext(excludedBox) ?? stackingContext;
+                    childContext = excludedBox.EstablishesStackingContext ? excludedBox : GetAncestorStackingContext(excludedBox, ancestorStackingContexts) ?? stackingContext;
                 }
                 else if (child is BoxFragment box && IsLayer(box))
                 {
                     // (a stacking context split by the fragmentation paints the adopted layers with its last fragment: above
                     // all its fragments; a page whose tree has no fragment of it paints them in the stacking context of the page)
-                    var owner = GetAncestorStackingContext(box);
+                    var owner = GetAncestorStackingContext(box, ancestorStackingContexts);
                     if (owner is not null && !ReferenceEquals(owner.Box, stackingContext.Box) && GetLastFragmentInTree(owner, root) is { } treeOwner)
                     {
                         owner = treeOwner;
@@ -351,19 +352,40 @@ internal static class PaintOrder
         }
     }
 
-    /// <summary>Returns the fragment of the nearest ancestor of a box in the box tree that establishes a stacking context, or null.</summary>
-    private static BoxFragment? GetAncestorStackingContext(BoxFragment fragment)
+    /// <summary>
+    /// Returns the fragment of the nearest ancestor of a box in the box tree that establishes a stacking context, or null. The
+    /// results are cached by box (the nearest stacking context of the box or of its ancestors), so that the walks of the nested
+    /// boxes stop at the ancestors already walked.
+    /// </summary>
+    private static BoxFragment? GetAncestorStackingContext(BoxFragment fragment, Dictionary<ContainerBox, BoxFragment?> cache)
     {
+        List<ContainerBox>? walked = null;
+        BoxFragment? result = null;
         for (var box = fragment.Box.Parent; box is not null; box = box.Parent)
         {
-            if (box.IsAnonymous || box.Kind == ContainerBoxKind.TableGrid)
-                continue;
+            if (cache.TryGetValue(box, out var cached))
+            {
+                result = cached;
+                break;
+            }
 
-            if (box.FirstFragment is BoxFragment ancestor && ancestor.EstablishesStackingContext)
-                return ancestor;
+            (walked ??= []).Add(box);
+            if (!box.IsAnonymous && box.Kind != ContainerBoxKind.TableGrid && box.FirstFragment is BoxFragment { EstablishesStackingContext: true } ancestor)
+            {
+                result = ancestor;
+                break;
+            }
         }
 
-        return null;
+        if (walked is not null)
+        {
+            foreach (var box in walked)
+            {
+                cache[box] = result;
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -392,12 +414,7 @@ internal static class PaintOrder
     {
         for (var inline = block.SplitInlineParent; inline is { IsInlineBox: true }; inline = inline.Parent)
         {
-            var first = inline;
-            while (first.PreviousContinuation is { } previous)
-            {
-                first = previous;
-            }
-
+            var first = inline.FirstContinuation;
             if (first.FirstFragment is BoxFragment fragment && IsLayer(fragment))
                 return first;
         }
@@ -514,15 +531,17 @@ internal static class PaintOrder
         if (!box.IsInlineBox || box.Continuation is null || box.PreviousContinuation is not null || !ReferenceEquals(box.FirstFragment, layer))
             return null;
 
-        // The blocks are the siblings of the anonymous block box of the first part of the inline box
-        var outermost = box;
-        while (outermost.Parent is { IsInlineBox: true } parent)
+        // The blocks are the siblings of the anonymous block box of the first part of the inline box, before the anonymous block
+        // box of its last part
+        var last = box;
+        while (last.Continuation is { } next)
         {
-            outermost = parent;
+            last = next;
         }
 
+        var end = GetOutermostInline(last).Parent;
         List<BoxFragment>? blocks = null;
-        for (var sibling = outermost.Parent?.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+        for (var sibling = GetOutermostInline(box).Parent?.NextSibling; sibling is not null && !ReferenceEquals(sibling, end); sibling = sibling.NextSibling)
         {
             if (sibling is ContainerBox { SplitInlineParent: not null, FirstFragment: BoxFragment fragment } block && IsPaintedInInlineLayer(fragment) && ReferenceEquals(GetSplitInlineLayerBox(block), box))
             {
@@ -541,6 +560,16 @@ internal static class PaintOrder
         }
 
         return blocks;
+
+        static ContainerBox GetOutermostInline(ContainerBox inline)
+        {
+            while (inline.Parent is { IsInlineBox: true } parent)
+            {
+                inline = parent;
+            }
+
+            return inline;
+        }
     }
 
     /// <summary>Paints the blocks split out of an inline box in its layer, below its inline content: their backgrounds, their floats and their inline content.</summary>
@@ -719,15 +748,7 @@ internal static class PaintOrder
 
     /// <summary>Returns the first fragment of an inline box (of its first part, when it is split around a block) when it establishes a stacking context, or null.</summary>
     private static BoxFragment? GetInlineStackingContext(ContainerBox inline)
-    {
-        var first = inline;
-        while (first.PreviousContinuation is { } previous)
-        {
-            first = previous;
-        }
-
-        return first.FirstFragment is BoxFragment { EstablishesStackingContext: true } fragment ? fragment : null;
-    }
+        => inline.FirstContinuation.FirstFragment is BoxFragment { EstablishesStackingContext: true } fragment ? fragment : null;
 
     /// <summary>Paints the floats of an inline box that establishes a stacking context (see <see cref="GetInlineStackingContextOfFloat"/>), when the fragment is its first fragment.</summary>
     private static void PaintFloatsOfInlineStackingContext(BoxFragment context, List<PaintItem> output, bool markers)

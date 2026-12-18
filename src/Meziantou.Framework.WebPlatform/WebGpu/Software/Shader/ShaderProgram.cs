@@ -59,6 +59,24 @@ internal sealed class ShaderProgram
     /// </summary>
     public const int MaxLaneMemorySize = 4 * WgslChecker.MaxFunctionVariableBytes;
 
+    /// <summary>
+    /// The maximum number of components of a value (a register of each lane): the largest value a const-expression can build
+    /// fits. A larger value (e.g. a large array of a buffer loaded at once) loses the device instead of allocating gigabytes.
+    /// </summary>
+    public const int MaxValueComponents = WgslChecker.MaxConstructedConstComponents;
+
+    /// <summary>The maximum number of components of the values (the registers) of a lane: each batch of lanes allocates them for each of its lanes.</summary>
+    public const int MaxRegisterComponents = 4 * MaxValueComponents;
+
+    private long _registerComponents;
+
+    /// <summary>Loses the device when a value has more than <see cref="MaxValueComponents"/> components.</summary>
+    public static void CheckValueSize(int componentCount)
+    {
+        if (componentCount > MaxValueComponents)
+            throw new GpuBackendDeviceLostException($"A value of the shader has more than {MaxValueComponents} components.");
+    }
+
     /// <summary>The size of the memory of a lane (the private and function variables).</summary>
     public int LaneMemorySize { get; set; }
 
@@ -76,6 +94,11 @@ internal sealed class ShaderProgram
 
     public int AddRegister(int componentCount)
     {
+        CheckValueSize(componentCount);
+        _registerComponents += Math.Max(1, componentCount);
+        if (_registerComponents > MaxRegisterComponents)
+            throw new GpuBackendDeviceLostException($"The values of the shader have more than {MaxRegisterComponents} components per invocation.");
+
         RegisterSizes.Add(Math.Max(1, componentCount));
         return RegisterSizes.Count - 1;
     }
@@ -192,6 +215,7 @@ internal sealed partial class ShaderCompiler
     {
         if (!_layouts.TryGetValue(type, out var layout))
         {
+            ShaderProgram.CheckValueSize(type.ComponentCount);
             layout = ShaderTypeLayout.Create(type);
             _layouts[type] = layout;
         }
@@ -464,6 +488,7 @@ internal sealed partial class ShaderCompiler
     /// <summary>Copies components of a register to another register for the lanes of a mask.</summary>
     internal static void CopyComponents(ShaderExecution execution, ulong[] mask, int source, int sourceOffset, int destination, int destinationOffset, int count)
     {
+        execution.ChargeComponents(mask, count);
         var lanes = execution.Lanes;
         var from = execution.Registers[source];
         var to = execution.Registers[destination];

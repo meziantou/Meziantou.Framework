@@ -733,16 +733,7 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
             return;
         }
 
-        if (depth == 1)
-        {
-            TexSubImageFromSource(target, level, xoffset, yoffset, zoffset, width, height, format, type, source, is3D: true);
-            return;
-        }
-
-        for (var z = 0; z < depth; z++)
-        {
-            TexSubImageFromSource(target, level, xoffset, yoffset, zoffset + z, width, height, format, type, source, is3D: true);
-        }
+        TexSubImageFromSource(target, level, xoffset, yoffset, zoffset, width, height, format, type, source, is3D: true, depth);
     }
 
     /// <summary>Updates a rectangle of a level of a 3D texture or of a 2D array texture from an <c>ArrayBufferView</c> (https://registry.khronos.org/webgl/specs/latest/2.0/#3.7.6).</summary>

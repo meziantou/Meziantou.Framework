@@ -351,4 +351,49 @@ public sealed class ScrollAnchoringTests : IDisposable
         Get(document, "changer").Style.SetProperty("height", "100px");
         Assert.Equal(1110, window.ScrollY);
     }
+
+    [Fact]
+    public void TransformedAncestors_AreAppliedToTheCandidates()
+    {
+        // #a and #b are in a box that has a perspective (its points are projected) and in a translated box: #a, moved out of the
+        // scrollport by its transform, is not a candidate
+        var document = Parse("""
+            <div style='height: 300px'></div>
+            <div style='perspective: 1000px; height: 3000px'>
+              <div style='transform: rotateX(0.001deg); transform-origin: 0 0'>
+                <div style='transform: translateY(0)'>
+                  <div id=a style='transform: translateX(-5000px)'><div id=changer style='height: 100px'></div></div>
+                  <div id=b style='height: 1000px'></div>
+                </div>
+              </div>
+            </div>
+            """);
+        var scroller = document.ScrollingElement!;
+        scroller.ScrollTop = 350;
+        Get(document, "changer").Style.SetProperty("height", "130px");
+
+        // #b is the anchor: it moves by 30px (projected)
+        Assert.Equal(380, scroller.ScrollTop, 0.01);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void DeeplyNestedCandidates_AreExaminedInLinearTime()
+    {
+        // The anchor node selection examines the children of each partially visible box: each examined box is mapped from the
+        // mapping of its parent, not by walking all its ancestors
+        const int Depth = 2_000;
+        var level = "<div class=n>" + string.Concat(Enumerable.Repeat("<div></div>", 40));
+        var document = Parse("<style>body { height: 4000px } .n { height: 3000px }</style><div id=space style='height: 10px'></div>"
+            + string.Concat(Enumerable.Repeat(level, Depth)) + "x" + string.Concat(Enumerable.Repeat("</div>", Depth)));
+        var scroller = document.ScrollingElement!;
+        scroller.ScrollTop = 150;
+        Assert.Equal(150, scroller.ScrollTop);
+
+        var scrollTop = CpuTimeBudget.Run("Selecting the scroll anchor among deeply nested candidates", TimeSpan.FromSeconds(2), () =>
+        {
+            Get(document, "space").Style.SetProperty("height", "20px");
+            return scroller.ScrollTop;
+        });
+        Assert.Equal(160, scrollTop);
+    }
 }

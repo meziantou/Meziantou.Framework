@@ -275,7 +275,7 @@ public sealed class Clipboard : EventTarget
     internal void OnSystemClipboardChanged()
     {
         var document = Window.Document;
-        if (!ReferenceEquals(document.BrowsingContext?.Document, document) || !document.IsFullyActive || !ClipboardPermissions.IsAllowed(Window, ClipboardAccess.Read))
+        if (!ReferenceEquals(document.BrowsingContext?.Document, document) || !document.IsFullyActive || !ClipboardPermissions.CanReceiveClipboardChange(Window))
             return;
 
         if (FocusModel.HasFocus(document))
@@ -295,6 +295,12 @@ public sealed class Clipboard : EventTarget
             return;
 
         _clipboardChangePending = false;
+
+        // The access may have been withdrawn since the change
+        var document = Window.Document;
+        if (!ReferenceEquals(document.BrowsingContext?.Document, document) || !document.IsFullyActive || !ClipboardPermissions.CanReceiveClipboardChange(Window))
+            return;
+
         FireClipboardChange();
     }
 
@@ -343,4 +349,15 @@ internal static class ClipboardPermissions
             && window.IsSecureContext
             && PermissionsPolicyAlgorithms.IsAllowedToUse(window.Document, access == ClipboardAccess.Read ? PolicyControlledFeature.ClipboardRead : PolicyControlledFeature.ClipboardWrite)
             && FocusModel.HasFocus(window.Document);
+
+    /// <summary>
+    /// Whether the clipboardchange events are fired at the clipboard of the window
+    /// (https://w3c.github.io/clipboard-apis/#fire-a-clipboardchange-event): the clipboard is only exposed to a secure
+    /// context, and the document has sticky activation or the permission to read the clipboard, which requires the
+    /// "clipboard-read" policy-controlled feature.
+    /// </summary>
+    public static bool CanReceiveClipboardChange(Window window)
+        => IsAllowed(window, ClipboardAccess.Read)
+            && window.IsSecureContext
+            && (window.HasStickyActivation || PermissionsPolicyAlgorithms.IsAllowedToUse(window.Document, PolicyControlledFeature.ClipboardRead));
 }

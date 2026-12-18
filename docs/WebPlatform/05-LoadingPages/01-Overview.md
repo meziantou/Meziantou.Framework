@@ -34,6 +34,8 @@ Assert.Equal("News", document.QuerySelector("title")!.TextContent);
 
 The URL of the document resolves its relative URLs and gives its origin, which the cookies, the storage and the security
 checks use. The navigation adds an entry to the session history, and the loaded document becomes [BrowsingContext.Document](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Document).
+As in the browsers, the session history of a page keeps its 50 most recent entries (the navigations of its frames and
+the `history.pushState()` calls included).
 Before the first navigation, a browsing context has an `about:blank` document.
 
 ## Run the event loop
@@ -118,7 +120,9 @@ the worker or worklet global scope.
 ## Frames and popups
 
 The `iframe` elements get nested browsing contexts ([BrowsingContext.Children](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Children), [HtmlIFrameElement.ContentDocument](cref:Meziantou.Framework.WebPlatform.Dom.HtmlIFrameElement.ContentDocument)),
-which share the event loop and the options of their page. `window.open()` creates a popup: another top-level browsing
+which share the event loop and the options of their page. As in the browsers, the number of frames is limited: a frame
+nested in 20 frames, or added to a page that already has 1000 frames, gets no browsing context (its `contentWindow` is
+`null`). `window.open()` creates a popup: another top-level browsing
 context of the same group. Its `width`, `height`, `left` and `top` features give the size of its viewport and its position
 on the screen, and its scripts can change them with `resizeTo()`, `resizeBy()`, `moveTo()` and `moveBy()` (a popup is
 not smaller than 100 CSS pixels, and its position is not negative). These methods do nothing in the other windows.

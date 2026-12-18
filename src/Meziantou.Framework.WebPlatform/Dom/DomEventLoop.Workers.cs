@@ -265,6 +265,37 @@ public sealed partial class DomEventLoop
         }
     }
 
+    // The number of worker threads of the browsing context group (on the event loop of the group)
+    private int _workerThreadCount;
+
+    /// <summary>
+    /// Reserves a thread for the worker of this event loop in its browsing context group: false when the group already runs
+    /// <paramref name="maxWorkerThreads"/> workers. A reservation is released by <see cref="ReleaseWorkerThread"/>.
+    /// </summary>
+    internal bool TryReserveWorkerThread(int maxWorkerThreads)
+    {
+        var root = GetGroupEventLoop();
+        if (Interlocked.Increment(ref root._workerThreadCount) <= maxWorkerThreads)
+            return true;
+
+        Interlocked.Decrement(ref root._workerThreadCount);
+        return false;
+    }
+
+    /// <summary>Releases the thread reserved by <see cref="TryReserveWorkerThread"/>.</summary>
+    internal void ReleaseWorkerThread() => Interlocked.Decrement(ref GetGroupEventLoop()._workerThreadCount);
+
+    private DomEventLoop GetGroupEventLoop()
+    {
+        var loop = this;
+        while (loop.Owner is { } owner)
+        {
+            loop = owner;
+        }
+
+        return loop;
+    }
+
     /// <summary>Wakes up the thread of the worker (a task or a timer was queued, or the worker is terminated).</summary>
     internal void SignalWork() => _workerSignal?.Set();
 

@@ -61,6 +61,18 @@ public sealed class WebRtcTests : IDisposable
     }
 
     [Fact]
+    public void Sdp_RepeatedFormats_AreDescribedOnce()
+    {
+        var formats = string.Join(' ', Enumerable.Repeat("96 97", 20_000));
+        var lines = string.Concat(Enumerable.Range(0, 20_000).Select(i => $"a=rtcp-fb:{98 + (i % 30)} nack\na=fmtp:{98 + (i % 30)} x={i}\n"));
+        var description = SdpDescription.Parse($"v=0\no=- 0 3 IN IP4 127.0.0.1\ns=-\nt=0 0\nm=video 9 UDP/TLS/RTP/SAVPF {formats}\n{lines}a=rtpmap:96 VP8/90000\na=rtcp-fb:96 nack\na=rtcp-fb:96 nack pli\na=fmtp:96 a=1\na=fmtp:96 a=2\na=rtpmap:97 rtx/90000\na=fmtp:97 apt=96\n", out _);
+
+        Assert.NotNull(description);
+        var codecs = RtcPeerConnection.ParseCodecs(Assert.Single(description.Media));
+        Assert.Equal(["96 video/VP8 a=1 nack,nack pli", "97 video/rtx apt=96 "], codecs.Select(codec => $"{codec.PayloadType} {codec.MimeType} {codec.Fmtp} {string.Join(',', codec.Feedback)}"));
+    }
+
+    [Fact]
     public void Sdp_IgnoresTheFormatsWithALeadingZero()
     {
         var description = SdpDescription.Parse("v=0\no=- 0 3 IN IP4 127.0.0.1\ns=-\nt=0 0\nm=audio 9 UDP/TLS/RTP/SAVPF 00 8\n", out _);

@@ -651,8 +651,12 @@ public sealed class Navigation : EventTarget
         {
             // The activation of a prerendered document is the one it will have when the initiator activates it, as in Chromium
             // (the specifications do not say it): a push navigation from the current entry of the initiator, which is not in
-            // the entry list
-            activation.From = new NavigationHistoryEntry(this, initiatorEntry);
+            // the entry list. As for the other entries, the entry of a cross-origin initiator is not exposed.
+            if (OriginRecord.IsSameOrigin(initiator.Origin, document.Origin))
+            {
+                activation.From = new NavigationHistoryEntry(this, initiatorEntry);
+            }
+
             navigationType = NavigationType.Push;
         }
         else if (previousEntryIndex >= 0)

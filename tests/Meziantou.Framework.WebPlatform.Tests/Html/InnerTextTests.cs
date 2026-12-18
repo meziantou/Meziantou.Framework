@@ -34,6 +34,17 @@ public sealed class InnerTextTests : IDisposable
     [InlineData("<div id=target><details open>b</details></div>", "b")]
     public void InnerText_RenderedText(string html, string expected) => Assert.Equal(expected, GetInnerText(html));
 
+    // The last row of the table and the last cell of each row are found once, not for each row and cell
+    [Fact(DisableParallelization = true)]
+    public void InnerText_LargeTable_InLinearTime()
+    {
+        const int Rows = 60_000;
+        const int Cells = 20_000;
+        var html = "<table id=target><tr>" + string.Concat(Enumerable.Repeat("<td>a", Cells)) + "<tbody>" + string.Concat(Enumerable.Repeat("<tr><td>b", Rows)) + "</table>";
+        var text = CpuTimeBudget.Run("Getting the text of a large table", TimeSpan.FromSeconds(30), () => GetInnerText(html));
+        Assert.Equal(string.Join('\t', Enumerable.Repeat("a", Cells)) + "\n" + string.Join('\n', Enumerable.Repeat("b", Rows)), text);
+    }
+
     [Theory]
     [InlineData("<div id=target style='width:0'>abc def</div>", "ABC def")]
     [InlineData("<div id=target style='width:0'>abc <b>def</b></div>", "ABC def")]

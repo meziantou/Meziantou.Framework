@@ -114,6 +114,12 @@ internal sealed class ImageRequest(string currentUrl, double currentPixelDensity
     /// <summary>The image drawn by the painting once the request is completely available (see <see cref="Document.CreatePaintImage"/>), or null.</summary>
     public Rendering.PaintImage? Image { get; set; }
 
+    /// <summary>
+    /// Whether the response of the image is CORS-same-origin (an opaque response is not, whatever the URL of the request),
+    /// or null when it is not known: the URL of the request tells it.
+    /// </summary>
+    public bool? IsCorsSameOrigin { get; set; }
+
     public bool Aborted { get; set; }
 
     /// <summary>The key of the image in the list of available images (its URL, CORS mode and origin), set when it is fetched.</summary>
@@ -573,7 +579,7 @@ public partial class HtmlImageElement
         // https://html.spec.whatwg.org/multipage/images.html#update-the-image-data, step 6
         AbortRequest(_currentRequest);
         AbortPendingRequest();
-        var request = new ImageRequest("", 1) { State = ImageRequestState.CompletelyAvailable, NaturalSize = availableImage.NaturalSize, Image = availableImage.Image, Key = key };
+        var request = new ImageRequest("", 1) { State = ImageRequestState.CompletelyAvailable, NaturalSize = availableImage.NaturalSize, Image = availableImage.Image, IsCorsSameOrigin = availableImage.IsCorsSameOrigin, Key = key };
         _currentRequest = request;
         RejectDecodes();
         _loadEventQueued = false;
@@ -607,7 +613,7 @@ public partial class HtmlImageElement
             return false;
         }
 
-        availableImage = new AvailableImage(naturalSize, image, bytes.Length);
+        availableImage = new AvailableImage(naturalSize, image, bytes.Length, IsCorsSameOrigin: true);
         (document.AvailableImages ??= [])[key] = availableImage;
         return true;
     }
@@ -663,7 +669,7 @@ public partial class HtmlImageElement
         if (density == current.CurrentPixelDensity || current.State != ImageRequestState.CompletelyAvailable)
             return;
 
-        _currentRequest = new ImageRequest(urlString, density) { State = ImageRequestState.CompletelyAvailable, NaturalSize = current.NaturalSize, Image = current.Image, Key = current.Key };
+        _currentRequest = new ImageRequest(urlString, density) { State = ImageRequestState.CompletelyAvailable, NaturalSize = current.NaturalSize, Image = current.Image, IsCorsSameOrigin = current.IsCorsSameOrigin, Key = current.Key };
         FireImageEvent("load");
     }
 
@@ -739,7 +745,7 @@ public partial class HtmlImageElement
             var current = _currentRequest;
             if (density != current.CurrentPixelDensity)
             {
-                _currentRequest = new ImageRequest(urlString, density) { State = ImageRequestState.CompletelyAvailable, NaturalSize = current.NaturalSize, Image = current.Image, Key = current.Key };
+                _currentRequest = new ImageRequest(urlString, density) { State = ImageRequestState.CompletelyAvailable, NaturalSize = current.NaturalSize, Image = current.Image, IsCorsSameOrigin = current.IsCorsSameOrigin, Key = current.Key };
             }
 
             SetDelayingTheLoadEvent(false);
@@ -937,9 +943,10 @@ public partial class HtmlImageElement
         request.State = ImageRequestState.CompletelyAvailable;
         request.NaturalSize = naturalSize;
         request.Image = image;
+        request.IsCorsSameOrigin = corsSameOrigin;
         if (request.Key is { } key)
         {
-            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length);
+            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length, corsSameOrigin);
         }
 
         // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the associated image request became completely available
@@ -1584,10 +1591,10 @@ internal static class ImageHeaders
             return true;
         }
 
-        // BMP: the info header
+        // BMP: the info header (a negative height is a top-down bitmap; the absolute value of int.MinValue is 2^31)
         if (bytes.StartsWith("BM"u8) && bytes.Length >= 26)
         {
-            naturalSize = ImageNaturalSize.FromPixels((uint)Math.Abs(ReadInt32LittleEndian(bytes[18..])), (uint)Math.Abs(ReadInt32LittleEndian(bytes[22..])));
+            naturalSize = ImageNaturalSize.FromPixels((uint)Math.Abs((long)ReadInt32LittleEndian(bytes[18..])), (uint)Math.Abs((long)ReadInt32LittleEndian(bytes[22..])));
             return true;
         }
 
@@ -1937,8 +1944,11 @@ public partial class Document
     }
 }
 
-/// <summary>An image of the list of available images: its natural size, the image the painting draws, and the length of its data (for the paint timing).</summary>
-internal sealed record AvailableImage(ImageNaturalSize NaturalSize, PaintImage? Image, long ContentLength);
+/// <summary>
+/// An image of the list of available images: its natural size, the image the painting draws, the length of its data (for
+/// the paint timing), and whether its response is CORS-same-origin.
+/// </summary>
+internal sealed record AvailableImage(ImageNaturalSize NaturalSize, PaintImage? Image, long ContentLength, bool IsCorsSameOrigin);
 
 public partial class HtmlSourceElement
 {

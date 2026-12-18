@@ -163,7 +163,7 @@ the selection drags it, as in a browser: `dragstart` is fired at the element, th
 `dragend`. The selected text of a text field is dragged too: a press in its selection keeps it, and the field is the
 source of the drag. The pointer and mouse events are suppressed during the drag, and Escape cancels it. The events are trusted,
 the `DataTransfer` object follows the modes of the specification (the data set in `dragstart` can only be read in
-`drop`), and a text dropped in a text field or in editable content is inserted.
+`drop`), and a text dropped in a text field or in editable content is inserted (not in a disabled or read-only field).
 
 To drop files and folders from outside the page, as when the user drags them from the file manager, describe them with
 a [DragData](cref:Meziantou.Framework.WebPlatform.Dom.DragData), then start the drag with

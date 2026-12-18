@@ -111,6 +111,34 @@ public partial class HtmlFieldSetElement
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-elements.html#dom-fieldset-elements"/>
     [IdlMember("elements", "https://html.spec.whatwg.org/multipage/form-elements.html#dom-fieldset-elements")]
     public HtmlCollection Elements => _elements ??= new HtmlCollection(this, static e => e is HtmlElement { IsListed: true });
+
+    private Element? _firstLegendChild;
+    private int _firstLegendChildStamp;
+
+    /// <summary>
+    /// Returns the first legend child of the fieldset, whose descendants are not disabled by the fieldset: it is cached until
+    /// the children of the fieldset change, so the children are not walked again for each of the descendants of the legend.
+    /// </summary>
+    internal Element? GetFirstLegendChild()
+    {
+        var stamp = unchecked(ChildrenVersion + 1);
+        if (stamp != 0 && _firstLegendChildStamp == stamp)
+            return _firstLegendChild;
+
+        Element? legend = null;
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } element && element.IsHtml(TagId.Legend))
+            {
+                legend = element;
+                break;
+            }
+        }
+
+        _firstLegendChild = legend;
+        _firstLegendChildStamp = stamp;
+        return legend;
+    }
 }
 
 public partial class HtmlObjectElement

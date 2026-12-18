@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Animations;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -1035,22 +1036,10 @@ internal static partial class CssValueComputer
     /// <summary>https://drafts.csswg.org/css-values-5/#tree-counting: the index of the element among its siblings (from 1), or the number of siblings.</summary>
     private static double? ResolveTreeCountingFunction(string name, Element element)
     {
-        var index = 1;
-        for (var sibling = element.PreviousElementSibling; sibling is not null; sibling = sibling.PreviousElementSibling)
-        {
-            index++;
-        }
-
-        if (name == "sibling-index")
-            return index;
-
-        var count = index;
-        for (var sibling = element.NextElementSibling; sibling is not null; sibling = sibling.NextElementSibling)
-        {
-            count++;
-        }
-
-        return count;
+        // The indexes of the children are cached in the elements, so that the elements of a long list of siblings are not
+        // counted for each of them
+        var (index, count) = SelectorMatcher.GetElementIndexAndCount(element);
+        return name == "sibling-index" ? index + 1 : count;
     }
 
     // ----------------------------------------------------------------------------------------------------------------

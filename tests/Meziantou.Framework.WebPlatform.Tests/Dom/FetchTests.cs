@@ -222,6 +222,41 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void Fetch_CrossOriginSubresourceWithUrlCredentials_DoesNotRememberThem()
+    {
+        _loader.Handler = request => !request.Url.EndsWith("/secured.js", StringComparison.Ordinal) ? null
+            : HeaderList.Get(request.Headers, "Authorization") == "Basic dXNlcjpwYXNz"
+                ? new DocumentResource("document.title += 'ok;'") { Headers = [new("Content-Type", "text/javascript")] }
+                : new DocumentResource("") { StatusCode = 401, Headers = [new("WWW-Authenticate", "Basic")] };
+        var document = Load("""
+            <script src="https://user:pass@other.example/secured.js"></script>
+            <script src="https://other.example/secured.js"></script>
+            """);
+
+        // A page cannot choose the credentials that the requests of the other pages send to another origin
+        Assert.Equal("ok;", document.Title);
+    }
+
+    [Fact]
+    public void Fetch_ClearSiteDataCookies_ClearsTheAuthenticationEntries()
+    {
+        _loader.Handler = request => request.Url.EndsWith("/logout.js", StringComparison.Ordinal)
+            ? new DocumentResource("document.title += 'logout;'") { Headers = [new("Content-Type", "text/javascript"), new("Clear-Site-Data", "\"cookies\"")] }
+            : !request.Url.EndsWith("/secured.js", StringComparison.Ordinal) ? null
+            : HeaderList.Get(request.Headers, "Authorization") == "Basic dXNlcjpwYXNz"
+                ? new DocumentResource("document.title += 'ok;'") { Headers = [new("Content-Type", "text/javascript")] }
+                : new DocumentResource("") { StatusCode = 401, Headers = [new("WWW-Authenticate", "Basic")] };
+        var document = Load("""
+            <script src="https://user:pass@example.com/secured.js"></script>
+            <script src="https://example.com/logout.js"></script>
+            <script src="https://example.com/secured.js"></script>
+            """);
+
+        // The request after the logout has no credentials
+        Assert.Equal("ok;logout;", document.Title);
+    }
+
+    [Fact]
     public void Fetch_DataAndBlobUrls()
     {
         var document = Load("""
@@ -663,6 +698,29 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(["GET", "POST", "POST", "OPTIONS", "POST"], _loader.Requests.Where(request => request.Url == "https://other.example/data").Select(request => request.Method));
     }
 
+    [Theory]
+    [InlineData(null, "200")]
+    [InlineData("", "0")]
+    [InlineData(" , ", "0")]
+    public void XmlHttpRequest_UploadListenersPreflight_AnEmptyAllowMethodsHeaderAllowsNoMethod(string? allowMethods, string expectedStatus)
+    {
+        // Only a missing Access-Control-Allow-Methods header allows the method of a request that has upload listeners
+        _loader.Responses["https://other.example/data"] = new DocumentResource("ok")
+        {
+            Headers = allowMethods is null ? [new("Access-Control-Allow-Origin", "https://example.com")] : [new("Access-Control-Allow-Origin", "https://example.com"), new("Access-Control-Allow-Methods", allowMethods)],
+        };
+        var document = Load("""
+            <script>
+              const xhr = new XMLHttpRequest();
+              xhr.open('PUT', 'https://other.example/data');
+              xhr.upload.addEventListener('progress', () => {});
+              xhr.onloadend = () => document.title = xhr.status;
+              xhr.send('body');
+            </script>
+            """);
+        Assert.Equal(expectedStatus, document.Title);
+    }
+
     [Fact]
     public async Task Fetch_StreamsTheResponseBody()
     {
@@ -750,6 +808,36 @@ public sealed class FetchTests : IDisposable
         TestScriptEngines.Evaluate(_engine, document.DefaultView!, "abortFetch()");
         await WaitUntilAsync(() => body.IsDisposed, () => "The body is still read");
         Assert.True(body.WasCanceled);
+    }
+
+    [Fact]
+    public async Task Fetch_OpaqueResponse_TheBodyOfTheInternalResponseIsReadWhenNeeded()
+    {
+        // 32 MiB in chunks of 64 KiB: without a consumer, the reading pauses after 16 MiB; cache.put() reads the rest
+        var body = new CountedBody(chunkCount: 512, chunkLength: 64 * 1024);
+        _loader.Responses["https://other.example/large"] = new DocumentResource("a"u8.ToArray()) { RemainingContentBytes = body };
+        var document = Load("""
+            <script>
+              fetch('https://other.example/large', { mode: 'no-cors' }).then(response => {
+                document.title = response.type;
+                window.store = () => caches.open('c').then(cache => cache.put('https://other.example/large', response)).then(() => document.title = 'stored', e => document.title = 'error ' + e.name);
+              });
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title == "opaque" && body.ChunksRead >= 256, () => document.Title + ":" + body.ChunksRead);
+        for (var i = 0; i < 20; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.InRange(body.ChunksRead, 256, 257);
+
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "store()");
+        await WaitUntilAsync(() => document.Title != "opaque", () => document.Title + ":" + body.ChunksRead);
+        Assert.Equal("stored", document.Title);
+        Assert.Equal(512, body.ChunksRead);
     }
 
     /// <summary>
@@ -928,6 +1016,52 @@ public sealed class FetchTests : IDisposable
 
         Assert.Equal("cached|cached", document.Title);
         Assert.Single(_loader.Requests, request => request.Url == "https://example.com/fresh");
+    }
+
+    [Fact]
+    public void HttpCache_EvictsTheLeastRecentlyUsedResponses()
+    {
+        // Each response counts its body and 1 KiB: the cache holds three responses of 1,000 bytes
+        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        var now = DateTimeOffset.UtcNow;
+        var keys = Enumerable.Range(0, 4).Select(i => HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + i, baseUrl: null)!)!).ToArray();
+        for (var i = 0; i < 3; i++)
+        {
+            cache.Store(keys[i], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        }
+
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.NotNull(cache.Select(keys[0], includeCredentials: false, []));
+
+        // The response of the URL that was not used for the longest time is evicted
+        cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Null(cache.Select(keys[1], includeCredentials: false, []));
+        Assert.All([keys[0], keys[2], keys[3]], key => Assert.NotNull(cache.Select(key, includeCredentials: false, [])));
+
+        // A response that replaces another one counts the difference of their sizes
+        cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[10], now, now));
+        Assert.Equal(2 * 2024 + 1034, cache.Size);
+        cache.Invalidate(keys[0]);
+        Assert.Equal(2024 + 1034, cache.Size);
+    }
+
+    [Fact]
+    public void HttpCache_EvictsTheOldestVariantsOfAUrl()
+    {
+        // The responses of one URL that vary on a request header are limited too
+        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        var now = DateTimeOffset.UtcNow;
+        var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/vary", baseUrl: null)!)!;
+        for (var i = 0; i < 5; i++)
+        {
+            cache.Store(key, new HttpCacheEntry(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now));
+            Assert.True(cache.Size <= 3 * 2024);
+        }
+
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Null(cache.Select(key, includeCredentials: false, [new("X-Variant", "1")]));
+        Assert.All(["2", "3", "4"], variant => Assert.NotNull(cache.Select(key, includeCredentials: false, [new("X-Variant", variant)])));
     }
 
     [Fact]
@@ -1715,6 +1849,24 @@ public sealed class FetchTests : IDisposable
             {
                 _wasCanceled = cancellationToken.IsCancellationRequested;
                 _isDisposed = true;
+            }
+        }
+    }
+
+    private sealed class CountedBody(int chunkCount, int chunkLength) : IAsyncEnumerable<ReadOnlyMemory<byte>>
+    {
+        private int _chunksRead;
+
+        public int ChunksRead => Volatile.Read(ref _chunksRead);
+
+        public async IAsyncEnumerator<ReadOnlyMemory<byte>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            var chunk = new byte[chunkLength];
+            for (var i = 0; i < chunkCount; i++)
+            {
+                await Task.Yield();
+                Interlocked.Increment(ref _chunksRead);
+                yield return chunk;
             }
         }
     }

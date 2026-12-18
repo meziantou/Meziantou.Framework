@@ -2527,7 +2527,7 @@ internal sealed partial class BoxTreeBuilder
 
         void StartPart()
         {
-            current = new ContainerBox(inline.Kind, inline.Style, inline.Display, inline.Element, inline.PseudoElement) { PreviousContinuation = last };
+            current = new ContainerBox(inline.Kind, inline.Style, inline.Display, inline.Element, inline.PseudoElement) { PreviousContinuation = last, FirstContinuation = last.FirstContinuation };
             last.Continuation = current;
             last = current;
             if (pending is not null)

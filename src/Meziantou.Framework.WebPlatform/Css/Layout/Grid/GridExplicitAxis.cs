@@ -371,6 +371,7 @@ internal sealed class GridExplicitAxis
         // that is definite. If both are definite, floor the max track sizing function by the min track sizing function. If neither
         // are definite, the number of repetitions is one." The size is floored at 1px to avoid a division by zero
         // (the tracks with intrinsic sizing functions of a grid lanes container have a hypothetical size, see GridIntrinsicRepeatSizes)
+        // (the tracks beyond the limit of the explicit grid are dropped: they are not counted)
         var fixedSum = 0d;
         var fixedCount = 0;
         foreach (var segment in trackList.Segments)
@@ -378,7 +379,10 @@ internal sealed class GridExplicitAxis
             if (segment.Repeat is GridRepeatKind.AutoFill or GridRepeatKind.AutoFit)
                 continue;
 
-            for (var repetition = 0; repetition < segment.Count; repetition++)
+            if (fixedCount >= MaxLine)
+                break;
+
+            for (var repetition = 0; repetition < segment.Count && fixedCount < MaxLine; repetition++)
             {
                 foreach (var track in segment.Tracks)
                 {

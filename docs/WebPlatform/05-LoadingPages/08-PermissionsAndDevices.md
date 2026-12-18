@@ -879,8 +879,11 @@ source unsupported: `observe()` is then rejected with a `NotSupportedError`. To 
 derive from `PressureSourceProvider`, override
 [GetSample](cref:Meziantou.Framework.WebPlatform.Dom.PressureSourceProvider.GetSample), and call
 [OnSampleChanged](cref:Meziantou.Framework.WebPlatform.Dom.PressureSourceProvider.OnSampleChanged) when it changes. The
-frames that their permissions policy does not allow (`compute-pressure`) get a `NotAllowedError`. The rate obfuscation of
-the specification is not applied.
+frames that their permissions policy does not allow (`compute-pressure`) get a `NotAllowedError`. The
+[rate obfuscation](https://w3c.github.io/compute-pressure/#rate-obfuscation) of the specification, which hides the exact
+times of the changes from the pages, is not applied: a provider that reads the pressure of the operating system, which
+the pages can change, should apply it to the samples it reports (or report them at a fixed interval), so that two pages
+cannot use the changes to exchange data.
 
 ## Idle detection
 
@@ -1099,7 +1102,9 @@ var options = new BrowsingContextOptions
 
 - `getDevices()` returns the connected devices that the origin can use (override
   [IsAllowed](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.IsAllowed) to use your own permission storage), and
-  `device.forget()` revokes the permission. The devices of the
+  `device.forget()` revokes the permission, as [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.Revoke)
+  does: as in Chromium, the `USBDevice` objects of the origin are then disconnected from the device (their session
+  ends, and their operations fail with a `NotFoundError`). The devices of the
   [WebUSB blocklist](https://github.com/WICG/webusb/blob/main/blocklist.txt) (security keys) are never offered.
 - An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
   `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
@@ -1844,7 +1849,10 @@ message until the page gives its acknowledgement to `update()`. The sessions are
 only loads the sessions of its origin, in the same top-level site. A stored session is loaded by one document at a time,
 until the session is closed or its document is destroyed (a document that holds one is not kept in the back/forward
 cache). The data contains the keys: a persistent
-[MediaKeysStorageBackend](cref:Meziantou.Framework.WebPlatform.Dom.MediaKeysStorageBackend) should protect it.
+[MediaKeysStorageBackend](cref:Meziantou.Framework.WebPlatform.Dom.MediaKeysStorageBackend) should protect it. The
+default backend keeps the sessions in memory, up to 64 MiB for each origin
+([Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryMediaKeysStorageBackend.Quota)): an `update()` that would exceed
+it fails with a `QuotaExceededError`.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/MediaSourceTests.cs;region=WebPlatform_EncryptedMediaStorage;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -50,6 +50,12 @@ The limits apply to each entry into JavaScript, not to the page: a page can star
 [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. Then dispose the
 browsing context.
 
+The web APIs have limits of their own, as in the browsers:
+
+- A browsing context group runs at most 512 dedicated and shared workers at the same time (the limit of Firefox for a
+  site), each on its own thread. A worker created beyond it fails: an `error` event is fired at the `Worker` or
+  `SharedWorker` object.
+
 ## Filter the requests
 
 The scripts, the frames and the navigations request URLs through the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader). [DocumentLoader.Create()](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create) requests

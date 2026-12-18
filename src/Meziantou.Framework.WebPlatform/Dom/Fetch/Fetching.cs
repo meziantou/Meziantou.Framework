@@ -1254,8 +1254,9 @@ internal static class Fetching
             return await HttpNetworkOrCacheFetchAsync(request, isAuthenticationFetch, isNewConnectionFetch: true, cancellationToken).ConfigureAwait(false);
         }
 
-        // The credentials of the URL that were accepted are remembered for the origin
-        if (isAuthenticationFetch && response.Status != 401 && request.CurrentUrl.IncludesCredentials)
+        // The credentials of the URL that were accepted are remembered for the origin, unless the request comes from another
+        // origin: a page cannot choose the credentials that the requests of the other pages send to an origin
+        if (isAuthenticationFetch && response.Status != 401 && request.CurrentUrl.IncludesCredentials && (request.UseUrlCredentials || (!request.TaintedOrigin && IsSameOrigin(request.CurrentUrl, request.Origin))))
         {
             caches?.SetAuthenticationEntry(request.CurrentUrl, Encoding.UTF8.GetString(PercentEncoding.PercentDecode(request.CurrentUrl.Username)), Encoding.UTF8.GetString(PercentEncoding.PercentDecode(request.CurrentUrl.Password)));
         }
@@ -2161,12 +2162,15 @@ internal static class Fetching
         if (methodsFailure || headerNamesFailure)
             return FetchResponse.NetworkError();
 
-        methods ??= [];
-        headerNames ??= [];
-        if (methods.Count == 0 && request.UseCorsPreflight)
+        // Only a missing header allows the method of a request whose use-CORS-preflight flag is set: an empty header
+        // allows no method
+        if (methods is null && request.UseCorsPreflight)
         {
             methods = [request.Method];
         }
+
+        methods ??= [];
+        headerNames ??= [];
 
         var credentials = request.CredentialsMode == FetchCredentialsMode.Include;
         if (!methods.Contains(request.Method, StringComparer.Ordinal) && !FetchHeaders.IsCorsSafelistedMethod(request.Method) && (credentials || !methods.Contains("*", StringComparer.Ordinal)))
@@ -2263,6 +2267,12 @@ internal static class Fetching
         var entry = request.BlobUrlEntry ?? FileApi.BlobUrlStore.Get(client).Resolve(url);
         return entry is not null && Document.IsSameOrigin(entry.Environment, client);
     }
+
+    /// <summary>
+    /// Removes the authentication entry of an origin from the caches of the browsing context group of a request: the
+    /// <c>cookies</c> type of <c>Clear-Site-Data</c> clears the HTTP authentication credentials too.
+    /// </summary>
+    internal static void ClearAuthenticationEntry(FetchRequest request, string serializedOrigin) => GetCaches(request)?.ClearAuthenticationEntry(serializedOrigin);
 
     private static FetchCaches? GetCaches(FetchRequest request)
     {
@@ -2402,6 +2412,14 @@ internal static class Fetching
             lock (_lock)
             {
                 _authenticationEntries[url.SerializeOrigin()] = (username, password);
+            }
+        }
+
+        public void ClearAuthenticationEntry(string serializedOrigin)
+        {
+            lock (_lock)
+            {
+                _authenticationEntries.Remove(serializedOrigin);
             }
         }
     }

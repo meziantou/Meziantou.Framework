@@ -328,6 +328,27 @@ public sealed class TrustedTypesTests
     }
 
     [Fact]
+    public void Enforced_SetAttribute_UsesTheNamespaceOfTheExistingAttribute()
+    {
+        var document = CreateDocument(enforce: true);
+        var policy = CreatePassThroughPolicy(document);
+        var script = document.CreateElementNS(Namespaces.Svg, "script");
+        script.SetAttributeNS(Namespaces.XLink, "xlink:href", policy.CreateScriptUrl("https://example.com/a.js"));
+
+        // setAttribute matches the existing XLink attribute by its qualified name, so the check uses its namespace
+        Assert.Throws<TypeErrorException>(() => script.SetAttribute("xlink:href", "https://example.com/b.js"));
+        Assert.Equal("https://example.com/a.js", script.GetAttributeNS(Namespaces.XLink, "href"));
+
+        script.SetAttribute("xlink:href", policy.CreateScriptUrl("https://example.com/c.js"));
+        Assert.Equal("https://example.com/c.js", script.GetAttributeNS(Namespaces.XLink, "href"));
+
+        // A new attribute named "xlink:href" has no namespace: it is not the href of the script
+        var other = document.CreateElementNS(Namespaces.Svg, "script");
+        other.SetAttribute("xlink:href", "https://example.com/d.js");
+        Assert.Equal("https://example.com/d.js", other.GetAttribute("xlink:href"));
+    }
+
+    [Fact]
     public void Enforced_ScriptText()
     {
         var engine = new Scripting.RecordingScriptEngine();

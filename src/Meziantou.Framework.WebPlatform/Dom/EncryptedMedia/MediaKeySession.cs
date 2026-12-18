@@ -305,7 +305,16 @@ public sealed class MediaKeySession : EventTarget
                         return;
                     }
 
-                    storage.Backend.Save(storage.Origin, _mediaKeys.KeySystem, SessionId, record);
+                    try
+                    {
+                        storage.Backend.Save(storage.Origin, _mediaKeys.KeySystem, SessionId, record);
+                    }
+                    catch (QuotaExceededError ex)
+                    {
+                        promise.TrySetException(ex);
+                        return;
+                    }
+
                     _releasedKeyIds = null;
 
                     // The stored session is open: another document cannot load it until it is closed

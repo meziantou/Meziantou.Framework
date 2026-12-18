@@ -254,13 +254,13 @@ public static partial class WebPlatformFuzzTargets
         "GIF89a", "GIF87a", "\u000BNETSCAPE2.0", "!", ",", ";",
         "PNG\r\n\u001A\n", "IHDR", "acTL", "fcTL", "fdAT", "IDAT", "IEND", "eXIf",
         "RIFF", "WEBP", "VP8X", "VP8 ", "VP8L", "ANIM", "ANMF",
-        "ftyp", "avis", "avif", "mif1", "msf1",
+        "ftyp", "avis", "avif", "mif1", "msf1", "BM",
     ];
 
     /// <summary>
     /// Reads the metadata of an encoded image (whether it is animated, its repetition count, its orientation): a prefix of an
     /// animated image is never more animated than the whole image (the frames are only counted when their headers are complete,
-    /// so a longer input only finds more frames).
+    /// so a longer input only finds more frames). The natural size read from the header of the image is never negative.
     /// </summary>
     [FuzzTarget("webplatform-image-metadata")]
     [FuzzSeedSource(nameof(GetImageMetadataSeeds))]
@@ -271,6 +271,11 @@ public static partial class WebPlatformFuzzTargets
         _ = ImageMetadata.GetAnimationRepetitionCount(data);
         _ = ImageMetadata.GetExifOrientation(data);
         FuzzAssert.True(!isAnimated || !ImageMetadata.IsStill(data), "The input is both an animated image and a still image");
+        if (ImageHeaders.TryGetImageInfo(data, "image/png", out var naturalSize))
+        {
+            FuzzAssert.True(naturalSize.Width is null or >= 0 && naturalSize.Height is null or >= 0, $"The natural size {naturalSize} of the image is negative");
+        }
+
         foreach (var length in new[] { 1, 8, 16, 32, data.Length / 2, data.Length - 1 })
         {
             if (length > 0 && length < data.Length && ImageMetadata.IsAnimated(data[..length]))
@@ -316,6 +321,9 @@ public static partial class WebPlatformFuzzTargets
         yield return ("webp-still", CreateWebP(animated: false));
         yield return ("avif-sequence", CreateFileType("avis", "avif", "msf1"));
         yield return ("avif-still", CreateFileType("avif", "mif1", "miaf"));
+
+        // A BMP header whose width and height are int.MinValue
+        yield return ("bmp-min-dimensions", [.. "BM"u8, .. new byte[16], 0, 0, 0, 0x80, 0, 0, 0, 0x80]);
 
         static byte[] CreateGif(int frames)
         {
@@ -719,6 +727,36 @@ public static partial class WebPlatformFuzzTargets
                 }
             }
         }
+
+        // Gzip members whose header has the optional fields (FEXTRA, FNAME, FCOMMENT and FHCRC), decoded at once and in chunks
+        // of a few bytes
+        byte[] member;
+        using (var output = new MemoryStream())
+        {
+            using (var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                gzip.Write("expected output"u8);
+            }
+
+            member = output.ToArray();
+        }
+
+        byte[][] headers =
+        [
+            [31, 139, 8, 0x1E, 0, 0, 0, 0, 0, 3, 2, 0, (byte)'x', (byte)'y', (byte)'a', 0, (byte)'c', 0],
+            [31, 139, 8, 0x0C, 0, 0, 0, 0, 0, 3, 0, 0, .. Enumerable.Repeat((byte)'n', 300), 0],
+            [31, 139, 8, 0x10, 0, 0, 0, 0, 0, 3, .. Enumerable.Repeat((byte)'c', 70), 0],
+        ];
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var header = headers[i];
+            var headerCrc = System.IO.Hashing.Crc32.HashToUInt32(header);
+            byte[] crc = (header[3] & 2) != 0 ? [(byte)headerCrc, (byte)(headerCrc >> 8)] : [];
+            foreach (var chunkSeed in new[] { 0, 1, 5 })
+            {
+                yield return ($"Gzip-header-fields-{i}-{chunkSeed}", [(byte)(2 | (chunkSeed << 2)), .. header, .. crc, .. member.AsSpan(10)]);
+            }
+        }
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetEncodingSniffSeeds()
@@ -768,6 +806,13 @@ public static partial class WebPlatformFuzzTargets
         {
             yield return ($"wav-{format}-{bits}-{channels}", [(byte)(bits + channels), .. CreateWav(format, bits, channels, sampleRate: 22050, frames: 48)]);
         }
+
+        // A FLAC stream (8000 Hz, mono, 16 bits) of a frame of 4 constant samples, then frames whose verbatim subframe of 65,536
+        // samples is truncated
+        byte[] streamInfo = [0, 4, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0x01, 0xF4, 0x00, 0xF0, 0, 0, 0, 0, .. new byte[16]];
+        byte[] frame = [0xFF, 0xF8, 0x60, 0x08, 0x00, 0x03, 0x00, 0x00, 0x03, 0xE8, 0x00, 0x00];
+        byte[] truncatedFrame = [0xFF, 0xF8, 0x70, 0x08, 0x01, 0xFF, 0xFF, 0x00, 0x02];
+        yield return ("flac-truncated-frames", [2, .. "fLaC"u8, 0x80, 0, 0, 34, .. streamInfo, .. frame, .. truncatedFrame, .. truncatedFrame, .. truncatedFrame]);
     }
 
     private static byte[] CreateWav(int format, int bitsPerSample, int channels, int sampleRate, int frames)

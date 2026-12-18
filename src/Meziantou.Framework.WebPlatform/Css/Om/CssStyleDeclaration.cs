@@ -1241,15 +1241,23 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     {
         // A list of declarations (https://drafts.csswg.org/css-style-attr/#syntax): the rules are invalid, and anything
         // that is not a declaration is consumed up to the next semicolon
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ParseDeclarationList(text, out var preprocessed))
         {
-            AppendDeclaration((CssDeclaration)node, preprocessed, declarations, atRule, quirks);
+            AppendDeclaration((CssDeclaration)node, preprocessed, declarations, atRule, quirks, index);
         }
+
+        index.Complete(declarations);
     }
 
     /// <summary>Appends a declaration parsed from a style sheet or a style attribute, if it is valid.</summary>
+    /// <param name="declaration">The parsed declaration.</param>
+    /// <param name="source">The source of the declaration.</param>
+    /// <param name="declarations">The declaration block.</param>
+    /// <param name="atRule">The at-rule that contains the declaration, or null.</param>
     /// <param name="quirks">Whether CSS is parsed in quirks mode: the quirky lengths and colors are valid.</param>
-    internal static void AppendDeclaration(CssDeclaration declaration, string source, List<CssDeclarationEntry> declarations, string? atRule, bool quirks = false)
+    /// <param name="index">The index of the block while it is parsed, or null (see <see cref="DeclarationBlockIndex"/>).</param>
+    internal static void AppendDeclaration(CssDeclaration declaration, string source, List<CssDeclarationEntry> declarations, string? atRule, bool quirks = false, DeclarationBlockIndex? index = null)
     {
         // !important is invalid in the body of a @function rule (https://drafts.csswg.org/css-mixins-1/#function-body)
         // https://drafts.csswg.org/css-anchor-position-1/#fallback-rule: "It is invalid to use !important on the properties in
@@ -1315,7 +1323,14 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
 
         foreach (var longhand in longhands)
         {
-            AddDeclaration(declarations, new CssDeclarationEntry(longhand, declaration.Important));
+            if (index is not null)
+            {
+                index.Add(declarations, new CssDeclarationEntry(longhand, declaration.Important));
+            }
+            else
+            {
+                AddDeclaration(declarations, new CssDeclarationEntry(longhand, declaration.Important));
+            }
         }
     }
 

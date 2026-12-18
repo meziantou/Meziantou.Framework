@@ -42,7 +42,10 @@ public sealed class CookieJar
     /// <summary>The maximum size of the value of an attribute, in bytes.</summary>
     internal const int MaxAttributeValueSize = 1024;
 
-    /// <summary>The number of cookies of a domain above which the excess cookies are removed (as Chromium).</summary>
+    /// <summary>
+    /// The number of cookies of a registrable domain (the domain of the cookie when it has none) above which the excess
+    /// cookies are removed (as Chromium, whose limit applies to the eTLD+1 of the cookies).
+    /// </summary>
     private const int MaxCookiesPerDomain = 180;
 
     /// <summary>The number of cookies above which the excess cookies are removed (as Chromium).</summary>
@@ -661,11 +664,11 @@ public sealed class CookieJar
 
             cookie.PartitionKey = GetPartitionKey(context);
         }
-        else if (IsUnpartitionedCookieAccessBlocked(context))
-        {
-            // A third-party context whose unpartitioned cookies are blocked cannot set them
+
+        // A third-party context whose unpartitioned cookies are blocked cannot set them, including a Partitioned cookie that
+        // has no partition key (its top-level origin is opaque): it would be unpartitioned
+        if (cookie.PartitionKey is null && IsUnpartitionedCookieAccessBlocked(context))
             return false;
-        }
 
         // Steps 20-22: the prefixes, matched case-insensitively
         if (!CheckPrefixes(cookie, attributes))
@@ -799,11 +802,13 @@ public sealed class CookieJar
 
     /// <summary>
     /// Removes the excess cookies (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-storage-model):
-    /// the non-secure cookies of the domain then its other cookies, then all the cookies, the least recently accessed first.
+    /// the non-secure cookies of the registrable domain of the domain then its other cookies, then all the cookies, the least
+    /// recently accessed first. The subdomains of a site share the limit of the site.
     /// </summary>
     private void RemoveExcessCookies(string domain, ref List<CookieChange>? changes)
     {
-        var domainCookies = _cookies.Where(cookie => cookie.Domain == domain).ToList();
+        var domainKey = GetDomainKey(domain);
+        var domainCookies = _cookies.Where(cookie => cookie.DomainKey == domainKey).ToList();
         if (domainCookies.Count > MaxCookiesPerDomain)
         {
             foreach (var cookie in domainCookies.OrderBy(cookie => cookie.SecureOnly).ThenBy(cookie => cookie.LastAccessTime).ThenBy(cookie => cookie.CreationSequence).Take(domainCookies.Count - MaxCookiesPerDomain))
@@ -966,6 +971,10 @@ public sealed class CookieJar
     }
 
     /// <summary>Whether a domain attribute is a public suffix (the user agent rejects the public suffixes).</summary>
+    /// <summary>The registrable domain of the domain of a cookie, or the domain when it has none (the key of the per-domain limit).</summary>
+    internal static string GetDomainKey(string domain)
+        => HostParser.Parse(domain) is { } host && PublicSuffixList.GetRegistrableDomain(host) is { } registrableDomain ? registrableDomain : domain;
+
     private static bool IsPublicSuffix(string domain)
     {
         if (HostParser.Parse(domain) is not { Kind: UrlHostKind.Domain } host)
@@ -1399,7 +1408,20 @@ internal sealed class CookieEntry
 
     public string Value { get; init; } = "";
 
-    public string Domain { get; set; } = "";
+    public string Domain
+    {
+        get;
+        set
+        {
+            field = value;
+            DomainKeyCache = null;
+        }
+    } = "";
+
+    /// <summary>The key of the per-domain limit of the cookies (see <see cref="CookieJar.GetDomainKey"/>).</summary>
+    public string DomainKey => DomainKeyCache ??= CookieJar.GetDomainKey(Domain);
+
+    private string? DomainKeyCache { get; set; }
 
     public string Path { get; set; } = "/";
 

@@ -7,6 +7,9 @@ internal static class SelectorCache
 {
     private const int Capacity = 512;
 
+    /// <summary>The longer selectors are not cached: the cache is shared by the documents of the process, and they are rarely repeated.</summary>
+    internal const int MaxCachedSelectorLength = 1024;
+
     private static readonly Lock LockObject = new();
     private static readonly Dictionary<string, LinkedListNode<(string Key, SelectorList? Value)>> Entries = new(StringComparer.Ordinal);
     private static readonly LinkedList<(string Key, SelectorList? Value)> Lru = new();
@@ -32,6 +35,9 @@ internal static class SelectorCache
         }
 
         var result = SelectorParser.ParseSelector(selectors);
+        if (selectors.Length > MaxCachedSelectorLength)
+            return result;
+
         lock (LockObject)
         {
             if (!Entries.ContainsKey(selectors))
@@ -48,5 +54,13 @@ internal static class SelectorCache
         }
 
         return result;
+    }
+
+    internal static bool IsCached(string selectors)
+    {
+        lock (LockObject)
+        {
+            return Entries.ContainsKey(selectors);
+        }
     }
 }

@@ -12,13 +12,19 @@ public static partial class WebPlatformFuzzTargets
     /// Parses a report descriptor, and checks the properties of the collections: the parser does not throw, the collections
     /// are at most 32 levels deep, a report of a collection is also a report of its top-level collection (where the blocklist
     /// finds it), the report IDs are 0 when the descriptor has no Report ID item, a range has its minimum before its maximum,
-    /// and an item has at most 256 strings.
+    /// an item has at most 256 strings, and the descriptor looks up at most 4096 strings.
     /// </summary>
     [FuzzTarget("webplatform-hid-report-descriptor")]
     [FuzzSeedSource(nameof(GetHidReportDescriptorSeeds))]
     public static void HidReportDescriptorTarget(ReadOnlySpan<byte> data)
     {
-        var descriptor = HidReportDescriptor.Parse(data, index => index % 7 == 0 ? null : "String " + index.ToString(CultureInfo.InvariantCulture));
+        var lookups = 0;
+        var descriptor = HidReportDescriptor.Parse(data, index =>
+        {
+            lookups++;
+            return index % 7 == 0 ? null : "String " + index.ToString(CultureInfo.InvariantCulture);
+        });
+        FuzzAssert.True(lookups <= 4096, "The descriptor looks up more than 4096 strings");
         foreach (var collection in descriptor.Collections)
         {
             CheckHidCollection(collection, collection, descriptor, depth: 1);
@@ -76,6 +82,9 @@ public static partial class WebPlatformFuzzTargets
             // Unbalanced collections, a truncated item, and items outside of any collection
             [0x81, 0x02, 0xC0, 0xC0, 0xA1, 0x01, 0xA1, 0x02, 0x85, 0x00, 0x91, 0x02, 0xB4, 0xB4, 0x27, 0xFF],
             [],
+
+            // Items with their own ranges of string indices (the lookups of the descriptor are limited)
+            [0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, .. Enumerable.Repeat<byte[]>([0x89, 0x00, 0x9B, 0xFF, 0xFF, 0xFF, 0xFF, 0x81, 0x02], 20).SelectMany(item => item), 0xC0],
         ];
 
         for (var i = 0; i < seeds.Length; i++)

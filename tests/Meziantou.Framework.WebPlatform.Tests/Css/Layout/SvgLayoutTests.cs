@@ -102,6 +102,50 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Text_TextLengthOfManyElements_IsApplied()
+    {
+        // Each tspan is stretched to twice its width: the characters after it are moved once, not once per element before them
+        const int Count = 40_000;
+        var document = Parse("<svg><text id=t x=0 y=20 style='font: 10px Ahem'>" + string.Concat(Enumerable.Repeat("<tspan textLength=20 lengthAdjust=spacingAndGlyphs>a</tspan>", Count)) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(20 * (Count - 1), text.GetStartPositionOfChar(Count - 1).X);
+    }
+
+    [Fact]
+    public void Text_LineRelativeBaselineShiftOfManyElements_IsLaidOut()
+    {
+        // Each tspan is an aligned subtree: the subtree of each character is found in constant time
+        const int Count = 40_000;
+        var document = Parse("<style>tspan { baseline-shift: top }</style><svg><text id=t x=0 y=20 style='font: 10px Ahem'>" + string.Concat(Enumerable.Repeat("<tspan>a</tspan>", Count)) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(10 * (Count - 1), text.GetStartPositionOfChar(Count - 1).X);
+        Assert.Equal(text.GetStartPositionOfChar(0).Y, text.GetStartPositionOfChar(Count - 1).Y);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Text_LongTypographicCharacter_IsLaidOutInLinearTime()
+    {
+        // A base letter and 200,000 combining marks are one typographic character: its other characters are at its position
+        var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a" + new string('́', 200_000) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        var position = CpuTimeBudget.Run("Laying out a long typographic character", TimeSpan.FromSeconds(3), () => text.GetStartPositionOfChar(200_000));
+        Assert.Equal(10, position.X);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Text_ShapeInsideLongWordThatDoesNotFit_IsLaidOutInLinearTime()
+    {
+        // A word slightly wider than the shape: the width it needs is computed once, not at each position of the shape
+        var document = Parse("<svg><rect id=r width=199 height=20000 /><text id=t style='font: 0.001px/1px Ahem; shape-inside: url(#r)'>" + new string('a', 200_000) + " b</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        _ = CpuTimeBudget.Run("Laying out a long word that does not fit its shape", TimeSpan.FromSeconds(3), () =>
+        {
+            text.GetNumberOfChars();
+            return text.GetStartPositionOfChar(0);
+        });
+    }
+
+    [Fact]
     public void Text_DeeplyNestedTextContentElements()
     {
         var document = Parse("<svg><text id=t x=10 y=20 style='font: 10px Ahem'>a<tspan id=s textLength=40 lengthAdjust=spacingAndGlyphs></tspan>b</text></svg>");
@@ -298,6 +342,36 @@ public sealed class SvgLayoutTests : IDisposable
         var circle = Get<SvgTextContentElement>(document, "c").GetStartPositionOfChar(0);
         Assert.Equal(75, circle.Y);
         Assert.Equal(100 - Math.Sqrt((50 * 50) - (45.5 * 45.5)), circle.X, 0.2);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Text_ShapeInsideAndShapeSubtract_TheNumberOfShapesIsLimited()
+    {
+        // The values have at most 1,000 shapes (the longer lists are invalid), of which the first 64 are used: the hole in 65th
+        // position does not break the line
+        var holes = string.Concat(Enumerable.Repeat("url(#hole) ", 1_000));
+        var document = Parse($"""
+            <svg>
+              <rect id=r x=0 y=0 width=200 height=30 /><rect id=hole x=0 y=0 width=40 height=30 />
+              <text id=t style='font: 20px/30px Ahem; shape-inside: {string.Concat(Enumerable.Repeat("url(#r) ", 1_000))}; shape-subtract: {holes}'>aa</text>
+              <text id=u style='font: 20px/30px Ahem; shape-inside: url(#r); shape-subtract: {string.Concat(Enumerable.Repeat("url(#missing) ", 64))} url(#hole)'>aa</text>
+            </svg>
+            """);
+        var start = CpuTimeBudget.Run("Laying out text in many shapes", TimeSpan.FromSeconds(2), () => Get<SvgTextContentElement>(document, "t").GetStartPositionOfChar(0));
+
+        Assert.Equal((40d, 21d), (start.X, start.Y));
+        Assert.Equal((0d, 21d), (Get<SvgTextContentElement>(document, "u").GetStartPositionOfChar(0).X, Get<SvgTextContentElement>(document, "u").GetStartPositionOfChar(0).Y));
+    }
+
+    [Fact]
+    public void Path_ManyLargeCurves_FlattenedPointsAreLimited()
+    {
+        // Each arc of a huge radius is flattened to the largest number of points: the points of the whole path are limited
+        var document = Parse("<svg><path id=p d='M 0 0" + string.Concat(Enumerable.Repeat(" a9e9 9e9 0 1 1 1 0", 5000)) + "' /></svg>");
+        var path = Get<SvgGeometryElement>(document, "p");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        path.IsPointInFill(new DomPointInit { X = 1000, Y = 5 });
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 128 * 1024 * 1024);
     }
 
     [Fact]
@@ -640,6 +714,21 @@ public sealed class SvgLayoutTests : IDisposable
         var clips = string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i} {(i + 1 < Count ? $"clip-path='url(#c{i + 1})'" : "")}><rect width=200 height=200 {(i + 1 < Count ? $"clip-path='url(#c{i + 1})'" : "")} /></clipPath>")));
         var document = Parse("<svg id=s width=200 height=200 style='display: block'>" + clips + "<rect id=t width=200 height=200 clip-path='url(#c0)' /></svg>");
         Assert.Equal("t", document.ElementFromPoint(50, 50)!.Id);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ClipPath_ReferencesWithDifferentTransforms_AreTestedAFiniteNumberOfTimes()
+    {
+        // Each level has 3 elements that reference the next level with different transforms, and the last level does not
+        // contain the point: 3^16 points to test without a limit
+        const int Count = 16;
+        var clips = string.Concat(Enumerable.Range(0, Count).Select(i => i + 1 < Count
+            ? string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i}><rect width=200 height=200 transform='translate(1 0)' clip-path='url(#c{i + 1})' /><rect width=200 height=200 transform='rotate(1)' clip-path='url(#c{i + 1})' /><rect width=200 height=200 transform='scale(1.01)' clip-path='url(#c{i + 1})' /></clipPath>")
+            : string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i}><rect x=1000 width=10 height=10 /></clipPath>")));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'>" + clips + "<rect id=t width=200 height=200 clip-path='url(#c0)' /></svg>");
+        var element = CpuTimeBudget.Run("Hit testing clip paths referenced with different transforms", TimeSpan.FromSeconds(3), () => document.ElementFromPoint(50, 50));
+
+        Assert.Equal("s", element!.Id);
     }
 
     [Fact]

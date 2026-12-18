@@ -86,6 +86,12 @@ internal sealed partial class LayoutEngine
     private const int MaxPageSplitAttempts = 4;
 
     /// <summary>
+    /// The number of segments laid out by a pagination (see <see cref="LayoutPageSegment"/>), including the ones that are laid out
+    /// again: each one lays out the whole document.
+    /// </summary>
+    internal const int MaxPageSegmentLayouts = 256;
+
+    /// <summary>
     /// Lays out the document into pages: the root element is laid out in the initial containing block (the page area of the
     /// first page) as a strip, which is fragmented into the page areas. The pages whose page area has another inline size than
     /// the strip are laid out again: from the box that starts the first of them, the pages are a segment of a strip laid out
@@ -108,13 +114,19 @@ internal sealed partial class LayoutEngine
         var segments = new List<(PageSegmentStart? Start, int FirstPage)>();
         Dictionary<int, HashSet<double>>? rejectedBreaks = null;
         PhysicalSize? icbSize = null;
+        var segmentLayouts = 0;
         try
         {
             while (true)
             {
                 context.ViewportSize = segment?.PageAreaSize ?? viewportSize;
                 var count = pages.Count;
-                var next = LayoutPageSegment(context, viewport, writingDirection, segment, pages, selections, geometries, rejectedBreaks?.GetValueOrDefault(count), out var segmentIcbSize, out var isRejected);
+
+                // (each segment lays out the whole document again: past a number of segments, laid out or rejected, the next pages
+                // are laid out in the inline size of the strip of the last segment)
+                segmentLayouts++;
+                var allowsNewSegments = segmentLayouts < MaxPageSegmentLayouts;
+                var next = LayoutPageSegment(context, viewport, writingDirection, segment, pages, selections, geometries, rejectedBreaks?.GetValueOrDefault(count), allowsNewSegments, out var segmentIcbSize, out var isRejected);
                 if (isRejected && segment is not null && segments.Count > 0)
                 {
                     // The content after the break that starts the segment cannot be laid out in its page area: the previous segment
@@ -189,7 +201,7 @@ internal sealed partial class LayoutEngine
     /// the strip and that starts at a break before a box of the block flow of the root element: the next segment starts there
     /// (it is returned), else null.
     /// </summary>
-    private PageSegmentStart? LayoutPageSegment(LayoutContext context, ContainerBox viewport, WritingDirection writingDirection, PageSegmentStart? segment, List<LayoutPage> pages, List<PageSelection> selections, Dictionary<PageSelection, PageGeometry> geometries, HashSet<double>? rejectedBreaks, out PhysicalSize icbSize, out bool isRejected)
+    private PageSegmentStart? LayoutPageSegment(LayoutContext context, ContainerBox viewport, WritingDirection writingDirection, PageSegmentStart? segment, List<LayoutPage> pages, List<PageSelection> selections, Dictionary<PageSelection, PageGeometry> geometries, HashSet<double>? rejectedBreaks, bool allowsNewSegments, out PhysicalSize icbSize, out bool isRejected)
     {
         isRejected = false;
         // https://drafts.csswg.org/css-page-3/#progression: the first page is a right page when the pages progress from left to right
@@ -741,7 +753,7 @@ internal sealed partial class LayoutEngine
             // Whether a content page (by its index in the content pages of the segment) starts at a break and has another inline size
             // than the strip
             bool IsPageOfAnotherInlineSize(int pageIndex, PhysicalSize areaSize)
-                => pageIndex > 0 && pageIndex <= breaks.Count && Math.Abs(writingDirection.ToLogical(areaSize).Inline - icbLogical.Inline) > 0.01;
+                => allowsNewSegments && pageIndex > 0 && pageIndex <= breaks.Count && Math.Abs(writingDirection.ToLogical(areaSize).Inline - icbLogical.Inline) > 0.01;
 
             // The content after the break of a content page that can be found in a strip of its inline size, or null
             BreakAnchor? FindPageAnchor(int pageIndex)

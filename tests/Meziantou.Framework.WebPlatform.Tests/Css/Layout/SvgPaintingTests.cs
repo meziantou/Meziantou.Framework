@@ -569,6 +569,33 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Empty(Items(document).OfType<DrawPathItem>());
     }
 
+    [Fact]
+    public void Use_ExternalResourceDocumentsPerFragment_AreLimited()
+    {
+        // The resource is parsed for each fragment up to a limit: the other use elements share one document
+        const int Count = 40;
+        var sprite = "<svg xmlns='http://www.w3.org/2000/svg'>" + string.Concat(Enumerable.Range(0, Count).Select(i => $"<rect id='e{i}' width='1' height='1' fill='rgb(0, 128, 0)'/>")) + "</svg>";
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            TimeProvider = _clock,
+            Viewport = new ViewportOptions { Width = 800, Height = 600 },
+            DocumentLoader = new DelegateLoader(_ => new DocumentResource(System.Text.Encoding.UTF8.GetBytes(sprite)) { Headers = [new("Content-Type", "image/svg+xml")] }),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><svg width=100 height=100 style='display: block'>" + string.Concat(Enumerable.Range(0, Count).Select(i => $"<use href='a.svg#e{i}' y='{i}'/>")) + "</svg>");
+        _contexts.EventLoop.RunUntilIdle();
+
+        var referenced = document.Descendants().OfType<SvgUseElement>().Select(use => use.GetReferencedElement()).ToList();
+        Assert.All(referenced, element => Assert.NotNull(element));
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => $"e{i}"), referenced.Select(element => element!.Id));
+        Assert.InRange(referenced.Select(element => element!.OwnerDocument).Distinct().Count(), 2, SvgResourceDocumentCache.MaxDocumentsPerResource + 1);
+        Assert.Equal(Count, Items(document).OfType<DrawPathItem>().Count());
+    }
+
+    private sealed class DelegateLoader(Func<DocumentRequest, DocumentResource?> load) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => ValueTask.FromResult(load(request));
+    }
+
     [Theory]
     [InlineData("xlink:href", "/icons/sprite.svg#copy", "https://example.com/")]
     [InlineData("href", "/icons/sprite.svg#copy", "https://example.com/")]

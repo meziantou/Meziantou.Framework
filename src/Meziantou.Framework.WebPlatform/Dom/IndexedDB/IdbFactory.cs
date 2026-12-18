@@ -103,7 +103,7 @@ public sealed class IdbFactory
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                completion.TrySetException(ex as DomException ?? new DomException("The databases could not be listed: " + ex.Message, "UnknownError"));
+                completion.TrySetException(ex as DomException ?? new DomException("The databases could not be listed", "UnknownError"));
             }
         });
         return completion.Task;

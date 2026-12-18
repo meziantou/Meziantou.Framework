@@ -10,7 +10,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <remarks>
 /// Copy the options with a <c>with</c> expression to change some of them (<c>options with { UserAgent = "..." }</c>). A copy
 /// made after a browsing context used the options shares their default clipboard and permission store (see
-/// <see cref="Clipboard"/> and <see cref="Permissions"/>).
+/// <see cref="Clipboard"/> and <see cref="Permissions"/>). The state that the browsing contexts learn from the sites (the
+/// HSTS hosts, the shown notifications, the FedCM accounts and login status, and the origins that require user mediation)
+/// is not shared with a copy.
 /// </remarks>
 public sealed partial record BrowsingContextOptions
 {
@@ -18,6 +20,7 @@ public sealed partial record BrowsingContextOptions
     private readonly bool? _declarativeRefreshEnabled;
     private SystemClipboard? _defaultClipboard;
     private PermissionStore? _defaultPermissions;
+    private LearnedState? _learnedState;
 
     /// <summary>
     /// Gets or sets the loader of the documents of the navigations (e.g. the <c>src</c> of an <c>iframe</c>, or
@@ -582,6 +585,17 @@ public sealed partial record BrowsingContextOptions
     /// </remarks>
     internal Action<Document, string>? LifecycleEventFired { get; init; }
 
+    /// <summary>
+    /// Gets the maximum number of dedicated and shared workers that run at the same time in a browsing context group (each
+    /// worker has its own thread). The default is <see cref="DefaultMaxWorkers"/>: as in Firefox, which runs at most 512
+    /// workers per site. A worker created beyond it fails: an <c>error</c> event is fired at the worker object.
+    /// </summary>
+    /// <remarks>Internal: the tests use a smaller limit.</remarks>
+    internal int MaxWorkers { get; init; } = DefaultMaxWorkers;
+
+    /// <summary>The default of <see cref="MaxWorkers"/>.</summary>
+    internal const int DefaultMaxWorkers = 512;
+
     /// <summary>The system clipboard of the browsing contexts: <see cref="Clipboard"/>, or the in-memory clipboard of the options.</summary>
     internal SystemClipboard EffectiveClipboard => Clipboard ?? LazyInitializer.EnsureInitialized(ref _defaultClipboard);
 
@@ -936,23 +950,59 @@ public sealed partial record BrowsingContextOptions
     public HstsOptions? Hsts { get; init; } = HstsOptions.Default;
 
     /// <summary>The Known HSTS Hosts learned from the responses (see <see cref="Hsts"/>).</summary>
-    internal HstsHostStore HstsHosts { get; } = new();
+    internal HstsHostStore HstsHosts => Learned.HstsHosts;
 
     /// <summary>The hosts whose HTTPS upgrade failed recently (see <see cref="HttpsUpgrades"/>): their navigations are not upgraded.</summary>
-    internal HttpsUpgradeAllowlist HttpsUpgradeAllowlist { get; } = new();
+    internal HttpsUpgradeAllowlist HttpsUpgradeAllowlist => Learned.HttpsUpgradeAllowlist;
 
     /// <summary>The list of notifications (https://notifications.spec.whatwg.org/#list-of-notifications) of the browsing contexts. Lock it to use it.</summary>
-    internal List<NotificationRecord> ShownNotifications { get; } = [];
+    internal List<NotificationRecord> ShownNotifications => Learned.ShownNotifications;
 
     /// <summary>
     /// The origins whose credentials cannot be returned without user mediation
     /// (https://w3c.github.io/webappsec-credential-management/#origin-requires-user-mediation), set by
     /// <c>navigator.credentials.preventSilentAccess()</c>. Lock it to use it.
     /// </summary>
-    internal HashSet<string> OriginsRequiringUserMediation { get; } = new(StringComparer.Ordinal);
+    internal HashSet<string> OriginsRequiringUserMediation => Learned.OriginsRequiringUserMediation;
 
     /// <summary>The FedCM state of the user agent: the connected accounts set and the login status of the identity providers.</summary>
-    internal IdentityCredentialState IdentityCredentials { get; } = new();
+    internal IdentityCredentialState IdentityCredentials => Learned.IdentityCredentials;
+
+    /// <summary>
+    /// The state that the browsing contexts learn from the sites. A copy of the options (a <c>with</c> expression) copies the
+    /// reference to the state of the original: the state is created again for the copy, so that it is not shared.
+    /// </summary>
+    private LearnedState Learned
+    {
+        get
+        {
+            while (true)
+            {
+                var state = Volatile.Read(ref _learnedState);
+                if (state is not null && ReferenceEquals(state.Owner, this))
+                    return state;
+
+                var created = new LearnedState(this);
+                if (Interlocked.CompareExchange(ref _learnedState, created, state) == state)
+                    return created;
+            }
+        }
+    }
+
+    private sealed class LearnedState(BrowsingContextOptions owner)
+    {
+        public BrowsingContextOptions Owner { get; } = owner;
+
+        public HstsHostStore HstsHosts { get; } = new();
+
+        public HttpsUpgradeAllowlist HttpsUpgradeAllowlist { get; } = new();
+
+        public List<NotificationRecord> ShownNotifications { get; } = [];
+
+        public HashSet<string> OriginsRequiringUserMediation { get; } = new(StringComparer.Ordinal);
+
+        public IdentityCredentialState IdentityCredentials { get; } = new();
+    }
 }
 
 /// <summary>
@@ -1804,7 +1854,7 @@ public sealed record SpeculativeLoadingOptions
     /// Gets or sets whether the <see cref="DocumentLoader"/> hides the IP address of the client (e.g. with a proxy) for the
     /// requests whose <c>Sec-Purpose</c> header is <c>prefetch;anonymous-client-ip</c>. When it is false (the default), the
     /// cross-origin candidates of the rules that require it (<c>"requires": ["anonymous-client-ip-when-cross-origin"]</c>)
-    /// are not prefetched.
+    /// are not prefetched, and their prefetches are canceled when they are redirected to another origin.
     /// </summary>
     public bool AnonymousClientIpSupported { get; init; }
 }

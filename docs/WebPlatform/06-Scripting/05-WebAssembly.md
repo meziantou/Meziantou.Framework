@@ -229,7 +229,8 @@ memories a maximum no larger than the memory they need.
 
 A `memory.atomic.wait32` or `memory.atomic.wait64` instruction blocks the thread until it is notified or its timeout
 elapses: the limits of the script engine do not interrupt it. An `Atomics.waitAsync()` on the buffer of a shared memory
-uses a thread until it completes: a process runs at most 1,024 of them at once (beyond, `Atomics.waitAsync()` throws a
+uses a thread until it completes: a process runs at most 1,024 of them at once, and a window or a worker at most 128
+(beyond, `Atomics.waitAsync()` throws a
 `RangeError`), and they stop when their window or worker is closed.
 
 ## Random numbers

@@ -751,4 +751,30 @@ public sealed class LayoutStyleTests : IDisposable
         thread.Join();
         Assert.Equal(expected, size);
     }
+
+    // The previous siblings are searched for floats once, not again for each sibling that establishes an independent formatting context
+    [Theory(DisableParallelization = true)]
+    [InlineData("", 784d)]
+    [InlineData("<span style='float: left'></span>", null)]
+    public void ContainerContentSize_ManySiblings_InLinearTime(string first, double? expected)
+    {
+        const int Count = 30_000;
+        var sizes = CpuTimeBudget.Run("Computing the container content sizes of many siblings", TimeSpan.FromSeconds(15), () =>
+        {
+            var document = Parse(first + string.Concat(Enumerable.Repeat("<div style='container-type: inline-size'><p></p></div>", Count)));
+            var engine = document.GetStyleEngine();
+            var found = new HashSet<double?>();
+            foreach (var element in document.Body!.Children)
+            {
+                if (element.LocalName == "div")
+                {
+                    found.Add(Meziantou.Framework.WebPlatform.Css.Cascade.BoxSizes.GetContainerContentSize(engine.GetStyle(element), horizontal: true));
+                }
+            }
+
+            return found;
+        });
+
+        Assert.Equal([expected], sizes);
+    }
 }

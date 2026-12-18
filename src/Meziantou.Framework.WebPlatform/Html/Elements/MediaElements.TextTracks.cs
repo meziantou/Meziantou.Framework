@@ -134,7 +134,8 @@ public partial class HtmlMediaElement
                     continue;
 
                 var cue = new VttCue(cueInfo.StartTime, cueInfo.EndTime, cueInfo.Text) { Id = cueInfo.Id };
-                WebVtt.WebVttParser.ParseCueSettings(cueInfo.Settings, track.Regions, cue);
+                // The track is new: it has no regions
+                WebVtt.WebVttParser.ParseCueSettings(cueInfo.Settings, regions: null, cue);
                 track.AddCueCore(cue);
             }
 

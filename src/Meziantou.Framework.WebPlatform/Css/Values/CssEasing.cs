@@ -12,6 +12,12 @@ internal abstract class CssEasing
 {
     private static readonly ConcurrentDictionary<string, CssEasing?> Cache = new(StringComparer.Ordinal);
 
+    /// <summary>The number of values after which the cache is cleared: the cache is shared by the documents of the process.</summary>
+    private const int MaxCacheCount = 4096;
+
+    /// <summary>The longer values are not cached: they are rarely repeated.</summary>
+    internal const int MaxCachedLength = 1024;
+
     /// <summary>The linear easing function (linear, or linear(0, 1)): the output is the input.</summary>
     public static CssEasing Linear { get; } = new LinearKeywordEasing();
 
@@ -35,13 +41,20 @@ internal abstract class CssEasing
             return result;
 
         result = ParseCore(value);
-        if (Cache.Count < 4096)
+        if (value.Length <= MaxCachedLength)
         {
+            if (Cache.Count >= MaxCacheCount)
+            {
+                Cache.Clear();
+            }
+
             Cache.TryAdd(value, result);
         }
 
         return result;
     }
+
+    internal static bool IsCached(string value) => Cache.ContainsKey(value);
 
     private static CssEasing? ParseCore(string value)
     {

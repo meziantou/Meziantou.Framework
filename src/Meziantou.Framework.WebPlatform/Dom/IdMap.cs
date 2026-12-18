@@ -8,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 internal sealed class IdMap
 {
-    // An Element, or a List<Element> when several elements have the same ID (in no particular order)
+    // An Element, or a DuplicateIds when several elements have the same ID
     private readonly Dictionary<string, object> _map = new(StringComparer.Ordinal);
 
     public void Add(string id, Element element)
@@ -19,11 +19,13 @@ internal sealed class IdMap
         }
         else if (value is Element other)
         {
-            _map[id] = new List<Element>(2) { other, element };
+            _map[id] = new DuplicateIds { Elements = { other, element } };
         }
         else
         {
-            ((List<Element>)value).Add(element);
+            var duplicates = (DuplicateIds)value;
+            duplicates.Elements.Add(element);
+            duplicates.First = null;
         }
     }
 
@@ -42,15 +44,25 @@ internal sealed class IdMap
             return;
         }
 
-        var list = (List<Element>)value;
-        list.Remove(element);
-        if (list.Count == 1)
+        var duplicates = (DuplicateIds)value;
+        if (!duplicates.Elements.Remove(element))
+            return;
+
+        if (duplicates.Elements.Count == 1)
         {
-            _map[id] = list[0];
+            _map[id] = duplicates.Elements.First();
+        }
+        else if (ReferenceEquals(duplicates.First, element))
+        {
+            duplicates.First = null;
         }
     }
 
-    /// <summary>Returns the first element in tree order with the given ID.</summary>
+    /// <summary>
+    /// Returns the first element in tree order with the given ID. When several elements have the ID, the first one is found
+    /// by one walk of the tree, and cached until an element with the ID is added or the first one is removed (as in the
+    /// browsers).
+    /// </summary>
     public Element? Get(string id)
     {
         if (!_map.TryGetValue(id, out var value))
@@ -59,17 +71,22 @@ internal sealed class IdMap
         if (value is Element element)
             return element;
 
-        var list = (List<Element>)value;
-        var first = list[0];
-        for (var i = 1; i < list.Count; i++)
+        var duplicates = (DuplicateIds)value;
+        if (duplicates.First is { } first)
+            return first;
+
+        // The elements of the map are in the same tree
+        var root = duplicates.Elements.First().GetRoot();
+        for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
         {
-            if (list[i].IsPreceding(first))
+            if (node is Element candidate && duplicates.Elements.Contains(candidate))
             {
-                first = list[i];
+                duplicates.First = candidate;
+                return candidate;
             }
         }
 
-        return first;
+        return null;
     }
 
     /// <summary>Returns the number of elements with the given ID, and the element when there is a single one.</summary>
@@ -85,7 +102,7 @@ internal sealed class IdMap
             return 1;
         }
 
-        return ((List<Element>)value).Count;
+        return ((DuplicateIds)value).Elements.Count;
     }
 
     /// <summary>Adds the elements with the given ID to the list, in no particular order.</summary>
@@ -100,7 +117,7 @@ internal sealed class IdMap
         }
         else
         {
-            result.AddRange((List<Element>)value);
+            result.AddRange(((DuplicateIds)value).Elements);
         }
     }
 
@@ -180,5 +197,13 @@ internal sealed class IdMap
                 map.Remove(id, element);
             }
         }
+    }
+
+    /// <summary>The elements that have the same ID, and the first one in tree order when it is known.</summary>
+    private sealed class DuplicateIds
+    {
+        public HashSet<Element> Elements { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Element? First { get; set; }
     }
 }

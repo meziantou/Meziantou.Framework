@@ -175,6 +175,39 @@ public sealed class ScrollMarkerTests : IDisposable
         Assert.True(Get(document, "l3").Matches(":target-after"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void TargetBeforeAndAfter_OfALargeGroup_AreMatchedInLinearTime()
+    {
+        // The position of each marker in its group is indexed: matching :target-before and :target-after does not search it
+        const int Count = 45_000;
+        var links = new System.Text.StringBuilder();
+        var targets = new System.Text.StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            links.Append("<a href='#t").Append(i).Append("'></a>");
+            targets.Append("<div id=t").Append(i).Append("></div>");
+        }
+
+        var color = CpuTimeBudget.Run("Matching :target-before and :target-after in a large group", TimeSpan.FromSeconds(40), () =>
+        {
+            var document = Parse($$"""
+                <style>
+                  nav { scroll-target-group: auto; }
+                  a:target-before { color: rgb(255, 0, 0); }
+                  a:target-after { color: rgb(0, 128, 0); }
+                  #scroller { width: 200px; height: 100px; overflow: hidden; }
+                  #scroller > div { height: 10px; }
+                </style>
+                <nav>{{links}}<a id=last href="#t1">x</a></nav>
+                <div id=scroller>{{targets}}</div>
+                """);
+            document.GetLayoutEngine().EnsureLayout();
+            RunFrames();
+            return document.DefaultView!.GetComputedStyle(Get(document, "last")).GetPropertyValue("color");
+        });
+        Assert.Equal("rgb(0, 128, 0)", color);
+    }
+
     [Fact]
     public void Click_OnAMarker_ScrollsItsOriginatingElementIntoView()
     {

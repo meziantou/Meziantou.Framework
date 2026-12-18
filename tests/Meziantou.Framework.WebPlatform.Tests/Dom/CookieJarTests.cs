@@ -26,6 +26,23 @@ public sealed class CookieJarTests
         Assert.NotNull(cookie.Expires);
     }
 
+    [Fact]
+    public void SetCookie_LimitsTheCookiesOfTheSubdomainsOfASite()
+    {
+        // As Chromium, the limit of 180 cookies applies to the registrable domain: the subdomains of a site share it
+        var jar = new CookieJar();
+        jar.SetCookie("https://other.example/", "kept=1");
+        for (var i = 0; i < 200; i++)
+        {
+            Assert.True(jar.SetCookie($"https://s{i}.example.com/", "a=" + i));
+        }
+
+        Assert.Equal(180, jar.GetCookies().Count(cookie => cookie.Domain.EndsWith("example.com", StringComparison.Ordinal)));
+        Assert.Equal("kept=1", GetCookieHeader(jar, "https://other.example/"));
+        Assert.Null(GetCookieHeader(jar, "https://s0.example.com/"));
+        Assert.Equal("a=199", GetCookieHeader(jar, "https://s199.example.com/"));
+    }
+
     [Theory]
     [InlineData("https://example.com/a/b/c", "/a/b")]
     [InlineData("https://example.com/a", "/")]
@@ -198,6 +215,21 @@ public sealed class CookieJarTests
         Assert.Equal(new CookiePartitionKey { TopLevelSite = "https://top1.com", HasCrossSiteAncestor = true }, Assert.Single(jar.GetCookies()).PartitionKey);
         Assert.Equal("a=1", new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "https://www.top1.com" }.GetCookieHeader());
         Assert.Null(new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "https://top2.com" }.GetCookieHeader());
+    }
+
+    [Fact]
+    public void PartitionedCookies_OfAnOpaqueTopLevelOriginAreBlockedWithTheThirdPartyCookies()
+    {
+        // The cookie would have no partition key: it would be an unpartitioned cookie of the embedded site
+        var jar = new CookieJar { BlockThirdPartyCookies = true };
+        new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "null", Origin = "null" }
+            .StoreCookies(["a=1; Secure; SameSite=None; Partitioned"]);
+        Assert.Empty(jar.GetCookies());
+
+        jar.BlockThirdPartyCookies = false;
+        new DocumentRequest("https://embed.com/") { CookieJar = jar, Destination = RequestDestination.Image, SiteForCookies = "null", TopLevelOrigin = "null", Origin = "null" }
+            .StoreCookies(["a=1; Secure; SameSite=None; Partitioned"]);
+        Assert.Null(Assert.Single(jar.GetCookies()).PartitionKey);
     }
 
     [Fact]

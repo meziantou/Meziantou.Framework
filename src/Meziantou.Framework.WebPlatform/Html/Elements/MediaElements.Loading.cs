@@ -683,12 +683,18 @@ public partial class HtmlMediaElement
         fetch();
     }
 
+    /// <summary>The maximum length of a media resource fetched by an element (1 GiB): the resource is held in memory.</summary>
+    internal const long DefaultMaxMediaResourceLength = 1024L * 1024 * 1024;
+
+    /// <summary>The maximum length of the media resources fetched by the element: a longer resource is an interrupted connection.</summary>
+    internal long MaxMediaResourceLength { get; set; } = DefaultMaxMediaResourceLength;
+
     private void FetchRemoteResource(int generation, UrlRecord url, Action onFailure)
     {
         var document = NodeDocument;
         var cancellation = new CancellationTokenSource();
         _fetchCancellation = cancellation;
-        var data = new MediaData(url, onFailure);
+        var data = new MediaData(url, onFailure) { MaxLength = MaxMediaResourceLength };
 
         // The media resource of a media document is the response of the navigation: it is not fetched again
         if (document.TakeMediaDocumentResource(url) is { } navigationResponse)
@@ -797,6 +803,22 @@ public partial class HtmlMediaElement
 
         public long LastProgressTimestamp { get; set; }
 
+        /// <summary>The maximum length of the resource held in memory.</summary>
+        public long MaxLength { get; init; } = Array.MaxLength;
+
+        /// <summary>
+        /// Writes bytes of the resource at an offset that is not after the bytes received so far, or returns false when the
+        /// resource would be longer than <see cref="MaxLength"/>.
+        /// </summary>
+        public bool TryWrite(long offset, ReadOnlySpan<byte> bytes)
+        {
+            if (offset + bytes.Length > Math.Min(MaxLength, Array.MaxLength))
+                return false;
+
+            Write((int)offset, bytes);
+            return true;
+        }
+
         /// <summary>Writes bytes of the resource at an offset that is not after the bytes received so far.</summary>
         public void Write(int offset, ReadOnlySpan<byte> bytes)
         {
@@ -804,7 +826,7 @@ public partial class HtmlMediaElement
             if (end > _bytes.Length)
             {
                 // The buffer is replaced: the memory given to the player stays valid
-                var buffer = new byte[Math.Max(end, _bytes.Length * 2)];
+                var buffer = new byte[(int)Math.Min(Math.Max(end, _bytes.Length * 2L), Math.Max(end, Math.Min(MaxLength, Array.MaxLength)))];
                 _bytes.AsSpan(0, Length).CopyTo(buffer);
                 _bytes = buffer;
             }
@@ -866,15 +888,14 @@ public partial class HtmlMediaElement
         {
             // A partial response: its bytes are the ones of its Content-Range (they must follow the bytes received so far);
             // the rest of the resource is requested once its body is received
-            if (first > data.Length || first > int.MaxValue - bytes.Length)
+            var previousLength = data.Length;
+            if (first > data.Length || !data.TryWrite(first, bytes.Span))
             {
                 ReleaseFetchCancellation(cancellation);
                 OnConnectionInterrupted(generation, data);
                 return;
             }
 
-            var previousLength = data.Length;
-            data.Write((int)first, bytes.Span);
             data.IsLengthUnknown = total is null;
             data.IsLastResponse = (total is not null && last + 1 >= total) || data.Length <= previousLength || bytes.Length == 0;
         }
@@ -882,7 +903,13 @@ public partial class HtmlMediaElement
         {
             // The entire resource
             data.Reset();
-            data.Write(0, bytes.Span);
+            if (!data.TryWrite(0, bytes.Span))
+            {
+                ReleaseFetchCancellation(cancellation);
+                OnConnectionInterrupted(generation, data);
+                return;
+            }
+
             data.IsLengthUnknown = false;
             data.IsLastResponse = true;
         }
@@ -1021,7 +1048,15 @@ public partial class HtmlMediaElement
 
                     if (completed.IsCompletedSuccessfully && completed.Result)
                     {
-                        data.Write(data.Length, chunks.Current.Span);
+                        // A resource longer than the limit is an interrupted connection
+                        if (!data.TryWrite(data.Length, chunks.Current.Span))
+                        {
+                            _ = chunks.DisposeAsync().AsTask();
+                            ReleaseFetchCancellation(cancellation);
+                            OnConnectionInterrupted(generation, data);
+                            return;
+                        }
+
                         ProcessMediaData(generation, data);
                         ReceiveNextChunk(generation, cancellation, data, eventLoop, chunks);
                         return;

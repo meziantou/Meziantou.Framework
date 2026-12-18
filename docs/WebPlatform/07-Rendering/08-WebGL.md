@@ -54,8 +54,9 @@ Assert.Equal([0, 128, 255, 255], pixel);
 - The renderer is slow: every vertex and every fragment runs in the interpreter. It suits tests and small canvases, not
   animations of large canvases.
 - A shader invocation stops (as if it was discarded) after 1,000,000 loop iterations. A draw call stops after 1,000,000,000
-  units of work, where each shader invocation and each loop iteration costs one unit, and the context is lost, as a GPU
-  that runs a draw call for too long. The page gets a `webglcontextlost` event and the context cannot be restored.
+  units of work, where each shader invocation, each loop iteration and each instance costs one unit, and the context is
+  lost, as a GPU that runs a draw call for too long. A `drawArrays()` call of more vertices than that loses the context
+  before it runs. The page gets a `webglcontextlost` event and the context cannot be restored.
 - A texel takes 16 bytes, whatever the format of the texture. An image of a texture larger than 1 GiB (as the
   `webgl.max-size-per-texture-mib` preference of Firefox), or images of the textures of a context larger than 4 GiB in
   total, give an `OUT_OF_MEMORY` error. The deleted textures, and the textures that the page no longer references once

@@ -171,15 +171,39 @@ internal sealed class SmilTimeContainer(SvgSvgElement owner)
         }
     }
 
+    /// <summary>
+    /// The maximum number of elements that an update of the timeline visits (to update their intervals, their active states,
+    /// their next interval times, or to find the dependents of an interval): the update of many elements whose intervals change
+    /// often stops at the intermediate time it reached, and the elements are updated at the target time.
+    /// </summary>
+    internal const long MaxUpdateWork = 2_000_000;
+
+    // The value of the work counter of the document at which the current update stops
+    private long _workLimit = long.MaxValue;
+
+    private SmilAnimations? Animations => owner.NodeDocument.SmilOrNull;
+
+    private bool HasWork => Animations is not { } animations || animations.Work < _workLimit;
+
+    private void CountWork(long count)
+    {
+        if (Animations is { } animations)
+        {
+            animations.Work += count;
+        }
+    }
+
     private void UpdateTimings(SmilTime target, bool events)
     {
         // The intervals are updated at each time one of them begins, repeats or ends, in order; a bound stops the timelines
         // whose intervals never settle (e.g. cyclic syncbase values without duration)
         var time = SmilTime.Min(_latestUpdateTime, target);
-        for (var guard = 0; guard < 20_000; guard++)
+        _workLimit = (Animations?.Work ?? 0) + MaxUpdateWork;
+        for (var guard = 0; guard < 20_000 && HasWork; guard++)
         {
             ProcessAt(time, events);
             var next = SmilTime.Unresolved;
+            CountWork(Elements.Count);
             foreach (var element in Elements)
             {
                 next = SmilTime.Min(next, element.GetNextIntervalTime(time, target, includeRepeats: events));
@@ -202,10 +226,11 @@ internal sealed class SmilTimeContainer(SvgSvgElement owner)
     private void ProcessAt(SmilTime time, bool events)
     {
         // The new intervals create instance times in the elements that depend on them (syncbase values), which resolve their
-        // intervals in turn
-        for (var guard = 0; guard < 32; guard++)
+        // intervals in turn; once the work of the update is exhausted, a single pass updates the intervals
+        for (var guard = 0; guard < 32 && (guard == 0 || HasWork); guard++)
         {
             var changed = false;
+            CountWork(Elements.Count);
             foreach (var element in Elements)
             {
                 changed |= element.UpdateInterval(time);
@@ -594,6 +619,9 @@ internal sealed class SmilAnimations(Document document)
 
     /// <summary>The animation elements of the document, in document order.</summary>
     public List<SvgAnimationElement> Elements => _elements;
+
+    /// <summary>The number of elements visited by the updates of the timelines: a time container limits the work of an update.</summary>
+    public long Work { get; set; }
 
     // ----------------------------------------------------------------------------------------------------------------
     // The animated values (https://www.w3.org/TR/SMIL3/smil-animation.html#q29: the animation sandwich model)

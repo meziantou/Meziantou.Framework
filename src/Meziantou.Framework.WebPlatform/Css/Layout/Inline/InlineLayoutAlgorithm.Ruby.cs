@@ -984,12 +984,48 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private (int Start, int End) GetRubyAnnotationItems(int itemIndex)
     {
-        var result = (Start: 0, End: Items.Length);
+        _rubyAnnotationItems ??= ComputeRubyAnnotationItems();
+        return itemIndex < _rubyAnnotationItems.Length && _rubyAnnotationItems[itemIndex] is { End: > 0 } range ? range : (0, Items.Length);
+    }
+
+    /// <summary>The range of the items of the innermost annotation of each item (see <see cref="GetRubyAnnotationItems"/>), or null when not computed.</summary>
+    private (int Start, int End)[]? _rubyAnnotationItems;
+
+    /// <summary>
+    /// Computes the innermost annotation of each item in one pass: the ranges of the annotations nest (the boxes of the annotations
+    /// are nested), so the innermost annotation of an item is the last one opened before it that is still open.
+    /// </summary>
+    private (int Start, int End)[] ComputeRubyAnnotationItems()
+    {
+        var result = new (int Start, int End)[Items.Length];
+        var annotations = new List<(int Start, int End)>(_rubyAnnotations.Count);
         foreach (var annotation in _rubyAnnotations)
         {
-            if (annotation.StartItem <= itemIndex && itemIndex < annotation.EndItem && annotation.EndItem - annotation.StartItem < result.End - result.Start)
+            if (annotation.EndItem > annotation.StartItem)
             {
-                result = (annotation.StartItem, annotation.EndItem);
+                annotations.Add((annotation.StartItem, annotation.EndItem));
+            }
+        }
+
+        // (the outer annotations first at the same start)
+        annotations.Sort(static (a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : b.End.CompareTo(a.End));
+        var open = new Stack<(int Start, int End)>();
+        var next = 0;
+        for (var item = 0; item < result.Length; item++)
+        {
+            while (next < annotations.Count && annotations[next].Start <= item)
+            {
+                open.Push(annotations[next++]);
+            }
+
+            while (open.TryPeek(out var top) && top.End <= item)
+            {
+                open.Pop();
+            }
+
+            if (open.TryPeek(out var innermost))
+            {
+                result[item] = innermost;
             }
         }
 
@@ -1865,35 +1901,46 @@ internal sealed partial class InlineLayoutAlgorithm
             if (nodes[i].IsRubyAnnotation)
             {
                 _rubyRootNodes.Add(i);
-                SetRubyAnnotationExtent(i);
             }
         }
 
-        for (var r = 0; r < _rubyRootNodes.Count; r++)
-        {
-            var columnIndex = _rubyAnnotations[~_rubyBoxes[nodes[_rubyRootNodes[r]].Box!]].Column;
+        if (_rubyRootNodes.Count == 0)
+            return;
 
-            // Each column once (its first annotation on the line)
-            var seen = false;
-            for (var p = 0; p < r && !seen; p++)
+        // (the nodes of the line are indexed once for all the columns: the work does not grow with the number of columns times
+        // the number of nodes)
+        SetRubyAnnotationExtents();
+        var lineNodes = new RubyLineNodes(this);
+
+        // The annotations of each column on the line, the columns in the order of their first annotation
+        var columns = new Dictionary<int, List<int>>();
+        var columnOrder = new List<int>();
+        foreach (var root in _rubyRootNodes)
+        {
+            var columnIndex = _rubyAnnotations[~_rubyBoxes[nodes[root].Box!]].Column;
+            if (!columns.TryGetValue(columnIndex, out var roots))
             {
-                seen = _rubyAnnotations[~_rubyBoxes[nodes[_rubyRootNodes[p]].Box!]].Column == columnIndex;
+                columns[columnIndex] = roots = [];
+                columnOrder.Add(columnIndex);
             }
 
-            if (seen)
-                continue;
+            roots.Add(root);
+        }
 
-            var (over, under) = GetRubyBaseExtent(columnIndex, rootBaseline);
+        foreach (var columnIndex in columnOrder)
+        {
+            var roots = columns[columnIndex];
+            var (over, under) = GetRubyBaseExtent(columnIndex, rootBaseline, lineNodes);
             for (var level = 0; ; level++)
             {
                 var found = false;
                 var isOver = true;
                 var height = 0d;
-                for (var p = r; p < _rubyRootNodes.Count; p++)
+                foreach (var root in roots)
                 {
-                    ref readonly var node = ref nodes[_rubyRootNodes[p]];
+                    ref readonly var node = ref nodes[root];
                     var info = _rubyAnnotations[~_rubyBoxes[node.Box!]];
-                    if (info.Column != columnIndex || info.Level != level)
+                    if (info.Level != level)
                         continue;
 
                     found = true;
@@ -1910,11 +1957,11 @@ internal sealed partial class InlineLayoutAlgorithm
                     continue;
                 }
 
-                for (var p = r; p < _rubyRootNodes.Count; p++)
+                foreach (var root in roots)
                 {
-                    ref var node = ref nodes[_rubyRootNodes[p]];
+                    ref var node = ref nodes[root];
                     var info = _rubyAnnotations[~_rubyBoxes[node.Box!]];
-                    if (info.Column != columnIndex || info.Level != level)
+                    if (info.Level != level)
                         continue;
 
                     node.Baseline = isOver ? over - node.GroupBottom : under - node.GroupTop;
@@ -1954,15 +2001,19 @@ internal sealed partial class InlineLayoutAlgorithm
     /// content is atomic inlines is: the inline-blocks of the blocks inlinified in it are shorter than its content area with
     /// <c>line-height: 1</c> (WPT css/css-ruby/ruby-inlinize-recursive-simple.html).
     /// </summary>
-    private void SetRubyAnnotationExtent(int root)
+    private void SetRubyAnnotationExtents()
     {
+        // (one pass over the nodes for all the annotations of the line: the extent of each align root)
         var nodes = CollectionsMarshal.AsSpan(_nodes);
-        var over = double.PositiveInfinity;
-        var under = double.NegativeInfinity;
-        for (var i = root + 1; i < nodes.Length; i++)
+        var overs = new double[nodes.Length];
+        var unders = new double[nodes.Length];
+        overs.AsSpan().Fill(double.PositiveInfinity);
+        unders.AsSpan().Fill(double.NegativeInfinity);
+        for (var i = 0; i < nodes.Length; i++)
         {
             ref readonly var node = ref nodes[i];
-            if (node.AlignRoot != root)
+            var root = node.AlignRoot;
+            if (root < 0 || root >= i)
                 continue;
 
             if (node.Leaf < 0)
@@ -1970,8 +2021,8 @@ internal sealed partial class InlineLayoutAlgorithm
                 // An inline box in the annotation (https://drafts.csswg.org/css-inline-3/#inline-box-dimensions)
                 if (node.Box is not null)
                 {
-                    over = Math.Min(over, node.Baseline - node.Metrics.Ascent);
-                    under = Math.Max(under, node.Baseline + node.Metrics.Descent);
+                    overs[root] = Math.Min(overs[root], node.Baseline - node.Metrics.Ascent);
+                    unders[root] = Math.Max(unders[root], node.Baseline + node.Metrics.Descent);
                 }
 
                 continue;
@@ -1980,17 +2031,26 @@ internal sealed partial class InlineLayoutAlgorithm
             switch (_leaves[node.Leaf].Kind)
             {
                 case LineLeafKind.Text or LineLeafKind.Hyphen:
-                    over = Math.Min(over, node.Baseline - node.Metrics.Ascent);
-                    under = Math.Max(under, node.Baseline + node.Metrics.Descent);
+                    overs[root] = Math.Min(overs[root], node.Baseline - node.Metrics.Ascent);
+                    unders[root] = Math.Max(unders[root], node.Baseline + node.Metrics.Descent);
                     break;
 
                 case LineLeafKind.Atomic:
-                    over = Math.Min(over, node.Baseline - node.Ascent);
-                    under = Math.Max(under, node.Baseline + node.Descent);
+                    overs[root] = Math.Min(overs[root], node.Baseline - node.Ascent);
+                    unders[root] = Math.Max(unders[root], node.Baseline + node.Descent);
                     break;
             }
         }
 
+        foreach (var root in _rubyRootNodes)
+        {
+            SetRubyAnnotationExtent(root, overs[root], unders[root]);
+        }
+    }
+
+    private void SetRubyAnnotationExtent(int root, double over, double under)
+    {
+        var nodes = CollectionsMarshal.AsSpan(_nodes);
         ref var annotation = ref nodes[root];
         if (double.IsInfinity(over))
         {
@@ -2020,45 +2080,41 @@ internal sealed partial class InlineLayoutAlgorithm
     /// of their texts, the margin boxes of their atomic inlines, the annotations of the ruby containers in them, or the content area
     /// of the base box (of the ruby container for an anonymous empty base) when its bases are empty.
     /// </summary>
-    private (double Over, double Under) GetRubyBaseExtent(int columnIndex, double rootBaseline)
+    private (double Over, double Under) GetRubyBaseExtent(int columnIndex, double rootBaseline, RubyLineNodes lineNodes)
     {
         var column = _rubyColumns[columnIndex];
         var nodes = CollectionsMarshal.AsSpan(_nodes);
         var over = double.PositiveInfinity;
         var under = double.NegativeInfinity;
-        var rubyNode = -1;
+        var rubyNode = lineNodes.FirstBoxNodes.TryGetValue(column.Ruby, out var firstRubyNode) ? firstRubyNode : -1;
         var baseNode = -1;
-        for (var i = 0; i < nodes.Length; i++)
+        for (var baseIndex = column.FirstBase; baseIndex < column.FirstBase + column.BaseCount; baseIndex++)
         {
-            ref readonly var node = ref nodes[i];
-            if (node.Leaf < 0)
+            if (lineNodes.FirstBaseNodes.TryGetValue(baseIndex, out var node) && (baseNode < 0 || node < baseNode))
             {
-                if (rubyNode < 0 && ReferenceEquals(node.Box, column.Ruby))
-                {
-                    rubyNode = i;
-                }
-
-                if (baseNode < 0 && _rubyBoxes.TryGetValue(node.Box!, out var baseIndex) && baseIndex >= column.FirstBase && baseIndex < column.FirstBase + column.BaseCount)
-                {
-                    baseNode = i;
-                }
-
-                // The annotations of a ruby in the bases (placed before the annotations of this column): the annotations of this
-                // column are outside of them
-                if (node.IsRubyAnnotation && _rubyAnnotations[~_rubyBoxes[node.Box!]] is var nested && nested.StartItem > column.MarkerItem && nested.EndItem <= column.AnnotationStartItem)
-                {
-                    over = Math.Min(over, node.Baseline + node.GroupTop);
-                    under = Math.Max(under, node.Baseline + node.GroupBottom);
-                }
-
-                continue;
+                baseNode = node;
             }
+        }
 
-            var leaf = _leaves[node.Leaf];
-            if (leaf.Item <= column.MarkerItem || leaf.Item >= column.AnnotationStartItem || Items[leaf.Item].HasFlag(InlineItemFlags.RubyAnnotation))
-                continue;
+        // The annotations of a ruby in the bases (placed before the annotations of this column): the annotations of this column are
+        // outside of them
+        var annotations = lineNodes.AnnotationsByStart;
+        for (var i = FindFirstAfter(annotations, column.MarkerItem); i < annotations.Count && annotations[i].Item <= column.AnnotationStartItem; i++)
+        {
+            ref readonly var node = ref nodes[annotations[i].Node];
+            if (_rubyAnnotations[~_rubyBoxes[node.Box!]].EndItem <= column.AnnotationStartItem)
+            {
+                over = Math.Min(over, node.Baseline + node.GroupTop);
+                under = Math.Max(under, node.Baseline + node.GroupBottom);
+            }
+        }
 
-            switch (leaf.Kind)
+        // The texts and the atomic inlines of the bases
+        var leaves = lineNodes.LeavesByItem;
+        for (var i = FindFirstAfter(leaves, column.MarkerItem); i < leaves.Count && leaves[i].Item < column.AnnotationStartItem; i++)
+        {
+            ref readonly var node = ref nodes[leaves[i].Node];
+            switch (_leaves[node.Leaf].Kind)
             {
                 case LineLeafKind.Text or LineLeafKind.Hyphen:
                     over = Math.Min(over, node.Baseline - node.Metrics.Ascent);
@@ -2080,6 +2136,81 @@ internal sealed partial class InlineLayoutAlgorithm
         var metrics = fallback >= 0 ? nodes[fallback].Metrics : GetMetrics(column.Ruby.Style);
         var baseline = fallback >= 0 ? nodes[fallback].Baseline : rootBaseline;
         return (baseline - metrics.Ascent, baseline + metrics.Descent);
+
+        // (the index of the first entry whose item is after an item)
+        static int FindFirstAfter(List<(int Item, int Node)> entries, int item)
+        {
+            var low = 0;
+            var high = entries.Count;
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (entries[middle].Item <= item)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low;
+        }
+    }
+
+    /// <summary>The nodes of the line indexed for <see cref="GetRubyBaseExtent"/>.</summary>
+    private sealed class RubyLineNodes
+    {
+        public RubyLineNodes(InlineLayoutAlgorithm algorithm)
+        {
+            var nodes = CollectionsMarshal.AsSpan(algorithm._nodes);
+            for (var i = 0; i < nodes.Length; i++)
+            {
+                ref readonly var node = ref nodes[i];
+                if (node.Leaf < 0)
+                {
+                    if (node.Box is not { } box)
+                        continue;
+
+                    FirstBoxNodes.TryAdd(box, i);
+                    if (algorithm._rubyBoxes.TryGetValue(box, out var index))
+                    {
+                        if (index >= 0)
+                        {
+                            FirstBaseNodes.TryAdd(index, i);
+                        }
+                        else if (node.IsRubyAnnotation)
+                        {
+                            AnnotationsByStart.Add((algorithm._rubyAnnotations[~index].StartItem, i));
+                        }
+                    }
+
+                    continue;
+                }
+
+                var item = algorithm._leaves[node.Leaf].Item;
+                if (!algorithm.Items[item].HasFlag(InlineItemFlags.RubyAnnotation))
+                {
+                    LeavesByItem.Add((item, i));
+                }
+            }
+
+            AnnotationsByStart.Sort();
+            LeavesByItem.Sort();
+        }
+
+        /// <summary>The first node of each box of the line.</summary>
+        public Dictionary<ContainerBox, int> FirstBoxNodes { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The first node of each ruby base of the line, by base.</summary>
+        public Dictionary<int, int> FirstBaseNodes { get; } = [];
+
+        /// <summary>The nodes of the annotations of the line, by first item.</summary>
+        public List<(int Item, int Node)> AnnotationsByStart { get; } = [];
+
+        /// <summary>The nodes of the texts and of the atomic inlines of the line that are not in annotations, by item.</summary>
+        public List<(int Item, int Node)> LeavesByItem { get; } = [];
     }
 
     /// <summary>

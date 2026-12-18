@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using CssNamespace = Meziantou.Framework.WebPlatform.Css.Om.Css;
@@ -162,6 +163,19 @@ public sealed class RegisteredPropertyTests : IDisposable
         var document = Parse("<style>@property --a { syntax: '*'; inherits: false; initial-value: foo(){} }</style><div id=target></div>");
         Assert.Equal("foo(){}", ((CssPropertyRule)GetSheet(document).CssRules[0]).InitialValue);
         Assert.Equal("foo(){}", Get(document, "--a"));
+    }
+
+    // The syntax definitions are cached for the process: the cache is bounded
+    [Fact]
+    public void PropertyRules_ManyDistinctSyntaxes_CacheIsBounded()
+    {
+        const int Count = CustomPropertySyntax.MaxCachedDefinitionCount + 100;
+        var rules = string.Concat(Enumerable.Range(0, Count).Select(i => $"@property --p{i} {{ syntax: 'a{i} | b{i}'; inherits: false; initial-value: a{i} }}"));
+        var document = Parse($"<style>{rules}@property --long {{ syntax: '{string.Join(" | ", Enumerable.Range(0, 1000).Select(i => $"c{i}"))}'; inherits: false; initial-value: c999 }}</style><div id=target></div>");
+        Assert.Equal((uint)Count + 1, GetSheet(document).CssRules.Length);
+        Assert.Equal("a10", Get(document, "--p10"));
+        Assert.Equal("c999", Get(document, "--long"));
+        Assert.InRange(CustomPropertySyntax.CachedDefinitionCount, 0, CustomPropertySyntax.MaxCachedDefinitionCount);
     }
 
     [Fact]

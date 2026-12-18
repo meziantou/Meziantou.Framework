@@ -20,7 +20,7 @@ internal sealed partial class SoftwareRenderer
     private static readonly (double X, double Y)[] SinglePosition = [(0.5, 0.5)];
     private static readonly (double X, double Y)[] FourPositions = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.625), (0.625, 0.875)];
 
-    private readonly SoftwareWebGpuBackend _options;
+    private readonly ShaderBudget _budget;
     private readonly GpuRenderPassCommand _pass;
     private readonly (double X, double Y)[] _samplePositions;
     private (double X, double Y, double Width, double Height, double MinDepth, double MaxDepth) _viewport;
@@ -30,9 +30,9 @@ internal sealed partial class SoftwareRenderer
     private int _occlusionIndex = -1;
     private ulong _occlusionCount;
 
-    public SoftwareRenderer(SoftwareWebGpuBackend options, GpuRenderPassCommand pass)
+    public SoftwareRenderer(GpuRenderPassCommand pass, ShaderBudget budget)
     {
-        _options = options;
+        _budget = budget;
         _pass = pass;
         _samplePositions = pass.SampleCount == 4 ? FourPositions : SinglePosition;
         _viewport = (0, 0, pass.Width, pass.Height, 0, 1);
@@ -99,7 +99,7 @@ internal sealed partial class SoftwareRenderer
         if (!ResolveCounts(draw, out var count, out var instanceCount, out var first, out var baseVertex, out var firstInstance))
             return;
 
-        var context = new DrawContext(this, draw, program, new ShaderBudget(_options.ShaderStepBudget));
+        var context = new DrawContext(this, draw, program, _budget);
         try
         {
             Draw(context, draw, count, instanceCount, first, baseVertex, firstInstance);

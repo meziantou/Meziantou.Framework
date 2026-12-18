@@ -234,7 +234,7 @@ internal sealed partial class MathFormattingContext
         // "If the munder, mover or munderover elements have a computed math-style property equal to compact and their base is an
         // embellished operator with the movablelimits property, then their layout algorithms are respectively the same as the
         // ones described for msub, msup and msubsup"
-        var (baseCore, baseOperator) = GetOperator(boxes[0]);
+        var (baseCore, baseOperator) = GetOperator(context, boxes[0]);
         if (IsCompact(box) && baseCore is not null && baseOperator.IsMovableLimits)
         {
             return LayoutScripts(context, box, kind switch { MathBoxKind.Under => MathBoxKind.Sub, MathBoxKind.Over => MathBoxKind.Sup, _ => MathBoxKind.SubSup }, stretch, mode);
@@ -265,7 +265,7 @@ internal sealed partial class MathFormattingContext
         var others = new List<int>();
         for (var i = start; i < boxes.Count; i++)
         {
-            var (core, properties) = GetOperator(boxes[i]);
+            var (core, properties) = GetOperator(context, boxes[i]);
             if (mode == MathMode.Layout && core is not null && properties.IsStretchy && properties.StretchAxis == MathStretchAxis.Inline)
             {
                 toStretch.Add(i);

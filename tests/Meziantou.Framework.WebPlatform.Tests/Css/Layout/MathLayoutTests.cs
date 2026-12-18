@@ -623,7 +623,7 @@ public sealed class MathLayoutTests : IDisposable
         Assert.True(GetRect(document, "arrow").Width < 99);
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)]
     public void EmbellishedOperator_NestedRows()
     {
         // The rows around the operator are an embellished operator: the outermost one has the spacing of an infix operator
@@ -634,6 +634,12 @@ public sealed class MathLayoutTests : IDisposable
         var expected = GetRect(Parse(GetMarkup(1)), "b").Left;
         Assert.True(expected > 40);
         Assert.Equal(expected, GetRect(Parse(GetMarkup(50)), "b").Left);
+
+        // The core operator, the space-like status and the outermost embellished operator of each row are found once in the
+        // layout pass: the rows are not walked again for each of their ancestors
+        var document = Parse(GetMarkup(2000));
+        var rect = CpuTimeBudget.Run("Laying out deeply nested embellished operators", TimeSpan.FromSeconds(2), () => GetRect(document, "b"));
+        Assert.Equal(expected, rect.Left);
     }
 
     [Theory]

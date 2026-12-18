@@ -369,7 +369,7 @@ public sealed class SharedWorker : EventTarget
 /// </summary>
 internal static class SharedWorkerManager
 {
-    private static readonly ConditionalWeakTable<DomEventLoop, List<(string Key, WorkerAgent Agent, List<SharedWorker> Objects)>> Workers = [];
+    private static readonly ConditionalWeakTable<DomEventLoop, List<(string Key, OriginRecord Origin, WorkerAgent Agent, List<SharedWorker> Objects)>> Workers = [];
 
     public static void Connect(GlobalScope owner, SharedWorker worker, UrlRecord url, SharedWorkerOptions options, bool firstParty = false)
     {
@@ -378,7 +378,6 @@ internal static class SharedWorkerManager
 
         // The shared workers are partitioned by the site of the top-level document (https://privacycg.github.io/storage-partitioning/),
         // as in the browsers: a secure frame of an https page does not connect to the worker created by the same frame in an
-        // http page, which is not a secure context (secure-contexts/shared-worker-*.tentative.https.html)
         // http page, which is not a secure context (secure-contexts/shared-worker-*.tentative.https.html). The first-party
         // worker of a StorageAccessHandle is the one of the documents of the origin that are not embedded by another site.
         var topLevelSite = firstParty && !owner.EnvironmentDocument.Origin.IsOpaque ? owner.EnvironmentDocument.Origin.GetSiteKey().ToString()
@@ -390,7 +389,9 @@ internal static class SharedWorkerManager
             registry.RemoveAll(entry => entry.Agent.IsClosing);
             foreach (var entry in registry)
             {
-                if (entry.Key != key)
+                // The constructor origin of the worker is same origin with the origin of the owner: the opaque origins, which
+                // all serialize to "null", are same origin only with themselves
+                if (entry.Key != key || !OriginRecord.IsSameOrigin(entry.Origin, owner.OriginRecord))
                     continue;
 
                 // A worker of another type, credentials mode or extended lifetime cannot be shared (https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker step 12.2),
@@ -409,7 +410,7 @@ internal static class SharedWorkerManager
             if (agent is null)
             {
                 agent = new WorkerAgent(owner, url, options.Name, options.Type, isShared: true) { Credentials = options.Credentials, ExtendedLifetime = options.ExtendedLifetime };
-                registry.Add((key, agent, [worker]));
+                registry.Add((key, owner.OriginRecord, agent, [worker]));
                 agent.Start();
                 var newAgent = agent;
                 using var activityScope = newAgent.EnterStartActivity();
@@ -458,7 +459,7 @@ internal static class SharedWorkerManager
         {
             for (var i = registry.Count - 1; i >= 0; i--)
             {
-                var (_, agent, objects) = registry[i];
+                var (_, _, agent, objects) = registry[i];
                 if (objects.RemoveAll(worker => ReferenceEquals(worker.RelevantGlobal, owner)) > 0 && objects.Count == 0 && !agent.ExtendedLifetime)
                 {
                     registry.RemoveAt(i);

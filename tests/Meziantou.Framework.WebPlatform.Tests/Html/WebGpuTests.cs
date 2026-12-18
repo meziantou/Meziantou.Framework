@@ -244,6 +244,24 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreateBuffer_MappedAtCreationLargerThanTheLimit_ThrowsWithoutAllocatingTheMapping()
+    {
+        // A buffer larger than maxBufferSize is invalid: its mapping is not allocated
+        var result = Run(CreateDevice + """
+            const results = [];
+            for (let i = 0; i < 4; i++) {
+                try { device.createBuffer({ size: device.limits.maxBufferSize + 4, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true }); results.push('created'); } catch (e) { results.push(e.name); }
+            }
+
+            const buffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+            results.push(buffer.getMappedRange().byteLength);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("RangeError,RangeError,RangeError,RangeError,16", result);
+    }
+
+    [Fact]
     public void CreateTexture_LargerThanAnArray_ReportsAnOutOfMemoryErrorWithoutChangingTheMemoryBudget()
     {
         // 8192 x 8192 texels of 8 bytes and 4 samples: 2^31 bytes, which does not fit in an array nor in an int
@@ -265,6 +283,31 @@ public sealed class WebGpuTests : IDisposable
             """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { MemoryBudget = 1024 * 1024 } });
 
         Assert.Equal("GPUOutOfMemoryError,GPUOutOfMemoryError,ok", result);
+    }
+
+    [Fact]
+    public void CreateBuffer_TheDevicesOfTheBackendShareTheMemoryBudget()
+    {
+        var result = Run("""
+            async function check(device, size) {
+                device.pushErrorScope('out-of-memory');
+                const buffer = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST });
+                const error = await device.popErrorScope();
+                return [error?.constructor.name ?? 'ok', buffer];
+            }
+
+            const first = await (await navigator.gpu.requestAdapter()).requestDevice();
+            const second = await (await navigator.gpu.requestAdapter()).requestDevice();
+            const results = [];
+            const [firstResult, firstBuffer] = await check(first, 768 * 1024);
+            results.push(firstResult);
+            results.push((await check(second, 768 * 1024))[0]);
+            firstBuffer.destroy();
+            results.push((await check(second, 768 * 1024))[0]);
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { MemoryBudget = 1024 * 1024 } });
+
+        Assert.Equal("ok,GPUOutOfMemoryError,ok", result);
     }
 
     [Fact]
@@ -1005,6 +1048,31 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_ImmediateDataLargerThanTheLimit_IsAValidationError()
+    {
+        // The immediate struct takes almost 2 GB: the pipeline is invalid, the slots of its data are not allocated
+        var result = Run(CreateDevice + """
+            const results = [];
+            for (const member of ['@size(2147483000) a: u32, b: u32', 'a: u32, @size(2147483000) b: u32', '@size(2147483640) a: u32, b: u32']) {
+                const module = device.createShaderModule({ code: `
+                    struct Params { ${member} }
+                    var<immediate> params: Params;
+                    @compute @workgroup_size(1) fn main() { _ = params.b; }` });
+                for (const layout of ['auto', device.createPipelineLayout({ bindGroupLayouts: [], immediateSize: 64 })]) {
+                    device.pushErrorScope('validation');
+                    device.createComputePipeline({ layout, compute: { module } });
+                    const error = await device.popErrorScope();
+                    results.push(error ? error.constructor.name : 'ok');
+                }
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal(string.Join(',', Enumerable.Repeat("GPUValidationError", 6)), result);
+    }
+
+    [Fact]
     public void Compute_RunsTheDivergentInvocations()
     {
         var result = Run(CreateDevice + RunCompute + """
@@ -1034,6 +1102,110 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("0,1,100,1002,5,100,16,1003", result);
+    }
+
+    [Fact]
+    public void Compute_TheDispatchesOfACommandBufferShareTheBudget()
+    {
+        // Each dispatch runs about 300 statements, less than the budget, but the 100 dispatches of the command buffer run more
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    var i = 0u;
+                    loop {
+                        i++;
+                        if (i == 100u) { break; }
+                    }
+                    out[0] = i;
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE });
+            const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.setBindGroup(0, bindGroup);
+            for (let i = 0; i < 100; i++) {
+                pass.dispatchWorkgroups(1);
+            }
+
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 10_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
+    public void Compute_TheWorkgroupsOfAnEmptyShaderAreCountedInTheBudget()
+    {
+        // The shader runs no statement: each of its 1,000,000 invocations counts as one
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: '@compute @workgroup_size(1) fn main() { }' });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.dispatchWorkgroups(1000, 1000);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
+    public void Compute_TheComponentsOfTheValuesCopiedAtOnceAreCountedInTheBudget()
+    {
+        // Each iteration loads an array of 4,096 components: about 4,000 statements, but 4,000,000 components
+        var result = Run(CreateDevice + RunCompute + """
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, 4096>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    var sum = 0u;
+                    for (var i = 0u; i < 1000u; i++) {
+                        let values = out;
+                        sum += values[i];
+                    }
+
+                    out[0] = sum;
+                }`;
+            const lost = runCompute(code, 16384, 1).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, await lost].join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown,AbortError", result);
+    }
+
+    [Theory]
+    [InlineData(100_000, "let a = out; out[0] = a[1];")]
+    [InlineData(60_000, "let a = out; let b = out; let c = out; let d = out; let e = out; out[0] = a[1] + b[1] + c[1] + d[1] + e[1];")]
+    public void Compute_ValuesLargerThanTheLimit_LoseTheDevice(int length, string body)
+    {
+        // The registers of the values are not allocated: a value has at most 65,536 components, and the values of an
+        // invocation 262,144
+        var result = Run(CreateDevice + RunCompute + $$"""
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, {{length}}>;
+
+                @compute @workgroup_size(1)
+                fn main() { {{body}} }`;
+            const lost = runCompute(code, {{length * 4}}, 1).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, info.message.includes('components'), await lost].join();
+            """);
+
+        Assert.Equal("unknown,true,AbortError", result);
     }
 
     [Fact]
@@ -1319,6 +1491,32 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Render_TheRasterizationIsCountedInTheBudget()
+    {
+        // A triangle that covers a 512x512 depth target, without fragment stage: its vertices run few statements, but each
+        // instance visits 65,536 quads
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+                    return vec4f(select(-1.0, 3.0, index == 1u), select(-1.0, 3.0, index == 2u), 0.5, 1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'always' } });
+            const depth = device.createTexture({ size: [512, 512], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 } });
+            pass.setPipeline(pipeline);
+            pass.draw(3, 4);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
     public void Render_SamplesTheTextures()
     {
         var result = Run(CreateDevice + Render + """
@@ -1515,6 +1713,33 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("0 0 0 0,0 255 0 255,0 255 0 255,true", result);
+    }
+
+    [Fact]
+    public void TimestampQueries_AreQuantizedAndRelativeToTheDevice()
+    {
+        var result = Run("""
+            const adapter = await navigator.gpu.requestAdapter();
+            const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
+            const querySet = device.createQuerySet({ type: 'timestamp', count: 4 });
+            const queryBuffer = device.createBuffer({ size: 32, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+            const readback = device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            encoder.beginComputePass({ timestampWrites: { querySet, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }).end();
+            encoder.beginComputePass({ timestampWrites: { querySet, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } }).end();
+            encoder.resolveQuerySet(querySet, 0, 4, queryBuffer, 0);
+            encoder.copyBufferToBuffer(queryBuffer, 0, readback, 0, 32);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            const values = Array.from(new BigUint64Array(readback.getMappedRange()));
+            document.title = [
+                values.every(value => value % 100000n === 0n),
+                values.every((value, i) => i === 0 || value >= values[i - 1]),
+                values[3] < 60_000_000_000n,
+            ].join();
+            """);
+
+        Assert.Equal("true,true,true", result);
     }
 
     [Fact]

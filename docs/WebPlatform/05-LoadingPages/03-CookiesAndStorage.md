@@ -176,6 +176,8 @@ Assert.Equal([new("theme", "dark")], storage.GetItems("https://example.com"));
 <!-- endref -->
 
 - The items are kept per origin, with a quota of 5 Mi characters per origin (`new StorageShed(quota)` sets another one).
+  As the group limit of Firefox, the origins of a site (`a.example.com` and `b.example.com`, also in the frames of the
+  other sites) share five times the quota.
   [GetOrigins](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.GetOrigins), [GetItems](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.GetItems), [SetItem](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.SetItem) and [Clear](cref:Meziantou.Framework.WebPlatform.Dom.StorageShed.Clear) read and change them from .NET.
 - To keep the items between runs, derive from [WebStoragePersistence](cref:Meziantou.Framework.WebPlatform.Dom.WebStoragePersistence) and give it to the shed:
   `new StorageShed(persistence)`.
@@ -188,7 +190,8 @@ As in the browsers, the storage of a page embedded by another site is partitione
 of `https://top.example` does not see the local storage, the session storage, the IndexedDB databases, the caches, the
 origin private file system, the `BroadcastChannel` messages and the service workers of `https://embed.example` when it is
 the top-level page, nor the ones of the frames of `https://embed.example` in the pages of another site. The storage of a
-frame of the top-level site whose parent frame is of another site is partitioned too.
+frame of the top-level site whose parent frame is of another site is partitioned too. The site of a top-level page whose
+origin is opaque (e.g. a `data:` URL) is its origin: the frames it embeds have the storage of a partition of their own.
 
 The blob URLs are partitioned the same way ([FileAPI](https://w3c.github.io/FileAPI/#check-for-same-partition-blob-url-usage)):
 a document or a worker of another partition cannot fetch nor revoke a URL created by `URL.createObjectURL()` (a frame
@@ -214,6 +217,13 @@ The other storage APIs of the browsers keep their data in backends that you can 
 | [ServiceWorkers](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ServiceWorkers) | The registrations of the service workers | In memory |
 
 These stores are used by the scripts of the pages: they need a [script engine](../06-Scripting/01-Overview.md).
+
+The default in-memory caches of the Cache API are limited per origin, by [InMemoryCacheStorageBackend.Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryCacheStorageBackend.Quota)
+(the default quota of the origins, [StorageOptions.DefaultQuota](cref:Meziantou.Framework.WebPlatform.Dom.StorageOptions.DefaultQuota)): a `put()` or an `add()` that would exceed it fails with a
+`QuotaExceededError`, and changes nothing. The default in-memory databases of IndexedDB are limited the same way, by
+[InMemoryIndexedDBBackend.Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryIndexedDBBackend.Quota): a `put()`, an
+`add()`, a `createIndex()` or a `createObjectStore()` that would exceed it fails with a `QuotaExceededError`, which
+aborts its transaction.
 
 ### Storage buckets
 
@@ -267,7 +277,7 @@ honored on the responses of the secure URLs (`https`, and `http://localhost`), w
 | Type | What is cleared for the origin of the response |
 | --- | --- |
 | `"cache"` | The responses of its URLs in the HTTP cache and its pages in the back/forward cache (for the tab's site only, as the browsers partition their caches), and its prefetched and prerendered pages |
-| `"cookies"` | The cookies of its registrable domain (`"cookies"` for `https://www.example.com` removes the cookies of `example.com` and of its subdomains) |
+| `"cookies"` | The cookies of its registrable domain (`"cookies"` for `https://www.example.com` removes the cookies of `example.com` and of its subdomains), and the HTTP authentication credentials of the origin |
 | `"storage"` | Its local storage, its session storage, its IndexedDB databases, its caches of the Cache API, its storage buckets, and its service worker registrations |
 | `"executionContexts"` | Its pages are reloaded |
 | `"clientHints"` | The client hints it opted into (also cleared by `"cache"` and `"cookies"`) |

@@ -72,13 +72,18 @@ internal sealed class EcKey
         if (scalar <= 0 || scalar >= curve.N)
             throw WebCryptoException.DataError("The private key is out of range");
 
-        var publicPoint = curve.Multiply(scalar, curve.G) ?? throw WebCryptoException.DataError("The private key is invalid");
+        // The scalar is secret: the variable-time arithmetic of EcCurve only sees a blinded scalar. The browser has no
+        // base class library implementation to generate the blinding key pair.
+        var privateScalar = I2Osp(scalar, curve.OrderLength);
+        var publicPoint = OperatingSystem.IsBrowser()
+            ? curve.Multiply(scalar, curve.G) ?? throw WebCryptoException.DataError("The private key is invalid")
+            : curve.MultiplyGeneratorBlinded(privateScalar);
         var publicX = I2Osp(publicPoint.X, curve.FieldLength);
         var publicY = I2Osp(publicPoint.Y, curve.FieldLength);
         if (x is not null && y is not null && (!x.AsSpan().SequenceEqual(publicX) || !y.AsSpan().SequenceEqual(publicY)))
             throw WebCryptoException.DataError("The public key does not match the private key");
 
-        return new EcKey(curve, publicX, publicY, I2Osp(scalar, curve.OrderLength));
+        return new EcKey(curve, publicX, publicY, privateScalar);
     }
 
     /// <summary>

@@ -45,6 +45,27 @@ public sealed class ScrollSnapTests : IDisposable
         return $"<div id=scroller style='width: 100px; height: 100px; overflow: hidden; scroll-snap-type: {type}'>{items}</div>";
     }
 
+    [Fact(DisableParallelization = true)]
+    public void ScrollTo_ManyOverlappingSnapAreasLargerThanTheSnapport()
+    {
+        // The covering positions of each snap area larger than the snapport avoid the other snap areas: beyond a maximum
+        // number of snap areas, the container snaps to the aligned positions of its snap areas
+        const int Count = 40_000;
+        var items = string.Concat(Enumerable.Range(0, Count).Select(i => $"<div style='position: absolute; left: 0; top: {i}px; width: 100px; height: 200px; scroll-snap-align: start'></div>"));
+        var document = Parse($"<div id=scroller style='position: relative; width: 100px; height: 100px; overflow: hidden; scroll-snap-type: y mandatory'>{items}</div>");
+        var scroller = document.GetElementById("scroller")!;
+        Assert.Equal(0, scroller.ScrollTop);
+
+        var positions = CpuTimeBudget.Run("Snapping among many overlapping snap areas", TimeSpan.FromSeconds(2), () =>
+        {
+            scroller.ScrollTop = 140;
+            var afterScrollTop = scroller.ScrollTop;
+            _ = scroller.ScrollBy(new ScrollToOptions { Top = 10 });
+            return (afterScrollTop, scroller.ScrollTop);
+        });
+        Assert.Equal((140d, 150d), positions);
+    }
+
     [Fact]
     public void ScrollTo_SnapsToTheClosestSnapPosition()
     {

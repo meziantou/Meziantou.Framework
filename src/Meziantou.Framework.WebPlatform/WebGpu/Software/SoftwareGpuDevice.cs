@@ -6,7 +6,10 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 /// <summary>A device of the software backend: the resources are arrays, and the commands run on the CPU.</summary>
 internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) : GpuBackendDevice
 {
+    private const long TimestampResolution = 100_000;
+
     private readonly Lock _lock = new();
+    private readonly long _timestampOrigin = Stopwatch.GetTimestamp();
     private long _allocated;
     private bool _destroyed;
 
@@ -49,7 +52,7 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
     {
         lock (_lock)
         {
-            if (_destroyed || size < 0 || size > Options.MemoryBudget - _allocated)
+            if (_destroyed || !Options.ReserveMemory(size))
                 return false;
 
             _allocated += size;
@@ -63,7 +66,15 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         {
             _allocated -= size;
         }
+
+        Options.ReleaseMemory(size);
     }
+
+    // The device is collected once the page references neither the device nor its resources: their bytes return to the
+    // budget of the backend
+#pragma warning disable MA0055 // The finalizer returns the bytes of a collected device to the budget of the backend
+    ~SoftwareGpuDevice() => Options.ReleaseMemory(Interlocked.Exchange(ref _allocated, 0));
+#pragma warning restore MA0055
 
     private static SoftwareGpuBuffer GetStorage(GpuBuffer buffer) => (SoftwareGpuBuffer)buffer.Storage!;
 
@@ -73,6 +84,8 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
 
     public override void Execute(IReadOnlyList<GpuCommand> commands)
     {
+        // The shader statements of all the passes of the command buffer share one budget
+        var budget = new ShaderBudget(Options.ShaderStepBudget);
         foreach (var command in commands)
         {
             switch (command)
@@ -121,11 +134,11 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
                     break;
 
                 case GpuComputePassCommand pass:
-                    ExecuteComputePass(pass);
+                    ExecuteComputePass(pass, budget);
                     break;
 
                 case GpuRenderPassCommand pass:
-                    ExecuteRenderPass(pass);
+                    ExecuteRenderPass(pass, budget);
                     break;
 
                 default:
@@ -134,30 +147,36 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         }
     }
 
-    private static void WriteTimestamp(GpuQuerySet? querySet, uint? index)
+    /// <summary>
+    /// Writes the nanoseconds elapsed since the creation of the device, quantized to 100 microseconds as the high resolution
+    /// times of the pages that are not cross-origin isolated (https://gpuweb.github.io/gpuweb/#timestamp): the timestamps are
+    /// not a more precise timer, and they do not reveal the uptime of the machine.
+    /// </summary>
+    private void WriteTimestamp(GpuQuerySet? querySet, uint? index)
     {
         if (querySet is not null && index is { } queryIndex)
         {
-            GetStorage(querySet).Values[queryIndex] = (ulong)Stopwatch.GetElapsedTime(0).Ticks * 100;
+            var nanoseconds = Stopwatch.GetElapsedTime(_timestampOrigin).Ticks * 100;
+            GetStorage(querySet).Values[queryIndex] = (ulong)(nanoseconds - (nanoseconds % TimestampResolution));
         }
     }
 
-    private void ExecuteComputePass(GpuComputePassCommand pass)
+    private void ExecuteComputePass(GpuComputePassCommand pass, ShaderBudget budget)
     {
         WriteTimestamp(pass.TimestampQuerySet, pass.BeginningOfPassWriteIndex);
         foreach (var dispatch in pass.Dispatches)
         {
-            ExecuteDispatch(dispatch);
+            ExecuteDispatch(dispatch, budget);
         }
 
         WriteTimestamp(pass.TimestampQuerySet, pass.EndOfPassWriteIndex);
     }
 
-    private void ExecuteRenderPass(GpuRenderPassCommand pass)
+    private void ExecuteRenderPass(GpuRenderPassCommand pass, ShaderBudget budget)
     {
         WriteTimestamp(pass.TimestampQuerySet, pass.BeginningOfPassWriteIndex);
         LoadAttachments(pass);
-        ExecuteRenderCommands(pass);
+        ExecuteRenderCommands(pass, budget);
         StoreAttachments(pass);
         WriteTimestamp(pass.TimestampQuerySet, pass.EndOfPassWriteIndex);
     }

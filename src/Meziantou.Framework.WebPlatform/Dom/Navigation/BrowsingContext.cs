@@ -73,6 +73,12 @@ public sealed partial class BrowsingContext : IDisposable
     /// allows 10 nested frames).
     /// </summary>
     private const int MaxNestingDepth = 20;
+
+    /// <summary>
+    /// The maximum number of descendant navigables of a top-level traversable (Chrome allows 1000 frames in a page,
+    /// <c>Page::kMaxNumberOfFrames</c>).
+    /// </summary>
+    internal const int MaxDescendantNavigables = 1000;
     private static readonly UrlRecord AboutSrcdocUrl = UrlParser.Parse("about:srcdoc", baseUrl: null)!;
     private static int s_nextNavigationId;
 
@@ -758,6 +764,37 @@ public sealed partial class BrowsingContext : IDisposable
 
         Options.BrowsingContextCreated?.Invoke(CallbackContext.For(context));
         return context;
+    }
+
+    /// <summary>
+    /// Whether the navigable has <see cref="MaxDescendantNavigables"/> descendant navigables, counting the child navigables of
+    /// the active documents (the containers in shadow trees included).
+    /// </summary>
+    private static bool HasMaxDescendantNavigables(BrowsingContext top)
+    {
+        var count = 0;
+        var pending = new Stack<BrowsingContext>();
+        pending.Push(top);
+#pragma warning disable CA2000 // The navigables are owned by their parents, not by this loop
+        while (pending.TryPop(out var navigable))
+        {
+            if (navigable.Document.ChildNavigables is not { } children)
+                continue;
+
+            foreach (var child in children)
+            {
+                if (child.IsDestroyed)
+                    continue;
+
+                if (++count >= MaxDescendantNavigables)
+                    return true;
+
+                pending.Push(child);
+            }
+        }
+#pragma warning restore CA2000
+
+        return false;
     }
 
     /// <summary>The number of ancestors of the navigable.</summary>
@@ -4184,14 +4221,15 @@ public sealed partial class BrowsingContext : IDisposable
     /// https://html.spec.whatwg.org/multipage/document-sequences.html#create-a-new-child-navigable. As in the browsers, which
     /// limit the number and the depth of the frames, no navigable is created when the parent has <see cref="MaxNestingDepth"/>
     /// ancestors: the initial about:blank documents could nest navigables endlessly, and the walks of the ancestors or of the
-    /// descendants of a navigable recurse once per level.
+    /// descendants of a navigable recurse once per level. No navigable is created either when the top-level traversable
+    /// already has <see cref="MaxDescendantNavigables"/> descendant navigables.
     /// </summary>
     /// <returns>Whether the navigable is created.</returns>
     internal static bool CreateChildNavigable(Element element)
     {
         var parentDocument = element.NodeDocument;
         var parent = parentDocument.BrowsingContext!;
-        if (parent.GetNestingDepth() >= MaxNestingDepth)
+        if (parent.GetNestingDepth() >= MaxNestingDepth || HasMaxDescendantNavigables(parent.Top))
             return false;
 
         var navigable = new BrowsingContext(parent.Options, parent, element, groupOwner: null, creator: null, name: "");

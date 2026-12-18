@@ -110,7 +110,25 @@ public abstract class CssParserRule
     {
     }
 
+    /// <summary>The nesting depth of the rule: the serialization is recursive (see <see cref="CssParserValue.MaxNestingDepth"/>).</summary>
+    internal int Depth { get; private protected init; }
+
     internal abstract void Serialize(StringBuilder builder);
+
+    /// <summary>Returns the maximum depth of rules.</summary>
+    private protected static int GetDepth(IReadOnlyList<CssParserRule>? rules)
+    {
+        var depth = 0;
+        if (rules is not null)
+        {
+            foreach (var rule in rules)
+            {
+                depth = Math.Max(depth, rule.Depth);
+            }
+        }
+
+        return depth;
+    }
 
     /// <summary>Returns the serialization of the rule.</summary>
     public override string ToString()
@@ -132,6 +150,8 @@ public abstract class CssParserRule
             {
                 builder.Append(';');
             }
+
+            CssParserValue.CheckSerializationLength(builder);
         }
 
         builder.Append(body.Count > 0 ? " }" : "}");
@@ -159,6 +179,7 @@ public sealed class CssParserAtRule : CssParserRule
         Name = name;
         Prelude = prelude.ToArray().AsReadOnly();
         Body = body?.ToArray().AsReadOnly();
+        Depth = CssParserValue.CheckDepth(1 + Math.Max(CssParserValue.GetDepth(Prelude), GetDepth(Body)));
     }
 
     /// <summary>Gets the name of the at-rule, without <c>@</c>.</summary>
@@ -209,6 +230,7 @@ public sealed class CssParserQualifiedRule : CssParserRule
         ArgumentNullException.ThrowIfNull(prelude);
         Prelude = prelude.ToArray().AsReadOnly();
         Body = (body?.ToArray() ?? []).AsReadOnly();
+        Depth = CssParserValue.CheckDepth(1 + Math.Max(CssParserValue.GetDepth(Prelude), GetDepth(Body)));
     }
 
     /// <summary>Gets the component values before the block, whitespace included.</summary>
@@ -247,6 +269,7 @@ public sealed class CssParserDeclaration : CssParserRule
         ArgumentNullException.ThrowIfNull(name);
         Name = name;
         Body = (body?.ToArray() ?? []).AsReadOnly();
+        Depth = CssParserValue.CheckDepth(1 + CssParserValue.GetDepth(Body));
     }
 
     /// <summary>Gets the name of the declaration.</summary>
@@ -290,11 +313,48 @@ public sealed class CssParserDeclaration : CssParserRule
 [IdlInterface("CSSParserValue", "https://wicg.github.io/css-parser-api/#cssparservalue")]
 public abstract class CssParserValue
 {
+    /// <summary>
+    /// The maximum nesting depth of the values and rules (the ones the scripts build, the parser limits the nesting depth of
+    /// its results): the serialization is recursive.
+    /// </summary>
+    internal const int MaxNestingDepth = 1024;
+
     private protected CssParserValue()
     {
     }
 
+    /// <summary>The nesting depth of the value (see <see cref="MaxNestingDepth"/>).</summary>
+    internal int Depth { get; private protected init; }
+
     internal abstract void Serialize(StringBuilder builder);
+
+    /// <summary>Returns the maximum depth of the values of tokens.</summary>
+    internal static int GetDepth(IReadOnlyList<CssParserToken> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            if (token.Value is CssParserValue value)
+            {
+                depth = Math.Max(depth, value.Depth);
+            }
+        }
+
+        return depth;
+    }
+
+    /// <summary>Returns the depth of a value or a rule, or throws when it is nested too deeply.</summary>
+    internal static int CheckDepth(int depth) => depth > MaxNestingDepth ? throw new RangeErrorException("The CSS parser values and rules are nested too deeply") : depth;
+
+    /// <summary>
+    /// Throws when a serialization is too long: the values and the rules can be shared, so the serialization can be
+    /// exponentially longer than the number of objects.
+    /// </summary>
+    internal static void CheckSerializationLength(StringBuilder builder)
+    {
+        if (builder.Length > CssMathValue.MaxSerializationLength)
+            throw new RangeErrorException("The serialization of the CSS parser values and rules is too long");
+    }
 
     /// <summary>Returns the serialization of the value.</summary>
     public override string ToString()
@@ -320,6 +380,7 @@ public abstract class CssParserValue
             }
 
             builder.Append(text);
+            CheckSerializationLength(builder);
         }
     }
 
@@ -349,6 +410,7 @@ public sealed class CssParserBlock : CssParserValue
 
         Name = name;
         Body = body.ToArray().AsReadOnly();
+        Depth = CheckDepth(1 + GetDepth(Body));
     }
 
     /// <summary>Gets the brackets of the block: <c>"[]"</c>, <c>"()"</c> or <c>"{}"</c>.</summary>
@@ -388,6 +450,7 @@ public sealed class CssParserFunction : CssParserValue
         ArgumentNullException.ThrowIfNull(args);
         Name = name;
         Args = args.Select(IReadOnlyList<CssParserToken> (arg) => (arg ?? throw new ArgumentException("An argument is null", nameof(args))).ToArray().AsReadOnly()).ToArray().AsReadOnly();
+        Depth = CheckDepth(1 + (Args.Count == 0 ? 0 : Args.Max(GetDepth)));
     }
 
     /// <summary>Gets the name of the function, without the parenthesis.</summary>

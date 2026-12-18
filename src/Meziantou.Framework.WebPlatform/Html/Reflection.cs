@@ -301,17 +301,34 @@ internal static partial class Reflection
         if (value is null)
             return null;
 
-        var elements = new List<Element>();
-        var root = element.GetRoot();
-        foreach (var id in InfraString.SplitOnAsciiWhitespace(value))
+        var ids = InfraString.SplitOnAsciiWhitespace(value);
+        if (ids.Count == 0)
+            return [];
+
+        // The first element in tree order of each identifier, found in one walk of the tree
+        var firstElements = new Dictionary<string, Element?>(ids.Count, StringComparer.Ordinal);
+        foreach (var id in ids)
         {
-            for (var node = root.FirstChild; node is not null; node = node.GetNextInTreeOrder(root))
+            firstElements.TryAdd(id, null);
+        }
+
+        var root = element.GetRoot();
+        var remaining = firstElements.Count;
+        for (var node = root.FirstChild; node is not null && remaining > 0; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is Element { IdValue: { } candidateId } candidate && firstElements.TryGetValue(candidateId, out var first) && first is null)
             {
-                if (node is Element candidate && candidate.IdValue == id)
-                {
-                    elements.Add(candidate);
-                    break;
-                }
+                firstElements[candidateId] = candidate;
+                remaining--;
+            }
+        }
+
+        var elements = new List<Element>();
+        foreach (var id in ids)
+        {
+            if (firstElements[id] is { } target)
+            {
+                elements.Add(target);
             }
         }
 

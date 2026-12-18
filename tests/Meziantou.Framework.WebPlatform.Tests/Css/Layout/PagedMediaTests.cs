@@ -448,6 +448,29 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal([(2, new PhysicalRect(0, 0, 400, 10))], GetPageRects(pages, document.GetElementById("c")!));
     }
 
+    [Fact]
+    public void Pages_ManyPagesOfAlternatingInlineSizes_AreLaidOutABoundedNumberOfTimes()
+    {
+        // Each page of another inline size starts a segment, which lays out the whole document again: past a number of segments,
+        // the next pages are laid out in the inline size of the last segment (the page area of the page b, 500px wide)
+        const int Count = 400;
+        var html = new System.Text.StringBuilder("<style>@page a { size: 400px 300px; margin: 0 } @page b { size: 500px 300px; margin: 0 }</style>");
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $"<div id=d{i} style='page: {(i % 2 == 0 ? "a" : "b")}; width: 50%; height: 10px'></div>");
+        }
+
+        var document = Parse(html.ToString());
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.InRange(document.GetLayoutEngine().ViewportLayoutCount, 1, LayoutEngine.MaxPageSegmentLayouts);
+        Assert.Equal(Count, pages.Count);
+        Assert.Equal([(0, new PhysicalRect(0, 0, 200, 10))], GetPageRects(pages, document.GetElementById("d0")!));
+        Assert.Equal([(1, new PhysicalRect(0, 0, 250, 10))], GetPageRects(pages, document.GetElementById("d1")!));
+        Assert.Equal([(Count - 2, new PhysicalRect(0, 0, 250, 10))], GetPageRects(pages, document.GetElementById("d" + (Count - 2).ToString(CultureInfo.InvariantCulture))!));
+        Assert.Equal([(Count - 1, new PhysicalRect(0, 0, 250, 10))], GetPageRects(pages, document.GetElementById("d" + (Count - 1).ToString(CultureInfo.InvariantCulture))!));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("html { height: 100% }")]

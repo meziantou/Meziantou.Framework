@@ -49,7 +49,8 @@ internal sealed class ScrollMarkerGroup(Element container, bool isPseudoElement)
 internal sealed partial class LayoutEngine
 {
     private Dictionary<(Element Container, bool IsPseudoElement), ScrollMarkerGroup>? _scrollMarkerGroups;
-    private Dictionary<ScrollMarkerReference, ScrollMarkerGroup>? _scrollMarkerGroupsByMarker;
+    /// <summary>The group of each scroll marker of the last snapshot, and its index in the markers of the group.</summary>
+    private Dictionary<ScrollMarkerReference, (ScrollMarkerGroup Group, int Index)>? _scrollMarkerGroupsByMarker;
 
     /// <summary>The scroll buttons of the last snapshot and whether they are enabled (their originating element can be scrolled in their direction).</summary>
     private Dictionary<(Element Element, string Button), bool>? _scrollButtonStates;
@@ -73,15 +74,16 @@ internal sealed partial class LayoutEngine
     {
         OnScrollMarkerStateQueried();
         var marker = new ScrollMarkerReference(element, pseudoElement);
-        if (_scrollMarkerGroupsByMarker is null || !_scrollMarkerGroupsByMarker.TryGetValue(marker, out var group) || group.Active is not { } active)
+        if (_scrollMarkerGroupsByMarker is null || !_scrollMarkerGroupsByMarker.TryGetValue(marker, out var entry) || entry.Group.Active is not { } active)
             return false;
 
         if (pseudoClass == PseudoClass.TargetCurrent)
             return active == marker;
 
-        var index = group.Markers.IndexOf(marker);
-        var activeIndex = group.Markers.IndexOf(active);
-        if (index < 0 || activeIndex < 0)
+        // (the positions in the group are indexed: a style pass over the markers of a large group is not quadratic)
+        var index = entry.Index;
+        var activeIndex = _scrollMarkerGroupsByMarker.TryGetValue(active, out var activeEntry) && ReferenceEquals(activeEntry.Group, entry.Group) ? activeEntry.Index : entry.Group.Markers.IndexOf(active);
+        if (activeIndex < 0)
             return false;
 
         return pseudoClass == PseudoClass.TargetBefore ? index < activeIndex : index > activeIndex;
@@ -229,7 +231,7 @@ internal sealed partial class LayoutEngine
 
     /// <summary>Returns the group of a scroll marker in the last snapshot, or null.</summary>
     internal ScrollMarkerGroup? GetScrollMarkerGroup(ScrollMarkerReference marker)
-        => _scrollMarkerGroupsByMarker is not null && _scrollMarkerGroupsByMarker.TryGetValue(marker, out var group) ? group : null;
+        => _scrollMarkerGroupsByMarker is not null && _scrollMarkerGroupsByMarker.TryGetValue(marker, out var entry) ? entry.Group : null;
 
     /// <summary>Returns the group of the <c>::scroll-marker-group</c> of a scroll container in the last snapshot, or null.</summary>
     internal ScrollMarkerGroup? GetScrollMarkerGroup(Element scroller)
@@ -326,9 +328,14 @@ internal sealed partial class LayoutEngine
             byMarker.Clear();
             foreach (var group in groups.Values)
             {
-                foreach (var marker in group.Markers)
+                var markers = group.Markers;
+                for (var i = 0; i < markers.Count; i++)
                 {
-                    byMarker[marker] = group;
+                    // (the index of a marker is its first one in the group)
+                    if (!byMarker.TryGetValue(markers[i], out var existing) || !ReferenceEquals(existing.Group, group))
+                    {
+                        byMarker[markers[i]] = (group, i);
+                    }
                 }
             }
         }
@@ -525,6 +532,7 @@ internal sealed partial class LayoutEngine
     private ScrollMarkerReference? ChooseActiveScrollMarker(ScrollMarkerGroup group)
     {
         var targets = new List<ScrollMarkerTarget>();
+        var targetElements = new HashSet<Element>(ReferenceEqualityComparer.Instance);
         foreach (var marker in group.Markers)
         {
             if (ScrollControls.IsColumnMarker(marker.PseudoElement))
@@ -547,7 +555,7 @@ internal sealed partial class LayoutEngine
 
             // "If multiple scroll marker elements are associated with active, set selected marker to be the marker that is
             // earliest in tree order among them"
-            if (targets.Exists(target => ReferenceEquals(target.Element, element) && target.Column is null))
+            if (!targetElements.Add(element))
                 continue;
 
             targets.Add(new ScrollMarkerTarget(marker, element, Column: null, ScrollIntoView.GetTargetRect(fragments), fragments[0].Box.Style.Layout.Overflow.ScrollSnapAlign, GetScrollContainers(element, includeSelf: false)));
@@ -568,12 +576,14 @@ internal sealed partial class LayoutEngine
         }
 
         var candidates = new List<ScrollMarkerCandidate>();
+        var candidateChildren = new HashSet<ScrollState>(ReferenceEqualityComparer.Instance);
         while (active is not null)
         {
             // "Let targets be the set of the scroll target elements whose nearest ancestor scroll container is scroller and the
             // scroll container elements which contain scroll target elements targeted by the scroll marker group whose nearest
             // ancestor scroll container is scroller"
             candidates.Clear();
+            candidateChildren.Clear();
             foreach (var target in targets)
             {
                 var index = target.Scrollers.IndexOf(active);
@@ -584,7 +594,7 @@ internal sealed partial class LayoutEngine
                 else if (index > 0)
                 {
                     var child = target.Scrollers[index - 1];
-                    if (child is { Element: { } childElement, Fragment: { } childFragment } && !candidates.Exists(candidate => ReferenceEquals(candidate.Child, child)))
+                    if (child is { Element: { } childElement, Fragment: { } childFragment } && candidateChildren.Add(child))
                     {
                         candidates.Add(new ScrollMarkerCandidate(childElement, Column: null, ScrollIntoView.GetTargetRect([childFragment]), childFragment.Box.Style.Layout.Overflow.ScrollSnapAlign, Target: null, child));
                     }

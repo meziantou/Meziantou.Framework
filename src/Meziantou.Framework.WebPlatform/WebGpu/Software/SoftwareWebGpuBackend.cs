@@ -7,7 +7,14 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 /// <seealso href="https://gpuweb.github.io/gpuweb/"/>
 public sealed class SoftwareWebGpuBackend : WebGpuBackend
 {
-    /// <summary>Gets the maximum number of bytes of the resources of a device (the buffers, the textures and the query sets). A larger allocation is an out-of-memory error. The default is 4 GiB.</summary>
+    private readonly Lock _memoryLock = new();
+    private long _allocated;
+
+    /// <summary>
+    /// Gets the maximum number of bytes of the resources (the buffers, the textures and the query sets) of all the devices
+    /// that the backend creates. A larger allocation is an out-of-memory error. The resources count until they are destroyed,
+    /// or until the garbage collector collects their device. The default is 4 GiB.
+    /// </summary>
     public long MemoryBudget { get; init; } = 4L * 1024 * 1024 * 1024;
 
     /// <summary>
@@ -20,6 +27,27 @@ public sealed class SoftwareWebGpuBackend : WebGpuBackend
     public int MaxDegreeOfParallelism { get; init; } = -1;
 
     internal override GpuBackendAdapter? RequestAdapter(GpuRequestAdapterOptions options) => new SoftwareGpuAdapter(this);
+
+    /// <summary>Reserves bytes of the budget shared by the devices: a page cannot multiply the budget by creating many devices.</summary>
+    internal bool ReserveMemory(long size)
+    {
+        lock (_memoryLock)
+        {
+            if (size < 0 || size > MemoryBudget - _allocated)
+                return false;
+
+            _allocated += size;
+            return true;
+        }
+    }
+
+    internal void ReleaseMemory(long size)
+    {
+        lock (_memoryLock)
+        {
+            _allocated -= size;
+        }
+    }
 }
 
 internal sealed class SoftwareGpuAdapter(SoftwareWebGpuBackend backend) : GpuBackendAdapter

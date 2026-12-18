@@ -618,6 +618,15 @@ internal sealed class GlobalUsb
         Usb.FireEvent(new UsbConnectionEvent("disconnect", deviceObject));
     });
 
+    /// <summary>The permission of an origin to use a device was revoked: the object of the device is disconnected. Called from any thread.</summary>
+    public void OnRevoked(UsbHostDevice device, string origin) => Global.QueueGlobalTask(() =>
+    {
+        if (Origin != origin || (Provider is { } provider && IsAllowed(provider, device)) || !_devices.Remove(device, out var deviceObject))
+            return;
+
+        deviceObject.OnPermissionRevoked();
+    });
+
     private bool IsAllowed(UsbProvider provider, UsbHostDevice device) => !UsbBlocklist.IsBlocklisted(device.Descriptor) && provider.IsAllowed(device, Origin);
 
     private UsbDevice GetOrCreate(UsbHostDevice device)

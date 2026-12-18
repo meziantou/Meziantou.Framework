@@ -360,17 +360,23 @@ public sealed partial class RtcPeerConnection
     /// <summary>The codecs of a media description: its formats, with their <c>a=rtpmap</c>, <c>a=fmtp</c> and <c>a=rtcp-fb</c> lines.</summary>
     internal static List<RtcCodecDescription> ParseCodecs(SdpMediaSection section)
     {
+        // The a=rtpmap, a=fmtp and a=rtcp-fb lines, by the format that starts them: the lines are read once, and a format
+        // repeated in the m= line is only described once
+        var rtpmaps = IndexAttributesByFormat(section, "rtpmap");
+        var fmtps = IndexAttributesByFormat(section, "fmtp");
+        var feedbacks = IndexAttributesByFormat(section, "rtcp-fb");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<RtcCodecDescription>();
         foreach (var format in section.Formats)
         {
             // A payload type is a decimal number from 0 to 127 (RFC 3551). A format with a leading zero ("00") or with other
             // characters than ASCII digits ("9\0") is not the payload type it parses to: its codec would not be a format of
             // the media description.
-            if ((format.Length > 1 && format[0] == '0') || !SdpDescription.IsDecimal(format) || !byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127)
+            if ((format.Length > 1 && format[0] == '0') || !SdpDescription.IsDecimal(format) || !byte.TryParse(format, NumberStyles.None, CultureInfo.InvariantCulture, out var payloadType) || payloadType > 127 || !seen.Add(format))
                 continue;
 
             var prefix = format + " ";
-            var rtpmap = section.GetAttributes("rtpmap").FirstOrDefault(value => value.StartsWith(prefix, StringComparison.Ordinal));
+            var rtpmap = rtpmaps.TryGetValue(format, out var rtpmapValues) ? rtpmapValues[0] : null;
             string name;
             uint clockRate;
             ushort? channels = null;
@@ -401,14 +407,37 @@ public sealed partial class RtcPeerConnection
                 }
             }
 
-            var fmtp = section.GetAttributes("fmtp").FirstOrDefault(value => value.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..].Trim();
-            var feedback = section.GetAttributes("rtcp-fb").Where(value => value.StartsWith(prefix, StringComparison.Ordinal)).Select(value => value[prefix.Length..].Trim()).ToArray();
+            var fmtp = fmtps.TryGetValue(format, out var fmtpValues) ? fmtpValues[0][prefix.Length..].Trim() : null;
+            var feedback = feedbacks.TryGetValue(format, out var feedbackValues) ? feedbackValues.Select(value => value[prefix.Length..].Trim()).ToArray() : [];
             if (section.Media == "audio" && channels is null)
             {
                 channels = 1;
             }
 
             result.Add(new RtcCodecDescription(payloadType, section.Media + "/" + name, clockRate, channels, string.IsNullOrEmpty(fmtp) ? null : fmtp, feedback));
+        }
+
+        return result;
+    }
+
+    /// <summary>The values of the attributes of a media description that start with a format and a space, by format, in their order.</summary>
+    private static Dictionary<string, List<string>> IndexAttributesByFormat(SdpMediaSection section, string name)
+    {
+        var result = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var value in section.GetAttributes(name))
+        {
+            var space = value.IndexOf(' ', StringComparison.Ordinal);
+            if (space < 0)
+                continue;
+
+            var format = value[..space];
+            if (!result.TryGetValue(format, out var values))
+            {
+                values = [];
+                result.Add(format, values);
+            }
+
+            values.Add(value);
         }
 
         return result;
@@ -1121,10 +1150,11 @@ public sealed partial class RtcPeerConnection
         }
 
         var ids = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var value in values)
         {
             var id = value.Split(' ', 2)[0];
-            if (id.Length > 0 && id != "-" && !ids.Contains(id, StringComparer.Ordinal))
+            if (id.Length > 0 && id != "-" && seen.Add(id))
             {
                 ids.Add(id);
             }
@@ -1482,6 +1512,7 @@ public sealed partial class RtcPeerConnection
 
         ice.RemoteUsernameFragment = usernameFragment;
         ice.RemotePassword = password;
+        var remoteCandidates = new HashSet<string>(ice.RemoteCandidates.Select(candidate => candidate.Candidate), StringComparer.Ordinal);
         for (var i = 0; i < description.Media.Count; i++)
         {
             var section = description.Media[i];
@@ -1491,7 +1522,7 @@ public sealed partial class RtcPeerConnection
             foreach (var value in section.GetAttributes("candidate"))
             {
                 var text = "candidate:" + value;
-                if (!ice.RemoteCandidates.Exists(candidate => candidate.Candidate == text) && IceCandidateAttribute.Parse(text) is not null)
+                if (!remoteCandidates.Contains(text) && IceCandidateAttribute.Parse(text) is not null && remoteCandidates.Add(text))
                 {
                     ice.RemoteCandidates.Add(new RtcIceCandidate(new RtcLocalIceCandidateInit { Candidate = text, SdpMid = GetMid(section), SdpMLineIndex = (ushort)i, UsernameFragment = usernameFragment }));
                 }

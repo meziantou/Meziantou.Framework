@@ -978,6 +978,13 @@ internal sealed partial class InlineLayoutAlgorithm
     /// </summary>
     private static TextShapingOptions GetHyphenShapingOptions(ComputedStyle style) => GetShapingOptions(style, isRightToLeft: false) with { LetterSpacing = 0 };
 
+    /// <summary>The word of the last opportunity checked by <see cref="IsHyphenationAllowed"/> (its start and its end in the text, or -1).</summary>
+    private int _hyphenWordStart = -1;
+    private int _hyphenWordEnd = -1;
+
+    /// <summary>The number of characters of the word of <see cref="_hyphenWordStart"/> that count towards the limits, from its start to each position.</summary>
+    private int[]? _hyphenWordCounts;
+
     /// <summary>
     /// Whether a word may be hyphenated at a hyphenation opportunity with <c>hyphenate-limit-chars</c>
     /// (https://drafts.csswg.org/css-text-4/#hyphenate-limit-chars-property): "If the word does not meet the required minimum
@@ -992,19 +999,40 @@ internal sealed partial class InlineLayoutAlgorithm
         if (limits == default)
             return true;
 
-        var text = _text.AsSpan(0, _length);
-        var before = 0;
-        for (var i = position - 1; i >= 0 && IsWordCharacter(text[i]); i--)
+        // (the characters of the word that contains the position are counted once for all its opportunities: the counts of the
+        // characters from the start of the word are kept until the next word)
+        if (position < _hyphenWordStart || position > _hyphenWordEnd)
         {
-            before += CountsTowardsLimit(text[i]) ? 1 : 0;
+            var text = _text.AsSpan(0, _length);
+            var start = position;
+            while (start > 0 && IsWordCharacter(text[start - 1]))
+            {
+                start--;
+            }
+
+            var end = position;
+            while (end < text.Length && IsWordCharacter(text[end]))
+            {
+                end++;
+            }
+
+            if (_hyphenWordCounts is null || _hyphenWordCounts.Length < end - start + 1)
+            {
+                _hyphenWordCounts = new int[Math.Max(end - start + 1, (_hyphenWordCounts?.Length ?? 0) * 2)];
+            }
+
+            _hyphenWordCounts[0] = 0;
+            for (var i = start; i < end; i++)
+            {
+                _hyphenWordCounts[i - start + 1] = _hyphenWordCounts[i - start] + (CountsTowardsLimit(text[i]) ? 1 : 0);
+            }
+
+            _hyphenWordStart = start;
+            _hyphenWordEnd = end;
         }
 
-        var after = 0;
-        for (var i = position; i < text.Length && IsWordCharacter(text[i]); i++)
-        {
-            after += CountsTowardsLimit(text[i]) ? 1 : 0;
-        }
-
+        var before = _hyphenWordCounts![position - _hyphenWordStart];
+        var after = _hyphenWordCounts[_hyphenWordEnd - _hyphenWordStart] - before;
         return before + after >= limits.Word && before >= limits.Before && after >= limits.After;
 
         static bool IsWordCharacter(char c) => !char.IsWhiteSpace(c) && c != BidiControls.ObjectReplacementCharacter && c != (char)0x200B;
@@ -1039,6 +1067,9 @@ internal sealed partial class InlineLayoutAlgorithm
 
         _wrapAvoidDepthsComputed = true;
         _wrapAvoidDepths = null;
+
+        // (the ranges of the boxes are added to a difference array, summed once: the cost does not depend on the nesting)
+        int[]? differences = null;
         var openStarts = new Stack<int>();
         foreach (ref readonly var item in Items)
         {
@@ -1054,10 +1085,22 @@ internal sealed partial class InlineLayoutAlgorithm
             if (!openStarts.TryPop(out var start))
                 continue;
 
-            _wrapAvoidDepths ??= new byte[_length + 1];
-            for (var position = start + 1; position < item.Start; position++)
+            differences ??= new int[_length + 2];
+            if (start + 1 < item.Start)
             {
-                _wrapAvoidDepths[position] = (byte)Math.Min(MaxWrapAvoidDepth, _wrapAvoidDepths[position] + 1);
+                differences[start + 1]++;
+                differences[item.Start]--;
+            }
+        }
+
+        if (differences is not null)
+        {
+            _wrapAvoidDepths = new byte[_length + 1];
+            var depth = 0;
+            for (var position = 0; position <= _length; position++)
+            {
+                depth += differences[position];
+                _wrapAvoidDepths[position] = (byte)Math.Min(MaxWrapAvoidDepth, depth);
             }
         }
 

@@ -234,6 +234,42 @@ public static partial class WebPlatformFuzzTargets
         // Two ADTS frames of 16 bytes (AAC-LC, 16 kHz, mono)
         byte[] adtsFrame = [0xFF, 0xF1, 0x60, 0x40, 0x02, 0x1F, 0xFC, .. new byte[9]];
         yield return ("generated.aac", [.. adtsFrame, .. adtsFrame]);
+
+        // Segment indexes that declare more references than they have
+        byte[] sidx = [0, 0, 0, 32, .. "sidx"u8, .. new byte[4], 0, 0, 0, 1, 0, 0, 0x03, 0xE8, .. new byte[10], 0xFF, 0xFF];
+        yield return ("generated-sidx.mp4", [.. sidx, .. sidx, .. sidx]);
+
+        // Two H.264 tracks whose chunks have the largest number of samples of one byte
+        yield return ("generated-samples-per-chunk.mp4", CreateMp4WithLargeChunks(tracks: 2));
+    }
+
+    /// <summary>An MP4 file of H.264 tracks of 64x48 whose two chunks have 2^32-1 samples of one byte, at the offset 0.</summary>
+    private static byte[] CreateMp4WithLargeChunks(int tracks)
+    {
+        byte[] visualEntry = [0, 0, 0, 0, 0, 0, 0, 1, .. new byte[16], 0, 64, 0, 48, 0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1, .. new byte[32], 0, 0x18, 0xFF, 0xFF];
+        var stbl = Box("stbl"u8, [
+            .. FullBox("stsd"u8, 0, [0, 0, 0, 1, .. Box("avc1"u8, [.. visualEntry, .. Box("avcC"u8, [1, 0x42, 0xC0, 0x1E, 0xFF, 0xE0, 0])])]),
+            .. FullBox("stts"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsc"u8, 0, [0, 0, 0, 1, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsz"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF]),
+            .. FullBox("stco"u8, 0, [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ]);
+        var trak = Box("trak"u8, [
+            .. FullBox("tkhd"u8, 3, [.. new byte[8], 0, 0, 0, 1, .. new byte[60], 0, 64, 0, 0, 0, 48, 0, 0]),
+            .. Box("mdia"u8, [
+                .. FullBox("mdhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0x55, 0xC4, 0, 0]),
+                .. FullBox("hdlr"u8, 0, [0, 0, 0, 0, .. "vide"u8, .. new byte[13]]),
+                .. Box("minf"u8, stbl),
+            ]),
+        ]);
+        var mvhd = FullBox("mvhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, .. new byte[70], 0, 0, 0, 2]);
+        return [.. Box("moov"u8, [.. mvhd, .. Enumerable.Range(0, tracks).SelectMany(_ => trak)]), .. Box("mdat"u8, new byte[256])];
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        static byte[] Box(ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload) => [.. BigEndian(8 + payload.Length), .. type, .. payload];
+
+        static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
     }
 
     /// <summary>Gives their size to the clusters of a WebM file written by <see cref="WebMWriter"/> (8 bytes, all the bits of the value set: each one ends at the next one).</summary>

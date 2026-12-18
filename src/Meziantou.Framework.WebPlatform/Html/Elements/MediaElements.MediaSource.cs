@@ -42,7 +42,7 @@ public partial class HtmlMediaElement
 
         var document = NodeDocument;
         var environment = document.BrowsingContext is null && document.OriginDocument is { } origin ? origin : document;
-        return BlobUrlStore.Get(environment).ResolveMediaSource(url);
+        return BlobUrlStore.Get(environment).ResolveMediaSource(url, environment);
     }
 
     /// <summary>

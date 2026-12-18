@@ -85,7 +85,10 @@ public sealed record PressureSample(PressureState State)
 /// <remarks>
 /// A provider can be shared by several browsing contexts, and used from any thread. While an observer requests a sample
 /// interval (<c>sampleInterval</c>), the latest sample is read again at that interval, as a platform collector samples the
-/// source at its sampling rate.
+/// source at its sampling rate. The rate obfuscation of the specification
+/// (https://w3c.github.io/compute-pressure/#rate-obfuscation) is not applied to the samples: a subclass that reads the
+/// pressure of the operating system, which the pages can change, should apply it to the samples it reports, so that two
+/// pages cannot use the changes of the state to exchange data.
 /// </remarks>
 public class PressureSourceProvider
 {

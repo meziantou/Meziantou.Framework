@@ -41,6 +41,12 @@ internal sealed partial class StyleEngine
         TimedNode,
     }
 
+    /// <summary>
+    /// The maximum number of parsed user agent styles of the WebVTT elements that are cached: the styles of the cues contain
+    /// their positions and sizes, so a process that renders many cues would cache many distinct styles.
+    /// </summary>
+    internal const int MaxCachedWebVttUserAgentDeclarationCount = 4096;
+
     private static readonly ConcurrentDictionary<string, List<CssDeclarationEntry>> WebVttUserAgentDeclarations = new(StringComparer.Ordinal);
     private static readonly ConditionalWeakTable<List<CssDeclarationEntry>, List<CssDeclarationEntry>?[]> WebVttFilteredDeclarations = [];
     private readonly ConditionalWeakTable<TextTrack, WebVttTrackRules> _webVttTrackRules = [];
@@ -64,6 +70,24 @@ internal sealed partial class StyleEngine
         public required Element HypotheticalElement { get; init; }
     }
 
+    /// <summary>The number of parsed user agent styles of the WebVTT elements that are cached.</summary>
+    internal static int CachedWebVttUserAgentDeclarationCount => WebVttUserAgentDeclarations.Count;
+
+    /// <summary>Returns the declarations of the user agent style of a WebVTT element, from a bounded cache.</summary>
+    private static List<CssDeclarationEntry> GetWebVttUserAgentDeclarations(string text)
+    {
+        if (WebVttUserAgentDeclarations.TryGetValue(text, out var declarations))
+            return declarations;
+
+        declarations = ParseDeclarations(text);
+        if (WebVttUserAgentDeclarations.Count >= MaxCachedWebVttUserAgentDeclarationCount)
+        {
+            WebVttUserAgentDeclarations.Clear();
+        }
+
+        return WebVttUserAgentDeclarations.GetOrAdd(text, declarations);
+    }
+
     private Dictionary<string, CascadedValue> CascadeWebVtt(WebVttElement element, string? pseudoElement, out bool shared)
     {
         var isBackgroundBox = pseudoElement == WebVttElement.BackgroundBoxPseudoElement;
@@ -74,7 +98,7 @@ internal sealed partial class StyleEngine
             var userAgentStyle = isBackgroundBox ? WebVttElement.BackgroundBoxUserAgentStyle : element.UserAgentStyle;
             if (userAgentStyle.Length > 0)
             {
-                blocks.Add(new MatchedBlock(WebVttUserAgentDeclarations.GetOrAdd(userAgentStyle, static text => ParseDeclarations(text)), Important: false, CascadeOrigin.UserAgent, 0, Attached: false, CascadeRule.Unlayered, default, NoProximity, 0, Source: null));
+                blocks.Add(new MatchedBlock(GetWebVttUserAgentDeclarations(userAgentStyle), Important: false, CascadeOrigin.UserAgent, 0, Attached: false, CascadeRule.Unlayered, default, NoProximity, 0, Source: null));
             }
 
             // The style sheets that apply to the video element: the pseudo-elements of the video element

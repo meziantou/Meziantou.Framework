@@ -99,6 +99,23 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEmpty(_errors);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void XPathEvaluate_ScriptTimeout()
+    {
+        // Nested predicates that count all the elements: about 10^10 moves
+        var script = "<div>" + string.Concat(Enumerable.Repeat("<p></p>", 100)) + "</div>" + """
+            <script>
+              try { document.evaluate('count(//*[count(//*[count(//*[count(//*[count(//*) > 0]) > 0]) > 0]) > 0])', document, null, XPathResult.NUMBER_TYPE, null); document.title = 'done'; } catch (e) { document.title = e.name; }
+            </script>
+            <script>document.title += '|next'</script>
+            """;
+
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = TimeSpan.FromMilliseconds(200) });
+        var document = CpuTimeBudget.Run("Evaluating an XPath expression that exceeds the script timeout", TimeSpan.FromSeconds(10), () => Load(script, engine));
+        Assert.Equal("|next", document.Title);
+        Assert.NotEmpty(_errors);
+    }
+
     [Fact]
     public void Documentation_Random()
     {
@@ -429,6 +446,30 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void Bindings_AnInternalErrorDoesNotTellItsDetailsToTheScript()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UserPromptHandler = (_, _) => throw new InvalidOperationException("C:\\Users\\name\\secret.txt"),
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+              try {
+                alert('a');
+              } catch (e) {
+                document.title = e.name + ': ' + e.message + ' ' + e.stack.includes('secret');
+              }
+            </script>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("Error: An internal error occurred false", document.Title);
+    }
+
+    [Fact]
     public void UserPromptHandler_WithoutHandler_ConfirmReturnsFalseAndPromptReturnsNull()
     {
         var document = Load("<script>alert('a'); document.title = [confirm('b'), prompt('c') === null].join();</script>");
@@ -492,6 +533,24 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         var document = Load("<script>while (true) {}</script><script>document.title = 'next'</script>", engine);
         Assert.Equal("next", document.Title);
         Assert.NotEmpty(_errors);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Bindings_PropertyIndexedKeyframesAreMergedInLinearTime()
+    {
+        // Each value has its own offset: a keyframe is created for each of them
+        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = CpuTimeBudget.Run("Merging property-indexed keyframes", TimeSpan.FromSeconds(15), () => Load("""
+            <div id=target></div>
+            <script>
+              const values = Array.from({ length: 300000 }, (_, i) => i % 2 ? '0' : '1');
+              const effect = new KeyframeEffect(document.getElementById('target'), { opacity: values, color: ['red', 'blue'] });
+              document.title = 'done';
+            </script>
+            """, engine));
+        Assert.Empty(_errors);
+        Assert.Equal("done", document.Title);
     }
 
     [Fact]

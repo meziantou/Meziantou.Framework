@@ -127,6 +127,53 @@ public sealed class PaintingTests : IDisposable
         return result;
     }
 
+    [Fact(DisableParallelization = true)]
+    public void SplitInline_ManyBlocks_ArePaintedInLinearTime()
+    {
+        // The blocks split out of an inline box find the first part of the inline box without walking the parts before them
+        const int Count = 50_000;
+        var html = new System.Text.StringBuilder("<span style='color: rgb(0, 128, 0)'>");
+        html.Insert(html.Length, "a<div></div>", Count);
+        html.Append("a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div></span>");
+        var ids = CpuTimeBudget.Run("Painting the blocks split out of an inline box", TimeSpan.FromSeconds(40), () => GetPaintedIds(Parse(html.ToString())));
+        Assert.Contains("last", ids);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void NestedPositionedBoxes_ArePaintedInLinearTime()
+    {
+        // The nearest ancestor stacking context of each positioned box is found without walking all its ancestors
+        const int Depth = 4_000;
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder();
+        html.Insert(0, "<div style='position: relative'>", Depth);
+        html.Insert(html.Length, "<div style='position: relative'></div>", Count);
+        html.Append("<div id=last style='background: rgb(255, 0, 0); height: 10px'></div>");
+        html.Insert(html.Length, "</div>", Depth);
+        var document = Parse(html.ToString());
+        var root = document.GetLayoutEngine().EnsureLayout()!;
+        var order = CpuTimeBudget.Run("Collecting the paint order of nested positioned boxes", TimeSpan.FromSeconds(10), () =>
+        {
+            var order = new List<PaintItem>();
+            PaintOrder.Collect(root, order, markers: true);
+            return order;
+        });
+        Assert.Contains(order, item => item.Fragment is BoxFragment { Box.Element.Id: "last" });
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void SplitPositionedInlines_ManyBoxes_ArePaintedInLinearTime()
+    {
+        // The blocks split out of a positioned inline box are found among the siblings between its first and its last part, not
+        // among all the next siblings
+        const int Count = 15_000;
+        var html = new System.Text.StringBuilder();
+        html.Insert(0, "<span style='position: relative'>a<div></div>b</span>", Count);
+        html.Append("<span style='position: relative; left: 5px'>a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div>b</span>");
+        var dump = CpuTimeBudget.Run("Painting the blocks split out of positioned inline boxes", TimeSpan.FromSeconds(40), () => Dump(Parse(html.ToString())));
+        Assert.Contains("fill #ff0000  [div#last]", dump, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FormControls_NativeFrame()
     {
@@ -632,6 +679,27 @@ public sealed class PaintingTests : IDisposable
         var repeating = Assert.IsType<LinearGradientShader>(items[3].Paint.Shader);
         Assert.Equal(SpreadMode.Repeat, repeating.Spread);
         Assert.Equal(4, repeating.End.Y, 6);
+    }
+
+    [Fact]
+    public void Gradients_ManyStopsFarOutsideTheLine_AreNotSampledWithoutBound()
+    {
+        // Each segment interpolated in another color space is sampled into more stops: once a gradient has many of them, the next
+        // segments are interpolated in sRGB
+        const int Count = 5_000;
+        var colors = new Meziantou.Framework.WebPlatform.Css.Cascade.CssColorComponents?[Count];
+        var positions = new double?[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            colors[i] = new Meziantou.Framework.WebPlatform.Css.Cascade.CssColorComponents("srgb", i % 2 == 0 ? [1d, 0d, 0d] : [0d, 0d, 1d], 1);
+            positions[i] = i * 1000d;
+        }
+
+        var (offsets, stops) = CssGradient.InterpolateStops(colors, positions, "oklch", Meziantou.Framework.WebPlatform.Css.Cascade.CssColorMix.HueMethod.Longer, extent: 1000);
+        Assert.InRange(offsets.Count, Count, 70_000);
+        Assert.Equal(offsets.Count, stops.Count);
+        Assert.Equal((Count - 1) * 1000d, offsets[^1]);
+        Assert.Equal("#0000ff", stops[^1].ToString());
     }
 
     [Fact]

@@ -265,7 +265,8 @@ receives the identifier. As fetching the manifest tells the owner of the method 
 implementation fetches nothing. A backend that installs payment handlers calls
 [FetchAsync](cref:Meziantou.Framework.WebPlatform.Dom.PaymentMethodManifestRequest.FetchAsync), which sends a `HEAD`
 request to the identifier, follows its `Link: <...>; rel="payment-method-manifest"` header, fetches and validates the
-manifest ([PaymentMethodManifest](cref:Meziantou.Framework.WebPlatform.Dom.PaymentMethodManifest)), then fetches the web
+manifest ([PaymentMethodManifest](cref:Meziantou.Framework.WebPlatform.Dom.PaymentMethodManifest), which rejects a manifest
+of more than 100 default applications or 100,000 supported origins, as Chromium does), then fetches the web
 app manifests of its default applications. The requests carry no credentials, and the manifests cannot be redirected.
 
 The service workers of a site can declare a payment handler of the

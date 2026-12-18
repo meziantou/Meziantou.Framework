@@ -141,6 +141,9 @@ internal sealed partial class SoftwareRenderer
 
         public SoftwareRenderProgram Program => _program;
 
+        /// <summary>Counts work of the draw that is not a statement of its shaders (e.g. the rasterization) in the budget.</summary>
+        public void Charge(long count) => _vertexExecution.Charge(count);
+
         private ShaderExecution CreateExecution(ShaderProgram program, GpuDrawCommand draw)
         {
             var roots = SoftwareGpuDevice.CreateRoots(program, MaxLanes, draw.BindGroups, draw.Immediates);

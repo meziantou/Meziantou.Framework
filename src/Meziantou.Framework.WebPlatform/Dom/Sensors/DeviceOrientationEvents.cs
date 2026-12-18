@@ -447,7 +447,9 @@ internal sealed class DeviceOrientationEventSource
         var initial = state.PendingInitial;
         state.PendingInitial = false;
         var document = Window.Document;
-        if (!state.Connected || !document.IsFullyActive || document.Hidden)
+        // The readings are exposed as the readings of the sensor objects: the document is visible, and the focused area is
+        // same origin-domain with it (https://w3c.github.io/sensors/#can-expose-sensor-readings, as in Chromium)
+        if (!state.Connected || !document.IsFullyActive || document.Hidden || !_owner.CanExposeSensorReadings())
             return;
 
         if (ReferenceEquals(state, _motion))

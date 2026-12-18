@@ -249,4 +249,45 @@ public sealed class CssParserApiTests
     {
         Assert.Throws<TypeErrorException>(() => new CssParserBlock(name, []));
     }
+
+    // The serialization is recursive: the objects built by the scripts are not nested deeper than a limit
+    [Fact]
+    public void Constructors_DeeplyNestedObjects_AreLimited()
+    {
+        CssParserValue value = new CssParserBlock("[]", []);
+        CssParserRule rule = new CssParserDeclaration("a", [value]);
+        var exception = Record.Exception(() =>
+        {
+            for (var i = 0; i < 100_000; i++)
+            {
+                value = i % 2 == 0 ? new CssParserBlock("[]", [value]) : new CssParserFunction("f", [[value]]);
+            }
+        });
+
+        Assert.IsType<RangeErrorException>(exception);
+        Assert.StartsWith("[f([f(", value.ToString(), StringComparison.Ordinal);
+        Assert.Throws<RangeErrorException>(() =>
+        {
+            for (var i = 0; i < 100_000; i++)
+            {
+                rule = new CssParserQualifiedRule(["a"], [rule]);
+            }
+        });
+        Assert.StartsWith("a{ a{ ", rule.ToString(), StringComparison.Ordinal);
+    }
+
+    // The objects can be shared: the serialization is limited
+    [Fact(DisableParallelization = true)]
+    public void Serialization_SharedObjects_IsLimited()
+    {
+        var value = new CssParserBlock("[]", ["a"]);
+        for (var i = 0; i < 64; i++)
+        {
+            value = new CssParserBlock("[]", [value, value]);
+        }
+
+        var exception = CpuTimeBudget.Run("Serializing shared objects", TimeSpan.FromSeconds(10), () => Record.Exception(value.ToString));
+
+        Assert.IsType<RangeErrorException>(exception);
+    }
 }

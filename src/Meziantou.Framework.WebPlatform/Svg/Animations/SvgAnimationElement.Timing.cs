@@ -57,6 +57,10 @@ public partial class SvgAnimationElement
     private readonly List<(SmilTime Time, InstanceOrigin Origin)> _beginTimes = [];
     private readonly List<(SmilTime Time, InstanceOrigin Origin)> _endTimes = [];
     private readonly List<Condition> _conditions = [];
+
+    // The syncbase and repeat conditions of the animation elements that reference this element: the changes of its intervals
+    // notify them without visiting all the animation elements of the document
+    private readonly List<(SvgAnimationElement Dependent, Condition Condition)> _dependents = [];
     private bool _hasEndConditions;
     private bool _timingAttributesParsed;
     private bool _instanceListsChanged;
@@ -239,6 +243,7 @@ public partial class SvgAnimationElement
             return;
         }
 
+        List<SmilTime>? offsets = null;
         foreach (var item in value.Split(';'))
         {
             var text = item.Trim(' ', '\t', '\n', '\f', '\r');
@@ -253,7 +258,7 @@ public partial class SvgAnimationElement
             var clock = SmilTime.ParseClockValue(sign == 1 ? text[1..].TrimStart() : text, allowIndefinite: false);
             if (!clock.IsUnresolved)
             {
-                AddInstanceTime(times, text[0] == '-' ? -clock : clock, InstanceOrigin.Attribute);
+                (offsets ??= []).Add(text[0] == '-' ? -clock : clock);
                 continue;
             }
 
@@ -266,6 +271,16 @@ public partial class SvgAnimationElement
                 {
                     _hasEndConditions = true;
                 }
+            }
+        }
+
+        // The offsets are inserted in order, so that each one is added at the end of the sorted list
+        if (offsets is not null)
+        {
+            offsets.Sort();
+            foreach (var offset in offsets)
+            {
+                AddInstanceTime(times, offset, InstanceOrigin.Attribute);
             }
         }
     }
@@ -369,11 +384,7 @@ public partial class SvgAnimationElement
         if (!time.IsFinite)
             return false;
 
-        var index = 0;
-        while (index < times.Count && times[index].Time < time)
-        {
-            index++;
-        }
+        var index = LowerBound(times, time);
 
         // The instance times are unique
         if (index < times.Count && times[index].Time == time)
@@ -386,15 +397,46 @@ public partial class SvgAnimationElement
 
     private void RemoveInstanceTime(List<(SmilTime Time, InstanceOrigin Origin)> times, SmilTime time, InstanceOrigin origin)
     {
-        for (var i = 0; i < times.Count; i++)
+        // The instance times are sorted and unique
+        var index = LowerBound(times, time);
+        if (index < times.Count && times[index].Time == time && times[index].Origin == origin)
         {
-            if (times[i].Time == time && times[i].Origin == origin)
+            times.RemoveAt(index);
+            _instanceListsChanged = true;
+        }
+    }
+
+    /// <summary>Returns the index of the first instance time that is not before a time (the times are sorted).</summary>
+    private static int LowerBound(List<(SmilTime Time, InstanceOrigin Origin)> times, SmilTime time)
+    {
+        var low = 0;
+        var high = times.Count;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (times[middle].Time < time)
             {
-                times.RemoveAt(i);
-                _instanceListsChanged = true;
-                return;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
             }
         }
+
+        return low;
+    }
+
+    /// <summary>Returns the first instance time after a time (the times are sorted), or an unresolved time.</summary>
+    private static SmilTime GetFirstAfter(List<(SmilTime Time, InstanceOrigin Origin)> times, SmilTime time)
+    {
+        var index = LowerBound(times, time);
+        if (index < times.Count && times[index].Time == time)
+        {
+            index++;
+        }
+
+        return index < times.Count ? times[index].Time : SmilTime.Unresolved;
     }
 
     /// <summary>Adds an instance time created by an event or a script, and updates the timeline.</summary>
@@ -454,7 +496,7 @@ public partial class SvgAnimationElement
                 continue;
 
             Disconnect(condition);
-            condition.Base = element;
+            SetBase(condition, element);
             switch (condition.Kind)
             {
                 case ConditionKind.Event when element is not null:
@@ -505,7 +547,21 @@ public partial class SvgAnimationElement
             condition.SyncBaseInstance = null;
         }
 
-        condition.Base = null;
+        SetBase(condition, element: null);
+    }
+
+    private void SetBase(Condition condition, EventTarget? element)
+    {
+        if (condition.Kind is ConditionKind.SyncBase or ConditionKind.Repeat && condition.Base is SvgAnimationElement previous)
+        {
+            previous._dependents.Remove((this, condition));
+        }
+
+        condition.Base = element;
+        if (condition.Kind is ConditionKind.SyncBase or ConditionKind.Repeat && element is SvgAnimationElement syncBase)
+        {
+            syncBase._dependents.Add((this, condition));
+        }
     }
 
     private void CreateSyncBaseInstance(Condition condition, SmilInterval interval)
@@ -534,21 +590,20 @@ public partial class SvgAnimationElement
         if (NodeDocument.SmilOrNull is not { } smil)
             return;
 
-        foreach (var dependent in smil.Elements)
+        smil.Work += _dependents.Count + 1;
+        for (var i = 0; i < _dependents.Count; i++)
         {
-            foreach (var condition in dependent._conditions)
+            var (dependent, condition) = _dependents[i];
+            if (condition.Kind != ConditionKind.SyncBase)
+                continue;
+
+            if (newInterval)
             {
-                if (condition.Kind != ConditionKind.SyncBase || !ReferenceEquals(condition.Base, this))
-                    continue;
-
-                if (newInterval)
-                {
-                    // The instance times of the previous intervals are kept
-                    condition.SyncBaseInstance = null;
-                }
-
-                dependent.CreateSyncBaseInstance(condition, _interval);
+                // The instance times of the previous intervals are kept
+                condition.SyncBaseInstance = null;
             }
+
+            dependent.CreateSyncBaseInstance(condition, _interval);
         }
     }
 
@@ -558,15 +613,14 @@ public partial class SvgAnimationElement
         if (NodeDocument.SmilOrNull is not { } smil)
             return;
 
-        foreach (var dependent in smil.Elements)
+        smil.Work += _dependents.Count + 1;
+        for (var i = 0; i < _dependents.Count; i++)
         {
-            foreach (var condition in dependent._conditions)
+            var (dependent, condition) = _dependents[i];
+            if (condition.Kind == ConditionKind.SyncBase && condition.SyncBaseInstance is { } instance)
             {
-                if (condition.Kind == ConditionKind.SyncBase && ReferenceEquals(condition.Base, this) && condition.SyncBaseInstance is { } instance)
-                {
-                    dependent.RemoveInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, instance, InstanceOrigin.SyncBase);
-                    condition.SyncBaseInstance = null;
-                }
+                dependent.RemoveInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, instance, InstanceOrigin.SyncBase);
+                condition.SyncBaseInstance = null;
             }
         }
     }
@@ -581,20 +635,19 @@ public partial class SvgAnimationElement
         if (last <= after || NodeDocument.SmilOrNull is not { } smil)
             return;
 
+        smil.Work += _dependents.Count + 1;
         var simpleDuration = SimpleDuration;
         if (!simpleDuration.IsFinite || simpleDuration.IsZero || !_interval.IsResolved)
             return;
 
-        foreach (var dependent in smil.Elements)
+        for (var i = 0; i < _dependents.Count; i++)
         {
-            foreach (var condition in dependent._conditions)
+            var (dependent, condition) = _dependents[i];
+            if (condition.Kind == ConditionKind.Repeat && condition.Repeat > after && condition.Repeat <= last
+                && condition.Repeat < long.MaxValue / 4 / simpleDuration.Ticks)
             {
-                if (condition.Kind == ConditionKind.Repeat && ReferenceEquals(condition.Base, this) && condition.Repeat > after && condition.Repeat <= last
-                    && condition.Repeat < long.MaxValue / 4 / simpleDuration.Ticks)
-                {
-                    var time = _interval.Begin + SmilTime.FromTicks(simpleDuration.Ticks * condition.Repeat);
-                    dependent.AddInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, time + condition.Offset, InstanceOrigin.SyncBase);
-                }
+                var time = _interval.Begin + SmilTime.FromTicks(simpleDuration.Ticks * condition.Repeat);
+                dependent.AddInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, time + condition.Offset, InstanceOrigin.SyncBase);
             }
         }
     }
@@ -604,14 +657,13 @@ public partial class SvgAnimationElement
         if (NodeDocument.SmilOrNull is not { } smil)
             return;
 
-        foreach (var dependent in smil.Elements)
+        smil.Work += _dependents.Count + 1;
+        for (var i = 0; i < _dependents.Count; i++)
         {
-            foreach (var condition in dependent._conditions)
+            var (dependent, condition) = _dependents[i];
+            if (condition.Kind == ConditionKind.Repeat && condition.Repeat == repeat)
             {
-                if (condition.Kind == ConditionKind.Repeat && ReferenceEquals(condition.Base, this) && condition.Repeat == repeat)
-                {
-                    dependent.AddInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, time + condition.Offset, InstanceOrigin.SyncBase);
-                }
+                dependent.AddInstanceTime(condition.IsBegin ? dependent._beginTimes : dependent._endTimes, time + condition.Offset, InstanceOrigin.SyncBase);
             }
         }
     }
@@ -696,16 +748,7 @@ public partial class SvgAnimationElement
         var end = SmilTime.Indefinite;
         if (_endTimes.Count > 0)
         {
-            var next = SmilTime.Unresolved;
-            foreach (var (time, _) in _endTimes)
-            {
-                if (time > begin)
-                {
-                    next = time;
-                    break;
-                }
-            }
-
+            var next = GetFirstAfter(_endTimes, begin);
             if (!next.IsUnresolved)
             {
                 end = next;
@@ -760,14 +803,9 @@ public partial class SvgAnimationElement
     /// </summary>
     private SmilInterval ResolveInterval(SmilTime beginAfter, SmilTime endAfter)
     {
-        var index = 0;
         for (var guard = 0; guard < 10_000; guard++)
         {
-            while (index < _beginTimes.Count && _beginTimes[index].Time < beginAfter)
-            {
-                index++;
-            }
-
+            var index = LowerBound(_beginTimes, beginAfter);
             if (index >= _beginTimes.Count)
                 break;
 
@@ -791,16 +829,7 @@ public partial class SvgAnimationElement
         return SmilInterval.Unresolved;
     }
 
-    private SmilTime GetNextBeginAfter(SmilTime time)
-    {
-        foreach (var (begin, _) in _beginTimes)
-        {
-            if (begin > time)
-                return begin;
-        }
-
-        return SmilTime.Unresolved;
-    }
+    private SmilTime GetNextBeginAfter(SmilTime time) => GetFirstAfter(_beginTimes, time);
 
     // ----------------------------------------------------------------------------------------------------------------
     // The intervals and the active state

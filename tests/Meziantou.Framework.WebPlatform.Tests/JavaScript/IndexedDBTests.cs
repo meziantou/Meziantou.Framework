@@ -104,6 +104,205 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
+    {
+        var document = Load("""
+            <script>
+              const request = indexedDB.open('db');
+              request.onsuccess = () => document.title = 'success';
+              request.onerror = () => document.title = request.error.name + ': ' + request.error.message;
+            </script>
+            """, new FailingBackend());
+
+        Assert.Empty(_errors);
+        Assert.Equal("UnknownError: The database could not be opened", document.Title);
+    }
+
+    [Fact]
+    public void Quota_LimitsTheDatabasesOfAnOrigin()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              const request = indexedDB.open('db');
+              request.onupgradeneeded = () => request.result.createObjectStore('store');
+              request.onsuccess = () => {
+                const db = request.result;
+                const put = value => new Promise(resolve => {
+                  const transaction = db.transaction('store', 'readwrite');
+                  const store = transaction.objectStore('store');
+                  store.put(value, 'key').onerror = e => log.push(e.target.error.name);
+                  transaction.oncomplete = () => resolve('complete');
+                  transaction.onabort = () => resolve('abort ' + transaction.error.name);
+                });
+                (async () => {
+                  log.push(await put('small'));
+                  log.push(await put('x'.repeat(10000)));
+                  document.title = log.join();
+                })();
+              };
+            </script>
+            """, new InMemoryIndexedDBBackend { Quota = 4096 });
+
+        Assert.Empty(_errors);
+        Assert.Equal("complete,QuotaExceededError,abort QuotaExceededError", document.Title);
+    }
+
+    [Fact]
+    public void Quota_ChargesOnlyTheGrowthOfAReplacedRecord()
+    {
+        // The quota is the usage of the database with one record: replacing it with the same or a smaller value does not grow it
+        var probe = new InMemoryIndexedDBBackend();
+        CreateObjectStore(probe, "db");
+        PutRecord(probe, "db", [1], new byte[100]);
+        var backend = new InMemoryIndexedDBBackend { Quota = probe.GetUsage("https://example.com") };
+        CreateObjectStore(backend, "db");
+        PutRecord(backend, "db", [1], new byte[100]);
+
+        PutRecord(backend, "db", [1], new byte[100]);
+        PutRecord(backend, "db", [1], new byte[50]);
+        PutRecord(backend, "db", [1], new byte[100]);
+        Assert.Throws<QuotaExceededError>(() => PutRecord(backend, "db", [1], new byte[101]));
+        Assert.Equal(backend.Quota, backend.GetUsage("https://example.com"));
+    }
+
+    [Fact]
+    public void Quota_ChargesTheRecordsOfACreatedIndex()
+    {
+        const string WriteRecordScript = """
+            <script>
+              const request = indexedDB.open('db', 1);
+              request.onupgradeneeded = () => request.result.createObjectStore('store');
+              request.onsuccess = () => {
+                const db = request.result;
+                const transaction = db.transaction('store', 'readwrite');
+                transaction.objectStore('store').put({ name: 'x'.repeat(1000) }, 'key');
+                transaction.oncomplete = () => { db.close(); document.title = 'written'; };
+              };
+            </script>
+            """;
+        const string CreateIndexScript = """
+            <script>
+              let transactionError;
+              const request = indexedDB.open('db', 2);
+              request.onupgradeneeded = () => {
+                request.transaction.onabort = () => transactionError = request.transaction.error.name;
+                request.transaction.objectStore('store').createIndex('name', 'name');
+              };
+              request.onsuccess = () => document.title = 'success';
+              request.onerror = () => document.title = transactionError + ',' + request.error.name;
+            </script>
+            """;
+
+        // The quota allows the record, but not the records of the index
+        var probe = new InMemoryIndexedDBBackend();
+        Assert.Equal("written", Load(WriteRecordScript, probe).Title);
+        var usageWithoutIndex = probe.GetUsage("https://example.com");
+        Assert.Equal("success", Load(CreateIndexScript, probe).Title);
+        var usageWithIndex = probe.GetUsage("https://example.com");
+        var backend = new InMemoryIndexedDBBackend { Quota = usageWithIndex - 100 };
+        Assert.True(backend.Quota > usageWithoutIndex + 128 + 100);
+
+        Assert.Equal("written", Load(WriteRecordScript, backend).Title);
+        Assert.Equal("QuotaExceededError,AbortError", Load(CreateIndexScript, backend).Title);
+        Assert.Empty(_errors);
+        Assert.Equal(usageWithoutIndex, backend.GetUsage("https://example.com"));
+        Assert.Equal(1, backend.GetDatabase("https://example.com", "db")!.Version);
+    }
+
+    [Fact]
+    public void Quota_IsSharedByTheDatabasesWrittenInParallel()
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var backend = new InMemoryIndexedDBBackend { Quota = 100_000 };
+            var databases = Enumerable.Range(0, Math.Max(4, Environment.ProcessorCount)).Select(i => "db" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+            foreach (var database in databases)
+            {
+                CreateObjectStore(backend, database);
+            }
+
+            using var barrier = new Barrier(databases.Length);
+            Parallel.ForEach(databases, new ParallelOptions { MaxDegreeOfParallelism = databases.Length }, database =>
+            {
+                barrier.SignalAndWait();
+                for (var i = 0; ; i++)
+                {
+                    try
+                    {
+                        PutRecord(backend, database, BitConverter.GetBytes(i), new byte[100]);
+                    }
+                    catch (QuotaExceededError)
+                    {
+                        return;
+                    }
+                }
+            });
+
+            Assert.InRange(backend.GetUsage("https://example.com"), backend.Quota - 200, backend.Quota);
+        }
+    }
+
+    private static void CreateObjectStore(InMemoryIndexedDBBackend backend, string database)
+    {
+        using var transaction = backend.BeginTransaction("https://example.com", database, IdbTransactionMode.VersionChange, []);
+        transaction.SetVersion(1);
+        transaction.CreateObjectStore(new IndexedDBObjectStoreSchema { Id = 1, Name = "store" });
+        transaction.Commit();
+    }
+
+    private static void PutRecord(InMemoryIndexedDBBackend backend, string database, byte[] key, byte[] value)
+    {
+        using var transaction = backend.BeginTransaction("https://example.com", database, IdbTransactionMode.ReadWrite, [1]);
+        try
+        {
+            transaction.PutRecord(1, key, value, []);
+        }
+        catch (QuotaExceededError)
+        {
+            transaction.Abort();
+            throw;
+        }
+
+        transaction.Commit();
+    }
+
+    [Fact]
+    public void Coordinator_ForgetsTheDatabasesWithoutConnection()
+    {
+        var backend = new InMemoryIndexedDBBackend();
+        var document = Load("""
+            <script>
+              const done = request => new Promise(resolve => { request.onsuccess = () => resolve(request.result); request.onerror = () => resolve(); });
+              (async () => {
+                for (let i = 0; i < 100; i++)
+                  await done(indexedDB.deleteDatabase('missing-' + i));
+                const closed = await done(indexedDB.open('closed'));
+                closed.close();
+                window.kept = await done(indexedDB.open('kept'));
+                document.title = 'done';
+              })();
+            </script>
+            """, backend);
+
+        Assert.Equal("done", document.Title);
+
+        // Only the state of the database that has a connection is kept
+        Assert.Equal(1, backend.Coordinator.DatabaseCount);
+    }
+
+    private sealed class FailingBackend : IndexedDBBackend
+    {
+        public override IReadOnlyList<IndexedDBDatabaseInfo> GetDatabases(string origin) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override IndexedDBDatabaseSchema? GetDatabase(string origin, string name) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override void DeleteDatabase(string origin, string name) => throw new IOException("C:\\Users\\name\\db is locked");
+
+        public override IndexedDBBackendTransaction BeginTransaction(string origin, string name, IdbTransactionMode mode, IReadOnlyList<long> objectStoreIds) => throw new IOException("C:\\Users\\name\\db is locked");
+    }
+
+    [Fact]
     public void StorageBuckets_DeletingABucketOfACredentiallessIframeKeepsTheBucketOfThePage()
     {
         var document = Load("""
@@ -389,6 +588,33 @@ public sealed class IndexedDBTests : IDisposable
         registry.DeleteAll(context, storageKey);
         Assert.Equal(1, caches.MarkerReads);
         Assert.Empty(registry.Keys(window, context, storageKey));
+    }
+
+    [Fact]
+    public void StorageEstimate_FailingBackend_DoesNotExposeTheMessageOfTheException()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = _loader, CacheStorage = new FailingUsageCacheStorageBackend() });
+        context.Navigate("https://example.com/", _ => "<script>navigator.storage.estimate().catch(e => document.title = e.name + '|' + e.message)</script>");
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("TypeError|The usage of the storage could not be estimated", context.Document.Title);
+    }
+
+    private sealed class FailingUsageCacheStorageBackend : CacheStorageBackend
+    {
+        private readonly InMemoryCacheStorageBackend _storage = new();
+
+        public override long GetUsage(string origin) => throw new InvalidOperationException(@"C:\host\caches.db is locked");
+
+        public override IReadOnlyList<string> GetCacheNames(string origin) => _storage.GetCacheNames(origin);
+
+        public override bool CreateCache(string origin, string name) => _storage.CreateCache(origin, name);
+
+        public override bool DeleteCache(string origin, string name) => _storage.DeleteCache(origin, name);
+
+        public override IReadOnlyList<CacheEntry> GetEntries(string origin, string name, string? urlWithoutQuery) => _storage.GetEntries(origin, name, urlWithoutQuery);
+
+        public override void ApplyBatch(string origin, string name, IReadOnlyList<long> removedEntryIds, IReadOnlyList<CacheEntry> addedEntries) => _storage.ApplyBatch(origin, name, removedEntryIds, addedEntries);
     }
 
     [Fact]

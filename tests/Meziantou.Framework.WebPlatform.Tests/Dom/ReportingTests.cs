@@ -121,6 +121,36 @@ public sealed class ReportingTests : IDisposable
     }
 
     [Fact]
+    public void NetworkErrorLogging_TheNumberOfPoliciesIsLimited()
+    {
+        var cache = new NetworkErrorLoggingCache();
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        void AddPolicy(string host, int maxAge = 86400, string extra = "")
+            => cache.ProcessResponse(Url($"https://{host}/"), [new("NEL", $$"""{"report_to": "nel", "max_age": {{maxAge}}{{extra}}}"""), new("Reporting-Endpoints", "nel=\"/reports\"")], now);
+
+        AddPolicy("example.com", extra: ", \"include_subdomains\": true");
+        AddPolicy("short.example", maxAge: 60);
+        for (var i = 2; i < 1000; i++)
+        {
+            AddPolicy($"a{i}.test");
+        }
+
+        Assert.Equal(1000, cache.GetPolicyCount(now));
+        now = now.AddMinutes(2);
+
+        // The expired policies are evicted first, then the least recently used ones
+        AddPolicy("b1.test");
+        Assert.Equal(1000, cache.GetPolicyCount(now));
+        Assert.Equal("https://example.com", cache.ChoosePolicy(Url("https://a.b.example.com/"), now)?.Policy.Origin);
+        AddPolicy("b2.test");
+        Assert.Equal(1000, cache.GetPolicyCount(now));
+        Assert.NotNull(cache.ChoosePolicy(Url("https://example.com/"), now));
+        Assert.Null(cache.ChoosePolicy(Url("https://a2.test/"), now));
+        Assert.NotNull(cache.ChoosePolicy(Url("https://a3.test/"), now));
+        Assert.NotNull(cache.ChoosePolicy(Url("https://b2.test/"), now));
+    }
+
+    [Fact]
     public void NetworkErrorLogging_IsDisabledByDefault()
     {
         Load("<img src='/image.png'>", [

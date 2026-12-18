@@ -155,36 +155,34 @@ internal sealed partial class CssRuleParser
         CssParser.ConsumeStylesheetContents(new CssComponentValueStream(values), nodes, reportErrors: false);
         ListPool<CssComponentValue>.Return(values);
         var rules = new List<CssRule>(nodes.Count);
+        var orderState = 0;
         foreach (var node in nodes)
         {
             var rule = ConvertRule(node, CssRuleContext.TopLevel);
             if (rule is null)
                 continue;
 
-            // The @import and @namespace rules after other rules are ignored (https://drafts.csswg.org/css-cascade-5/#at-import)
-            if (rule is CssImportRule && (!allowImport || !CanAppend(rules, rule)))
+            // The @import and @namespace rules after other rules are ignored (https://drafts.csswg.org/css-cascade-5/#at-import).
+            // The state of the order of the rules is updated as they are appended, so that the rules are not checked again
+            // for each @import and @namespace rule.
+            if (rule is CssImportRule && !allowImport)
+                continue;
+
+            var nextOrderState = GetNextOrderState(orderState, rule);
+            if (nextOrderState < 0)
                 continue;
 
             if (rule is CssNamespaceRule namespaceRule)
             {
-                if (!CanAppend(rules, rule))
-                    continue;
-
                 AddNamespace(namespaceRule);
             }
 
+            orderState = nextOrderState;
             rules.Add(rule);
         }
 
         ListPool<CssSyntaxNode>.Return(nodes);
         return rules;
-    }
-
-    /// <summary>Returns whether the rule can be appended at the end of the rules of a style sheet.</summary>
-    private static bool CanAppend(List<CssRule> rules, CssRule rule)
-    {
-        var copy = new List<CssRule>(rules) { rule };
-        return IsValidOrder(copy);
     }
 
     /// <summary>
@@ -196,28 +194,28 @@ internal sealed partial class CssRuleParser
         var state = 0;
         foreach (var rule in rules)
         {
-            switch (rule)
-            {
-                case CssImportRule:
-                    if (state > 0)
-                        return false;
-
-                    break;
-                case CssLayerStatementRule when state == 0:
-                    break;
-                case CssNamespaceRule:
-                    if (state > 1)
-                        return false;
-
-                    state = 1;
-                    break;
-                default:
-                    state = 2;
-                    break;
-            }
+            state = GetNextOrderState(state, rule);
+            if (state < 0)
+                return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Returns the state of the order of the rules (see <see cref="IsValidOrder"/>) after a rule: 0 while there are only
+    /// @import rules and @layer statements, 1 after a @namespace rule, 2 after another rule, or -1 when the rule cannot follow
+    /// the previous ones.
+    /// </summary>
+    private static int GetNextOrderState(int state, CssRule rule)
+    {
+        return rule switch
+        {
+            CssImportRule => state > 0 ? -1 : state,
+            CssLayerStatementRule when state == 0 => state,
+            CssNamespaceRule => state > 1 ? -1 : 1,
+            _ => 2,
+        };
     }
 
     /// <summary>Parses a rule (https://drafts.csswg.org/css-syntax-3/#parse-a-rule) and keeps the source for the original text.</summary>
@@ -444,13 +442,15 @@ internal sealed partial class CssRuleParser
         var nodes = ListPool<CssSyntaxNode>.Rent();
         CssParser.ConsumeBlockContents(new CssComponentValueStream(block), nodes);
         List<CssDeclarationEntry>? nested = null;
+        var index = new DeclarationBlockIndex();
+        var nestedIndex = new DeclarationBlockIndex();
         foreach (var node in nodes)
         {
             if (node is CssDeclaration declaration)
             {
                 if (declarations is not null && parent.ChildRules.Count == 0)
                 {
-                    CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks);
+                    CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks, index);
                 }
                 else
                 {
@@ -460,7 +460,7 @@ internal sealed partial class CssRuleParser
                         parent.AddChildRule(new CssNestedDeclarations(nested));
                     }
 
-                    CssStyleDeclaration.AppendDeclaration(declaration, _source, nested, atRule: null, _quirks);
+                    CssStyleDeclaration.AppendDeclaration(declaration, _source, nested, atRule: null, _quirks, nestedIndex);
                 }
 
                 continue;
@@ -469,12 +469,26 @@ internal sealed partial class CssRuleParser
             if (ConvertRule(node, CssRuleContext.Nested) is { } child)
             {
                 // A CSSNestedDeclarations rule is created for the declarations after this rule
+                if (nested is not null)
+                {
+                    nestedIndex.Complete(nested);
+                }
+
                 nested = null;
                 parent.AddChildRule(child);
             }
         }
 
         ListPool<CssSyntaxNode>.Return(nodes);
+        if (declarations is not null)
+        {
+            index.Complete(declarations);
+        }
+
+        if (nested is not null)
+        {
+            nestedIndex.Complete(nested);
+        }
 
         // Remove the empty nested declarations (e.g. only invalid declarations)
         parent.ChildRules.RemoveAll(r => r is CssNestedDeclarations { Style.Length: 0 });
@@ -1364,7 +1378,8 @@ internal sealed partial class CssRuleParser
     /// </summary>
     private List<CssPrivateDeclaration> ParsePrivateDeclarations(List<CssComponentValue> block)
     {
-        var result = new List<CssPrivateDeclaration>();
+        var declarations = new List<CssPrivateDeclaration>();
+        var lastIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
         var start = 0;
         for (var i = 0; i <= block.Count; i++)
         {
@@ -1373,12 +1388,24 @@ internal sealed partial class CssRuleParser
 
             if (ParsePrivateDeclaration(block[start..i]) is { } declaration)
             {
-                // As in a declaration block, the last declaration of a name replaces the previous ones
-                result.RemoveAll(existing => existing.Name == declaration.Name);
-                result.Add(declaration);
+                lastIndexes[declaration.Name] = declarations.Count;
+                declarations.Add(declaration);
             }
 
             start = i + 1;
+        }
+
+        // As in a declaration block, the last declaration of a name replaces the previous ones
+        if (lastIndexes.Count == declarations.Count)
+            return declarations;
+
+        var result = new List<CssPrivateDeclaration>(lastIndexes.Count);
+        for (var i = 0; i < declarations.Count; i++)
+        {
+            if (lastIndexes[declarations[i].Name] == i)
+            {
+                result.Add(declarations[i]);
+            }
         }
 
         return result;
@@ -1438,6 +1465,7 @@ internal sealed partial class CssRuleParser
         if (ValueMatcher.IsEmptyOrWhitespace(values))
             return result;
 
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var argument in ValueMatcher.SplitAtCommas(values))
         {
             var parameter = ValueMatcher.TrimWhitespace(argument);
@@ -1446,7 +1474,7 @@ internal sealed partial class CssRuleParser
 
             // The same name more than once makes the rule invalid
             var name = nameToken.Value;
-            if (result.Exists(p => p.Name == name))
+            if (!names.Add(name))
                 return null;
 
             var colon = parameter.FindIndex(v => v is CssPreservedToken { Type: CssTokenType.Colon });
@@ -1541,14 +1569,17 @@ internal sealed partial class CssRuleParser
             return null;
 
         var declarations = new List<CssDeclarationEntry>();
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(rule.Block.Value)))
         {
             // !important declarations and the animation properties are ignored in keyframes (https://drafts.csswg.org/css-animations/#keyframes)
             if (node is CssDeclaration { Important: false } declaration && CssStyleDeclaration.IsAllowedInKeyframe(declaration.Name))
             {
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks, index);
             }
         }
+
+        index.Complete(declarations);
 
         return new CssKeyframeRule(keys, declarations);
     }

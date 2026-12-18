@@ -12,6 +12,11 @@ internal sealed class PartElementMap
 {
     private readonly Dictionary<(Element Element, string? PseudoElement), List<string>> _names = [];
 
+    // The elements (and pseudo-elements) of each name, in the order they were added, and the pairs of the map: the names
+    // forwarded by exportparts are looked up by name, and the pairs are added once
+    private readonly Dictionary<string, List<(Element Element, string? PseudoElement)>> _elements = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Name, Element Element, string? PseudoElement)> _entries = [];
+
     public static PartElementMap Empty { get; } = new();
 
     public bool IsEmpty => _names.Count == 0;
@@ -21,16 +26,23 @@ internal sealed class PartElementMap
 
     private void Add(string name, Element element, string? pseudoElement)
     {
+        if (!_entries.Add((name, element, pseudoElement)))
+            return;
+
         if (!_names.TryGetValue((element, pseudoElement), out var names))
         {
             names = [];
             _names[(element, pseudoElement)] = names;
         }
 
-        if (!names.Contains(name, StringComparer.Ordinal))
+        names.Add(name);
+        if (!_elements.TryGetValue(name, out var elements))
         {
-            names.Add(name);
+            elements = [];
+            _elements[name] = elements;
         }
+
+        elements.Add((element, pseudoElement));
     }
 
     /// <summary>https://drafts.csswg.org/css-shadow-1/#calculate-the-part-element-map</summary>
@@ -54,8 +66,13 @@ internal sealed class PartElementMap
 
             var innerRoot = element.AttachedShadowRoot;
             var innerMap = innerRoot is null ? Empty : getMap(innerRoot);
+            var mappings = new HashSet<(string InnerName, string OuterName)>();
             foreach (var (innerName, outerName) in ParsePartMappingList(exportParts))
             {
+                // (a repeated mapping adds the same pairs)
+                if (!mappings.Add((innerName, outerName)))
+                    continue;
+
                 if (innerName.StartsWith("::", StringComparison.Ordinal))
                 {
                     // The pseudo-element of the element. The specification forwards the pseudo-elements of the shadow tree of a
@@ -66,14 +83,11 @@ internal sealed class PartElementMap
                         map.Add(outerName, element, InfraAscii.ToAsciiLowercase(innerName[2..]));
                     }
                 }
-                else if (innerRoot is not null)
+                else if (innerRoot is not null && innerMap._elements.TryGetValue(innerName, out var innerElements))
                 {
-                    foreach (var ((innerElement, innerPseudoElement), names) in innerMap._names)
+                    foreach (var (innerElement, innerPseudoElement) in innerElements)
                     {
-                        if (names.Contains(innerName, StringComparer.Ordinal))
-                        {
-                            map.Add(outerName, innerElement, innerPseudoElement);
-                        }
+                        map.Add(outerName, innerElement, innerPseudoElement);
                     }
                 }
             }

@@ -11,6 +11,12 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 public sealed class PaymentMethodManifest
 {
+    /// <summary>The maximum number of entries of <c>default_applications</c> (as in Chromium).</summary>
+    internal const int MaxDefaultApplications = 100;
+
+    /// <summary>The maximum number of entries of <c>supported_origins</c> (as in Chromium).</summary>
+    internal const int MaxSupportedOrigins = 100_000;
+
     private PaymentMethodManifest(IReadOnlyList<string> defaultApplications, IReadOnlyList<string> supportedOrigins)
     {
         DefaultApplications = defaultApplications;
@@ -30,7 +36,8 @@ public sealed class PaymentMethodManifest
     /// Validates and parses a payment method manifest (https://w3c.github.io/payment-method-manifest/#validate-and-parse):
     /// returns null when the content is not a JSON object, or when its <c>default_applications</c> or <c>supported_origins</c>
     /// member is not a non-empty array of valid URLs (<c>https:</c> URLs, relative to <paramref name="url"/>, for the
-    /// applications; <c>https:</c> origins for the supported origins). The other members are ignored.
+    /// applications; <c>https:</c> origins for the supported origins), or when it has more than 100 default applications or
+    /// 100,000 supported origins (as in Chromium). The other members are ignored.
     /// </summary>
     /// <param name="content">The content of the manifest, encoded as UTF-8.</param>
     /// <param name="url">The URL of the manifest, against which the URLs of the applications are resolved.</param>
@@ -85,16 +92,17 @@ public sealed class PaymentMethodManifest
             var defaultApplications = new List<string>();
             if (defaultApplicationsValue is { } defaultApps)
             {
-                if (defaultApps.ValueKind != JsonValueKind.Array || defaultApps.GetArrayLength() == 0)
+                if (defaultApps.ValueKind != JsonValueKind.Array || defaultApps.GetArrayLength() is 0 or > MaxDefaultApplications)
                     return null;
 
+                var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var defaultApp in defaultApps.EnumerateArray())
                 {
                     if (defaultApp.ValueKind != JsonValueKind.String || UrlParser.Parse(defaultApp.GetString()!, url) is not { Scheme: "https" } defaultAppUrl)
                         return null;
 
                     var serialized = defaultAppUrl.Serialize();
-                    if (!defaultApplications.Contains(serialized, StringComparer.Ordinal))
+                    if (seen.Add(serialized))
                     {
                         defaultApplications.Add(serialized);
                     }
@@ -104,8 +112,10 @@ public sealed class PaymentMethodManifest
             var supportedOrigins = new List<string>();
             if (supportedOriginsValue is { } origins)
             {
-                if (origins.ValueKind != JsonValueKind.Array || origins.GetArrayLength() == 0)
+                if (origins.ValueKind != JsonValueKind.Array || origins.GetArrayLength() is 0 or > MaxSupportedOrigins)
                     return null;
+
+                var seen = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (var supportedOrigin in origins.EnumerateArray())
                 {
@@ -118,7 +128,7 @@ public sealed class PaymentMethodManifest
                         return null;
 
                     var serialized = originUrl.SerializeOrigin();
-                    if (!supportedOrigins.Contains(serialized, StringComparer.Ordinal))
+                    if (seen.Add(serialized))
                     {
                         supportedOrigins.Add(serialized);
                     }

@@ -11,6 +11,9 @@ internal static class FlacDecoder
 {
     private const int StreamInfoBlockType = 0;
 
+    /// <summary>The largest size of a frame header: the sync code and the codes (4), the coded number (7), the block size (2), the sample rate (2), the CRC (1).</summary>
+    private const int MaxFrameHeaderSize = 16;
+
     /// <summary>Returns the offset of the <c>fLaC</c> marker: at the start of the data, or after an ID3v2 tag.</summary>
     public static bool TryGetStreamOffset(ReadOnlySpan<byte> data, out int offset)
     {
@@ -82,8 +85,11 @@ internal static class FlacDecoder
             }
             catch (InvalidDataException) when (output.Frames > 0)
             {
-                // A corrupted frame after valid ones: resynchronizes on the next frame header
-                reader = new BitReader(data, start + 1);
+                // A corrupted frame after valid ones: resynchronizes on the next frame header. A frame whose header is valid is
+                // skipped up to the data its subframes read, as libFLAC does: searching from the byte after its header would read
+                // the same data again for each header inside it. A corrupted header may have read the start of the next frame.
+                var failed = reader.BytePosition;
+                reader = new BitReader(data, failed - start <= MaxFrameHeaderSize ? start + 1 : failed);
                 continue;
             }
 

@@ -93,6 +93,23 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void ObjectUrl_IsNotResolvedByAnotherOrigin()
+    {
+        // The frame is sandboxed: its origin is opaque, and the URL of the media source of its parent is not resolved
+        var document = Load("""
+            const url = URL.createObjectURL(source);
+            source.addEventListener('sourceopen', () => log.push('sourceopen'));
+            window.onmessage = e => { log.push(e.data, source.readyState); done(); };
+            const frame = document.createElement('iframe');
+            frame.sandbox = 'allow-scripts';
+            frame.srcdoc = '<video src="' + url + '" onerror="parent.postMessage(\'error \' + this.error.code, \'*\')"></video>';
+            document.body.append(frame);
+            """);
+
+        Assert.Equal("error 4|closed", document.Title);
+    }
+
+    [Fact]
     public void IsTypeSupported_AsksTheBackend()
     {
         var document = Load("""
@@ -157,6 +174,60 @@ public sealed class MediaSourceTests : IDisposable
         var media = parser.Parse(segment);
         Assert.Equal(MediaSegmentParseStatus.MediaSegment, media.Status);
         Assert.Equal(MediaContainer.MaxSamples, media.Frames.Count);
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        static byte[] Box(ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload) => [.. BigEndian(8 + payload.Length), .. type, .. payload];
+
+        static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void MediaContainer_SegmentIndexes_ReadOnlyTheReferencesOfTheBox()
+    {
+        // Each segment index declares 65,535 references and has none: the references outside of the box are not read
+        byte[] sidx = [0, 0, 0, 32, .. "sidx"u8, .. new byte[4], 0, 0, 0, 1, 0, 0, 0x03, 0xE8, .. new byte[10], 0xFF, 0xFF];
+        var data = new byte[sidx.Length * 50_000];
+        for (var offset = 0; offset < data.Length; offset += sidx.Length)
+        {
+            sidx.CopyTo(data, offset);
+        }
+
+        var container = CpuTimeBudget.Run("Reading many segment indexes", TimeSpan.FromSeconds(1), () =>
+        {
+            MediaContainer.Parse(data);
+            return MediaContainer.SniffContainer(data);
+        });
+        Assert.Equal("mp4", container);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void MediaContainer_SizesInSamples_AreSearchedInABudgetSharedByTheTracks()
+    {
+        // 64 H.264 tracks whose single chunk has the largest number of samples of one byte: the samples after the end of the
+        // file are not read, and the samples read by all the tracks are limited
+        byte[] visualEntry = [0, 0, 0, 0, 0, 0, 0, 1, .. new byte[16], 0, 64, 0, 48, 0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1, .. new byte[32], 0, 0x18, 0xFF, 0xFF];
+        var stbl = Box("stbl"u8, [
+            .. FullBox("stsd"u8, 0, [0, 0, 0, 1, .. Box("avc1"u8, [.. visualEntry, .. Box("avcC"u8, [1, 0x42, 0xC0, 0x1E, 0xFF, 0xE0, 0])])]),
+            .. FullBox("stts"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsc"u8, 0, [0, 0, 0, 1, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsz"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF]),
+            .. FullBox("stco"u8, 0, [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ]);
+        var trak = Box("trak"u8, [
+            .. FullBox("tkhd"u8, 3, [.. new byte[8], 0, 0, 0, 1, .. new byte[60], 0, 64, 0, 0, 0, 48, 0, 0]),
+            .. Box("mdia"u8, [
+                .. FullBox("mdhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0x55, 0xC4, 0, 0]),
+                .. FullBox("hdlr"u8, 0, [0, 0, 0, 0, .. "vide"u8, .. new byte[13]]),
+                .. Box("minf"u8, stbl),
+            ]),
+        ]);
+        var mvhd = FullBox("mvhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, .. new byte[70], 0, 0, 0, 2]);
+        byte[] data = [.. Box("moov"u8, [.. mvhd, .. Enumerable.Range(0, MediaContainer.MaxTracks).SelectMany(_ => trak)]), .. Box("mdat"u8, new byte[1024 * 1024])];
+
+        var info = CpuTimeBudget.Run("Reading the sample sizes of many tracks", TimeSpan.FromSeconds(1), () => MediaContainer.Parse(data));
+        Assert.NotNull(info);
+        Assert.Equal(MediaContainer.MaxTracks, info.Tracks.Count);
 
         static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
@@ -391,6 +462,88 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void QuotaExceededError_CountsTheFramesOfTheSegmentsWithFewBytes()
+    {
+        var document = Load("""
+            await open();
+            const buffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            buffer.mode = 'sequence';
+            await append(buffer, 'init a=1\n');
+
+            // 250 frames in about 2 KiB: each frame counts 64 bytes, more than the capacity of 12 KiB
+            await append(buffer, 'media' + Array.from({ length: 250 }, (_, i) => ' 1:' + i + ':1').join('') + '\n');
+            try {
+              await append(buffer, 'media 1:0:1\n');
+              log.push('appended');
+            } catch (e) {
+              log.push(e.name);
+            }
+
+            done();
+            """);
+
+        Assert.Equal("QuotaExceededError", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void QuotaExceededError_IsThrownWhenTheIncompleteSegmentExceedsTheCapacity()
+    {
+        var document = Load("""
+            await open();
+            const buffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            await append(buffer, 'init a=1\n');
+
+            // A segment whose end never comes: its bytes are kept until the capacity (12 KiB) is reached
+            await append(buffer, 'media 1:0:1');
+            let count = 0;
+            try {
+              for (; count < 100; count++) await append(buffer, ' '.repeat(1000));
+            } catch (e) {
+              log.push(e.name, buffer.updating);
+            }
+
+            log.push(count);
+            done();
+            """);
+
+        Assert.Equal("QuotaExceededError|false|12", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
+    public void QuotaExceededError_UsesTheVideoCapacityBeforeTheFirstInitializationSegment()
+    {
+        var document = Load("""
+            await open();
+            const videoBuffer = source.addSourceBuffer('video/fake; codecs="f1"');
+            const audioBuffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            const segment = (text, length) => {
+              const data = new Uint8Array(length).fill(32);
+              data.set(encode(text));
+              data[length - 1] = 10;
+              return data;
+            };
+
+            // The tracks are not known yet: the first append (20 MiB of video) fits the capacity of a video buffer (150 MiB)
+            videoBuffer.appendBuffer(segment('init v=2:320x240\nmedia 2:0:1:k', 20 * 1024 * 1024));
+            await event(videoBuffer, 'updateend');
+            log.push(ranges(videoBuffer.buffered));
+
+            // The capacity of a buffer whose tracks are audio tracks is 12 MiB
+            await append(audioBuffer, 'init a=1\n');
+            try {
+              audioBuffer.appendBuffer(segment('media 1:0:1', 13 * 1024 * 1024));
+              log.push('appended');
+            } catch (e) {
+              log.push(e.name);
+            }
+
+            done();
+            """, new FakeBackend { DefaultCapacity = true });
+
+        Assert.Equal("[0,1)|QuotaExceededError", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
     public void ManagedMediaSource_StreamsUntilTheElementHasEnoughData()
     {
         var document = Load("""
@@ -585,6 +738,34 @@ public sealed class MediaSourceTests : IDisposable
         Assert.InRange(record.Length, ClearKey.MaxResponseLength + 1, ClearKey.MaxStoredSessionLength);
         Assert.Equal(ClearKey.MaxKeyCount, ClearKey.ParseStoredSession(record)?.Keys?.Count);
         Assert.Null(ClearKey.ParseResponse(record));
+    }
+
+    [Fact]
+    public void EncryptedMedia_PersistentLicense_IsLimitedByTheQuotaOfTheStorage()
+    {
+        const string PersistentPrelude = EncryptedMediaPrelude + """
+            const persistentConfiguration = { ...configuration, persistentState: 'required', sessionTypes: ['persistent-license'] };
+            const keys = await (await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [persistentConfiguration])).createMediaKeys();
+            """;
+        var document = Load(PersistentPrelude + """
+            const session = keys.createSession('persistent-license');
+            session.generateRequest('keyids', keyIdsInitData);
+            await event(session, 'message');
+            try { await session.update(license('persistent-license')); } catch (e) { log.push(e.name); }
+            done();
+            """, mediaKeysStorage: new InMemoryMediaKeysStorageBackend { Quota = 16 });
+        Assert.Equal("QuotaExceededError", document.Title);
+
+        // The quota applies to each origin; a session that replaces another one counts the difference of their sizes
+        var storage = new InMemoryMediaKeysStorageBackend { Quota = 1000 };
+        storage.Save("https://example.com", "org.w3.clearkey", "1", new byte[600]);
+        Assert.Throws<QuotaExceededError>(() => storage.Save("https://example.com", "org.w3.clearkey", "2", new byte[600]));
+        Assert.False(storage.Exists("https://example.com", "org.w3.clearkey", "2"));
+        storage.Save("https://other.example", "org.w3.clearkey", "2", new byte[600]);
+        storage.Save("https://example.com", "org.w3.clearkey", "1", new byte[100]);
+        storage.Save("https://example.com", "org.w3.clearkey", "2", new byte[600]);
+        Assert.True(storage.Delete("https://example.com", "org.w3.clearkey", "2"));
+        storage.Save("https://example.com", "org.w3.clearkey", "3", new byte[600]);
     }
 
     [Theory]
@@ -791,6 +972,9 @@ public sealed class MediaSourceTests : IDisposable
 
     private sealed class FakeBackend : MediaBackend
     {
+        /// <summary>Whether the source buffers have the default capacity of the library (instead of 12 KiB).</summary>
+        public bool DefaultCapacity { get; init; }
+
         public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs)
         {
             if (mimeType is not ("video/fake" or "audio/fake" or "video/mp4" or "audio/mp4"))
@@ -801,16 +985,16 @@ public sealed class MediaSourceTests : IDisposable
 
         public override MediaPlayer? CreatePlayer(MediaResource resource) => null;
 
-        public override MediaSegmentParser? CreateSegmentParser(string mimeType, IReadOnlyList<string> codecs) => mimeType is "video/fake" or "audio/fake" or "video/mp4" or "audio/mp4" ? new FakeParser() : null;
+        public override MediaSegmentParser? CreateSegmentParser(string mimeType, IReadOnlyList<string> codecs) => mimeType is "video/fake" or "audio/fake" or "video/mp4" or "audio/mp4" ? new FakeParser(DefaultCapacity ? null : 12 * 1024) : null;
     }
 
     /// <summary>Each line of the byte stream is a segment.</summary>
-    private sealed class FakeParser : MediaSegmentParser
+    private sealed class FakeParser(long? capacity) : MediaSegmentParser
     {
         private readonly HashSet<long> _audioTracks = [];
 
-        /// <summary>A small capacity, to fill a source buffer with a few appends.</summary>
-        public override long? BufferCapacity => 12 * 1024;
+        /// <summary>A small capacity (12 KiB), to fill a source buffer with a few appends.</summary>
+        public override long? BufferCapacity => capacity;
 
         public override MediaSegmentParseResult Parse(ReadOnlyMemory<byte> input)
         {

@@ -139,6 +139,38 @@ public sealed class GridFormattingContextTests : IDisposable
         }
     }
 
+    [Fact(DisableParallelization = true)]
+    public void AutoPlacement_Dense_ItemsLockedToARow_ArePlacedInLinearTime()
+    {
+        // With dense packing, the search of each item locked to a row starts from the first column: it skips the cells of the
+        // items placed before it at once, not one item at a time
+        const int Count = 8000;
+        var columns = new GridAxisPlacement[Count + 2];
+        var rows = new GridAxisPlacement[Count + 2];
+        columns[0] = GridAxisPlacement.Definite(1, 2);
+        rows[0] = GridAxisPlacement.Definite(0, 1);
+        columns[1] = GridAxisPlacement.Definite(3, 5);
+        rows[1] = GridAxisPlacement.Definite(0, 1);
+        for (var i = 2; i < columns.Length; i++)
+        {
+            columns[i] = GridAxisPlacement.Auto(1);
+            rows[i] = GridAxisPlacement.Definite(0, 1);
+        }
+
+        var placed = CpuTimeBudget.Run("Placing items locked to a row with dense packing", TimeSpan.FromSeconds(5), () =>
+        {
+            GridPlacement.PlaceItems(columns, rows, explicitColumns: 1, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: true));
+            return columns;
+        });
+
+        Assert.Equal(GridAxisPlacement.Definite(0, 1), placed[2]);
+        Assert.Equal(GridAxisPlacement.Definite(2, 3), placed[3]);
+        for (var i = 4; i < placed.Length; i++)
+        {
+            Assert.Equal(GridAxisPlacement.Definite(i + 1, i + 2), placed[i]);
+        }
+    }
+
     [Theory(Timeout = 60_000)]
     [InlineData(false)]
     [InlineData(true)]
@@ -235,6 +267,34 @@ public sealed class GridFormattingContextTests : IDisposable
 
         Assert.Equal(10, axis.AutoRepeatCount);
         Assert.Equal(GridExplicitAxis.MaxLine, axis.TrackCount);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ExplicitGrid_ManyRepeatedSegments_AreCountedUpToTheLimitOfTheGrid()
+    {
+        // The number of auto-fill repetitions is computed from the size of at most 10000 other tracks, whatever the number of
+        // repeat() of the track list (the track list has at most 1000 repetitions: the explicit grid is computed many times)
+        const int Count = 900;
+        var html = new System.Text.StringBuilder("<div id=g style='display: grid; grid-template-columns: repeat(auto-fill, 10px)");
+        html.Insert(html.Length, " repeat(10000, 0px)", Count);
+        html.Append("'></div>");
+        var document = Parse(html.ToString());
+        var grid = document.GetStyleEngine().GetStyle(document.GetElementById("g")!).Layout.Grid;
+        Assert.Equal(Count + 1, grid.TemplateColumns.Segments.Length);
+
+        var counts = CpuTimeBudget.Run("Computing an explicit grid with many repeated segments", TimeSpan.FromSeconds(2), () =>
+        {
+            var found = new HashSet<(int AutoRepeatCount, int TrackCount)>();
+            for (var i = 0; i < 200; i++)
+            {
+                var axis = GridExplicitAxis.Create(grid, GridAxis.Columns, size: 100, maxSize: null, minSize: null, gap: 0);
+                found.Add((axis.AutoRepeatCount, axis.TrackCount));
+            }
+
+            return found;
+        });
+
+        Assert.Equal([(10, GridExplicitAxis.MaxLine)], counts);
     }
 
     [Fact]

@@ -24,12 +24,13 @@ public sealed class WorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private Document Load(string html)
+    private Document Load(string html, int maxWorkers = BrowsingContextOptions.DefaultMaxWorkers)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             DocumentLoader = _loader,
+            MaxWorkers = maxWorkers,
             UnhandledScriptError = (_, error) =>
             {
                 lock (_errors)
@@ -108,6 +109,42 @@ public sealed class WorkerTests : IDisposable
         // The fetch of the script of the worker and its first run are children of the start
         Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.fetch" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
         Assert.Contains(listener.Activities, activity => activity.OperationName == "webplatform.script" && activity.ParentSpanId == start.SpanId && Equals(activity.GetTagItem("url.full"), "https://example.com/dir/traced-worker.js"));
+    }
+
+    [Fact]
+    public async Task Workers_AreLimitedInABrowsingContextGroup()
+    {
+        AddScript("https://example.com/dir/worker.js", "postMessage('started');");
+        var document = Load("""
+            <script>
+              const workers = [];
+              function create(type) {
+                return new Promise(resolve => {
+                  const worker = type === 'shared' ? new SharedWorker('worker.js?' + workers.length) : new Worker('worker.js');
+                  workers.push(worker);
+                  worker.onmessage = () => resolve('started');
+                  worker.onerror = () => resolve('error');
+                });
+              }
+
+              (async () => {
+                const log = [await create(), await create(), await create(), await create('shared')];
+
+                // A worker that ends releases its thread
+                workers[0].terminate();
+                let result;
+                for (let i = 0; i < 1000 && result !== 'started'; i++) {
+                  await new Promise(resolve => setTimeout(resolve, 10));
+                  result = await create();
+                }
+
+                log.push(result);
+                document.title = log.join();
+              })();
+            </script>
+            """, maxWorkers: 2);
+
+        Assert.Equal("started,started,error,error,started", await WaitForTitleAsync(document));
     }
 
     [Fact]
@@ -465,6 +502,33 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedWorker_DistinctOpaqueOriginsDoNotShareAWorker()
+    {
+        // The two sandboxed frames have distinct opaque origins, which both serialize to "null": each one gets its own worker,
+        // while the two objects of one frame share theirs
+        var frame = """
+            <script>
+              const script = 'data:text/javascript,' + encodeURIComponent('let count = 0; onconnect = e => e.ports[0].postMessage(++count);');
+              const results = [];
+              for (const i of [1, 2]) {
+                new SharedWorker(script, 'n').port.onmessage = e => { results.push(e.data); if (results.length === 2) parent.postMessage(results.join(','), '*'); };
+              }
+            </script>
+            """;
+        var document = Load($$"""
+            <iframe sandbox="allow-scripts" srcdoc="{{System.Net.WebUtility.HtmlEncode(frame)}}"></iframe>
+            <iframe sandbox="allow-scripts" srcdoc="{{System.Net.WebUtility.HtmlEncode(frame)}}"></iframe>
+            <script>
+              const results = [];
+              onmessage = e => { results.push(e.data); if (results.length === 2) document.title = results.sort().join('|'); };
+            </script>
+            """);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("1,2|1,2", title);
+    }
+
+    [Fact]
     public async Task SharedWorker_CannotReceiveADataChannel()
     {
         AddScript("https://example.com/dir/shared.js", """
@@ -547,6 +611,33 @@ public sealed class WorkerTests : IDisposable
 
         var title = await WaitForTitleAsync(document);
         Assert.Equal("from window true", title);
+    }
+
+    [Fact]
+    public async Task Worker_BlobUrls_AreRevokedWhenTheWorkerOfADestroyedDocumentEnds()
+    {
+        AddScript("https://example.com/dir/blob.js", "postMessage(URL.createObjectURL(new Blob(['hello'])));");
+        var document = Load("""
+            <iframe></iframe>
+            <script>
+              const worker = new frames[0].Worker('blob.js');
+              worker.onmessage = e => document.title = e.data;
+            </script>
+            """);
+
+        var url = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse(await WaitForTitleAsync(document), baseUrl: null)!;
+        var store = Meziantou.Framework.WebPlatform.Dom.FileApi.BlobUrlStore.Get(document);
+        Assert.NotNull(store.Resolve(url));
+
+        // The document that created the worker is destroyed, which ends the worker: the URLs it created are revoked
+        document.QuerySelector("iframe")!.Remove();
+        var stopwatch = Stopwatch.StartNew();
+        while (store.Resolve(url) is not null)
+        {
+            Assert.True(stopwatch.Elapsed < Timeout, "The blob URL of the worker is not revoked");
+            await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

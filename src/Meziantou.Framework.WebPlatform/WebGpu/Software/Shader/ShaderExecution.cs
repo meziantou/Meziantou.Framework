@@ -245,6 +245,8 @@ internal sealed class ShaderExecution
     /// <summary>Prepares an execution released by a previous command for another one: the registers keep their values.</summary>
     public void Reset(ShaderRoot[] roots, ShaderBudget budget)
     {
+        // The statements reserved and not run return to the budget: the other commands of the command buffer can run them
+        Budget.Release(_reservedSteps);
         Roots = roots;
         Budget = budget;
         _reservedSteps = 0;
@@ -267,9 +269,11 @@ internal sealed class ShaderExecution
     /// Counts the statements run by the lanes of a mask. The execution reserves the statements from the budget by chunks: the
     /// batches of a command run in parallel, and a shared counter per statement is contended.
     /// </summary>
-    public void Step(ulong[] mask)
+    public void Step(ulong[] mask) => Charge(ShaderMask.Count(mask));
+
+    /// <summary>Counts work that is not a statement (e.g. a copy of many components, the setup of a workgroup) as a number of statements.</summary>
+    public void Charge(long count)
     {
-        var count = ShaderMask.Count(mask);
         if (count > _reservedSteps)
         {
             _reservedSteps += Budget.Reserve(count - _reservedSteps);
@@ -278,11 +282,27 @@ internal sealed class ShaderExecution
         _reservedSteps -= count;
     }
 
+    /// <summary>The number of components of a value that a statement copies without counting them.</summary>
+    private const int UncountedComponents = 16;
+
+    /// <summary>
+    /// Counts the copy of a value of many components (an array, a structure) by the lanes of a mask: one statement per
+    /// component, so that copying large values in a loop is bounded by the budget as the statements are.
+    /// </summary>
+    public void ChargeComponents(ulong[] mask, int componentCount)
+    {
+        if (componentCount > UncountedComponents)
+        {
+            Charge((long)ShaderMask.Count(mask) * componentCount);
+        }
+    }
+
     // ---- Memory accesses
 
     /// <summary>Loads a value of a type from the memory a pointer register points to.</summary>
     public void Load(uint[] pointer, ShaderTypeLayout layout, uint[] destination, ulong[] mask)
     {
+        ChargeComponents(mask, layout.ComponentCount);
         var lanes = Lanes;
         foreach (var lane in ShaderMask.Lanes(mask))
         {
@@ -300,6 +320,7 @@ internal sealed class ShaderExecution
     /// <summary>Stores a value of a type to the memory a pointer register points to (the helper lanes do not write the buffers).</summary>
     public void Store(uint[] pointer, ShaderTypeLayout layout, uint[] value, int valueComponentOffset, ulong[] mask)
     {
+        ChargeComponents(mask, layout.ComponentCount);
         var lanes = Lanes;
         foreach (var lane in ShaderMask.Lanes(mask))
         {
@@ -347,6 +368,15 @@ internal sealed class ShaderBudget(long remaining)
             var reserved = Math.Min(Math.Max(needed, Chunk), current);
             if (Interlocked.CompareExchange(ref _remaining, current - reserved, current) == current)
                 return reserved;
+        }
+    }
+
+    /// <summary>Returns statements reserved by <see cref="Reserve"/> that were not run.</summary>
+    public void Release(long unused)
+    {
+        if (unused > 0)
+        {
+            Interlocked.Add(ref _remaining, unused);
         }
     }
 }

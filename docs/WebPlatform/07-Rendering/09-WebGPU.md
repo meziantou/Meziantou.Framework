@@ -58,8 +58,10 @@ the implementation of the adapters. It defaults to
 [SoftwareWebGpuBackend](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend) to change its limits:
 
 - [MemoryBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.MemoryBudget): the bytes of the buffers,
-  textures and query sets of a device (4 GiB by default). A larger allocation is an out-of-memory error, which the pages
-  catch with the `out-of-memory` error scopes.
+  textures and query sets of all the devices of the backend (4 GiB by default). A larger allocation is an out-of-memory
+  error, which the pages catch with the `out-of-memory` error scopes. The resources count until they are destroyed, or
+  until the garbage collector collects their device. `WebGpuBackend.Software`, the default backend, is shared by the
+  browsing contexts that do not set another one.
 - [ShaderStepBudget](cref:Meziantou.Framework.WebPlatform.WebGpu.SoftwareWebGpuBackend.ShaderStepBudget): the shader
   statements a command buffer can run (1 billion by default). A command buffer that runs more is stopped and its device
   is lost, as a GPU watchdog does, so a shader that never ends cannot block the event loop.
@@ -76,7 +78,8 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
 - The whole API of the specification, in the windows and in the workers: the validation and its errors (error scopes,
   `uncapturederror` events), the loss of the devices, the mapping of the buffers (`mapAsync()`, `getMappedRange()`), the
   copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, the occlusion
-  and timestamp queries, and the transient attachments (`TRANSIENT_ATTACHMENT`). The adapter has the default limits of
+  and timestamp queries (the nanoseconds since the creation of the device, quantized to 100 microseconds), and the
+  transient attachments (`TRANSIENT_ATTACHMENT`). The adapter has the default limits of
   the specification, except `maxColorAttachmentBytesPerSample`, which is 64: 8 color attachments of 8 bytes.
 - The immediate data: `setImmediates()` sets the bytes that the `var<immediate>` variable of the shaders reads (the
   `immediate_address_space` language feature of WGSL), up to the `maxImmediateSize` limit (64 bytes). A draw or a
@@ -90,7 +93,9 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   the specification. Each invocation has 64 KiB for the private variables and the variables of all the functions that
   its entry point calls: a shader that needs more loses the device when it runs. A constructor whose arguments are
   const-expressions, such as the zero value `array<f32, 100000>()`, builds a value of at most 65536 components: a larger
-  one is an error in the shader module. The compute shaders run with their
+  one is an error in the shader module. A value, such as an array loaded at once from a buffer, has at most 65536
+  components, and the values of an invocation have at most 262144 components: a shader that needs more loses the device
+  when it runs. The compute shaders run with their
   workgroup memory, barriers and atomics. The fragment shaders run
   in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit level of detail of the texture
   lookups are the ones of a GPU. A sampler with a `maxAnisotropy` greater than 1 (up to 16) filters anisotropically: it

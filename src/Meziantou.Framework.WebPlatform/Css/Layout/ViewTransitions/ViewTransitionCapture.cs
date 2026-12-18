@@ -20,6 +20,12 @@ internal static class ViewTransitionCapture
     /// <summary>The largest scale of the transform of an element its snapshot is rasterized at.</summary>
     private const double MaxRasterScale = 8;
 
+    /// <summary>
+    /// The largest number of device pixels of the bitmaps of the snapshots of the old state of a view transition (four snapshots
+    /// of the largest size): the snapshots of the next elements are not rasterized, their image is their display list.
+    /// </summary>
+    internal const long MaxSnapshotPixels = 4 * 4096 * 4096;
+
     public static double[] Identity() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
     private static double[] Translation(double x, double y) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1];
@@ -205,6 +211,7 @@ internal static class ViewTransitionCapture
 
         // The painting order of the document, shared by the images of the elements
         var order = new List<PaintItem>();
+        var pixels = MaxSnapshotPixels;
         PaintOrder.Collect(root, order, markers: true);
         try
         {
@@ -215,7 +222,7 @@ internal static class ViewTransitionCapture
                 var captured = new ViewTransitionCapturedElement
                 {
                     Name = named.Name,
-                    OldImage = CaptureImage(document, engine, root, geometry, order),
+                    OldImage = CaptureImage(document, engine, root, geometry, order, ref pixels),
                     HasOldImage = true,
                     OldWidth = geometry.Size.Width,
                     OldHeight = geometry.Size.Height,
@@ -536,7 +543,8 @@ internal static class ViewTransitionCapture
     /// coordinates of its image, and rasterizes it with the rendering backend of the document (without backend, the image is the
     /// display list).
     /// </summary>
-    private static ViewTransitionSnapshot CaptureImage(Document document, LayoutEngine engine, BoxFragment root, Geometry geometry, List<PaintItem> order)
+    /// <param name="pixels">The number of device pixels left for the bitmaps of the snapshots of the transition (see <see cref="MaxSnapshotPixels"/>).</param>
+    private static ViewTransitionSnapshot CaptureImage(Document document, LayoutEngine engine, BoxFragment root, Geometry geometry, List<PaintItem> order, ref long pixels)
     {
         var ratio = document.GetStyleEngine().Environment.DevicePixelRatio;
         ratio = ratio > 0 && double.IsFinite(ratio) ? ratio : 1;
@@ -579,8 +587,9 @@ internal static class ViewTransitionCapture
         PaintImage? image = null;
         var width = (int)Math.Round(bounds.Width * ratioX, MidpointRounding.AwayFromZero);
         var height = (int)Math.Round(bounds.Height * ratioY, MidpointRounding.AwayFromZero);
-        if (document.RenderingBackend is { } backend && width > 0 && height > 0)
+        if (document.RenderingBackend is { } backend && width > 0 && height > 0 && (long)width * height <= pixels)
         {
+            pixels -= (long)width * height;
             using var surface = backend.CreateSurface(width, height, RenderingSurfaceOptions.Default);
             if (surface is not null)
             {

@@ -21,6 +21,8 @@ internal sealed class WorkerAgent
     private readonly List<Action> _pendingConnections = [];
     private volatile bool _closing;
     private volatile bool _terminated;
+    private bool _hasWorkerThreadReservation;
+    private int _scriptLoadFailed;
     private WebPlatformTelemetry.Measure _startTelemetry;
     private int _startTelemetryEnded;
 
@@ -29,6 +31,7 @@ internal sealed class WorkerAgent
         Owner = owner;
         Options = owner.Options;
         CreatorDocument = owner.EnvironmentDocument;
+        BlobUrlStore = Dom.FileApi.BlobUrlStore.Get(CreatorDocument);
         CookieJar = CreatorDocument.CookieJar;
         CreatorIsSecureContext = owner.IsSecureContext;
         CreatorCrossOriginIsolated = owner.CrossOriginIsolated;
@@ -84,6 +87,12 @@ internal sealed class WorkerAgent
     public Document? CreatorDocument { get; }
 
     public CookieJar? CookieJar { get; }
+
+    /// <summary>
+    /// The blob URL store of the worker (https://w3c.github.io/FileAPI/#BlobURLStore): the store of its creator when it was
+    /// created, or null for a service worker (see <see cref="Dom.FileApi.BlobUrlStore.Get(Document)"/>).
+    /// </summary>
+    public Dom.FileApi.BlobUrlStore? BlobUrlStore { get; }
 
     public bool CreatorIsSecureContext { get; }
 
@@ -151,13 +160,41 @@ internal sealed class WorkerAgent
         if (OperatingSystem.IsBrowser())
             throw BrowserPlatform.NotSupported("The workers");
 
-        _startTelemetry = WebPlatformTelemetry.StartWorkerStart(KindName, Url);
-        var thread = new Thread(Run, StackSize)
+        // The dedicated and shared workers of a browsing context group are limited: a worker beyond the limit fails, as one
+        // whose script cannot be fetched, and has no thread
+        _hasWorkerThreadReservation = Kind != WorkerKind.Service;
+        if (_hasWorkerThreadReservation && !EventLoop.TryReserveWorkerThread(Options.MaxWorkers))
         {
-            IsBackground = true,
-            Name = Kind switch { WorkerKind.Shared => "SharedWorker ", WorkerKind.Service => "ServiceWorker ", _ => "Worker " } + Url.Serialize(),
-        };
-        thread.Start();
+            _hasWorkerThreadReservation = false;
+            OnScriptLoadFailed();
+            _terminated = true;
+            EventLoop.Dispose();
+            OnEnded?.Invoke();
+            return;
+        }
+
+        _startTelemetry = WebPlatformTelemetry.StartWorkerStart(KindName, Url);
+        try
+        {
+            var thread = new Thread(Run, StackSize)
+            {
+                IsBackground = true,
+                Name = Kind switch { WorkerKind.Shared => "SharedWorker ", WorkerKind.Service => "ServiceWorker ", _ => "Worker " } + Url.Serialize(),
+            };
+            thread.Start();
+        }
+        catch
+        {
+            // The thread cannot be created or started (e.g. out of memory): Run never runs, so the reservation is released here
+            EndStartTelemetry(WebPlatformTelemetry.WorkerOutcomeFailed);
+            if (_hasWorkerThreadReservation)
+            {
+                _hasWorkerThreadReservation = false;
+                EventLoop.ReleaseWorkerThread();
+            }
+
+            throw;
+        }
     }
 
     private void Run()
@@ -182,6 +219,10 @@ internal sealed class WorkerAgent
         {
             EventLoop.OnWorkerEnding();
             Cleanup();
+            if (_hasWorkerThreadReservation)
+            {
+                EventLoop.ReleaseWorkerThread();
+            }
         }
     }
 
@@ -463,6 +504,10 @@ internal sealed class WorkerAgent
     /// <summary>The script of the worker cannot be fetched or parsed: an error event is fired at the worker object, and the worker ends.</summary>
     public void OnScriptLoadFailed()
     {
+        // A worker that failed to start (e.g. beyond the limit of workers) fails once, whatever happens to its script
+        if (Interlocked.Exchange(ref _scriptLoadFailed, 1) != 0)
+            return;
+
         EndStartTelemetry(WebPlatformTelemetry.WorkerOutcomeFailed);
         _closing = true;
         if (IsShared)

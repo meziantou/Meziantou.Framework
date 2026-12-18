@@ -47,6 +47,80 @@ public sealed class ViewTransitionTests : IDisposable
     private static string? GetErrorName(Task task) => (task.Exception?.InnerException as DomException)?.Name;
 
     [Fact]
+    public void Capture_TheBitmapsOfTheSnapshotsHaveAMaximumNumberOfPixels()
+    {
+        // Each element is 3000x3000 device pixels: the snapshots of the root (800x600) and of the first 7 elements use 63,480,000
+        // pixels, the next ones are not rasterized (their image is their display list)
+        const int Count = 20;
+        var backend = new SurfaceRecordingBackend();
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, RenderingBackend = backend, Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+        var elements = string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"<div style='width: 3000px; height: 3000px; background: red; view-transition-name: e{i}'></div>")));
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>body { margin: 0 }</style>" + elements);
+        _contexts.EventLoop.RunUntilIdle();
+
+        var transition = document.StartViewTransition();
+        AdvanceFrames();
+        Assert.Equal(Count + 1, transition.NamedElements.Count);
+        Assert.InRange(backend.Pixels, 0, WebPlatform.Css.Layout.ViewTransitionCapture.MaxSnapshotPixels);
+        Assert.Equal(1 + 7, transition.NamedElements.Values.Count(captured => captured.OldImage?.Image is not null));
+        Assert.All(transition.NamedElements.Values, captured => Assert.NotNull(captured.OldImage?.Content));
+    }
+
+    /// <summary>A rendering backend whose surfaces draw nothing, and that counts the pixels of the surfaces it creates.</summary>
+    private sealed class SurfaceRecordingBackend : WebPlatform.Rendering.RenderingBackend
+    {
+        public long Pixels { get; private set; }
+
+        internal override WebPlatform.Rendering.RenderingSurface? CreateSurface(int width, int height, WebPlatform.Rendering.RenderingSurfaceOptions options)
+        {
+            Pixels += (long)width * height;
+            return new Surface(width, height);
+        }
+
+        internal override WebPlatform.Rendering.RenderingImageDecoder? CreateImageDecoder(ReadOnlyMemory<byte> data, string? mimeType) => null;
+
+        private sealed class Surface(int width, int height) : WebPlatform.Rendering.RenderingSurface
+        {
+            public override int Width => width;
+
+            public override int Height => height;
+
+            public override void Draw(WebPlatform.Rendering.DisplayList displayList)
+            {
+            }
+
+            public override void Clear(WebPlatform.Rendering.DisplayColor color)
+            {
+            }
+
+            public override void ReadPixels(int x, int y, int width, int height, Span<byte> destination, ImageDataPixelFormat pixelFormat = ImageDataPixelFormat.RgbaUnorm8) => destination.Clear();
+
+            public override void WritePixels(int x, int y, int width, int height, ReadOnlySpan<byte> source, ImageDataPixelFormat pixelFormat = ImageDataPixelFormat.RgbaUnorm8)
+            {
+            }
+
+            public override WebPlatform.Rendering.RenderingImage CreateSnapshot() => new Image(width, height);
+
+            protected override void Dispose(bool disposing)
+            {
+            }
+        }
+
+        private sealed class Image(int width, int height) : WebPlatform.Rendering.RenderingImage
+        {
+            public override int Width => width;
+
+            public override int Height => height;
+
+            public override void ReadPixels(Span<byte> destination) => destination.Clear();
+
+            protected override void Dispose(bool disposing)
+            {
+            }
+        }
+    }
+
+    [Fact]
     public void Lifecycle_CapturesTheOldStateThenCallsTheCallbackAndAnimates()
     {
         var document = Load(Page);

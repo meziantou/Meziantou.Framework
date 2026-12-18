@@ -1642,6 +1642,8 @@ internal sealed partial class StyleEngine
         }
 
         _version++;
+        TransitionInheritance = null;
+        FloatSiblings = null;
         _useInstanceStyles?.Clear();
         _usedBeforeChangeStyles?.Clear();
         CommitPendingCancellations();
@@ -1865,6 +1867,19 @@ internal sealed partial class StyleEngine
     private Dictionary<(Element Element, string? PseudoElement), TransitionChanges>? _transitionChanges;
 
     /// <summary>
+    /// Whether the value of a property of a style is set by a running transition of its element or inherited from one, computed
+    /// once per style in this generation (see <see cref="Animations.CssTransitionUpdater"/>): the transitions of the ancestors are
+    /// updated before the styles of their descendants are computed.
+    /// </summary>
+    internal Dictionary<(ComputedStyle Style, string Property), bool>? TransitionInheritance { get; set; }
+
+    /// <summary>
+    /// Whether an element or one of its previous siblings contains a float in their block formatting context, computed once per
+    /// element in this generation (see <see cref="BoxSizes"/>).
+    /// </summary>
+    internal Dictionary<Element, bool>? FloatSiblings { get; set; }
+
+    /// <summary>
     /// The changes of the CSS animations by the computations of the styles in a size container since the styles were settled,
     /// undone when the styles are discarded (see <see cref="InvalidateQueryContainerDescendants"/>).
     /// </summary>
@@ -1924,6 +1939,7 @@ internal sealed partial class StyleEngine
     internal void InvalidateQueryContainerDescendants(Element container)
     {
         AddBoxTreeChange(container);
+        FloatSiblings = null;
         var subtree = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance) { [container] = true };
         var keys = new List<(Element Element, string? PseudoElement)>();
         foreach (var key in _styles.Keys)
@@ -1962,6 +1978,7 @@ internal sealed partial class StyleEngine
             if (_transitionChanges is not null && _transitionChanges.Remove(key, out var changes))
             {
                 UndoTransitionChanges(key, changes);
+                TransitionInheritance = null;
             }
 
             if (_animationChanges is not null && _animationChanges.Remove(key, out var animationChanges))

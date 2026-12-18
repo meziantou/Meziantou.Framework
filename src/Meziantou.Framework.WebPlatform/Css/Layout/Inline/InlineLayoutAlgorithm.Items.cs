@@ -102,6 +102,9 @@ internal sealed partial class InlineLayoutAlgorithm
         _hasPercentageEdges = false;
         _opportunitiesComputed = false;
         _wrapAvoidDepthsComputed = false;
+        _hyphenWordStart = -1;
+        _hyphenWordEnd = -1;
+        _rubyAnnotationItems = null;
         if (TryRestoreItemsData())
             return;
 
@@ -1474,6 +1477,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         var previous = -1;
         var items = Items;
+        HashSet<ContainerBox>? ancestors = null;
         for (var index = 0; index < items.Length; index++)
         {
             ref readonly var item = ref items[index];
@@ -1501,7 +1505,7 @@ internal sealed partial class InlineLayoutAlgorithm
                 ref readonly var previousItem = ref items[previous];
                 var wrapMode = previousItem.Kind == InlineItemKind.Text && previousItem.End == item.Start && _text[item.Start - 1] == ' '
                     ? previousItem.Style.Layout.TextWrapMode
-                    : GetCommonAncestor(previousItem.Container, item.Container).Style.Layout.TextWrapMode;
+                    : GetCommonAncestor(previousItem.Container, item.Container, ancestors ??= new(ReferenceEqualityComparer.Instance)).Style.Layout.TextWrapMode;
                 if (wrapMode == TextWrapMode.NoWrap && _wrappingCollapsedSpaces.BinarySearch(item.Start) < 0)
                 {
                     opportunities[item.Start] = LineBreakOpportunity.None;
@@ -1511,14 +1515,32 @@ internal sealed partial class InlineLayoutAlgorithm
             previous = index;
         }
 
-        static ContainerBox GetCommonAncestor(ContainerBox first, ContainerBox second)
+        // (the two chains of ancestors are walked in turn: the walk stops at the first box found in both, after as many steps as the
+        // distance of the farthest box to it)
+        static ContainerBox GetCommonAncestor(ContainerBox first, ContainerBox second, HashSet<ContainerBox> visited)
         {
-            for (var a = first; a is not null; a = a.Parent)
+            if (ReferenceEquals(first, second))
+                return first;
+
+            visited.Clear();
+            var a = first;
+            var b = second;
+            while (a is not null || b is not null)
             {
-                for (var b = second; b is not null; b = b.Parent)
+                if (a is not null)
                 {
-                    if (ReferenceEquals(a, b))
+                    if (!visited.Add(a))
                         return a;
+
+                    a = a.Parent;
+                }
+
+                if (b is not null)
+                {
+                    if (!visited.Add(b))
+                        return b;
+
+                    b = b.Parent;
                 }
             }
 

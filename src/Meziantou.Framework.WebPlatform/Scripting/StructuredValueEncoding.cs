@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Dom.FileApi;
 
@@ -317,6 +318,7 @@ internal static class StructuredValueEncoding
 
         public object? Read()
         {
+            EnsureSufficientExecutionStack();
             switch ((Tag)ReadByte())
             {
                 case Tag.Undefined:
@@ -348,7 +350,7 @@ internal static class StructuredValueEncoding
 
                 case Tag.Array:
                 {
-                    var items = new object?[ReadLength()];
+                    var items = new object?[ReadCount()];
                     _objects.Add(items);
                     for (var i = 0; i < items.Length; i++)
                     {
@@ -362,7 +364,7 @@ internal static class StructuredValueEncoding
                 {
                     var record = new ExportedRecord();
                     _objects.Add(record);
-                    var count = ReadLength();
+                    var count = ReadCount();
                     for (var i = 0; i < count; i++)
                     {
                         var key = ReadString();
@@ -389,6 +391,7 @@ internal static class StructuredValueEncoding
 
         private object ReadPlatformObject()
         {
+            EnsureSufficientExecutionStack();
             switch ((PlatformTag)ReadByte())
             {
                 case PlatformTag.FileSystemHandle:
@@ -396,7 +399,11 @@ internal static class StructuredValueEncoding
                     var settingsOrigin = ReadString();
                     var origin = ReadString();
                     var kind = (FileSystemHandleKind)ReadByte();
-                    var path = new string[(int)ReadDouble()];
+                    var pathLength = ReadDouble();
+                    if (!(pathLength >= 0 && pathLength <= Length - Position) || pathLength != Math.Floor(pathLength))
+                        throw new FormatException("The file system handle has an invalid path");
+
+                    var path = new string[(int)pathLength];
                     for (var i = 0; i < path.Length; i++)
                     {
                         path[i] = ReadString();
@@ -464,7 +471,14 @@ internal static class StructuredValueEncoding
                     var height = (uint)ReadDouble();
                     var colorSpace = (PredefinedColorSpace)ReadByte();
                     var pixelFormat = (ImageDataPixelFormat)ReadByte();
-                    return new ImageData(ReadBytes(), width, height, new ImageDataSettings { ColorSpace = colorSpace, PixelFormat = pixelFormat });
+                    try
+                    {
+                        return new ImageData(ReadBytes(), width, height, new ImageDataSettings { ColorSpace = colorSpace, PixelFormat = pixelFormat });
+                    }
+                    catch (DomException exception)
+                    {
+                        throw new FormatException("The value has an invalid image data", exception);
+                    }
                 }
 
                 default:
@@ -483,6 +497,21 @@ internal static class StructuredValueEncoding
             }
 
             return components;
+        }
+
+        // The values nest as deeply as the stack allows (a stored value may come from a thread with a larger stack)
+        private static void EnsureSufficientExecutionStack()
+        {
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                throw new FormatException("The value is nested too deeply");
+        }
+
+        // The number of the items of an array or of the fields of a record: each one takes at least one byte, so a count
+        // larger than the remaining bytes is invalid (and is not allocated)
+        private int ReadCount()
+        {
+            var count = ReadLength();
+            return count <= Length - Position ? count : throw new FormatException("The value is truncated");
         }
 
         private byte ReadByte() => Position < bytes.Length ? bytes[Position++] : throw new FormatException("The value is truncated");

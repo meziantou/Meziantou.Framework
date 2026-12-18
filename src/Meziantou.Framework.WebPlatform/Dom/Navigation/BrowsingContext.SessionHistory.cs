@@ -212,6 +212,9 @@ public sealed partial class BrowsingContext
     /// <summary>The maximum number of navigations and history updates of a navigable in <see cref="NavigationRateLimitInterval"/> (as in Chromium and Firefox).</summary>
     private const int NavigationRateLimit = 200;
 
+    /// <summary>The maximum number of steps of the session history of a traversable (as in Chromium and Firefox).</summary>
+    internal const int MaxSessionHistorySteps = 50;
+
     private static readonly TimeSpan NavigationRateLimitInterval = TimeSpan.FromSeconds(10);
 
     private int _navigationRateLimitCount;
@@ -422,6 +425,58 @@ public sealed partial class BrowsingContext
         if (removedEntries is null)
             return;
 
+        OnSessionHistoryEntriesRemoved(removedEntries);
+    }
+
+    /// <summary>
+    /// As in the browsers (Chromium and Firefox keep 50 entries), the oldest steps of the session history of the traversable
+    /// are removed when it has more than <see cref="MaxSessionHistorySteps"/> steps: each list of entries keeps the entry of
+    /// the oldest kept step, which gets that step, and the entries before it are removed.
+    /// </summary>
+    private void RemoveOldestSessionHistorySteps()
+    {
+        var steps = GetAllUsedHistorySteps();
+        if (steps.Count <= MaxSessionHistorySteps)
+            return;
+
+        var oldestStep = steps[^MaxSessionHistorySteps];
+        List<SessionHistoryEntry>? removedEntries = null;
+        foreach (var entryList in GetAllEntryLists().ToList())
+        {
+            SessionHistoryEntry? oldestEntry = null;
+            foreach (var entry in entryList)
+            {
+                if (entry.Step >= 0 && entry.Step <= oldestStep && (oldestEntry is null || entry.Step > oldestEntry.Step))
+                {
+                    oldestEntry = entry;
+                }
+            }
+
+            if (oldestEntry is null)
+                continue;
+
+            var keptStep = oldestEntry.Step;
+            foreach (var entry in entryList)
+            {
+                if (entry.Step >= 0 && entry.Step < keptStep)
+                {
+                    (removedEntries ??= []).Add(entry);
+                }
+            }
+
+            entryList.RemoveAll(entry => entry.Step >= 0 && entry.Step < keptStep);
+            oldestEntry.Step = oldestStep;
+        }
+
+        if (removedEntries is not null)
+        {
+            OnSessionHistoryEntriesRemoved(removedEntries);
+        }
+    }
+
+    /// <summary>Entries were removed from the session history of the traversable.</summary>
+    private void OnSessionHistoryEntriesRemoved(List<SessionHistoryEntry> removedEntries)
+    {
         // The documents of the removed entries are evicted from the back/forward cache
         PruneBackForwardCache();
 
@@ -546,6 +601,7 @@ public sealed partial class BrowsingContext
             entry.Step = traversable.CurrentStep + 1;
             entries?.Add(entry);
             traversable.CurrentStep = entry.Step;
+            traversable.RemoveOldestSessionHistorySteps();
         }
         else
         {

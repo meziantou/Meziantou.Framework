@@ -217,6 +217,39 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    // The container of a same-origin culprit is an element of a cross-origin document: it is not exposed to the observer
+    [Theory]
+    [InlineData(false, "same-origin,window,,,")]
+    [InlineData(true, "same-origin-ancestor,window,,,")]
+    public void LongTask_OfASameOriginWindowInACrossOriginDocument_DoesNotExposeItsContainer(bool nested, string expected)
+    {
+        _loader.Resources["https://other.example/observer"] = new DocumentResource("""
+            <script>
+              new PerformanceObserver(list => {
+                const entry = list.getEntries()[0];
+                const attribution = entry.attribution[0];
+                top.postMessage([entry.name, attribution.containerType, attribution.containerId, attribution.containerName, attribution.containerSrc].join(), '*');
+              }).observe({ type: 'longtask' });
+            </script>
+            """) { Headers = [new("Content-Type", "text/html; charset=utf-8")] };
+        _loader.Resources["https://other.example/culprit"] = new DocumentResource((nested ? """<iframe src="https://other.example/observer"></iframe>""" : "") + $"<script>onmessage = () => {{ {LongTaskScript} }};</script>") { Headers = [new("Content-Type", "text/html; charset=utf-8")] };
+        var document = Load((nested ? "" : """<iframe src="https://other.example/observer"></iframe>""") + """
+            <iframe id="secret-id" name="secret-name" src="https://other.example/culprit"></iframe>
+            <script>
+              onmessage = e => document.title = e.data;
+              onload = () => document.getElementById('secret-id').contentWindow.postMessage('go', '*');
+            </script>
+            """);
+
+        for (var i = 0; i < 10 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.Equal(expected, document.Title);
+        Assert.Empty(_errors);
+    }
+
     [Theory]
     [InlineData(204)]
     [InlineData(205)]

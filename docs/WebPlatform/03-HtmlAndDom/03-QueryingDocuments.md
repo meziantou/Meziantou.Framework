@@ -123,6 +123,8 @@ The `type` argument is one of the constants of [XPathResult](cref:Meziantou.Fram
 [OrderedNodeSnapshotType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.OrderedNodeSnapshotType) (read [SnapshotLength](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotLength) and [SnapshotItem](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotItem)), [NumberType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.NumberType), [StringType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.StringType), [BooleanType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.BooleanType), or the
 iterator types. In an XML document, pass an [IXPathNSResolver](cref:Meziantou.Framework.WebPlatform.Dom.IXPathNSResolver) to resolve the namespace prefixes of the expression.
 Use `FirstOrderedNodeType` when only the first matching node is needed; it returns that node in document order without creating a full snapshot.
+An expression evaluated by a script (`document.evaluate()`) stops when the script engine interrupts the script (e.g. its timeout), as a loop of the script would:
+nested predicates make the cost of a short expression grow with a power of the number of nodes.
 
 ## Text and attributes
 

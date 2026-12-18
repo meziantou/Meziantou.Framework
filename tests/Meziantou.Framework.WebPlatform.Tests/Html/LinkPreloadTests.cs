@@ -225,6 +225,30 @@ public sealed class LinkPreloadTests : IDisposable
     }
 
     [Fact]
+    public void StyleSheet_OfTheMemoryCacheIsNotReusedWithOtherIntegrityMetadata()
+    {
+        // The second link is fetched again, and its integrity metadata does not match the style sheet
+        var document = Load("""
+            <!doctype html>
+            <link rel=stylesheet href=a.css media=print onload="document.title += 'load,'">
+            <script>
+              const link = document.createElement('link');
+              link.rel = 'stylesheet';
+              link.href = 'a.css';
+              link.integrity = 'sha256-AAAA';
+              link.onload = () => document.title += 'second load';
+              link.onerror = () => document.title += 'second error';
+              addEventListener('load', () => document.head.append(link));
+            </script>
+            <p>text</p>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("load,second error", document.Title);
+        Assert.Equal(2, Requests.Count(request => request.EndsWith("a.css", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void LinkHeaders_PreloadTheResourcesOfTheDocument()
     {
         var document = Load(

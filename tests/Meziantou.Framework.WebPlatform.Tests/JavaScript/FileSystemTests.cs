@@ -267,6 +267,48 @@ public sealed class FileSystemTests : IDisposable
     }
 
     [Fact]
+    public async Task Quota_CountsTheBuffersOfTheOpenWritableStreams()
+    {
+        var document = Load("", scripting: false, storage: new StorageOptions { Quota = 2000 });
+        var root = await Run(Storage(document).GetDirectory());
+        var file1 = await Run(root.GetFileHandle("file1", new FileSystemGetFileOptions { Create = true }));
+        var file2 = await Run(root.GetFileHandle("file2", new FileSystemGetFileOptions { Create = true }));
+        var stream1 = await Run(file1.CreateWritable());
+        var stream2 = await Run(file2.CreateWritable());
+        stream1.Write(new byte[1200]);
+        Assert.Throws<QuotaExceededError>(() => stream2.Write(new byte[1200]));
+        stream2.Write(new byte[600]);
+
+        // The buffer of an aborted stream is not reserved anymore
+        stream1.Abort();
+        stream2.Write(new byte[900]);
+        stream2.Close();
+        Assert.Equal(1500ul, (await Run(file2.GetFile())).Size);
+    }
+
+    [Fact]
+    public async Task Quota_OfABucketCountsTheBuffersOfItsOpenWritableStreams()
+    {
+        var document = Load("", scripting: false, storage: new StorageOptions { Quota = 10_000 });
+        var bucket = await Run(document.DefaultView!.Navigator.StorageBuckets.Open("small", new StorageBucketOptions { Quota = 1000 }));
+        var root = await Run(bucket.GetDirectory());
+        var file1 = await Run(root.GetFileHandle("file1", new FileSystemGetFileOptions { Create = true }));
+        var file2 = await Run(root.GetFileHandle("file2", new FileSystemGetFileOptions { Create = true }));
+
+        // The buffer of the stream is not written yet, but it counts in the quota of the bucket
+        var stream1 = await Run(file1.CreateWritable());
+        stream1.Write(new byte[600]);
+        Assert.Throws<QuotaExceededError>(() => stream1.Write(new byte[600]));
+
+        var stream2 = await Run(file2.CreateWritable());
+        Assert.Throws<QuotaExceededError>(() => stream2.Write(new byte[600]));
+        stream2.Write(new byte[200]);
+        stream2.Close();
+        stream1.Close();
+        Assert.Equal(600ul, (await Run(file1.GetFile())).Size);
+    }
+
+    [Fact]
     public void Backend_RemovesDeeplyNestedDirectories()
     {
         const string Origin = "https://example.com";

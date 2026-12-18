@@ -278,6 +278,26 @@ public sealed class FontLoadingTests : IDisposable
         Assert.Equal(FontFaceLoadStatus.Unloaded, faces[1].Status);
     }
 
+    // The font faces of the same descriptors are compared once, and the faces of a family are matched once per style, not for each text
+    [Fact(DisableParallelization = true)]
+    public void FontFaceSet_Ready_ManyFontFacesAndTexts_InLinearTime()
+    {
+        const int FaceCount = 3000;
+        var rules = string.Concat(Enumerable.Range(0, FaceCount).Select(i => $"@font-face {{ font-family: A; src: url(a{i}.woff) }}"));
+        var (faces, isReady) = CpuTimeBudget.Run("Loading the font faces of many texts", TimeSpan.FromSeconds(5), () =>
+        {
+            var document = Load("<style>" + rules + " p { font-family: A }</style>" + string.Concat(Enumerable.Repeat("<p>Text</p>", 2000)));
+            return (document.Fonts.ToList(), document.Fonts.Ready.IsCompletedSuccessfully);
+        });
+
+        Assert.Equal(FaceCount, faces.Count);
+
+        // The last font face of the same descriptors wins
+        Assert.True(isReady);
+        Assert.Equal(FontFaceLoadStatus.Loaded, faces[^1].Status);
+        Assert.Equal(FaceCount - 1, faces.Count(face => face.Status == FontFaceLoadStatus.Unloaded));
+    }
+
     [Fact]
     public void FontFaceSet_Ready_LoadsTheFontFacesUsedByTheText()
     {

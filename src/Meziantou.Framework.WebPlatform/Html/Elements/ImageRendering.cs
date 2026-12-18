@@ -58,8 +58,8 @@ public partial class HtmlImageElement
             var natural = request.NaturalSize;
 
             // https://drafts.csswg.org/css-images-3/#valdef-image-orientation-none: "none" does not apply to the images that
-            // are not CORS-same-origin
-            if (!fromImageOrientation && natural.OrientationSwapsAxes && IsCorsSameOrigin(request))
+            // are not CORS-same-origin (the response tells it: a request redirected to another origin is not)
+            if (!fromImageOrientation && natural.OrientationSwapsAxes && (request.IsCorsSameOrigin ?? IsCorsSameOrigin(request)))
             {
                 natural = natural.WithoutOrientation();
             }

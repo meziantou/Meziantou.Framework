@@ -9,8 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// CSS (the stacking contexts, the planes of a 3D rendering context sorted and split by the painter, the content of the SVG
 /// elements and of the nested documents), so a drawing operation that is after the first visible operation of the element
 /// paints over it. The area of an operation is its ink: the outlines of the glyphs, the blur of a shadow, the width of a
-/// stroke, then the filters of its layers (blurs and drop shadows extend it, an SVG filter fills its filter region), with the
-/// transforms and the clips. The filtered backdrop of an element (backdrop-filter) paints over its border box. The operations of a group whose opacity is 0, of a mask, or that paint nothing (a transparent
+/// stroke, then the filters of its layers (blurs and drop shadows extend it, an SVG filter fills its filter region, even when the
+/// content of its layer paints nothing), with the transforms and the clips. The filtered backdrop of an element (backdrop-filter) paints over its border box. The operations of a group whose opacity is 0, of a mask, or that paint nothing (a transparent
 /// color) do not occlude.
 /// </summary>
 internal static class OcclusionScanner
@@ -47,7 +47,11 @@ internal static class OcclusionScanner
                 {
                     stack.Push(state);
                     var hidden = state.Hidden || layer.Opacity <= 0 || layer.BlendMode is BlendMode.DestinationIn or BlendMode.DestinationOut or BlendMode.Clear;
-                    var newLayer = new Layer(layer.Filters, state.Transform, hidden);
+                    // An SVG filter can paint its filter region without input (e.g. feFlood, feImage or feTurbulence): the layer of
+                    // another element painted after the element occludes it, even when its content paints nothing
+                    var paintsFilterRegion = started && !hidden && layer.Filters is { } layerFilters && Array.Exists(layerFilters, static filter => filter is FilterGraph)
+                        && GetOwner(layer, document, state) is { } filterOwner && !subject.IsShadowIncludingInclusiveAncestorOf(filterOwner);
+                    var newLayer = new Layer(layer.Filters, state.Transform, hidden) { PaintsFilterRegion = paintsFilterRegion };
                     layers.Add(newLayer);
 
                     // The filtered backdrop is painted at the bottom of the layer, over the operations drawn before it: it is clipped
@@ -158,7 +162,7 @@ internal static class OcclusionScanner
     /// <summary>Applies the filters of a restored layer to its areas, clips them by the clip of the parent layer, and adds them to the parent layer. Returns whether one of them covers a part of <paramref name="rect"/> in the display list.</summary>
     private static bool CloseLayer(Layer layer, Layer parentLayer, ScanState parent, PhysicalRect rect)
     {
-        if (layer.Discarded || layer.Areas.Count == 0)
+        if (layer.Discarded || (layer.Areas.Count == 0 && !layer.PaintsFilterRegion))
             return false;
 
         var areas = layer.Filters is { } filters ? ApplyFilters(filters, layer.Transform, layer.Areas) : layer.Areas;
@@ -194,7 +198,8 @@ internal static class OcclusionScanner
         var areas = input;
         foreach (var filter in filters)
         {
-            if (areas.Count == 0)
+            // (an SVG filter paints its filter region even without input)
+            if (areas.Count == 0 && filter is not FilterGraph)
                 break;
 
             var result = new List<PhysicalRect>(areas.Count);
@@ -341,5 +346,8 @@ internal static class OcclusionScanner
     private sealed record Layer(DisplayFilter[]? Filters, DisplayMatrix Transform, bool Discarded)
     {
         public List<PhysicalRect> Areas { get; } = [];
+
+        /// <summary>Whether the filter region of an SVG filter of the layer occludes the element, even when the layer has no area.</summary>
+        public bool PaintsFilterRegion { get; init; }
     }
 }

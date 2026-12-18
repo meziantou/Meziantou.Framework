@@ -93,6 +93,13 @@ public abstract partial class WebGLRenderingContextBase
         if (!ValidateDrawTarget(program, target) || count == 0 || instanceCount == 0)
             return;
 
+        // Each index is work of the draw: more indices than its budget allows lose the context before they are allocated
+        if (count > DrawBudget)
+        {
+            LoseContext(restorable: false);
+            return;
+        }
+
         var indices = new int[count];
         for (var i = 0; i < count; i++)
         {
@@ -381,6 +388,8 @@ public abstract partial class WebGLRenderingContextBase
         {
             for (var instance = 0; instance < instanceCount; instance++)
             {
+                // Each instance is work of the draw, even when its vertices are not processed (the primitives are discarded)
+                program.ChargeDraw(1);
                 var cache = new Dictionary<int, ClipVertex>();
                 ClipVertex? GetVertex(int index)
                 {

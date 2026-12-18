@@ -55,6 +55,86 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void ToDataUrl_OfACanvasLargerThanTheBackendsHasNoPixels()
+    {
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var result = Run("""
+            const canvas = document.getElementById('c');
+            canvas.width = 20000;
+            canvas.height = 20000;
+            document.title = canvas.toDataURL();
+            """);
+
+        Assert.Equal("data:,", result);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 256 * 1024 * 1024);
+    }
+
+    [Fact]
+    public void CanvasLargerThanTheLimit_HasNoPixels()
+    {
+        // A bitmap larger than the limit of the surfaces is not allocated: the canvas is serialized as a canvas without pixels
+        var result = Run("""
+            const canvas = document.getElementById('c');
+            canvas.width = 30000;
+            canvas.height = 30000;
+            const offscreen = new OffscreenCanvas(30000, 30000);
+            const renderer = new OffscreenCanvas(30000, 30000);
+            renderer.getContext('bitmaprenderer');
+            const results = [canvas.toDataURL()];
+            try {
+                renderer.transferToImageBitmap();
+            } catch (e) {
+                results.push(e.name);
+            }
+
+            canvas.toBlob(blob => {
+                results.push(blob);
+                offscreen.convertToBlob().catch(e => {
+                    results.push(e.name);
+                    document.title = results.join();
+                });
+            });
+            """);
+
+        Assert.Equal("data:,,UnknownError,,EncodingError", result);
+        Assert.Equal(0, BitmapPixels.CreateTransparent(30000, 30000).Width);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void TextLayout_SelectionOfManyClustersWithoutAdvance_IsComputedInLinearTime()
+    {
+        // 100,000 bidi controls and one letter: the cluster after each control is found in constant time
+        const int Count = 100_000;
+        var clusters = new List<CanvasTextCluster>(Count + 1);
+        for (var i = 0; i < Count; i++)
+        {
+            clusters.Add(new CanvasTextCluster(i, i + 1, Left: 0, Width: 0, IsRightToLeft: false, Run: 0));
+        }
+
+        clusters.Add(new CanvasTextCluster(Count, Count + 1, Left: 0, Width: 10, IsRightToLeft: false, Run: 0));
+        var layout = new CanvasTextLayout(new string('\u200E', Count) + "a", [], clusters, 10, IsRightToLeft: false, CanvasTextAlign.Start, CanvasTextBaseline.Alphabetic, 8, 2, 8, 2, 8, -2);
+
+        var rects = CpuTimeBudget.Run("Computing the selection of many clusters", TimeSpan.FromSeconds(5), () => layout.GetSelectionRects(0, Count + 1));
+        Assert.Equal((0d, 10d), (rects.Single().X, rects.Single().Width));
+        Assert.Equal(Count, layout.GetFragmentOwner(clusters[Count - 1]));
+        Assert.Equal(-1, layout.GetFragmentOwner(clusters[0]));
+        Assert.Equal(-1, layout.GetFragmentOwner(clusters[Count]));
+    }
+
+    [Fact]
+    public void Path2D_AddPathToItself_IsLimited()
+    {
+        // Each call doubles the path: the commands that would pass the limit of the implementation are not added
+        var path = new Path2D("M 0 0 L 10 0 L 10 10 Z");
+        for (var i = 0; i < 40; i++)
+        {
+            path.AddPath(path);
+        }
+
+        Assert.InRange(path.Path.Verbs.Count, CanvasPath.MaxVerbCount / 2, CanvasPath.MaxVerbCount);
+    }
+
+    [Fact]
     public void ContentDrawable_LaysOutTheChildren()
     {
         var context = _contexts.Create(new BrowsingContextOptions
@@ -80,6 +160,30 @@ public sealed class CanvasTests : IDisposable
         _contexts.EventLoop.RunUntilIdle();
         Assert.Empty(_errors);
         Assert.Equal("50,block,static,isolate,10,40,60,100,80,0,fallback", document.Title);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ContentDrawable_ManyDrawableElements_AreCollectedInLinearTime()
+    {
+        // The drawable elements are collected without searching the ones found before, and the snapshot of each one finds its
+        // stacking context in the painting order without scanning it
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<canvas id=c content=drawable style='width: 200px; height: 100px'>");
+        html.Insert(html.Length, "<div drawable style='width: 1px; height: 1px'></div>", Count);
+        html.Append("</canvas>");
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine });
+        var document = context.Navigate("https://example.com/", _ => html.ToString());
+        _contexts.EventLoop.RunUntilIdle();
+        document.GetLayoutEngine().EnsureLayout();
+        var canvasBox = document.GetLayoutEngine().BoxTree!.GetPrincipalBox(document.GetElementById("c")!)!;
+
+        var (boxCount, boxesWithoutStackingContext) = CpuTimeBudget.Run("Collecting many drawable elements", TimeSpan.FromSeconds(5), () =>
+        {
+            var boxes = Meziantou.Framework.WebPlatform.Css.Layout.CanvasDrawables.GetDrawableBoxes(canvasBox);
+            var order = Meziantou.Framework.WebPlatform.Css.Layout.CanvasDrawables.GetPaintOrder(canvasBox)!;
+            return (boxes.Count, boxes.Count(box => Meziantou.Framework.WebPlatform.Css.Layout.Painter.FindBeginOfStackingContext(order, (Meziantou.Framework.WebPlatform.Css.Layout.BoxFragment)box.FirstFragment!) < 0));
+        });
+        Assert.Equal((Count, 0), (boxCount, boxesWithoutStackingContext));
     }
 
     [Fact]
@@ -439,6 +543,53 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("true,true,lost", document.Title);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("gl.drawArrays(gl.POINTS, 0, 0x7FFFFFFF)")]
+    [InlineData("gl.enable(gl.RASTERIZER_DISCARD); gl.drawArraysInstanced(gl.POINTS, 0, 1, 0x7FFFFFFF)")]
+    public void WebGL_DrawWithMoreVerticesThanTheBudget_LosesTheContext(string draw)
+    {
+        // A program without attributes: no buffer limits the count of vertices or of instances, the budget of the draw does
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => """
+            <canvas id=c width=4 height=4></canvas>
+            <script>
+              const canvas = document.getElementById('c');
+              const gl = canvas.getContext('webgl2');
+              const vs = gl.createShader(gl.VERTEX_SHADER);
+              gl.shaderSource(vs, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); gl_PointSize = 1.0; }');
+              gl.compileShader(vs);
+              const fs = gl.createShader(gl.FRAGMENT_SHADER);
+              gl.shaderSource(fs, '#version 300 es\nprecision mediump float; out vec4 o; void main() { o = vec4(1.0); }');
+              gl.compileShader(fs);
+              const program = gl.createProgram();
+              gl.attachShader(program, vs);
+              gl.attachShader(program, fs);
+              gl.linkProgram(program);
+              gl.useProgram(program);
+              const results = [];
+              canvas.addEventListener('webglcontextlost', () => { results.push('lost'); document.title = results.join(); });
+              setTimeout(() => {
+                DRAW;
+                results.push(gl.isContextLost());
+              });
+            </script>
+            """.Replace("DRAW", draw, StringComparison.Ordinal));
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        gl.DrawBudget = 1_000_000;
+        var title = CpuTimeBudget.Run("Drawing more vertices than the budget", TimeSpan.FromSeconds(10), () =>
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            return document.Title;
+        });
+
+        Assert.Empty(_errors);
+        Assert.Equal("true,lost", title);
+    }
+
     [Fact]
     public void WebGL2_RendersToATextureAndCapturesTheVertices()
     {
@@ -494,6 +645,28 @@ public sealed class CanvasTests : IDisposable
             """);
 
         Assert.Equal("true,0 255 0 255,2 4 6,0", result);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void WebGL2_TexSubImage3DFromSource_ValidatesTheDepthFirst()
+    {
+        // The layers are validated before the source is decoded, once for all of them
+        var result = CpuTimeBudget.Run("Validating the depth of texSubImage3D", TimeSpan.FromSeconds(5), () => Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const source = new ImageData(new Uint8ClampedArray([255, 0, 0, 255]), 1, 1);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 2);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 2, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 20000000, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, -1, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            results.push(gl.getError());
+            document.title = results.join();
+            """));
+
+        Assert.Equal("0,1281,1281", result);
     }
 
     [Fact]

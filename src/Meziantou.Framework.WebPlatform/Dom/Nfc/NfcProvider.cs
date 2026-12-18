@@ -26,6 +26,12 @@ public sealed class WebNfcOptions
 /// <c>NotAllowedError</c> (the tag has a message and the page does not overwrite it), <c>NetworkError</c> (the transfer
 /// failed)... Another exception is a <c>NotReadableError</c> for a scan, and a <c>NetworkError</c> for a write.
 /// </para>
+/// <para>
+/// NFC is suspended while a document is hidden (https://w3c-cg.github.io/web-nfc/#dfn-nfc-is-suspended): its readings are
+/// dropped, and its write and make read-only operations start once it is visible. An operation that started can wait for a
+/// tag: do not write to a tag while the document of its context (<see cref="CallbackContext.Document"/>) is hidden. When the
+/// <c>nfc</c> permission is revoked, the scans stop and the pending operations are canceled.
+/// </para>
 /// <para>A provider can be shared by several browsing contexts, and used from any thread.</para>
 /// </remarks>
 public class NfcProvider

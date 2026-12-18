@@ -11,9 +11,18 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// <see cref="BigInteger"/>, because the base class library supports neither the OAEP labels nor the PSS salt lengths other
 /// than the length of the hash. The private operations use the Chinese remainder theorem.
 /// </summary>
-/// <remarks>The modular exponentiation of <see cref="BigInteger"/> is not constant-time.</remarks>
+/// <remarks>
+/// The modular exponentiation of <see cref="BigInteger"/> is not constant-time: the private operations blind their input with
+/// a random value, so that their timing does not depend on it.
+/// </remarks>
 internal sealed class RsaKey
 {
+    // The longest modulus that the browsers support (BoringSSL and NSS: 16384 bits)
+    private const int MaxModulusLength = 16384;
+
+    // The longest public exponent that the browsers support (NSS: 64 bits, BoringSSL: 33 bits)
+    private const int MaxPublicExponentLength = 64;
+
     private static readonly BigInteger CommonPublicExponent = 65537;
 
     // The small primes used to sieve the candidates of the key generation
@@ -72,12 +81,18 @@ internal sealed class RsaKey
     /// </summary>
     public static RsaKey Generate(int modulusLength, BigInteger publicExponent)
     {
-        if (modulusLength < 4 || publicExponent < 3 || publicExponent.IsEven || publicExponent >= (BigInteger.One << modulusLength) - 1)
+        // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported. It is checked first so that
+        // 2^modulusLength is only computed for a supported length.
+        if (modulusLength is < 256 or > MaxModulusLength || modulusLength % 8 != 0)
+            throw WebCryptoException.OperationError("The RSA modulus length is not supported");
+
+        if (publicExponent < 3 || publicExponent.IsEven || publicExponent >= (BigInteger.One << modulusLength) - 1)
             throw WebCryptoException.OperationError("The RSA key generation parameters are invalid");
 
-        // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported
-        if (modulusLength is < 256 or > 16384 || modulusLength % 8 != 0)
-            throw WebCryptoException.OperationError("The RSA modulus length is not supported");
+        // The keys that Create would reject are not generated: as in the browsers, an unsupported public exponent is an
+        // OperationError
+        if (publicExponent.GetBitLength() > MaxPublicExponentLength)
+            throw WebCryptoException.OperationError("The RSA public exponent is not supported");
 
         if (publicExponent == CommonPublicExponent)
         {
@@ -212,6 +227,11 @@ internal sealed class RsaKey
         if (N <= 1 || N.IsEven || E <= 1 || E.IsEven || E >= N)
             throw WebCryptoException.DataError("The RSA public key is invalid");
 
+        // As in the browsers, the moduli longer than 16384 bits and the public exponents longer than 64 bits (NSS) are not
+        // supported: the cost of the operations grows with their length
+        if (Length > MaxModulusLength || E.GetBitLength() > MaxPublicExponentLength)
+            throw WebCryptoException.DataError("The RSA key is not supported");
+
         if (D is not { } d)
             return;
 
@@ -327,23 +347,21 @@ internal sealed class RsaKey
         // The checks are combined so that the error does not tell which one failed
         var invalid = encoded[0] != 0 ? 1 : 0;
         invalid |= CryptographicOperations.FixedTimeEquals(db.AsSpan(0, hashLength), Hashes.Digest(hash, label)) ? 0 : 1;
-        var separator = -1;
+        // The separator is found without branches that depend on the bytes: the bytes before the first 0x01 must be zeros
+        var separator = 0;
+        var found = 0;
         for (var i = hashLength; i < db.Length; i++)
         {
-            if (separator < 0)
-            {
-                if (db[i] == 1)
-                {
-                    separator = i;
-                }
-                else if (db[i] != 0)
-                {
-                    invalid = 1;
-                }
-            }
+            int value = db[i];
+            var isZero = ((value - 1) >> 31) & 1;
+            var isOne = (((value ^ 1) - 1) >> 31) & 1;
+            var isFirstOne = isOne & (found ^ 1);
+            separator |= -isFirstOne & i;
+            invalid |= (found ^ 1) & (isZero ^ 1) & (isOne ^ 1);
+            found |= isOne;
         }
 
-        if (invalid != 0 || separator < 0)
+        if ((invalid | (found ^ 1)) != 0)
             throw WebCryptoException.OperationError("The ciphertext cannot be decrypted");
 
         return db.AsSpan(separator + 1).ToArray();
@@ -482,17 +500,37 @@ internal sealed class RsaKey
         if (c >= N)
             throw WebCryptoException.OperationError("The message representative is out of range");
 
+        // The input is blinded with a random value r (RFC 8017 section 5.1.2, note 2): the private exponentiation, which is
+        // not constant-time, works on c * r^e, which does not depend on the input, and the result is multiplied by r^-1
+        var r = RandomBlindingValue();
+        var blinded = c * BigInteger.ModPow(r, E, N) % N;
+
         var p = P!.Value;
         var q = Q!.Value;
-        var m1 = BigInteger.ModPow(c % p, DP!.Value, p);
-        var m2 = BigInteger.ModPow(c % q, DQ!.Value, q);
+        var m1 = BigInteger.ModPow(blinded % p, DP!.Value, p);
+        var m2 = BigInteger.ModPow(blinded % q, DQ!.Value, q);
         var h = (QI!.Value * (m1 - m2)) % p;
         if (h.Sign < 0)
         {
             h += p;
         }
 
-        return m2 + (h * q);
+        return (m2 + (h * q)) * ModInverse(r, N) % N;
+    }
+
+    // A random value in [2, N - 1] that is invertible modulo N
+    private BigInteger RandomBlindingValue()
+    {
+        var bytes = new byte[ByteLength];
+        var excessBits = (bytes.Length * 8) - Length;
+        while (true)
+        {
+            RandomNumberGenerator.Fill(bytes);
+            bytes[0] &= (byte)(0xFF >> excessBits);
+            var r = ToInteger(bytes);
+            if (r > 1 && r < N && BigInteger.GreatestCommonDivisor(r, N).IsOne)
+                return r;
+        }
     }
 
     /// <summary>OS2IP (RFC 8017 section 4.2): a big-endian unsigned integer.</summary>

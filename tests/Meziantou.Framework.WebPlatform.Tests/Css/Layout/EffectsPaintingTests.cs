@@ -91,6 +91,19 @@ public sealed class EffectsPaintingTests : IDisposable
         Assert.Contains("clip-rect (10, 15, 20x10)", Dump(document), StringComparison.Ordinal);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Clip_DeeplyNestedRectangles()
+    {
+        // Each box is clipped by the clip rectangles of all its ancestors: the chain is not searched for each of them
+        const int Depth = 6000;
+        var html = string.Concat(Enumerable.Repeat("<div style='position: absolute; left: 0; top: 0; clip: rect(0, 50px, 50px, 0); width: 100px; height: 100px; background: rgb(255, 0, 0)'>", Depth))
+            + string.Concat(Enumerable.Repeat("</div>", Depth));
+        var document = Parse(html);
+        _ = document.Body!.GetBoundingClientRect();
+        var displayList = CpuTimeBudget.Run("Painting deeply nested clip rectangles", TimeSpan.FromSeconds(10), () => document.GetDisplayList()!);
+        Assert.Contains("clip-rect (0, 0, 50x50)", displayList.Dump(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Clip_IgnoredOnStaticBoxes()
     {

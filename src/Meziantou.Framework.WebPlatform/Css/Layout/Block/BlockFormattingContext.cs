@@ -44,6 +44,14 @@ internal sealed class BlockFormattingContext : FormattingContext
     /// </summary>
     internal const int MaxNestedBlockEndMarginTrimDepth = 8;
 
+    /// <summary>
+    /// The number of layouts of the boxes that avoid the floats in a layout opportunity beside the floats (see
+    /// <see cref="PlaceNextToFloats"/>), during the layout of another one laid out again for the same reason, in a layout pass.
+    /// Each of these boxes may lay out its contents several times, so the time of the layout grows exponentially with their
+    /// depth: once the limit is reached, the next nested boxes keep their first layout and are placed below the floats.
+    /// </summary>
+    internal const int MaxNestedFloatAvoiderRelayouts = 10_000;
+
     private BlockFormattingContext()
     {
     }
@@ -1018,7 +1026,9 @@ internal sealed class BlockFormattingContext : FormattingContext
 
         // The area the box is laid out in (its margin box fills it when its inline size is auto): first, the content box of the
         // containing block
-        var area = new FloatAvoidingArea(containingBlockLineLeft, containingBlockInlineSize, double.NegativeInfinity, double.PositiveInfinity, IsNarrowed: false, containingBlockInlineSize);
+        var firstArea = new FloatAvoidingArea(containingBlockLineLeft, containingBlockInlineSize, double.NegativeInfinity, double.PositiveInfinity, IsNarrowed: false, containingBlockInlineSize);
+        var firstFragment = fragment;
+        var area = firstArea;
         var blockOffset = ceiling;
         var blockSize = writingDirection.ToLogical(fragment.Size).Block;
         for (var attempt = 0; attempt < exclusions.Exclusions.Count * 4 + 8; attempt++)
@@ -1029,12 +1039,26 @@ internal sealed class BlockFormattingContext : FormattingContext
             var desired = GetArea(exclusions, blockOffset, bandSize, containingBlockLineLeft, containingBlockInlineSize, lineLeftMargin, lineRightMargin, writingDirection);
             if (desired.LineLeft != area.LineLeft || desired.InlineSize != area.InlineSize)
             {
-                if (space.OutsideMarker is { } marker)
+                if (context.FloatAvoiderRelayoutDepth > 0)
                 {
-                    marker.IsPlaced = false;
+                    if (context.NestedFloatAvoiderRelayoutCount >= MaxNestedFloatAvoiderRelayouts)
+                    {
+                        // The box keeps (or gets again) the layout in the content box of the containing block, below the floats
+                        // ("implementations should clear the said element by placing it below any preceding floats")
+                        if (!ReferenceEquals(fragment, firstFragment))
+                        {
+                            fragment = Relayout(space);
+                        }
+
+                        area = firstArea;
+                        blockOffset = Math.Max(blockOffset, exclusions.GetClearanceOffset(ClearSides.Both) ?? blockOffset);
+                        break;
+                    }
+
+                    context.NestedFloatAvoiderRelayoutCount++;
                 }
 
-                fragment = context.LayoutBox(box, space with { AvailableInlineSize = desired.InlineSize });
+                fragment = Relayout(space with { AvailableInlineSize = desired.InlineSize });
                 var newBlockSize = writingDirection.ToLogical(fragment.Size).Block;
                 if (newBlockSize > blockSize)
                 {
@@ -1073,6 +1097,24 @@ internal sealed class BlockFormattingContext : FormattingContext
         }
 
         return blockOffset;
+
+        BoxFragment Relayout(in ConstraintSpace boxSpace)
+        {
+            if (boxSpace.OutsideMarker is { } marker)
+            {
+                marker.IsPlaced = false;
+            }
+
+            context.FloatAvoiderRelayoutDepth++;
+            try
+            {
+                return context.LayoutBox(box, boxSpace);
+            }
+            finally
+            {
+                context.FloatAvoiderRelayoutDepth--;
+            }
+        }
 
         // The line-left edge of the border box in an area: the box starts at the inline-start edge of the area, after its margin
         double GetBorderBoxLineLeft(BoxFragment fragment, in FloatAvoidingArea area) => writingDirection.IsRightToLeft

@@ -192,32 +192,36 @@ internal static class CssCalcSizeInterpolation
             case [CssFunction nested] when InfraAscii.EqualsIgnoreAsciiCase(nested.Name, "calc-size"):
                 // "the calc-size basis of the outer function is replaced with that of the inner function, and the inner function's
                 // calc-size calculation is substituted into the outer function's calc-size calculation"
-                if (PrepareCalcSize(nested) is not { } inner)
+                if (PrepareCalcSize(nested) is not { } inner || Substitute(calculation, inner.Calculation) is not { } substituted)
                     return null;
 
-                result = new PreparedValue(inner.Basis, Substitute(calculation, inner.Calculation));
+                result = new PreparedValue(inner.Basis, substituted);
                 break;
 
             default:
                 // A <calc-sum> without percentage: "Replace the basis with any, and the original basis is substituted into the
                 // calc-size calculation"; with a percentage: "Replace the basis with 100% and the original basis is
                 // de-percentified, then substituted into the calc-size calculation"
-                var sum = Serialize(basis);
-                result = ContainsPercentage(basis)
-                    ? new PreparedValue("100%", Substitute(calculation, Serialize(basis, depercentify: true)))
-                    : new PreparedValue("any", Substitute(calculation, sum));
+                var isPercentage = ContainsPercentage(basis);
+                if (Substitute(calculation, Serialize(basis, depercentify: isPercentage)) is not { } substitutedBasis)
+                    return null;
+
+                result = new PreparedValue(isPercentage ? "100%" : "any", substitutedBasis);
                 break;
         }
 
         return result is { } prepared && prepared.Calculation.Length > MaxCalculationLength ? null : result;
     }
 
-    /// <summary>Replaces the <c>size</c> keywords of a calculation by a value wrapped in parentheses (https://drafts.csswg.org/css-values-5/#substitute-into-a-calc-size-calculation).</summary>
-    private static string Substitute(List<CssComponentValue> calculation, string insertion)
+    /// <summary>
+    /// Replaces the <c>size</c> keywords of a calculation by a value wrapped in parentheses (https://drafts.csswg.org/css-values-5/#substitute-into-a-calc-size-calculation),
+    /// or returns null (failure) when the result would be longer than the limit: the substitution stops as soon as it is.
+    /// </summary>
+    private static string? Substitute(List<CssComponentValue> calculation, string insertion)
     {
         var builder = new StringBuilder();
         Append(builder, calculation, insertion, depercentify: false);
-        return builder.ToString();
+        return builder.Length > MaxCalculationLength ? null : builder.ToString();
     }
 
     private static string Serialize(List<CssComponentValue> values, bool depercentify = false)
@@ -231,6 +235,10 @@ internal static class CssCalcSizeInterpolation
     {
         foreach (var value in values)
         {
+            // A substitution longer than the limit fails: the rest of the calculation is not needed
+            if (insertion is not null && builder.Length > MaxCalculationLength)
+                return;
+
             switch (value)
             {
                 case CssPreservedToken { Type: CssTokenType.Ident } ident when insertion is not null && ident.IsIdent("size"):

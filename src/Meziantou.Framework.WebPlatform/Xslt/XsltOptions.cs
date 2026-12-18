@@ -66,7 +66,9 @@ public sealed record XsltOptions
 
     /// <summary>
     /// Gets or sets the maximum duration of a transformation, or null for no limit. The default is 10 seconds. The duration is
-    /// checked between the steps of the transformation, and while its expressions navigate the trees.
+    /// checked between the steps of the transformation, and while its expressions navigate the trees. It also bounds the loads
+    /// of the stylesheets and the documents (<c>xsl:include</c>, <c>xsl:import</c>, <c>document()</c>) of a transformation,
+    /// counted from the first one: a load that does not complete in time fails.
     /// </summary>
     public TimeSpan? Timeout
     {

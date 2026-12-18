@@ -40,6 +40,7 @@ internal sealed partial class Painter
     private readonly Document _document;
     private DisplayListBuilder _builder = new();
     private readonly List<ClipEntry> _chain = [];
+    private readonly HashSet<BoxFragment> _chainCssClips = new(ReferenceEqualityComparer.Instance);
     private readonly double _devicePixelRatio;
     private Group _group;
 
@@ -502,7 +503,7 @@ internal sealed partial class Painter
             PaintOrder.Collect(root, order, markers: true);
         }
 
-        var begin = order is null ? -1 : order.FindIndex(item => item.Marker == PaintItemMarker.BeginStackingContext && ReferenceEquals(item.Fragment, fragment));
+        var begin = order is null ? -1 : FindBeginOfStackingContext(order, fragment);
         if (begin >= 0)
         {
             var end = FindEndOfStackingContext(order!, begin);
@@ -1012,6 +1013,37 @@ internal sealed partial class Painter
                     break;
             }
         }
+    }
+
+    /// <summary>The index of the marker of the start of each stacking context of the painting orders registered by <see cref="IndexStackingContexts"/>.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<PaintItem>, Dictionary<Fragment, int>> StackingContextIndexes = new();
+
+    /// <summary>
+    /// Indexes the markers of the start of the stacking contexts of a painting order that does not change anymore, which is
+    /// used for several captures (the snapshots of the drawable elements of a canvas): a capture then finds its stacking context
+    /// without scanning the whole order.
+    /// </summary>
+    internal static void IndexStackingContexts(List<PaintItem> order)
+    {
+        var index = new Dictionary<Fragment, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < order.Count; i++)
+        {
+            if (order[i].Marker == PaintItemMarker.BeginStackingContext)
+            {
+                index.TryAdd(order[i].Fragment, i);
+            }
+        }
+
+        StackingContextIndexes.AddOrUpdate(order, index);
+    }
+
+    /// <summary>Returns the index of the marker of the start of the stacking context of a fragment in a painting order, or -1.</summary>
+    internal static int FindBeginOfStackingContext(List<PaintItem> order, BoxFragment fragment)
+    {
+        if (StackingContextIndexes.TryGetValue(order, out var index))
+            return index.TryGetValue(fragment, out var begin) ? begin : -1;
+
+        return order.FindIndex(item => item.Marker == PaintItemMarker.BeginStackingContext && ReferenceEquals(item.Fragment, fragment));
     }
 
     /// <summary>Returns the index of the marker of the end of the stacking context that starts at <paramref name="begin"/>.</summary>
@@ -1740,9 +1772,20 @@ internal sealed partial class Painter
             // containing block is outside of the box (e.g. a fixed positioned descendant)
             if (_hasCssClips && fragment.Box is { } startBox)
             {
+                // (the clip rectangles already in the chain are found in a set, not by searching the chain for each ancestor)
+                var cssClips = _chainCssClips;
+                cssClips.Clear();
+                foreach (var entry in chain)
+                {
+                    if (entry.IsCssClip)
+                    {
+                        cssClips.Add(entry.Fragment);
+                    }
+                }
+
                 for (var box = startBox.Parent; box is not null && !ReferenceEquals(box, groupFragment?.Box); box = box.Parent)
                 {
-                    if (box.IsAnonymous || _engine.GetFirstFragment(box) is not BoxFragment boxFragment || !HasCssClip(boxFragment) || chain.Contains(new ClipEntry(boxFragment, IsCssClip: true)))
+                    if (box.IsAnonymous || _engine.GetFirstFragment(box) is not BoxFragment boxFragment || !HasCssClip(boxFragment) || !cssClips.Add(boxFragment))
                         continue;
 
                     chain.Add(new ClipEntry(boxFragment, IsCssClip: true));

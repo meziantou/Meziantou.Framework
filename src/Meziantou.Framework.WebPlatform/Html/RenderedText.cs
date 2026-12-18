@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Html;
 
@@ -18,6 +19,13 @@ internal sealed class RenderedText
     private readonly StyleEngine _engine;
     private readonly List<object> _results = [];
     private readonly Stack<LineState> _lines = new();
+
+    // The last cell of each row and the last row of each table, and the nearest table of the elements (see IsLast and
+    // IsLastRow): they are computed once, not for each cell and row
+    private readonly Dictionary<(Node Parent, DisplayInternal Display), Element?> _lastBoxes = [];
+    private readonly Dictionary<Element, Element?> _lastRows = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Element, Element?> _tables = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Element> _tablePath = [];
 
     /// <summary>The range whose text is collected (the nodes outside of it are ignored), or null to collect all the text.</summary>
     private readonly Dom.Range? _range;
@@ -220,8 +228,23 @@ internal sealed class RenderedText
         Svg,
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private bool CollectChildrenOnNewStack(Node parent, ComputedStyle parentStyle, ChildrenMode mode)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            CollectChildren(parent, parentStyle, mode);
+            return true;
+        });
+
     private void CollectChildren(Node parent, ComputedStyle parentStyle, ChildrenMode mode)
     {
+        // The text of a deeply nested tree is collected on a new stack instead of overflowing the stack of the thread
+        if (!StackGuard.HasSufficientStack)
+        {
+            CollectChildrenOnNewStack(parent, parentStyle, mode);
+            return;
+        }
+
         Element? summary = null;
         if (mode == ChildrenMode.ClosedDetails)
         {
@@ -422,21 +445,53 @@ internal sealed class RenderedText
     /// <summary>Returns whether the element is the last box of the display type in its parent (a cell in its row).</summary>
     private bool IsLast(Element element, DisplayInternal display)
     {
-        for (var sibling = element.NextElementSibling; sibling is not null; sibling = sibling.NextElementSibling)
+        if (element.ParentNode is not { } parent)
+            return true;
+
+        if (!_lastBoxes.TryGetValue((parent, display), out var last))
         {
-            if (_engine.GetStyle(sibling).Layout.Display is { GeneratesBox: true } siblingDisplay && siblingDisplay.Internal == display)
-                return false;
+            for (var child = parent.LastChild; child is not null; child = child.PreviousSibling)
+            {
+                if (child is Element childElement && _engine.GetStyle(childElement).Layout.Display is { GeneratesBox: true } childDisplay && childDisplay.Internal == display)
+                {
+                    last = childElement;
+                    break;
+                }
+            }
+
+            _lastBoxes[(parent, display)] = last;
         }
 
-        return true;
+        // The element has the display type: it is the last box when it is the last child that has it
+        return last is null || ReferenceEquals(last, element);
     }
 
     /// <summary>Returns whether the row is the last row of the nearest ancestor table (its row groups included).</summary>
     private bool IsLastRow(Element row)
     {
-        Element? table = null;
-        for (var ancestor = row.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        var table = row.ParentElement is { } parent ? GetNearestTable(parent) : null;
+        if (table is null)
+            return IsLast(row, DisplayInternal.TableRow);
+
+        if (!_lastRows.TryGetValue(table, out var last))
         {
+            last = GetLastRow(table);
+            _lastRows[table] = last;
+        }
+
+        return ReferenceEquals(last, row);
+    }
+
+    /// <summary>Returns the element or its nearest ancestor that is a table; the results of the ancestors are cached.</summary>
+    private Element? GetNearestTable(Element element)
+    {
+        Element? table = null;
+        for (Element? ancestor = element; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            if (_tables.TryGetValue(ancestor, out table))
+                break;
+
+            _tablePath.Add(ancestor);
             if (_engine.GetStyle(ancestor).Layout.Display.IsTable)
             {
                 table = ancestor;
@@ -444,9 +499,18 @@ internal sealed class RenderedText
             }
         }
 
-        if (table is null)
-            return IsLast(row, DisplayInternal.TableRow);
+        foreach (var node in _tablePath)
+        {
+            _tables[node] = table;
+        }
 
+        _tablePath.Clear();
+        return table;
+    }
+
+    /// <summary>Returns the last row of a table (its row groups included).</summary>
+    private Element? GetLastRow(Element table)
+    {
         Element? last = null;
         for (var node = table.FirstElementChild; node is not null;)
         {
@@ -471,7 +535,7 @@ internal sealed class RenderedText
             node = node?.NextElementSibling;
         }
 
-        return ReferenceEquals(last, row);
+        return last;
     }
 
     // ----------------------------------------------------------------------------------------------------------------

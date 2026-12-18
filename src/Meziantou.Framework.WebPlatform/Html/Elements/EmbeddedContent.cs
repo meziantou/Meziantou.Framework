@@ -231,7 +231,8 @@ public partial class HtmlCanvasElement : ICanvasHost
     /// <summary>
     /// Returns a copy of the bitmap of the canvas (https://html.spec.whatwg.org/multipage/canvas.html#a-copy-of-the-image-data):
     /// the pixels of its 2D context, the output bitmap of its <see cref="ImageBitmapRenderingContext"/>, the last frame of its
-    /// <see cref="OffscreenCanvas"/>, else transparent black pixels of the size of the canvas.
+    /// <see cref="OffscreenCanvas"/>, else transparent black pixels of the size of the canvas. As in Chromium, a canvas larger
+    /// than the backends support (<see cref="BitmapPixels.MaxPixelCount"/>) has no pixels.
     /// </summary>
     internal BitmapPixels GetBitmapSnapshot() => RenderingContext switch
     {
@@ -239,6 +240,7 @@ public partial class HtmlCanvasElement : ICanvasHost
         ImageBitmapRenderingContext context => context.GetBitmap(),
         ICanvasPixelContext context => context.GetBitmap(),
         _ when PlaceholderFrame is { } frame => frame.Pixels,
+        _ when (long)BitmapSize.Width * BitmapSize.Height > BitmapPixels.MaxPixelCount => BitmapPixels.CreateTransparent(0, 0),
         _ => BitmapPixels.CreateTransparent(BitmapSize.Width, BitmapSize.Height),
     };
 

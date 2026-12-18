@@ -295,8 +295,10 @@ public sealed class XPathExpression
         try
         {
             // The node-sets are evaluated lazily: the errors of the steps (e.g. "0/p", a path from a number) are reported
-            // while the nodes of the result are collected
-            var value = new DomXPathNavigator(contextNode).Evaluate(expression);
+            // while the nodes of the result are collected. An evaluation run by a script stops when the script engine
+            // interrupts the script (e.g. its timeout): the cost of an expression can be exponential in its length.
+            var counter = GlobalScope.Current?.ScriptEngine is { IsScriptRunning: true } engine ? new XPathNavigationCounter(engine.CheckInterrupt) : null;
+            var value = new DomXPathNavigator(contextNode, stripper: null, counter).Evaluate(expression);
             return CreateResult(value, type, contextNode);
         }
         catch (Exception ex)

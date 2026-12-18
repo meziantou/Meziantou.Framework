@@ -110,10 +110,12 @@ internal static class CssTransitionUpdater
             }
 
             // Step 1: start a transition
-            if (running is null && before is not null && parameters is { CombinedDuration: > 0 } && !style.IsAnimatedByAnimations(property) && !IsInheritedFromTransition(style, before, property))
+            // (the values are compared first: the inheritance from a transition is looked up in the ancestors)
+            if (running is null && before is not null && parameters is { CombinedDuration: > 0 } && !style.IsAnimatedByAnimations(property))
             {
                 var beforeValue = GetValue(before, property);
                 if ((!string.Equals(beforeValue, afterValue, StringComparison.Ordinal) || HasTreeScopedNameChanged(before, after, property, afterValue)) && (completed is null || !string.Equals(completed, afterValue, StringComparison.Ordinal))
+                    && !IsInheritedFromTransition(style, before, property)
                     && IsTransitionable(context, property, beforeValue, afterValue, parameters.AllowDiscrete)
                     && !IsChangedByAncestorTransitions(style, property, beforeValue, ref currentParentStyle))
                 {
@@ -230,6 +232,12 @@ internal static class CssTransitionUpdater
         if (transitions is not null)
         {
             document.Animations.RemoveTransitionsIfEmpty(element, pseudoElement);
+        }
+
+        // (the transitions of an element whose style is computed changed: the memoized inheritance of its descendants is not valid)
+        if (changed)
+        {
+            style.Engine.TransitionInheritance = null;
         }
 
         return changed;
@@ -451,16 +459,7 @@ internal static class CssTransitionUpdater
         if (!Inherits(style, property) || !Inherits(before, property))
             return false;
 
-        for (var parent = style.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent.Element.NodeDocument.AnimationsOrNull?.GetTransitions(parent.Element, parent.PseudoElement)?.Running.ContainsKey(property) == true)
-                return true;
-
-            if (parent.TryGetCascadedValue(property, out var parentCascaded) && parentCascaded.Value.Value != "inherit")
-                return false;
-        }
-
-        return false;
+        return style.Parent is { } parent && IsSetByTransition(parent, property);
 
         // The value is inherited: explicitly, or by default for an inherited property
         static bool Inherits(ComputedStyle style, string property)
@@ -470,6 +469,46 @@ internal static class CssTransitionUpdater
 
             return CssPropertyRegistry.IsCustomProperty(property) || CssPropertyRegistry.Get(property) is { Inherited: true };
         }
+    }
+
+    /// <summary>
+    /// Whether the value of a property of a style is set by a running transition of its element, or inherited from a running
+    /// transition of an ancestor. The result of each style of the walk is memoized for the generation of the styles, so that the
+    /// descendants of a deep tree do not walk the same ancestors again.
+    /// </summary>
+    private static bool IsSetByTransition(ComputedStyle style, string property)
+    {
+        var memo = style.Engine.TransitionInheritance ??= [];
+        List<ComputedStyle>? path = null;
+        var result = false;
+        for (var current = style; current is not null; current = current.Parent)
+        {
+            if (memo.TryGetValue((current, property), out result))
+                break;
+
+            (path ??= []).Add(current);
+            if (current.Element.NodeDocument.AnimationsOrNull?.GetTransitions(current.Element, current.PseudoElement)?.Running.ContainsKey(property) == true)
+            {
+                result = true;
+                break;
+            }
+
+            if (current.TryGetCascadedValue(property, out var cascaded) && cascaded.Value.Value != "inherit")
+            {
+                result = false;
+                break;
+            }
+        }
+
+        if (path is not null)
+        {
+            foreach (var item in path)
+            {
+                memo[(item, property)] = result;
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Returns the output of the timing function of a transition at its current time (https://drafts.csswg.org/css-transitions-1/#reversing).</summary>

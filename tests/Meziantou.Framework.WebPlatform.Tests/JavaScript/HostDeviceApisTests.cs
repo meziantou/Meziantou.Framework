@@ -217,6 +217,26 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("DataError", Run(document, "go({ text: 'text' })"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Share_FailingHandler_DoesNotExposeTheMessageOfTheException(bool asynchronous)
+    {
+        var document = Load("<p>", new BrowsingContextOptions
+        {
+            Share = asynchronous
+                ? async (_, _) =>
+                {
+                    await Task.Delay(1);
+                    throw new InvalidOperationException(@"C:\host\share.dll is missing");
+                }
+                : (_, _) => throw new InvalidOperationException(@"C:\host\share.dll is missing"),
+        });
+        Activate(document);
+
+        Assert.Equal("DataError|The share failed", await RunAsync(document, "navigator.share({ text: 'text' }).catch(e => document.title = e.name + '|' + e.message)"));
+    }
+
     [Fact]
     public void Share_WithoutUserActivation_IsRejectedWithNotAllowedError()
     {
@@ -772,6 +792,32 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Notification_SameTag_DoesNotReplaceTheNotificationOfAnotherOpaqueOrigin()
+    {
+        var events = new List<string>();
+        var context = Load("", new BrowsingContextOptions
+        {
+            Permissions = GrantedPermissions("notifications"),
+            ShowNotification = (_, notification) => events.Add("show " + notification.Title),
+            CloseNotification = (_, notification) => events.Add("close " + notification.Title),
+        }).BrowsingContext!;
+
+        // Each document of a sandboxed response has its own opaque origin
+        foreach (var title in (string[])["first", "second"])
+        {
+            context.Navigate("https://example.com/" + title, _ => new DocumentResource($"<script>new Notification('{title}', {{ tag: 'tag' }});</script>")
+            {
+                Headers = [new("Content-Security-Policy", "sandbox allow-scripts")],
+            });
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.True(context.Document.Origin.IsOpaque);
+        }
+
+        Assert.Empty(_errors);
+        Assert.Equal(["show first", "show second"], events);
+    }
+
+    [Fact]
     public void Notification_InvalidOptions_ThrowTypeError()
     {
         var document = Load("""
@@ -1006,6 +1052,26 @@ public sealed class HostDeviceApisTests : IDisposable
 
         Assert.Equal(0, acquired);
         Assert.Equal("locked screen|release true|InvalidStateError", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void WakeLock_RevokedPermission_ReleasesTheLocks()
+    {
+        var acquired = 0;
+        var permissions = GrantedPermissions("screen-wake-lock");
+        var document = Load("<script>" + WakeLockScript + "</script>", new BrowsingContextOptions
+        {
+            Permissions = permissions,
+            WakeLock = new WakeLockOptions { Acquire = (_, _) => acquired++, Release = (_, _) => acquired-- },
+        });
+        Run(document, "request()");
+        Assert.Equal(1, acquired);
+
+        permissions.SetState("screen-wake-lock", PermissionState.Denied);
+        Run(document, "request()");
+
+        Assert.Equal(0, acquired);
+        Assert.Equal("locked screen|release true|NotAllowedError", Run(document, "done()"));
     }
 
     [Fact]
@@ -1361,6 +1427,59 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document);
 
         Assert.Equal("started|active,unlocked|idle,unlocked|idle,locked|active,unlocked", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void IdleDetector_RevokedPermission_StopsTheDetectorWithoutStatusChange()
+    {
+        var permissions = new PermissionStore();
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var document = Load("<script>" + IdleScript + "start();</script>", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = new IdleStateProvider() } });
+        Run(document);
+
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+
+        // The detector is stopped: starting it again checks the permission
+        Run(document, "detector.start().catch(e => log.push(e.name))");
+        Assert.Equal("started|active,unlocked|NotAllowedError", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void IdleDetector_RevokedPermission_StopsTheDetector()
+    {
+        var idleState = new IdleStateProvider();
+        var permissions = new PermissionStore();
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        var document = Load("<script>" + IdleScript + "start();</script>", new BrowsingContextOptions { Permissions = permissions, IdleDetection = new IdleDetectionOptions { Provider = idleState } });
+        Run(document);
+
+        permissions.SetState("idle-detection", PermissionState.Denied);
+        Run(document);
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+        Run(document);
+        idleState.Status = new IdleStatus();
+        Run(document);
+        permissions.SetState("idle-detection", PermissionState.Granted);
+        idleState.Status = new IdleStatus { IsScreenLocked = true };
+
+        Assert.Equal("started|active,unlocked", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void IdleDetector_LargeThreshold_KeepsTheUserActive()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var idleState = new IdleStateProvider { Status = new IdleStatus { LastInteractionTime = clock.GetUtcNow() } };
+        var options = new BrowsingContextOptions { IdleDetection = new IdleDetectionOptions { Provider = idleState }, TimeProvider = clock };
+        var document = Load("<script>" + IdleScript + "start({ threshold: Number.MAX_SAFE_INTEGER }); window.other = new IdleDetector(); other.start({ threshold: 400000000000000 }).then(() => log.push('other'));</script>", options);
+        Run(document);
+
+        clock.Advance(TimeSpan.FromDays(3650));
+        idleState.Status = idleState.Status with { IsScreenLocked = true };
+        Run(document);
+
+        Assert.Equal("started|other|active,unlocked|active,locked", Run(document, "done()"));
     }
 
     [Fact]
@@ -1757,6 +1876,38 @@ public sealed class HostDeviceApisTests : IDisposable
               results.push((await device.controlTransferIn({ requestType: 'vendor', recipient: 'device', request: 1, value: 0, index: 0 }, 8)).status);
               await device.close();
               results.push(device.opened);
+              document.title = results.join();
+            })()
+            """));
+    }
+
+    [Fact]
+    public async Task Usb_RevokedPermission_DisconnectsTheDevice()
+    {
+        var usb = new UsbProvider();
+        var device = new LoopbackUsbDevice();
+        usb.Connect(device);
+        usb.Allow(device, "https://example.com");
+        var document = Load("<script>" + UsbScript + "</script>", new BrowsingContextOptions { Usb = new UsbOptions { Provider = usb } });
+
+        Assert.Equal("true", await RunAsync(document, """
+            navigator.usb.getDevices().then(async ([device]) => {
+              window.device = device;
+              await device.open();
+              await device.selectConfiguration(1);
+              await device.claimInterface(0);
+              document.title = device.opened;
+            })
+            """));
+
+        usb.Revoke(device, "https://example.com");
+        await RunAsync(document);
+        Assert.Equal("false,NotFoundError,NotFoundError,0", await RunAsync(document, """
+            (async () => {
+              const results = [device.opened];
+              await device.transferIn(1, 3).catch(e => results.push(e.name));
+              await device.open().catch(e => results.push(e.name));
+              results.push((await navigator.usb.getDevices()).length);
               document.title = results.join();
             })()
             """));
@@ -2755,6 +2906,50 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.False(items[2].IsAbsolute);
     }
 
+    [Fact]
+    public void Hid_ReportDescriptor_CollectionUsesThePageOfAnExtendedUsage()
+    {
+        // A keyboard declared by a 4-byte usage (Generic Desktop, Keyboard) under a vendor-defined usage page
+        var keyboard = new EchoHidDeviceWithDescriptor([0x06, 0x00, 0xFF, 0x0B, 0x06, 0x00, 0x01, 0x00, 0xA1, 0x01, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02, 0xC0]);
+
+        var collection = Assert.Single(keyboard.Collections);
+        Assert.Equal((ushort)1, collection.UsagePage);
+        Assert.Equal((ushort)6, collection.Usage);
+        Assert.True(keyboard.Descriptor.IsBlocked(keyboard, HidReportType.Input, 0));
+    }
+
+    [Fact]
+    public void Hid_ReportDescriptor_LimitsTheStringLookups()
+    {
+        // 2000 input items, each with its own range of string indices (String Minimum 0, String Maximum 0xFFFFFFFF)
+        var descriptor = new List<byte> { 0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01 };
+        for (var i = 0; i < 2000; i++)
+        {
+            descriptor.AddRange([0x89, 0x00, 0x9B, 0xFF, 0xFF, 0xFF, 0xFF, 0x81, 0x02]);
+        }
+
+        descriptor.Add(0xC0);
+        var device = new HidDeviceWithStrings([.. descriptor]);
+        var items = Assert.Single(Assert.Single(device.Collections).InputReports!).Items!;
+        Assert.Equal(2000, items.Count);
+        Assert.Equal(256, items[0].Strings!.Count);
+        Assert.Empty(items[^1].Strings!);
+        Assert.Equal(4096, device.Lookups);
+    }
+
+    private sealed class HidDeviceWithStrings(byte[] descriptor) : HidHostDevice(0x1111, 0x2222, "Device", descriptor)
+    {
+        public int Lookups { get; private set; }
+
+        public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        protected override string? GetString(uint index)
+        {
+            Lookups++;
+            return "String";
+        }
+    }
+
     // Web MIDI
 
     #region WebPlatform_MidiHostOutput
@@ -2857,6 +3052,93 @@ public sealed class HostDeviceApisTests : IDisposable
         midi.Connect(synthesizer);
         Assert.Equal("synth-1 connected open|1|true", await RunAsync(document));
         Assert.Equal("240 1 247", string.Join(' ', synthesizer.Messages.Single()));
+    }
+
+    [Fact]
+    public async Task Midi_RevokedPermission_DiscardsTheScheduledMessages()
+    {
+        var output = new SchedulingOutput();
+        var midi = new MidiProvider();
+        midi.Connect(output);
+        var permissions = GrantMidi();
+        var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = permissions });
+        await RunAsync(document, """
+            (async () => {
+              const access = await navigator.requestMIDIAccess();
+              window.output = access.outputs.get('scheduler-1');
+              await output.open();
+              output.send([0x90, 0x3C, 0x7F], performance.now() + 60000);
+            })()
+            """);
+        Assert.Single(output.Scheduled);
+
+        permissions.SetState("midi", PermissionState.Denied);
+        Run(document);
+        Assert.Empty(output.Scheduled);
+        Assert.Equal("closed", Run(document, "document.title = output.connection"));
+    }
+
+    private sealed class SchedulingOutput() : MidiHostOutput("scheduler-1")
+    {
+        public List<byte[]> Scheduled { get; } = [];
+
+        public override void Send(ReadOnlyMemory<byte> data, TimeSpan delay) => Scheduled.Add(data.ToArray());
+
+        public override void Clear() => Scheduled.Clear();
+    }
+
+    [Fact]
+    public async Task Midi_RevokedPermission_ClosesThePorts()
+    {
+        var keyboard = new MidiHostInput("keyboard-1");
+        var synthesizer = new Synthesizer();
+        var midi = new MidiProvider();
+        midi.Connect(keyboard);
+        midi.Connect(synthesizer);
+        var permissions = GrantMidi();
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = permissions });
+        await RunAsync(document, """
+            (async () => {
+              window.access = await navigator.requestMIDIAccess({ sysex: true });
+              window.input = access.inputs.get('keyboard-1');
+              window.output = access.outputs.get('synth-1');
+              input.onmidimessage = e => log.push(Array.from(e.data).join(' '));
+              await input.open();
+              await output.open();
+            })()
+            """);
+
+        permissions.SetState("midi", PermissionState.Denied);
+        keyboard.Receive([0x90, 0x3C, 0x7F]);
+        Assert.Equal("closed,closed|NotAllowedError", await RunAsync(document, """
+            (async () => {
+              output.send([0xF0, 0x01, 0xF7]);
+              log.push([input.connection, output.connection].join());
+              await output.open().catch(e => log.push(e.name));
+              document.title = log.join('|');
+            })()
+            """));
+        Assert.Empty(synthesizer.Messages);
+    }
+
+    [Fact]
+    public async Task Midi_Send_LargeTimestamp()
+    {
+        var synthesizer = new Synthesizer();
+        var midi = new MidiProvider();
+        midi.Connect(synthesizer);
+        var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = GrantMidi() });
+        Assert.Equal("open", await RunAsync(document, """
+            (async () => {
+              const access = await navigator.requestMIDIAccess();
+              const output = access.outputs.get('synth-1');
+              output.send([0x90, 0x3C, 0x7F], 1e300);
+              await output.open();
+              output.send([0x80, 0x3C, 0x00], 1e300);
+              document.title = output.connection;
+            })()
+            """));
+        Assert.Equal(2, synthesizer.Messages.Count);
     }
 
     [Fact]
@@ -2966,6 +3248,50 @@ public sealed class HostDeviceApisTests : IDisposable
         // The two browsing contexts have their own event loop: both run until the messages are delivered
         Assert.Equal("echo hello", await RunBothAsync(controller, receiver, "connection.addEventListener('message', e => document.title = e.data, { once: true }); connection.send('hello');"));
         Assert.Equal("terminated", await RunBothAsync(controller, receiver, "connection.addEventListener('terminate', () => document.title = connection.state); connection.terminate();"));
+    }
+
+    [Fact]
+    public async Task Presentation_Send_TheErrorOfTheChannelIsNotExposed()
+    {
+        var channel = new FailingPresentationChannel();
+        var presentation = new FirstDisplayChooser();
+        presentation.AddDisplay(new FailingDisplay(channel));
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Presentation = new PresentationOptions { Provider = presentation } });
+
+        Activate(document);
+        Assert.Equal("connect", await RunAsync(document, """
+            new PresentationRequest('slides.html').start().then(connection => {
+              window.connection = connection;
+              connection.onconnect = e => document.title = e.type;
+            });
+            """));
+        Assert.Equal("close,error,The message could not be sent.", await RunAsync(document, """
+            connection.onclose = e => document.title = [e.type, e.reason, e.message].join();
+            connection.send('hello');
+            """));
+        Assert.Equal("The message could not be sent.", channel.CloseMessage);
+    }
+
+    private sealed class FailingPresentationChannel : PresentationChannel
+    {
+        public string? CloseMessage { get; private set; }
+
+        public override void Send(string message) => throw new InvalidOperationException("Internal endpoint 10.0.0.1:1234");
+
+        public override void Send(ReadOnlyMemory<byte> data) => throw new InvalidOperationException("Internal endpoint 10.0.0.1:1234");
+
+        public override void Close(PresentationConnectionCloseReason reason, string message) => CloseMessage = message;
+    }
+
+    private sealed class FailingDisplay(PresentationChannel channel) : PresentationDisplay("Failing screen")
+    {
+        public override Task<PresentationSession> StartAsync(PresentationStartRequest request, CancellationToken cancellationToken)
+            => Task.FromResult<PresentationSession>(new Session(request, channel));
+
+        private sealed class Session(PresentationStartRequest request, PresentationChannel channel) : PresentationSession(request.Url, request.Id)
+        {
+            public override Task<PresentationChannel> ConnectAsync(CancellationToken cancellationToken) => Task.FromResult(channel);
+        }
     }
 
     [Fact]
@@ -3443,6 +3769,95 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal("", Run(document));
         Assert.Equal("AbortError", Run(document, "abort()"));
         Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_RevokedPermission_StopsTheScanWithoutReading()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        Assert.Equal("scanning", Run(document));
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        Run(document);
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_RevokedPermission_StopsTheScanAndAbortsThePendingOperations()
+    {
+        var provider = new ManualNfcProvider();
+        var permissions = GrantedPermissions("nfc");
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+        Assert.Equal("scanning", Run(document));
+        Run(document, """
+            reader.write('Hello').catch(e => document.title += '|write:' + e.name);
+            reader.makeReadOnly().catch(e => document.title += '|makeReadOnly:' + e.name);
+            """);
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        provider.ReadTag("01", new NdefMessage([]));
+        Assert.Equal("scanning|write:NotAllowedError|makeReadOnly:NotAllowedError", Run(document));
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+        Assert.True(provider.WriteTokens[0].IsCancellationRequested);
+        Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_HiddenDocument_WritesWhenItBecomesVisible()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, "reader.write('Hello').then(() => document.title = 'written', e => document.title = e.name)");
+        Assert.Empty(provider.Writes);
+
+        document.BrowsingContext.IsVisible = true;
+        Assert.Equal("written", Run(document));
+        Assert.Single(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_HiddenDocument_NewWriteReplacesTheWaitingWrite()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, """
+            reader.write('First').then(() => document.title += '|first', e => document.title += '|first:' + e.name);
+            reader.write('Second').then(() => document.title += '|second', e => document.title += '|second:' + e.name);
+            """);
+        Assert.Equal("|first:AbortError", Run(document));
+
+        document.BrowsingContext.IsVisible = true;
+        Assert.Equal("|first:AbortError|second", Run(document));
+        Assert.Single(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_HiddenDocument_RevokedPermissionAbortsTheWaitingOperations()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var permissions = GrantedPermissions("nfc");
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, """
+            reader.write('Hello').then(() => document.title += '|write', e => document.title += '|write:' + e.name);
+            reader.makeReadOnly().then(() => document.title += '|makeReadOnly', e => document.title += '|makeReadOnly:' + e.name);
+            """);
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        Assert.Equal("|write:NotAllowedError|makeReadOnly:NotAllowedError", Run(document));
+
+        permissions.SetState("nfc", PermissionState.Granted);
+        document.BrowsingContext.IsVisible = true;
+        Run(document);
+        Assert.Empty(provider.Writes);
+        Assert.False(provider.MakeReadOnlyToken.CanBeCanceled);
     }
 
     private sealed class ManualNfcProvider : NfcProvider
@@ -4574,6 +4989,18 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(supportedOrigins, manifest is null ? null : string.Join(' ', manifest.SupportedOrigins));
     }
 
+    [Fact]
+    public void PaymentMethodManifest_Parse_LimitsTheNumberOfEntries()
+    {
+        static PaymentMethodManifest? Parse(string name, int count, Func<int, string> entry)
+            => PaymentMethodManifest.Parse(System.Text.Encoding.UTF8.GetBytes($$"""{"{{name}}": [{{string.Join(',', Enumerable.Range(0, count).Select(i => '"' + entry(i) + '"'))}}]}"""), "https://pay.example/pay/manifest.json");
+
+        Assert.Equal(100, Parse("default_applications", 100, i => $"app{i}.json")?.DefaultApplications.Count);
+        Assert.Null(Parse("default_applications", 101, i => $"app{i}.json"));
+        Assert.Equal(100_000, Parse("supported_origins", 100_000, i => $"https://a{i}.example")?.SupportedOrigins.Count);
+        Assert.Null(Parse("supported_origins", 100_001, i => $"https://a{i}.example"));
+    }
+
     [Theory]
     [InlineData("<https://pay.example/manifest.json>; rel=\"payment-method-manifest\"", "https://pay.example/manifest.json")]
     [InlineData("<manifest.json>; rel=payment-method-manifest", "manifest.json")]
@@ -4689,6 +5116,25 @@ public sealed class HostDeviceApisTests : IDisposable
 
         Activate(document);
         Assert.Equal(expected, await RunAsync(document, $"go(spc([credential.rawId], {extra}).show())"));
+    }
+
+    [Fact]
+    public async Task SecurePaymentConfirmation_PaymentPolicy_OnlyAllowsThePaymentCredentials()
+    {
+        var options = new BrowsingContextOptions { WebAuthentication = new WebAuthenticationOptions { Authenticators = CreatePlatformAuthenticator() } };
+        var document = Load("<iframe allow=\"publickey-credentials-create 'none'\" srcdoc='<p>'></iframe>", options);
+        var frame = document.BrowsingContext!.Children[0].Document;
+        Run(frame, SecurePaymentConfirmationScript);
+
+        Assert.Equal("public-key", await RunAsync(frame, "go(enroll().then(c => c.type))"));
+        Assert.Equal("NotAllowedError", await RunAsync(frame, """
+            go(navigator.credentials.create({ publicKey: {
+              rp: { name: 'Bank' },
+              user: { id: new Uint8Array([2]), name: 'jane', displayName: 'Jane' },
+              challenge: new Uint8Array([1]),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+            } }).then(c => c.type))
+            """));
     }
 
     [Fact]
@@ -4991,6 +5437,31 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void IdentityCredential_OpaqueEmbedders_DoNotShareTheConnectedAccounts()
+    {
+        var loader = new IdentityProviderLoader();
+        loader.Pages["file:///top.html"] = new DocumentResource("<iframe allow='identity-credentials-get' src='https://example.com/rp.html'></iframe>") { Headers = [new("Content-Type", "text/html")] };
+        loader.Pages["https://example.com/rp.html"] = new DocumentResource("<script>" + FedCmScript + "</script>") { Headers = [new("Content-Type", "text/html")] };
+        var document = Load("<p>", new BrowsingContextOptions { DocumentLoader = loader, UserAgentUI = new FirstAccountChooser() });
+        var context = document.BrowsingContext!;
+        Document LoadFrame()
+        {
+            context.Navigate("file:///top.html");
+            context.EventLoop.RunUntilIdle();
+            Assert.Equal("null", context.Document.DefaultView!.Origin);
+            return context.Children[0].Document;
+        }
+
+        var frame = LoadFrame();
+        Assert.Equal("identity|token-for-1234|false|https://idp.example/fedcm.json", Run(frame, "go(navigator.credentials.get(options('required')))"));
+        Assert.Equal("identity|token-for-1234|true|https://idp.example/fedcm.json", Run(frame, "go(navigator.credentials.get(options('silent')))"));
+
+        // Another opaque top-level origin is not the embedder of the connection
+        frame = LoadFrame();
+        Assert.Equal("NetworkError", Run(frame, "go(navigator.credentials.get(options('silent')))"));
+    }
+
+    [Fact]
     public void IdentityCredential_TokenError_IsShownAndRejected()
     {
         var loader = new IdentityProviderLoader { TokenResponse = """{ "error": { "error": "access_denied", "url": "/error" } }""" };
@@ -5178,6 +5649,8 @@ public sealed class HostDeviceApisTests : IDisposable
 
         public string? ContinuationPage { get; init; }
 
+        public Dictionary<string, DocumentResource> Pages { get; } = new(StringComparer.Ordinal);
+
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             lock (Requests)
@@ -5196,7 +5669,7 @@ public sealed class HostDeviceApisTests : IDisposable
                 "https://idp.example/disconnect" => Json("{ \"account_id\": \"" + GetField(request, "account_hint") + "\" }", cors: true),
                 "https://idp.example/continue" => new DocumentResource(ContinuationPage ?? "<script>IdentityProvider.resolve({ value: 42 })</script>") { Headers = [new("Content-Type", "text/html")] },
                 "https://third-party.example/frame" => new DocumentResource("<script>IdentityProvider.resolve('stolen', { accountId: '5678' }).then(() => parent.postMessage('resolved', '*'), e => parent.postMessage(e.name, '*'));</script>") { Headers = [new("Content-Type", "text/html")] },
-                _ => null,
+                _ => Pages.GetValueOrDefault(path),
             };
             return ValueTask.FromResult(resource);
 
@@ -5524,6 +5997,19 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document, "navigator.keyboard.onlayoutchange = () => go()");
         keyboard.Layout = KeyboardLayoutProvider.UsQwerty;
         Assert.Equal("q,a,1,47,false,true", Run(document));
+    }
+
+    [Fact]
+    public void KeyboardMap_ProviderError_IsRejectedWithoutItsMessage()
+    {
+        var document = Load("<p>", new BrowsingContextOptions { KeyboardMap = new KeyboardMapOptions { Provider = new FailingKeyboardLayoutProvider() } });
+
+        Assert.Equal("InvalidStateError|The keyboard layout is not available", Run(document, "navigator.keyboard.getLayoutMap().catch(e => document.title = e.name + '|' + e.message)"));
+    }
+
+    private sealed class FailingKeyboardLayoutProvider : KeyboardLayoutProvider
+    {
+        public override IReadOnlyDictionary<string, string> GetLayout() => throw new InvalidOperationException(@"C:\host\keyboard.dll is missing");
     }
 
     [Fact]
@@ -5983,6 +6469,45 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Sensor_RevokedPermission_DeactivatesTheSensor()
+    {
+        var provider = new DeviceSensorProvider();
+        var accelerometer = provider.AddSensor(DeviceSensorType.Accelerometer);
+        var permissions = GrantedSensorPermissions();
+        var document = Load("<script>" + SensorScript + "startSensor(new Accelerometer());</script>", new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = provider }, Permissions = permissions });
+        Run(document);
+
+        permissions.SetState("gyroscope", PermissionState.Denied);
+        Run(document);
+        permissions.SetState("accelerometer", PermissionState.Denied);
+        Run(document);
+        accelerometer.Update(DeviceSensorReading.FromXyz(1, 2, 3));
+
+        Assert.Equal("activate|NotAllowedError", Run(document, "done()"));
+        Assert.Equal("false", Run(document, "document.title = sensor.activated"));
+        Assert.Equal(0, accelerometer.RequestedSamplingFrequency);
+    }
+
+    [Fact]
+    public void Sensor_WithoutSystemFocus_GetsNoReading()
+    {
+        var provider = new DeviceSensorProvider();
+        var accelerometer = provider.AddSensor(DeviceSensorType.Accelerometer);
+        var document = Load("<script>" + SensorScript + "startSensor(new Accelerometer());</script>", new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = provider }, Permissions = GrantedSensorPermissions() });
+        Run(document);
+
+        document.BrowsingContext!.HasSystemFocus = false;
+        accelerometer.Update(DeviceSensorReading.FromXyz(1, 2, 3));
+        Run(document);
+        Assert.Equal("activate", Run(document, "done()"));
+
+        document.BrowsingContext.HasSystemFocus = true;
+        accelerometer.Update(DeviceSensorReading.FromXyz(4, 5, 6));
+        Run(document);
+        Assert.Equal("activate|4,5,6", Run(document, "done()"));
+    }
+
+    [Fact]
     public void Sensor_NotAllowedByPermissionsPolicy_ThrowsSecurityError()
     {
         var document = Load("""
@@ -6047,6 +6572,31 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document);
 
         Assert.Equal("1.2,2.3,3.5,false|10,20,30,false", Run(document, "done()"));
+    }
+
+    [Fact]
+    public void DeviceOrientation_FocusInCrossOriginFrame_FiresNoEvent()
+    {
+        var sensors = new DeviceSensorProvider();
+        var orientation = sensors.AddSensor(DeviceSensorType.RelativeOrientation);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" srcdoc="<input>"></iframe>
+            <script>
+              window.log = [];
+              window.ondeviceorientation = e => log.push([e.alpha, e.beta, e.gamma].join());
+              window.done = () => document.title = log.join('|');
+            </script>
+            """, new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = sensors }, Permissions = GrantedSensorPermissions() });
+
+        Run(document, "document.querySelector('iframe').focus()");
+        orientation.Update(DeviceSensorReading.FromEulerAngles(alpha: 1, beta: 2, gamma: 3));
+        Run(document);
+
+        Run(document, "document.querySelector('iframe').blur()");
+        orientation.Update(DeviceSensorReading.FromEulerAngles(alpha: 10, beta: 20, gamma: 30));
+        Run(document);
+
+        Assert.Equal("10,20,30", Run(document, "done()"));
     }
 
     [Fact]
@@ -7549,6 +8099,43 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     // MediaStreamTrack Insertable Streams
+
+    [Fact]
+    public void MediaStreamTrackGenerator_AudioBuffer_GrowsWithTheSamples()
+    {
+        static AudioData Create(float sampleRate, uint channels, float[] values)
+        {
+            var bytes = new byte[values.Length * 4];
+            for (var i = 0; i < values.Length; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * 4), values[i]);
+            }
+
+            return new AudioData(new AudioDataInit { Format = AudioSampleFormat.F32, SampleRate = sampleRate, NumberOfChannels = channels, NumberOfFrames = (uint)(values.Length / channels), Timestamp = 0, Data = bytes });
+        }
+
+        // One frame of 32 channels at 768 kHz does not allocate the buffer of 5 seconds
+        var source = new GeneratorTrackSource(MediaTrackKinds.Audio);
+        var data = Create(768_000, 32, new float[32]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        source.Write(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1_000_000);
+
+        // The samples of another format replace the buffer, which grows, then wraps after 5 seconds
+        source.Write(Create(8000, 1, [1, 2, 3]));
+        source.Write(Create(8000, 1, [4, 5]));
+        var destination = new float[6];
+        source.ReadAudio(0, destination);
+        Assert.Equal([0, 1, 2, 3, 4, 5], destination);
+
+        source.Write(Create(8000, 1, [.. Enumerable.Repeat(7f, 39_998)]));
+        source.Write(Create(8000, 1, [8, 9]));
+        destination = new float[4];
+        source.ReadAudio(5, destination);
+        Assert.Equal([0, 7, 7, 7], destination);
+        source.ReadAudio(source.AudioPosition - 3, destination);
+        Assert.Equal([7, 8, 9, 0], destination);
+    }
 
     [Fact]
     public async Task VideoTrackGenerator_FramesAreReadByAProcessor()

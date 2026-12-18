@@ -408,6 +408,32 @@ public sealed class IntersectionObserverTests : IDisposable
         Assert.True(Assert.Single(entries).IsVisible);
     }
 
+    [Theory]
+    [InlineData("<feFlood flood-color=red />")]
+    [InlineData("<feTurbulence baseFrequency=0.05 />")]
+    public void TrackVisibility_AnSvgFilterThatPaintsWithoutInputOccludes(string primitive)
+    {
+        var document = Parse("<svg style='position: absolute; width: 0; height: 0'><filter id=f>" + primitive + "</filter></svg>"
+            + "<div id=target style='width: 100px; height: 100px; background: green'></div><div id=occluder style='position: relative; margin-top: -50px; width: 100px; height: 100px'></div>");
+        var occluder = Get(document, "occluder");
+        var entries = new List<IntersectionObserverEntry>();
+        new IntersectionObserver((list, _) => entries.AddRange(list), new IntersectionObserverInit { TrackVisibility = true }).Observe(Get(document, "target"));
+        RunFrames();
+        Assert.True(Assert.Single(entries).IsVisible);
+
+        // The filter paints its filter region over the target, even though the box paints nothing
+        entries.Clear();
+        occluder.Style.SetProperty("filter", "url(#f)");
+        RunFrames(8);
+        Assert.False(Assert.Single(entries).IsVisible);
+
+        // A group whose opacity is 0 paints nothing
+        entries.Clear();
+        occluder.Style.SetProperty("opacity", "0");
+        RunFrames(8);
+        Assert.True(Assert.Single(entries).IsVisible);
+    }
+
     [Fact]
     public void TrackVisibility_TheContentOfAnSvgElementOccludesAndIsObserved()
     {

@@ -137,6 +137,7 @@ public sealed partial class BrowsingContext
             Client = request.Client,
             Navigable = this,
             Origin = request.Origin,
+            Referrer = request.Referrer,
             ReferrerPolicy = parameters.RequestReferrerPolicy,
             Destination = request.Destination,
             Mode = RequestMode.Navigate,
@@ -150,6 +151,7 @@ public sealed partial class BrowsingContext
             ReplacesClientId = request.ReplacesClientId,
             IsReloadNavigation = request.IsReloadNavigation,
             IsHistoryNavigation = request.IsHistoryNavigation,
+            CacheMode = request.CacheMode,
             NavigationInitialMethod = "GET",
         };
         PrepareRequestOfPrerenderingNavigable(restartedRequest);

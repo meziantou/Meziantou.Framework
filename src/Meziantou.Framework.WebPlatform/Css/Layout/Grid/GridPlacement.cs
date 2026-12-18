@@ -488,7 +488,7 @@ internal static class GridPlacement
                     _rows.Add(null);
                 }
 
-                (_rows[index] ??= new Row()).Intervals.Add((minorStart + minorOffset, minorEnd + minorOffset));
+                (_rows[index] ??= new Row()).Add(minorStart + minorOffset, minorEnd + minorOffset);
             }
         }
 
@@ -529,13 +529,10 @@ internal static class GridPlacement
                 if (index < 0 || index >= _rows.Count || _rows[index] is not { } cells)
                     continue;
 
-                foreach (var (occupiedStart, occupiedEnd) in cells.Intervals)
+                if (cells.GetOverlapEnd(start, end) is { } occupiedEnd)
                 {
-                    if (occupiedStart < end && start < occupiedEnd)
-                    {
-                        occupiedUntil = occupied ? Math.Max(occupiedUntil, occupiedEnd) : occupiedEnd;
-                        occupied = true;
-                    }
+                    occupiedUntil = occupied ? Math.Max(occupiedUntil, occupiedEnd) : occupiedEnd;
+                    occupied = true;
                 }
             }
 
@@ -543,43 +540,100 @@ internal static class GridPlacement
             return occupied;
         }
 
-        /// <summary>
-        /// Returns whether every cell of a row between the given lines of the minor axis is occupied. The lines must be the same
-        /// for every call: the result is kept until the row changes.
-        /// </summary>
+        /// <summary>Returns whether every cell of a row between the given lines of the minor axis is occupied.</summary>
         public bool IsRowFull(int row, int minorStart, int minorEnd)
         {
             var index = row + majorOffset;
             if (index < 0 || index >= _rows.Count || _rows[index] is not { } cells)
                 return false;
 
-            if (cells.IsFull || cells.CheckedCount == cells.Intervals.Count)
-                return cells.IsFull;
-
-            cells.Intervals.Sort(static (a, b) => a.Start.CompareTo(b.Start));
-            var covered = minorStart + minorOffset;
-            foreach (var (occupiedStart, occupiedEnd) in cells.Intervals)
-            {
-                if (occupiedStart > covered)
-                    break;
-
-                covered = Math.Max(covered, occupiedEnd);
-            }
-
-            cells.CheckedCount = cells.Intervals.Count;
-            cells.IsFull = covered >= minorEnd + minorOffset;
-            return cells.IsFull;
+            // (the adjacent intervals are merged: the cells are all occupied when one interval covers them)
+            var start = minorStart + minorOffset;
+            var end = minorEnd + minorOffset;
+            var intervals = cells.Intervals;
+            var first = cells.FindFirstEndingAfter(start);
+            return first < intervals.Count && intervals[first].Start <= start && intervals[first].End >= end;
         }
 
-        /// <summary>The occupied cells of a row: intervals of the minor axis, in any order.</summary>
+        /// <summary>
+        /// The occupied cells of a row: disjoint intervals of the minor axis, sorted, where the overlapping and adjacent intervals
+        /// are merged, so that a search is logarithmic in the number of items of the row.
+        /// </summary>
         private sealed class Row
         {
             public List<(int Start, int End)> Intervals { get; } = [];
 
-            /// <summary>The number of intervals when <see cref="IsRowFull"/> last computed <see cref="IsFull"/>, -1 before.</summary>
-            public int CheckedCount { get; set; } = -1;
+            public void Add(int start, int end)
+            {
+                if (start >= end)
+                    return;
 
-            public bool IsFull { get; set; }
+                // (the intervals that overlap or touch the new one are merged into it)
+                var first = FindFirstEndingAfter(start - 1);
+                var last = first;
+                while (last < Intervals.Count && Intervals[last].Start <= end)
+                {
+                    start = Math.Min(start, Intervals[last].Start);
+                    end = Math.Max(end, Intervals[last].End);
+                    last++;
+                }
+
+                if (last - first == 1)
+                {
+                    Intervals[first] = (start, end);
+                }
+                else
+                {
+                    Intervals.RemoveRange(first, last - first);
+                    Intervals.Insert(first, (start, end));
+                }
+            }
+
+            /// <summary>Returns the end of the last occupied interval that overlaps the given cells, or null when they are free.</summary>
+            public int? GetOverlapEnd(int start, int end)
+            {
+                // (the last interval that starts before the end of the cells overlaps them when it ends after their start)
+                var low = 0;
+                var high = Intervals.Count;
+                while (low < high)
+                {
+                    var middle = low + ((high - low) / 2);
+                    if (Intervals[middle].Start < end)
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+
+                if (low == 0 || Intervals[low - 1].End <= start)
+                    return null;
+
+                return Intervals[low - 1].End;
+            }
+
+            /// <summary>Returns the index of the first interval that ends after the given line.</summary>
+            public int FindFirstEndingAfter(int line)
+            {
+                var low = 0;
+                var high = Intervals.Count;
+                while (low < high)
+                {
+                    var middle = low + ((high - low) / 2);
+                    if (Intervals[middle].End <= line)
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+
+                return low;
+            }
         }
     }
 }

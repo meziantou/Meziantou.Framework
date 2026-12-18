@@ -709,6 +709,7 @@ internal sealed class SvgTextLayout
             // shifts of the ancestors of the root of an aligned subtree do not move it)
             var subtreeRoots = new Element?[characters.Length];
             var subtrees = new List<(Element Root, double Top, double Bottom)>();
+            var subtreeIndexes = new Dictionary<Element, int>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < characters.Length; i++)
             {
                 ref var character = ref characters[i];
@@ -743,9 +744,9 @@ internal sealed class SvgTextLayout
                     continue;
                 }
 
-                var index = subtrees.FindIndex(subtree => ReferenceEquals(subtree.Root, subtreeRoot));
-                if (index < 0)
+                if (!subtreeIndexes.TryGetValue(subtreeRoot, out var index))
                 {
+                    subtreeIndexes.Add(subtreeRoot, subtrees.Count);
                     subtrees.Add((subtreeRoot, top, bottom));
                 }
                 else
@@ -786,7 +787,7 @@ internal sealed class SvgTextLayout
                 var shift = 0d;
                 if (subtreeRoots[i] is { } subtreeRoot)
                 {
-                    var (_, top, bottom) = subtrees.Find(subtree => ReferenceEquals(subtree.Root, subtreeRoot));
+                    var (_, top, bottom) = subtrees[subtreeIndexes[subtreeRoot]];
                     shift = GetLineRelativeShift(styleEngine.GetStyle(subtreeRoot)) switch
                     {
                         BaselineShiftKind.Bottom => lineBottom - bottom,
@@ -966,6 +967,34 @@ internal sealed class SvgTextLayout
             }
 
             return _items.Count;
+        }
+
+        /// <summary>
+        /// Returns the smallest inline size in which <see cref="BreakLine"/> (without overflow) places at least one character
+        /// from a position: the largest width of the characters before the first soft wrap opportunity or forced line break
+        /// (the spaces hang).
+        /// </summary>
+        private double GetMinimumLineWidth(SvgTextCharacter[] characters, LineBreakOpportunity[] opportunities, int start)
+        {
+            var width = 0d;
+            var minimum = double.NegativeInfinity;
+            for (var i = start; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                if (item.Character == '\n')
+                    break;
+
+                if (i > start && characters[i].IsClusterStart && item.Style.Layout.TextWrapMode == TextWrapMode.Wrap && opportunities[i] is LineBreakOpportunity.Allowed or LineBreakOpportunity.Emergency)
+                    break;
+
+                width += characters[i].Advance;
+                if (item.Character != ' ')
+                {
+                    minimum = Math.Max(minimum, width);
+                }
+            }
+
+            return minimum;
         }
 
         /// <summary>Returns the soft wrap opportunities of the text (https://drafts.csswg.org/css-text-4/#line-breaking), before each character.</summary>
@@ -1152,6 +1181,8 @@ internal sealed class SvgTextLayout
             var strut = GetLineExtent(characters, 0, 0, rootStyle, isVertical);
             var segments = new List<Segment>();
             var index = 0;
+            var minimumWidthStart = -1;
+            var minimumWidth = 0d;
             foreach (var area in areas)
             {
                 var block = area.BlockStart;
@@ -1200,6 +1231,17 @@ internal sealed class SvgTextLayout
                 {
                     if (next >= _items.Count)
                         break;
+
+                    // The smallest inline size where a character fits is computed once per position in the text, so that the
+                    // positions where nothing fits do not scan the text again
+                    if (minimumWidthStart != next)
+                    {
+                        minimumWidthStart = next;
+                        minimumWidth = GetMinimumLineWidth(characters, opportunities, next);
+                    }
+
+                    if (minimumWidth > (end - start) + 0.001)
+                        continue;
 
                     var lineEnd = BreakLine(characters, opportunities, next, end - start, overflow: false);
                     if (lineEnd == next)
@@ -1451,6 +1493,10 @@ internal sealed class SvgTextLayout
         /// </summary>
         private void ApplyTextLengths(SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
         {
+            // The characters after an element are moved by the difference of its length: the elements are visited in post-order,
+            // so the ends of their ranges do not decrease, and the move is applied to the characters of the range of the next
+            // element that has a textLength (and to the others at the end), not to all the following characters for each element
+            var shifted = new TextLengthShift();
             var open = new Stack<(Element Element, Element? NextChild)>();
             open.Push((root, root.FirstElementChild));
             while (open.TryPop(out var entry))
@@ -1468,12 +1514,14 @@ internal sealed class SvgTextLayout
                     continue;
                 }
 
-                ApplyTextLength(entry.Element, characters, isVertical, lineSign, progressionSign);
+                ApplyTextLength(entry.Element, characters, isVertical, lineSign, progressionSign, shifted);
             }
+
+            shifted.ApplyUpTo(characters, characters.Length, isVertical);
         }
 
         /// <summary>Applies the textLength attribute of <paramref name="element"/>, after the ones of its descendants.</summary>
-        private void ApplyTextLength(Element element, SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
+        private void ApplyTextLength(Element element, SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign, TextLengthShift shifted)
         {
             if (!_ranges.TryGetValue(element, out var range) || range.End <= range.Start || element.GetAnimatedAttributeValue("textLength") is not { } textLengthValue)
                 return;
@@ -1481,6 +1529,8 @@ internal sealed class SvgTextLayout
             var (width, height) = SvgUserSpace.GetViewportSize(element, viewport);
             if (SvgUserSpace.ResolveLength(element, textLengthValue, isVertical ? height : width) is not { } textLength || textLength < 0)
                 return;
+
+            shifted.ApplyUpTo(characters, range.End, isVertical);
 
             // The text on a path progresses along the path, in the direction of the paragraph
             var sign = _items[range.Start].TextPath is null ? progressionSign : progressionSign * lineSign;
@@ -1569,10 +1619,33 @@ internal sealed class SvgTextLayout
                 }
             }
 
-            for (var i = range.End; i < characters.Length; i++)
+            // The characters after the element are moved when they are read next
+            shifted.Pending += difference * sign;
+        }
+
+        /// <summary>The move of the characters after the elements whose textLength is applied, applied up to a character.</summary>
+        private sealed class TextLengthShift
+        {
+            private int _appliedEnd;
+
+            /// <summary>The move of the characters from <see cref="_appliedEnd"/>.</summary>
+            public double Pending { get; set; }
+
+            public void ApplyUpTo(SvgTextCharacter[] characters, int end, bool isVertical)
             {
-                ref var character = ref characters[i];
-                character.Position = WithInline(character.Position, Inline(character.Position, isVertical) + (difference * sign), isVertical);
+                if (end <= _appliedEnd)
+                    return;
+
+                if (Pending != 0)
+                {
+                    for (var i = _appliedEnd; i < end; i++)
+                    {
+                        ref var character = ref characters[i];
+                        character.Position = WithInline(character.Position, Inline(character.Position, isVertical) + Pending, isVertical);
+                    }
+                }
+
+                _appliedEnd = end;
             }
         }
 
@@ -1821,6 +1894,7 @@ internal sealed class SvgTextLayout
         /// </summary>
         private void FinalizeCharacters(SvgTextCharacter[] characters, bool isVertical, int lineSign, WritingMode mode, double[] rotations)
         {
+            var clusterStart = 0;
             for (var i = 0; i < characters.Length; i++)
             {
                 ref var character = ref characters[i];
@@ -1849,14 +1923,14 @@ internal sealed class SvgTextLayout
                     character.Rotation += rotations[i];
                 }
 
-                if (!character.IsClusterStart && i > 0)
+                if (character.IsClusterStart)
                 {
-                    var first = i - 1;
-                    while (first > 0 && !characters[first].IsClusterStart)
-                    {
-                        first--;
-                    }
-
+                    clusterStart = i;
+                }
+                else if (i > 0)
+                {
+                    // The other characters of a typographic character are at the position of its first one
+                    var first = clusterStart;
                     character.Position = characters[first].Position;
                     character.Progression = characters[first].Progression;
                     character.Across = characters[first].Across;

@@ -1,5 +1,5 @@
-using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -129,7 +129,7 @@ internal static class ImageMaps
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-a-list-of-floating-point-numbers</summary>
-    private static List<double> ParseListOfFloatingPointNumbers(string input)
+    internal static List<double> ParseListOfFloatingPointNumbers(string input)
     {
         var numbers = new List<double>();
         var position = 0;
@@ -149,7 +149,9 @@ internal static class ImageMaps
                 position++;
             }
 
-            numbers.Add(ParseNumberPrefix(input.AsSpan(start, position - start)));
+            // "Let number be the result of parsing unparsed number using the rules for parsing floating-point number values. If
+            // number is an error, set number to zero." (the garbage after the number is ignored)
+            numbers.Add(Microsyntaxes.TryParseFloat(input.AsSpan(start, position - start), out var number) ? number : 0);
             SkipSeparators();
         }
 
@@ -164,17 +166,5 @@ internal static class ImageMaps
         }
 
         static bool IsSeparator(char c) => c is ' ' or '\t' or '\n' or '\f' or '\r' or ',' or ';';
-
-        static double ParseNumberPrefix(ReadOnlySpan<char> value)
-        {
-            // The longest prefix that is a number (the garbage after it is ignored)
-            for (var length = value.Length; length > 0; length--)
-            {
-                if (double.TryParse(value[..length], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
-                    return number;
-            }
-
-            return 0;
-        }
     }
 }

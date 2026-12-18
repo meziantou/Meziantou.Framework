@@ -252,6 +252,19 @@ public abstract class Sensor : EventTarget
     internal void OnDocumentUnloaded() => Deactivate();
 
     /// <summary>
+    /// https://w3c.github.io/sensors/#permission-revocation-algorithm: a permission of the sensor is no longer granted, the
+    /// sensor object is deactivated and fires an <c>error</c> event with a <c>NotAllowedError</c>.
+    /// </summary>
+    internal void OnPermissionRevoked(string permission)
+    {
+        if (_state == SensorState.Idle)
+            return;
+
+        Deactivate();
+        NotifyError(DomException.NotAllowed($"The {permission} permission is denied"));
+    }
+
+    /// <summary>
     /// https://w3c.github.io/sensors/#get-value-from-latest-reading: the latest reading of the platform sensor, quantized
     /// (https://w3c.github.io/sensors/#reading-quantization-algorithm), or null when the sensor object is not activated.
     /// </summary>
@@ -513,6 +526,15 @@ internal sealed class PlatformSensor
         }
     }
 
+    /// <summary>A permission of the sensor type is no longer granted: the sensor objects are deactivated.</summary>
+    public void OnPermissionRevoked(string permission)
+    {
+        foreach (var sensor in _activatedSensors.ToArray())
+        {
+            sensor.OnPermissionRevoked(permission);
+        }
+    }
+
     /// <summary>The sensor of the device has a new reading (from a task of the event loop).</summary>
     public void OnDeviceReading(DeviceSensor device, DeviceSensorReading reading, long timestamp)
     {
@@ -599,7 +621,7 @@ internal sealed class PlatformSensor
 }
 
 /// <summary>The sensors of a window: its platform sensors and its device orientation and motion events.</summary>
-internal sealed class WindowSensors
+internal sealed class WindowSensors : IPermissionObserver
 {
     private readonly Dictionary<SensorKind, PlatformSensor> _platformSensors = [];
     private DeviceOrientationEventSource? _orientationEvents;
@@ -609,6 +631,7 @@ internal sealed class WindowSensors
         Window = window;
         Provider = window.Options.Sensors?.Provider;
         Provider?.Register(this);
+        window.Options.EffectivePermissions.Register(this);
     }
 
     public Window Window { get; }
@@ -629,14 +652,14 @@ internal sealed class WindowSensors
     }
 
     /// <summary>
-    /// https://w3c.github.io/sensors/#can-expose-sensor-readings: the document is in a secure context, visible, and same
-    /// origin-domain with the document of the focused area of its top-level browsing context
-    /// (https://w3c.github.io/sensors/#focus-and-origin-check).
+    /// https://w3c.github.io/sensors/#can-expose-sensor-readings: the document is in a secure context, visible, its top-level
+    /// browsing context has the system focus, and it is same origin-domain with the document of the focused area of its
+    /// top-level browsing context (https://w3c.github.io/sensors/#focus-and-origin-check).
     /// </summary>
     public bool CanExposeSensorReadings()
     {
         var document = Window.Document;
-        if (!Window.IsSecureContext || document.Hidden || !document.IsFullyActive)
+        if (!Window.IsSecureContext || document.Hidden || !document.IsFullyActive || document.BrowsingContext is not { HasSystemFocus: true })
             return false;
 
         if (FocusModel.GetCurrentlyFocusedAreaOf(document) is not { } focusedArea)
@@ -667,6 +690,24 @@ internal sealed class WindowSensors
             _orientationEvents?.OnDeviceSensorChanged(device);
         });
     }
+
+    /// <summary>
+    /// https://w3c.github.io/sensors/#permission-revocation-algorithm: the sensor objects whose permission is no longer
+    /// granted are deactivated. Called from any thread.
+    /// </summary>
+    public void OnPermissionChanged(string name) => Window.QueueGlobalTask(() =>
+    {
+        if (Permissions.GetPermissionState(Window, name) == PermissionState.Granted)
+            return;
+
+        foreach (var platformSensor in _platformSensors.Values.ToArray())
+        {
+            if (platformSensor.Kind.PermissionNames.Contains(name, StringComparer.Ordinal))
+            {
+                platformSensor.OnPermissionRevoked(name);
+            }
+        }
+    });
 
     /// <summary>The document became visible.</summary>
     public void OnDocumentVisible()

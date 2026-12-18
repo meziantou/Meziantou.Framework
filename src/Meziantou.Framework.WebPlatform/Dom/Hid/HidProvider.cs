@@ -324,9 +324,11 @@ internal enum HidReportType
 internal sealed class HidReportDescriptor
 {
     // The limits of the parser, which protect the host from the descriptors of malicious devices: the nesting of the
-    // collections (the deeper collections are ignored) and the strings of a range of string indices
+    // collections (the deeper collections are ignored), the strings of a range of string indices, and the string lookups of
+    // the whole descriptor (each item can declare its own range: the items after the budget have no strings)
     private const int MaxCollectionDepth = 32;
     private const int MaxStringsPerItem = 256;
+    private const int MaxStringLookupsPerDescriptor = 4096;
 
     private HidReportDescriptor(List<HidCollectionInfo> collections, bool usesReportIds, Dictionary<(HidReportType, byte), List<HidCollectionInfo>> reportCollections)
     {
@@ -353,6 +355,7 @@ internal sealed class HidReportDescriptor
         var local = new LocalState();
         var globalStack = new List<GlobalState> { new() };
         byte reportId = 0;
+        var remainingStringLookups = MaxStringLookupsPerDescriptor;
         var position = 0;
         while (position < descriptor.Length)
         {
@@ -396,7 +399,7 @@ internal sealed class HidReportDescriptor
                                 0x9 => HidReportType.Output,
                                 _ => HidReportType.Feature,
                             };
-                            var item = CreateReportItem(value, local, global, getString);
+                            var item = CreateReportItem(value, local, global, getString, ref remainingStringLookups);
                             foreach (var collection in ancestors)
                             {
                                 collection.AddItem(reportType, reportId, item);
@@ -427,13 +430,22 @@ internal sealed class HidReportDescriptor
                                 break;
                             }
 
-                            var usage = local.Usages.Count > 0 ? local.Usages[0] : 0;
+                            // The usage page of the collection is the page of its usage, which a 4-byte usage gives in its high
+                            // 16 bits (as in Chromium)
+                            var usagePage = global.UsagePage;
+                            var usage = 0u;
+                            if (local.Usages.Count > 0)
+                            {
+                                usage = local.Usages[0];
+                                usagePage = usage >> 16;
+                            }
+
                             if (local.Usages.Count > 1)
                             {
                                 local.Usages.RemoveAt(0);
                             }
 
-                            var newCollection = new MutableCollection((ushort)global.UsagePage, (ushort)usage, (byte)value);
+                            var newCollection = new MutableCollection((ushort)usagePage, (ushort)usage, (byte)value);
                             if (ancestors.Count == 0)
                             {
                                 collections.Add(newCollection.Info);
@@ -620,23 +632,27 @@ internal sealed class HidReportDescriptor
     }
 
     // https://hid.spec.whatwg.org/#dfn-create-a-hid-report-item
-    private static HidReportItem CreateReportItem(uint value, LocalState local, GlobalState global, Func<uint, string?>? getString)
+    private static HidReportItem CreateReportItem(uint value, LocalState local, GlobalState global, Func<uint, string?>? getString, ref int remainingStringLookups)
     {
         var isRange = local.UsageMinimum is { } minimum && local.UsageMaximum is { } maximum && minimum <= maximum;
         var strings = new List<string>();
-        var stringIndices = new List<uint>(local.StringIndices);
-        if (local.StringMinimum is { } stringMinimum && local.StringMaximum is { } stringMaximum)
+        if (getString is not null && remainingStringLookups > 0)
         {
-            for (var index = (ulong)stringMinimum; index <= stringMaximum && stringIndices.Count < MaxStringsPerItem; index++)
+            var stringIndices = new List<uint>(local.StringIndices.Take(MaxStringsPerItem));
+            if (local.StringMinimum is { } stringMinimum && local.StringMaximum is { } stringMaximum)
             {
-                stringIndices.Add((uint)index);
+                for (var index = (ulong)stringMinimum; index <= stringMaximum && stringIndices.Count < MaxStringsPerItem; index++)
+                {
+                    stringIndices.Add((uint)index);
+                }
             }
-        }
 
-        if (getString is not null)
-        {
-            foreach (var index in stringIndices.Take(MaxStringsPerItem))
+            foreach (var index in stringIndices)
             {
+                if (remainingStringLookups == 0)
+                    break;
+
+                remainingStringLookups--;
                 if (getString(index) is { } text)
                 {
                     strings.Add(text);

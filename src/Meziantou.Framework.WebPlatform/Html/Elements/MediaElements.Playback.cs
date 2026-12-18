@@ -448,10 +448,16 @@ public partial class HtmlMediaElement
                 return false;
 
             // The media elements of the documents without browsing context are loaded and played with the context of the
-            // document they come from (see IsAllowedToPlay)
-            return document.BrowsingContext is null || PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Autoplay);
+            // document they come from: its permissions policy applies (see IsAllowedToPlay)
+            return GetPolicyDocument(document) is { } policyDocument && PermissionsPolicyAlgorithms.IsAllowedToUse(policyDocument, PolicyControlledFeature.Autoplay);
         }
     }
+
+    /// <summary>
+    /// The document whose "autoplay" policy-controlled feature applies to the element: its node document, or the document a
+    /// document without browsing context comes from (the one whose context loads and plays the element), else null.
+    /// </summary>
+    private static Document? GetPolicyDocument(Document document) => document.BrowsingContext is null ? document.OriginDocument is { BrowsingContext: not null } origin ? origin : null : document;
 
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/media.html#allowed-to-play: the autoplay policy of the browsing context
@@ -467,7 +473,8 @@ public partial class HtmlMediaElement
             if (IsBlockedWhileNotVisible)
                 return false;
 
-            if (document.BrowsingContext is not null && !IsMuted && document.RelevantWindow is not { HasTransientActivation: true } && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Autoplay))
+            var policyDocument = GetPolicyDocument(document);
+            if (!IsMuted && policyDocument?.RelevantWindow is not { HasTransientActivation: true } && (policyDocument is null || !PermissionsPolicyAlgorithms.IsAllowedToUse(policyDocument, PolicyControlledFeature.Autoplay)))
                 return false;
 
             var browsingContext = document.BrowsingContext ?? document.OriginDocument?.BrowsingContext;

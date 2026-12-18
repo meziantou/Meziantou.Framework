@@ -69,6 +69,12 @@ internal sealed class Inflater : Decompressor
     private readonly Adler32? _adler32;
     private readonly Crc32? _crc32;
 
+    // The decoding of the gzip header: the next field, the flags, the remaining length of FEXTRA and the CRC of the header
+    private GzipHeaderField _gzipField;
+    private int _gzipFlags;
+    private int _gzipExtraRemaining;
+    private Crc32? _gzipHeaderCrc;
+
     public Inflater(InflaterWrapper wrapper)
     {
         _wrapper = wrapper;
@@ -90,6 +96,16 @@ internal sealed class Inflater : Decompressor
         HuffmanBlock,
         Trailer,
         Ended,
+    }
+
+    private enum GzipHeaderField
+    {
+        Fixed,
+        ExtraLength,
+        Extra,
+        Name,
+        Comment,
+        HeaderCrc,
     }
 
     public override bool IsEnded => _state == State.Ended;
@@ -204,63 +220,104 @@ internal sealed class Inflater : Decompressor
     }
 
     // https://www.rfc-editor.org/rfc/rfc1952#section-2.3
+    // The header is decoded field by field: the bytes of the complete fields are consumed (and discarded with the rest of the
+    // consumed input), so a long FEXTRA, FNAME or FCOMMENT field received in many chunks is neither retained nor scanned again.
     private bool ReadGzipHeader()
     {
-        var header = _input.AsSpan(0, _inputLength);
-        if ((header.Length >= 1 && header[0] != 0x1F) || (header.Length >= 2 && header[1] != 0x8B))
-            throw new InvalidDataException("The gzip data does not start with the gzip identification bytes");
-
-        if (header.Length >= 3 && header[2] != 8)
-            throw new InvalidDataException("The compression method of the gzip data is not deflate");
-
-        if (header.Length >= 4 && (header[3] & 0xE0) != 0)
-            throw new InvalidDataException("The reserved flags of the gzip header are set");
-
-        if (header.Length < 10)
-            return false;
-
-        var flags = header[3];
-        var position = 10;
-
-        // FEXTRA
-        if ((flags & 0x04) != 0)
+        var offset = (int)(_bitPosition >> 3);
+        var header = _input.AsSpan(offset, _inputLength - offset);
+        while (true)
         {
-            if (header.Length < position + 2)
-                return false;
+            switch (_gzipField)
+            {
+                case GzipHeaderField.Fixed:
+                    if ((header.Length >= 1 && header[0] != 0x1F) || (header.Length >= 2 && header[1] != 0x8B))
+                        throw new InvalidDataException("The gzip data does not start with the gzip identification bytes");
 
-            position += 2 + BinaryPrimitives.ReadUInt16LittleEndian(header[position..]);
-            if (header.Length < position)
-                return false;
+                    if (header.Length >= 3 && header[2] != 8)
+                        throw new InvalidDataException("The compression method of the gzip data is not deflate");
+
+                    if (header.Length >= 4 && (header[3] & 0xE0) != 0)
+                        throw new InvalidDataException("The reserved flags of the gzip header are set");
+
+                    if (header.Length < 10)
+                        return false;
+
+                    _gzipFlags = header[3];
+                    if ((_gzipFlags & 0x02) != 0)
+                    {
+                        _gzipHeaderCrc = new Crc32();
+                    }
+
+                    ConsumeGzipHeader(ref header, 10);
+                    _gzipField = GzipHeaderField.ExtraLength;
+                    break;
+
+                // FEXTRA
+                case GzipHeaderField.ExtraLength:
+                    if ((_gzipFlags & 0x04) != 0)
+                    {
+                        if (header.Length < 2)
+                            return false;
+
+                        _gzipExtraRemaining = BinaryPrimitives.ReadUInt16LittleEndian(header);
+                        ConsumeGzipHeader(ref header, 2);
+                    }
+
+                    _gzipField = GzipHeaderField.Extra;
+                    break;
+
+                case GzipHeaderField.Extra:
+                    var extraLength = Math.Min(_gzipExtraRemaining, header.Length);
+                    ConsumeGzipHeader(ref header, extraLength);
+                    _gzipExtraRemaining -= extraLength;
+                    if (_gzipExtraRemaining > 0)
+                        return false;
+
+                    _gzipField = GzipHeaderField.Name;
+                    break;
+
+                // FNAME and FCOMMENT: zero-terminated strings
+                case GzipHeaderField.Name:
+                case GzipHeaderField.Comment:
+                    if ((_gzipFlags & (_gzipField == GzipHeaderField.Name ? 0x08 : 0x10)) != 0)
+                    {
+                        var end = header.IndexOf((byte)0);
+                        if (end < 0)
+                        {
+                            ConsumeGzipHeader(ref header, header.Length);
+                            return false;
+                        }
+
+                        ConsumeGzipHeader(ref header, end + 1);
+                    }
+
+                    _gzipField = _gzipField == GzipHeaderField.Name ? GzipHeaderField.Comment : GzipHeaderField.HeaderCrc;
+                    break;
+
+                // FHCRC: the two least significant bytes of the CRC-32 of the header
+                default:
+                    if (_gzipHeaderCrc is not null)
+                    {
+                        if (header.Length < 2)
+                            return false;
+
+                        if ((ushort)_gzipHeaderCrc.GetCurrentHashAsUInt32() != BinaryPrimitives.ReadUInt16LittleEndian(header))
+                            throw new InvalidDataException("The CRC of the gzip header is incorrect");
+
+                        _bitPosition += 16;
+                    }
+
+                    return true;
+            }
         }
+    }
 
-        // FNAME and FCOMMENT: zero-terminated strings
-        foreach (var flag in (ReadOnlySpan<byte>)[0x08, 0x10])
-        {
-            if ((flags & flag) == 0)
-                continue;
-
-            var end = header[position..].IndexOf((byte)0);
-            if (end < 0)
-                return false;
-
-            position += end + 1;
-        }
-
-        // FHCRC: the two least significant bytes of the CRC-32 of the header
-        if ((flags & 0x02) != 0)
-        {
-            if (header.Length < position + 2)
-                return false;
-
-            var crc = Crc32.HashToUInt32(header[..position]);
-            if ((ushort)crc != BinaryPrimitives.ReadUInt16LittleEndian(header[position..]))
-                throw new InvalidDataException("The CRC of the gzip header is incorrect");
-
-            position += 2;
-        }
-
-        _bitPosition = position * 8L;
-        return true;
+    private void ConsumeGzipHeader(ref Span<byte> header, int length)
+    {
+        _gzipHeaderCrc?.Append(header[..length]);
+        header = header[length..];
+        _bitPosition += length * 8L;
     }
 
     // https://www.rfc-editor.org/rfc/rfc1951#section-3.2.3
@@ -599,7 +656,7 @@ internal sealed class Inflater : Decompressor
     private void DiscardConsumedInput()
     {
         var consumed = (int)(_bitPosition >> 3);
-        if (consumed == 0 || _state == State.Header)
+        if (consumed == 0)
             return;
 
         _input.AsSpan(consumed, _inputLength - consumed).CopyTo(_input);

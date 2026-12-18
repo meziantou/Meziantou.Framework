@@ -93,6 +93,32 @@ public sealed class CacheStorageTests : IDisposable
     }
 
     [Fact]
+    public void Backend_ErrorsDoNotTellTheirMessageToTheScript()
+    {
+        var document = Load("""
+            <script>
+              caches.keys().then(() => document.title = 'resolved', e => document.title = e.name + ': ' + e.message);
+            </script>
+            """, new FailingBackend());
+
+        Assert.Empty(_errors);
+        Assert.Equal("UnknownError: The cache storage failed", document.Title);
+    }
+
+    private sealed class FailingBackend : CacheStorageBackend
+    {
+        public override IReadOnlyList<string> GetCacheNames(string origin) => throw new IOException("C:\\Users\\name\\caches.db is locked");
+
+        public override bool CreateCache(string origin, string name) => throw new NotSupportedException();
+
+        public override bool DeleteCache(string origin, string name) => throw new NotSupportedException();
+
+        public override IReadOnlyList<CacheEntry> GetEntries(string origin, string name, string? urlWithoutQuery) => throw new NotSupportedException();
+
+        public override void ApplyBatch(string origin, string name, IReadOnlyList<long> removedEntryIds, IReadOnlyList<CacheEntry> addedEntries) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public void Backend_Sqlite_PersistsTheCaches()
     {
         var path = Path.Combine(Path.GetTempPath(), "caches-" + Guid.NewGuid().ToString("N") + ".db");

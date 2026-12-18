@@ -36,6 +36,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var moduleObject = new WebAssemblyModuleObject(module, builtinSets, WasmModuleScriptImportedStringModule);
         requestedModules = [];
         importedNames = [];
+
+        // The modules already requested, so that the imports are deduplicated in linear time
+        var seenModules = new HashSet<string>(StringComparer.Ordinal);
         foreach (var import in module.Imports)
         {
             if (IsReflectedAsWasmBuiltinOrStringImport(import, builtinSets, WasmModuleScriptImportedStringModule))
@@ -47,7 +50,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             if (IsReservedWasmName(import.Name))
                 throw CreateWasmError("LinkError", $"The name '{import.Name}' of an import is reserved");
 
-            if (!requestedModules.Contains(import.Module, StringComparer.Ordinal))
+            if (seenModules.Add(import.Module))
             {
                 requestedModules.Add(import.Module);
             }

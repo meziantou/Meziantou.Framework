@@ -125,6 +125,24 @@ public sealed class AnchorPositioningTests : IDisposable
         Assert.Equal((414d, 48d, 10d, 10d), GetRect(document, "corner"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void AnchorFunctions_ManyAnchorsWithTheSameName()
+    {
+        // Each box is anchored to the previous one (the last acceptable anchor element with the name in tree order): the boxes
+        // after it are not laid out yet, they are found without searching the boxes laid out
+        const int Count = 3000;
+        var html = new System.Text.StringBuilder("<style>div { position: absolute; anchor-name: --a; top: anchor(--a bottom); left: anchor(--a left); width: 20px; height: 10px }</style>");
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append("<div></div>");
+        }
+
+        html.Append("<span id=last style='position: absolute; top: anchor(--a bottom); left: anchor(--a left)'></span>");
+        var document = Parse(html.ToString());
+        var rect = CpuTimeBudget.Run("Laying out many anchors with the same name", TimeSpan.FromSeconds(10), () => GetRect(document, "last"));
+        Assert.Equal(10d * Count, rect.Y);
+    }
+
     [Fact]
     public void AnchorFunctions_AlignTheInsetsWithTheEdgesOfTheAnchors()
     {

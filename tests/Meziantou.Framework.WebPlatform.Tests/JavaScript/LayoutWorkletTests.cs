@@ -118,6 +118,28 @@ public sealed class LayoutWorkletTests : IDisposable
         Assert.Equal("layout(throws)", document.DefaultView!.GetComputedStyle(document.GetElementById("throws")!).Display);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Layout_FallsBackToTheFlowLayoutWhenTheChildrenAreLaidOutForever()
+    {
+        // Each microtask of the callback requests a new layout of the child, so the work queue is never empty
+        var (title, height) = CpuTimeBudget.Run("Laying out the children forever", TimeSpan.FromSeconds(10), () =>
+        {
+            var document = Load("""
+                registerLayout('forever', class {
+                  async intrinsicSizes() {}
+                  async layout([child]) { while (true) await child.layoutNextFragment({}); }
+                });
+                """, """
+                <div id=box style="display: layout(forever); width: 100px"><div style="height: 40px"></div></div>
+                """);
+            return (document.Title, document.GetElementById("box")!.GetBoundingClientRect().Height);
+        });
+
+        Assert.Equal("added", title);
+        Assert.Equal(40, height);
+        Assert.Contains(_messages, message => message.Text.Contains("too many layouts", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void IntrinsicSizes_AreTheSizesOfTheCallback()
     {

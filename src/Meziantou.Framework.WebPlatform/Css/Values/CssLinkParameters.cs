@@ -131,6 +131,9 @@ internal static class CssLinkParameters
 
     private const int MaxCachedLists = 256;
 
+    /// <summary>The longer values are not cached: the cache is shared by the documents of the process, and they are rarely repeated.</summary>
+    internal const int MaxCachedListLength = 1024;
+
     private static readonly ConcurrentDictionary<string, CssLinkParameter[]> ParsedLists = new(StringComparer.Ordinal);
 
     /// <summary>Whether the value of a param() whose numbers are rounded is being serialized twice (see <see cref="Parse"/>).</summary>
@@ -257,6 +260,9 @@ internal static class CssLinkParameters
         }
 
         var array = result.ToArray();
+        if (value.Length > MaxCachedListLength)
+            return array;
+
         if (ParsedLists.Count >= MaxCachedLists)
         {
             ParsedLists.Clear();
@@ -265,6 +271,8 @@ internal static class CssLinkParameters
         ParsedLists.TryAdd(value, array);
         return array;
     }
+
+    internal static bool IsListCached(string value) => ParsedLists.ContainsKey(value);
 
     /// <summary>
     /// Returns the link parameter directives of the fragment of a URL (https://drafts.csswg.org/css-link-params-1/#url-frag): the

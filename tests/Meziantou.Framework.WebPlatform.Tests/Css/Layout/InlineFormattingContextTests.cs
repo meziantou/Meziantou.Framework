@@ -384,6 +384,29 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
     }
 
+    [Theory]
+    [InlineData("hyphenate-limit-chars: auto", "aa\u00AD-|aa\u00AD-|aa\u00AD-|aa")]
+    [InlineData("hyphenate-limit-chars: 9", "aa\u00ADaa\u00ADaa\u00ADaa")] // the word is shorter than the limit
+    [InlineData("hyphenate-limit-chars: auto 4", "aa\u00ADaa\u00AD-|aa\u00ADaa")] // the parts before and after the opportunity are at least 4 characters
+    [InlineData("hyphenate-limit-chars: auto 2 4", "aa\u00AD-|aa\u00AD-|aa\u00ADaa")] // the part after the opportunity is at least 4 characters
+    public void SoftHyphens_HyphenateLimitChars(string style, string expected)
+    {
+        var document = Parse($"<div id=d style='width: 30px; {style}'>aa&shy;aa&shy;aa&shy;aa</div>");
+        Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void SoftHyphens_LongWordWithHyphenateLimitChars_IsLaidOutInLinearTime()
+    {
+        // The characters of a word are counted once for all its soft hyphens
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<div id=d style='width: 100px; hyphenate-limit-chars: 1'>");
+        html.Insert(html.Length, "aa&shy;", Count);
+        html.Append("aa</div>");
+        var rect = CpuTimeBudget.Run("Laying out a long word with soft hyphens and hyphenate-limit-chars", TimeSpan.FromSeconds(5), () => GetRect(Parse(html.ToString()), "d"));
+        Assert.Equal(Count / 4 * 10, rect.Height);
+    }
+
     [Fact]
     public void Hyphens_CatalanGeminateL_SoftHyphenSuppressesAutomaticHyphenation()
     {
@@ -1328,5 +1351,80 @@ public sealed class InlineFormattingContextTests : IDisposable
         var document = Parse("<div style='width: 100px'><span id=a style='unicode-bidi: isolate; border-right: 1px solid'>XXXX XXXX </span><span>YYY</span></div>");
         var fragment = Assert.Single(GetFragments(document, "a"));
         Assert.Equal(new PhysicalRect(0, 0, 91, 10), fragment.GetRectInRoot());
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyInlineBoxesOnALine_AreLaidOutInLinearTime()
+    {
+        // The fragments of the inline boxes of a line find whether their box starts, ends or already has a fragment on the line
+        // without scanning the other boxes of the line
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder("<div style='white-space: nowrap'>");
+        html.Insert(html.Length, "<b>a</b>", Count);
+        html.Append("<b id=last style='padding-left: 3px'>a</b></div>");
+        var rect = CpuTimeBudget.Run("Laying out many inline boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
+        Assert.Equal(new PhysicalRect(Count * 10, 0, 13, 10), rect);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyOutOfFlowBoxesOnALine_AreLaidOutInLinearTime()
+    {
+        // Whether in-flow content or the edge of an inline box precedes an out-of-flow box of a line is found once for the line
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder("<div style='position: relative'><span>");
+        html.Insert(html.Length, "<span style='position: absolute'></span>", Count);
+        html.Append("<span id=last style='position: absolute'>X</span></span></div>");
+        var rect = CpuTimeBudget.Run("Laying out many out-of-flow boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
+        Assert.Equal(new PhysicalRect(0, 0, 10, 10), rect);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void NoWrap_DeepInlineBoxesInSeparateBranches_AreLaidOutInLinearTime()
+    {
+        // The nearest common ancestor of two adjacent texts is found by walking their ancestors once
+        const int Branches = 4;
+        const int Depth = 50_000;
+        var html = new System.Text.StringBuilder("<div id=d style='width: 30px'><span style='white-space: nowrap'>X</span>");
+        for (var i = 0; i < Branches; i++)
+        {
+            html.Insert(html.Length, "<span>", Depth);
+            html.Append("XX\u200B");
+            html.Insert(html.Length, "</span>", Depth);
+        }
+
+        html.Append("</div>");
+        var rect = CpuTimeBudget.Run("Laying out deep inline boxes in separate branches", TimeSpan.FromSeconds(10), () => GetRect(Parse(html.ToString()), "d"));
+        Assert.Equal(40, rect.Height);
+    }
+
+    [Theory]
+    [InlineData("XX <span style='wrap-inside: avoid'>YY ZZ</span>", "XX|YY ZZ")]
+    [InlineData("XX <span style='wrap-inside: avoid'>Y <span style='wrap-inside: avoid'>Z Z</span></span>", "XX|Y Z Z")]
+    [InlineData("XX <span style='wrap-inside: avoid'>YY ZZZ</span>", "XX|YY|ZZZ")]
+    public void WrapInsideAvoid_BreaksOutsideOfTheBoxFirst(string html, string expected)
+    {
+        var document = Parse($"<div id=d style='width: 50px'>{html}</div>");
+        Assert.Equal(expected, string.Join("|", GetLines(document, "d")));
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void WrapInsideAvoid_DeeplyNestedBoxes_AreLaidOutInLinearTime()
+    {
+        // The number of boxes of wrap-inside: avoid around each opportunity is computed without walking the range of each box (the
+        // words are laid out on two lines)
+        const int Depth = 10_000;
+        const int Count = 600_000;
+        var html = new System.Text.StringBuilder("<div id=r>X</div><div id=d style='width: 7000000px'>");
+        html.Insert(html.Length, "<span style='wrap-inside: avoid'>", Depth);
+        html.Insert(html.Length, "X ", Count);
+        html.Insert(html.Length, "</span>", Depth);
+        html.Append("</div>");
+        var (height, lineHeight) = CpuTimeBudget.Run("Laying out deeply nested boxes of wrap-inside: avoid", TimeSpan.FromSeconds(10), () =>
+        {
+            var document = Parse(html.ToString());
+            return (GetRect(document, "d").Height, GetRect(document, "r").Height);
+        });
+
+        Assert.Equal(lineHeight * 2, height);
     }
 }

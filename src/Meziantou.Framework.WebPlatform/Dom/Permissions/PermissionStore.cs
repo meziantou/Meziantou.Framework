@@ -8,7 +8,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 /// <remarks>
 /// The state is keyed by the top-level origin of the document that queries it (the permission key of the specification),
-/// except the state of the <c>storage-access</c> permission, keyed by the sites of the top-level origin and of the origin
+/// except for an opaque top-level origin (e.g. a sandboxed document), whose answers to the permission requests are only
+/// given to the documents of the same opaque origin (it only reads the states set for every origin), and except the state of the <c>storage-access</c> permission, keyed by the sites of the top-level origin and of the origin
 /// of the document, separated by a space (e.g. <c>https://news.example https://social.example</c>).
 /// The documents that are not allowed to use a feature by their permissions policy, and the documents and workers that are
 /// not secure contexts, see the permissions as <see cref="PermissionState.Denied"/>. Changing a state fires the
@@ -30,6 +31,7 @@ public sealed class PermissionStore
     private readonly Dictionary<(string Name, string? Origin), PermissionState> _states = [];
     private readonly List<WeakReference<PermissionStatus>> _statuses = [];
     private readonly List<WeakReference<MediaDevices>> _mediaDevices = [];
+    private readonly List<WeakReference<IPermissionObserver>> _observers = [];
 
     /// <summary>Returns the state of a permission for a top-level origin.</summary>
     /// <param name="name">The name of the powerful feature (e.g. <c>geolocation</c>).</param>
@@ -104,16 +106,38 @@ public sealed class PermissionStore
     }
 
     /// <summary>
+    /// Registers an object whose permission revocation algorithm (https://w3c.github.io/permissions/#dfn-permission-revocation-algorithm)
+    /// runs when the state of a permission changes. The store keeps a weak reference to it.
+    /// </summary>
+    internal void Register(IPermissionObserver observer)
+    {
+        lock (_lock)
+        {
+            _observers.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            _observers.Add(new WeakReference<IPermissionObserver>(observer));
+        }
+    }
+
+    /// <summary>
     /// https://w3c.github.io/permissions/#dfn-permissionstatus-update-steps for the statuses of a permission, and the
     /// permission revocation algorithm of the <c>camera</c> and <c>microphone</c> permissions
-    /// (https://w3c.github.io/mediacapture-main/#permissions-integration).
+    /// (https://w3c.github.io/mediacapture-main/#permissions-integration) and of the registered observers.
     /// </summary>
     private void NotifyChanged(string name)
     {
         List<PermissionStatus> statuses = [];
         List<MediaDevices> mediaDevices = [];
+        List<IPermissionObserver> observers = [];
         lock (_lock)
         {
+            foreach (var reference in _observers)
+            {
+                if (reference.TryGetTarget(out var observer))
+                {
+                    observers.Add(observer);
+                }
+            }
+
             foreach (var reference in _statuses)
             {
                 if (reference.TryGetTarget(out var status) && status.Name == name)
@@ -143,5 +167,17 @@ public sealed class PermissionStore
         {
             target.OnPermissionChanged(name);
         }
+
+        foreach (var observer in observers)
+        {
+            observer.OnPermissionChanged(name);
+        }
     }
+}
+
+/// <summary>An object of a global object that a change of the state of a permission affects (see <see cref="PermissionStore.Register(IPermissionObserver)"/>).</summary>
+internal interface IPermissionObserver
+{
+    /// <summary>The state of a permission may have changed. Called from any thread: the state is read again by a task.</summary>
+    void OnPermissionChanged(string name);
 }

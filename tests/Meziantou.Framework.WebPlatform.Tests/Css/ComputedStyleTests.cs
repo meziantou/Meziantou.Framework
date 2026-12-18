@@ -578,6 +578,44 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("2", slotted.ZIndex);
     }
 
+    // The siblings are not counted for each element
+    [Fact(DisableParallelization = true)]
+    public void TreeCountingFunctions_ManySiblings_ComputedInLinearTime()
+    {
+        const int Count = 150_000;
+        var document = Parse($"<style>p {{ z-index: sibling-index(); order: sibling-count() }}</style><div>{string.Concat(Enumerable.Repeat("<p></p>", Count))}</div>");
+        var values = CpuTimeBudget.Run("Computing sibling-index() and sibling-count() of many siblings", TimeSpan.FromSeconds(20), () => GetTreeCountingValues(document));
+
+        Assert.Equal(Enumerable.Range(1, Count).Select(i => (i.ToString(CultureInfo.InvariantCulture), Count.ToString(CultureInfo.InvariantCulture))), values);
+    }
+
+    // The nodes after the last element child are not walked for each element
+    [Fact(DisableParallelization = true)]
+    public void TreeCountingFunctions_ManySiblingsFollowedByManyComments_ComputedInLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse($"<style>p {{ z-index: sibling-index(); order: sibling-count() }}</style><div>{string.Concat(Enumerable.Repeat("<p></p>", Count))}{string.Concat(Enumerable.Repeat("<!---->", Count))}</div>");
+        var (values, nthLastChild) = CpuTimeBudget.Run("Computing sibling-index() and sibling-count() of many siblings followed by many comments", TimeSpan.FromSeconds(20), () =>
+            (GetTreeCountingValues(document), document.QuerySelectorAll($"p:nth-last-child({Count})").ToArray()));
+
+        Assert.Equal(Enumerable.Range(1, Count).Select(i => (i.ToString(CultureInfo.InvariantCulture), Count.ToString(CultureInfo.InvariantCulture))), values);
+        Assert.Same(document.QuerySelector("div")!.FirstElementChild, Assert.Single(nthLastChild));
+    }
+
+    // The z-index (sibling-index()) and the order (sibling-count()) of the children of the first div
+    private static List<(string ZIndex, string Order)> GetTreeCountingValues(Document document)
+    {
+        var window = document.DefaultView!;
+        var values = new List<(string ZIndex, string Order)>();
+        for (var child = document.QuerySelector("div")!.FirstElementChild; child is not null; child = child.NextElementSibling)
+        {
+            var style = window.GetComputedStyle(child);
+            values.Add((style.ZIndex, style.Order));
+        }
+
+        return values;
+    }
+
     [Fact]
     public void Shadow_Part_Exportparts()
     {
@@ -595,6 +633,24 @@ public sealed class ComputedStyleTests : IDisposable
         // The originating element of ::part() is a shadow host of the tree of the style sheet: the featureless host of the
         // shadow tree only matches :host
         Assert.Equal("none", style.BorderBottomStyle);
+    }
+
+    // The forwarded parts are looked up by name, not by a scan of the part element map of the shadow tree for each mapping
+    [Fact(DisableParallelization = true)]
+    public void Shadow_Part_ManyExportparts_InLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse($"<style>#outer::part(q{Count - 1}) {{ color: green }}</style><div id=outer></div>");
+        var outerShadow = document.GetElementById("outer")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var exportParts = string.Join(',', Enumerable.Range(0, Count).Select(i => $"p{i}:q{i}"));
+        outerShadow.SetHtmlUnsafe($"<div id=middle exportparts='{exportParts}, p0:q0'></div>");
+        var innerShadow = outerShadow.GetElementById("middle")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        innerShadow.SetHtmlUnsafe(string.Concat(Enumerable.Range(0, Count).Select(i => $"<span part='p{i} p{i}'></span>")));
+        var window = document.DefaultView!;
+        var colors = CpuTimeBudget.Run("Computing the styles of parts forwarded by many mappings", TimeSpan.FromSeconds(5), () =>
+            (window.GetComputedStyle((Element)innerShadow.LastChild!).Color, window.GetComputedStyle(innerShadow.QuerySelector("span")!).Color));
+
+        Assert.Equal(("rgb(0, 128, 0)", "rgb(0, 0, 0)"), colors);
     }
 
     [Theory]
@@ -1183,6 +1239,33 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@mixin --m { @private { --c: green; } @contents { color: var(--c); } } #target { @apply --m; }", "color", "rgb(0, 128, 0)")] // The fallback block sees the private properties of the mixin
     [InlineData("@function --f() { result: var(--c, green); } #target { @private { --c: red; } color: --f(); }", "color", "rgb(0, 128, 0)")] // A function does not see them
     public void PrivateProperties(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><div id=target class=a></div></div>", property));
+
+    // The names of the private properties and of the parameters are not compared with all the previous ones
+    [Fact(DisableParallelization = true)]
+    public void PrivateProperties_And_MixinParameters_ManyNames_ParsedInLinearTime()
+    {
+        const int Count = 200_000;
+        var css = new StringBuilder("#target { @private { --c: red;");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--p{i}: {i};");
+        }
+
+        css.Append("--c: green; } color: var(--c); --last: var(--p199999); @apply --m(5px); } @mixin --m(");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--a{i}, ");
+        }
+
+        css.Append("--w) { width: var(--w, 1px); }");
+        var values = CpuTimeBudget.Run("Parsing many private properties and mixin parameters", TimeSpan.FromSeconds(10), () =>
+        {
+            var style = GetStyle(Parse("<style>" + css + "</style><div id=target></div>"), "#target");
+            return (style.Color, style.GetPropertyValue("--last"), style.Width);
+        });
+
+        Assert.Equal(("rgb(0, 128, 0)", "199999", "1px"), values);
+    }
 
     [Fact]
     public void Mixins_TreeScoped()
@@ -2124,6 +2207,18 @@ public sealed class ComputedStyleTests : IDisposable
         var element = (HtmlElement)document.GetElementById("target")!;
         Assert.Equal(specified, element.Style.GetPropertyValue(property));
         Assert.Equal(computed, GetStyle(document, "#target").GetPropertyValue(property));
+    }
+
+    // The parsed link parameters are cached for the process: the long values are not kept
+    [Fact]
+    public void LinkParameters_LongValuesAreNotCached()
+    {
+        var shortValue = "param(--a: " + Guid.NewGuid().ToString("N") + ")";
+        var longValue = "param(--a: " + new string('a', Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.MaxCachedListLength) + ")";
+        Assert.Single(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.ParseList(shortValue));
+        Assert.Single(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.ParseList(longValue));
+        Assert.True(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.IsListCached(shortValue));
+        Assert.False(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.IsListCached(longValue));
     }
 
     // https://drafts.csswg.org/css-backgrounds-4/#background: border-area and text imply background-origin: border-box

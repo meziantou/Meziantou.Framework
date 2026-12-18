@@ -309,4 +309,32 @@ public sealed class RubyLayoutTests : IDisposable
         Assert.Equal(new PhysicalRect(60, 0, 30, 10), GetRect(document, "t4"));
         Assert.Equal([95, 65, 5, 35], [GetRect(document, "b5").X, GetRect(document, "b6").X, GetRect(document, "b7").X, GetRect(document, "b8").X]);
     }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyColumnsOnALine_AreLaidOutInLinearTime()
+    {
+        // The nodes of the line are indexed once to place the annotations of all its columns
+        const int Count = 20_000;
+        var html = new System.Text.StringBuilder("<div style='white-space: nowrap'>");
+        html.Insert(html.Length, "<ruby>a<rt>b</rt></ruby>", Count);
+        html.Append("<ruby id=last>a<rt id=t>b</rt></ruby></div>");
+        var (document, rect) = CpuTimeBudget.Run("Laying out many ruby columns on a line", TimeSpan.FromSeconds(30), () =>
+        {
+            var parsed = Parse(html.ToString());
+            return (parsed, GetRect(parsed, "t"));
+        });
+        Assert.Equal(Count * 20, rect.X);
+        Assert.True(rect.Y < GetRect(document, "last").Y);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyAnnotationsWithClosingPunctuation_AreLaidOutInLinearTime()
+    {
+        // The innermost annotation of each item is found once for the spacing of the punctuation of all the annotations
+        const int Count = 20_000;
+        var html = new System.Text.StringBuilder("<div style='width: 200px'>");
+        html.Insert(html.Length, "<ruby>\u6F22<rt>\u300D\u300D</rt></ruby>", Count);
+        html.Append("<ruby id=last>\u6F22<rt>\u300D\u300D</rt></ruby></div>");
+        _ = CpuTimeBudget.Run("Laying out many ruby annotations with closing punctuation", TimeSpan.FromSeconds(25), () => GetRect(Parse(html.ToString()), "last"));
+    }
 }

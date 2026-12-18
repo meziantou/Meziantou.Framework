@@ -626,6 +626,10 @@ internal sealed partial class GlslParser
             if (arguments.Count != type.ArrayLength)
                 Fail(token, "array constructor needs one argument per array element");
 
+            // The size of an unsized array is the number of arguments: the limit of the declared variables applies to it
+            if ((long)type.ArrayLength * Math.Max(type.ElementType!.SlotCount, 1) > MaxVariableSlots)
+                Fail(token, "Size of constructed array exceeds implementation-defined limit");
+
             foreach (var argument in arguments)
             {
                 if (!argument.Type.Equals(type.ElementType))

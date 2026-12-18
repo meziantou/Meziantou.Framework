@@ -301,6 +301,37 @@ public sealed class WebTransportTests : IDisposable
     }
 
     [Fact]
+    public async Task WebTransport_DatagramsAreNotReadWhileTheirTasksDoNotRun()
+    {
+        const int DatagramCount = 1000;
+#pragma warning disable CA2000 // The WebTransport session owns the connection
+        var connection = new DatagramConnection(DatagramCount);
+#pragma warning restore CA2000
+        var context = CreateContext(new DatagramLoader(connection));
+        var document = Load(context, """
+            <script>
+              const wt = new WebTransport('https://example.com:4433/session');
+              wt.ready.then(() => document.title = 'ready');
+            </script>
+            """, "https://example.com/page");
+        await WaitForTitleAsync(document);
+
+        // The event loop does not run: the session stops reading the datagrams of the connection
+        connection.Start();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.InRange(connection.ReceivedCount, 1, 20);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (connection.ReceivedCount < DatagramCount && DateTime.UtcNow < deadline)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(DatagramCount, connection.ReceivedCount);
+    }
+
+    [Fact]
     public void WebTransportError_StructuredCloneKeepsTheSourceAndTheErrorCode()
     {
         var context = CreateContext(new StubLoader());
@@ -378,6 +409,73 @@ public sealed class WebTransportTests : IDisposable
         var context = CreateContext(new StubLoader());
         var document = Load(context, "<script>document.title = typeof WebTransport + ',' + typeof WebTransportError;</script>", "http://example.com/");
         Assert.Equal("undefined,undefined", document.Title);
+    }
+
+    /// <summary>A loader that gives the same connection to every WebTransport request.</summary>
+    private sealed class DatagramLoader(WebTransportConnection connection) : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => ValueTask.FromResult<DocumentResource?>(null);
+
+        public override ValueTask<WebTransportConnection?> ConnectWebTransportAsync(WebTransportConnectionRequest request, CancellationToken cancellationToken) => ValueTask.FromResult<WebTransportConnection?>(connection);
+    }
+
+    /// <summary>A connection whose server sends a number of datagrams as fast as they are read.</summary>
+    private sealed class DatagramConnection(int datagramCount) : WebTransportConnection
+    {
+        private readonly TaskCompletionSource<WebTransportConnectionCloseInfo> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _receivedCount;
+
+        public int ReceivedCount => Volatile.Read(ref _receivedCount);
+
+        public void Start() => _started.TrySetResult();
+
+        public override string Protocol => "";
+
+        public override IReadOnlyList<KeyValuePair<string, string>> ResponseHeaders => [];
+
+        public override int MaxDatagramSize => 1200;
+
+        public override Task<WebTransportConnectionCloseInfo> Closed => _closed.Task;
+
+        public override Task Draining => _closed.Task;
+
+        public override ValueTask<WebTransportConnectionStream> OpenStreamAsync(bool bidirectional, bool waitUntilAvailable, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public override async ValueTask<WebTransportConnectionStream> AcceptStreamAsync(CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        public override ValueTask SendDatagramAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public override async ValueTask<ReadOnlyMemory<byte>> ReceiveDatagramAsync(CancellationToken cancellationToken)
+        {
+            if (ReceivedCount >= datagramCount)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            await _started.Task.WaitAsync(cancellationToken);
+            await Task.Yield();
+            Interlocked.Increment(ref _receivedCount);
+            return new byte[1000];
+        }
+
+        public override ValueTask CloseAsync(uint closeCode, string reason)
+        {
+            _closed.TrySetResult(new WebTransportConnectionCloseInfo(closeCode, reason));
+            return ValueTask.CompletedTask;
+        }
+
+        public override ValueTask<WebTransportConnectionStatistics> GetStatisticsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public override ValueTask DisposeAsync()
+        {
+            _closed.TrySetCanceled();
+            return ValueTask.CompletedTask;
+        }
     }
 
     /// <summary>A loader that records the WebTransport requests and rejects them.</summary>

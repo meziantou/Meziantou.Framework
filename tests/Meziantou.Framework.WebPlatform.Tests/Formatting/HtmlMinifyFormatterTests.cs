@@ -90,6 +90,16 @@ public sealed class HtmlMinifyFormatterTests
         Assert.Equal(expected, Minify(html));
     }
 
+    // The hidden elements do not walk all their ancestors to know whether they are in the head
+    [Fact(DisableParallelization = true)]
+    public void Minify_DeeplyNestedHiddenElements_InLinearTime()
+    {
+        const int Depth = 200_000;
+        var html = "<!DOCTYPE html><title>t</title><body>" + string.Concat(Enumerable.Repeat("<div hidden> a ", Depth));
+        var minified = CpuTimeBudget.Run("Minifying deeply nested hidden elements", TimeSpan.FromSeconds(30), () => Minify(html));
+        Assert.StartsWith("<!DOCTYPE html><title>t</title><div hidden> a <div hidden> a ", minified, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("<script>a</script>", "<script>a</script>")]
     [InlineData("<script type=''>a</script>", "<script>a</script>")]

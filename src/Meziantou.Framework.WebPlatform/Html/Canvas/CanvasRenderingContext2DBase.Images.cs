@@ -233,7 +233,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 if (offscreen.Width == 0 || offscreen.Height == 0)
                     throw new DomException("The OffscreenCanvas has no pixels", "InvalidStateError");
 
-                return GetCanvasImage(offscreen.RenderingContext, (int)offscreen.Width, (int)offscreen.Height, backend);
+                return GetCanvasImage(offscreen.RenderingContext, (int)Math.Min(offscreen.Width, int.MaxValue), (int)Math.Min(offscreen.Height, int.MaxValue), backend);
             }
 
             case ImageBitmap bitmap:

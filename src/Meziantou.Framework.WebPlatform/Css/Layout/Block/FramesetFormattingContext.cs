@@ -112,6 +112,9 @@ internal sealed class FramesetFormattingContext : FormattingContext
 
         // The children are assigned to the rectangles in tree order: the boxes of the frame and frameset children (a child with
         // display: none has no box but takes its rectangle)
+        // (the offsets of the columns and of the rows, computed once for all the children)
+        var columnOffsets = GetOffsets(columnWidths, border);
+        var rowOffsets = GetOffsets(rowHeights, border);
         var child = FirstFramesetChildBox(box);
         var cellIndex = 0;
         for (var childElement = element.FirstElementChild; childElement is not null; childElement = childElement.NextElementSibling)
@@ -125,19 +128,7 @@ internal sealed class FramesetFormattingContext : FormattingContext
             {
                 var row = cellIndex / columnWidths.Length;
                 var column = cellIndex % columnWidths.Length;
-                var x = 0d;
-                for (var i = 0; i < column; i++)
-                {
-                    x += columnWidths[i] + border;
-                }
-
-                var y = 0d;
-                for (var i = 0; i < row; i++)
-                {
-                    y += rowHeights[i] + border;
-                }
-
-                rect = new PhysicalRect(x, y, columnWidths[column], rowHeights[row]);
+                rect = new PhysicalRect(columnOffsets[column], rowOffsets[row], columnWidths[column], rowHeights[row]);
             }
 
             cellIndex++;
@@ -157,6 +148,18 @@ internal sealed class FramesetFormattingContext : FormattingContext
         }
 
         return new ContentLayoutResult(content.BlockSize ?? 0);
+    }
+
+    /// <summary>Returns the offset of each column (or row) from the start of the surface: the sizes of the ones before it, and the borders between them.</summary>
+    private static double[] GetOffsets(double[] sizes, double border)
+    {
+        var offsets = new double[sizes.Length];
+        for (var i = 1; i < sizes.Length; i++)
+        {
+            offsets[i] = offsets[i - 1] + (sizes[i - 1] + border);
+        }
+
+        return offsets;
     }
 
     /// <summary>The intrinsic inline sizes of a frameset are the inline size of the viewport, its used size.</summary>

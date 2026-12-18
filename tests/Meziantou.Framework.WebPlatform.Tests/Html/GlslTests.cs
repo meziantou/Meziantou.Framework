@@ -227,6 +227,32 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void UnsizedArrayConstructor_LargerThanTheLimitOfTheVariables_IsAnError()
+    {
+        CompileOk("#version 300 es\nvoid main() { float x = float[](1.0, 2.0)[1]; }", GlslShaderStage.Vertex, WebGL2);
+
+        // 70,000 elements: more slots than a declared variable can have
+        var arguments = string.Join(',', Enumerable.Repeat("1.0", 70_000));
+        var log = CompileError($"#version 300 es\nvoid main() {{ float x = float[]({arguments})[0]; }}", GlslShaderStage.Vertex, WebGL2);
+        Assert.Contains("exceeds implementation-defined limit", log, StringComparison.Ordinal);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void Preprocessor_ManyParameters_SubstitutedInLinearTime()
+    {
+        // The parameter of each token of the body is resolved once, not searched in the list of parameters at each invocation
+        // (the names have the same length: comparing them reads their characters)
+        const int Count = 30_000;
+        var prefix = new string('p', 64);
+        var parameters = string.Join(',', Enumerable.Range(0, Count).Select(i => $"{prefix}{i:D5}"));
+        var body = string.Concat(Enumerable.Repeat($" {prefix}zzzzz", Count));
+        var arguments = string.Join(',', Enumerable.Repeat("1", Count));
+        var source = $"#define A({parameters}){body}\n" + string.Concat(Enumerable.Repeat($"A({arguments})\n", 4)) + "void main() { }";
+
+        CpuTimeBudget.Run("Substituting many macro parameters", TimeSpan.FromSeconds(5), () => CompileError(source, GlslShaderStage.Vertex));
+    }
+
+    [Fact]
     public void Preprocessor_CommentsAndContinuations()
     {
         CompileOk("// comment é\n/* block\n comment ü */ void main() { gl_Position = vec4(0); }", GlslShaderStage.Vertex);

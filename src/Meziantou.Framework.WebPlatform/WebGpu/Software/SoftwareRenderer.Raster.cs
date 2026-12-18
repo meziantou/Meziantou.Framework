@@ -254,6 +254,9 @@ internal sealed partial class SoftwareRenderer
         if (minX > maxX || minY > maxY)
             return;
 
+        // Each visited quad counts as a statement, so that the rasterization and the output merger of the primitives are
+        // bounded by the budget too
+        context.Charge(((((long)maxX - (minX & ~1)) / 2) + 1) * ((((long)maxY - (minY & ~1)) / 2) + 1));
         for (var qy = minY & ~1; qy <= maxY; qy += 2)
         {
             for (var qx = minX & ~1; qx <= maxX; qx += 2)

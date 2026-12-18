@@ -1196,7 +1196,7 @@ internal static class SelectorMatcher
             else if (!sameType)
             {
                 var index = GetElementIndex(element, parent);
-                return forward ? GetElementIndex(LastElementChild(parent), parent) - index : index;
+                return forward ? GetElementChildCount(parent) - 1 - index : index;
             }
             else if (GetCachedTypeIndexes(element, parent) is { } typeIndexes)
             {
@@ -1241,6 +1241,38 @@ internal static class SelectorMatcher
     private const int MinCachedElementIndexChildCount = 32;
 
     /// <summary>
+    /// Returns the index of the element among the element children of its parent (from 0) and their number, for the tree
+    /// counting functions (https://drafts.csswg.org/css-values-5/#tree-counting): the indexes are cached (see <see cref="GetElementIndex"/>).
+    /// </summary>
+    internal static (int Index, int Count) GetElementIndexAndCount(Element element)
+    {
+        if (element.ParentNode is not { } parent)
+            return (0, 1);
+
+        return (GetElementIndex(element, parent), GetElementChildCount(parent));
+    }
+
+    /// <summary>
+    /// Returns the number of element children of the parent, which has at least one: it is cached with their indexes (see
+    /// <see cref="GetElementIndex"/>), so the nodes after the last element child are not walked again for each child.
+    /// </summary>
+    private static int GetElementChildCount(Node parent)
+    {
+        if (parent.ChildCount < MinCachedElementIndexChildCount)
+            return CountPreviousElementSiblings(LastElementChild(parent)) + 1;
+
+        var stamp = unchecked(parent.ChildrenVersion + 1);
+        if (stamp == 0)
+            return CountPreviousElementSiblings(LastElementChild(parent)) + 1;
+
+        var rareData = parent.RareData;
+        if (rareData.ElementChildCountStamp != stamp)
+            return ComputeElementIndexes(parent, stamp);
+
+        return rareData.ElementChildCount;
+    }
+
+    /// <summary>
     /// Returns the index of the element among the element children of its parent: the indexes of all the children are
     /// computed together, and cached in the elements until the children of the parent change.
     /// </summary>
@@ -1256,18 +1288,29 @@ internal static class SelectorMatcher
 
         if (element.ElementIndexStamp != stamp)
         {
-            var index = 0;
-            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-            {
-                if (child.AsElement is { } childElement)
-                {
-                    childElement.ElementIndex = index++;
-                    childElement.ElementIndexStamp = stamp;
-                }
-            }
+            ComputeElementIndexes(parent, stamp);
         }
 
         return element.ElementIndex;
+    }
+
+    /// <summary>Caches the indexes of the element children in the elements and their number in the parent, and returns their number.</summary>
+    private static int ComputeElementIndexes(Node parent, int stamp)
+    {
+        var count = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } childElement)
+            {
+                childElement.ElementIndex = count++;
+                childElement.ElementIndexStamp = stamp;
+            }
+        }
+
+        var rareData = parent.RareData;
+        rareData.ElementChildCount = count;
+        rareData.ElementChildCountStamp = stamp;
+        return count;
     }
 
     /// <summary>Counts the element siblings of the same type as the element (for :only-of-type).</summary>
@@ -1315,17 +1358,9 @@ internal static class SelectorMatcher
     private static int[] ComputeTypeIndexes(Node parent, int stamp)
     {
         var counts = s_typeCounts ??= [];
-        var elementCount = 0;
-        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if (child.AsElement is { } childElement)
-            {
-                // (the element indexes are cached at the same time)
-                childElement.ElementIndex = elementCount++;
-                childElement.ElementIndexStamp = stamp;
-            }
-        }
 
+        // (the element indexes are cached at the same time)
+        var elementCount = ComputeElementIndexes(parent, stamp);
         var result = new int[elementCount * 2];
         var i = 0;
         for (var child = parent.FirstChild; child is not null; child = child.NextSibling)

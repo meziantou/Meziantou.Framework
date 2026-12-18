@@ -25,6 +25,9 @@ internal sealed class SvgTextWrappingArea
     // The number of rows a line box is sampled at is limited (a very tall line box is sampled with larger steps)
     private const int MaxRows = 256;
 
+    /// <summary>The maximum number of shapes of <c>shape-inside</c> and of <c>shape-subtract</c>: the next ones are ignored.</summary>
+    internal const int MaxShapes = 64;
+
     private readonly Shape _content;
     private readonly double _padding;
     private readonly Shape[] _subtracted;
@@ -59,7 +62,7 @@ internal sealed class SvgTextWrappingArea
         // not rendered. A value that sets no shape (e.g. a URL that references no shape element) is ignored.
         var contents = new List<Shape>();
         var hasShape = false;
-        foreach (var component in ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(shapeInside)))
+        foreach (var component in ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(shapeInside)).Take(MaxShapes))
         {
             if (GetShape(root, component, viewportBox, viewport, mode, out var resolved) is { } shape)
             {
@@ -78,7 +81,7 @@ internal sealed class SvgTextWrappingArea
         if (shapeSubtract is not (null or "" or "none"))
         {
             var rootMargin = GetMargin(root, width);
-            foreach (var component in ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(shapeSubtract)))
+            foreach (var component in ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(shapeSubtract)).Take(MaxShapes))
             {
                 if (GetShape(root, component, viewportBox, viewport, mode, out _) is { } shape)
                 {
@@ -87,7 +90,9 @@ internal sealed class SvgTextWrappingArea
             }
         }
 
-        return contents.ConvertAll(content => new SvgTextWrappingArea(content, padding, [.. subtracted]));
+        // The areas share the subtracted shapes
+        var subtractedShapes = subtracted.ToArray();
+        return contents.ConvertAll(content => new SvgTextWrappingArea(content, padding, subtractedShapes));
 
         static double GetMargin(Element element, double percentageBasis)
             => SvgUserSpace.ResolveLength(element, SvgUserSpace.GetComputedValue(element, "shape-margin"), percentageBasis) is { } margin && double.IsFinite(margin) ? Math.Max(margin, 0) : 0;

@@ -672,7 +672,8 @@ public sealed class PresentationConnection : EventTarget
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            StartClosing(PresentationConnectionCloseReason.Error, "The message could not be sent: " + exception.Message);
+            // The message of the exception of the host is not given to the pages
+            StartClosing(PresentationConnectionCloseReason.Error, "The message could not be sent.");
         }
     }
 

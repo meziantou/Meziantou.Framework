@@ -128,7 +128,11 @@ public class UsbProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a device (https://usb.spec.whatwg.org/#remove-an-allowed-usb-device), as <c>USBDevice.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a device (https://usb.spec.whatwg.org/#remove-an-allowed-usb-device), as
+    /// <c>USBDevice.forget()</c> does. As in Chromium, the <c>USBDevice</c> objects of the origin are disconnected from the
+    /// device: their pending operations fail with a <c>NotFoundError</c>, and their sessions end.
+    /// </summary>
     /// <param name="device">The device.</param>
     /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Revoke(UsbHostDevice device, string origin)
@@ -137,10 +141,13 @@ public class UsbProvider
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            if (_allowedDevices.TryGetValue(origin, out var devices))
-            {
-                devices.Remove(device);
-            }
+            if (!_allowedDevices.TryGetValue(origin, out var devices) || !devices.Remove(device))
+                return;
+        }
+
+        foreach (var global in GetGlobals())
+        {
+            global.OnRevoked(device, origin);
         }
     }
 

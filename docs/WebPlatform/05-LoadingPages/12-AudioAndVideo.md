@@ -176,7 +176,10 @@ uses the first backend that supports its type.
 - **canPlayType()** answers as a browser that plays these containers and their usual codecs: `maybe` for a container
   without codecs, `probably` when all the codecs are known.
 - **Media Source Extensions**: `MediaSource.isTypeSupported()` and `addSourceBuffer()` accept MP4, WebM, MPEG audio and
-  ADTS streams, and `buffered` gives the ranges of the appended coded frames.
+  ADTS streams, and `buffered` gives the ranges of the appended coded frames. As in Chromium, a `SourceBuffer` keeps
+  150 MB of media segments with a video track, 12 MB for audio (a frame counts at least 64 bytes): `appendBuffer()`
+  throws a `QuotaExceededError` when the buffer is full, or when the data and the bytes of the incomplete segment exceed
+  the capacity (150 MB before the first initialization segment, when the kind of the tracks is not known).
 - **Encrypted Media Extensions**: the `encrypted` event of a fragmented MP4 stream with Common Encryption, appended to a
   `SourceBuffer`, gives its Initialization Data.
 

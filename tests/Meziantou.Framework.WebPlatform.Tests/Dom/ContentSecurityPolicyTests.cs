@@ -622,6 +622,18 @@ public sealed class ContentSecurityPolicyTests : IDisposable
         Assert.Equal("frame-ancestors", json.RootElement.GetProperty("csp-report").GetProperty("effective-directive").GetString());
     }
 
+    [Fact]
+    public void FrameAncestors_ReportUri_HasNoReferrer()
+    {
+        var document = Load("<iframe src=https://other.example/frame.html></iframe>", frames: new() { ["https://other.example/frame.html"] = Frame("<title>frame</title>", ("Content-Security-Policy", "frame-ancestors 'none'; report-uri https://other.example/report")) });
+        Assert.Equal("", document.BrowsingContext!.Children[0].Document.Title);
+
+        // The report of the response is not sent with the URL of the embedding document
+        var report = Assert.Single(_requests, r => r.Destination == RequestDestination.Report);
+        Assert.Equal("https://other.example/report", report.Url);
+        Assert.Null(report.Referrer);
+    }
+
     [Theory]
     [InlineData("DENY", null, true)]
     [InlineData("SAMEORIGIN", null, true)]
@@ -781,6 +793,12 @@ public sealed class ContentSecurityPolicyTests : IDisposable
     [InlineData("style-src 'self'", "style-src 'self' 'unsafe-eval'", false)]
     [InlineData("script-src 'strict-dynamic' 'nonce-abc'", "script-src https://example.com 'strict-dynamic' 'nonce-abc'", true)]
     [InlineData("script-src 'nonce-abc'", "script-src 'strict-dynamic' 'nonce-abc'", false)]
+    // 'unsafe-webtransport-hashes' allows the WebTransport sessions of any URL whose certificate is verified by its hashes
+    [InlineData("connect-src 'none'", "connect-src 'unsafe-webtransport-hashes'", false)]
+    [InlineData("default-src 'self'", "default-src 'unsafe-webtransport-hashes'", false)]
+    [InlineData("connect-src 'self'", "connect-src 'self' 'unsafe-webtransport-hashes'", false)]
+    [InlineData("connect-src 'self' 'unsafe-webtransport-hashes'", "connect-src 'unsafe-webtransport-hashes'", true)]
+    [InlineData("img-src 'none'", "img-src 'unsafe-webtransport-hashes'", true)]
     public void EmbeddedEnforcement_Subsumption(string required, string returned, bool subsumes)
     {
         var origin = OriginRecord.FromUrl(UrlParser.Parse("https://example.com/", baseUrl: null)!);

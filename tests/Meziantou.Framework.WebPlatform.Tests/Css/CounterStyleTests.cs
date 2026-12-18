@@ -226,6 +226,21 @@ public sealed partial class CounterStyleTests : IDisposable
             <ol style="list-style: a inside"><li><li value=3></ol>
             """));
 
+    [Fact(DisableParallelization = true)]
+    public void CounterStyleRule_LongFallbackChain_GeneratedInLinearTime()
+    {
+        // Each style falls back to the next one, out of the range of the values, and the last one falls back to the first one:
+        // the loop is the decimal style. The chain is walked in linear time, not in a quadratic one
+        const int Length = 20_000;
+        const int Items = 200;
+        var rules = string.Concat(Enumerable.Range(0, Length).Select(i => $"@counter-style f{i} {{ system: cyclic; symbols: X; range: 1000000 infinite; fallback: f{(i + 1) % Length} }}\n"));
+        var items = string.Concat(Enumerable.Repeat("<li>", Items));
+        var document = Parse($"<style>{rules}</style><ol style='list-style: f0 inside'>{items}</ol>");
+        var texts = CpuTimeBudget.Run("Generating the markers of a long fallback chain", TimeSpan.FromSeconds(10), () => Texts(document));
+
+        Assert.Equal(string.Join('|', Enumerable.Range(1, Items).Select(i => $"{i}. ")), texts);
+    }
+
     [Fact]
     public void CounterStyleRule_LastRuleWins_AndLayers()
         => Assert.Equal("C. |X. ", Texts("""

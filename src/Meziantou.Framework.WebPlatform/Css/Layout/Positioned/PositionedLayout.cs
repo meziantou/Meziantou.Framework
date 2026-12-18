@@ -328,22 +328,22 @@ internal static class PositionedLayout
         // before the boxes whose containing block is the host (an anchor-positioned box finds the boxes laid out before it,
         // https://drafts.csswg.org/css-anchor-position-1/#acceptable-anchor-element); the fragments are appended in tree order
         var fragments = new List<BoxFragment?>(candidates.Count);
-        for (var i = 0; i < candidates.Count; i++)
-        {
-            fragments.Add(null);
-        }
 
-        // The deepest inline containing blocks first (pass 0 is the last one: the candidates whose containing block is the host)
+        // The pass of each candidate (the depth of its inline containing block, 0 for the host), computed once; -1 for the
+        // candidates whose host is an ancestor (they are pending, see PendingOutOfFlow)
+        var passes = new List<int>(candidates.Count);
         var maxDepth = 0;
         foreach (var candidate in candidates)
         {
-            if (!ReferenceEquals(candidate.ContainingBlock, box) && candidate.ContainingBlock.IsInlineBox && ReferenceEquals(candidate.Host, box))
-            {
-                maxDepth = Math.Max(maxDepth, GetInlineDepth(candidate.ContainingBlock, box));
-            }
+            fragments.Add(null);
+            var candidatePass = GetOutOfFlowPass(candidate, box, isViewport);
+            passes.Add(candidatePass);
+            maxDepth = Math.Max(maxDepth, candidatePass);
         }
 
+        // The deepest inline containing blocks first (pass 0 is the last one: the candidates whose containing block is the host)
         var hasInlineContainingBlocks = false;
+        HashSet<OutOfFlowCandidate>? pendingSet = null;
         for (var pass = maxDepth; pass >= 0; pass--)
         {
             for (var i = 0; i < candidates.Count; i++)
@@ -352,9 +352,9 @@ internal static class PositionedLayout
                 if (fragments[i] is not null)
                     continue;
 
-                if (!isViewport && !ReferenceEquals(candidate.Host, box))
+                if (passes[i] < 0)
                 {
-                    if (pending is null || !pending.Contains(candidate))
+                    if ((pendingSet ??= new(ReferenceEqualityComparer.Instance)).Add(candidate))
                     {
                         candidate.StaticPositionContainer ??= fragment;
                         (pending ??= []).Add(candidate);
@@ -363,10 +363,10 @@ internal static class PositionedLayout
                     continue;
                 }
 
-                var inlineContainingBlock = !ReferenceEquals(candidate.ContainingBlock, box) && candidate.ContainingBlock.IsInlineBox;
-                if (pass != (inlineContainingBlock ? GetInlineDepth(candidate.ContainingBlock, box) : 0))
+                if (pass != passes[i])
                     continue;
 
+                var inlineContainingBlock = !ReferenceEquals(candidate.ContainingBlock, box) && candidate.ContainingBlock.IsInlineBox;
                 hasInlineContainingBlocks |= inlineContainingBlock;
                 var result = LayoutAbsolutelyPositionedBox(context, candidate, box, fragment, laidOut);
 
@@ -391,6 +391,7 @@ internal static class PositionedLayout
                         nestedCandidate.StaticPosition += result.Offset;
                         candidates.Insert(index, nestedCandidate);
                         fragments.Insert(index, null);
+                        passes.Insert(index, GetOutOfFlowPass(nestedCandidate, box, isViewport));
                         index++;
                     }
 
@@ -439,13 +440,15 @@ internal static class PositionedLayout
         // (the fragment of the strip: the host of the inline boxes; the fragments of the boxes are not appended to it)
         var strip = new BoxFragment(box, stripSize, default, default, default, children);
         var laidOut = new List<BoxFragment>();
+
+        // The depth of the inline containing block of each candidate, computed once (0 when it is not in the strip)
+        var depths = new List<int>(candidates.Count);
         var maxDepth = 0;
         foreach (var (candidate, _) in candidates)
         {
-            if (IsInStrip(candidate, box))
-            {
-                maxDepth = Math.Max(maxDepth, GetInlineDepth(candidate.ContainingBlock, box));
-            }
+            var depth = IsInStrip(candidate, box) ? GetInlineDepth(candidate.ContainingBlock, box) : 0;
+            depths.Add(depth);
+            maxDepth = Math.Max(maxDepth, depth);
         }
 
         // The deepest inline containing blocks first, as in LayoutOutOfFlowDescendants
@@ -455,7 +458,7 @@ internal static class PositionedLayout
             for (var i = 0; i < candidates.Count; i++)
             {
                 var (candidate, staticPosition) = candidates[i];
-                if (i < fragments.Count && fragments[i] is not null || !IsInStrip(candidate, box) || GetInlineDepth(candidate.ContainingBlock, box) != pass)
+                if (i < fragments.Count && fragments[i] is not null || depths[i] != pass)
                     continue;
 
                 candidate.StaticPosition = staticPosition;
@@ -478,7 +481,9 @@ internal static class PositionedLayout
                         nestedCandidate.StaticPosition += result.Offset;
                         candidates.Insert(index, (nestedCandidate, nestedCandidate.StaticPosition));
                         fragments.Insert(index, null);
-                        maxDepth = Math.Max(maxDepth, IsInStrip(nestedCandidate, box) ? GetInlineDepth(nestedCandidate.ContainingBlock, box) : 0);
+                        var depth = IsInStrip(nestedCandidate, box) ? GetInlineDepth(nestedCandidate.ContainingBlock, box) : 0;
+                        depths.Insert(index, depth);
+                        maxDepth = Math.Max(maxDepth, depth);
                         index++;
                     }
 
@@ -510,6 +515,18 @@ internal static class PositionedLayout
 
         static bool IsInStrip(OutOfFlowCandidate candidate, ContainerBox box)
             => candidate.ContainingBlock.IsInlineBox && ReferenceEquals(candidate.Host, box) && !ReferenceEquals(candidate.ContainingBlock, box);
+    }
+
+    /// <summary>
+    /// Returns the pass of the layout of the out-of-flow descendants of a box in which a candidate is laid out: the depth of its inline
+    /// containing block in the box, 0 when its containing block is the box, or -1 when its host is an ancestor of the box.
+    /// </summary>
+    private static int GetOutOfFlowPass(OutOfFlowCandidate candidate, ContainerBox box, bool isViewport)
+    {
+        if (!isViewport && !ReferenceEquals(candidate.Host, box))
+            return -1;
+
+        return !ReferenceEquals(candidate.ContainingBlock, box) && candidate.ContainingBlock.IsInlineBox ? GetInlineDepth(candidate.ContainingBlock, box) : 0;
     }
 
     /// <summary>Returns the number of inline boxes from an inline containing block to its host (1 for an inline box child of the host).</summary>

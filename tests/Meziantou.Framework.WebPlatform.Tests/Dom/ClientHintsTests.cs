@@ -345,6 +345,32 @@ public sealed class ClientHintsTests : IDisposable
     }
 
     [Fact]
+    public void CriticalCH_RestartOfAReload_KeepsTheReferrerAndTheCacheMode()
+    {
+        AddPage("https://example.com/first.html", "<script>location.href = 'page.html';</script>");
+        AddPage(PageUrl, "",
+            new KeyValuePair<string, string>("Accept-CH", "Sec-CH-UA-Arch"),
+            new KeyValuePair<string, string>("Critical-CH", "Sec-CH-UA-Arch"));
+        var context = CreateContext(new BrowsingContextOptions { ClientHints = Values, ScriptEngine = _engine });
+        Load(context, "https://example.com/first.html");
+        Assert.Equal(PageUrl, context.Document.Url);
+
+        // The reload sends the referrer of the entry, and validates the document: so does its restart
+        _requests.Clear();
+        AddPage(PageUrl, "",
+            new KeyValuePair<string, string>("Accept-CH", "Sec-CH-UA-Model"),
+            new KeyValuePair<string, string>("Critical-CH", "Sec-CH-UA-Model"));
+        context.Reload();
+        context.EventLoop.RunUntilIdle();
+
+        Assert.Equal(2, _requests.Count);
+        Assert.Equal("\"Model X\"", Header(Request(PageUrl, 1), "Sec-CH-UA-Model"));
+        Assert.All(_requests, request => Assert.Equal("https://example.com/first.html", request.Referrer));
+        Assert.Equal(Header(Request(PageUrl, 0), "Cache-Control"), Header(Request(PageUrl, 1), "Cache-Control"));
+        Assert.NotNull(Header(Request(PageUrl, 1), "Cache-Control"));
+    }
+
+    [Fact]
     public void CriticalCH_ThatIsNotAccepted_DoesNotRestartTheNavigation()
     {
         // A critical hint that the response does not opt into would not be sent by a restart

@@ -427,6 +427,22 @@ public sealed class PermissionsPolicyTests : IDisposable
         Assert.Equal("NotSupportedError", GetFrameDocument(document, "#b").Title);
     }
 
+    [Fact]
+    public void Autoplay_Disabled_AppliesToTheDocumentsWithoutBrowsingContext()
+    {
+        // The element of a document created by the script plays with the browsing context of the frame: its policy applies
+        AddPage("https://other.example/frame.html", """
+            <script>
+              const video = document.implementation.createHTMLDocument().createElement("video");
+              video.play().catch(e => document.title = e.name);
+            </script>
+            """);
+        var document = Load("""<iframe id=a allow="autoplay 'none'" src="https://other.example/frame.html"></iframe><iframe id=b src="https://other.example/frame.html"></iframe>""");
+
+        Assert.Equal("NotAllowedError", GetFrameDocument(document, "#a").Title);
+        Assert.Equal("NotSupportedError", GetFrameDocument(document, "#b").Title);
+    }
+
     private sealed class Loader(PermissionsPolicyTests test) : DocumentLoader
     {
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)

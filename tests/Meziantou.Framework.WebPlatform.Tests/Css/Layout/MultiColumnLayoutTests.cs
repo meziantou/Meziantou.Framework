@@ -36,6 +36,109 @@ public sealed class MultiColumnLayoutTests : IDisposable
 
     private static IReadOnlyList<BoxFragment> GetFragments(Document document, string id) => document.GetLayoutEngine().GetFragments(document.GetElementById(id)!);
 
+    [Fact(DisableParallelization = true)]
+    public void ManyEmptyBoxes_AreFragmentedInLinearTime()
+    {
+        // The breaks inside the empty block size of the boxes are searched from the first box that ends after the start of the
+        // column up to the first one after its end, not over the whole flow
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<div style='width: 100px; height: 100px; columns: 1; column-gap: 0; column-fill: auto'>");
+        html.Insert(html.Length, "<div style='height: 20px'></div>", Count);
+        html.Append("<div id=last style='height: 20px'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting many empty boxes", TimeSpan.FromSeconds(20), () => GetClientRects(Parse(html.ToString()), "last"));
+        Assert.Equal([Rect(Count / 5 * 100, 0, 100, 20)], rects);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyMonolithicBoxes_AreFragmentedInLinearTime()
+    {
+        // Whether a position is inside a monolithic box is found without scanning the boxes before it that end before it
+        const int Count = 90_000;
+        var html = new System.Text.StringBuilder("<div style='width: 100px; height: 100px; columns: 1; column-gap: 0; column-fill: auto'>");
+        html.Insert(html.Length, "<div style='height: 10px; contain: size'></div>", Count);
+        html.Append("<div id=last style='height: 10px; contain: size'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting many monolithic boxes", TimeSpan.FromSeconds(20), () => GetClientRects(Parse(html.ToString()), "last"));
+        Assert.Equal([Rect(Count / 10 * 100, 0, 100, 10)], rects);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public void FlowMap_ManyFragmentainers_AreFoundInConstantTime()
+    {
+        // The break end and the range of positions of a fragmentainer are found without scanning the other fragmentainers
+        const int Count = 50_000;
+        var map = new FlowMap();
+        var blockSizes = new List<double>();
+        for (var i = 0; i < Count; i++)
+        {
+            map.Add(i * 10, i, i * 10, isBreak: i > 0);
+            map.SetBreakEnd(i, 11);
+            map.SetBreakEnd(i, 12);
+            blockSizes.Add(10);
+        }
+
+        var results = CpuTimeBudget.Run("Finding the break ends and ranges of many fragmentainers", TimeSpan.FromSeconds(1), () =>
+        {
+            var breakEnds = new double?[Count];
+            var ranges = new (double Start, double End)?[Count + 1];
+            for (var i = 0; i < Count; i++)
+            {
+                breakEnds[i] = map.GetBreakEnd(i);
+                ranges[i] = map.GetRange(i);
+            }
+
+            ranges[Count] = map.GetRange(Count);
+            return (BreakEnds: breakEnds, Ranges: ranges, UnbreakableOverflow: map.GetUnbreakableOverflow(0, blockSizes));
+        });
+
+        for (var i = 0; i < Count; i++)
+        {
+            Assert.Equal(12, results.BreakEnds[i]);
+            Assert.Equal((i * 10d, i == Count - 1 ? double.PositiveInfinity : (i + 1) * 10d), results.Ranges[i]);
+        }
+
+        Assert.Equal(Count * 2, results.UnbreakableOverflow);
+        Assert.Null(results.Ranges[Count]);
+    }
+
+    [Fact]
+    public void AlignContent_BrokenBoxes_AreLaidOutAgainALimitedNumberOfTimes()
+    {
+        // The contents of a broken box are not aligned: the strip is laid out again, which moves the boxes inside it. Here each
+        // box breaks only once its parent is not aligned, so each layout finds one more broken box: the number of these layouts is
+        // limited, the boxes found after it stay aligned
+        const int Depth = 24;
+        var x = new double[Depth + 1];
+        var heights = new double[Depth + 1];
+        var y = 90d;
+        for (var k = 0; k <= Depth; k++)
+        {
+            x[k] = 0.25 * (Depth + 1 - k);
+            heights[k] = k == 0 ? x[0] + y : y - 0.5;
+            if (k > 0)
+            {
+                y = heights[k] - x[k];
+            }
+        }
+
+        var html = new System.Text.StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<div style='width: 400px; height: 100px; columns: 4; column-gap: 0; column-fill: auto'><div style='height: {100 - x[0]}px'></div>"));
+        for (var k = 0; k <= Depth; k++)
+        {
+            html.Append(System.Globalization.CultureInfo.InvariantCulture, $"<div id=b{k} style='height: {heights[k]}px; align-content: end'>");
+            if (k < Depth)
+            {
+                html.Append("<div style='height: 0.25px'></div>");
+            }
+        }
+
+        html.Insert(html.Length, "</div>", Depth + 2);
+        var document = Parse(html.ToString());
+        Assert.Equal(2, GetClientRects(document, "b0").Count);
+        Assert.Equal(2, GetClientRects(document, "b15").Count);
+        Assert.Equal(2, GetClientRects(document, "b16").Count);
+        var aligned = Assert.Single(GetClientRects(document, "b17"));
+        Assert.Equal(GetClientRects(document, "b16")[1].Bottom, aligned.Bottom, 2);
+    }
+
     [Fact]
     public void ColumnCountAndWidth_PseudoAlgorithm()
     {

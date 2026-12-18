@@ -324,6 +324,35 @@ public sealed class IntrinsicSizingTests : IDisposable
         Assert.Equal(150, GetSize(document, "t").Height);
     }
 
+    // The substitution of a nested calc-size() fails as soon as it is longer than the limit, before the whole calculation is built
+    [Fact(DisableParallelization = true)]
+    public void CalcSize_NestedSubstitutionLongerThanTheLimit_IsNotBuilt()
+    {
+        var inner = string.Join(" + ", Enumerable.Repeat("size", 1300));
+        var outer = string.Join(" + ", Enumerable.Repeat("size", 20_000));
+        var document = Parse("<div id=t style='interpolate-size: allow-keywords; height: 0px'><div style='height: 100px'></div></div>");
+        var target = (HtmlElement)document.GetElementById("t")!;
+        var allocated = CpuTimeBudget.Run("Transitioning a nested calc-size() longer than the limit", TimeSpan.FromSeconds(5), () =>
+        {
+            target.Style.SetProperty("height", $"calc-size(calc-size(auto, {inner}), {outer})");
+            _ = document.DefaultView!.GetComputedStyle(target).GetPropertyValue("height");
+            target.Style.TransitionDuration = "100s";
+            target.Style.TransitionDelay = "-50s";
+            target.Style.TransitionTimingFunction = "linear";
+            target.Style.TransitionProperty = "height";
+            target.Style.TransitionBehavior = "allow-discrete";
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            target.Style.SetProperty("height", "auto");
+            _ = document.DefaultView!.GetComputedStyle(target).GetPropertyValue("height");
+            return GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        });
+
+        Assert.InRange(allocated, 0, 64 * 1024 * 1024);
+
+        // The values cannot be interpolated: the interpolation is discrete (auto at 50%)
+        Assert.Equal(100, GetSize(document, "t").Height);
+    }
+
     [Theory]
     [InlineData("min-height: calc(25px + 50%)", 25)]
     [InlineData("min-height: 50%", 10)]

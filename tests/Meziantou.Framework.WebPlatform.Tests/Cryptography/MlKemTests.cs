@@ -138,5 +138,24 @@ public sealed class MlKemTests
         Assert.Throws<ArgumentException>(() => MlKem.GenerateKeyFromSeed(512, new byte[32]));
     }
 
+    [Fact]
+    public void DivideByQ_MatchesTheDivision()
+    {
+        // Every value of the arithmetic (products of two coefficients plus a coefficient), then samples up to 2^31 - 1
+        for (var x = 0; x < 1 << 25; x++)
+        {
+            Assert.Equal(x / 3329, MlKem.DivideByQ(x));
+        }
+
+        for (long x = 1 << 25; x <= int.MaxValue; x += 997)
+        {
+            Assert.Equal((int)(x / 3329), MlKem.DivideByQ((int)x));
+            Assert.Equal((int)(x % 3329), MlKem.ReduceModQ((int)x));
+        }
+
+        Assert.Equal(int.MaxValue / 3329, MlKem.DivideByQ(int.MaxValue));
+        Assert.Equal(int.MaxValue % 3329, MlKem.ReduceModQ(int.MaxValue));
+    }
+
     private static string Sha3(byte[] data) => Convert.ToHexStringLower(Hashing.Sha3.HashData(256, data));
 }

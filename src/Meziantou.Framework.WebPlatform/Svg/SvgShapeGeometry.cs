@@ -19,6 +19,9 @@ internal sealed class SvgShapeGeometry
     private const double FlatnessTolerance = 0.002;
     private const int MaxSegmentsPerCurve = 4096;
 
+    /// <summary>The maximum number of points of the curves of a path when it is flattened (see <see cref="Flatten"/>).</summary>
+    private const int MaxFlattenedCurvePoints = 1 << 20;
+
     /// <summary>The maximum number of dashes of a stroke: beyond, the stroke is not dashed (see <see cref="StrokeStyle.MaxDashCount"/>).</summary>
     private const double MaxDashCount = StrokeStyle.MaxDashCount;
 
@@ -571,6 +574,9 @@ internal sealed class SvgShapeGeometry
     {
         var result = new List<Polyline>();
         var normalizer = new Normalizer(keepArcs: true);
+
+        // The points of the curves are limited for the whole path: once the budget is spent, a curve is approximated by its chord
+        var remainingPoints = MaxFlattenedCurvePoints;
         List<SvgPoint>? current = null;
         var closed = false;
         var hasSegments = false;
@@ -599,7 +605,7 @@ internal sealed class SvgShapeGeometry
                     default:
                         current ??= [position];
                         hasSegments = true;
-                        AddSegment(current, position, segment);
+                        remainingPoints -= AddSegment(current, position, segment, Math.Clamp(remainingPoints, 1, MaxSegmentsPerCurve));
                         break;
                 }
 
@@ -628,14 +634,15 @@ internal sealed class SvgShapeGeometry
         }
     }
 
-    private static void AddSegment(List<SvgPoint> points, SvgPoint start, NormalizedSegment segment)
+    /// <summary>Adds the points of a segment (at most <paramref name="maxSegments"/> for a curve) and returns their number.</summary>
+    private static int AddSegment(List<SvgPoint> points, SvgPoint start, NormalizedSegment segment, int maxSegments)
     {
         switch (segment.Type)
         {
             case 'C':
             {
                 var polygon = (segment.Point1 - start).Length + (segment.Point2 - segment.Point1).Length + (segment.Target - segment.Point2).Length;
-                var count = (int)Math.Clamp(Math.Ceiling(Math.Sqrt(polygon / FlatnessTolerance)), 1, MaxSegmentsPerCurve);
+                var count = (int)Math.Clamp(Math.Ceiling(Math.Sqrt(polygon / FlatnessTolerance)), 1, maxSegments);
                 for (var i = 1; i < count; i++)
                 {
                     var t = (double)i / count;
@@ -644,7 +651,7 @@ internal sealed class SvgShapeGeometry
                 }
 
                 points.Add(segment.Target);
-                break;
+                return count;
             }
 
             case 'A':
@@ -654,19 +661,19 @@ internal sealed class SvgShapeGeometry
 
                 // The angle step for which the sagitta of a chord is the tolerance: r (1 - cos(step / 2)) = tolerance
                 var step = radius > FlatnessTolerance ? 2 * Math.Acos(1 - (FlatnessTolerance / radius)) : Math.PI / 2;
-                var count = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepAngle) / step), 1, MaxSegmentsPerCurve);
+                var count = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepAngle) / step), 1, maxSegments);
                 for (var i = 1; i < count; i++)
                 {
                     points.Add(arc.PointAt(arc.StartAngle + (arc.SweepAngle * i / count)));
                 }
 
                 points.Add(segment.Target);
-                break;
+                return count;
             }
 
             default:
                 points.Add(segment.Target);
-                break;
+                return 1;
         }
     }
 

@@ -304,7 +304,7 @@ internal static class MlKem
             SamplePolyCbd(parameters.Eta2, randomness, nonce++, error);
             for (var n = 0; n < N; n++)
             {
-                accumulator[n] = Compress(parameters.Du, (accumulator[n] + error[n]) % Q);
+                accumulator[n] = Compress(parameters.Du, ReduceModQ(accumulator[n] + error[n]));
             }
 
             ByteEncode(parameters.Du, accumulator, ciphertext.Slice(i * c1Length, c1Length));
@@ -322,7 +322,7 @@ internal static class MlKem
         for (var n = 0; n < N; n++)
         {
             var bit = (message[n >> 3] >> (n & 7)) & 1;
-            accumulator[n] = Compress(parameters.Dv, (accumulator[n] + error[n] + (bit * ((Q + 1) / 2))) % Q);
+            accumulator[n] = Compress(parameters.Dv, ReduceModQ(accumulator[n] + error[n] + (bit * ((Q + 1) / 2))));
         }
 
         ByteEncode(parameters.Dv, accumulator, ciphertext.Slice(k * c1Length, 32 * parameters.Dv));
@@ -362,7 +362,7 @@ internal static class MlKem
         for (var n = 0; n < N; n++)
         {
             var w = Decompress(parameters.Dv, u[n]) - accumulator[n] + Q;
-            message[n >> 3] |= (byte)(Compress(1, w % Q) << (n & 7));
+            message[n >> 3] |= (byte)(Compress(1, ReduceModQ(w)) << (n & 7));
         }
 
         s.Clear();
@@ -453,9 +453,9 @@ internal static class MlKem
                 var zeta = zetas[i++];
                 for (var j = start; j < start + length; j++)
                 {
-                    var t = zeta * f[j + length] % Q;
-                    f[j + length] = (f[j] - t + Q) % Q;
-                    f[j] = (f[j] + t) % Q;
+                    var t = ReduceModQ(zeta * f[j + length]);
+                    f[j + length] = ReduceModQ(f[j] - t + Q);
+                    f[j] = ReduceModQ(f[j] + t);
                 }
             }
         }
@@ -475,8 +475,8 @@ internal static class MlKem
                 for (var j = start; j < start + length; j++)
                 {
                     var t = f[j];
-                    f[j] = (t + f[j + length]) % Q;
-                    f[j + length] = zeta * (f[j + length] - t + Q) % Q;
+                    f[j] = ReduceModQ(t + f[j + length]);
+                    f[j + length] = ReduceModQ(zeta * (f[j + length] - t + Q));
                 }
             }
         }
@@ -484,7 +484,7 @@ internal static class MlKem
         // 3303 = 128⁻¹ mod q
         for (var j = 0; j < N; j++)
         {
-            f[j] = f[j] * 3303 % Q;
+            f[j] = ReduceModQ(f[j] * 3303);
         }
     }
 
@@ -501,18 +501,42 @@ internal static class MlKem
             var a1 = f[(2 * i) + 1];
             var b0 = g[2 * i];
             var b1 = g[(2 * i) + 1];
-            var c0 = ((a0 * b0) + (a1 * b1 % Q * gammas[i])) % Q;
-            var c1 = ((a0 * b1) + (a1 * b0)) % Q;
-            accumulator[2 * i] = (accumulator[2 * i] + c0) % Q;
-            accumulator[(2 * i) + 1] = (accumulator[(2 * i) + 1] + c1) % Q;
+            var c0 = ReduceModQ((a0 * b0) + (ReduceModQ(a1 * b1) * gammas[i]));
+            var c1 = ReduceModQ((a0 * b1) + (a1 * b0));
+            accumulator[2 * i] = ReduceModQ(accumulator[2 * i] + c0);
+            accumulator[(2 * i) + 1] = ReduceModQ(accumulator[(2 * i) + 1] + c1);
         }
     }
 
     /// <summary>Compress_d(x) = ⌈(2^d / q) · x⌋ mod 2^d (FIPS 203 §4.2.1), for x in [0, q).</summary>
     private static int Compress(int d, int x)
     {
-        // The division by a constant is compiled to a multiplication, which does not depend on the (secret) value
-        return (((x << d) + (Q / 2)) / Q) & ((1 << d) - 1);
+        return DivideByQ((x << d) + (Q / 2)) & ((1 << d) - 1);
+    }
+
+    /// <summary>
+    /// ⌊x / q⌋ for x in [0, 2^31), with a Barrett multiplication and a masked correction instead of a division: the time
+    /// does not depend on the (secret) value, even on the runtimes that do not compile the division by a constant to a
+    /// multiplication.
+    /// </summary>
+    internal static int DivideByQ(int x)
+    {
+        Debug.Assert(x >= 0);
+
+        // m = ⌊2^44 / q⌋ underestimates 1/q by less than 2^-44 · q, so the quotient is ⌊x / q⌋ or ⌊x / q⌋ - 1 for x < 2^31
+        const int Shift = 44;
+        const ulong Multiplier = (1UL << Shift) / Q;
+        var quotient = (int)(((ulong)(uint)x * Multiplier) >> Shift);
+        var remainder = x - (quotient * Q);
+
+        // The remainder is in [0, 2q): add 1 when it is at least q
+        return quotient + (((Q - 1 - remainder) >> 31) & 1);
+    }
+
+    /// <summary>x mod q for x in [0, 2^31), in constant time (see <see cref="DivideByQ(int)"/>).</summary>
+    internal static int ReduceModQ(int x)
+    {
+        return x - (DivideByQ(x) * Q);
     }
 
     /// <summary>Decompress_d(y) = ⌈(q / 2^d) · y⌋ (FIPS 203 §4.2.1).</summary>
@@ -558,7 +582,7 @@ internal static class MlKem
             }
 
             var value = (int)(buffer & mask);
-            f[i] = d == 12 ? value % Q : value;
+            f[i] = d == 12 ? ReduceModQ(value) : value;
             buffer >>= d;
             bits -= d;
         }

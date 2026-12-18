@@ -1018,8 +1018,15 @@ public partial class Element : Node
             qualifiedName = InfraAscii.ToAsciiLowercase(qualifiedName);
         }
 
-        var verifiedValue = TrustedTypesAlgorithms.GetCompliantAttributeValue(qualifiedName, attributeNs: null, this, value);
+        // The check uses the local name and the namespace of the existing attribute, when there is one (for example the
+        // xlink:href attribute of an SVG script element)
         var index = FindAttributeByQualifiedName(qualifiedName);
+        var verifiedValue = index < 0
+            ? TrustedTypesAlgorithms.GetCompliantAttributeValue(qualifiedName, attributeNs: null, this, value)
+            : TrustedTypesAlgorithms.GetCompliantAttributeValue(_attributes![index].LocalName, _attributes[index].Namespace, this, value);
+
+        // The default policy can run script that changes the attributes
+        index = FindAttributeByQualifiedName(qualifiedName);
         if (index < 0)
         {
             AppendAttribute(qualifiedName, @namespace: null, prefix: null, verifiedValue);

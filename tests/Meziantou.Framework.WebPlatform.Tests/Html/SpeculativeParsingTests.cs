@@ -185,6 +185,67 @@ public sealed class SpeculativeParsingTests : IDisposable
         Assert.Empty(SpeculativeRequests);
     }
 
+    // Each parsing-blocking script starts a speculative parser of the rest of the input: their work is bounded
+    [Fact(DisableParallelization = true)]
+    public void ManyParsingBlockingScripts_TheRestOfTheInputIsNotParsedForEachOne()
+    {
+        const int ScriptCount = 2000;
+        _loader.CompletesScriptsLater = true;
+        var html = string.Concat(Enumerable.Range(0, ScriptCount).Select(i => $"<script src=s{i}.js></script>")) + "<img src=a.png>" + string.Concat(Enumerable.Repeat("<p>", 200_000));
+
+        // The parser resumes in the tasks of the event loop: it runs on the thread whose CPU time is measured
+        var paragraphCount = CpuTimeBudget.Run("Parsing a document with many parsing-blocking scripts", TimeSpan.FromSeconds(30), () =>
+        {
+            var document = Navigate(html);
+            RunUntilIdleOnCurrentThread(_contexts.EventLoop);
+            return document.GetElementsByTagName("p").Length;
+        });
+        Assert.Equal(200_000u, paragraphCount);
+        Assert.Contains("Image https://example.com/dir/a.png", SpeculativeRequests);
+        Assert.Contains($"Script https://example.com/dir/s{ScriptCount - 1}.js", SpeculativeRequests);
+
+        // Runs the tasks of the event loop on the current thread until no task is queued and no asynchronous operation is in progress
+        static void RunUntilIdleOnCurrentThread(DomEventLoop eventLoop)
+        {
+            var gate = new object();
+            var signaled = false;
+            eventLoop.WorkSignal = () =>
+            {
+                lock (gate)
+                {
+                    signaled = true;
+                    Monitor.Pulse(gate);
+                }
+            };
+
+            try
+            {
+                while (true)
+                {
+                    eventLoop.RunUntilIdle();
+
+                    // An operation queues its task before it ends: the operations are checked before the tasks
+                    if (!eventLoop.HasPendingOperations && !eventLoop.HasPendingWork)
+                        return;
+
+                    lock (gate)
+                    {
+                        while (!signaled)
+                        {
+                            Monitor.Wait(gate);
+                        }
+
+                        signaled = false;
+                    }
+                }
+            }
+            finally
+            {
+                eventLoop.WorkSignal = null;
+            }
+        }
+    }
+
     [Fact]
     public void TheResourcesThatTheParserWouldNotFetch_AreNotFetched()
     {
@@ -317,6 +378,9 @@ public sealed class SpeculativeParsingTests : IDisposable
 
         public List<DocumentRequest> Requests { get; } = [];
 
+        // Whether the scripts that the parser fetches arrive after the parser reaches them
+        public bool CompletesScriptsLater { get; set; }
+
         public void CompleteBlockingScript(string content) => _blockingScript.SetResult(new DocumentResource(content) { Headers = [new("Content-Type", "text/javascript")] });
 
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
@@ -324,6 +388,9 @@ public sealed class SpeculativeParsingTests : IDisposable
             Requests.Add(request);
             if (request.Url.EndsWith("/block.js", StringComparison.Ordinal) && !request.IsSpeculative)
                 return new ValueTask<DocumentResource?>(_blockingScript.Task);
+
+            if (CompletesScriptsLater && request.Destination == RequestDestination.Script && !request.IsSpeculative)
+                return new ValueTask<DocumentResource?>(Task.Run(DocumentResource? () => new DocumentResource("") { Headers = [new("Content-Type", "text/javascript")] }, cancellationToken));
 
             return ValueTask.FromResult<DocumentResource?>(new DocumentResource("") { Headers = [new("Content-Type", "text/plain")] });
         }

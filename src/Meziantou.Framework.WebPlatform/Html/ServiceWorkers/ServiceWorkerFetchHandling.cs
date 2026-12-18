@@ -250,7 +250,7 @@ internal static class ServiceWorkerFetchHandling
 
             // The specification stops at the first cache that has no entry for the request; as caches.match(), every cache
             // is looked up (in creation order)
-            if (CacheStorageCoordinator.QueryCache(coordinator.GetHandle(coordinator.Open(origin, name)), query, default) is [var match, ..])
+            if (CacheStorageCoordinator.QueryCache(coordinator.Open(origin, name), query, default) is [var match, ..])
             {
                 entry = match;
                 break;

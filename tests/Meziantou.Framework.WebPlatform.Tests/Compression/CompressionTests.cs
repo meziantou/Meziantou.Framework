@@ -134,6 +134,70 @@ public sealed class CompressionTests
     }
 
     [Fact]
+    public void Gzip_LongHeaderFieldsInManyChunks_AreNotRetained()
+    {
+        // The fields of the header that are decoded are discarded: a long FNAME or FCOMMENT received in many chunks is not
+        // accumulated (and scanned again) until its end
+        byte[] fixedHeader = [31, 139, 8, 0x1A, 0, 0, 0, 0, 0, 3];
+        var chunk = new byte[1024];
+        chunk.AsSpan().Fill((byte)'n');
+        var crc = new Crc32();
+        crc.Append(fixedHeader);
+
+        using var decompressor = Decompressor.Create(CompressionFormat.Gzip);
+        Assert.Empty(decompressor.Decompress(fixedHeader));
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 4096; i++)
+        {
+            Assert.Empty(decompressor.Decompress(chunk));
+            crc.Append(chunk);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 2 * 1024 * 1024);
+
+        byte[] end = [0, (byte)'c', 0];
+        crc.Append(end);
+        var headerCrc = crc.GetCurrentHashAsUInt32();
+        Assert.Equal("expected output"u8.ToArray(), Concat(decompressor.Decompress([.. end, (byte)headerCrc, (byte)(headerCrc >> 8), .. Gzip.AsSpan(10)])));
+        Assert.True(decompressor.IsEnded);
+    }
+
+    [Fact]
+    public void Gzip_HeaderFieldsByteByByte()
+    {
+        byte[] header = [31, 139, 8, 0x1E, 0, 0, 0, 0, 0, 3, 2, 0, (byte)'x', (byte)'y', (byte)'a', 0, (byte)'c', 0];
+        var crc = Crc32.HashToUInt32(header);
+        byte[] data = [.. header, (byte)crc, (byte)(crc >> 8), .. Gzip.AsSpan(10)];
+        foreach (var corrupt in new[] { false, true })
+        {
+            if (corrupt)
+            {
+                data[header.Length] ^= 1;
+            }
+
+            using var decompressor = Decompressor.Create(CompressionFormat.Gzip);
+            var output = new List<byte>();
+            var exception = Record.Exception(() =>
+            {
+                foreach (var value in data)
+                {
+                    output.AddRange(Concat(decompressor.Decompress([value])));
+                }
+            });
+
+            if (corrupt)
+            {
+                Assert.IsType<InvalidDataException>(exception);
+            }
+            else
+            {
+                Assert.Null(exception);
+                Assert.Equal("expected output"u8.ToArray(), output);
+            }
+        }
+    }
+
+    [Fact]
     public void Gzip_SecondMember_IsTrailingInput()
     {
         using var decompressor = Decompressor.Create(CompressionFormat.Gzip);

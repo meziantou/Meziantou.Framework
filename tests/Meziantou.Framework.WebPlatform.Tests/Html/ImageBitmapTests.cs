@@ -268,6 +268,16 @@ public sealed class ImageBitmapTests : IDisposable
     }
 
     [Fact]
+    public void Metadata_BmpHeaderWithTheSmallestDimensions()
+    {
+        // A negative height is a top-down bitmap: the dimensions are absolute values, and the one of int.MinValue is 2^31
+        Assert.True(ImageHeaders.TryGetImageInfo([.. "BM"u8, .. new byte[16], 0, 0, 0, 0x80, 0, 0, 0, 0x80], "image/bmp", out var size));
+        Assert.Equal((2147483648d, 2147483648d), (size.Width, size.Height));
+        Assert.True(ImageHeaders.TryGetImageInfo([.. "BM"u8, .. new byte[16], 2, 0, 0, 0, 0xFD, 0xFF, 0xFF, 0xFF], "image/bmp", out size));
+        Assert.Equal((2d, 3d), (size.Width, size.Height));
+    }
+
+    [Fact]
     public void Metadata_ExifOrientation_LargeCompressedRawProfilesAreNotDecompressed()
     {
         var header = Chunk("IHDR", [0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0]);

@@ -1525,7 +1525,8 @@ internal static class TdsResponseSerializer
     /// <remarks>
     /// The time is rounded to the nearest 1/300 second, as SQL Server and <see cref="System.Data.SqlTypes.SqlDateTime"/>
     /// do: .123 is sent as 37/300 (.1233) and the client reads .123, where truncating would give 36/300 (.120). A time
-    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day.
+    /// that rounds up to the end of the day, such as 23:59:59.999, is midnight of the next day. On 9999-12-31, the last
+    /// day a client can read, it is the last 1/300 second of the day instead, 23:59:59.997.
     /// </remarks>
     private static void WriteSqlDateTimeValue(BinaryWriter writer, DateTime value)
     {
@@ -1533,8 +1534,15 @@ internal static class TdsResponseSerializer
         var units = ((value.TimeOfDay.Ticks * 300) + (TimeSpan.TicksPerSecond / 2)) / TimeSpan.TicksPerSecond;
         if (units == SqlDateTimeUnitsPerDay)
         {
-            days++;
-            units = 0;
+            if (value.Date == DateTime.MaxValue.Date)
+            {
+                units--;
+            }
+            else
+            {
+                days++;
+                units = 0;
+            }
         }
 
         writer.Write(days);

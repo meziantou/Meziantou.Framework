@@ -1582,6 +1582,19 @@ public sealed class TdsServerProtocolTests
     }
 
     [Fact]
+    public async Task SqlClient_ResultSet_DateTimeColumn_LastDay_IsNotRoundedPastTheLastDay()
+    {
+        // 23:59:59.999 rounds up to midnight of the next day, which does not exist after 9999-12-31
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([DateTime.MaxValue]);
+
+        var values = await ReadRowAsync(resultSet);
+
+        Assert.Equal(SqlDateTime.MaxValue.Value, values[0]);
+    }
+
+    [Fact]
     public async Task SqlClient_ResultSet_TypedColumns_NullValues()
     {
         var resultSet = new TdsResultSet();

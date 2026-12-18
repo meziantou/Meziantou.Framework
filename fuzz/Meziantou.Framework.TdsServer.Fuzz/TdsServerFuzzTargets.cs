@@ -1295,13 +1295,16 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// Gets the days since 1900-01-01 and the 1/300 seconds of a datetime value, rounded to the nearest as
     /// <see cref="System.Data.SqlTypes.SqlDateTime"/> computes them. A time that rounds up to the end of the day is
-    /// midnight of the next day.
+    /// midnight of the next day, except on 9999-12-31, the last day a client can read, where it is 23:59:59.997.
     /// </summary>
     private static TdsWire.DecodedDateTime GetDateTimeWireValue(DateTime value)
     {
         var days = (value.Date - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)).Days;
         var ticks300 = (uint)(((double)value.TimeOfDay.Ticks / TimeSpan.TicksPerMillisecond * 0.3) + 0.5);
-        return ticks300 < 300 * 60 * 60 * 24 ? new(days, ticks300) : new(days + 1, 0);
+        if (ticks300 < 300 * 60 * 60 * 24)
+            return new(days, ticks300);
+
+        return value.Date == DateTime.MaxValue.Date ? new(days, ticks300 - 1) : new(days + 1, 0);
     }
 
     private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)

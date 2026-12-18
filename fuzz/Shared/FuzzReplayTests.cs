@@ -60,8 +60,10 @@ public sealed class FuzzReplayTests
             }
         }
 
-        // The fuzz project, the fuzz host, and at least one library
-        Assert.True(assemblies.Count >= 3, $"No library found: {string.Join(", ", assemblies.Select(assembly => assembly.GetName().Name))}");
+        // The fuzz project, the fuzz host, and at least one library. The sources of a source-only library are compiled into
+        // the fuzz project, which declares it (SourceOnlyLibrary in the project file).
+        var hasSourceOnlyLibrary = FuzzAssembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(attribute => attribute is { Key: "SourceOnlyLibrary", Value: not null and not "" });
+        Assert.True(hasSourceOnlyLibrary || assemblies.Count >= 3, $"No library found: {string.Join(", ", assemblies.Select(assembly => assembly.GetName().Name))}");
 
         var notChecked = assemblies
             .Where(assembly => !assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(attribute => attribute is { Key: "CheckedBuild", Value: "true" }))

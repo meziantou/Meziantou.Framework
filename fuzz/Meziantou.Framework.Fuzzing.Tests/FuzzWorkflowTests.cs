@@ -17,11 +17,6 @@ public sealed class FuzzWorkflowTests
         var workflows = GetFuzzWorkflows();
         var workflow = workflows.Single(workflow => workflow.Name is FuzzCampaigns.WorkflowName).Text;
         Assert.Equal(["all", .. table.Select(campaign => campaign.Component)], Matches(workflow, @"^          - (?<value>[a-z-]+)$"));
-
-        // The fuzz test projects have their own workflow, which uploads their results and reports them
-        var testProjects = GetProjects("*.FuzzTests");
-        Assert.NotEmpty(testProjects);
-        Assert.All(testProjects, project => Assert.Single(workflows, workflow => workflow.Text.Contains($"name: fuzz-results-{project}-", StringComparison.Ordinal) && workflow.Text.Contains($"-Project {project} ", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using Meziantou.Framework.Temporal.Core;
+
 namespace Meziantou.Framework.JavaScriptEngine.Tests.Builtins;
 
 public sealed class TemporalBuiltinsTests

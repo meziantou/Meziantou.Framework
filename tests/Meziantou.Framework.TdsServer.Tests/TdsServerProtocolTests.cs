@@ -1582,6 +1582,60 @@ public sealed class TdsServerProtocolTests
     }
 
     [Fact]
+    public async Task SqlClient_ResultSet_DateTimeColumn_LastDay_RoundsDownToTheLastValue()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([new DateTime(9999, 12, 31, 23, 59, 59, 998, DateTimeKind.Unspecified)]);
+
+        var values = await ReadRowAsync(resultSet);
+
+        Assert.Equal(SqlDateTime.MaxValue.Value, values[0]);
+    }
+
+    [Fact]
+    public async Task SqlClient_ResultSet_DateTimeColumn_RoundedUpToTheFirstDay()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([new DateTime(1752, 12, 31, 23, 59, 59, 999, DateTimeKind.Unspecified)]);
+
+        var values = await ReadRowAsync(resultSet);
+
+        Assert.Equal(SqlDateTime.MinValue.Value, values[0]);
+    }
+
+    [Theory]
+    [InlineData("0001-01-01T00:00:00.0000000")]
+    [InlineData("1752-12-31T23:59:59.9980000")]
+    [InlineData("9999-12-31T23:59:59.9990000")]
+    [InlineData("9999-12-31T23:59:59.9999999")]
+    public async Task SqlClient_ResultSet_DateTimeColumn_OutOfRange_ReturnsError(string value)
+    {
+        // As SQL Server does (error 242), a value out of the range of datetime once rounded, from 1753-01-01 to
+        // 9999-12-31 23:59:59.997, is rejected
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime));
+        resultSet.Rows.Add([DateTime.ParseExact(value, "O", CultureInfo.InvariantCulture)]);
+
+        var exception = await Assert.ThrowsAsync<SqlException>(() => ReadRowAsync(resultSet));
+
+        Assert.Equal(50005, exception.Number);
+    }
+
+    [Fact]
+    public async Task SqlClient_ResultSet_DateTime2Column_BeforeTheRangeOfDateTime()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.DateTime2));
+        resultSet.Rows.Add([DateTime.MinValue]);
+
+        var values = await ReadRowAsync(resultSet);
+
+        Assert.Equal(DateTime.MinValue, values[0]);
+    }
+
+    [Fact]
     public async Task SqlClient_ResultSet_TypedColumns_NullValues()
     {
         var resultSet = new TdsResultSet();

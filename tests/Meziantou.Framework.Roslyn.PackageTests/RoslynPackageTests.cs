@@ -400,6 +400,7 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
 
     private static readonly string[] SourceFileNames =
     [
+        "CSharpVirtualCharService.cs",
         "CompilationExtensions.cs",
         "ContextExtensions.cs",
         "ContextExtensions.g.cs",
@@ -423,6 +424,8 @@ public sealed class RoslynPackageTests(RoslynPackageFixture fixture) : IClassFix
         "SymbolAttributeExtensions.cs",
         "SymbolExtensions.cs",
         "TypeSymbolExtensions.cs",
+        "VirtualChar.cs",
+        "VirtualCharSequence.cs",
     ];
 
     private static void CreateGlobalJson(FullPath projectDirectory, string dotnetSdkVersion)

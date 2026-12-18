@@ -221,6 +221,70 @@ public sealed class ColorFontTests : IDisposable
         Assert.Equal(red, palette.Colors[EntryCount - 1]);
     }
 
+    // A palette of the font without change is created once per font, whatever the style: the color emoji fonts of the machine
+    // have thousands of entries, and the palette was converted again for each element of each document
+    [Fact]
+    public void FontPalette_UnchangedPalette_IsSharedByTheStyles()
+    {
+        var glyphs = FontFile.Load(ColorFont)!.Faces[0].ColorGlyphs!;
+        var document = Load("<style>@font-palette-values --p { font-family: Test; base-palette: 1 }</style><p id=a>a</p><p id=b style='color-scheme: dark'>b</p><p id=c style='font-weight: bold'>c</p>");
+        var engine = document.GetStyleEngine();
+        var style = engine.GetStyle(document.GetElementById("a")!);
+        var darkStyle = engine.GetStyle(document.GetElementById("b")!);
+        var boldStyle = engine.GetStyle(document.GetElementById("c")!);
+
+        var normal = FontPalette.Resolve(style, glyphs, ["Test"], "normal");
+        Assert.Same(normal, FontPalette.Resolve(boldStyle, glyphs, ["Other"], "normal "));
+        Assert.Same(normal, FontPalette.Resolve(style, glyphs, ["Test"], "--unknown"));
+        Assert.Same(FontPalette.Resolve(style, glyphs, ["Test"], "dark"), FontPalette.Resolve(darkStyle, glyphs, ["Test"], "normal"));
+        Assert.Same(FontPalette.Resolve(style, glyphs, ["Test"], "light"), FontPalette.Resolve(style, glyphs, ["Test"], "light"));
+        Assert.NotSame(normal, FontPalette.Resolve(style, glyphs, ["Test"], "light"));
+
+        // The palettes that change the colors are not shared
+        Assert.NotSame(FontPalette.Resolve(style, glyphs, ["Test"], "--p"), FontPalette.Resolve(style, glyphs, ["Test"], "--p"));
+        Assert.NotSame(FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"), FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"));
+    }
+
+    // A shared palette is used by the documents of several threads: they create it and fill its layers at the same time
+    [Fact]
+    public async Task FontPalette_SharedPalette_IsUsedByConcurrentThreads()
+    {
+        var face = FontFile.Load(ColorFont)!.Faces[0];
+        var glyphs = face.ColorGlyphs!;
+        var a = face.GetGlyphId('A');
+        var b = face.GetGlyphId('B');
+        var x = face.GetGlyphId('x');
+        const int WorkerCount = 8;
+        using var barrier = new Barrier(WorkerCount);
+        var workers = Enumerable.Range(0, WorkerCount).Select(worker => Task.Run(() =>
+        {
+            barrier.SignalAndWait(TestContext.Current.CancellationToken);
+            var palette = FontPalette.GetSharedPalette(glyphs, 0);
+            var order = worker % 2 == 0 ? new[] { a, b, x } : [x, b, a];
+            for (var i = 0; i < 100; i++)
+            {
+                foreach (var glyph in order)
+                {
+                    if (glyph == x)
+                    {
+                        Assert.False(palette.TryGetLayers(glyph, out _));
+                        continue;
+                    }
+
+                    Assert.True(palette.TryGetLayers(glyph, out var layers));
+                    Assert.Equal(glyph == a ? [Yellow, White] : [Blue, Black], layers.Select(layer => layer.Color!.Value));
+                    Assert.Equal([81, 277], layers.Select(layer => (int)layer.GlyphId));
+                }
+            }
+
+            return palette;
+        }, TestContext.Current.CancellationToken)).ToArray();
+
+        var palettes = await Task.WhenAll(workers);
+        Assert.All(palettes, palette => Assert.Same(palettes[0], palette));
+        Assert.Same(palettes[0], FontPalette.GetSharedPalette(glyphs, 0));
+    }
+
     /// <summary>Adds tables to an OpenType font (or replaces them): the table directory is written again, without checksums.</summary>
     private static byte[] AddTables(ReadOnlySpan<byte> font, params (string Tag, byte[] Data)[] added)
     {

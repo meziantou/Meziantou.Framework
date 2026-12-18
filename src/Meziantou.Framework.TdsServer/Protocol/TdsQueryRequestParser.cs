@@ -19,6 +19,9 @@ internal static class TdsQueryRequestParser
     /// <summary>The number of 1/300 seconds in a day, the unit of the time of a <c>datetime</c> value.</summary>
     private const uint SqlDateTimeUnitsPerDay = 300 * 60 * 60 * 24;
 
+    /// <summary>The days from 1900-01-01 to 1753-01-01, the first day of a <c>datetime</c> value.</summary>
+    private const int SqlDateTimeMinDays = -53690;
+
     /// <summary>The largest UTC offset, in minutes, that <see cref="DateTimeOffset"/> accepts.</summary>
     private const int MaxOffsetMinutes = 14 * 60;
 
@@ -838,8 +841,9 @@ internal static class TdsQueryRequestParser
             return null;
         }
 
+        // As SQL Server does, a value out of the range of datetime, 1753-01-01 to 9999-12-31, is not a datetime
         var daysFromMinValue = (SqlEpoch - DateTime.MinValue).Days + (long)days;
-        if (daysFromMinValue is < 0 or > MaxDayCount)
+        if (days < SqlDateTimeMinDays || daysFromMinValue > MaxDayCount)
         {
             return null;
         }

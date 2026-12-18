@@ -2,8 +2,6 @@
 
 The fuzz projects live apart from `tests/` because their campaigns run at a different cadence.
 
-- `Meziantou.Framework.Pdf.FuzzTests`: deterministic mutation fuzz tests over the Pdf fixtures, and the replay of their
-  regressions.
 - `*.Fuzz`: coverage-guided fuzzing with [Meziantou.FuzzTesting](https://github.com/meziantou/Meziantou.fuzztesting)
   (`dotnet fuzz`), one project per library.
 - `Meziantou.Framework.Fuzzing`: the helpers of the `*.Fuzz` projects. `Meziantou.Framework.Fuzzing.Tests` tests them, and
@@ -11,14 +9,13 @@ The fuzz projects live apart from `tests/` because their campaigns run at a diff
 
 They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects: its
 `FUZZ_PROJECTS` table gives the component label of each project and the night of its campaign, and a manual run fuzzes
-one component or all of them. `.github/workflows/fuzz-pdf.yml` runs the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
+one component or all of them. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
 with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
 more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of the project checks it).
-`eng/run-fuzz.ps1` (`*.Fuzz` projects) and `eng/run-fuzz-tests.ps1` (`*.FuzzTests` projects) write a `result.json` and a
-`failure.md` file for each target under `artifacts/fuzz/results`, and `eng/report-fuzz-failures.ps1` opens an issue for
-each failed target, labeled with the component of the project. A failed target is a finding, not an error: the run
-succeeds once its issues are open. It fails only on an error of the campaign itself (a build error, an error of the
-fuzzer, a job timeout) or of the report.
+`eng/run-fuzz.ps1` writes a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
+`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A failed
+target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the campaign
+itself (a build error, an error of the fuzzer, a job timeout) or of the report.
 
 ## Fuzz projects
 
@@ -106,8 +103,7 @@ The fuzz projects build the libraries they fuzz as checked builds: an optimized 
 `Debug.Assert` and the `[Conditional("DEBUG")]` methods are compiled in. An internal invariant that only an assertion
 checks then fails the fuzz run instead of passing silently, as it would in the `Release` build of the package.
 
-- `fuzz/Directory.Build.props` sets `CheckedBuild=true` in the projects of `fuzz/` (not in the `*.FuzzTests` projects),
-  and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
+- `fuzz/Directory.Build.props` sets `CheckedBuild=true` in the projects of `fuzz/`, and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
   source generators, which run in the compiler). The root `Directory.Build.props` defines `DEBUG` and writes the output
   to its own directory, `artifacts/bin/<project>/release-checked_<framework>`, so the build of a library without the
   property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions. The checked
@@ -117,6 +113,9 @@ checks then fails the fuzz run instead of passing silently, as it would in the `
   ending the process, and it fails the target even when the library catches the exception.
 - The `LibrariesAreCheckedBuilds` test checks that every `Meziantou.*` assembly the project references is a checked build
   (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
+  A source-only library (`Meziantou.Framework.Roslyn`) has no assembly to reference: its fuzz project compiles its
+  sources, which are then checked as the project itself is, and declares it with an `AssemblyMetadata` item named
+  `SourceOnlyLibrary`.
 
 ### Running a campaign
 
@@ -185,22 +184,3 @@ dotnet test --project fuzz/Meziantou.Framework.Yaml.Fuzz
 
 The tests of the project run every target on its seeds and on its regressions, in the CI build of every pull request that
 affects the library. A campaign does not report the regressions that still fail: these tests do.
-
-## Pdf fuzz tests
-
-`Meziantou.Framework.Pdf.FuzzTests` is a test project: every CI build runs it with a small, deterministic budget, and
-the `MEZIANTOU_FRAMEWORK_PDF_FUZZ_*` environment variables (`PdfFuzzSettings`: seed, mutated inputs per seed, timeout of a
-case) set a longer campaign. `.github/workflows/fuzz-pdf.yml` runs it weekly with `eng/run-fuzz-tests.ps1`:
-
-```bash
-export MEZIANTOU_FRAMEWORK_PDF_FUZZ_SEED=1234
-export MEZIANTOU_FRAMEWORK_PDF_FUZZ_ITERATIONS=50000
-pwsh eng/run-fuzz-tests.ps1 -Project fuzz/Meziantou.Framework.Pdf.FuzzTests -SettingsPrefix MEZIANTOU_FRAMEWORK_PDF_FUZZ -ArtifactsVariable ''
-```
-
-Each test of the campaign runs for the whole time budget. `dotnet test` kills a test still running after 10 minutes
-(hang dump), so `eng/run-fuzz-tests.ps1` moves the hang dump to 10 minutes after the budget (`FuzzHangDumpTimeout`,
-`fuzz/Directory.Build.targets`). Pass `-p:FuzzHangDumpTimeout=30m` when running a campaign longer than about 8 minutes
-with `dotnet test` directly.
-
-Once a failure is fixed, commit its input under `fuzz/Meziantou.Framework.Pdf.FuzzTests/FuzzRegressions`.

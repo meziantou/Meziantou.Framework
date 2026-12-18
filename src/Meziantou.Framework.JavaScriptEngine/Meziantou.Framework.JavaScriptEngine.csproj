@@ -26,6 +26,13 @@
     <Using Include="Meziantou.Framework.Globalization.Cldr" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The engine-neutral operations of Temporal, shared with Meziantou.Framework.Temporal -->
+    <Compile Include="../../common/Temporal/**/*.cs" Link="Temporal/Shared/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Using Include="Meziantou.Framework.Temporal.Core" />
+    <!-- The shared files call ThrowHelper and NumberFormatting of the engine -->
+    <Using Include="Meziantou.Framework.JavaScriptEngine" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Test262" />
     <InternalsVisibleTo Include="Meziantou.Framework.JavaScriptEngine.Benchmarks" />

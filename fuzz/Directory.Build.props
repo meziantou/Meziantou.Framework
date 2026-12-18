@@ -5,7 +5,7 @@
     /p:CheckedBuild=false to build them without the checks.
     It is set before the import, which reads it.
   -->
-  <PropertyGroup Condition="'$(CheckedBuild)' == '' AND !$(MSBuildProjectName.EndsWith('.FuzzTests'))">
+  <PropertyGroup Condition="'$(CheckedBuild)' == ''">
     <CheckedBuild>true</CheckedBuild>
   </PropertyGroup>
 

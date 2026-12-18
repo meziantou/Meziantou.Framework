@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Om;
@@ -24,6 +26,9 @@ internal sealed class FontPalette
     /// </summary>
     internal const int MaxMixedColorCount = 1 << 18;
 
+    /// <summary>The unchanged palettes of the fonts (see <see cref="GetSharedPalette"/>), by palette index.</summary>
+    private static readonly ConditionalWeakTable<OpenTypeColorGlyphs, FontPalette?[]> SharedPalettes = [];
+
     private FontPalette(OpenTypeColorGlyphs glyphs, DisplayColor[] colors)
     {
         Glyphs = glyphs;
@@ -36,7 +41,8 @@ internal sealed class FontPalette
     /// <summary>The color of each entry of the palette.</summary>
     public IReadOnlyList<DisplayColor> Colors { get; }
 
-    private Dictionary<ushort, (ushort GlyphId, DisplayColor? Color)[]>? _layers;
+    // (an unchanged palette of a font is shared by the documents of all the threads)
+    private ConcurrentDictionary<ushort, (ushort GlyphId, DisplayColor? Color)[]>? _layers;
 
     /// <summary>
     /// Returns the layers of a glyph with their colors, from the bottom one to the top one, when it is a color glyph; a null
@@ -63,7 +69,14 @@ internal sealed class FontPalette
             layers[i] = (layer.GlyphId, layer.PaletteIndex == OpenTypeColorGlyphs.ForegroundPaletteIndex ? null : Colors[layer.PaletteIndex]);
         }
 
-        (_layers ??= [])[glyphId] = layers;
+        var cache = Volatile.Read(ref _layers);
+        if (cache is null)
+        {
+            var created = new ConcurrentDictionary<ushort, (ushort GlyphId, DisplayColor? Color)[]>();
+            cache = Interlocked.CompareExchange(ref _layers, created, comparand: null) ?? created;
+        }
+
+        cache[glyphId] = layers;
         return true;
     }
 
@@ -176,8 +189,40 @@ internal sealed class FontPalette
         if (font.Font.ColorGlyphs is not { } glyphs)
             return null;
 
-        var colors = glyphs.PaletteCount == 0 ? [] : GetFontPalette(glyphs, 0);
-        return new FontPalette(glyphs, Array.ConvertAll(colors, static color => DisplayColor.Parse(color) ?? DisplayColor.Transparent));
+        return glyphs.PaletteCount == 0 ? new FontPalette(glyphs, []) : GetSharedPalette(glyphs, 0);
+    }
+
+    /// <summary>
+    /// Returns a palette of a font without change, created once per font and shared by the documents: a color font may have
+    /// thousands of entries (the color emoji fonts), and the palette is resolved for each style that uses the font.
+    /// </summary>
+    internal static FontPalette GetSharedPalette(OpenTypeColorGlyphs glyphs, int index)
+    {
+        var palettes = SharedPalettes.GetValue(glyphs, static glyphs => new FontPalette?[glyphs.PaletteCount]);
+        if (Volatile.Read(ref palettes[index]) is { } cached)
+            return cached;
+
+        var palette = new FontPalette(glyphs, ToDisplayColors(GetFontPalette(glyphs, index)));
+        return Interlocked.CompareExchange(ref palettes[index], palette, comparand: null) ?? palette;
+    }
+
+    private static DisplayColor[] ToDisplayColors(string[] colors) => Array.ConvertAll(colors, static color => DisplayColor.Parse(color) ?? DisplayColor.Transparent);
+
+    /// <summary>
+    /// The palette selected by a value of <c>font-palette</c> when it is a palette of the font, unchanged: <c>normal</c>,
+    /// <c>light</c>, <c>dark</c> and a palette name without rule for the font (they behave as <c>normal</c>, see
+    /// <see cref="ResolveColors"/>). Null when the value has a <c>@font-palette-values</c> rule or a <c>palette-mix()</c>.
+    /// </summary>
+    private static int? GetUnchangedPaletteIndex(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, List<CssComponentValue> value)
+    {
+        return value switch
+        {
+            [CssPreservedToken { Type: CssTokenType.Ident } keyword] when keyword.IsIdent("light") && glyphs.LightPalette is { } light => light,
+            [CssPreservedToken { Type: CssTokenType.Ident } keyword] when keyword.IsIdent("dark") && glyphs.DarkPalette is { } dark => dark,
+            [CssPreservedToken { Type: CssTokenType.Ident } identifier] when identifier.Value.StartsWith("--", StringComparison.Ordinal) && FindRule(style, families, identifier.Value) is not null => null,
+            [CssFunction function] when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "palette-mix") => null,
+            _ => GetNormalPalette(style, glyphs),
+        };
     }
 
     /// <summary>
@@ -187,9 +232,15 @@ internal sealed class FontPalette
     /// </summary>
     internal static FontPalette Resolve(ComputedStyle style, OpenTypeColorGlyphs glyphs, IReadOnlyList<string> families, string value)
     {
+        if (glyphs.PaletteCount == 0)
+            return new FontPalette(glyphs, []);
+
+        var components = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+        if (GetUnchangedPaletteIndex(style, glyphs, families, components) is { } index)
+            return GetSharedPalette(glyphs, index);
+
         var budget = MaxMixedColorCount;
-        var colors = glyphs.PaletteCount == 0 ? [] : ResolveColors(style, glyphs, families, ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)), depth: 0, ref budget);
-        return new FontPalette(glyphs, Array.ConvertAll(colors, static color => DisplayColor.Parse(color) ?? DisplayColor.Transparent));
+        return new FontPalette(glyphs, ToDisplayColors(ResolveColors(style, glyphs, families, components, depth: 0, ref budget)));
     }
 
     /// <summary>

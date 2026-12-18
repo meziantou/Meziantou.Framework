@@ -140,6 +140,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Templating'">https://framework.meziantou.net/templating/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Templating.Html'">https://framework.meziantou.net/templating/html-emails/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Templating.Tool'">https://framework.meziantou.net/templating/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Temporal'">https://framework.meziantou.net/temporal/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.TemporaryContainers'">https://framework.meziantou.net/temporarycontainers/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.TemporaryDirectory'">https://framework.meziantou.net/temporarydirectory/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.TextDiff'">https://framework.meziantou.net/textdiff/</PackageProjectUrl>

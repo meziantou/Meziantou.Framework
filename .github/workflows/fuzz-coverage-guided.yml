@@ -80,6 +80,7 @@ on:
           - public-api-generator
           - relative-date
           - robots-txt
+          - roslyn
           - scheduling
           - simple-query-language
           - slug
@@ -88,6 +89,7 @@ on:
           - tagged-values
           - tds-server
           - templating
+          - temporal
           - temporary-containers
           - text-diff
           - toml
@@ -135,8 +137,8 @@ env:
   DOTNET_NOLOGO: true
   FUZZ_DURATION_SECONDS: ${{ inputs.duration_seconds || 300 }}
   # Every fuzz/*.Fuzz project, the component label of its issues, and the night of its weekly campaign (0 is Sunday, see
-  # the schedules). The campaigns of a night run at 3:00, with fuzz-pdf.yml on Friday: a new project takes a night with the
-  # fewest, and gets an option of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
+  # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and gets an option
+  # of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
   FUZZ_PROJECTS: |
     [
       { "project": "Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", "component": "aspnetcore-authentication-httpbasic", "day": 6 },
@@ -196,13 +198,14 @@ env:
       { "project": "Meziantou.Framework.MsQuic.Fuzz",              "component": "msquic",                "day": 4 },
       { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
       { "project": "Meziantou.Framework.OpenTelemetryCollector.Fuzz", "component": "opentelemetry-collector", "day": 4 },
-      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 2 },
+      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 3 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
       { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
       { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },
       { "project": "Meziantou.Framework.PublicApiGenerator.Fuzz",  "component": "public-api-generator",  "day": 5 },
       { "project": "Meziantou.Framework.RelativeDate.Fuzz",        "component": "relative-date",         "day": 3 },
       { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },
+      { "project": "Meziantou.Framework.Roslyn.Fuzz",              "component": "roslyn",                "day": 5 },
       { "project": "Meziantou.Framework.Scheduling.Fuzz",          "component": "scheduling",            "day": 3 },
       { "project": "Meziantou.Framework.SimpleQueryLanguage.Fuzz", "component": "simple-query-language", "day": 1 },
       { "project": "Meziantou.Framework.Slug.Fuzz",                "component": "slug",                  "day": 6 },
@@ -211,6 +214,7 @@ env:
       { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
       { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },
       { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
+      { "project": "Meziantou.Framework.Temporal.Fuzz",            "component": "temporal",              "day": 5 },
       { "project": "Meziantou.Framework.TemporaryContainers.Fuzz", "component": "temporary-containers",  "day": 1 },
       { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
       { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },

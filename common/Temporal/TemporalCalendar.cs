@@ -1,3 +1,4 @@
+#pragma warning disable MA0048 // File name must match type name: the records of the Temporal specification are grouped by area
 using System.Diagnostics.CodeAnalysis;
 
 namespace Meziantou.Framework.Temporal.Core;
@@ -169,7 +170,7 @@ internal sealed class IsoTemporalCalendar : ITemporalCalendar
     public CalendarFieldNames FieldKeysToIgnore(CalendarFieldNames keys)
     {
         var ignoredKeys = keys;
-        if ((keys & (CalendarFieldNames.Month | CalendarFieldNames.MonthCode)) != 0)
+        if ((keys & (CalendarFieldNames.Month | CalendarFieldNames.MonthCode)) != CalendarFieldNames.None)
         {
             ignoredKeys |= CalendarFieldNames.Month | CalendarFieldNames.MonthCode;
         }

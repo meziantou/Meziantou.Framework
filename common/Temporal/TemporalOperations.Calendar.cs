@@ -355,10 +355,10 @@ internal static partial class TemporalOperations
 
         T? Pick<T>(CalendarFieldNames key, T? value, T? additionalValue)
         {
-            if ((additionalKeys & key) != 0)
+            if ((additionalKeys & key) != CalendarFieldNames.None)
                 return additionalValue;
 
-            return (overriddenKeys & key) != 0 ? default : value;
+            return (overriddenKeys & key) != CalendarFieldNames.None ? default : value;
         }
     }
 

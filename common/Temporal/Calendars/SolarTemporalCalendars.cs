@@ -1,3 +1,4 @@
+#pragma warning disable MA0048 // File name must match type name: the records of the Temporal specification are grouped by area
 namespace Meziantou.Framework.Temporal.Core;
 
 /// <summary>

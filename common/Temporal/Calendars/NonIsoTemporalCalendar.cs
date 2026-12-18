@@ -1,3 +1,4 @@
+#pragma warning disable MA0048 // File name must match type name: the records of the Temporal specification are grouped by area
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Temporal.Core;
@@ -468,7 +469,7 @@ internal abstract class NonIsoTemporalCalendar(string id, TemporalEra[] eras) : 
     /// <summary>CalendarExtraFields(calendar, fields)</summary>
     public CalendarFieldNames ExtraFields(CalendarFieldNames fieldNames)
     {
-        if ((fieldNames & CalendarFieldNames.Year) != 0 && SupportsEra)
+        if ((fieldNames & CalendarFieldNames.Year) != CalendarFieldNames.None && SupportsEra)
             return CalendarFieldNames.Era | CalendarFieldNames.EraYear;
 
         return CalendarFieldNames.None;
@@ -478,22 +479,22 @@ internal abstract class NonIsoTemporalCalendar(string id, TemporalEra[] eras) : 
     public CalendarFieldNames FieldKeysToIgnore(CalendarFieldNames keys)
     {
         var ignoredKeys = keys;
-        if ((keys & CalendarFieldNames.Month) != 0)
+        if ((keys & CalendarFieldNames.Month) != CalendarFieldNames.None)
         {
             ignoredKeys |= CalendarFieldNames.MonthCode;
         }
 
-        if ((keys & CalendarFieldNames.MonthCode) != 0)
+        if ((keys & CalendarFieldNames.MonthCode) != CalendarFieldNames.None)
         {
             ignoredKeys |= CalendarFieldNames.Month;
         }
 
-        if (SupportsEra && (keys & (CalendarFieldNames.Era | CalendarFieldNames.EraYear | CalendarFieldNames.Year)) != 0)
+        if (SupportsEra && (keys & (CalendarFieldNames.Era | CalendarFieldNames.EraYear | CalendarFieldNames.Year)) != CalendarFieldNames.None)
         {
             ignoredKeys |= CalendarFieldNames.Era | CalendarFieldNames.EraYear | CalendarFieldNames.Year;
         }
 
-        if (HasMidYearEras && (keys & (CalendarFieldNames.Day | CalendarFieldNames.Month | CalendarFieldNames.MonthCode)) != 0)
+        if (HasMidYearEras && (keys & (CalendarFieldNames.Day | CalendarFieldNames.Month | CalendarFieldNames.MonthCode)) != CalendarFieldNames.None)
         {
             ignoredKeys |= CalendarFieldNames.Era | CalendarFieldNames.EraYear;
         }

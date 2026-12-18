@@ -188,23 +188,6 @@ dotnet_diagnostic.MA0051.severity = none
 # operator that one requires is reported as unnecessary on the other.
 dotnet_diagnostic.IDE0370.severity = none
 
-[common/Temporal/**.cs]
-# The operations of Temporal shared by Meziantou.Framework.JavaScriptEngine and Meziantou.Framework.Temporal (compiled
-# into each of them). The code mirrors the abstract operations of the Temporal specification.
-# MA0048: File name must match type name. The files are organized by specification area (the records, a family of calendars).
-dotnet_diagnostic.MA0048.severity = none
-# CA1502, MA0051: The algorithms follow the steps of the specification.
-dotnet_diagnostic.CA1502.severity = none
-dotnet_diagnostic.MA0051.severity = none
-# CA1508: The flow analysis reports false positives on the steps of the algorithms.
-dotnet_diagnostic.CA1508.severity = none
-# MA0099: The sets of calendar fields are tested with '(fields & X) != 0'.
-dotnet_diagnostic.MA0099.severity = none
-# CA1822: Mark members as static. The calendars implement an interface even when an implementation does not use instance data.
-dotnet_diagnostic.CA1822.severity = suggestion
-# IDE0370: The flow analysis of the nullable annotations differs between the target frameworks.
-dotnet_diagnostic.IDE0370.severity = none
-
 [{src,tests,tools,benchmarks}/Meziantou.Framework.JavaScriptEngine*/**.cs]
 # Meziantou.Framework.JavaScriptEngine implements ECMAScript: its code mirrors the algorithms of the specification.
 # CA1502: Avoid excessive complexity. The spec algorithms and the interpreter loop are long methods and switch statements.

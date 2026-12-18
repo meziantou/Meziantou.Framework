@@ -158,7 +158,11 @@ internal sealed class CSharpVirtualCharService
         if (!TryGetContentBounds(tokenText, startDelimiter, endDelimiter, out var startIndexInclusive, out var endIndexExclusive))
             return default;
 
+        // Without escape sequences, each character maps to a single character of the source: the sequence uses the text of the token
         var offset = token.SpanStart;
+        if (!ContainsEscape(tokenText, startIndexInclusive, endIndexExclusive, '"', escapeBraces))
+            return CreateTextSequence(tokenText, offset, startIndexInclusive, endIndexExclusive);
+
         var result = ImmutableArray.CreateBuilder<VirtualChar>(endIndexExclusive - startIndexInclusive);
         for (var index = startIndexInclusive; index < endIndexExclusive;)
         {
@@ -178,7 +182,7 @@ internal sealed class CSharpVirtualCharService
             }
         }
 
-        return CreateVirtualCharSequence(tokenText, offset, startIndexInclusive, endIndexExclusive, result);
+        return VirtualCharSequence.Create(result.ToImmutable());
     }
 
     private static VirtualCharSequence TryConvertSingleLineRawStringToVirtualChars(SyntaxToken token)
@@ -211,7 +215,7 @@ internal sealed class CSharpVirtualCharService
                 return default;
         }
 
-        return VirtualCharSequence.Create(token.SpanStart, tokenText).GetSubSequence(TextSpan.FromBounds(startIndexInclusive, endIndexExclusive));
+        return CreateTextSequence(tokenText, token.SpanStart, startIndexInclusive, endIndexExclusive);
     }
 
     /// <summary>
@@ -279,6 +283,9 @@ internal sealed class CSharpVirtualCharService
             return default;
 
         var offset = token.SpanStart;
+        if (!ContainsEscape(tokenText, startIndexInclusive, endIndexExclusive, '\\', escapeBraces))
+            return CreateTextSequence(tokenText, offset, startIndexInclusive, endIndexExclusive);
+
         var result = ImmutableArray.CreateBuilder<VirtualChar>(endIndexExclusive - startIndexInclusive);
         for (var index = startIndexInclusive; index < endIndexExclusive;)
         {
@@ -306,7 +313,7 @@ internal sealed class CSharpVirtualCharService
             }
         }
 
-        return CreateVirtualCharSequence(tokenText, offset, startIndexInclusive, endIndexExclusive, result);
+        return VirtualCharSequence.Create(result.ToImmutable());
     }
 
     /// <summary>
@@ -437,13 +444,21 @@ internal sealed class CSharpVirtualCharService
             && tokenText.EndsWith(endDelimiter, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static VirtualCharSequence CreateVirtualCharSequence(string tokenText, int offset, int startIndexInclusive, int endIndexExclusive, ImmutableArray<VirtualChar>.Builder result)
+    private static bool ContainsEscape(string tokenText, int startIndexInclusive, int endIndexExclusive, char escapeChar, bool escapeBraces)
     {
-        // When each character maps to a single character of the source, the sequence can use the text of the token
-        if (endIndexExclusive - startIndexInclusive == result.Count)
-            return VirtualCharSequence.Create(offset, tokenText).GetSubSequence(TextSpan.FromBounds(startIndexInclusive, endIndexExclusive));
+        for (var i = startIndexInclusive; i < endIndexExclusive; i++)
+        {
+            var ch = tokenText[i];
+            if (ch == escapeChar || (escapeBraces && IsOpenOrCloseBrace(ch)))
+                return true;
+        }
 
-        return VirtualCharSequence.Create(result.ToImmutable());
+        return false;
+    }
+
+    private static VirtualCharSequence CreateTextSequence(string tokenText, int offset, int startIndexInclusive, int endIndexExclusive)
+    {
+        return VirtualCharSequence.Create(offset, tokenText).GetSubSequence(TextSpan.FromBounds(startIndexInclusive, endIndexExclusive));
     }
 
     private static int? GetFirstNonWhitespaceOffset(TextLine line)

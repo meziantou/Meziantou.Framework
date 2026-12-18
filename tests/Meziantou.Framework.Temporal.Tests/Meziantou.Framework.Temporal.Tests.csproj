@@ -1,0 +1,15 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Meziantou.Framework.Temporal.Tests</RootNamespace>
+    <GlobalizationSensitive>true</GlobalizationSensitive>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meziantou.Framework.Temporal/Meziantou.Framework.Temporal.csproj" />
+    <!-- The oracle of the differential tests: the Temporal objects of the engine use the same shared operations and pass test262 -->
+    <ProjectReference Include="../../src/Meziantou.Framework.JavaScriptEngine/Meziantou.Framework.JavaScriptEngine.csproj" />
+  </ItemGroup>
+
+</Project>

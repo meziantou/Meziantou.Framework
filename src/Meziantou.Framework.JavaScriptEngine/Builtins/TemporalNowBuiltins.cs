@@ -1,4 +1,4 @@
-using static Meziantou.Framework.JavaScriptEngine.TemporalOperations;
+using static Meziantou.Framework.Temporal.Core.TemporalOperations;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 

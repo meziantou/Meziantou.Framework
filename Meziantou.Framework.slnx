@@ -533,6 +533,7 @@
     <Project Path="src/Meziantou.Framework.Templating.Html/Meziantou.Framework.Templating.Html.csproj" />
     <Project Path="src/Meziantou.Framework.Templating.Tool/Meziantou.Framework.Templating.Tool.csproj" />
     <Project Path="src/Meziantou.Framework.Templating/Meziantou.Framework.Templating.csproj" />
+    <Project Path="src/Meziantou.Framework.Temporal/Meziantou.Framework.Temporal.csproj" />
     <Project Path="src/Meziantou.Framework.TemporaryContainers/Meziantou.Framework.TemporaryContainers.csproj" />
     <Project Path="src/Meziantou.Framework.TemporaryDirectory/Meziantou.Framework.TemporaryDirectory.csproj" />
     <Project Path="src/Meziantou.Framework.TextDiff/Meziantou.Framework.TextDiff.csproj" />
@@ -765,6 +766,7 @@
     <Project Path="tests/Meziantou.Framework.Templating.Html.Tests/Meziantou.Framework.Templating.Html.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Templating.Tests/Meziantou.Framework.Templating.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Templating.Tool.Tests/Meziantou.Framework.Templating.Tool.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.Temporal.Tests/Meziantou.Framework.Temporal.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.TemporaryContainers.Tests/Meziantou.Framework.TemporaryContainers.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.TemporaryDirectory.Tests/Meziantou.Framework.TemporaryDirectory.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Tests/Meziantou.Framework.Tests.csproj" />
@@ -915,6 +917,7 @@
     <Project Path="fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz/Meziantou.Framework.TaggedValues.Analyzer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TdsServer.Fuzz/Meziantou.Framework.TdsServer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Templating.Fuzz/Meziantou.Framework.Templating.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Temporal.Fuzz/Meziantou.Framework.Temporal.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TemporaryContainers.Fuzz/Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.TextDiff.Fuzz/Meziantou.Framework.TextDiff.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Toml.Fuzz/Meziantou.Framework.Toml.Fuzz.csproj" />

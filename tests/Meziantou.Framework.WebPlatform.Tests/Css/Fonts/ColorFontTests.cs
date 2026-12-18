@@ -221,6 +221,30 @@ public sealed class ColorFontTests : IDisposable
         Assert.Equal(red, palette.Colors[EntryCount - 1]);
     }
 
+    // A palette of the font without change is created once per font, whatever the style: the color emoji fonts of the machine
+    // have thousands of entries, and the palette was converted again for each element of each document
+    [Fact]
+    public void FontPalette_UnchangedPalette_IsSharedByTheStyles()
+    {
+        var glyphs = FontFile.Load(ColorFont)!.Faces[0].ColorGlyphs!;
+        var document = Load("<style>@font-palette-values --p { font-family: Test; base-palette: 1 }</style><p id=a>a</p><p id=b style='color-scheme: dark'>b</p><p id=c style='font-weight: bold'>c</p>");
+        var engine = document.GetStyleEngine();
+        var style = engine.GetStyle(document.GetElementById("a")!);
+        var darkStyle = engine.GetStyle(document.GetElementById("b")!);
+        var boldStyle = engine.GetStyle(document.GetElementById("c")!);
+
+        var normal = FontPalette.Resolve(style, glyphs, ["Test"], "normal");
+        Assert.Same(normal, FontPalette.Resolve(boldStyle, glyphs, ["Other"], "normal "));
+        Assert.Same(normal, FontPalette.Resolve(style, glyphs, ["Test"], "--unknown"));
+        Assert.Same(FontPalette.Resolve(style, glyphs, ["Test"], "dark"), FontPalette.Resolve(darkStyle, glyphs, ["Test"], "normal"));
+        Assert.Same(FontPalette.Resolve(style, glyphs, ["Test"], "light"), FontPalette.Resolve(style, glyphs, ["Test"], "light"));
+        Assert.NotSame(normal, FontPalette.Resolve(style, glyphs, ["Test"], "light"));
+
+        // The palettes that change the colors are not shared
+        Assert.NotSame(FontPalette.Resolve(style, glyphs, ["Test"], "--p"), FontPalette.Resolve(style, glyphs, ["Test"], "--p"));
+        Assert.NotSame(FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"), FontPalette.Resolve(style, glyphs, ["Test"], "palette-mix(in srgb, light, dark)"));
+    }
+
     /// <summary>Adds tables to an OpenType font (or replaces them): the table directory is written again, without checksums.</summary>
     private static byte[] AddTables(ReadOnlySpan<byte> font, params (string Tag, byte[] Data)[] added)
     {

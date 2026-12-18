@@ -140,7 +140,7 @@ public class InputUrl<TValue> : InputBase<TValue>
 
     private static bool TryParseUri(string? value, out TValue? result)
     {
-        if (!HasDangerousScheme(value) && Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out var uri))
+        if (!HasDangerousScheme(value) && TryCreateUri(value, out var uri))
         {
             result = (TValue)(object)uri;
             return true;
@@ -150,5 +150,24 @@ public class InputUrl<TValue> : InputBase<TValue>
             result = default;
             return false;
         }
+    }
+
+    private static bool TryCreateUri(string? value, [NotNullWhen(true)] out Uri? result)
+    {
+#if NET11_0_OR_GREATER
+        return Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out result);
+#else
+        // On .NET 10, Uri.TryCreate throws an IndexOutOfRangeException when the host is made only of bidi control
+        // characters, such as "\\\\\u202E": https://github.com/dotnet/runtime/issues/1487, fixed in .NET 11.
+        try
+        {
+            return Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out result);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            result = null;
+            return false;
+        }
+#endif
     }
 }

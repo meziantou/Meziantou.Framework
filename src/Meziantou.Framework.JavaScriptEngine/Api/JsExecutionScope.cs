@@ -33,7 +33,8 @@ public sealed class JsExecutionScope : IDisposable
 
     internal long StartCounter { get; }
 
-    internal long StartAllocatedBytes { get; }
+    // The managed bytes allocated by the thread when the scope started, minus the native allocations counted in its limits
+    internal long StartAllocatedBytes { get; set; }
 
     /// <summary>Ends the scope.</summary>
     /// <exception cref="InvalidOperationException">An inner scope is not disposed yet.</exception>

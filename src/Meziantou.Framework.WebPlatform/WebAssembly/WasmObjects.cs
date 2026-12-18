@@ -155,7 +155,7 @@ internal enum WasmWaitResult
 
 /// <summary>
 /// The bytes of a shared memory: a growable shared data block of the script engine (the memory of the
-/// <c>SharedArrayBuffer</c> objects of the memory), allocated once for its capacity and pinned, so that its address never
+/// <c>SharedArrayBuffer</c> objects of the memory), reserved once for its capacity, so that its address never
 /// changes. The memory grows within the capacity. Created by <see cref="IWasmHost.CreateSharedMemoryBytes"/>. The memory
 /// keeps them alive as long as it is alive: they do not reference the agent that created them.
 /// </summary>

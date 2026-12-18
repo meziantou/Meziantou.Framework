@@ -181,7 +181,8 @@ workers of a page:
 
 - A shared memory, created by `new WebAssembly.Memory({ initial, maximum, shared: true })` or declared by a module, has
   `SharedArrayBuffer` buffers. The modules import it, and the atomic instructions (`i32.atomic.rmw.add`,
-  `memory.atomic.wait32`, `memory.atomic.notify`...) run on it.
+  `memory.atomic.wait32`, `memory.atomic.notify`...) run on it. The memory reserves the addresses of its `maximum` size
+  and uses memory only for its current size: a large `maximum` costs no memory until the memory grows.
 - `postMessage()` sends a `WebAssembly.Module` and a shared `WebAssembly.Memory` to the workers of the agent cluster: the
   module is not compiled again, and the copies of the memory share its bytes. When a copy grows the memory, the `buffer`
   of each copy gets the new size. A shared memory can only be sent by a cross-origin isolated page

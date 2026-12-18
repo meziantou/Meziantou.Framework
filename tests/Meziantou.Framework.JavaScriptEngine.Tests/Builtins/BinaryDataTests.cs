@@ -328,10 +328,17 @@ public sealed class BinaryDataTests
         Assert.True(waiters.LastAsyncWaitToken.IsCancellationRequested);
     }
 
-    [Fact]
-    public void SharedDataBlock_GetReferenceChecksTheWholeRange()
+    // A maximum byte length large enough for TryCreateReserved to reserve virtual memory (it allocates a smaller block as TryCreate does)
+    private const int ReservedMaxByteLength = 4 * 1024 * 1024;
+
+    private static JsSharedDataBlock CreateBlock(bool reserved, int byteLength, int maxByteLength) => (reserved ? JsSharedDataBlock.TryCreateReserved(byteLength, maxByteLength) : JsSharedDataBlock.TryCreate(byteLength, maxByteLength))!;
+
+    [Theory]
+    [InlineData(false, 32)]
+    [InlineData(true, ReservedMaxByteLength)]
+    public void SharedDataBlock_GetReferenceChecksTheWholeRange(bool reserved, int maxByteLength)
     {
-        var block = JsSharedDataBlock.TryCreate(16, maxByteLength: 32)!;
+        var block = CreateBlock(reserved, 16, maxByteLength);
         block.GetReference(8, 8) = 1;
         Assert.Equal(1, block.GetSpan()[8]);
         Assert.Equal(1, ++block.GetReference(15));
@@ -344,12 +351,19 @@ public sealed class BinaryDataTests
         Assert.True(block.TryGrow(24));
         block.GetReference(16, 8) = 3;
         Assert.Equal(3, block.GetSpan()[16]);
+
+        Assert.True(block.TryGrow(maxByteLength));
+        block.GetReference(maxByteLength - 8, 8) = 4;
+        Assert.Equal(4, block.GetSpan()[^8]);
+        Assert.Throws<ArgumentOutOfRangeException>("byteIndex", () => block.GetReference(maxByteLength - 7, 8));
     }
 
-    [Fact]
-    public void SharedDataBlock_TryGrowByReturnsThePreviousLength()
+    [Theory]
+    [InlineData(false, 32)]
+    [InlineData(true, ReservedMaxByteLength)]
+    public void SharedDataBlock_TryGrowByReturnsThePreviousLength(bool reserved, int maxByteLength)
     {
-        var block = JsSharedDataBlock.TryCreate(8, maxByteLength: 32)!;
+        var block = CreateBlock(reserved, 8, maxByteLength);
         block.GetSpan().Fill(0xFF);
 
         Assert.True(block.TryGrowBy(8, out var previous));
@@ -359,24 +373,32 @@ public sealed class BinaryDataTests
 
         Assert.True(block.TryGrowBy(0, out previous));
         Assert.Equal(16, previous);
-        Assert.False(block.TryGrowBy(17, out previous));
+        Assert.False(block.TryGrowBy(maxByteLength - 15, out previous));
         Assert.Equal(16, previous);
         Assert.False(block.TryGrowBy(-1, out _));
+        Assert.Equal(16, block.ByteLength);
+        Assert.False(block.TryGrow(15));
+        Assert.False(block.TryGrow(maxByteLength + 1));
+        Assert.True(block.TryGrow(16));
         Assert.Equal(16, block.ByteLength);
 
         var fixedLength = JsSharedDataBlock.TryCreate(8, maxByteLength: null)!;
         Assert.False(fixedLength.TryGrowBy(1, out previous));
         Assert.Equal(8, previous);
         Assert.True(fixedLength.TryGrowBy(0, out _));
+        Assert.False(fixedLength.TryGrow(9));
     }
 
-    [Fact]
-    public void SharedDataBlock_ConcurrentTryGrowByAddsEveryDelta()
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 4093)] // Not a multiple of the page size: the grows of the threads share pages
+    public void SharedDataBlock_ConcurrentTryGrowByAddsEveryDelta(bool reserved, int delta)
     {
         const int ThreadCount = 8;
         const int GrowsPerThread = 64;
-        var block = JsSharedDataBlock.TryCreate(0, maxByteLength: ThreadCount * GrowsPerThread)!;
+        var block = CreateBlock(reserved, 0, ThreadCount * GrowsPerThread * delta);
         var previousLengths = new int[ThreadCount * GrowsPerThread];
+        var nonZeroGrows = 0;
         using var start = new Barrier(ThreadCount);
         var threads = new Thread[ThreadCount];
         for (var t = 0; t < ThreadCount; t++)
@@ -387,7 +409,23 @@ public sealed class BinaryDataTests
                 start.SignalAndWait();
                 for (var i = 0; i < GrowsPerThread; i++)
                 {
-                    previousLengths[(threadIndex * GrowsPerThread) + i] = block.TryGrowBy(1, out var previous) ? previous : -1;
+                    if (block.TryGrowBy(delta, out var previous))
+                    {
+                        previousLengths[(threadIndex * GrowsPerThread) + i] = previous;
+
+                        // The new bytes are zeroed and usable as soon as the block grew, and the later grows do not clear them (an
+                        // assertion that fails on the thread would stop the test process: the result is checked after the threads)
+                        if (block.GetSpan().Slice(previous, delta).IndexOfAnyExcept((byte)0) >= 0)
+                        {
+                            Interlocked.Increment(ref nonZeroGrows);
+                        }
+
+                        block.GetSpan().Slice(previous, delta).Fill((byte)(threadIndex + 1));
+                    }
+                    else
+                    {
+                        previousLengths[(threadIndex * GrowsPerThread) + i] = -1;
+                    }
                 }
             });
             threads[t].Start();
@@ -399,9 +437,208 @@ public sealed class BinaryDataTests
         }
 
         // Each call grows the block by its own delta: no growth is lost, and each call returns a distinct previous length
-        Assert.Equal(ThreadCount * GrowsPerThread, block.ByteLength);
-        Assert.Equal(Enumerable.Range(0, ThreadCount * GrowsPerThread).ToArray(), previousLengths.Order().ToArray());
+        Assert.Equal(0, nonZeroGrows);
+        Assert.Equal(ThreadCount * GrowsPerThread * delta, block.ByteLength);
+        Assert.Equal(Enumerable.Range(0, ThreadCount * GrowsPerThread).Select(i => i * delta).ToArray(), previousLengths.Order().ToArray());
         Assert.False(block.TryGrowBy(1, out _));
+        for (var i = 0; i < previousLengths.Length; i++)
+        {
+            Assert.Equal(-1, block.GetSpan().Slice(previousLengths[i], delta).IndexOfAnyExcept((byte)((i / GrowsPerThread) + 1)));
+        }
+    }
+
+    [Fact]
+    public void SharedDataBlock_ReservedBlockCommitsItsMemoryAsItGrows()
+    {
+        var block = JsSharedDataBlock.TryCreateReserved(10, ReservedMaxByteLength)!;
+        var address = block.Address;
+        Assert.Equal(0, address % 16);
+        Assert.Equal(ReservedMaxByteLength, block.MaxByteLength);
+        Assert.True(block.IsGrowable);
+        Assert.Equal(-1, block.GetSpan().IndexOfAnyExcept((byte)0));
+        block.GetSpan().Fill(0xA5);
+
+        // The grows end inside a page, on a page boundary, and across several pages
+        foreach (var newByteLength in new[] { 11, 4095, 4096, 4097, 3 * 65536 + 5, 1024 * 1024 + 3, ReservedMaxByteLength })
+        {
+            var previous = block.ByteLength;
+            Assert.True(block.TryGrow(newByteLength));
+            Assert.Equal(address, block.Address);
+            var span = block.GetSpan();
+            Assert.Equal(newByteLength, block.ByteLength);
+            Assert.Equal(-1, span[..previous].IndexOfAnyExcept((byte)0xA5));
+            Assert.Equal(-1, span[previous..].IndexOfAnyExcept((byte)0));
+            span.Fill(0xA5);
+        }
+
+        Assert.False(block.TryGrow(ReservedMaxByteLength + 1));
+        Assert.False(block.TryGrowBy(1, out var previousByteLength));
+        Assert.Equal(ReservedMaxByteLength, previousByteLength);
+    }
+
+    [Fact]
+    public void SharedDataBlock_ReservedBlockValidatesItsLengths()
+    {
+        Assert.Null(JsSharedDataBlock.TryCreateReserved(-1, ReservedMaxByteLength));
+        Assert.Null(JsSharedDataBlock.TryCreateReserved(ReservedMaxByteLength + 1, ReservedMaxByteLength));
+        Assert.Null(JsSharedDataBlock.TryCreateReserved(0, -1));
+        Assert.Null(JsSharedDataBlock.TryCreateReserved(0, int.MaxValue));
+
+        // A small maximum is allocated as TryCreate does
+        var small = JsSharedDataBlock.TryCreateReserved(4, 8)!;
+        Assert.Equal(0, small.Address % 16);
+        Assert.True(small.TryGrow(8));
+        Assert.Equal(new byte[8], small.GetSpan().ToArray());
+
+        // The maximum byte length of a SharedArrayBuffer is reserved, not allocated
+        var large = JsSharedDataBlock.TryCreateReserved(1, 1024 * 1024 * 1024)!;
+        Assert.True(large.TryGrowBy(65536, out _));
+        large.GetSpan().Fill(1);
+        Assert.Equal(65537, large.GetMemory().Length);
+    }
+
+    [Fact]
+    public void SharedDataBlock_ReservedMemoryKeepsTheBlockAlive()
+    {
+        var memory = CreateReservedBlockMemory(out var blockReference);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.True(blockReference.TryGetTarget(out var block));
+
+        // A memory created before the block grew keeps its length, and reads the bytes of the block
+        Assert.True(block.TryGrow(2 * 65536));
+        Assert.Equal(65536, memory.Length);
+        Assert.Equal(-1, memory.Span.IndexOfAnyExcept((byte)7));
+        Assert.Equal(2 * 65536, block.GetMemory().Length);
+        Assert.Equal(-1, block.GetMemory().Span[65536..].IndexOfAnyExcept((byte)0));
+        using (memory[16..].Pin())
+        {
+            Assert.Equal(7, block.GetSpan()[16]);
+        }
+
+        GC.KeepAlive(block);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Memory<byte> CreateReservedBlockMemory(out WeakReference<JsSharedDataBlock> blockReference)
+    {
+        var block = JsSharedDataBlock.TryCreateReserved(65536, ReservedMaxByteLength)!;
+        block.GetSpan().Fill(7);
+        blockReference = new WeakReference<JsSharedDataBlock>(block);
+        return block.GetMemory();
+    }
+
+    [Fact]
+    public void SharedDataBlock_ReservedBlockIsSharedBetweenEngines()
+    {
+        var block = JsSharedDataBlock.TryCreateReserved(16, ReservedMaxByteLength)!;
+        using var context = new FundamentalsTestContext();
+        var buffer = JsArrayBuffer.CreateShared(context.Realm, block);
+        Assert.True(block.TryGrow(65536 + 16));
+
+        // The engines add to an element of each page of the block, and wait for each other with Atomics.wait and Atomics.notify
+        // The engines add to an element of each page of the block, and wait for each other with Atomics.wait and Atomics.notify.
+        // The thread records its results: an assertion that fails on the thread would stop the test process.
+        string? otherWaitResult = null;
+        var thread = new Thread(() =>
+        {
+            using var other = new FundamentalsTestContext();
+            var otherView = New(other, "Int32Array", JsArrayBuffer.CreateShared(other.Realm, block));
+            for (var i = 0; i < 1000; i++)
+            {
+                other.CallStatic("Atomics", "add", otherView, 0, 1);
+                other.CallStatic("Atomics", "add", otherView, 65536 / 4, 1);
+            }
+
+            other.CallStatic("Atomics", "store", otherView, 2, 1);
+            other.CallStatic("Atomics", "notify", otherView, 2);
+
+            // "not-equal" when the other engine stored the value before this one waits
+            otherWaitResult = other.CallStatic("Atomics", "wait", otherView, 3, 0, 10_000).ToString();
+        });
+        thread.Start();
+        var view = New(context, "Int32Array", buffer);
+        for (var i = 0; i < 1000; i++)
+        {
+            context.CallStatic("Atomics", "add", view, 0, 1);
+            context.CallStatic("Atomics", "add", view, 65536 / 4, 1);
+        }
+
+        Assert.NotEqual("timed-out", context.CallStatic("Atomics", "wait", view, 2, 0, 10_000).ToString());
+        Assert.Equal(1, context.CallStatic("Atomics", "load", view, 2).AsNumber());
+        context.CallStatic("Atomics", "store", view, 3, 1);
+        while (thread.IsAlive)
+        {
+            context.CallStatic("Atomics", "notify", view, 3);
+            Thread.Sleep(1);
+        }
+
+        thread.Join();
+        Assert.Contains(otherWaitResult, ["ok", "not-equal"]);
+        Assert.Equal(2000, context.CallStatic("Atomics", "load", view, 0).AsNumber());
+        Assert.Equal(2000, context.CallStatic("Atomics", "load", view, 65536 / 4).AsNumber());
+        Assert.Equal(2000, BitConverter.ToInt32(block.GetSpan()[65536..]));
+        GC.KeepAlive(block);
+    }
+
+    [Fact]
+    public void SharedDataBlock_ReservedBlockCannotBeDetachedNorTransferred()
+    {
+        var block = JsSharedDataBlock.TryCreateReserved(8, ReservedMaxByteLength)!;
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var sab = realm.CreateSharedArrayBuffer(block);
+        realm.GlobalObject.SetProperty("sab", sab);
+        realm.GlobalObject.SetProperty("fixed", realm.CreateSharedArrayBuffer(block, 8));
+        realm.GlobalObject.SetProperty("growable", realm.CreateGrowableSharedArrayBuffer(block, (_, newByteLength) =>
+        {
+            if (!block.TryGrow(newByteLength))
+                ThrowHelper.ThrowRangeError("The block cannot grow");
+        }));
+
+        Assert.Equal("TypeError,TypeError,TypeError,false", realm.Execute("""
+            [() => ArrayBuffer.prototype.transfer.call(sab), () => ArrayBuffer.prototype.transferToFixedLength.call(growable), () => ArrayBuffer.prototype.resize.call(growable, 16)]
+                .map(f => { try { f(); return 'no error'; } catch (e) { return e.name; } })
+                .concat(sab.slice(0, 4) instanceof SharedArrayBuffer && sab.slice(0, 4).growable).join()
+            """).ToString());
+        Assert.Equal("16,8,16,4194304,RangeError,RangeError", realm.Execute("""
+            growable.grow(16);
+            [growable.byteLength, fixed.byteLength, sab.byteLength, sab.maxByteLength].concat([4, 4194305].map(n => { try { growable.grow(n); return 'no error'; } catch (e) { return e.name; } })).join()
+            """).ToString());
+        var exception = Assert.Throws<JsException>(() => ((JsArrayBuffer)sab).Detach());
+        Assert.Same(realm.Intrinsics.GetErrorPrototype(ErrorType.TypeError), exception.Value.AsObject().PrototypeSlot);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedDataBlock_CountsInTheMemoryLimit(bool reserved)
+    {
+        const int MemoryLimit = 48 * 1024 * 1024;
+        using var engine = new JsEngine(new JsEngineOptions { MemoryLimit = MemoryLimit });
+        var realm = engine.CreateRealm();
+        JsSharedDataBlock? block = null;
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("createBlock", realm.CreateFunction("createBlock", 1, (_, arguments) =>
+            {
+                block = CreateBlock(reserved, 0, (int)arguments[0].AsNumber());
+                return realm.CreateSharedArrayBuffer(block);
+            }));
+        }
+
+        // A block larger than the limit is not created
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("createBlock(64 * 1024 * 1024)"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.Null(block);
+
+        // The maximum byte length of a block counts in the limit of the execution that created it, even when it is reserved
+        exception = Assert.Throws<JsTerminationException>(() => realm.Execute("const sab = createBlock(32 * 1024 * 1024); new ArrayBuffer(20 * 1024 * 1024)"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.NotNull(block);
+        Assert.Equal(16 * 1024 * 1024, realm.Execute("new ArrayBuffer(16 * 1024 * 1024).byteLength").AsNumber());
     }
 
     [Fact]

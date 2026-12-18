@@ -495,7 +495,7 @@ internal readonly struct JavaScriptAdapter(JavaScriptAdapterState state) : IJsAd
     public IGrowableSharedDataBlock? CreateGrowableSharedDataBlock(int byteLength, int maxByteLength)
     {
         using var scope = Engine.Enter();
-        return JsSharedDataBlock.TryCreate(byteLength, maxByteLength) is { } block ? new GrowableSharedDataBlock(block) : null;
+        return JsSharedDataBlock.TryCreateReserved(byteLength, maxByteLength) is { } block ? new GrowableSharedDataBlock(block) : null;
     }
 
     /// <summary>A block of the engine: it does not reference the engine, which the agents of other engines do not keep alive.</summary>

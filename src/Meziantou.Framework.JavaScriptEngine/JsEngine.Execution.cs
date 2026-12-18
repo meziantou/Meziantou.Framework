@@ -478,6 +478,32 @@ public sealed partial class JsEngine
     }
 
     /// <summary>
+    /// Counts <paramref name="byteCount"/> bytes of native memory allocated for the engine of the current thread (e.g. a
+    /// Shared Data Block reserved in the virtual memory) in the memory limits of its execution, as if they were managed
+    /// allocations: the limits measure the managed allocations of the thread (<see cref="GC.GetAllocatedBytesForCurrentThread"/>).
+    /// </summary>
+    internal static void CountCurrentNativeAllocation(long byteCount) => s_current?.CountNativeAllocation(byteCount);
+
+    private void CountNativeAllocation(long byteCount)
+    {
+        if (!IsExecuting)
+            return;
+
+        if (Options.MemoryLimit is not null)
+        {
+            _executionStartAllocatedBytes -= byteCount;
+        }
+
+        foreach (var scope in _executionScopes)
+        {
+            if (scope.Limits.MemoryLimit is not null)
+            {
+                scope.StartAllocatedBytes -= byteCount;
+            }
+        }
+    }
+
+    /// <summary>
     /// Counts the work of a built-in function (an element visited, a character written) and checks the limits
     /// periodically. A built-in function has no interrupt point: without it, one call could build a result of
     /// gigabytes, or run for minutes.

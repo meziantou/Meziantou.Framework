@@ -977,6 +977,16 @@ public sealed partial class RtcPeerConnection
                 }
             }
         }
+
+        // A media description without identifier (which browsers reject) is identified by its index: the index must not be the
+        // identifier of another media description
+        mids.Clear();
+        for (var i = 0; i < description.Media.Count; i++)
+        {
+            var mid = GetMidOrIndex(description, i);
+            if (!mids.Add(mid))
+                throw Error($"The mid '{mid}' is duplicated.");
+        }
     }
 
     private RollbackState CreateRollbackState()

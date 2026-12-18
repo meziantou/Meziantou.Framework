@@ -17,6 +17,8 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 /// <remarks>Each method returns the new value, or null when it is not shorter or when the value is not read to the end by the renderers.</remarks>
 internal static partial class SvgValueMinifier
 {
+    private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFabcdef");
+
     /// <summary>The shortest name of each named color, by its sRGB value (the first one in alphabetical order when two names have the same length).</summary>
     private static readonly FrozenDictionary<uint, string> ShortestColorNames = CssColor.NamedColorValues
         .OrderBy(entry => entry.Key.Length)
@@ -243,7 +245,8 @@ internal static partial class SvgValueMinifier
         rgb = 0;
         if (text.Length is 4 or 7 && text[0] == '#')
         {
-            if (!uint.TryParse(text[1..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value))
+            // (uint.TryParse ignores trailing NUL characters)
+            if (text[1..].ContainsAnyExcept(HexDigits) || !uint.TryParse(text[1..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value))
                 return false;
 
             rgb = text.Length == 7 ? value : ((value & 0xF00) * 0x1100) | ((value & 0xF0) * 0x110) | ((value & 0xF) * 0x11);

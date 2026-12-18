@@ -147,10 +147,34 @@ public sealed class WebRtcTests : IDisposable
     [InlineData("turn:example.org?transport=datachannel")]
     [InlineData("stun:user@example.org")]
     [InlineData("stun:example.org/path")]
+    [InlineData("stun:[fe80::1%25eth0]")]
+    [InlineData("stun:[::%20#/@]")]
     public void IceServerUrl_Invalid(string url)
     {
         var exception = Assert.Throws<DomException>(() => RtcPeerConnection.ParseIceServerUrl(url));
         Assert.Equal("SyntaxError", exception.Name);
+    }
+
+    [Fact]
+    public async Task PeerConnection_RemoteOfferWithTheIndexOfAMediaDescriptionAsMid()
+    {
+        using var engine = new JavaScriptScriptEngine();
+        using var context = new BrowsingContext(new BrowsingContextOptions { ScriptEngine = engine });
+
+        // The data channel has no a=mid: its index, 0, is the mid of the rejected audio media description
+        await context.NavigateAsync("https://example.com/", _ => """
+            <script>
+              const sdp = 'v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\n' +
+                'a=fingerprint:sha-256 0F:74:31:25:CB:A2:13:EC:28:6F:6D:2C:61:FF:5D:C2:BC:B9:DB:3D:98:14:8D:1A:BB:EA:33:0C:A4:60:A8:8E\r\na=setup:actpass\r\n' +
+                'm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=sctp-port:5000\r\n' +
+                'm=audio 0 UDP/TLS/RTP/SAVPF 0\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\n';
+              const pc = new RTCPeerConnection();
+              pc.setRemoteDescription({ type: 'offer', sdp }).then(() => document.title = 'applied', e => document.title = e.name + ' ' + pc.signalingState);
+            </script>
+            """);
+
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal("OperationError stable", context.Document.Title);
     }
 
     [Fact]

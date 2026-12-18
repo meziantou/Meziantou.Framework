@@ -452,6 +452,8 @@ public sealed class GlslTests
         var layout = LinkOk("#version 300 es\nlayout(location = 3) in vec4 a; in vec4 b; void main() { gl_Position = a + b; }", "#version 300 es\nvoid main() { }", WebGL2);
         Assert.Equal(3, layout.GetAttributeLocation("a"));
         Assert.Equal(0, layout.GetAttributeLocation("b"));
+
+        Assert.False(Link("#version 300 es\nlayout(location = 2147483647) in vec4 a; void main() { gl_Position = a; }", "#version 300 es\nvoid main() { }", WebGL2).Success);
     }
 
     [Fact]

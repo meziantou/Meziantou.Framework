@@ -65,6 +65,11 @@ public static partial class WebPlatformFuzzTargets
                 continue;
             }
 
+            // A pipeline-creation error (e.g. a division by an override whose value is 0), as GpuShaderReflection.ResolveStage
+            // reports it before compiling the entry point
+            if (overrides.ValidateFunctions(entryPoint) is not null)
+                continue;
+
             if (used.OfType<WgslVariableDeclaration>().Any(variable => variable.StoreType is { } type && WgslLayout.SizeOf(type) > WgslMaxMemoryBytes))
                 continue;
 

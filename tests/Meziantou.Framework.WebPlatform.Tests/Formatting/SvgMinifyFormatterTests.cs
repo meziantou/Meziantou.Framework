@@ -306,6 +306,7 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("rgb(256,0,0)", null)]
     [InlineData("rgb(10%,0,0)", null)]
     [InlineData("#ff0000ff", null)]
+    [InlineData("#0FF00\0", null)]
     [InlineData("transparent", null)]
     [InlineData("currentColor", null)]
     [InlineData("url(#a) red", null)]
@@ -333,6 +334,24 @@ public sealed class SvgMinifyFormatterTests
         var minified = document.ToXml(new SvgMinifyFormatter());
         Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="red"><path d="M2 2H22V22z"/></g></svg>""", minified);
         #endregion
+    }
+
+    [Fact]
+    public void Minify_DocumentElementInTheNamespaceOfAnEditor()
+    {
+        Assert.Equal("<svg xmlns=\"http://ns.adobe.com/SaveForWeb/1.0/\"/>", Minify("<svg xmlns=\"http://ns.adobe.com/SaveForWeb/1.0/\"><marker id=\"m\"/></svg>"));
+    }
+
+    [Fact]
+    public void MinifyInlineSvg_KeepsTheXmlSpaceOfTheHtmlContent()
+    {
+        // The HTML content of the desc element inherits the white-space-collapse property that xml:space sets
+        var document = HtmlDocumentParser.ParseDocument("<svg><g xml:space=\"preserve\"><desc><p>a</p>\n</desc></g></svg>");
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter() };
+        var minified = document.ToHtml(formatter);
+
+        Assert.Equal("<svg><g xml:space=preserve><desc><p>a</p>\n</desc></g></svg>", minified);
+        Assert.Equal(minified, HtmlDocumentParser.ParseDocument(minified).ToHtml(formatter));
     }
 
     [Fact]
@@ -466,6 +485,7 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<polygon points=\"0 0 10\"/>", null)]
     [InlineData("<polygon points=\"0 0\"/>", null)]
     [InlineData("<circle r=\"10\"/>", null)]
+    [InlineData("<rect x=\"249984853913\" width=\"4\" height=\"4\"/>", null)]
     // The document depends on the type of the element or on its attributes
     [InlineData("<style>rect{fill:red}</style><rect width=\"10\" height=\"10\"/>", null)]
     [InlineData("<style>path{fill:red}</style><rect width=\"10\" height=\"10\"/>", null)]

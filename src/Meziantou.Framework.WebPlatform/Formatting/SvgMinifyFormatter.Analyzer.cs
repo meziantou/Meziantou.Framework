@@ -10,7 +10,7 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 public sealed partial class SvgMinifyFormatter
 {
     /// <summary>The namespaces of the editors and of the metadata vocabularies, which the renderers ignore.</summary>
-    private static readonly FrozenSet<string> EditorNamespaces = FrozenSet.Create(StringComparer.Ordinal,
+    internal static readonly FrozenSet<string> EditorNamespaces = FrozenSet.Create(StringComparer.Ordinal,
         "http://inkscape.sourceforge.net/DTD/sodipodi-0.dtd",
         "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd",
         "http://www.inkscape.org/namespaces/inkscape",
@@ -748,7 +748,7 @@ public sealed partial class SvgMinifyFormatter
         /// </summary>
         private bool IsRemovedSubtree(Element element)
         {
-            if (ReferenceEquals(element, root) || _analysis.KeepStructure || !IsRemovableElement(element) || HasActiveDescendants(element))
+            if (IsWrittenRoot(element) || _analysis.KeepStructure || !IsRemovableElement(element) || HasActiveDescendants(element))
                 return false;
 
             if (IsReferenceable(element))
@@ -760,6 +760,12 @@ public sealed partial class SvgMinifyFormatter
             _analysis.RemovedElements.Add(element);
             return true;
         }
+
+        /// <summary>
+        /// Whether the element is the written element or the document element: it is never removed, as a document without
+        /// document element is not well-formed (e.g. the root element is in the namespace of an editor).
+        /// </summary>
+        private bool IsWrittenRoot(Element element) => ReferenceEquals(element, root) || element.ParentNode is Document;
 
         /// <summary>Whether the options remove an element of this type: the metadata, the titles, the descriptions and the elements of the editors.</summary>
         private bool IsRemovableElement(Element element) => (element.IsSvgNamespace && element.LocalName switch
@@ -846,7 +852,7 @@ public sealed partial class SvgMinifyFormatter
             for (var i = Elements.Count - 1; i >= 0; i--)
             {
                 var element = Elements[i];
-                if (ReferenceEquals(element, root) || !element.IsSvgNamespace || element.LocalName is not ("g" or "defs") ||
+                if (IsWrittenRoot(element) || !element.IsSvgNamespace || element.LocalName is not ("g" or "defs") ||
                     element.ParentNode is Element { IsSvgNamespace: true, LocalName: "switch" })
                 {
                     continue;
@@ -931,8 +937,10 @@ public sealed partial class SvgMinifyFormatter
                 return;
 
             // The elements that render text and are written (the ones of the metadata are not): the text content elements, and
-            // the foreignObject elements, whose content inherits the white-space-collapse property that xml:space sets
-            var hasTextContent = Elements.Exists(element => element.IsSvgNamespace && !_analysis.RemovedElements.Contains(element) && (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject"));
+            // the foreignObject elements and the HTML elements (e.g. in a desc element of an HTML document), whose content inherits
+            // the white-space-collapse property that xml:space sets, and whose whitespace the HTML minifier keeps accordingly
+            var hasTextContent = Elements.Exists(element => element.IsSvgNamespace && !_analysis.RemovedElements.Contains(element) &&
+                (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject" || element.ChildNodes.Any(child => child is Element { IsHtmlNamespace: true })));
             var candidates = new List<(Element Element, int Index, string Property)>();
             foreach (var element in Elements)
             {

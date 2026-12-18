@@ -457,7 +457,8 @@ internal static class GlslLinker
             if (location < 0)
                 continue;
 
-            if (location + count > maxVertexAttributes)
+            // (in 64 bits: the location of a layout qualifier can be int.MaxValue)
+            if ((long)location + count > maxVertexAttributes)
             {
                 error("Attribute '" + attribute.Name + "' location is out of range");
                 continue;

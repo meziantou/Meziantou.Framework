@@ -84,7 +84,8 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// Whether the attributes that do not change the rendering are removed: the presentation attributes whose value is the
     /// value the property has without them (e.g. <c>opacity="1"</c>, or <c>x="0"</c> on a <c>rect</c>), the attributes
     /// whose value is their default value (e.g. <c>gradientUnits="objectBoundingBox"</c>), and the <c>xml:space</c>
-    /// attributes of a document that has no text and no <c>foreignObject</c> element. The default is true.
+    /// attributes of a document that has no text, no <c>foreignObject</c> element and no HTML content (such as the content of a
+    /// <c>desc</c> element in an HTML document). The default is true.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -219,7 +220,9 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// change the rendering: a style sheet or an animation uses the type of the element or its geometry attributes, a style
     /// sheet matches the elements by their siblings, the document has an external style sheet, or the document has markers (for a
     /// <c>rect</c>, as the browsers only draw them on the other shapes). A shape that has an identifier is also kept when the
-    /// document has scripts, or a <c>textPath</c> or <c>mpath</c> element (the browsers only support the paths).
+    /// document has scripts, or a <c>textPath</c> or <c>mpath</c> element (the browsers only support the paths). A <c>rect</c>
+    /// is also kept when its opposite sides would be at the same coordinate in the path, once rounded or in single precision
+    /// (a small rectangle far from the origin).
     /// </remarks>
     public bool ConvertShapesToPaths { get; init; }
 

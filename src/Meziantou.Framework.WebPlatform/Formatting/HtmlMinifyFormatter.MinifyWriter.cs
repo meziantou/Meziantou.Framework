@@ -21,6 +21,9 @@ public sealed partial class HtmlMinifyFormatter
         /// <summary>Whether the last attribute written is an unquoted value: a solidus that follows it is part of the value.</summary>
         private bool _lastAttributeIsUnquoted;
 
+        /// <summary>Whether the last attribute written has no value: an equals sign that follows it starts its value.</summary>
+        private bool _lastAttributeHasNoValue;
+
         public override void Write(Node node)
         {
             ArgumentNullException.ThrowIfNull(node);
@@ -50,6 +53,7 @@ public sealed partial class HtmlMinifyFormatter
             Output.Write(GetTagName(element));
             _lastAttributeEndsWithSolidus = false;
             _lastAttributeIsUnquoted = false;
+            _lastAttributeHasNoValue = false;
             if (_svg is { } svg && element.IsSvgNamespace)
             {
                 WriteSvgAttributes(element, svg);
@@ -133,6 +137,9 @@ public sealed partial class HtmlMinifyFormatter
             if (_formatter.RemoveScriptTypeAttribute && serializedName == "type" && element.IsHtml(TagId.Script) && IsClassicScriptType(element, value))
                 return;
 
+            var lastAttributeHasNoValue = _lastAttributeHasNoValue;
+            _lastAttributeHasNoValue = false;
+
             if (_formatter.CollapseWhitespace && serializedName == "class")
             {
                 value = InfraString.StripAndCollapseAsciiWhitespace(value);
@@ -144,10 +151,19 @@ public sealed partial class HtmlMinifyFormatter
                 return;
             }
 
+            // The name of an attribute can start with an equals sign: after an attribute without value, it would start its value
+            if (lastAttributeHasNoValue && serializedName is ['=', ..])
+            {
+                Output.Write("=\"\"");
+            }
+
             Output.Write(' ');
             Output.Write(serializedName);
             if (value.Length == 0)
+            {
+                _lastAttributeHasNoValue = true;
                 return;
+            }
 
             Output.Write('=');
             if (CanBeUnquoted(value))

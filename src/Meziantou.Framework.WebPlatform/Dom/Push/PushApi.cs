@@ -261,8 +261,9 @@ public sealed class PushManager
                 return null;
 
             case string text:
-                // (the base64url encoding of RFC 7515 has no padding and no whitespace)
-                if (text.AsSpan().ContainsAny("= \t\r\n") || !Base64Url.IsValid(text))
+                // (the base64url encoding of RFC 7515 has no padding and no whitespace; Base64Url also accepts '%', the URL
+                // encoding of the padding character '=')
+                if (text.AsSpan().ContainsAny("=% \t\r\n") || !Base64Url.IsValid(text))
                     throw new DomException("The application server key is not a valid base64url string", "InvalidCharacterError");
 
                 bytes = Base64Url.DecodeFromChars(text);

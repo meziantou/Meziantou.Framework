@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg"><g><antemia id="first" attributeName="x" begin="0s;last.end+1.5s"/><animate id="last" attributeName="href" values="#first;#last" begin="1.5s; first.end ;click"/></g></svg>

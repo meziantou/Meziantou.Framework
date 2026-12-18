@@ -96,7 +96,6 @@ public readonly struct PlainYearMonth : IEquatable<PlainYearMonth>, IComparable<
     /// <exception cref="ArgumentException">A value is not valid.</exception>
     public static PlainYearMonth From(int year, string monthCode, TemporalCalendar? calendar = null, TemporalOverflow overflow = TemporalOverflow.Constrain)
     {
-        ArgumentNullException.ThrowIfNull(monthCode);
         var calendarId = TemporalHelpers.CalendarId(calendar);
         var fields = TemporalFields.Create(calendarId, CalendarFieldNames.Year | CalendarFieldNames.Month | CalendarFieldNames.MonthCode, year, month: null, monthCode, day: null, era: null, eraYear: null, partial: false);
         return FromIsoDate(CalendarYearMonthFromFields(calendarId, fields, TemporalHelpers.ToCore(overflow)), calendar);
@@ -115,9 +114,11 @@ public readonly struct PlainYearMonth : IEquatable<PlainYearMonth>, IComparable<
 
     /// <summary>Adds the years and the months of a duration. The duration must have no weeks, days or smaller units.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration has weeks, days or smaller units.</exception>
-    public PlainYearMonth Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain)
+    public PlainYearMonth Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: false, overflow);
+
+    private PlainYearMonth AddDuration(Duration duration, bool negate, TemporalOverflow overflow)
     {
-        var internalDuration = duration.ToInternal();
+        var internalDuration = duration.ToInternal(negate);
         var coreOverflow = TemporalHelpers.ToCore(overflow);
         var durationToAdd = internalDuration.Date;
         if (durationToAdd.Weeks != 0 || durationToAdd.Days != 0 || internalDuration.Time != 0)
@@ -133,7 +134,7 @@ public readonly struct PlainYearMonth : IEquatable<PlainYearMonth>, IComparable<
     }
 
     /// <summary>Subtracts the years and the months of a duration (<see cref="Add"/> of the negated duration).</summary>
-    public PlainYearMonth Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => Add(duration.Negate(), overflow);
+    public PlainYearMonth Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: true, overflow);
 
     /// <summary>Gets the duration in years and months from this month to <paramref name="other"/>. By default, the largest unit is the year.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The calendars are different.</exception>
@@ -169,8 +170,7 @@ public readonly struct PlainYearMonth : IEquatable<PlainYearMonth>, IComparable<
             duration = RoundRelativeDuration(duration, originEpochNs, destEpochNs, isoDateTime, timeZone: null, calendar, settings.LargestUnit, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
         }
 
-        var result = Duration.FromInternal(duration, Core.TemporalUnit.Day);
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return Duration.FromInternal(duration, Core.TemporalUnit.Day, negate: operation == DifferenceOperation.Since);
     }
 
     /// <summary>Gets the date of a day of the month (clamped to the last day of the month).</summary>

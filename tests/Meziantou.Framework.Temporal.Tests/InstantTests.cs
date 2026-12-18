@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Time.Testing;
+
 namespace Meziantou.Framework.Temporal.Tests;
 
 public sealed class InstantTests
@@ -45,6 +47,15 @@ public sealed class InstantTests
     }
 
     [Fact]
+    public void Since_ResultOfInt64MinValueNanoseconds()
+    {
+        var later = Instant.FromEpochNanoseconds((Int128)long.MaxValue + 1);
+        var options = new TemporalDifferenceOptions { LargestUnit = TemporalUnit.Nanosecond };
+        Assert.Equal(long.MinValue, Instant.UnixEpoch.Since(later, options).Nanoseconds);
+        Assert.Throws<OverflowException>(() => Instant.UnixEpoch.Until(later, options));
+    }
+
+    [Fact]
     public void Bcl_Interop()
     {
         var value = new DateTimeOffset(2024, 1, 3, 13, 5, 0, TimeSpan.FromHours(1));
@@ -61,7 +72,9 @@ public sealed class InstantTests
     public void TemporalNow_UsesTimeProvider()
     {
         #region TemporalNow_TimeProvider
-        var timeProvider = new FixedTimeProvider(new DateTimeOffset(2024, 1, 3, 12, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+        // FakeTimeProvider comes from the Microsoft.Extensions.TimeProvider.Testing package
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 1, 3, 12, 0, 0, TimeSpan.Zero));
+        timeProvider.SetLocalTimeZone(TimeZoneInfo.Utc);
         Assert.Equal("2024-01-03T12:00:00Z", TemporalNow.GetInstant(timeProvider).ToString());
         Assert.Equal(new PlainDate(2024, 1, 3), TemporalNow.GetPlainDate(timeProvider: timeProvider));
         Assert.Equal("2024-01-03T21:00:00+09:00[Asia/Tokyo]", TemporalNow.GetZonedDateTime(TemporalTimeZone.FromId("Asia/Tokyo"), timeProvider: timeProvider).ToString());
@@ -71,12 +84,5 @@ public sealed class InstantTests
         Assert.Equal(new PlainTime(12), TemporalNow.GetPlainTime(timeProvider: timeProvider));
         Assert.Equal(new PlainDateTime(2024, 1, 3, 12), TemporalNow.GetPlainDateTime(timeProvider: timeProvider));
         Assert.True(TemporalNow.GetInstant() > Instant.Parse("2024-01-01T00:00Z"));
-    }
-
-    private sealed class FixedTimeProvider(DateTimeOffset now, TimeZoneInfo timeZone) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public override TimeZoneInfo LocalTimeZone => timeZone;
     }
 }

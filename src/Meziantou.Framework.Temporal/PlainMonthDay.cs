@@ -66,7 +66,6 @@ public readonly struct PlainMonthDay : IEquatable<PlainMonthDay>, ISpanFormattab
     /// <exception cref="ArgumentException">A value is not valid.</exception>
     public static PlainMonthDay From(string monthCode, int day, TemporalCalendar? calendar = null, TemporalOverflow overflow = TemporalOverflow.Constrain)
     {
-        ArgumentNullException.ThrowIfNull(monthCode);
         var calendarId = TemporalHelpers.CalendarId(calendar);
         var fields = TemporalFields.Create(calendarId, CalendarFieldNames.YearMonthDay, year: null, month: null, monthCode, day, era: null, eraYear: null, partial: false);
         return FromIsoDate(CalendarMonthDayFromFields(calendarId, fields, TemporalHelpers.ToCore(overflow)), calendar);

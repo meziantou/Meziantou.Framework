@@ -86,18 +86,18 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>, ICom
 
     /// <summary>Adds a duration. The duration must not have years, months or weeks; a day is 24 hours.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration has years, months or weeks, or the result is outside the range of <see cref="Instant"/>.</exception>
-    public Instant Add(Duration duration) => AddDuration(duration);
+    public Instant Add(Duration duration) => AddDuration(duration, negate: false);
 
     /// <summary>Subtracts a duration. The duration must not have years, months or weeks; a day is 24 hours.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The duration has years, months or weeks, or the result is outside the range of <see cref="Instant"/>.</exception>
-    public Instant Subtract(Duration duration) => AddDuration(duration.Negate());
+    public Instant Subtract(Duration duration) => AddDuration(duration, negate: true);
 
-    private Instant AddDuration(Duration duration)
+    private Instant AddDuration(Duration duration, bool negate)
     {
         if (IsCalendarUnit(duration.DefaultLargestUnit))
             throw new ArgumentOutOfRangeException(nameof(duration), duration, "Durations with years, months or weeks cannot be added to an Instant");
 
-        var internalDuration = duration.ToInternalWith24HourDays();
+        var internalDuration = duration.ToInternalWith24HourDays(negate);
         return new Instant(AddInstant(_epochNanoseconds, internalDuration.Time));
     }
 
@@ -111,8 +111,7 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>, ICom
     {
         var settings = TemporalHelpers.GetDifferenceSettings(operation, options, TemporalUnitGroup.Time, disallowWeekAndDay: false, Core.TemporalUnit.Nanosecond, Core.TemporalUnit.Second);
         var internalDuration = DifferenceInstant(_epochNanoseconds, other._epochNanoseconds, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
-        var result = Duration.FromInternal(internalDuration, settings.LargestUnit);
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return Duration.FromInternal(internalDuration, settings.LargestUnit, negate: operation == DifferenceOperation.Since);
     }
 
     /// <summary>Rounds the instant to a unit (<see cref="TemporalUnit.Hour"/> to <see cref="TemporalUnit.Nanosecond"/>), with <see cref="TemporalRoundingMode.HalfExpand"/>.</summary>
@@ -121,10 +120,9 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>, ICom
     /// <summary>Rounds the instant to a multiple of a unit (<see cref="TemporalUnit.Hour"/> to <see cref="TemporalUnit.Nanosecond"/>). The increment must divide a day.</summary>
     public Instant Round(TemporalRoundingOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, "options.SmallestUnit");
+        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, nameof(options) + "." + nameof(options.SmallestUnit));
         ValidateTemporalUnitValue(smallestUnit, TemporalUnitGroup.Time);
         var maximum = smallestUnit switch
         {
@@ -142,7 +140,6 @@ public readonly struct Instant : IEquatable<Instant>, IComparable<Instant>, ICom
     /// <summary>Gets the date and time of the instant in a time zone.</summary>
     public ZonedDateTime ToZonedDateTime(TemporalTimeZone timeZone, TemporalCalendar? calendar = null)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         return ZonedDateTime.FromEpochNanosecondsUnchecked(_epochNanoseconds, timeZone, calendar);
     }
 

@@ -66,6 +66,27 @@ public sealed class TimeZoneTests
     }
 
     [Fact]
+    public void CustomTimeZone_WithRules()
+    {
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+            DateTime.MinValue.Date,
+            DateTime.MaxValue.Date,
+            TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0, DateTimeKind.Unspecified), 3, 5, DayOfWeek.Sunday),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0, DateTimeKind.Unspecified), 10, 5, DayOfWeek.Sunday));
+        var custom = TimeZoneInfo.CreateCustomTimeZone("MyCustomZone", TimeSpan.FromHours(1), "MyCustomZone", "MyCustomZone", "MyCustomZone DST", [rule]);
+        var zoned = Instant.Parse("2024-06-01T00:00:00Z").ToZonedDateTime(custom);
+        Assert.Equal(TimeSpan.FromHours(2), zoned.Offset);
+        Assert.Equal("2024-06-01T02:00:00+02:00[MyCustomZone]", zoned.ToString());
+        Assert.Throws<FormatException>(() => ZonedDateTime.Parse(zoned.ToString()));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(zoned));
+
+        // The value in a time zone of the database can be serialized
+        var paris = zoned.WithTimeZone(TemporalTimeZone.FromId("Europe/Paris"));
+        Assert.Equal(paris, System.Text.Json.JsonSerializer.Deserialize<ZonedDateTime>(System.Text.Json.JsonSerializer.Serialize(paris)));
+    }
+
+    [Fact]
     public void ToTimeZoneInfo_SystemZone()
     {
         global::Xunit.Assert.SkipUnless(TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Paris", out var expected), "The system has no IANA time zones");

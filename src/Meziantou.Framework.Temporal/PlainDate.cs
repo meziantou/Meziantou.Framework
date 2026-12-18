@@ -127,9 +127,6 @@ public readonly struct PlainDate : IEquatable<PlainDate>, IComparable<PlainDate>
     /// <exception cref="ArgumentException">The calendar has no eras, or a value is not valid.</exception>
     public static PlainDate From(string era, int eraYear, string monthCode, int day, TemporalCalendar calendar, TemporalOverflow overflow = TemporalOverflow.Constrain)
     {
-        ArgumentNullException.ThrowIfNull(era);
-        ArgumentNullException.ThrowIfNull(monthCode);
-        ArgumentNullException.ThrowIfNull(calendar);
         var calendarId = calendar.Id;
         var fields = TemporalFields.Create(calendarId, CalendarFieldNames.YearMonthDay, year: null, month: null, monthCode, day, era, eraYear, partial: false);
         return FromIsoDate(CalendarDateFromFields(calendarId, fields, TemporalHelpers.ToCore(overflow)), calendar);
@@ -139,7 +136,6 @@ public readonly struct PlainDate : IEquatable<PlainDate>, IComparable<PlainDate>
     /// <exception cref="ArgumentException">A value is not valid.</exception>
     public static PlainDate From(int year, string monthCode, int day, TemporalCalendar? calendar = null, TemporalOverflow overflow = TemporalOverflow.Constrain)
     {
-        ArgumentNullException.ThrowIfNull(monthCode);
         var calendarId = TemporalHelpers.CalendarId(calendar);
         var fields = TemporalFields.Create(calendarId, CalendarFieldNames.YearMonthDay, year, month: null, monthCode, day, era: null, eraYear: null, partial: false);
         return FromIsoDate(CalendarDateFromFields(calendarId, fields, TemporalHelpers.ToCore(overflow)), calendar);
@@ -173,22 +169,23 @@ public readonly struct PlainDate : IEquatable<PlainDate>, IComparable<PlainDate>
     /// <summary>Gets the same ISO 8601 date in another calendar.</summary>
     public PlainDate WithCalendar(TemporalCalendar calendar)
     {
-        ArgumentNullException.ThrowIfNull(calendar);
         return new PlainDate(_epochDays, calendar);
     }
 
     /// <summary>Adds a duration: years and months first, in the calendar, then weeks and days. The hours and smaller units are balanced into days.</summary>
     /// <param name="duration">The duration to add.</param>
     /// <param name="overflow">When the day does not exist in the resulting month (January 31 + 1 month), <see cref="TemporalOverflow.Constrain"/> uses the last day of the month, and <see cref="TemporalOverflow.Reject"/> throws.</param>
-    public PlainDate Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain)
+    public PlainDate Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: false, overflow);
+
+    private PlainDate AddDuration(Duration duration, bool negate, TemporalOverflow overflow)
     {
         var calendar = CalendarId;
-        var result = CalendarDateAdd(calendar, IsoDate, duration.ToDateDurationWithoutTime(), TemporalHelpers.ToCore(overflow));
+        var result = CalendarDateAdd(calendar, IsoDate, duration.ToDateDurationWithoutTime(negate), TemporalHelpers.ToCore(overflow));
         return FromIsoDate(result, _calendar);
     }
 
     /// <summary>Subtracts a duration (<see cref="Add"/> of the negated duration).</summary>
-    public PlainDate Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => Add(duration.Negate(), overflow);
+    public PlainDate Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: true, overflow);
 
     /// <summary>Gets the duration from this date to <paramref name="other"/>. By default, the largest unit is the day.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The calendars are different.</exception>
@@ -220,8 +217,7 @@ public readonly struct PlainDate : IEquatable<PlainDate>, IComparable<PlainDate>
             duration = RoundRelativeDuration(duration, originEpochNs, destEpochNs, isoDateTime, timeZone: null, calendar, settings.LargestUnit, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
         }
 
-        var result = Duration.FromInternal(duration, Core.TemporalUnit.Day);
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return Duration.FromInternal(duration, Core.TemporalUnit.Day, negate: operation == DifferenceOperation.Since);
     }
 
     /// <summary>Gets the date and time of a time on this date.</summary>
@@ -231,7 +227,6 @@ public readonly struct PlainDate : IEquatable<PlainDate>, IComparable<PlainDate>
     /// <remarks>When the time is skipped or repeated by the time zone, the earlier instant of a repeated time and the later instant of a skipped time are used (<see cref="TemporalDisambiguation.Compatible"/>).</remarks>
     public ZonedDateTime ToZonedDateTime(TemporalTimeZone timeZone, PlainTime? time = null)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         Int128 epochNs;
         if (time is { } plainTime)
         {

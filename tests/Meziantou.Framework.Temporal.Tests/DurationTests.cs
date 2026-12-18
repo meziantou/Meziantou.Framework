@@ -61,6 +61,20 @@ public sealed class DurationTests
     }
 
     [Fact]
+    public void Subtract_Int64MinValueFields()
+    {
+        var duration = new Duration(nanoseconds: long.MinValue);
+        Assert.Equal(Duration.Zero, duration.Subtract(duration));
+        Assert.Equal(Duration.Zero, duration - duration);
+        Assert.Throws<OverflowException>(() => duration.Negate());
+        Assert.Equal(Instant.FromEpochNanoseconds((Int128)long.MaxValue + 1), Instant.UnixEpoch.Subtract(duration));
+        Assert.Equal(new PlainTime(23, 47, 16, 854, 775, 808), PlainTime.Midnight.Subtract(duration));
+        Assert.Equal(new PlainDateTime(2262, 4, 11, 23, 47, 16, 854, 775, 808), new PlainDateTime(1970, 1, 1).Subtract(duration));
+        Assert.Equal("2262-04-11T23:47:16.854775808+00:00[UTC]", default(ZonedDateTime).Subtract(duration).ToString());
+        Assert.Equal(new PlainDate(2262, 4, 11), new PlainDate(1970, 1, 1).Subtract(duration));
+    }
+
+    [Fact]
     public void Total()
     {
         Assert.Equal(1.5, Duration.Parse("PT1H30M").Total(TemporalUnit.Hour));

@@ -75,7 +75,6 @@ public sealed class TemporalCalendar : IEquatable<TemporalCalendar>
     /// <exception cref="ArgumentOutOfRangeException">The calendar is not supported.</exception>
     public static TemporalCalendar FromId(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
         if (TryFromId(id, out var calendar))
             return calendar;
 

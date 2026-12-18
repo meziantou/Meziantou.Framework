@@ -32,14 +32,15 @@ Assert.Equal("2026-03-29T07:30:00Z", meetingInParis.ToInstant().ToString());
 ```
 <!-- endref -->
 
-The constructors take ISO fields and validate them. The `From` methods take the fields of a calendar, and an overflow
-option: [TemporalOverflow.Constrain](cref:Meziantou.Framework.Temporal.TemporalOverflow.Constrain), the default, moves an
+The constructors take ISO fields and validate them. The `From` methods, such as [PlainDate.From](cref:Meziantou.Framework.Temporal.PlainDate.From), take the
+fields of a calendar, and an overflow option: [TemporalOverflow.Constrain](cref:Meziantou.Framework.Temporal.TemporalOverflow.Constrain), the default, moves an
 invalid day to the last day of the month, and
 [TemporalOverflow.Reject](cref:Meziantou.Framework.Temporal.TemporalOverflow.Reject) throws.
 
 ## Compute with dates
 
-`Add`, `Subtract`, `Until`, `Since` and `With` return new values:
+[Add](cref:Meziantou.Framework.Temporal.PlainDate.Add), [Subtract](cref:Meziantou.Framework.Temporal.PlainDate.Subtract), [Until](cref:Meziantou.Framework.Temporal.PlainDate.Until), [Since](cref:Meziantou.Framework.Temporal.PlainDate.Since) and
+[With](cref:Meziantou.Framework.Temporal.PlainDate.With) return new values:
 
 <!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/PlainDateTests.cs;region=PlainDate_Arithmetic;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -59,16 +60,19 @@ Assert.Equal("2024-01-01", date.With(day: 1).ToString());
 ```
 <!-- endref -->
 
-`Until` and `Since` return days by default, not months, because the length of a month depends on the dates. Set
-`LargestUnit` to get years and months, and `SmallestUnit`, `RoundingIncrement` and `RoundingMode` to round the result.
+[Until](cref:Meziantou.Framework.Temporal.PlainDate.Until) and [Since](cref:Meziantou.Framework.Temporal.PlainDate.Since) return days by default, not months, because the length of a month
+depends on the dates. Set [LargestUnit](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions.LargestUnit) to get years and months, and
+[SmallestUnit](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions.SmallestUnit),
+[RoundingIncrement](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions.RoundingIncrement) and
+[RoundingMode](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions.RoundingMode) to round the result.
 
 The `+` and `-` operators add and subtract a [Duration](cref:Meziantou.Framework.Temporal.Duration). There is no
-operator between two dates: `Until` makes the unit of the result explicit.
+operator between two dates: [Until](cref:Meziantou.Framework.Temporal.PlainDate.Until) makes the unit of the result explicit.
 
 ## Compare values
 
-`Compare` and the comparison operators order the values by their ISO date and time, or by their exact time for a
-[ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime). `Equals` also compares the calendar and the time
+[Compare](cref:Meziantou.Framework.Temporal.PlainDate.Compare) and the comparison operators order the values by their ISO date and time, or by their exact time for a
+[ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime). [Equals](cref:Meziantou.Framework.Temporal.PlainDate.Equals) also compares the calendar and the time
 zone, so two values can be in the same position without being equal: a date of the ISO calendar and the same date of
 the Hebrew calendar compare as `0`, but are not equal.
 
@@ -76,7 +80,8 @@ the Hebrew calendar compare as `0`, but are not equal.
 
 ## Strings
 
-`ToString` writes the RFC 9557 string of a value, as JavaScript does, and `Parse` and `TryParse` read it. Both work
+[ToString](cref:Meziantou.Framework.Temporal.PlainDate.ToString) writes the RFC 9557 string of a value, as JavaScript does, and
+[Parse](cref:Meziantou.Framework.Temporal.PlainDate.Parse) and [TryParse](cref:Meziantou.Framework.Temporal.PlainDate.TryParse) read it. Both work
 with `string`, `ReadOnlySpan<char>` and UTF-8 bytes. The format strings of `IFormattable` are not supported: a format
 other than `null` or an empty string throws a `FormatException`. A
 [TemporalFormatOptions](cref:Meziantou.Framework.Temporal.TemporalFormatOptions) sets the precision of the seconds, the

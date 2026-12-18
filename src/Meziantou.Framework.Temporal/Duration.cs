@@ -169,15 +169,15 @@ public readonly struct Duration : IEquatable<Duration>, ISpanFormattable, IUtf8S
 
     /// <summary>Subtracts a duration. Days are 24 hours; the durations must not have years, months or weeks.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A duration has years, months or weeks, or the result is too large.</exception>
-    public Duration Subtract(Duration other) => AddDurations(other.Negate());
+    public Duration Subtract(Duration other) => AddDurations(other, negate: true);
 
-    private Duration AddDurations(Duration other)
+    private Duration AddDurations(Duration other, bool negate = false)
     {
         var largestUnit = LargerOfTwoTemporalUnits(DefaultLargestUnit, other.DefaultLargestUnit);
         if (IsCalendarUnit(largestUnit))
             throw new ArgumentOutOfRangeException(nameof(other), other, "Durations with years, months or weeks cannot be added: use the Add method of a date");
 
-        var timeResult = AddTimeDuration(ToInternalWith24HourDays().Time, other.ToInternalWith24HourDays().Time);
+        var timeResult = AddTimeDuration(ToInternalWith24HourDays().Time, other.ToInternalWith24HourDays(negate).Time);
         return FromInternal(new InternalDuration(default, timeResult), largestUnit);
     }
 
@@ -188,11 +188,10 @@ public readonly struct Duration : IEquatable<Duration>, ISpanFormattable, IUtf8S
     /// <exception cref="ArgumentException">The options are not valid, or the duration needs a <see cref="DurationRoundingOptions.RelativeTo"/>.</exception>
     public Duration Round(DurationRoundingOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var largestUnit = options.LargestUnit is { } largest ? TemporalHelpers.ToCore(largest, "options.LargestUnit") : Core.TemporalUnit.Unset;
-        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = options.SmallestUnit is { } smallest ? TemporalHelpers.ToCore(smallest, "options.SmallestUnit") : Core.TemporalUnit.Unset;
+        var largestUnit = options.LargestUnit is { } largest ? TemporalHelpers.ToCore(largest, nameof(options) + "." + nameof(options.LargestUnit)) : Core.TemporalUnit.Unset;
+        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = options.SmallestUnit is { } smallest ? TemporalHelpers.ToCore(smallest, nameof(options) + "." + nameof(options.SmallestUnit)) : Core.TemporalUnit.Unset;
         var smallestUnitPresent = true;
         var largestUnitPresent = true;
         if (smallestUnit == Core.TemporalUnit.Unset)
@@ -581,15 +580,33 @@ public readonly struct Duration : IEquatable<Duration>, ISpanFormattable, IUtf8S
     }
 
     /// <summary>ToInternalDurationRecord(duration)</summary>
-    internal InternalDuration ToInternal() => new(new DateDuration(Years, Months, Weeks, Days), TimeNanoseconds);
+    internal InternalDuration ToInternal(bool negate = false)
+    {
+        var result = new InternalDuration(new DateDuration(Years, Months, Weeks, Days), TimeNanoseconds);
+        return negate ? NegateInternal(result) : result;
+    }
+
+    /// <summary>
+    /// Gets an internal duration with the opposite sign. Unlike <see cref="Negate"/>, it does not overflow: the microseconds and
+    /// the nanoseconds of a valid duration can be <see cref="long.MinValue"/>, but the other fields are far from it.
+    /// </summary>
+    internal static InternalDuration NegateInternal(InternalDuration duration)
+    {
+        var date = duration.Date;
+        return new InternalDuration(new DateDuration(-date.Years, -date.Months, -date.Weeks, -date.Days), -duration.Time);
+    }
 
     /// <summary>ToInternalDurationRecordWith24HourDays(duration)</summary>
-    internal InternalDuration ToInternalWith24HourDays() => new(new DateDuration(Years, Months, Weeks, 0), Add24HourDaysToTimeDuration(TimeNanoseconds, Days));
+    internal InternalDuration ToInternalWith24HourDays(bool negate = false)
+    {
+        var result = new InternalDuration(new DateDuration(Years, Months, Weeks, 0), Add24HourDaysToTimeDuration(TimeNanoseconds, Days));
+        return negate ? NegateInternal(result) : result;
+    }
 
     /// <summary>ToDateDurationRecordWithoutTime(duration)</summary>
-    internal DateDuration ToDateDurationWithoutTime()
+    internal DateDuration ToDateDurationWithoutTime(bool negate = false)
     {
-        var internalDuration = ToInternalWith24HourDays();
+        var internalDuration = ToInternalWith24HourDays(negate);
         var days = (long)(internalDuration.Time / TemporalMath.NsPerDay);
         return CreateDateDurationRecord(internalDuration.Date.Years, internalDuration.Date.Months, internalDuration.Date.Weeks, days);
     }
@@ -597,8 +614,13 @@ public readonly struct Duration : IEquatable<Duration>, ISpanFormattable, IUtf8S
     private Int128 TimeNanoseconds => ((Int128)Hours * 3_600_000_000_000) + ((Int128)Minutes * 60_000_000_000) + ((Int128)Seconds * 1_000_000_000) + ((Int128)Milliseconds * 1_000_000) + ((Int128)Microseconds * 1000) + Nanoseconds;
 
     /// <summary>TemporalDurationFromInternal(internalDuration, largestUnit)</summary>
-    internal static Duration FromInternal(InternalDuration internalDuration, Core.TemporalUnit largestUnit)
+    internal static Duration FromInternal(InternalDuration internalDuration, Core.TemporalUnit largestUnit, bool negate = false)
     {
+        if (negate)
+        {
+            internalDuration = NegateInternal(internalDuration);
+        }
+
         Int128 days = 0, hours = 0, minutes = 0, seconds = 0, milliseconds = 0, microseconds = 0;
         var sign = Int128.Sign(internalDuration.Time);
         var nanoseconds = Int128.Abs(internalDuration.Time);

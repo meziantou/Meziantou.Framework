@@ -25,7 +25,10 @@ internal sealed class TemporalJsonConverter<T> : JsonConverter<T>
 
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
     {
-        ArgumentNullException.ThrowIfNull(writer);
+        // The string of a custom time zone names it, but its rules are not in the string: the JSON could not be read back
+        if (value is ZonedDateTime { TimeZone.IsCustom: true } zonedDateTime)
+            throw new JsonException("The time zone '" + zonedDateTime.TimeZone.Id + "' is not in the IANA time zone database: a ZonedDateTime in this time zone cannot be read back from JSON. Convert it to a time zone of the database (WithTimeZone), or serialize its Instant.");
+
         writer.WriteStringValue(value.ToString(format: null, formatProvider: null));
     }
 }

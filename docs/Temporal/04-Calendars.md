@@ -10,8 +10,9 @@ The date types have a [TemporalCalendar](cref:Meziantou.Framework.Temporal.Tempo
 accepts these identifiers and their aliases, and each calendar also has a property, such as
 [TemporalCalendar.Hebrew](cref:Meziantou.Framework.Temporal.TemporalCalendar.Hebrew).
 
-The constructors take ISO fields and a calendar. The fields of the values, the `From` and `With` methods and the
-arithmetic use the fields of the calendar:
+The constructors take ISO fields and a calendar. The fields of the values, the `From` and `With` methods (such as
+[PlainDate.From](cref:Meziantou.Framework.Temporal.PlainDate.From) and [PlainDate.With](cref:Meziantou.Framework.Temporal.PlainDate.With)) and the arithmetic use the fields of the
+calendar:
 
 - [Year](cref:Meziantou.Framework.Temporal.PlainDate.Year) and [Month](cref:Meziantou.Framework.Temporal.PlainDate.Month)
   count from the start of the calendar. The month is an ordinal: in a year with a leap month, the months after it move.

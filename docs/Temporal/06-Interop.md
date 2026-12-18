@@ -60,7 +60,11 @@ Assert.Equal("2024-06-01T00:00:00+00:00[UTC]", zoned.ToString());
 
 [FromTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromTimeZoneInfo) uses the IANA identifier of the
 time zone, or maps a Windows identifier with the CLDR data, and uses the rules of the `TimeZoneInfo` for a custom time
-zone. [ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the
+zone. The string of a custom time zone with rules ends with its identifier, which
+[ZonedDateTime.Parse](cref:Meziantou.Framework.Temporal.ZonedDateTime.Parse) cannot read back, so the JSON converter refuses
+to write such a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) and throws a `JsonException`: convert it to a
+time zone of the database first, or serialize its [Instant](cref:Meziantou.Framework.Temporal.Instant).
+[ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the
 time zone was created from, the system time zone with the same identifier, or a custom time zone for an offset. It throws
 a `TimeZoneNotFoundException` when the operating system has no time zone with the identifier: the IANA identifiers need ICU
 on Windows.
@@ -73,11 +77,14 @@ Every type has a `JsonConverter` that reads and writes its string, with `System.
 ## The current time and tests
 
 [TemporalNow](cref:Meziantou.Framework.Temporal.TemporalNow) returns the current time as any type. Its methods take a
-`TimeProvider`, so that tests can set the time and the time zone:
+`TimeProvider`, so that tests can set the time and the time zone, for instance with the `FakeTimeProvider` of the
+`Microsoft.Extensions.TimeProvider.Testing` package:
 
 <!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/InstantTests.cs;region=TemporalNow_TimeProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp
-var timeProvider = new FixedTimeProvider(new DateTimeOffset(2024, 1, 3, 12, 0, 0, TimeSpan.Zero), TimeZoneInfo.Utc);
+// FakeTimeProvider comes from the Microsoft.Extensions.TimeProvider.Testing package
+var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 1, 3, 12, 0, 0, TimeSpan.Zero));
+timeProvider.SetLocalTimeZone(TimeZoneInfo.Utc);
 Assert.Equal("2024-01-03T12:00:00Z", TemporalNow.GetInstant(timeProvider).ToString());
 Assert.Equal(new PlainDate(2024, 1, 3), TemporalNow.GetPlainDate(timeProvider: timeProvider));
 Assert.Equal("2024-01-03T21:00:00+09:00[Asia/Tokyo]", TemporalNow.GetZonedDateTime(TemporalTimeZone.FromId("Asia/Tokyo"), timeProvider: timeProvider).ToString());

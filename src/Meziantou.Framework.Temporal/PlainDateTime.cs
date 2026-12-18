@@ -182,17 +182,18 @@ public readonly struct PlainDateTime : IEquatable<PlainDateTime>, IComparable<Pl
     /// <summary>Gets the same ISO 8601 date and time in another calendar.</summary>
     public PlainDateTime WithCalendar(TemporalCalendar calendar)
     {
-        ArgumentNullException.ThrowIfNull(calendar);
         return new PlainDateTime(_epochDays, _nanosecondOfDay, calendar);
     }
 
     /// <summary>Adds a duration: the time first (days are 24 hours), then years, months, weeks and days in the calendar.</summary>
     /// <param name="duration">The duration to add.</param>
     /// <param name="overflow">When the day does not exist in the resulting month, <see cref="TemporalOverflow.Constrain"/> uses the last day of the month, and <see cref="TemporalOverflow.Reject"/> throws.</param>
-    public PlainDateTime Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain)
+    public PlainDateTime Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: false, overflow);
+
+    private PlainDateTime AddDuration(Duration duration, bool negate, TemporalOverflow overflow)
     {
         var isoDateTime = IsoDateTime;
-        var internalDuration = duration.ToInternalWith24HourDays();
+        var internalDuration = duration.ToInternalWith24HourDays(negate);
         var timeResult = AddTime(isoDateTime.Time, internalDuration.Time);
         var dateDuration = AdjustDateDurationRecord(internalDuration.Date, timeResult.Days);
         var addedDate = CalendarDateAdd(CalendarId, isoDateTime.Date, dateDuration, TemporalHelpers.ToCore(overflow));
@@ -200,7 +201,7 @@ public readonly struct PlainDateTime : IEquatable<PlainDateTime>, IComparable<Pl
     }
 
     /// <summary>Subtracts a duration (<see cref="Add"/> of the negated duration).</summary>
-    public PlainDateTime Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => Add(duration.Negate(), overflow);
+    public PlainDateTime Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: true, overflow);
 
     /// <summary>Gets the duration from this date and time to <paramref name="other"/>. By default, the largest unit is the day.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The calendars are different.</exception>
@@ -221,8 +222,7 @@ public readonly struct PlainDateTime : IEquatable<PlainDateTime>, IComparable<Pl
             return Duration.Zero;
 
         var internalDuration = DifferencePlainDateTimeWithRounding(IsoDateTime, other.IsoDateTime, calendar, settings.LargestUnit, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
-        var result = Duration.FromInternal(internalDuration, settings.LargestUnit);
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return Duration.FromInternal(internalDuration, settings.LargestUnit, negate: operation == DifferenceOperation.Since);
     }
 
     /// <summary>Rounds the date and time to a unit (<see cref="TemporalUnit.Day"/> to <see cref="TemporalUnit.Nanosecond"/>), with <see cref="TemporalRoundingMode.HalfExpand"/>.</summary>
@@ -231,10 +231,9 @@ public readonly struct PlainDateTime : IEquatable<PlainDateTime>, IComparable<Pl
     /// <summary>Rounds the date and time to a multiple of a unit (<see cref="TemporalUnit.Day"/> to <see cref="TemporalUnit.Nanosecond"/>). The increment must divide the next larger unit, and be 1 for days.</summary>
     public PlainDateTime Round(TemporalRoundingOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, "options.SmallestUnit");
+        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, nameof(options) + "." + nameof(options.SmallestUnit));
         ValidateTemporalUnitValue(smallestUnit, TemporalUnitGroup.Time, Core.TemporalUnit.Day);
         if (smallestUnit == Core.TemporalUnit.Day)
         {

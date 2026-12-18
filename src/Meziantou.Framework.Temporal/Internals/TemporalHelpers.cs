@@ -91,10 +91,10 @@ internal static class TemporalHelpers
     public static DifferenceSettings GetDifferenceSettings(DifferenceOperation operation, TemporalDifferenceOptions? options, TemporalUnitGroup unitGroup, bool disallowWeekAndDay, Core.TemporalUnit fallbackSmallestUnit, Core.TemporalUnit smallestLargestDefaultUnit)
     {
         options ??= DefaultDifferenceOptions;
-        var largestUnit = options.LargestUnit is { } largest ? ToCore(largest, "options.LargestUnit") : Core.TemporalUnit.Unset;
-        var roundingIncrement = ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = options.SmallestUnit is { } smallest ? ToCore(smallest, "options.SmallestUnit") : Core.TemporalUnit.Unset;
+        var largestUnit = options.LargestUnit is { } largest ? ToCore(largest, nameof(options) + "." + nameof(options.LargestUnit)) : Core.TemporalUnit.Unset;
+        var roundingIncrement = ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = options.SmallestUnit is { } smallest ? ToCore(smallest, nameof(options) + "." + nameof(options.SmallestUnit)) : Core.TemporalUnit.Unset;
         return TemporalOperations.GetDifferenceSettings(operation, largestUnit, roundingIncrement, roundingMode, smallestUnit, unitGroup, disallowWeekAndDay, fallbackSmallestUnit, smallestLargestDefaultUnit);
     }
 
@@ -119,11 +119,11 @@ internal static class TemporalHelpers
             digits = fractionalSecondDigits;
         }
 
-        roundingMode = ToCore(options.RoundingMode, "options.RoundingMode");
+        roundingMode = ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
         var smallestUnit = Core.TemporalUnit.Unset;
         if (options.SmallestUnit is { } smallest)
         {
-            smallestUnit = ToCore(smallest, "options.SmallestUnit");
+            smallestUnit = ToCore(smallest, nameof(options) + "." + nameof(options.SmallestUnit));
             if (smallestUnit is < Core.TemporalUnit.Minute || (smallestUnit == Core.TemporalUnit.Minute && !allowMinute))
                 throw new ArgumentOutOfRangeException(nameof(options), smallest, "The smallest unit '" + GetUnitName(smallestUnit) + "' is not allowed here");
         }
@@ -131,7 +131,7 @@ internal static class TemporalHelpers
         return ToSecondsStringPrecisionRecord(smallestUnit, digits);
     }
 
-    public static ShowCalendarOption GetShowCalendar(TemporalFormatOptions? options) => options is null ? ShowCalendarOption.Auto : ToCore(options.CalendarName, "options.CalendarName");
+    public static ShowCalendarOption GetShowCalendar(TemporalFormatOptions? options) => options is null ? ShowCalendarOption.Auto : ToCore(options.CalendarName, nameof(options) + "." + nameof(options.CalendarName));
 
     /// <summary>Validates the format string of <see cref="IFormattable.ToString(string?, IFormatProvider?)"/>: the types have a single format.</summary>
     public static void ValidateFormat(ReadOnlySpan<char> format)
@@ -195,7 +195,6 @@ internal static class TemporalHelpers
     /// <summary>Runs a parse function and converts the errors of the shared operations (ArgumentException) to a <see cref="FormatException"/>.</summary>
     public static T Parse<T>(string s, Func<string, T> parse, string typeName)
     {
-        ArgumentNullException.ThrowIfNull(s);
         try
         {
             return parse(s);

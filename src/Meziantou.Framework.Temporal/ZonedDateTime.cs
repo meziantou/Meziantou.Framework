@@ -30,7 +30,6 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <exception cref="ArgumentOutOfRangeException">The value is outside the range of <see cref="Instant"/>.</exception>
     public ZonedDateTime(Int128 epochNanoseconds, TemporalTimeZone timeZone, TemporalCalendar? calendar = null)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         if (!IsValidEpochNanoseconds(epochNanoseconds))
             throw new ArgumentOutOfRangeException(nameof(epochNanoseconds), epochNanoseconds, "The value is outside the range of Instant");
 
@@ -159,7 +158,6 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <exception cref="ArgumentException">The time is skipped or repeated, and <paramref name="disambiguation"/> is <see cref="TemporalDisambiguation.Reject"/>.</exception>
     public static ZonedDateTime From(PlainDateTime dateTime, TemporalTimeZone timeZone, TemporalDisambiguation disambiguation = TemporalDisambiguation.Compatible)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         var epochNs = GetEpochNanosecondsFor(timeZone.Value, dateTime.IsoDateTime, TemporalHelpers.ToCore(disambiguation));
         return new ZonedDateTime(epochNs, timeZone, dateTime.Calendar, skipValidation: true);
     }
@@ -170,7 +168,6 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <summary>Creates a zoned date and time from the instant of a <see cref="DateTimeOffset"/>, in a time zone.</summary>
     public static ZonedDateTime FromDateTimeOffset(DateTimeOffset value, TemporalTimeZone timeZone)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         return new ZonedDateTime(Instant.FromDateTimeOffset(value).EpochNanoseconds, timeZone, calendar: null, skipValidation: true);
     }
 
@@ -219,6 +216,9 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
         TemporalFields.SetTime(partial, hour, minute, second, millisecond, microsecond, nanosecond);
         if (offset is { } offsetValue)
         {
+            if (offsetValue <= TimeSpan.FromHours(-24) || offsetValue >= TimeSpan.FromHours(24))
+                throw new ArgumentOutOfRangeException(nameof(offset), offsetValue, "The offset must be between -24 and +24 hours (excluded)");
+
             partial.OffsetString = FormatUtcOffsetNanoseconds(offsetValue.Ticks * 100);
         }
 
@@ -245,14 +245,12 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <summary>Gets the same instant in another time zone.</summary>
     public ZonedDateTime WithTimeZone(TemporalTimeZone timeZone)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         return new ZonedDateTime(_epochNanoseconds, timeZone, _calendar, skipValidation: true);
     }
 
     /// <summary>Gets the same instant in another calendar.</summary>
     public ZonedDateTime WithCalendar(TemporalCalendar calendar)
     {
-        ArgumentNullException.ThrowIfNull(calendar);
         return new ZonedDateTime(_epochNanoseconds, TimeZone, calendar, skipValidation: true);
     }
 
@@ -260,14 +258,16 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// Adds a duration: the years, months, weeks and days in the calendar, keeping the wall-clock time, then the hours and
     /// smaller units as exact time. Adding a day across a change to daylight saving time adds 23 or 25 hours.
     /// </summary>
-    public ZonedDateTime Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain)
+    public ZonedDateTime Add(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: false, overflow);
+
+    private ZonedDateTime AddDuration(Duration duration, bool negate, TemporalOverflow overflow)
     {
-        var epochNanoseconds = AddZonedDateTime(_epochNanoseconds, CoreTimeZone, CalendarId, duration.ToInternal(), TemporalHelpers.ToCore(overflow));
+        var epochNanoseconds = AddZonedDateTime(_epochNanoseconds, CoreTimeZone, CalendarId, duration.ToInternal(negate), TemporalHelpers.ToCore(overflow));
         return new ZonedDateTime(epochNanoseconds, TimeZone, _calendar, skipValidation: true);
     }
 
     /// <summary>Subtracts a duration (<see cref="Add"/> of the negated duration).</summary>
-    public ZonedDateTime Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => Add(duration.Negate(), overflow);
+    public ZonedDateTime Subtract(Duration duration, TemporalOverflow overflow = TemporalOverflow.Constrain) => AddDuration(duration, negate: true, overflow);
 
     /// <summary>
     /// Gets the duration from this date and time to <paramref name="other"/>. By default, the largest unit is the hour.
@@ -287,11 +287,12 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
             throw new ArgumentOutOfRangeException(nameof(other), other, "The calendars are different");
 
         var settings = TemporalHelpers.GetDifferenceSettings(operation, options, TemporalUnitGroup.DateTime, disallowWeekAndDay: false, Core.TemporalUnit.Nanosecond, Core.TemporalUnit.Hour);
+        var negate = operation == DifferenceOperation.Since;
         Duration result;
         if (!IsDateUnit(settings.LargestUnit))
         {
             var internalDuration = DifferenceInstant(_epochNanoseconds, other._epochNanoseconds, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
-            result = Duration.FromInternal(internalDuration, settings.LargestUnit);
+            result = Duration.FromInternal(internalDuration, settings.LargestUnit, negate);
         }
         else
         {
@@ -302,10 +303,10 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
                 return Duration.Zero;
 
             var internalDuration = DifferenceZonedDateTimeWithRounding(_epochNanoseconds, other._epochNanoseconds, CoreTimeZone, calendar, settings.LargestUnit, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
-            result = Duration.FromInternal(internalDuration, Core.TemporalUnit.Hour);
+            result = Duration.FromInternal(internalDuration, Core.TemporalUnit.Hour, negate);
         }
 
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return result;
     }
 
     /// <summary>Rounds the wall-clock time to a unit (<see cref="TemporalUnit.Day"/> to <see cref="TemporalUnit.Nanosecond"/>), with <see cref="TemporalRoundingMode.HalfExpand"/>.</summary>
@@ -314,10 +315,9 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <summary>Rounds the wall-clock time to a multiple of a unit. Rounding to the day uses the real length of the day in the time zone.</summary>
     public ZonedDateTime Round(TemporalRoundingOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, "options.SmallestUnit");
+        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, nameof(options) + "." + nameof(options.SmallestUnit));
         ValidateTemporalUnitValue(smallestUnit, TemporalUnitGroup.Time, Core.TemporalUnit.Day);
         if (smallestUnit == Core.TemporalUnit.Day)
         {
@@ -414,8 +414,8 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
             throw new ArgumentOutOfRangeException(nameof(options), options.SmallestUnit, "The smallest unit cannot be Hour");
 
         var showCalendar = TemporalHelpers.GetShowCalendar(options);
-        var showOffset = options is null || TemporalHelpers.ToShowOffset(options.Offset, "options.Offset");
-        var showTimeZone = options is null ? ShowTimeZoneOption.Auto : TemporalHelpers.ToCore(options.TimeZoneName, "options.TimeZoneName");
+        var showOffset = options is null || TemporalHelpers.ToShowOffset(options.Offset, nameof(options) + "." + nameof(options.Offset));
+        var showTimeZone = options is null ? ShowTimeZoneOption.Auto : TemporalHelpers.ToCore(options.TimeZoneName, nameof(options) + "." + nameof(options.TimeZoneName));
         var precision = TemporalHelpers.GetSecondsPrecision(options, allowMinute: true, out var roundingMode);
         return TemporalZonedDateTimeToString(_epochNanoseconds, CoreTimeZone, CalendarId, precision.Precision, showCalendar, showTimeZone, showOffset, precision.Increment, precision.Unit, roundingMode);
     }
@@ -424,14 +424,12 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
     /// <exception cref="FormatException">The string is not a valid zoned date and time.</exception>
     public static ZonedDateTime Parse(string s, TemporalParseOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
         return TemporalHelpers.Parse(s, value => ParseCore(value, options), nameof(ZonedDateTime));
     }
 
     /// <summary>Parses an RFC 9557 date and time with a time zone annotation, with the behaviors of the options.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, TemporalParseOptions options, out ZonedDateTime result)
     {
-        ArgumentNullException.ThrowIfNull(options);
         return TemporalHelpers.TryParse(s, value => ParseCore(value, options), out result);
     }
 
@@ -439,8 +437,8 @@ public readonly struct ZonedDateTime : IEquatable<ZonedDateTime>, IComparable<Zo
 
     private static ZonedDateTime ParseCore(string s, TemporalParseOptions options)
     {
-        var disambiguation = TemporalHelpers.ToCore(options.Disambiguation, "options.Disambiguation");
-        var offsetOption = TemporalHelpers.ToCore(options.Offset, "options.Offset");
+        var disambiguation = TemporalHelpers.ToCore(options.Disambiguation, nameof(options) + "." + nameof(options.Disambiguation));
+        var offsetOption = TemporalHelpers.ToCore(options.Offset, nameof(options) + "." + nameof(options.Offset));
         var result = TemporalParser.ParseIsoDateTime(s, [TemporalParseGoal.ZonedDateTime]);
         var timeZoneParse = ParseTemporalTimeZoneString(result.TimeZone.TimeZoneAnnotation!);
         var coreTimeZone = timeZoneParse.IsOffset ? Core.TemporalTimeZone.FromOffset(timeZoneParse.OffsetMinutes) : GetAvailableNamedTimeZone(timeZoneParse.Name!);

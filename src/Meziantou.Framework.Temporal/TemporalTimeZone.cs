@@ -9,19 +9,25 @@ namespace Meziantou.Framework.Temporal;
 /// A time zone: a named zone of the IANA time zone database embedded in the package (<c>Europe/Paris</c>), or a fixed
 /// UTC offset (<c>+05:30</c>). The results do not depend on the time zones of the operating system. Two time zones are
 /// equal when they have the same identifier, or when their identifiers are links to the same zone
-/// (<c>Asia/Calcutta</c> and <c>Asia/Kolkata</c>).
+/// (<c>Asia/Calcutta</c> and <c>Asia/Kolkata</c>). <see cref="FromTimeZoneInfo(TimeZoneInfo)"/> also creates custom
+/// time zones from the rules of a <see cref="TimeZoneInfo"/> that is not in the database: their strings name them, but
+/// cannot be parsed back.
 /// </summary>
 public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
 {
     private readonly TimeZoneInfo? _timeZoneInfo;
 
-    private TemporalTimeZone(CoreTimeZone value, TimeZoneInfo? timeZoneInfo = null)
+    private TemporalTimeZone(CoreTimeZone value, TimeZoneInfo? timeZoneInfo = null, bool isCustom = false)
     {
         Value = value;
         _timeZoneInfo = timeZoneInfo;
+        IsCustom = isCustom;
     }
 
     internal CoreTimeZone Value { get; }
+
+    /// <summary>Gets whether the time zone uses the rules of a <see cref="TimeZoneInfo"/> that is not in the database: <see cref="Id"/> cannot be parsed back.</summary>
+    internal bool IsCustom { get; }
 
     /// <summary>Gets the UTC time zone.</summary>
     public static TemporalTimeZone Utc { get; } = new(CoreTimeZone.Utc);
@@ -50,7 +56,6 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
     /// <exception cref="ArgumentOutOfRangeException">The identifier is not a time zone of the database or a valid offset.</exception>
     public static TemporalTimeZone FromId(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
         if (TryFromId(id, out var timeZone))
             return timeZone;
 
@@ -98,11 +103,13 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
     /// <summary>
     /// Gets the time zone of a <see cref="TimeZoneInfo"/>: the zone of the database with the same identifier (IANA or
     /// Windows). A zone that is not in the database, such as a zone created by
-    /// <see cref="TimeZoneInfo.CreateCustomTimeZone(string, TimeSpan, string, string)"/>, uses its own rules.
+    /// <see cref="TimeZoneInfo.CreateCustomTimeZone(string, TimeSpan, string, string)"/>, uses its own rules, or becomes
+    /// an offset time zone when it has a fixed offset in whole minutes. The strings of a custom zone with rules end with
+    /// its identifier, which <see cref="ZonedDateTime.Parse(string)"/> cannot read, and the JSON converter of
+    /// <see cref="ZonedDateTime"/> refuses to write them (<see cref="System.Text.Json.JsonException"/>).
     /// </summary>
     public static TemporalTimeZone FromTimeZoneInfo(TimeZoneInfo timeZone)
     {
-        ArgumentNullException.ThrowIfNull(timeZone);
         var database = TimeZoneDatabase.Default;
         var id = timeZone.Id;
         if (string.Equals(id, "UTC", StringComparison.OrdinalIgnoreCase))
@@ -119,7 +126,7 @@ public sealed class TemporalTimeZone : IEquatable<TemporalTimeZone>
         if (TimeZoneInfoConverter.IsOffsetIdentifier(record.Identifier) && record.Zone.GetOffsetSeconds(0) % 60 == 0)
             return new TemporalTimeZone(CoreTimeZone.FromOffset(record.Zone.GetOffsetSeconds(0) / 60), timeZone);
 
-        return new TemporalTimeZone(CoreTimeZone.FromNamed(record), timeZone);
+        return new TemporalTimeZone(CoreTimeZone.FromNamed(record), timeZone, isCustom: true);
     }
 
     /// <summary>Gets the time zone of a <see cref="TimeZoneInfo"/> (<see cref="FromTimeZoneInfo(TimeZoneInfo)"/>).</summary>

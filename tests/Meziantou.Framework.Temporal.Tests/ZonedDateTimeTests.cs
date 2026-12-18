@@ -124,6 +124,15 @@ public sealed class ZonedDateTimeTests
     }
 
     [Fact]
+    public void With_OffsetOutOfRange_Throws()
+    {
+        var value = ZonedDateTime.Parse("2024-11-03T01:30:00-04:00[America/New_York]");
+        Assert.Throws<ArgumentOutOfRangeException>("offset", () => value.With(offset: TimeSpan.FromTicks(1L << 62), offsetOption: TemporalOffsetOption.Use));
+        Assert.Throws<ArgumentOutOfRangeException>("offset", () => value.With(offset: TimeSpan.FromHours(24)));
+        Assert.Equal("2024-11-03T02:30:00-05:00[America/New_York]", value.With(offset: TimeSpan.FromHours(-6), offsetOption: TemporalOffsetOption.Use).ToString());
+    }
+
+    [Fact]
     public void ToString_Options()
     {
         var value = ZonedDateTime.Parse("2024-01-03T13:05:30.123+01:00[Europe/Paris][u-ca=japanese]");

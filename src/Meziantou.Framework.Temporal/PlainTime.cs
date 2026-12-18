@@ -83,7 +83,7 @@ public readonly struct PlainTime : IEquatable<PlainTime>, IComparable<PlainTime>
     public PlainTime Add(Duration duration) => FromTimeRecord(AddTime(TimeRecord, duration.ToInternal().Time).WithoutDays());
 
     /// <summary>Subtracts the hours, minutes, seconds and subsecond fields of a duration, wrapping around midnight. The years, months, weeks and days of the duration are ignored.</summary>
-    public PlainTime Subtract(Duration duration) => Add(duration.Negate());
+    public PlainTime Subtract(Duration duration) => FromTimeRecord(AddTime(TimeRecord, duration.ToInternal(negate: true).Time).WithoutDays());
 
     /// <summary>Gets the duration from this time to <paramref name="other"/> (negative when <paramref name="other"/> is earlier). By default, the largest unit is the hour.</summary>
     public Duration Until(PlainTime other, TemporalDifferenceOptions? options = null) => Difference(DifferenceOperation.Until, other, options);
@@ -96,8 +96,7 @@ public readonly struct PlainTime : IEquatable<PlainTime>, IComparable<PlainTime>
         var settings = TemporalHelpers.GetDifferenceSettings(operation, options, TemporalUnitGroup.Time, disallowWeekAndDay: false, Core.TemporalUnit.Nanosecond, Core.TemporalUnit.Hour);
         var timeDuration = DifferenceTime(TimeRecord, other.TimeRecord);
         timeDuration = RoundTimeDuration(timeDuration, settings.RoundingIncrement, settings.SmallestUnit, settings.RoundingMode);
-        var result = Duration.FromInternal(new InternalDuration(default, timeDuration), settings.LargestUnit);
-        return operation == DifferenceOperation.Since ? result.Negate() : result;
+        return Duration.FromInternal(new InternalDuration(default, timeDuration), settings.LargestUnit, negate: operation == DifferenceOperation.Since);
     }
 
     /// <summary>Rounds the time to a unit (<see cref="TemporalUnit.Hour"/> to <see cref="TemporalUnit.Nanosecond"/>), with <see cref="TemporalRoundingMode.HalfExpand"/>, wrapping around midnight.</summary>
@@ -106,10 +105,9 @@ public readonly struct PlainTime : IEquatable<PlainTime>, IComparable<PlainTime>
     /// <summary>Rounds the time to a multiple of a unit, wrapping around midnight. The increment must divide the next larger unit.</summary>
     public PlainTime Round(TemporalRoundingOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, "options.RoundingIncrement");
-        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, "options.RoundingMode");
-        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, "options.SmallestUnit");
+        var roundingIncrement = TemporalHelpers.ValidateRoundingIncrement(options.RoundingIncrement, nameof(options) + "." + nameof(options.RoundingIncrement));
+        var roundingMode = TemporalHelpers.ToCore(options.RoundingMode, nameof(options) + "." + nameof(options.RoundingMode));
+        var smallestUnit = TemporalHelpers.ToCore(options.SmallestUnit, nameof(options) + "." + nameof(options.SmallestUnit));
         ValidateTemporalUnitValue(smallestUnit, TemporalUnitGroup.Time);
         ValidateTemporalRoundingIncrement(roundingIncrement, MaximumTemporalDurationRoundingIncrement(smallestUnit), inclusive: false);
         return FromTimeRecord(RoundTime(TimeRecord, roundingIncrement, smallestUnit, roundingMode).WithoutDays());

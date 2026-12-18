@@ -150,7 +150,9 @@ SqlClient uses `ntext` when the statement or the parameter declarations of `sp_e
 
 `datetime` and `smalldatetime` parameters are read as a `DateTime`. A `datetime` counts time in 1/300 seconds: as
 SqlClient does, the server rounds it to the millisecond, so a client that sends 12:30:45.123 gets a parameter of
-12:30:45.123, not 12:30:45.1233333.
+12:30:45.123, not 12:30:45.1233333. A `datetime` value out of the range of the type, before 1753-01-01 or after
+9999-12-31, which SQL Server rejects and SqlClient does not send, is not read as a `DateTime`: the parameter holds its
+raw bytes, as a [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant).
 
 ### Incomplete parameters
 

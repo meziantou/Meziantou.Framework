@@ -758,14 +758,14 @@ public static partial class TdsServerFuzzTargets
         {
             response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, protocol);
         }
-        catch (OverflowException) when (result.ResultSets.Any(HasDecimalOverflow))
+        catch (OverflowException) when (result.ResultSets.Any(HasOverflow))
         {
             // A decimal column has a single scale: the values whose magnitude does not fit in decimal(38, scale) once
-            // rescaled to the largest scale of the column cannot be sent
+            // rescaled to the largest scale of the column cannot be sent. Nor can a datetime that rounds past the last day.
             return;
         }
 
-        FuzzAssert.False(result.ResultSets.Any(HasDecimalOverflow), "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+        FuzzAssert.False(result.ResultSets.Any(HasOverflow), "A decimal column whose values do not fit in decimal(38, scale), or a datetime past 9999-12-31 23:59:59.997, must be rejected");
         CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket, protocol), protocol);
     }
 
@@ -856,7 +856,7 @@ public static partial class TdsServerFuzzTargets
             result.StreamedResultSets = ReadResultSetsAsync();
         }
 
-        var hasOverflow = source.ResultSets.Any(HasDecimalOverflow);
+        var hasOverflow = source.ResultSets.Any(HasOverflow);
         try
         {
             TdsStreamedResponse.WriteAsync(response, result, isRpc: (interruptionByte & 0x80) != 0, logger, cancellationTokenSource.Token).GetAwaiter().GetResult();
@@ -890,7 +890,7 @@ public static partial class TdsServerFuzzTargets
 
         if (decoded.Errors.Count == 0)
         {
-            FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+            FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale), or a datetime past 9999-12-31 23:59:59.997, must be rejected");
             FuzzAssert.False(isInterrupted, "The error of the rows must be sent");
             FuzzAssert.Equal(source.ResultSets.Count, expected.ResultSets.Count, "Every result set must be enumerated");
             CheckDecodedResult(expected, decoded, protocol);
@@ -1059,6 +1059,8 @@ public static partial class TdsServerFuzzTargets
             TdsColumnType.Guid => other ? (object)new Guid([.. bytes, .. bytes]).ToString(FuzzReader.Pick(GuidFormats, bytes[1]), CultureInfo.InvariantCulture) : new Guid([.. bytes, .. ReadBytes(ref data, 8)]),
             TdsColumnType.Date => other ? (object)CreateDateTime(int64) : DateOnly.FromDateTime(CreateDateTime(int64)),
             TdsColumnType.Time => other ? (object)TimeSpan.FromTicks((long)((ulong)int64 % TimeSpan.TicksPerDay)) : new TimeOnly((long)((ulong)int64 % TimeSpan.TicksPerDay)),
+            // Most datetime values are in the range of datetime, from 1753-01-01: a value out of range fails the response
+            TdsColumnType.DateTime when (selector & 0x10) == 0 => other ? (object)DateOnly.FromDateTime(CreateSqlDateTime(int64)) : CreateSqlDateTime(int64),
             TdsColumnType.DateTime or TdsColumnType.DateTime2 => other ? (object)DateOnly.FromDateTime(CreateDateTime(int64)) : CreateDateTime(int64),
             _ => other ? (object)CreateDateTime(int64) : CreateDateTimeOffset(CreateDateTime(int64), (short)(BinaryPrimitives.ReadInt16LittleEndian(ReadBytes(ref data, 2)) % 841)),
         };
@@ -1094,12 +1096,42 @@ public static partial class TdsServerFuzzTargets
 
     private static DateTime CreateDateTime(long ticks) => new((long)((ulong)ticks % ((ulong)DateTime.MaxValue.Ticks + 1)), DateTimeKind.Unspecified);
 
+    private static readonly long SqlDateTimeMinTicks = new DateTime(1753, 1, 1, 0, 0, 0, DateTimeKind.Unspecified).Ticks;
+
+    /// <summary>A value from 1753-01-01, the first day of datetime: an earlier value is moved into the range.</summary>
+    private static DateTime CreateSqlDateTime(long ticks)
+    {
+        var value = CreateDateTime(ticks);
+        return value.Ticks >= SqlDateTimeMinTicks ? value : value.AddTicks(SqlDateTimeMinTicks);
+    }
+
     private static DateTimeOffset CreateDateTimeOffset(DateTime utc, short offsetMinutes)
     {
         // The local time of the value must stay in the range of DateTime
         var offset = TimeSpan.FromMinutes(offsetMinutes);
         var localTicks = utc.Ticks + offset.Ticks;
         return new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(localTicks >= 0 && localTicks <= DateTime.MaxValue.Ticks ? offset : TimeSpan.Zero);
+    }
+
+    /// <summary>Gets whether a result set holds a value the serializer rejects with an <see cref="OverflowException"/>.</summary>
+    private static bool HasOverflow(TdsResultSet resultSet) => HasDecimalOverflow(resultSet) || HasDateTimeOverflow(resultSet);
+
+    private static bool HasDateTimeOverflow(TdsResultSet resultSet)
+    {
+        for (var i = 0; i < resultSet.Columns.Count; i++)
+        {
+            if (resultSet.Columns[i].ColumnType is TdsColumnType.DateTime && resultSet.Rows.Any(row => row[i] is { } value && IsDateTimeOverflow(ToDateTime(value))))
+                return true;
+        }
+
+        return false;
+
+        static DateTime ToDateTime(object value) => value switch
+        {
+            DateOnly date => date.ToDateTime(TimeOnly.MinValue),
+            DateTimeOffset dateTimeOffset => dateTimeOffset.DateTime,
+            _ => (DateTime)value,
+        };
     }
 
     private static bool HasDecimalOverflow(TdsResultSet resultSet)
@@ -1295,7 +1327,7 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// Gets the days since 1900-01-01 and the 1/300 seconds of a datetime value, rounded to the nearest as
     /// <see cref="System.Data.SqlTypes.SqlDateTime"/> computes them. A time that rounds up to the end of the day is
-    /// midnight of the next day.
+    /// midnight of the next day. See <see cref="IsDateTimeOverflow"/> for the range of datetime.
     /// </summary>
     private static TdsWire.DecodedDateTime GetDateTimeWireValue(DateTime value)
     {
@@ -1303,6 +1335,12 @@ public static partial class TdsServerFuzzTargets
         var ticks300 = (uint)(((double)value.TimeOfDay.Ticks / TimeSpan.TicksPerMillisecond * 0.3) + 0.5);
         return ticks300 < 300 * 60 * 60 * 24 ? new(days, ticks300) : new(days + 1, 0);
     }
+
+    /// <summary>
+    /// Gets whether a datetime value, once rounded, is out of the range of datetime, from 1753-01-01 to
+    /// 9999-12-31 23:59:59.997, which SQL Server rejects.
+    /// </summary>
+    private static bool IsDateTimeOverflow(DateTime value) => GetDateTimeWireValue(value).Days is < -53690 or > 2958463;
 
     private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
     {
@@ -2076,7 +2114,8 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("decimal-overflow", [3, 0, 0, 7, 2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28]);
         yield return Seed("decimal-scales", [3, 0, 0, 0x87, 3, 1, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0]);
 
-        // datetime rounds to the nearest 1/300 second: .123, .997, .1234999, .999 (the next second) and 23:59:59.999 (the next day)
+        // datetime rounds to the nearest 1/300 second: .123, .997, .1234999, .999 (the next second), 23:59:59.999 (the next
+        // day), and 1752-12-31 23:59:59.999 (1753-01-01, the first day of datetime)
         DateTime[] dateTimes =
         [
             new(2024, 1, 2, 3, 4, 5, 123, DateTimeKind.Unspecified),
@@ -2085,13 +2124,18 @@ public static partial class TdsServerFuzzTargets
             new(2024, 1, 2, 3, 4, 5, 999, DateTimeKind.Unspecified),
             new(2024, 1, 2, 23, 59, 59, 999, DateTimeKind.Unspecified),
         ];
-        yield return Seed("datetime-rounding", [3, 0, 0, (byte)Array.IndexOf(ColumnTypes, TdsColumnType.DateTime), (byte)dateTimes.Length, .. dateTimes.SelectMany(CreateDateTimeValue)]);
+        yield return Seed("datetime-rounding", [3, 0, 0, (byte)Array.IndexOf(ColumnTypes, TdsColumnType.DateTime), (byte)(dateTimes.Length + 1), .. dateTimes.SelectMany(value => CreateDateTimeValue(value)), .. CreateDateTimeValue(new DateTime(1752, 12, 31, 23, 59, 59, 999, DateTimeKind.Unspecified), anyDate: true)]);
 
-        // A value selector (a DateTime, not another type), then the ticks the value is created from
-        static byte[] CreateDateTimeValue(DateTime value)
+        // Out of the range of datetime: the day before 1753-01-01, and a value that rounds past 9999-12-31 23:59:59.997
+        yield return Seed("datetime-before-range", [3, 0, 0, (byte)Array.IndexOf(ColumnTypes, TdsColumnType.DateTime), 1, .. CreateDateTimeValue(new DateTime(1752, 12, 31, 12, 0, 0, DateTimeKind.Unspecified), anyDate: true)]);
+        yield return Seed("datetime-after-range", [3, 0, 0, (byte)Array.IndexOf(ColumnTypes, TdsColumnType.DateTime), 1, .. CreateDateTimeValue(new DateTime(9999, 12, 31, 23, 59, 59, 999, DateTimeKind.Unspecified))]);
+
+        // A value selector (a DateTime, not another type; 0x10: any date, not only those from 1753-01-01), then the ticks
+        // the value is created from
+        static byte[] CreateDateTimeValue(DateTime value, bool anyDate = false)
         {
             var bytes = new byte[9];
-            bytes[0] = 1;
+            bytes[0] = anyDate ? (byte)0x11 : (byte)1;
             BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(1), value.Ticks);
             return bytes;
         }

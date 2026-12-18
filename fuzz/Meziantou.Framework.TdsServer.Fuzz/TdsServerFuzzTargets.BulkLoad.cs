@@ -206,7 +206,7 @@ public static partial class TdsServerFuzzTargets
         {
             response = TdsResponseSerializer.CreateQueryResponse(source, PayloadSizePerPacket, protocol);
         }
-        catch (OverflowException) when (HasDecimalOverflow(resultSet))
+        catch (OverflowException) when (HasOverflow(resultSet))
         {
             return;
         }

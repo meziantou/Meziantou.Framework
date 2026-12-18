@@ -1343,15 +1343,8 @@ public sealed class DnsClientIntegrationTests
             for (var attempt = 1; ; attempt++)
             {
                 // The UDP and TCP listeners share a port, which is probed then released: another process can take it
-                // in between, so the server is started again on another port when that happens. The port is probed
-                // over UDP, so it can also be unusable over TCP: Windows reports a port of a TCP excluded port range,
-                // or one bound with SO_EXCLUSIVEADDRUSE, as an access denied error.
-                int port;
-                using (var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
-                {
-                    socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-                    port = ((IPEndPoint)socket.LocalEndPoint!).Port;
-                }
+                // in between, so the server is started again on another port when that happens.
+                var port = FindPortAvailableOverTcpAndUdp();
 
                 IPEndPoint? quicEndPoint = null;
                 if (quicCertificate is not null)
@@ -1450,6 +1443,31 @@ public sealed class DnsClientIntegrationTests
             return response;
         }
 
+        // The port is probed over TCP first: on Windows, the TCP excluded port ranges (Hyper-V, WinNAT) overlap the
+        // dynamic port range, and a port the system gives to a UDP socket can be in one of them. Kestrel then fails
+        // to bind it over TCP with an access denied error, and the retries can keep failing, as the next UDP probes
+        // get nearby ports. The system never gives a TCP socket a port of an excluded range.
+        private static int FindPortAvailableOverTcpAndUdp()
+        {
+            const int MaxAttempts = 100;
+            for (var attempt = 1; ; attempt++)
+            {
+                using var tcpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                tcpSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                var port = ((IPEndPoint)tcpSocket.LocalEndPoint!).Port;
+
+                using var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                try
+                {
+                    udpSocket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+                    return port;
+                }
+                catch (SocketException exception) when (attempt < MaxAttempts && exception.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+                {
+                }
+            }
+        }
+
         private static bool IsAddressAlreadyInUse(Exception exception)
         {
             if (exception is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse or SocketError.AccessDenied })
@@ -1457,6 +1475,11 @@ public sealed class DnsClientIntegrationTests
 
             if (exception.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase))
                 return true;
+
+            // A hosted service failure can be reported as an AggregateException, whose InnerException is only the first
+            // of its inner exceptions.
+            if (exception is AggregateException aggregateException)
+                return aggregateException.InnerExceptions.Any(IsAddressAlreadyInUse);
 
             return exception.InnerException is not null && IsAddressAlreadyInUse(exception.InnerException);
         }

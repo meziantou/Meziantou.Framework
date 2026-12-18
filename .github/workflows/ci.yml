@@ -84,6 +84,12 @@ jobs:
       EnableDefaultNpmPackageFile: false
       # The only job that reports the NuGet audit
       SkipNuGetAudit: false
+      # The trimming analyzers (IL2xxx, IL3xxx) take about a third of the analysis time of the biggest libraries
+      # (WebPlatform: 295 s of 825 s). The test_trimming job compiles the affected trimmable libraries with them, and
+      # publishes them with the trimmer.
+      EnableTrimAnalyzer: false
+      EnableAotAnalyzer: false
+      EnableSingleFileAnalyzer: false
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -1,0 +1,4 @@
+title: Temporal
+description: Dates, times, time zones, calendars and durations with the model of the JavaScript Temporal API.
+packageIds:
+- Meziantou.Framework.Temporal

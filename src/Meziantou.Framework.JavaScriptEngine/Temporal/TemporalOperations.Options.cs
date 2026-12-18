@@ -1,21 +1,25 @@
-namespace Meziantou.Framework.JavaScriptEngine;
+namespace Meziantou.Framework.Temporal.Core;
 
 /// <summary>The abstract operations of Temporal (https://tc39.es/proposal-temporal/).</summary>
 internal static partial class TemporalOperations
 {
-    public const int PrecisionAuto = -1;
-    public const int PrecisionMinute = -2;
 
     private static readonly string[] OverflowValues = ["constrain", "reject"];
+
     private static readonly string[] DisambiguationValues = ["compatible", "earlier", "later", "reject"];
+
     private static readonly string[] OffsetValues = ["prefer", "use", "ignore", "reject"];
+
     private static readonly string[] ShowCalendarValues = ["auto", "always", "never", "critical"];
+
     private static readonly string[] ShowTimeZoneValues = ["auto", "never", "critical"];
+
     private static readonly string[] ShowOffsetValues = ["auto", "never"];
+
     private static readonly string[] DirectionValues = ["next", "previous"];
+
     private static readonly string[] RoundingModeValues = ["ceil", "floor", "expand", "trunc", "halfCeil", "halfFloor", "halfExpand", "halfTrunc", "halfEven"];
 
-    private static readonly string[] SingularUnitNames = ["year", "month", "week", "day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"];
     private static readonly string[] PluralUnitNames = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
 
     /// <summary>Gets the intrinsics of the current realm (the realm of the running built-in function).</summary>
@@ -180,17 +184,6 @@ internal static partial class TemporalOperations
         return (int)integerIncrement;
     }
 
-    /// <summary>ValidateTemporalRoundingIncrement(increment, dividend, inclusive)</summary>
-    public static void ValidateTemporalRoundingIncrement(long increment, long dividend, bool inclusive)
-    {
-        var maximum = inclusive ? dividend : dividend - 1;
-        if (increment > maximum)
-            ThrowHelper.ThrowRangeError("The rounding increment " + increment.ToString(System.Globalization.CultureInfo.InvariantCulture) + " is out of range");
-
-        if (dividend % increment != 0)
-            ThrowHelper.ThrowRangeError("The rounding increment " + increment.ToString(System.Globalization.CultureInfo.InvariantCulture) + " does not divide " + dividend.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    }
-
     /// <summary>GetTemporalFractionalSecondDigitsOption(options): an integer from 0 to 9, or <see cref="PrecisionAuto"/>.</summary>
     public static int GetTemporalFractionalSecondDigitsOption(JsObject options)
     {
@@ -215,49 +208,6 @@ internal static partial class TemporalOperations
             return ThrowHelper.ThrowRangeError<int>("The value of fractionalSecondDigits must be 'auto' or an integer from 0 to 9");
 
         return (int)digitCount;
-    }
-
-    /// <summary>ToSecondsStringPrecisionRecord(smallestUnit, fractionalDigitCount)</summary>
-    public static SecondsStringPrecision ToSecondsStringPrecisionRecord(TemporalUnit smallestUnit, int fractionalDigitCount)
-    {
-        switch (smallestUnit)
-        {
-            case TemporalUnit.Minute:
-                return new SecondsStringPrecision(PrecisionMinute, TemporalUnit.Minute, 1);
-            case TemporalUnit.Second:
-                return new SecondsStringPrecision(0, TemporalUnit.Second, 1);
-            case TemporalUnit.Millisecond:
-                return new SecondsStringPrecision(3, TemporalUnit.Millisecond, 1);
-            case TemporalUnit.Microsecond:
-                return new SecondsStringPrecision(6, TemporalUnit.Microsecond, 1);
-            case TemporalUnit.Nanosecond:
-                return new SecondsStringPrecision(9, TemporalUnit.Nanosecond, 1);
-        }
-
-        if (fractionalDigitCount == PrecisionAuto)
-            return new SecondsStringPrecision(PrecisionAuto, TemporalUnit.Nanosecond, 1);
-
-        if (fractionalDigitCount == 0)
-            return new SecondsStringPrecision(0, TemporalUnit.Second, 1);
-
-        if (fractionalDigitCount <= 3)
-            return new SecondsStringPrecision(fractionalDigitCount, TemporalUnit.Millisecond, Pow10(3 - fractionalDigitCount));
-
-        if (fractionalDigitCount <= 6)
-            return new SecondsStringPrecision(fractionalDigitCount, TemporalUnit.Microsecond, Pow10(6 - fractionalDigitCount));
-
-        return new SecondsStringPrecision(fractionalDigitCount, TemporalUnit.Nanosecond, Pow10(9 - fractionalDigitCount));
-
-        static int Pow10(int exponent)
-        {
-            var result = 1;
-            for (var i = 0; i < exponent; i++)
-            {
-                result *= 10;
-            }
-
-            return result;
-        }
     }
 
     /// <summary>GetTemporalUnitValuedOption(options, key, default): <see cref="TemporalUnit.Unset"/> or <see cref="TemporalUnit.Auto"/> for the special values.</summary>
@@ -288,54 +238,6 @@ internal static partial class TemporalOperations
         return (TemporalUnit)index;
     }
 
-    /// <summary>ValidateTemporalUnitValue(value, unitGroup, extraValues)</summary>
-    public static void ValidateTemporalUnitValue(TemporalUnit value, TemporalUnitGroup unitGroup, TemporalUnit extraValue1 = TemporalUnit.Unset, TemporalUnit extraValue2 = TemporalUnit.Unset)
-    {
-        if (value == TemporalUnit.Unset)
-            return;
-
-        if (value == extraValue1 || value == extraValue2)
-            return;
-
-        if (value == TemporalUnit.Auto)
-        {
-            ThrowHelper.ThrowRangeError("The unit 'auto' is not allowed here");
-            return;
-        }
-
-        var isDate = IsDateUnit(value);
-        if (isDate && unitGroup is TemporalUnitGroup.Date or TemporalUnitGroup.DateTime)
-            return;
-
-        if (!isDate && unitGroup is TemporalUnitGroup.Time or TemporalUnitGroup.DateTime)
-            return;
-
-        ThrowHelper.ThrowRangeError("The unit '" + GetUnitName(value) + "' is not allowed here");
-    }
-
-    public static string GetUnitName(TemporalUnit unit) => unit is TemporalUnit.Auto ? "auto" : SingularUnitNames[(int)unit];
-
-    /// <summary>TemporalUnitCategory(unit) is date.</summary>
-    public static bool IsDateUnit(TemporalUnit unit) => unit <= TemporalUnit.Day;
-
-    /// <summary>IsCalendarUnit(unit)</summary>
-    public static bool IsCalendarUnit(TemporalUnit unit) => unit <= TemporalUnit.Week;
-
-    /// <summary>LargerOfTwoTemporalUnits(u1, u2)</summary>
-    public static TemporalUnit LargerOfTwoTemporalUnits(TemporalUnit u1, TemporalUnit u2) => u1 <= u2 ? u1 : u2;
-
-    /// <summary>MaximumTemporalDurationRoundingIncrement(unit): 0 for unset.</summary>
-    public static int MaximumTemporalDurationRoundingIncrement(TemporalUnit unit)
-    {
-        return unit switch
-        {
-            TemporalUnit.Hour => 24,
-            TemporalUnit.Minute or TemporalUnit.Second => 60,
-            TemporalUnit.Millisecond or TemporalUnit.Microsecond or TemporalUnit.Nanosecond => 1000,
-            _ => 0,
-        };
-    }
-
     /// <summary>GetDifferenceSettings(operation, options, unitGroup, disallowedUnits, fallbackSmallestUnit, smallestLargestDefaultUnit)</summary>
     public static DifferenceSettings GetDifferenceSettings(DifferenceOperation operation, JsObject options, TemporalUnitGroup unitGroup, bool disallowWeekAndDay, TemporalUnit fallbackSmallestUnit, TemporalUnit smallestLargestDefaultUnit)
     {
@@ -343,45 +245,7 @@ internal static partial class TemporalOperations
         var roundingIncrement = GetRoundingIncrementOption(options);
         var roundingMode = GetRoundingModeOption(options, TemporalRoundingMode.Trunc);
         var smallestUnit = GetTemporalUnitValuedOption(options, "smallestUnit", required: false);
-        ValidateTemporalUnitValue(largestUnit, unitGroup, TemporalUnit.Auto);
-        if (largestUnit == TemporalUnit.Unset)
-        {
-            largestUnit = TemporalUnit.Auto;
-        }
-
-        if (disallowWeekAndDay && largestUnit is TemporalUnit.Week or TemporalUnit.Day)
-            ThrowHelper.ThrowRangeError("The unit '" + GetUnitName(largestUnit) + "' is not allowed here");
-
-        ValidateTemporalUnitValue(smallestUnit, unitGroup);
-        if (smallestUnit == TemporalUnit.Unset)
-        {
-            smallestUnit = fallbackSmallestUnit;
-        }
-
-        if (disallowWeekAndDay && smallestUnit is TemporalUnit.Week or TemporalUnit.Day)
-            ThrowHelper.ThrowRangeError("The unit '" + GetUnitName(smallestUnit) + "' is not allowed here");
-
-        var defaultLargestUnit = LargerOfTwoTemporalUnits(smallestLargestDefaultUnit, smallestUnit);
-        if (largestUnit == TemporalUnit.Auto)
-        {
-            largestUnit = defaultLargestUnit;
-        }
-
-        if (LargerOfTwoTemporalUnits(largestUnit, smallestUnit) != largestUnit)
-            ThrowHelper.ThrowRangeError("The largest unit '" + GetUnitName(largestUnit) + "' is smaller than the smallest unit '" + GetUnitName(smallestUnit) + "'");
-
-        var maximum = MaximumTemporalDurationRoundingIncrement(smallestUnit);
-        if (maximum != 0)
-        {
-            ValidateTemporalRoundingIncrement(roundingIncrement, maximum, inclusive: false);
-        }
-
-        if (operation == DifferenceOperation.Since)
-        {
-            roundingMode = TemporalMath.NegateRoundingMode(roundingMode);
-        }
-
-        return new DifferenceSettings(smallestUnit, largestUnit, roundingMode, roundingIncrement);
+        return GetDifferenceSettings(operation, largestUnit, roundingIncrement, roundingMode, smallestUnit, unitGroup, disallowWeekAndDay, fallbackSmallestUnit, smallestLargestDefaultUnit);
     }
 
     /// <summary>

@@ -179,7 +179,7 @@ internal static class CldrGenerator
     ];
 
     /// <summary>The packages that embed the time zone database (tzdb.bin, the same file as the engine).</summary>
-    public static readonly string[] TimeZonePackages = ["Meziantou.Framework.Globalization.Dates", "Meziantou.Framework.Globalization.Locales"];
+    public static readonly string[] TimeZonePackages = ["Meziantou.Framework.Globalization.Dates", "Meziantou.Framework.Globalization.Locales", "Meziantou.Framework.Temporal"];
 
     private static async Task<bool> WritePackagesAsync(FullPath root, CldrJsonSource source, LocaleDataGenerator localeGenerator, string jsonVersion)
     {

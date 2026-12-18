@@ -1,24 +1,6 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.JavaScriptEngine;
-
-/// <summary>
-/// An available time zone identifier: an offset time zone (e.g. "+05:30") or an available named time zone of the IANA
-/// time zone database (the identifier keeps the case of the database, links are not canonicalized).
-/// </summary>
-internal sealed class TemporalTimeZone : CldrTimeZone
-{
-    private static TemporalTimeZone? s_utc;
-
-    private TemporalTimeZone(string identifier, int offsetMinutes, NamedTimeZone? zone, string primaryIdentifier)
-        : base(identifier, offsetMinutes, zone, primaryIdentifier)
-    {
-    }
-
-    public static TemporalTimeZone Utc => s_utc ??= FromNamed(TimeZoneDatabase.Default.TryGetTimeZone("UTC", out var record) ? record : throw new InvalidOperationException("The time zone database does not contain UTC"));
-
-    public static new TemporalTimeZone FromOffset(int offsetMinutes) => new(TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes), offsetMinutes, zone: null, TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes));
-
-    public static new TemporalTimeZone FromNamed(TimeZoneIdentifier record) => new(record.Identifier, 0, record.Zone, record.PrimaryIdentifier);
-}
 
 /// <summary>A Temporal.PlainDate ([[InitializedTemporalDate]]).</summary>
 internal sealed class JsPlainDate(JsObject? prototype, IsoDate isoDate, string calendar) : JsObject(prototype, ObjectClass.Temporal)
@@ -112,4 +94,36 @@ internal sealed class JsDuration : JsObject
     public double Microseconds { get; }
 
     public double Nanoseconds { get; }
+}
+
+/// <summary>The relativeTo option (GetTemporalRelativeToOption).</summary>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct RelativeToRecord(JsPlainDate? PlainRelativeTo, JsZonedDateTime? ZonedRelativeTo);
+
+/// <summary>The fields of a time-like object (TemporalTimeLike Record): NaN is unset.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal struct TemporalTimeLike
+{
+    public double Hour;
+    public double Minute;
+    public double Second;
+    public double Millisecond;
+    public double Microsecond;
+    public double Nanosecond;
+}
+
+/// <summary>A partial Duration Record: null is undefined.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal struct PartialDuration
+{
+    public double? Years;
+    public double? Months;
+    public double? Weeks;
+    public double? Days;
+    public double? Hours;
+    public double? Minutes;
+    public double? Seconds;
+    public double? Milliseconds;
+    public double? Microseconds;
+    public double? Nanoseconds;
 }

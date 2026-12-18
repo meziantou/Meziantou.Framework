@@ -772,6 +772,17 @@ public class BarCodeAdditionalTypesTests
         Assert.Equal("(93)2" + value, result.Text);
     }
 
+    [Fact]
+    public void CreateGs1DataBarExpanded_HashCharacter_Throws()
+    {
+        // '#' is valid in the data of AI 8010 (CSET 39), but the ISO/IEC 646 encodation of GS1 DataBar Expanded has no '#'
+        // (fuzz regression: it was encoded as a space)
+        var element = new Gs1Element("8010", "#:");
+
+        Assert.Throws<ArgumentException>(() => Barcode.CreateGs1DataBarExpanded(element));
+        Assert.Throws<ArgumentException>(() => Barcode.CreateGs1DataBarExpandedStacked(4, element));
+    }
+
     [Theory]
     [InlineData("8020600696033", "(01)80206006960331")]
     [InlineData("4252116464461", "(01)42521164644610")]

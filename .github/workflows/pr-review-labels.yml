@@ -4,6 +4,8 @@
 # - review:tests: the pull request deletes, renames, or removes or changes lines of a file of tests/. Adding files or
 #   lines does not count.
 # - review:public-api: the pull request adds, deletes, renames or modifies a file of ref/, whatever the change.
+# When the pull request adds dependencies, a comment lists them. The workflow updates the comment when the list changes,
+# and deletes it when the pull request no longer adds any.
 # eng/detect-pr-review-labels.cs compares the merge commit of the pull request with the target branch.
 #
 # GitHub restricts pull_request_target on public repositories, so the workflow runs on pull_request. The token of a pull
@@ -73,7 +75,7 @@ jobs:
         id: detect
         if: steps.fetch.outputs.available == 'true'
         run: |
-          dotnet run ./eng/detect-pr-review-labels.cs -- --base refs/pr/merge^1 --head refs/pr/merge
+          dotnet run ./eng/detect-pr-review-labels.cs -- --base refs/pr/merge^1 --head refs/pr/merge --dependencies-comment "$env:RUNNER_TEMP/dependencies-comment.md"
           if ($LASTEXITCODE -ne 0) { throw "Failed to detect the changes to review" }
 
       - name: Update the labels
@@ -122,4 +124,45 @@ jobs:
             else {
               Write-Host "$($label.Name): not needed"
             }
+          }
+
+      - name: Update the comment that lists the new dependencies
+        if: steps.fetch.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          function Invoke-GitHubApi([string[]]$Arguments) {
+            $output = gh api @Arguments
+            if ($LASTEXITCODE -ne 0) { throw "gh api $($Arguments -join ' ') failed" }
+            return $output
+          }
+
+          # The first line of the comment identifies it, see GetDependenciesComment in eng/detect-pr-review-labels.cs
+          $marker = '<!-- pr-review-labels:dependencies -->'
+          $commentPath = Join-Path $env:RUNNER_TEMP 'dependencies-comment.md'
+          $filter = '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("' + $marker + '"))) | {id, body} | @json'
+          $comments = @(Invoke-GitHubApi @("repos/$env:REPOSITORY/issues/$env:PR_NUMBER/comments", '--paginate', '--jq', $filter) | Where-Object { $_ } | ForEach-Object { ConvertFrom-Json $_ })
+
+          if (Test-Path $commentPath) {
+            $body = Get-Content -Raw $commentPath
+            if ($comments.Count -eq 0) {
+              Invoke-GitHubApi @("repos/$env:REPOSITORY/issues/$env:PR_NUMBER/comments", '-F', "body=@$commentPath") | Out-Null
+              Write-Host "Comment: added"
+            }
+            elseif ($comments[0].body.Replace("`r`n", "`n").Trim() -ne $body.Replace("`r`n", "`n").Trim()) {
+              Invoke-GitHubApi @('--method', 'PATCH', "repos/$env:REPOSITORY/issues/comments/$($comments[0].id)", '-F', "body=@$commentPath") | Out-Null
+              Write-Host "Comment: updated"
+            }
+            else {
+              Write-Host "Comment: already up to date"
+            }
+
+            $comments = @($comments | Select-Object -Skip 1)
+          }
+
+          foreach ($comment in $comments) {
+            Invoke-GitHubApi @('--method', 'DELETE', "repos/$env:REPOSITORY/issues/comments/$($comment.id)") | Out-Null
+            Write-Host "Comment: removed"
           }

@@ -1,0 +1,455 @@
+using System.Buffers.Binary;
+using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.WebCodecs;
+
+namespace Meziantou.Framework.WebPlatform.SystemCodecs.Tests;
+
+public sealed class SystemMediaCodecBackendTests
+{
+    private static readonly long[] VideoTimestamps = [0, 40000, 80000, 120000, 160000, 200000, 240000, 280000, 320000, 360000];
+
+    public static TheoryData<string> VideoFixtures => ["h264.mp4", "hevc.mp4", "vp8.webm", "vp9.webm", "av1.mp4"];
+
+    public static TheoryData<string> AudioFixtures => ["aac.m4a", "mp3.mp3", "opus.ogg", "vorbis.ogg", "flac.flac"];
+
+    [Fact]
+    public void Create_ReturnsBackendOnSupportedOperatingSystems()
+    {
+        var backend = SystemMediaCodecBackend.Create();
+        // Windows Server and the N editions of Windows have no Media Foundation unless its feature is installed
+        if (OperatingSystem.IsMacOS() || (OperatingSystem.IsWindows() && File.Exists(Path.Combine(Environment.SystemDirectory, "mfplat.dll"))))
+        {
+            Assert.NotNull(backend);
+        }
+    }
+
+    [Fact]
+    public void Create_RejectsUnsupportedPixelFormats()
+    {
+        Assert.Throws<ArgumentException>(() => SystemMediaCodecBackend.Create(new SystemMediaCodecOptions { VideoPixelFormat = VideoPixelFormat.I420 }));
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_Nv12(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions { PreferSoftwareDecoding = true });
+        var config = fixture.CreateVideoConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        var frames = DecodeAll(backend, config, fixture.VideoChunks());
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_Bgra(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions { VideoPixelFormat = VideoPixelFormat.BGRA });
+        var config = fixture.CreateVideoConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        var frames = DecodeAll(backend, config, fixture.VideoChunks());
+        AssertVideoFrames(frames, VideoPixelFormat.BGRA);
+    }
+
+    [Theory]
+    [InlineData("h264.mp4")]
+    [InlineData("hevc.mp4")]
+    public void DecodeVideo_AnnexB(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new VideoDecoderConfig { Codec = fixture.Codec };
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        // Without a description, the chunks are in the Annex B format, and the key frames have the parameter sets
+        var isHevc = name.StartsWith("hevc", StringComparison.Ordinal);
+        var parameterSets = ReadParameterSets(fixture.Description!, isHevc);
+        var chunks = fixture.Packets.Select(packet => new EncodedVideoChunk(new EncodedVideoChunkInit
+        {
+            Type = packet.IsKey ? EncodedVideoChunkType.Key : EncodedVideoChunkType.Delta,
+            Timestamp = packet.Timestamp,
+            Data = ToAnnexB(packet.Data, packet.IsKey ? parameterSets : []),
+        }));
+
+        var frames = DecodeAll(backend, config, chunks);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_ResetThenDecodeAgain(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = fixture.CreateVideoConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        using var decoder = backend.CreateVideoDecoder(config)!;
+        foreach (var chunk in fixture.VideoChunks().Take(3))
+        {
+            foreach (var frame in decoder.Decode(chunk))
+            {
+                frame.Close();
+            }
+        }
+
+        decoder.Reset();
+        var frames = new List<VideoFrame>();
+        foreach (var chunk in fixture.VideoChunks())
+        {
+            frames.AddRange(decoder.Decode(chunk));
+        }
+
+        frames.AddRange(decoder.Flush());
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_InvalidData_Throws(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = fixture.CreateVideoConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        using var decoder = backend.CreateVideoDecoder(config)!;
+        var garbage = Enumerable.Range(0, 64).Select(i => (byte)((i * 73) + 11)).ToArray();
+        var exception = Record.Exception(() =>
+        {
+            decoder.Decode(new EncodedVideoChunk(new EncodedVideoChunkInit { Type = EncodedVideoChunkType.Key, Timestamp = 0, Data = garbage }));
+            decoder.Flush();
+        });
+
+        // A decoder may conceal the errors, but it must not crash: when it reports them, it throws InvalidDataException
+        Assert.True(exception is null or InvalidDataException, exception?.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(AudioFixtures))]
+    public void DecodeAudio(string name)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = fixture.CreateAudioConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        using var decoder = backend.CreateAudioDecoder(config)!;
+        var outputs = new List<AudioData>();
+        foreach (var chunk in fixture.AudioChunks())
+        {
+            outputs.AddRange(decoder.Decode(chunk));
+        }
+
+        outputs.AddRange(decoder.Flush());
+        AssertSine(outputs, fixture.SampleRate);
+    }
+
+    [Fact]
+    public void DecodeAudio_AdtsWithoutDescription()
+    {
+        var fixture = MediaFixture.Load("aac.m4a");
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new AudioDecoderConfig { Codec = fixture.Codec, SampleRate = fixture.SampleRate, NumberOfChannels = fixture.NumberOfChannels };
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        using var decoder = backend.CreateAudioDecoder(config)!;
+        var outputs = new List<AudioData>();
+        foreach (var packet in fixture.Packets)
+        {
+            outputs.AddRange(decoder.Decode(new EncodedAudioChunk(new EncodedAudioChunkInit
+            {
+                Type = EncodedAudioChunkType.Key,
+                Timestamp = packet.Timestamp,
+                Data = ToAdts(packet.Data, fixture.Description!),
+            })));
+        }
+
+        outputs.AddRange(decoder.Flush());
+        AssertSine(outputs, fixture.SampleRate);
+    }
+
+    [Theory]
+    [InlineData("pcm-s16", 2, AudioSampleFormat.S16)]
+    [InlineData("pcm-u8", 1, AudioSampleFormat.U8)]
+    [InlineData("pcm-s24", 3, AudioSampleFormat.S32)]
+    [InlineData("pcm-f32", 4, AudioSampleFormat.F32)]
+    [InlineData("ulaw", 1, AudioSampleFormat.S16)]
+    [InlineData("alaw", 1, AudioSampleFormat.S16)]
+    public void DecodeAudio_Pcm(string codec, int bytesPerSample, AudioSampleFormat expectedFormat)
+    {
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = new AudioDecoderConfig { Codec = codec, SampleRate = 8000, NumberOfChannels = 2 };
+        Assert.True(backend.IsConfigSupported(config));
+
+        using var decoder = backend.CreateAudioDecoder(config)!;
+        var output = Assert.Single(decoder.Decode(new EncodedAudioChunk(new EncodedAudioChunkInit { Type = EncodedAudioChunkType.Key, Timestamp = 1000, Data = new byte[bytesPerSample * 2 * 10] })));
+        Assert.Equal(expectedFormat, output.Format);
+        Assert.Equal(10u, output.NumberOfFrames);
+        Assert.Equal(2u, output.NumberOfChannels);
+        Assert.Equal(1000, output.Timestamp);
+    }
+
+    [Fact]
+    public void IsConfigSupported_RejectsInvalidCodecStrings()
+    {
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        Assert.False(backend.IsConfigSupported(new VideoDecoderConfig { Codec = "vp9" }));
+        Assert.False(backend.IsConfigSupported(new VideoDecoderConfig { Codec = "opus" }));
+        Assert.False(backend.IsConfigSupported(new AudioDecoderConfig { Codec = "avc1.64000a", SampleRate = 48000, NumberOfChannels = 2 }));
+        Assert.Null(backend.CreateVideoDecoder(new VideoDecoderConfig { Codec = "unknown" }));
+    }
+
+    [Fact]
+    public void BrowsingContextOptions_DecodeTheMediaElements()
+    {
+        #region SystemMediaCodecBackend_BrowsingContextOptions
+        // The codecs of the operating system, or null on an operating system without codec library
+        var codecs = SystemMediaCodecBackend.Create();
+        var options = new Dom.BrowsingContextOptions
+        {
+            // WebCodecs, MediaRecorder, MediaCapabilities and decodeAudioData()
+            MediaCodecs = codecs,
+
+            // The media elements: the resources whose codecs the operating system decodes are decoded, the other ones are only read
+            MediaBackend = codecs is null
+                ? MetadataMediaBackend.Instance
+                : MediaBackend.Combine(new DecodingMediaBackend(codecs), MetadataMediaBackend.Instance),
+        };
+        #endregion
+
+        Assert.NotNull(options.MediaBackend);
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodingMediaBackend_GivesTheFrameOfThePosition(string name)
+    {
+        var codecs = CreateBackend(new SystemMediaCodecOptions());
+        Assert.SkipUnless(codecs.IsConfigSupported(MediaFixture.Load(name).CreateVideoConfig()), "The operating system has no decoder for " + name);
+
+        var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+        var resource = new MediaResource("https://example.com/" + name, contentType: null, content, isComplete: true, isVideoElement: true, TimeProvider.System);
+        using var player = new DecodingMediaBackend(codecs).CreatePlayer(resource);
+        Assert.NotNull(player);
+        Assert.True(player.ProvidesVideoFrames);
+
+        foreach (var index in new[] { 0, 4, 9, 2, 7 })
+        {
+            player.Seek((index * 0.04) + 0.01);
+            var frame = player.GetVideoFrame();
+            Assert.NotNull(frame);
+            Assert.Equal((64, 64), (frame.Width, frame.Height));
+            var pixels = frame.Pixels.ToArray();
+            var gray = 16 + (20 * index);
+            AssertPixel(pixels, 16, 16, gray, gray, gray, $"frame {index}, top left");
+            AssertPixel(pixels, 48, 48, 0, 0, 255, $"frame {index}, bottom right");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AudioFixtures))]
+    public void DecodingMediaBackend_GivesTheAudio(string name)
+    {
+        var codecs = CreateBackend(new SystemMediaCodecOptions());
+        Assert.SkipUnless(codecs.IsConfigSupported(MediaFixture.Load(name).CreateAudioConfig()), "The operating system has no decoder for " + name);
+
+        var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+        var resource = new MediaResource("https://example.com/" + name, contentType: null, content, isComplete: true, isVideoElement: false, TimeProvider.System);
+        using var player = new DecodingMediaBackend(codecs).CreatePlayer(resource);
+        Assert.NotNull(player);
+
+        // 100ms from the middle of the sine of 1 kHz, amplitude 1/8
+        var channels = player.AudioChannelCount;
+        var samples = new float[player.AudioSampleRate / 10 * channels];
+        player.ReadAudio(player.AudioSampleRate / 5, samples);
+        var rms = Math.Sqrt(samples.Average(sample => (double)sample * sample));
+        Assert.True(rms is > 0.08 and < 0.097, $"RMS {rms}");
+    }
+
+    [Theory]
+    [MemberData(nameof(AudioFixtures))]
+    public void DecodeAudioData_DecodesWithTheCodecs(string name)
+    {
+        var codecs = CreateBackend(new SystemMediaCodecOptions());
+        Assert.SkipUnless(codecs.IsConfigSupported(MediaFixture.Load(name).CreateAudioConfig()), "The operating system has no decoder for " + name);
+
+        var content = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+        var decoded = WebAudio.Decoding.AudioDecoder.Decode(content, 48000, codecs);
+        Assert.Equal(48000f, decoded.SampleRate);
+        Assert.Equal(2, decoded.Channels.Length);
+
+        // 0.5 second of audio, with the padding of the last packet of some codecs
+        var duration = decoded.Channels[0].Length / 48000.0;
+        Assert.True(duration is >= 0.49 and < 0.6, $"Duration {duration}");
+        var rms = Math.Sqrt(decoded.Channels[0].AsSpan(4800, 9600).ToArray().Average(sample => (double)sample * sample));
+        Assert.True(rms is > 0.08 and < 0.097, $"RMS {rms}");
+    }
+
+    private static MediaCodecBackend CreateBackend(SystemMediaCodecOptions options)
+    {
+        var backend = SystemMediaCodecBackend.Create(options);
+        Assert.SkipWhen(backend is null, "The operating system has no codec library");
+        return backend;
+    }
+
+    private static List<VideoFrame> DecodeAll(MediaCodecBackend backend, VideoDecoderConfig config, IEnumerable<EncodedVideoChunk> chunks)
+    {
+        using var decoder = backend.CreateVideoDecoder(config);
+        Assert.NotNull(decoder);
+        var frames = new List<VideoFrame>();
+        foreach (var chunk in chunks)
+        {
+            frames.AddRange(decoder.Decode(chunk));
+        }
+
+        frames.AddRange(decoder.Flush());
+        return frames;
+    }
+
+    private static void AssertVideoFrames(List<VideoFrame> frames, VideoPixelFormat expectedFormat)
+    {
+        Assert.Equal(VideoTimestamps, frames.Select(frame => frame.Timestamp));
+        for (var i = 0; i < frames.Count; i++)
+        {
+            var frame = frames[i];
+            Assert.Equal(expectedFormat, frame.Format);
+            Assert.Equal(64u, frame.DisplayWidth);
+            Assert.Equal(64u, frame.DisplayHeight);
+
+            var options = new VideoFrameCopyToOptions { Format = VideoPixelFormat.RGBA };
+            var pixels = new byte[frame.AllocationSize(options)];
+            frame.CopyPixelsTo(pixels, options);
+            var gray = 16 + (20 * i);
+            AssertPixel(pixels, 16, 16, gray, gray, gray, $"frame {i}, top left");
+            AssertPixel(pixels, 48, 16, 255, 0, 0, $"frame {i}, top right");
+            AssertPixel(pixels, 16, 48, 0, 255, 0, $"frame {i}, bottom left");
+            AssertPixel(pixels, 48, 48, 0, 0, 255, $"frame {i}, bottom right");
+            frame.Close();
+        }
+    }
+
+    private static void AssertPixel(byte[] pixels, int x, int y, int red, int green, int blue, string location)
+    {
+        // Lossy codecs, chroma subsampling and the YUV conversion: a tolerance of a few units
+        const int Tolerance = 24;
+        var index = ((y * 64) + x) * 4;
+        var actual = (pixels[index], pixels[index + 1], pixels[index + 2]);
+        Assert.True(
+            Math.Abs(actual.Item1 - red) <= Tolerance && Math.Abs(actual.Item2 - green) <= Tolerance && Math.Abs(actual.Item3 - blue) <= Tolerance,
+            $"{location}: expected ({red}, {green}, {blue}), actual {actual}");
+    }
+
+    private static void AssertSine(List<AudioData> outputs, uint expectedSampleRate)
+    {
+        Assert.NotEmpty(outputs);
+        var samples = new List<float>();
+        foreach (var output in outputs)
+        {
+            Assert.Equal(2u, output.NumberOfChannels);
+            Assert.Equal((float)expectedSampleRate, output.SampleRate);
+            var buffer = new byte[output.NumberOfFrames * sizeof(float)];
+            output.CopyTo(buffer, new AudioDataCopyToOptions { PlaneIndex = 0, Format = AudioSampleFormat.F32Planar });
+            for (var i = 0; i < buffer.Length; i += sizeof(float))
+            {
+                samples.Add(System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(buffer.AsSpan(i)));
+            }
+
+            output.Close();
+        }
+
+        for (var i = 1; i < outputs.Count; i++)
+        {
+            Assert.True(outputs[i].Timestamp > outputs[i - 1].Timestamp);
+        }
+
+        // 0.5 second, with the priming and the padding of the encoders
+        var duration = samples.Count / (double)expectedSampleRate;
+        Assert.InRange(duration, 0.45, 0.6);
+
+        // The middle of the signal: a sine of amplitude 1/8 has a root mean square of 0.0884
+        var middle = samples.Skip(samples.Count / 4).Take(samples.Count / 2).ToArray();
+        var rms = Math.Sqrt(middle.Sum(sample => (double)sample * sample) / middle.Length);
+        Assert.InRange(rms, 0.08, 0.097);
+    }
+
+    private static List<byte[]> ReadParameterSets(byte[] description, bool isHevc)
+    {
+        var result = new List<byte[]>();
+        if (!isHevc)
+        {
+            var index = 5;
+            for (var list = 0; list < 2; list++)
+            {
+                var count = list == 0 ? description[index++] & 0x1F : description[index++];
+                for (var i = 0; i < count; i++)
+                {
+                    var length = BinaryPrimitives.ReadUInt16BigEndian(description.AsSpan(index));
+                    result.Add(description.AsSpan(index + 2, length).ToArray());
+                    index += 2 + length;
+                }
+            }
+
+            return result;
+        }
+
+        var position = 23;
+        for (var array = 0; array < description[22]; array++)
+        {
+            var count = BinaryPrimitives.ReadUInt16BigEndian(description.AsSpan(position + 1));
+            position += 3;
+            for (var i = 0; i < count; i++)
+            {
+                var length = BinaryPrimitives.ReadUInt16BigEndian(description.AsSpan(position));
+                result.Add(description.AsSpan(position + 2, length).ToArray());
+                position += 2 + length;
+            }
+        }
+
+        return result;
+    }
+
+    private static byte[] ToAnnexB(byte[] lengthPrefixed, List<byte[]> parameterSets)
+    {
+        var result = new List<byte>();
+        foreach (var unit in parameterSets)
+        {
+            result.AddRange([0, 0, 0, 1]);
+            result.AddRange(unit);
+        }
+
+        var index = 0;
+        while (index < lengthPrefixed.Length)
+        {
+            var length = BinaryPrimitives.ReadInt32BigEndian(lengthPrefixed.AsSpan(index));
+            result.AddRange([0, 0, 0, 1]);
+            result.AddRange(lengthPrefixed.AsSpan(index + 4, length).ToArray());
+            index += 4 + length;
+        }
+
+        return [.. result];
+    }
+
+    private static byte[] ToAdts(byte[] packet, byte[] audioSpecificConfig)
+    {
+        var objectType = audioSpecificConfig[0] >> 3;
+        var frequencyIndex = ((audioSpecificConfig[0] & 7) << 1) | (audioSpecificConfig[1] >> 7);
+        var channels = (audioSpecificConfig[1] >> 3) & 0xF;
+        var length = packet.Length + 7;
+        byte[] header =
+        [
+            0xFF,
+            0xF1,
+            (byte)(((objectType - 1) << 6) | (frequencyIndex << 2) | (channels >> 2)),
+            (byte)(((channels & 3) << 6) | (length >> 11)),
+            (byte)((length >> 3) & 0xFF),
+            (byte)(((length & 7) << 5) | 0x1F),
+            0xFC,
+        ];
+        return [.. header, .. packet];
+    }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Meziantou.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Meziantou.Framework.WebPlatform.SystemCodecs</RootNamespace>
+    <Version>1.0.0</Version>
+    <!-- The codecs are native libraries of the operating system (VideoToolbox, Media Foundation, GStreamer): they cannot run in the browser -->
+    <IsBrowserCompatible>false</IsBrowserCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableDocumentationWarnings>false</DisableDocumentationWarnings>
+    <Description>Decodes the audio and the video of Meziantou.Framework.WebPlatform (WebCodecs, media elements, Web Audio) with the codecs of the operating system: VideoToolbox and AudioToolbox on macOS, Media Foundation on Windows, GStreamer on Linux. No native code is shipped with the package.</Description>
+    <PackageTags>html;dom;webcodecs;video;audio;codec;decoder;videotoolbox;audiotoolbox;mediafoundation;gstreamer</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Tests" />
+  </ItemGroup>
+</Project>

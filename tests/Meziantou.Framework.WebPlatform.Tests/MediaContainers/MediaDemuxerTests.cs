@@ -1,0 +1,269 @@
+using System.Text.Json;
+using Meziantou.Framework.WebPlatform.Media.Containers.Demuxing;
+
+namespace Meziantou.Framework.WebPlatform.Tests.MediaContainers;
+
+/// <summary>
+/// The demuxers compared with FFmpeg: the fixtures of <c>MediaContainers/Fixtures</c> (<c>generate.py</c>) have the packets that
+/// FFmpeg demuxes from each file.
+/// </summary>
+public sealed class MediaDemuxerTests
+{
+    public static TheoryData<string> Fixtures => ["h264.mp4", "hevc.mp4", "vp8.webm", "vp9.webm", "av1.mp4", "aac.m4a", "mp3.mp3", "opus.ogg", "vorbis.ogg", "flac.flac"];
+
+    internal static string FixturePath(string name) => Path.Combine(TestPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Tests", "MediaContainers", "Fixtures", name);
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Demux_MatchesFFmpeg(string name)
+    {
+        var expected = ExpectedFixture.Load(name);
+        var demuxer = MediaDemuxer.Create(File.ReadAllBytes(FixturePath(name)), isComplete: true);
+        Assert.NotNull(demuxer);
+        Assert.Null(demuxer.Error);
+        Assert.True(demuxer.HasTracks);
+
+        var track = Assert.Single(demuxer.Tracks);
+        Assert.Equal(expected.Codec, track.Codec);
+        if (track.Codec is "vorbis")
+        {
+            // FFmpeg replaces the comment header with a shorter one: compare the identification and setup headers
+            var expectedHeaders = SplitXiphHeaders(expected.Description!);
+            var actualHeaders = SplitXiphHeaders(track.Description!);
+            Assert.Equal(expectedHeaders[0], actualHeaders[0]);
+            Assert.Equal(expectedHeaders[2], actualHeaders[2]);
+            Assert.Equal(3, actualHeaders[1][0]);
+        }
+        else
+        {
+            Assert.Equal(expected.Description, track.Description);
+        }
+
+        if (expected.CodedWidth > 0)
+        {
+            Assert.Equal(expected.CodedWidth, track.CodedWidth);
+            Assert.Equal(expected.CodedHeight, track.CodedHeight);
+        }
+        else
+        {
+            Assert.Equal(expected.SampleRate, track.SampleRate);
+            Assert.Equal(expected.NumberOfChannels, track.ChannelCount);
+        }
+
+        AssertPackets(expected, ReadAll(demuxer));
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Demux_ProgressiveDownload(string name)
+    {
+        var expected = ExpectedFixture.Load(name);
+        var content = File.ReadAllBytes(FixturePath(name));
+        MediaDemuxer? demuxer = null;
+        var packets = new List<MediaDemuxedPacket>();
+        for (var length = 37; ; length = Math.Min(content.Length, length + 97))
+        {
+            var isComplete = length == content.Length;
+            var received = content.AsMemory(0, length);
+            if (demuxer is null)
+            {
+                demuxer = MediaDemuxer.Create(received, isComplete);
+            }
+            else
+            {
+                demuxer.Update(received, isComplete);
+            }
+
+            if (demuxer is not null)
+            {
+                Assert.Null(demuxer.Error);
+                while (demuxer.TryReadPacket(out var packet) == MediaDemuxerReadStatus.Packet)
+                {
+                    packets.Add(packet);
+                }
+            }
+
+            if (isComplete)
+                break;
+        }
+
+        Assert.NotNull(demuxer);
+        Assert.Equal(MediaDemuxerReadStatus.EndOfStream, demuxer.TryReadPacket(out _));
+        AssertPackets(expected, packets);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Seek_RestartsAtPrecedingKeyPacket(string name)
+    {
+        var expected = ExpectedFixture.Load(name);
+        var demuxer = MediaDemuxer.Create(File.ReadAllBytes(FixturePath(name)), isComplete: true)!;
+        var all = ReadAll(demuxer);
+        var target = all[all.Count / 2].Timestamp;
+
+        Assert.True(demuxer.Seek(target));
+        Assert.Equal(MediaDemuxerReadStatus.Packet, demuxer.TryReadPacket(out var first));
+        Assert.True(first.IsKey);
+        Assert.True(first.Timestamp <= target);
+        var expectedKey = expected.Packets.Where(packet => packet.IsKey && packet.Timestamp <= target).MaxBy(packet => packet.Timestamp)!;
+        Assert.Equal(expectedKey.Timestamp, first.Timestamp, tolerance: 1);
+
+        Assert.True(demuxer.Seek(all[0].Timestamp));
+        Assert.Equal(all.Count, ReadAll(demuxer).Count);
+    }
+
+    private static byte[][] SplitXiphHeaders(byte[] description)
+    {
+        var count = description[0] + 1;
+        var lengths = new int[count];
+        var offset = 1;
+        for (var i = 0; i < count - 1; i++)
+        {
+            int value;
+            do
+            {
+                value = description[offset++];
+                lengths[i] += value;
+            }
+            while (value == 255);
+        }
+
+        var headers = new byte[count][];
+        for (var i = 0; i < count; i++)
+        {
+            var length = i == count - 1 ? description.Length - offset : lengths[i];
+            headers[i] = description.AsSpan(offset, length).ToArray();
+            offset += length;
+        }
+
+        return headers;
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Demux_TruncatedFile_DoesNotThrow(string name)
+    {
+        var content = File.ReadAllBytes(FixturePath(name));
+        for (var length = 0; length < content.Length; length += 61)
+        {
+            var demuxer = MediaDemuxer.Create(content.AsMemory(0, length), isComplete: true);
+            if (demuxer is not null)
+            {
+                ReadAll(demuxer);
+            }
+        }
+    }
+
+    [Fact]
+    public void Demux_Wav()
+    {
+        var samples = new byte[10000 * 4];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (byte)i;
+        }
+
+        var file = CreateWav(channels: 2, sampleRate: 8000, bitsPerSample: 16, samples);
+        var demuxer = MediaDemuxer.Create(file, isComplete: true)!;
+        var track = Assert.Single(demuxer.Tracks);
+        Assert.Equal("pcm-s16", track.Codec);
+        Assert.Equal(8000, track.SampleRate);
+        Assert.Equal(2, track.ChannelCount);
+        Assert.Equal(1_250_000, demuxer.Duration);
+
+        var packets = ReadAll(demuxer);
+        Assert.Equal([0, 512_000, 1_024_000], packets.Select(packet => packet.Timestamp));
+        Assert.Equal(samples, packets.SelectMany(packet => packet.Data.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x08, (byte)'f', (byte)'t', (byte)'y', (byte)'p' }, "mp4")]
+    [InlineData(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }, "webm")]
+    [InlineData(new byte[] { (byte)'O', (byte)'g', (byte)'g', (byte)'S' }, "ogg")]
+    [InlineData(new byte[] { (byte)'f', (byte)'L', (byte)'a', (byte)'C' }, "flac")]
+    [InlineData(new byte[] { 1, 2, 3, 4 }, null)]
+    public void Sniff(byte[] data, string? expected)
+    {
+        Assert.Equal(expected, MediaDemuxer.Sniff(data));
+    }
+
+    internal static byte[] CreateWav(int channels, int sampleRate, int bitsPerSample, byte[] samples)
+    {
+        var blockAlign = channels * bitsPerSample / 8;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + samples.Length);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)channels);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * blockAlign);
+        writer.Write((short)blockAlign);
+        writer.Write((short)bitsPerSample);
+        writer.Write("data"u8);
+        writer.Write(samples.Length);
+        writer.Write(samples);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    private static List<MediaDemuxedPacket> ReadAll(MediaDemuxer demuxer)
+    {
+        var result = new List<MediaDemuxedPacket>();
+        while (demuxer.TryReadPacket(out var packet) == MediaDemuxerReadStatus.Packet)
+        {
+            result.Add(packet);
+        }
+
+        return result;
+    }
+
+    private static void AssertPackets(ExpectedFixture expected, List<MediaDemuxedPacket> actual)
+    {
+        Assert.Equal(expected.Packets.Count, actual.Count);
+        for (var i = 0; i < actual.Count; i++)
+        {
+            var expectedPacket = expected.Packets[i];
+            var actualPacket = actual[i];
+            Assert.True(expectedPacket.Data.AsSpan().SequenceEqual(actualPacket.Data.Span), $"Packet {i}: the data differs");
+            Assert.True(Math.Abs(expectedPacket.Timestamp - actualPacket.Timestamp) <= 1, $"Packet {i}: expected timestamp {expectedPacket.Timestamp}, actual {actualPacket.Timestamp}");
+            Assert.True(expectedPacket.IsKey == actualPacket.IsKey, $"Packet {i}: expected key {expectedPacket.IsKey}");
+        }
+    }
+
+    internal sealed record ExpectedPacket(long Timestamp, long Duration, bool IsKey, byte[] Data);
+
+    internal sealed class ExpectedFixture
+    {
+        public required string Codec { get; init; }
+        public byte[]? Description { get; init; }
+        public int CodedWidth { get; init; }
+        public int CodedHeight { get; init; }
+        public int SampleRate { get; init; }
+        public int NumberOfChannels { get; init; }
+        public required List<ExpectedPacket> Packets { get; init; }
+
+        public static ExpectedFixture Load(string name)
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(FixturePath(name + ".json")));
+            var root = document.RootElement;
+            return new ExpectedFixture
+            {
+                Codec = root.GetProperty("codec").GetString()!,
+                Description = root.GetProperty("description").ValueKind == JsonValueKind.String ? Convert.FromBase64String(root.GetProperty("description").GetString()!) : null,
+                CodedWidth = root.TryGetProperty("codedWidth", out var width) ? width.GetInt32() : 0,
+                CodedHeight = root.TryGetProperty("codedHeight", out var height) ? height.GetInt32() : 0,
+                SampleRate = root.TryGetProperty("sampleRate", out var sampleRate) ? sampleRate.GetInt32() : 0,
+                NumberOfChannels = root.TryGetProperty("numberOfChannels", out var channels) ? channels.GetInt32() : 0,
+                Packets = [.. root.GetProperty("packets").EnumerateArray().Select(packet => new ExpectedPacket(
+                    packet.GetProperty("timestamp").GetInt64(),
+                    packet.GetProperty("duration").GetInt64(),
+                    packet.GetProperty("key").GetBoolean(),
+                    Convert.FromBase64String(packet.GetProperty("data").GetString()!)))],
+            };
+        }
+    }
+}

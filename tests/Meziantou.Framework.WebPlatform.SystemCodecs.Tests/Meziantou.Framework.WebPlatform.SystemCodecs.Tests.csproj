@@ -1,0 +1,20 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- The tests of the codecs of the operating system: the media fixtures of Meziantou.Framework.WebPlatform.Tests decoded by VideoToolbox, Media Foundation or GStreamer. A codec that the machine does not have skips its tests -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <!-- The tests use the assertions of xUnit.net -->
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- Test method names describe behavior with underscores -->
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.SystemCodecs\Meziantou.Framework.WebPlatform.SystemCodecs.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.json;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp4;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.webm;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.m4a;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp3;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.ogg;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.flac" Link="Fixtures\%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

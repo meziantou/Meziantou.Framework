@@ -383,6 +383,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.JavaScript\Meziantou.Framework.WebPlatform.JavaScript.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.PdfRendering\Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.SystemCodecs\Meziantou.Framework.WebPlatform.SystemCodecs.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Wasm\Meziantou.Framework.WebPlatform.Wasm.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebTransport\Meziantou.Framework.WebTransport.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Win32.CredentialManager\Meziantou.Framework.Win32.CredentialManager.csproj" />
@@ -762,6 +763,7 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.WebPlatform.Imaging" />
     <TrimmerRootAssembly Include="Meziantou.Framework.WebPlatform.JavaScript" />
     <TrimmerRootAssembly Include="Meziantou.Framework.WebPlatform.PdfRendering" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.WebPlatform.SystemCodecs" />
     <TrimmerRootAssembly Include="Meziantou.Framework.WebPlatform.Wasm" />
     <TrimmerRootAssembly Include="Meziantou.Framework.WebTransport" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Win32.CredentialManager" />

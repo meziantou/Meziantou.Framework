@@ -314,11 +314,9 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Equal(DisplayColor.FromRgb(0, 128, 0), item.Paint.Color);
     }
 
-    [Fact(Timeout = 60_000)]
-    public async Task Use_ElementsPaintedByAFanOutAreLimited()
+    [Fact(DisableParallelization = true)]
+    public void Use_ElementsPaintedByAFanOutAreLimited()
     {
-        await Task.Yield();
-
         // Each group references the previous one 10 times: 10^8 instances of the rect, under the depth limit of the use elements
         var groups = new StringBuilder("<g id=g0><rect width=1 height=1 /></g>");
         for (var i = 1; i <= 8; i++)
@@ -333,16 +331,13 @@ public sealed class SvgPaintingTests : IDisposable
         }
 
         var document = Parse($"<svg width=100 height=100 style='display: block'><defs>{groups}</defs><use href='#g8'/></svg>");
-        var count = Items(document).OfType<DrawPathItem>().Count();
-        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var count = CpuTimeBudget.Run("Painting a fan-out of use elements", TimeSpan.FromSeconds(10), () => Items(document).OfType<DrawPathItem>().Count());
         Assert.InRange(count, 10_000, 100_000);
     }
 
-    [Fact(Timeout = 60_000)]
-    public async Task Marker_ElementsPaintedByAMarkerInItsOwnContentAreLimited()
+    [Fact(DisableParallelization = true)]
+    public void Marker_ElementsPaintedByAMarkerInItsOwnContentAreLimited()
     {
-        await Task.Yield();
-
         // The path of the marker has 10 vertices whose marker-mid is the marker: 8^16 instances under the depth limit of the markers
         var document = Parse("""
             <svg width=100 height=100 style='display: block'>
@@ -350,16 +345,13 @@ public sealed class SvgPaintingTests : IDisposable
               <path d='M10 10 L20 10 L30 10' fill=none stroke=black marker-mid='url(#m)'/>
             </svg>
             """);
-        var count = Items(document).OfType<DrawPathItem>().Count();
-        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var count = CpuTimeBudget.Run("Painting a marker in its own content", TimeSpan.FromSeconds(5), () => Items(document).OfType<DrawPathItem>().Count());
         Assert.InRange(count, 10_000, 100_001);
     }
 
-    [Fact(Timeout = 60_000)]
-    public async Task FeImage_ElementsPaintedByAFanOutAreLimited()
+    [Fact(DisableParallelization = true)]
+    public void FeImage_ElementsPaintedByAFanOutAreLimited()
     {
-        await Task.Yield();
-
         // Each of the 200 feImage primitives of the filter paints a rect filtered by the same filter: 200^4 nested images under
         // the depth limit of feImage. The primitives of the filters built for the painted rects are counted.
         var images = new StringBuilder();
@@ -369,8 +361,9 @@ public sealed class SvgPaintingTests : IDisposable
         }
 
         var document = Parse($"<svg width=100 height=100 style='display: block'><filter id=f>{images}</filter><defs><rect id=r width=10 height=10 filter='url(#f)'/></defs><rect width=10 height=10 filter='url(#f)'/></svg>");
+        var displayList = CpuTimeBudget.Run("Painting a fan-out of feImage primitives", TimeSpan.FromSeconds(5), () => document.GetDisplayList()!);
         var count = 0L;
-        var lists = new Stack<DisplayList>([document.GetDisplayList()!]);
+        var lists = new Stack<DisplayList>([displayList]);
         while (lists.TryPop(out var list))
         {
             foreach (var item in list.Items)
@@ -389,7 +382,6 @@ public sealed class SvgPaintingTests : IDisposable
             }
         }
 
-        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         Assert.InRange(count, 1_000, 200_000);
     }
 

@@ -140,12 +140,15 @@ jobs:
           }
 
           $arguments = @("-mt", "--configuration", "Release", "/p:IsOfficialBuild=true", "/p:SkipUnsupportedPlatforms=false")
-          foreach ($framework in "net10.0", "net11.0") {
+          # The analyzed compilations are built one target framework at a time
+          $frameworks = dotnet msbuild $project /p:Configuration=Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false -getProperty:TargetFrameworks
+          if ($LASTEXITCODE -ne 0 -or -not $frameworks) { throw "Failed to read the target frameworks of $project" }
+          foreach ($framework in $frameworks.Split(";", [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries)) {
             dotnet build $project @arguments --framework $framework /bl:build.webplatform.$framework.binlog
             if ($LASTEXITCODE -ne 0) { throw "Failed to build $project for $framework" }
           }
 
-          # Without the analyzers, the two compilations of this variant need less than half the memory
+          # Without the analyzers, the compilations of this variant need less than half the memory: they build together
           dotnet build $project @arguments /p:WebPlatformIdlMetadata=true /bl:build.webplatform.idlmetadata.binlog
           if ($LASTEXITCODE -ne 0) { throw "Failed to build $project with WebPlatformIdlMetadata" }
 

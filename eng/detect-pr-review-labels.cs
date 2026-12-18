@@ -19,24 +19,31 @@ using Meziantou.Framework.DependencyScanning;
 // must only read the files of the pull request, never run them.
 string? baseRevision = null;
 var headRevision = "HEAD";
+string? dependenciesCommentPath = null;
 
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
         case "--help" or "-h":
-            Console.WriteLine("Usage: dotnet run ./eng/detect-pr-review-labels.cs -- --base <revision> [--head <revision>]");
+            Console.WriteLine("Usage: dotnet run ./eng/detect-pr-review-labels.cs -- --base <revision> [--head <revision>] [--dependencies-comment <path>]");
             Console.WriteLine("Detects new dependencies, changes to existing tests and changes to the public API between two revisions.");
             Console.WriteLine("Writes dependencies=true|false, tests=true|false and public_api=true|false to $GITHUB_OUTPUT when it is set.");
             Console.WriteLine("Options:");
             Console.WriteLine("  --base <revision>   The revision of the target branch");
             Console.WriteLine("  --head <revision>   The revision of the pull request (default: HEAD)");
+            Console.WriteLine("  --dependencies-comment <path>");
+            Console.WriteLine("                      Writes the Markdown comment that lists the new dependencies to this file, or deletes");
+            Console.WriteLine("                      the file when there is none");
             return 0;
         case "--base" when i + 1 < args.Length:
             baseRevision = args[++i];
             break;
         case "--head" when i + 1 < args.Length:
             headRevision = args[++i];
+            break;
+        case "--dependencies-comment" when i + 1 < args.Length:
+            dependenciesCommentPath = args[++i];
             break;
         default:
             Console.Error.WriteLine($"Unknown argument '{args[i]}'. Use --help to list the options.");
@@ -99,9 +106,50 @@ else
 }
 
 Console.WriteLine(summary);
+if (dependenciesCommentPath is not null)
+{
+    if (newDependencies.Count is 0)
+    {
+        File.Delete(dependenciesCommentPath);
+    }
+    else
+    {
+        File.WriteAllText(dependenciesCommentPath, GetDependenciesComment(newDependencies));
+    }
+}
+
 AppendToGitHubFile("GITHUB_STEP_SUMMARY", summary.ToString());
 AppendToGitHubFile("GITHUB_OUTPUT", $"dependencies={(newDependencies.Count > 0 ? "true" : "false")}\ntests={(changedTests.Count > 0 ? "true" : "false")}\npublic_api={(changedPublicApi.Count > 0 ? "true" : "false")}\n");
 return 0;
+
+// The workflow finds the comment it posted by its first line to update or delete it
+static string GetDependenciesComment(List<NewDependency> newDependencies)
+{
+    var comment = new StringBuilder();
+    comment.Append("<!-- pr-review-labels:dependencies -->\n");
+    comment.Append("### New dependencies\n\n");
+    comment.Append("This pull request adds dependencies that no file of the target branch references. Check that they are needed and trustworthy.\n\n");
+    comment.Append("| Type | Name | File |\n");
+    comment.Append("| --- | --- | --- |\n");
+    foreach (var dependency in newDependencies)
+    {
+        comment.Append(CultureInfo.InvariantCulture, $"| {dependency.Type} | {FormatCode(dependency.Name)} | {FormatCode(dependency.FilePath)} |\n");
+    }
+
+    return comment.ToString();
+
+    // The names come from the files of the pull request: they must not break the table or the code span
+    static string FormatCode(string value)
+    {
+        if (value is "")
+        {
+            return "";
+        }
+
+        var escaped = value.ReplaceLineEndings(" ").Replace("`", "'", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal);
+        return $"`{escaped}`";
+    }
+}
 
 static List<(string Status, string Path)> GetChangedTests(FullPath rootPath, string baseRevision, string headRevision)
 {

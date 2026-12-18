@@ -285,6 +285,43 @@ public sealed class ZipArchiveTests
     }
 
     [Fact]
+    public void DeflateDataLongerThanUncompressedSize()
+    {
+        // The length and the CRC-32 of the archive are those of the first 100 bytes of the deflate data: both readers report
+        // the bytes that follow, whatever the size of their reads
+        var data = ZipTestData.ReadBytes("deflate.zip");
+        byte[] content;
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            content = ZipTestData.ReadAll(archive.GetEntry("lorem.txt")!.Open());
+        }
+
+        Assert.HasCountGreaterThan(100, content);
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(content.AsSpan(0, 100));
+        PatchEntry(data, "lorem.txt", (header, isCentral) =>
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(isCentral ? 16 : 14), crc);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(isCentral ? 24 : 22), 100);
+        });
+
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            Assert.Throws<InvalidDataException>(() => ZipTestData.ReadAll(archive.GetEntry("lorem.txt")!.Open()));
+        }
+
+        foreach (var maxRead in new[] { 1, 100_000 })
+        {
+            using var reader = ZipArchive.CreateForwardReader(ZipTestData.CreateForwardOnlyStream(data, maxRead), options: null, leaveOpen: false);
+            while (reader.MoveToNextEntry() && reader.Entry!.FullName is not "lorem.txt")
+            {
+            }
+
+            Assert.Equal("lorem.txt", reader.Entry!.FullName);
+            Assert.Throws<InvalidDataException>(() => ZipTestData.ReadAll(reader.OpenEntryStream()));
+        }
+    }
+
+    [Fact]
     public void NotAZipArchive()
     {
         Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(new byte[1000])));
@@ -378,6 +415,34 @@ public sealed class ZipArchiveTests
         using var archive = new ZipArchive(ZipTestData.OpenRead("zip64-eocd.zip"));
         Assert.Equal("zip64", archive.Comment);
         Assert.Equal(2511L, archive.GetEntry("lorem.txt")!.Length);
+    }
+
+    [Fact]
+    public void CentralDirectoryEndsWithZip64LocatorSignature()
+    {
+        // The comment of the last entry ends the central directory, right before the end record: its last 20 bytes look
+        // like a zip64 locator, but the archive has no zip64 record
+        const string Comment = "PK\u0006\u0007 - not a locator";
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = archive.CreateEntry("hello.txt", new ZipEntryOptions { Comment = Comment }).Open();
+            entry.Write("hello"u8);
+        }
+
+        var data = stream.ToArray();
+        Assert.Equal(data.AsSpan().LastIndexOf("PK\u0005\u0006"u8) - 20, data.AsSpan().LastIndexOf("PK\u0006\u0007"u8));
+        using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
+        {
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal(Comment, entry.Comment);
+            Assert.Equal("hello"u8.ToArray(), ZipTestData.ReadAll(entry.Open()));
+        }
+
+        // An end record that needs the zip64 record still requires it
+        var eocd = data.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(eocd + 16), uint.MaxValue);
+        Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(data, writable: false)));
     }
 
     [Fact]

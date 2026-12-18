@@ -12,6 +12,7 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
 {
     private readonly Stream _inner;
     private readonly bool _passwordMayBeWrong;
+    private readonly bool _verifyEnd;
     private readonly Func<(long Length, uint? Crc)?>? _onEnd;
     private readonly Func<bool>? _isValid;
     private readonly System.IO.Hashing.Crc32 _crc = new();
@@ -24,14 +25,16 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
     /// <param name="expectedLength">The length of the content, or -1 to read it to its end.</param>
     /// <param name="expectedCrc">The CRC-32 of the content, or <see langword="null"/> when it is not checked.</param>
     /// <param name="passwordMayBeWrong">Whether a mismatch may come from a wrong password (ZipCrypto): it is then reported with an <see cref="ArchivePasswordException"/>.</param>
+    /// <param name="verifyEnd">Whether the decoder marks the end of its data (deflate): when the content has its expected length, the decoder must end there too.</param>
     /// <param name="onEnd">The action run when the content ends; it may return the length and the CRC-32 to check instead of the expected ones.</param>
     /// <param name="isValid">A function that returns <see langword="false"/> when the stream can no longer be read (the forward-only reader moved to the next entry).</param>
-    public ZipEntryStream(Stream inner, long expectedLength, uint? expectedCrc, bool passwordMayBeWrong, Func<(long Length, uint? Crc)?>? onEnd, Func<bool>? isValid)
+    public ZipEntryStream(Stream inner, long expectedLength, uint? expectedCrc, bool passwordMayBeWrong, bool verifyEnd, Func<(long Length, uint? Crc)?>? onEnd, Func<bool>? isValid)
     {
         _inner = inner;
         _expectedLength = expectedLength;
         _expectedCrc = expectedCrc;
         _passwordMayBeWrong = passwordMayBeWrong;
+        _verifyEnd = verifyEnd;
         _onEnd = onEnd;
         _isValid = isValid;
     }
@@ -73,6 +76,15 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
         _length += read;
         if (_expectedLength >= 0 && _length == _expectedLength)
         {
+            if (_verifyEnd)
+            {
+                // The data must end with the content. Otherwise, whether the decoder reports an error in the data after the
+                // content depends on how much input it has buffered, so that the readers would not fail alike.
+                Span<byte> extra = stackalloc byte[1];
+                if (_inner.Read(extra) > 0)
+                    throw Fail($"The content of the zip entry is longer than {_expectedLength} bytes.");
+            }
+
             Complete();
         }
 

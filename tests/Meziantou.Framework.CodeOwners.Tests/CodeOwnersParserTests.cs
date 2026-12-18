@@ -1391,10 +1391,20 @@ public sealed class CodeOwnersParserTests
     [InlineData(CodeOwnersDialect.GitHub, "*.md", "docs/a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitHub, "/docs/", "docs/a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitHub, "*.js", "docs/a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitHub, "/docs/a/", "docs/a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitHub, "/a/", "a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitHub, "b.md", "a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitHub, "/*", "a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitHub, "a\\\\b.md", "a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitLab, "*", "docs/a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitLab, "*.md", "docs/a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitLab, "/docs/", "docs/a\\b.md", true)]
     [InlineData(CodeOwnersDialect.GitLab, "*.js", "docs/a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitLab, "/docs/a/", "docs/a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitLab, "/a/", "a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitLab, "b.md", "a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitLab, "/*", "a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitLab, "a\\\\b.md", "a\\b.md", true)]
     public void PatternMatchingPathWithBackslashInFileName(CodeOwnersDialect dialect, string pattern, string path, bool expected)
     {
         var file = CodeOwnersFile.Parse(pattern + " @team", dialect);

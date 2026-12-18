@@ -61,8 +61,8 @@ To test one pattern, ignoring the other entries, use [CodeOwnersEntry.IsMatch](c
 ## The paths
 
 - Pass the path of a file, relative to the root of the repository, with `/` as the separator: `src/Program.cs`. A leading
-  `/` is ignored. On Linux and macOS, `\` is an ordinary character, as in the paths of a git repository. On Windows, the
-  patterns are matched with the path separators of the OS, so a `\` in a path separates two segments, like a `/`.
+  `/` is ignored, and `\` is an ordinary character, not a separator, as in the paths of a git repository. This does not
+  depend on the OS: on Windows too, `docs\guide.md` is a file at the root of the repository, not a file of `docs`.
 - The comparison is case-sensitive, as on GitHub and GitLab: `*.MD` does not match `README.md`.
 - The path is not read from the disk: the file does not have to exist, and a directory is not expanded to its files.
 

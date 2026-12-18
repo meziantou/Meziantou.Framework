@@ -71,6 +71,9 @@ internal static class GlobPatternWriter
                 GlobDialect.Posix => -1,
                 GlobDialect.MSBuild => text.IndexOfAny('/', '\\'),
 
+                // The paths of a git repository are only separated by a '/', on every OS
+                _ when PathReader.UsesSlashSeparatorOnly(dialect) => text.IndexOf('/'),
+
                 // On Windows, a '\' separates path segments too
                 _ => text.IndexOfAny('/', Path.DirectorySeparatorChar),
             };

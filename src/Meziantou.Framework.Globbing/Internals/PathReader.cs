@@ -9,10 +9,20 @@ internal ref struct PathReader
     private ReadOnlySpan<char> _filename;
     private int _currentSegmentLength;
     private readonly bool _pathSeparatorAware;
+    private readonly bool _slashSeparatorOnly;
 
-    public PathReader(ReadOnlySpan<char> path, ReadOnlySpan<char> filename, PathItemType? itemType, bool pathSeparatorAware = true)
+    /// <param name="path">The directory, or the whole path when <paramref name="filename"/> is empty.</param>
+    /// <param name="filename">The file name, which must not contain a separator.</param>
+    /// <param name="itemType">The type of the item, or <see langword="null"/> to read it from a trailing separator.</param>
+    /// <param name="pathSeparatorAware">Whether the path is made of segments, rather than a plain string.</param>
+    /// <param name="slashSeparatorOnly">
+    ///     Whether only '/' separates the segments, as in the paths of a git repository. Otherwise, the separators of
+    ///     the OS do: on Windows, a '\' separates the segments too.
+    /// </param>
+    public PathReader(ReadOnlySpan<char> path, ReadOnlySpan<char> filename, PathItemType? itemType, bool pathSeparatorAware = true, bool slashSeparatorOnly = false)
     {
         _pathSeparatorAware = pathSeparatorAware;
+        _slashSeparatorOnly = slashSeparatorOnly;
         if (path.IsEmpty)
         {
             CurrentText = filename;
@@ -34,7 +44,7 @@ internal ref struct PathReader
             {
                 if (!_filename.IsEmpty)
                 {
-                    if (IsPathSeparator(_filename[^1]))
+                    if (IsSeparator(_filename[^1]))
                     {
                         _filename = _filename[..^1];
                         IsDirectory = true;
@@ -42,7 +52,7 @@ internal ref struct PathReader
                 }
                 else
                 {
-                    if (!CurrentText.IsEmpty && IsPathSeparator(CurrentText[^1]))
+                    if (!CurrentText.IsEmpty && IsSeparator(CurrentText[^1]))
                     {
                         CurrentText = CurrentText[..^1];
                         IsDirectory = true;
@@ -55,7 +65,7 @@ internal ref struct PathReader
             IsDirectory = itemType is PathItemType.Directory;
         }
 
-        if (!_filename.IsEmpty && IndexOfSeparator(_filename) >= 0)
+        if (!_filename.IsEmpty && IndexOfSeparatorInPath(_filename) >= 0)
             throw new ArgumentException("Filename contains a directory separator", nameof(filename));
     }
 
@@ -71,7 +81,7 @@ internal ref struct PathReader
     ///     <see cref="CurrentText"/> without its trailing separator, which only ends the last segment: the matcher
     ///     consumes it with <see cref="ConsumeEndOfSegment"/>, so "a/b/" ends with the segment "b", not with an empty one.
     /// </summary>
-    private readonly ReadOnlySpan<char> TextWithoutTrailingSeparator => !CurrentText.IsEmpty && IsPathSeparator(CurrentText[^1]) ? CurrentText[..^1] : CurrentText;
+    private readonly ReadOnlySpan<char> TextWithoutTrailingSeparator => !CurrentText.IsEmpty && IsSeparator(CurrentText[^1]) ? CurrentText[..^1] : CurrentText;
 
     public int CurrentSegmentLength
     {
@@ -79,7 +89,7 @@ internal ref struct PathReader
         {
             if (_currentSegmentLength == int.MinValue)
             {
-                _currentSegmentLength = _pathSeparatorAware ? IndexOfSeparator(CurrentText) : -1;
+                _currentSegmentLength = _pathSeparatorAware ? IndexOfSeparatorInPath(CurrentText) : -1;
                 if (_currentSegmentLength == -1)
                 {
                     _currentSegmentLength = CurrentText.Length;
@@ -90,7 +100,7 @@ internal ref struct PathReader
         }
     }
 
-    public readonly bool IsEndOfCurrentSegment => CurrentText.IsEmpty || (_pathSeparatorAware && IsPathSeparator(CurrentText[0]));
+    public readonly bool IsEndOfCurrentSegment => CurrentText.IsEmpty || (_pathSeparatorAware && IsSeparator(CurrentText[0]));
 
     public readonly ReadOnlySpan<char> LastSegment
     {
@@ -99,7 +109,7 @@ internal ref struct PathReader
             if (!_filename.IsEmpty)
                 return _filename;
 
-            var endSegmentIndex = LastIndexOfSeparator(CurrentText);
+            var endSegmentIndex = LastIndexOfSeparatorInPath(CurrentText);
             if (endSegmentIndex == -1)
                 return CurrentText;
 
@@ -181,7 +191,7 @@ internal ref struct PathReader
         {
             // When the text holds no separator, index is -1 and the slice starts at 0, which keeps the whole text.
             var text = TextWithoutTrailingSeparator;
-            var index = LastIndexOfSeparator(text);
+            var index = LastIndexOfSeparatorInPath(text);
             CurrentText = text[(index + 1)..];
         }
 
@@ -198,7 +208,7 @@ internal ref struct PathReader
             return;
         }
 
-        var endSegmentIndex = IndexOfSeparator(CurrentText);
+        var endSegmentIndex = IndexOfSeparatorInPath(CurrentText);
         if (endSegmentIndex == -1)
         {
             CurrentText = _filename;
@@ -240,7 +250,7 @@ internal ref struct PathReader
                 if (currentText.IsEmpty)
                     return false;
 
-                var endSegmentIndex = LastIndexOfSeparator(currentText);
+                var endSegmentIndex = LastIndexOfSeparatorInPath(currentText);
                 if (endSegmentIndex == -1)
                 {
                     currentSegment = currentText;
@@ -276,7 +286,7 @@ internal ref struct PathReader
         if (text.IndexOf(['/', '.']) >= 0)
             return true;
 
-        return Path.DirectorySeparatorChar != '/' && text.IndexOf([Path.DirectorySeparatorChar, '.']) >= 0;
+        return !IsSlashTheOnlySeparator && text.IndexOf([Path.DirectorySeparatorChar, '.']) >= 0;
     }
 
     // Both separators are '/' on Unix, where a search for a single character is faster. The condition is a
@@ -301,7 +311,21 @@ internal ref struct PathReader
         if (!_pathSeparatorAware || CurrentText.IsEmpty)
             return false;
 
-        var c = CurrentText[0];
-        return c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
+        return IsSeparator(CurrentText[0]);
     }
+
+    /// <summary>
+    ///     Gets whether the paths of the dialect are the paths of a git repository, where only '/' separates the
+    ///     segments and a '\' is an ordinary character, whatever the OS.
+    /// </summary>
+    public static bool UsesSlashSeparatorOnly(GlobDialect dialect) => dialect is GlobDialect.GitHubCodeOwners or GlobDialect.GitLabCodeOwners;
+
+    // '/' is the only separator of the OS on Unix, where the condition is a constant for the JIT
+    private readonly bool IsSlashTheOnlySeparator => Path.DirectorySeparatorChar == '/' || _slashSeparatorOnly;
+
+    private readonly int IndexOfSeparatorInPath(ReadOnlySpan<char> text) => IsSlashTheOnlySeparator ? text.IndexOf('/') : IndexOfSeparator(text);
+
+    private readonly int LastIndexOfSeparatorInPath(ReadOnlySpan<char> text) => IsSlashTheOnlySeparator ? text.LastIndexOf('/') : LastIndexOfSeparator(text);
+
+    private readonly bool IsSeparator(char c) => IsSlashTheOnlySeparator ? c == '/' : IsPathSeparator(c);
 }

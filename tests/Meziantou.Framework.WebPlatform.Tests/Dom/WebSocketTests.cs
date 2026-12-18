@@ -253,7 +253,7 @@ public sealed class WebSocketTests : IDisposable
         await serverTask;
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)]
     public async Task Messages_AreNotReadWhileTheirTasksDoNotRun()
     {
         const int MessageCount = 200;
@@ -289,7 +289,8 @@ public sealed class WebSocketTests : IDisposable
 
         // The event loop does not run: the WebSocket stops reading the connection once 64 MiB of messages are queued, and the
         // server cannot send the other ones. The count is checked until it stops changing, once the server has sent a message:
-        // on a slow machine, the connection may not be open after the first second
+        // on a slow machine, the connection may not be open after the first second. The test runs alone: the other tests can
+        // keep the threads of the thread pool, which open the connection, busy for seconds
         var previous = -1;
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while ((Volatile.Read(ref sent) is 0 || Volatile.Read(ref sent) != previous) && Volatile.Read(ref sent) < MessageCount && DateTime.UtcNow < deadline)

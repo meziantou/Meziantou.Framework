@@ -870,7 +870,9 @@ public sealed class ComputedStyleTests : IDisposable
         }
     }
 
-    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid
+    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid.
+    // The values are computed on a thread whose stack is 256 KB: the depth that fits in the stack of a test thread depends on
+    // its size and on the frames that the JIT generates (the whole chain fits on Linux arm64).
     [Fact]
     public void CustomProperties_LongChainOfReferences()
     {
@@ -883,10 +885,20 @@ public sealed class ComputedStyleTests : IDisposable
 
         css.Append(CultureInfo.InvariantCulture, $"--a{Count}: end; }}");
         var document = Parse("<style>" + css + "</style><div id=target></div>");
-        var style = GetStyle(document, "#target");
 
-        Assert.Equal("", style.GetPropertyValue("--a0"));
-        Assert.Equal("end", style.GetPropertyValue($"--a{Count - 10}"));
+        string? first = null;
+        string? last = null;
+        var thread = new Thread(() =>
+        {
+            var style = GetStyle(document, "#target");
+            first = style.GetPropertyValue("--a0");
+            last = style.GetPropertyValue($"--a{Count - 10}");
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal("", first);
+        Assert.Equal("end", last);
     }
 
     // A chain of attributes whose values reference the next attribute: at most 32 attr() functions are substituted in each other

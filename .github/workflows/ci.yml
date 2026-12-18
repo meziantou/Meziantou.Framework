@@ -834,6 +834,15 @@ jobs:
             sudo apt-get install -y --no-install-recommends libmsquic
           fi
 
+      # The Linux backend of Meziantou.Framework.WebPlatform.SystemCodecs decodes with GStreamer, which the runner image
+      # does not have: without it, every decoding test skips. libav brings H.264, AAC and MP3, bad brings HEVC and AV1
+      - name: Install GStreamer
+        if: steps.build-project.outputs.has-project == 'true' && runner.os == 'Linux' && contains(matrix.test-group.projects, 'Meziantou.Framework.WebPlatform.SystemCodecs.Tests')
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+
       # -graph: see the "Build all projects" step of the run_analyzers job
       - name: Build
         if: steps.build-project.outputs.has-project == 'true'

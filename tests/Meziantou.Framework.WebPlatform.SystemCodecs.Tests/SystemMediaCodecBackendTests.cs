@@ -4,6 +4,7 @@ using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.WebCodecs;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.SystemCodecs.Tests;
 
@@ -335,15 +336,114 @@ public sealed class SystemMediaCodecBackendTests
             await context.EventLoop.RunUntilIdleAsync();
             Assert.False(video.Seeking);
 
-            using var screenshot = context.TakeScreenshot();
-            foreach (var (x, y) in new[] { (64, 64), (8, 8), (120, 120) })
+            AssertVideoColor(context, color, time);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VideoElement_PlaybackPaintsTheFramesInOrder(bool preferSoftwareDecoding)
+    {
+        // h264-colors.mp4 played with a fake clock: every step, the position advances with the clock and the screenshot
+        // shows the color of the segment of the position. The steps of 350 ms keep the positions at least 50 ms (half a
+        // frame) away from the changes of color
+        var codecs = CreateBackend(new SystemMediaCodecOptions { PreferSoftwareDecoding = preferSoftwareDecoding });
+        Assert.SkipUnless(codecs.IsConfigSupported(new VideoDecoderConfig { Codec = "avc1.4d000a" }), "The machine has no H.264 decoder");
+
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        using var context = new BrowsingContext(new BrowsingContextOptions
+        {
+            Viewport = new ViewportOptions { Width = 128, Height = 128 },
+            RenderingBackend = new ImagingRenderingBackend(),
+            MediaBackend = MediaBackend.Combine(new DecodingMediaBackend(codecs), MetadataMediaBackend.Instance),
+            TimeProvider = clock,
+        });
+        await context.NavigateAsync("https://example.com/", _ => "<style>body { margin: 0; background: black }</style><video style='display: block; width: 128px; height: 128px'></video>");
+        var video = (HtmlVideoElement)context.Document.QuerySelector("video")!;
+        video.SrcObject = new Dom.FileApi.Blob([File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "h264-colors.mp4"))]);
+        await context.EventLoop.RunUntilIdleAsync();
+        Assert.Equal(HtmlMediaElement.HaveEnoughData, video.ReadyState);
+        AssertVideoColor(context, SegmentColors[0], video.CurrentTime);
+
+        var play = video.Play();
+        await context.EventLoop.RunUntilIdleAsync();
+        await play;
+        Assert.False(video.Paused);
+
+        var shownSegments = new List<int>();
+        var previousTime = video.CurrentTime;
+        for (var step = 1; step <= 11; step++)
+        {
+            await AdvanceAsync(context, clock, TimeSpan.FromMilliseconds(350));
+            var time = video.CurrentTime;
+            Assert.InRange(time, previousTime + 0.3, previousTime + 0.4);
+            previousTime = time;
+
+            var segment = (int)Math.Floor(time);
+            AssertVideoColor(context, SegmentColors[segment], time);
+            if (shownSegments.Count == 0 || shownSegments[^1] != segment)
             {
-                var pixel = screenshot.Frames[0][x, y];
-                Assert.True(
-                    Math.Abs(pixel.R - color.R) <= 12 && Math.Abs(pixel.G - color.G) <= 12 && Math.Abs(pixel.B - color.B) <= 12 && pixel.A == 255,
-                    $"At {time}s, the pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}), expected ({color.R}, {color.G}, {color.B})");
+                shownSegments.Add(segment);
             }
         }
+
+        Assert.Equal([0, 1, 2, 3], shownSegments);
+        Assert.False(video.Ended);
+        Assert.InRange(video.GetVideoPlaybackQuality().TotalVideoFrames, 2u, 40u);
+
+        // At the end, the element stops on the last frame
+        await AdvanceAsync(context, clock, TimeSpan.FromMilliseconds(350));
+        Assert.True(video.Ended);
+        Assert.True(video.Paused);
+        Assert.Equal(4, video.CurrentTime, 0.01);
+        AssertVideoColor(context, SegmentColors[3], video.CurrentTime);
+    }
+
+    /// <summary>The colors of the segments of 1 second of h264-colors.mp4 (<c>SEGMENT_COLORS</c> of generate.py).</summary>
+    private static readonly Rgba32[] SegmentColors = [new(0, 255, 0), new(0, 0, 255), new(255, 0, 0), new(255, 255, 255)];
+
+    /// <summary>Checks the color of the center and two corners of the 128x128 video in the screenshot of the page.</summary>
+    /// <remarks>H.264 is lossy and the decoders convert YUV to RGB a little differently: each channel may differ by 12.</remarks>
+    private static void AssertVideoColor(BrowsingContext context, Rgba32 color, double time)
+    {
+        using var screenshot = context.TakeScreenshot();
+        foreach (var (x, y) in new[] { (64, 64), (8, 8), (120, 120) })
+        {
+            var pixel = screenshot.Frames[0][x, y];
+            Assert.True(
+                Math.Abs(pixel.R - color.R) <= 12 && Math.Abs(pixel.G - color.G) <= 12 && Math.Abs(pixel.B - color.B) <= 12 && pixel.A == 255,
+                $"At {time}s, the pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}), expected ({color.R}, {color.G}, {color.B})");
+        }
+    }
+
+    /// <summary>Runs the tasks and the timers of the event loop for a duration of the fake clock.</summary>
+    private static async Task AdvanceAsync(BrowsingContext context, FakeTimeProvider clock, TimeSpan duration)
+    {
+        var eventLoop = context.EventLoop;
+        var remaining = duration;
+        while (remaining > TimeSpan.Zero)
+        {
+            // The tasks may queue timers: the next timer is computed once the loop is idle
+            await eventLoop.RunUntilIdleAsync();
+            var next = eventLoop.PromoteDueTimers();
+            if (next is null || next.Value > remaining)
+                break;
+
+            if (next.Value > TimeSpan.Zero)
+            {
+                clock.Advance(next.Value);
+                remaining -= next.Value;
+            }
+        }
+
+        if (remaining > TimeSpan.Zero)
+        {
+            clock.Advance(remaining);
+        }
+
+        eventLoop.PromoteDueTimers();
+        await eventLoop.RunUntilIdleAsync();
     }
 
     private static MediaCodecBackend CreateBackend(SystemMediaCodecOptions options)

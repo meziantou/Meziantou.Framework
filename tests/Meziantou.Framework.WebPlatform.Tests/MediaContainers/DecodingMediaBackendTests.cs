@@ -66,6 +66,11 @@ public sealed class DecodingMediaBackendTests
         Assert.Equal(9, GetFrameIndex(player));
     }
 
+    /// <summary>Gets the index of the frame that the player shows.</summary>
+    /// <remarks>
+    /// <see cref="FakeVideoDecoder"/> writes the index of the frame in the red channel of every pixel, and the frames of
+    /// the player are RGBA: the first byte is the red channel of the first pixel.
+    /// </remarks>
     private static int GetFrameIndex(MediaPlayer player)
     {
         var frame = player.GetVideoFrame();
@@ -212,6 +217,10 @@ public sealed class DecodingMediaBackendTests
         }
     }
 
+    /// <summary>
+    /// Gives a 2x2 RGBA frame per packet whose red channel is the index of the frame: the fixtures have 25 frames per
+    /// second, so the index is the timestamp of the packet divided by 40 ms.
+    /// </summary>
     private sealed class FakeVideoDecoder(bool fail) : MediaVideoDecoder
     {
         public int ResetCount { get; private set; }

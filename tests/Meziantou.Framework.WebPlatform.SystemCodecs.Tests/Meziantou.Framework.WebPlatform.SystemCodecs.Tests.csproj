@@ -14,6 +14,10 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The clock of the playback test -->
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.json;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp4;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.webm;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.m4a;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp3;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.ogg;..\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.flac" Link="Fixtures\%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

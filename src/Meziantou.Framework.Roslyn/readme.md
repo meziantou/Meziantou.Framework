@@ -26,6 +26,7 @@ using Meziantou.Framework.Roslyn;
 - `Compilation.GetBestTypeByMetadataName`
 - `Compilation.IsNet9OrGreater`
 - `ContextExtensions.ReportDiagnostic`
+- `CSharpVirtualCharService`: the characters of a string literal, each with its span in the source
 - `DiagnosticReporter`
 - `DiagnosticReporter.CanReportDiagnostic`
 - `ExpressionSyntax.Parenthesize`

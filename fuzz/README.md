@@ -113,6 +113,9 @@ checks then fails the fuzz run instead of passing silently, as it would in the `
   ending the process, and it fails the target even when the library catches the exception.
 - The `LibrariesAreCheckedBuilds` test checks that every `Meziantou.*` assembly the project references is a checked build
   (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
+  A source-only library (`Meziantou.Framework.Roslyn`) has no assembly to reference: its fuzz project compiles its
+  sources, which are then checked as the project itself is, and declares it with an `AssemblyMetadata` item named
+  `SourceOnlyLibrary`.
 
 ### Running a campaign
 

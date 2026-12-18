@@ -74,3 +74,46 @@ instead of throwing.
 When the project references a Roslyn workspaces package, `Parenthesize` annotates the parentheses with
 `Simplifier.Annotation`, so a code fix removes the ones the final document does not need. The trivia of the expression
 stays inside the parentheses.
+
+## Characters of string literals
+
+`token.ValueText` is the value of a string literal, but its indices are not positions in the source: an escape
+sequence such as `\t` or `\u0041` is several characters of the source for one character of the value, and the
+delimiters (`@"`, `"""`, `u8`...) come before or after it. To report a diagnostic on a character of a literal, convert
+the token with `CSharpVirtualCharService`: it returns each character of the value with the span of the source that
+produces it.
+
+<!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_CSharpVirtualCharService;format=md-fenced-code-block;dedent=true -->
+```csharp
+var syntaxTree = CSharpSyntaxTree.ParseText("""var text = "G\u006fo";""");
+var token = syntaxTree.GetRoot().DescendantTokens().First(token => token.IsKind(SyntaxKind.StringLiteralToken));
+
+var chars = CSharpVirtualCharService.Instance.TryConvertToVirtualChars(token);
+Assert.False(chars.IsDefault); // default when the literal has errors
+Assert.Equal("Goo", chars.CreateString());
+
+// The second character of the value is written "\u006f" in the source
+Assert.Equal('o', chars[1].Value);
+Assert.Equal(@"\u006f", syntaxTree.GetText().ToString(chars[1].Span));
+
+// The location of the character, to report a diagnostic on it
+var location = Location.Create(syntaxTree, chars[1].Span);
+Assert.Equal(13, location.GetLineSpan().StartLinePosition.Character);
+```
+<!-- endref -->
+
+`TryConvertToVirtualChars` supports the regular, verbatim, raw and UTF-8 string literals, the character literals, and
+the text of the interpolated strings (`InterpolatedStringTextToken`). It returns the `default` sequence
+(`IsDefault` is `true`) when the token is not one of them, when it has errors, when it is in a preprocessor
+directive such as `#line`, or when the parser skipped it.
+
+- Each character of the value is one `VirtualChar`: a character outside the Basic Multilingual Plane is two of them,
+  one for each UTF-16 code unit. In an escape sequence such as `\U0001F600`, the high surrogate maps to `\U0001` and
+  the low surrogate to `F600`.
+- In the text of an interpolated string, `{{` and `}}` are one brace of the value, while `ValueText` keeps them doubled.
+- The indentation of a multi-line raw string literal is not part of its value: the spans of its lines are not
+  contiguous. `Find(position)` returns the character at a position of the source, or `null` for the indentation.
+- `TryGetEscapeCharacter` returns the character to write after a backslash to escape a character in a regular string
+  literal, such as `t` for a tab.
+
+The code is based on the `CSharpVirtualCharService` of Roslyn, which is internal to the Roslyn workspaces.

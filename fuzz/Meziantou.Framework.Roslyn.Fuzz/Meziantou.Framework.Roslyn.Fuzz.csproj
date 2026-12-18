@@ -1,0 +1,28 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Roslyn. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+
+    <!-- The library is a source-only package: its sources are compiled into the project, as in its unit tests -->
+    <IncludeRoslynHelpers>true</IncludeRoslynHelpers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The fuzz project has no library to reference: LibrariesAreCheckedBuilds checks the sources compiled into it -->
+    <AssemblyMetadata Include="SourceOnlyLibrary" Value="Meziantou.Framework.Roslyn" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The literals of the unit tests are the seeds -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Roslyn.Tests\RoslynHelperTests.cs" LogicalName="RoslynHelperTests.cs" Link="Seeds\RoslynHelperTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+  </ItemGroup>
+</Project>

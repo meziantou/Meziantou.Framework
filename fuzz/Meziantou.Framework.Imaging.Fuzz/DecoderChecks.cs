@@ -5,7 +5,7 @@ using Meziantou.Framework.Fuzzing;
 namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
-/// The properties every decoder must have, whatever the input 
+/// The properties every decoder must have, whatever the input:
 /// <list type="bullet">
 /// <item><description>only <see cref="ImageException"/> and its subclasses escape;</description></item>
 /// <item><description>no pooled buffer leaks, is returned twice or is written after its return, and every allocation scope is
@@ -230,13 +230,12 @@ internal static partial class DecoderChecks
 
     /// <summary>
     /// Checks an input whose format is not detected: every decoding entry point rejects it with <see cref="UnknownImageFormatException"/>,
-    /// and the collection too when the format of the detection prefix is not known either.
+    /// and the collection too when the format of the detection prefix is not known either. A file type box with a 64-bit size
+    /// and a generic brand is read by the HEIF codec (<see cref="IsGenericLargeSizeFileType"/>), which can also find it malformed.
     /// </summary>
     private static void CheckUnknownSignature(byte[] input)
     {
-        if (IsGenericLargeSizeFileType(input))
-            return;
-
+        var isGenericLargeSizeFileType = IsGenericLargeSizeFileType(input);
         var header = Run(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = Configuration, Mode = ImageIdentifyMode.Header }));
         var eager = Run(() =>
         {
@@ -246,12 +245,12 @@ internal static partial class DecoderChecks
         var sequential = Run(() => ReadAll(input).GetAwaiter().GetResult());
         foreach (var (name, exception) in new[] { ("the header identification", header.Exception), ("the load", eager.Exception), ("the reader", sequential.Exception) })
         {
-            FuzzAssert.True(exception is UnknownImageFormatException, $"The format is not detected but {name} {Describe(exception)}");
+            FuzzAssert.True(exception is UnknownImageFormatException || (exception is InvalidImageContentException && isGenericLargeSizeFileType), $"The format is not detected but {name} {Describe(exception)}");
         }
 
         // A collection reads the detection prefix only, whose format can be known when that of the whole input is not (a file
-        // type box that the prefix cuts is reported as AVIF)
-        if (Image.DetectFormat(input.AsSpan(0, Math.Min(input.Length, Image.FormatDetectionPrefixLength))) == ImageFormat.Unknown)
+        // type box that the prefix cuts is reported as AVIF); the collection reads a generic file type box with the HEIF codec
+        if (!isGenericLargeSizeFileType && Image.DetectFormat(input.AsSpan(0, Math.Min(input.Length, Image.FormatDetectionPrefixLength))) == ImageFormat.Unknown)
         {
             var collection = Run(() =>
             {

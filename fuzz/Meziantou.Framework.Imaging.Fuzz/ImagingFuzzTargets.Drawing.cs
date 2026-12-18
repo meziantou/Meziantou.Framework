@@ -31,7 +31,8 @@ public static partial class ImagingFuzzTargets
     /// path measures a finite length, gives a point at a distance with a unit tangent, and has tight bounds inside its
     /// bounds. The input is a byte of format, a byte of width and one of height (1 to 32), a byte of frame count (1 to 3), a
     /// byte of options (bit 0: the operators that erase), then the bytes the generator reads its choices from (0 when the
-    /// input ends): the pixels of the frames and of the image some brushes paint with, then the commands.
+    /// input ends): the pixels of the frames and of the image some brushes paint with (a seed of the pixels for a frame of
+    /// more than 64 pixels), then the commands.
     /// </summary>
     /// <remarks>
     /// The time to draw a shape follows the number of points where its edges cross each other. A pen far wider than the
@@ -139,7 +140,7 @@ public static partial class ImagingFuzzTargets
     /// antialiasing, the number of workers and the number of frames. The input is a byte of format, a byte of options (bit
     /// 0: the operators that erase, bit 1: a large canvas, whose rows several workers composite, bit 2: two frames, bits 3
     /// and 4: the number of workers), then the bytes the generator reads its choices from: the size, the pixels, the image
-    /// some brushes paint with, then the rectangle and its paint.
+    /// some brushes paint with (a seed of the pixels for a canvas of more than 64 pixels), then the rectangle and its paint.
     /// </summary>
     [FuzzTarget("imaging-whole-pixel-rectangle")]
     [FuzzSeedSource(nameof(GetWholePixelRectangleSeeds))]
@@ -1114,24 +1115,29 @@ public static partial class ImagingFuzzTargets
         return path;
     }
 
+    /// <summary>The largest number of pixels of an image that are read from the input, one by one.</summary>
+    private const int MaxPixelsReadFromInput = 64;
+
     /// <summary>
     /// Creates an image whose pixels are read from the input: 16-bit colors whose alpha is often 0 or opaque (always
     /// opaque for a format without alpha), converted to the format, so that the samples of a floating-point format are in
-    /// [0, 1].
+    /// [0, 1]. The pixels of an image larger than <see cref="MaxPixelsReadFromInput"/> are generated from a seed read from
+    /// the input: read from the input, they would use all of it, and leave no bytes to the commands.
     /// </summary>
     private static Image CreateDrawingImage(PixelFormat format, int width, int height, ImageConfiguration? configuration, DrawingInput input)
     {
         var hasAlpha = PixelFormats.HasAlpha(format);
         var pixels = new Rgba64[width * height];
+        var pixelInput = pixels.Length <= MaxPixelsReadFromInput ? input : new DrawingInput(CreateDrawingSeedBytes((uint)input.Next(int.MaxValue), pixels.Length * 9));
         for (var i = 0; i < pixels.Length; i++)
         {
-            var alpha = !hasAlpha ? ushort.MaxValue : input.Next(4) switch
+            var alpha = !hasAlpha ? ushort.MaxValue : pixelInput.Next(4) switch
             {
                 0 => (ushort)0,
                 1 => ushort.MaxValue,
-                _ => (ushort)input.Next(65536),
+                _ => (ushort)pixelInput.Next(65536),
             };
-            pixels[i] = new Rgba64((ushort)input.Next(65536), (ushort)input.Next(65536), (ushort)input.Next(65536), alpha);
+            pixels[i] = new Rgba64((ushort)pixelInput.Next(65536), (ushort)pixelInput.Next(65536), (ushort)pixelInput.Next(65536), alpha);
         }
 
         using var source = Image.ImportPixelData<Rgba64>(pixels, width, height, configuration: configuration);

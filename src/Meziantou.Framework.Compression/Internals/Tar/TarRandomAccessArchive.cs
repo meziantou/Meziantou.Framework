@@ -16,7 +16,8 @@ internal sealed class TarRandomAccessArchive : Archive
         CompressionFormat = compressionFormat;
         try
         {
-            using var reader = new TarReader(stream, leaveOpen: true);
+            // The reader allocates the content of a metadata entry before reading it: its size is checked against the length of the stream
+            using var reader = new TarReader(new TarHeaderCheckingStream(stream), leaveOpen: true);
             while (true)
             {
                 TarEntry? entry;

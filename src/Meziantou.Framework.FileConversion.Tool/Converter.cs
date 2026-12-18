@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Email;
 using Meziantou.Framework.Email.Storage;
@@ -14,6 +15,9 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
 {
     private const string SingleOutputTemplate = "{dir}/{name}.{ext}";
     private const string PageOutputTemplate = "{dir}/{name}-{page}.{ext}";
+
+    /// <summary>The number of leading bytes of a TIFF file that <see cref="DetectFormat"/> reads to recognize a DNG file.</summary>
+    internal const int TiffDetectionLength = 64 * 1024;
 
     private readonly HashSet<FullPath> _writtenPaths = [];
     private HashSet<FullPath> _inputPaths = [];
@@ -161,6 +165,14 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
             return FileFormat.Epub;
 
         var imageFormat = Image.DetectFormat(prefix);
+
+        // A DNG file is a TIFF file whose first directory has a DNGVersion tag: the tag is usually among the last entries of
+        // the directory, past the first bytes (fuzz regression)
+        if (imageFormat is ImageFormat.Tiff)
+        {
+            imageFormat = DetectTiffFormat(stream);
+        }
+
         if (imageFormat is not ImageFormat.Unknown and not ImageFormat.Custom)
             return FileFormat.FromImageFormat(imageFormat);
 
@@ -218,6 +230,26 @@ internal sealed class Converter(ConversionSettings settings, TextWriter output, 
             return FileFormat.Html;
 
         return IsSvg(prefix) ? FileFormat.Svg : null;
+    }
+
+    /// <summary>
+    /// Detects whether a TIFF file is a DNG file from its first <see cref="TiffDetectionLength"/> bytes, which hold the first
+    /// directory of the files that cameras and raw converters write.
+    /// </summary>
+    private static ImageFormat DetectTiffFormat(Stream stream)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(TiffDetectionLength);
+        try
+        {
+            stream.Position = 0;
+            var length = stream.ReadAtLeast(buffer.AsSpan(0, TiffDetectionLength), TiffDetectionLength, throwOnEndOfStream: false);
+            return Image.DetectFormat(buffer.AsSpan(0, length));
+        }
+        finally
+        {
+            stream.Position = 0;
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Detects the format of a mailbox folder: a Maildir folder (with <c>cur</c>, <c>new</c> and <c>tmp</c>), else a folder of mbox files.</summary>

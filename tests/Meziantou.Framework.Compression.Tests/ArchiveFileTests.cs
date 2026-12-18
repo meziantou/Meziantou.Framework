@@ -318,6 +318,35 @@ public sealed class ArchiveFileTests
     }
 
     [Theory]
+    [InlineData("14000000000\0")]
+    [InlineData("\u0080\0\0\0\0\0\0\0`\0\0\0")]
+    public void Tar_ExtendedAttributesLargerThanTheArchive_ThrowsWithoutAllocatingTheirSize(string size)
+    {
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, leaveOpen: true))
+        {
+            writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "a.txt", new Dictionary<string, string>(StringComparer.Ordinal) { ["comment"] = "x" }) { DataStream = new MemoryStream("A"u8.ToArray()) });
+        }
+
+        // The size field of the extended attributes header is 1.5 GB (octal, or base-256), and its checksum is updated: the
+        // reader would allocate a buffer of this size before reading the attributes (fuzz regression)
+        var data = tar.ToArray();
+        System.Text.Encoding.Latin1.GetBytes(size).CopyTo(data, 124);
+        "        "u8.CopyTo(data.AsSpan(148));
+        var checksum = 0;
+        foreach (var value in data.AsSpan(0, 512))
+        {
+            checksum += value;
+        }
+
+        System.Text.Encoding.ASCII.GetBytes(Convert.ToString(checksum, 8).PadLeft(6, '0') + "\0 ").CopyTo(data, 148);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 64 * 1024 * 1024);
+    }
+
+    [Theory]
     [InlineData("17948023876270295701")]
     [InlineData("-17948023876270295701")]
     public void Tar_TimeOutOfTheRangeOfADate_Throws(string time)

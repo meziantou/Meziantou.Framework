@@ -1309,6 +1309,24 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
         }
     }
 
+    [Theory]
+    [InlineData("https://local.invalid/a/b.")]
+    [InlineData("https://local.invalid/a/b%20")]
+    [InlineData("https://local.invalid/a/..../b.png")]
+    [InlineData("https://local.invalid/a/d/a/..\uFFFD../....")]
+    public void LocalFileDocumentLoader_NameThatEndsWithADotOrASpace(string url)
+    {
+        // Windows removes the dots and spaces that end a name: the URL does not name the file it spells
+        var root = FullPath.FromPath(OperatingSystem.IsWindows() ? @"C:\root\site" : "/root/site");
+        var resolved = Layout.LocalFileDocumentLoader.TryResolvePath(root, url, out var path);
+
+        Assert.Equal(!OperatingSystem.IsWindows(), resolved);
+        if (resolved)
+        {
+            Assert.True(path.IsChildOf(root));
+        }
+    }
+
     [Fact]
     public async Task PdfPassword_RemovesTheEncryption()
     {
@@ -1666,6 +1684,20 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
     public void EpubPackage_ResolvePath(string basePath, string reference, string? expected)
     {
         Assert.Equal(expected, Epub.EpubPackage.ResolvePath(basePath, reference));
+    }
+
+    [Fact]
+    public void DetectFormat_DngWhoseVersionTagIsPastTheFirstBytes()
+    {
+        // The DNGVersion tag of the first directory is past the first 68 bytes: the file is still a DNG file
+        var dng = TestFiles.CreateImage(4, 4, ImageFormat.Dng);
+        var directoryOffset = BinaryPrimitives.ReadUInt32LittleEndian(dng.AsSpan(4));
+        var entryCount = BinaryPrimitives.ReadUInt16LittleEndian(dng.AsSpan((int)directoryOffset));
+        Assert.True(directoryOffset + 2 + (entryCount * 12) > 68);
+
+        using var stream = new MemoryStream(dng);
+        Assert.Equal(ImageFormat.Dng, Converter.DetectFormat(stream, "photo.bin")?.ImageFormat);
+        Assert.Equal(0, stream.Position);
     }
 
     [Theory]

@@ -766,7 +766,7 @@ public partial class Document
         if (!directives.ContainsKey("max-age") && HeaderList.Get(headers, "Expires") is null)
             return false;
 
-        var entry = new HttpCacheEntry(IncludeCredentials: false, [], response.StatusCode, "", headers, [], time, time);
+        var entry = new HttpCacheEntry(IncludeCredentials: false, [], response.StatusCode, "", headers, HttpCacheEntryBody.Empty, time, time);
         return !HttpCache.IsFresh(entry, [], GetMemoryCacheTime());
     }
 

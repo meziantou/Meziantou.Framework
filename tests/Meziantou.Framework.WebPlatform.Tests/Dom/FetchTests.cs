@@ -1412,6 +1412,89 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public async Task HttpCache_StoresAStreamedBodyWhoseChunkBufferIsReused()
+    {
+        // The loader reads the body into one buffer, which it fills again once a chunk is read: the stored body is a copy
+        static async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadChunks()
+        {
+            var buffer = new byte[2];
+            foreach (var chunk in (string[])["bc", "de"])
+            {
+                await Task.Yield();
+                System.Text.Encoding.ASCII.GetBytes(chunk, buffer);
+                yield return buffer;
+            }
+
+            buffer.AsSpan().Fill((byte)'x');
+        }
+
+        _loader.Responses["https://example.com/stream"] = new DocumentResource("a"u8.ToArray()) { Headers = [new("Cache-Control", "max-age=3600")], RemainingContentBytes = ReadChunks() };
+        var document = Load("""
+            <script>
+              (async () => {
+                const first = await (await fetch('stream')).text();
+                const second = await (await fetch('stream')).text();
+                document.title = first + '|' + second;
+              })();
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("abcde|abcde", document.Title);
+        Assert.Single(_loader.Requests, request => request.Url == "https://example.com/stream");
+    }
+
+    [Fact]
+    public void HttpCache_StoresTheBytesAndTheTextOfTheLoader()
+    {
+        // A part of an array, and a text that is not ASCII: the stored responses are the same bytes as the responses of the loader
+        var buffer = "[ÿ\u0001body\u0000]"u8.ToArray();
+        _loader.Responses["https://example.com/bytes"] = new DocumentResource(buffer.AsMemory(1, buffer.Length - 2)) { Headers = [new("Cache-Control", "max-age=3600")] };
+        _loader.Responses["https://example.com/text"] = new DocumentResource("héllo € 😀") { Headers = [new("Cache-Control", "max-age=3600"), new("Content-Type", "text/plain; charset=windows-1252")] };
+        var document = Load("""
+            <script>
+              (async () => {
+                const read = async url => new Uint8Array(await (await fetch(url)).arrayBuffer()).join(',');
+                document.title = [await read('bytes'), await read('bytes'), await read('text'), await read('text')].join('|');
+              })();
+            </script>
+            """);
+
+        var bytes = string.Join(',', buffer[1..^1]);
+        var text = string.Join(',', System.Text.Encoding.UTF8.GetBytes("héllo € 😀"));
+        Assert.Equal(string.Join('|', bytes, bytes, text, text), document.Title);
+        Assert.Single(_loader.Requests, request => request.Url == "https://example.com/bytes");
+        Assert.Single(_loader.Requests, request => request.Url == "https://example.com/text");
+    }
+
+    [Fact]
+    public void HttpCache_KeepsTheBodyOfTheLoaderWithoutCopy()
+    {
+        // The array of the loader is the stored body
+        var bytes = "body"u8.ToArray();
+        Assert.Same(bytes, HttpCacheEntryBody.FromBytes(bytes).GetArray());
+
+        // A part of an array is copied once, when the stored response is used
+        var buffer = "--body--"u8.ToArray();
+        var part = HttpCacheEntryBody.FromBytes(buffer.AsMemory(2, 4));
+        Assert.Equal(4, part.Length);
+        Assert.Equal(bytes, part.GetArray());
+        Assert.Same(part.GetArray(), part.GetArray());
+
+        // The text is encoded as UTF-8 once, when the stored response is used, and its size is the length of its UTF-8 bytes
+        var text = HttpCacheEntryBody.FromText("héllo €");
+        Assert.Equal(10, text.Length);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes("héllo €"), text.GetArray());
+        Assert.Same(text.GetArray(), text.GetArray());
+
+        var cache = new HttpCache();
+        var now = DateTimeOffset.UtcNow;
+        var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/text", baseUrl: null)!)!;
+        cache.Store(key, new HttpCacheEntry(false, [], 200, "OK", [], text, now, now));
+        Assert.Equal(1024 + 10, cache.Size);
+    }
+
+    [Fact]
     public async Task XmlHttpRequest_StreamsTheResponseBody()
     {
         var chunks = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();

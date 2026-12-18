@@ -1412,7 +1412,7 @@ internal static class Fetching
         }
 
         var completeBody = new byte[completeLength];
-        partialResponse.Body.AsSpan(0, (int)storedLast + 1).CopyTo(completeBody);
+        partialResponse.Body.Span[..((int)storedLast + 1)].CopyTo(completeBody);
         body.CopyTo(completeBody.AsSpan((int)first));
         var headers = new List<KeyValuePair<string, string>>(response.HeaderList.Count);
         foreach (var header in response.HeaderList)
@@ -1433,7 +1433,7 @@ internal static class Fetching
     /// <summary>The response constructed from a stored response (https://httpwg.org/specs/rfc9111.html#constructing.responses.from.caches).</summary>
     private static FetchResponse CreateCachedResponse(FetchRequest request, HttpCacheEntry entry, bool includeCredentials, string cacheState = "local")
     {
-        var response = FetchResponse.Create(entry.Status, entry.StatusMessage, [.. entry.Headers], entry.Body);
+        var response = FetchResponse.Create(entry.Status, entry.StatusMessage, [.. entry.Headers], entry.Body.GetArray());
         response.AddressSpace = entry.AddressSpace;
         response.CacheState = cacheState;
         response.UrlList = [.. request.UrlList];
@@ -1483,7 +1483,7 @@ internal static class Fetching
             return response;
         }
 
-        HttpCacheEntry CreateEntry(byte[] body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace);
+        HttpCacheEntry CreateEntry(HttpCacheEntryBody body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace);
         if (response.Resource is { RemainingContentBytes: { } remaining } resource)
         {
             // The body that arrives over time is stored once it is fully received
@@ -1504,10 +1504,14 @@ internal static class Fetching
             return streamedResponse;
         }
 
-        var bytes = response.Resource is { } completeResource ? completeResource.ContentBytes?.ToArray() ?? Encoding.UTF8.GetBytes(completeResource.Content ?? "") : response.Body ?? [];
-        if (bytes.Length <= HttpCache.MaxBodyLength)
+        // The body of the loader is stored without a copy: the loader does not modify it once it returns it, and its text is
+        // encoded when the stored response is used
+        var body = response.Resource is { } completeResource
+            ? completeResource.ContentBytes is { } contentBytes ? HttpCacheEntryBody.FromBytes(contentBytes) : HttpCacheEntryBody.FromText(completeResource.Content ?? "")
+            : HttpCacheEntryBody.FromBytes(response.Body ?? []);
+        if (body.Length <= HttpCache.MaxBodyLength)
         {
-            cache.Store(key, CreateEntry(bytes));
+            cache.Store(key, CreateEntry(body));
         }
 
         return response;

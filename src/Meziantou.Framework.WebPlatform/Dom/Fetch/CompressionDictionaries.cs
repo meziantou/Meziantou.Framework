@@ -323,7 +323,7 @@ internal sealed record CompressionDictionary(
     /// </summary>
     public bool IsUsable(DateTimeOffset now)
     {
-        var entry = new HttpCacheEntry(IncludeCredentials: false, [], Status, "", Headers, [], RequestTime, ResponseTime);
+        var entry = new HttpCacheEntry(IncludeCredentials: false, [], Status, "", Headers, HttpCacheEntryBody.Empty, RequestTime, ResponseTime);
         return HttpCache.GetFreshness(entry, [], now) is HttpCacheFreshness.Fresh or HttpCacheFreshness.StaleWhileRevalidate;
     }
 }

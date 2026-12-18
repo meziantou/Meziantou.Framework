@@ -888,15 +888,17 @@ public sealed class ComputedStyleTests : IDisposable
 
         string? first = null;
         string? last = null;
-        var thread = new Thread(() =>
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() =>
         {
             var style = GetStyle(document, "#target");
             first = style.GetPropertyValue("--a0");
             last = style.GetPropertyValue($"--a{Count - 10}");
-        }, 256 * 1024);
+        }), 256 * 1024);
         thread.Start();
         thread.Join();
 
+        Assert.Null(exception);
         Assert.Equal("", first);
         Assert.Equal("end", last);
     }

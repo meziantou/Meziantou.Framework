@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-Runs a campaign of the tests of a fuzz test project (fuzz/Meziantou.Framework.Imaging.FuzzTests,
-fuzz/Meziantou.Framework.Pdf.FuzzTests) and writes its results like eng/run-fuzz.ps1 does.
+Runs a campaign of the tests of a fuzz test project (fuzz/Meziantou.Framework.Pdf.FuzzTests) and writes its results like
+eng/run-fuzz.ps1 does.
 
 .DESCRIPTION
 Builds the project and runs its tests with the budget the <SettingsPrefix>_* environment variables set (the
-FuzzSettings of the Imaging tests, the PdfFuzzSettings of the Pdf tests), then reads the .trx reports. Each failed test gets a directory under OutputDirectory/results: result.json
+PdfFuzzSettings of the Pdf tests), then reads the .trx reports. Each failed test gets a directory under OutputDirectory/results: result.json
 and failure.md, the body of the issue that eng/report-fuzz-failures.ps1 opens, with the failure messages (signature,
 case, minimized input in base64) and the commands that reproduce it. The campaign gets a result too, named after the
 shard: it fails when the tests could not be built or run, or when dotnet test failed without a failed test in its
@@ -19,22 +19,22 @@ so that the campaign succeeds once eng/report-fuzz-failures.ps1 opened their iss
 the tests could not be built or run.
 #>
 param(
-    [string]$Project = 'fuzz/Meziantou.Framework.Imaging.FuzzTests',
+    [string]$Project = 'fuzz/Meziantou.Framework.Pdf.FuzzTests',
 
     # Names the result of the campaign, which is split across jobs
     [string]$Shard = 'all',
 
     # The arguments of dotnet test that select the tests of the shard, for instance
-    # '--filter-class Meziantou.Framework.Imaging.FuzzTests.MutationFuzzTests'
+    # '--filter-class Meziantou.Framework.Pdf.FuzzTests.PdfMutationFuzzTests'
     [string]$Filter,
 
     [string]$OutputDirectory = 'artifacts/fuzz',
 
     # The prefix of the environment variables of the budget of the project (seed, duration, iterations, groups)
-    [string]$SettingsPrefix = 'MEZIANTOU_FRAMEWORK_IMAGING_FUZZ',
+    [string]$SettingsPrefix = 'MEZIANTOU_FRAMEWORK_PDF_FUZZ',
 
     # The environment variable of the directory the tests write the minimized inputs to, or empty when they write none
-    [string]$ArtifactsVariable = 'MEZIANTOU_FRAMEWORK_IMAGING_TEST_ARTIFACTS'
+    [string]$ArtifactsVariable = ''
 )
 
 $ErrorActionPreference = 'Stop'

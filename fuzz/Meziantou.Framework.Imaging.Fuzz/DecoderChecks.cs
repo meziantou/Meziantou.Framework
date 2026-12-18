@@ -1,13 +1,15 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
-/// The properties every decoder must have, whatever the input (the properties of the oracle of
-/// <c>Meziantou.Framework.Imaging.FuzzTests</c>, without its audit of the pooled buffers and its checks of the decoded images):
+/// The properties every decoder must have, whatever the input:
 /// <list type="bullet">
 /// <item><description>only <see cref="ImageException"/> and its subclasses escape;</description></item>
+/// <item><description>no pooled buffer leaks, is returned twice or is written after its return, and every allocation scope is
+/// back to zero live bytes once the results are disposed, after a success as after a failure (<see cref="PoolAudit"/>);</description></item>
 /// <item><description>the identification agrees with the decoding: a failed header identification means no decoding succeeds, a
 /// failed full identification means no load succeeds, and a load reports the canvas, the pixel format, the frame count and the
 /// poster of the identification;</description></item>
@@ -86,6 +88,13 @@ internal static partial class DecoderChecks
     {
         var input = data.ToArray();
         var detected = Image.DetectFormat(input);
+        using var audit = new PoolAudit();
+        if (detected == ImageFormat.Unknown)
+        {
+            CheckUnknownSignature(input);
+            return;
+        }
+
         if (Array.IndexOf(formats, detected) < 0)
             return;
 
@@ -101,7 +110,7 @@ internal static partial class DecoderChecks
             using var image = Image.Load<Rgba64>(input, DecodeOptions);
             return DecodedSummary.Capture(image);
         });
-        var sequential = Run(() => ReadAll(input));
+        var sequential = Run(() => ReadAll(input).GetAwaiter().GetResult());
 
         // Identification versus decoding
         if (header.Exception is not null)
@@ -175,21 +184,36 @@ internal static partial class DecoderChecks
         }
 
         CheckCollection(input, detected, eager, full);
+        audit.AssertClean("the collection");
 
-        // The decoding options (DecoderChecks.Options.cs)
+        // HEIC: a decoding that is interrupted (a cancellation while the file is read, a reader disposed before the last
+        // image) releases what it holds: the pictures waiting in the decoded picture buffer, the reference pictures, the
+        // decoders of the color and of the alpha
+        if (detected == ImageFormat.Heic)
+        {
+            CheckInterruptedDecodingAsync(input, typed.Value?.Frames.Count ?? 0).GetAwaiter().GetResult();
+            audit.AssertClean("an interrupted decoding");
+        }
+
+        // The decoding options (DecoderChecks.Options.cs) and the decoded image (DecoderChecks.DecodedImage.cs)
         if (eager.Succeeded)
         {
             CheckOptions(input, detected, eager.Value!);
+            audit.AssertClean("the decoding options");
+            CheckDecodedImage(input, detected, eager.Value!);
+            audit.AssertClean("the processing of the decoded image");
         }
 
         if (detected is ImageFormat.Jpeg or ImageFormat.JpegXl)
         {
             CheckTranscoding(input, detected);
+            audit.AssertClean("the JPEG XL transcoding");
         }
 
         if (detected == ImageFormat.OpenExr)
         {
             CheckOpenExrOptions(input, eager);
+            audit.AssertClean("the OpenEXR options");
         }
 
         var parity = 0;
@@ -201,6 +225,39 @@ internal static partial class DecoderChecks
         if ((parity & 1) == 0)
         {
             CheckLargeSizes(input);
+        }
+    }
+
+    /// <summary>
+    /// Checks an input whose format is not detected: every decoding entry point rejects it with <see cref="UnknownImageFormatException"/>,
+    /// and the collection too when the format of the detection prefix is not known either. A file type box with a 64-bit size
+    /// and a generic brand is read by the HEIF codec (<see cref="IsGenericLargeSizeFileType"/>), which can also find it malformed.
+    /// </summary>
+    private static void CheckUnknownSignature(byte[] input)
+    {
+        var isGenericLargeSizeFileType = IsGenericLargeSizeFileType(input);
+        var header = Run(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = Configuration, Mode = ImageIdentifyMode.Header }));
+        var eager = Run(() =>
+        {
+            using var image = Image.Load(input, DecodeOptions);
+            return DecodedSummary.Capture(image);
+        });
+        var sequential = Run(() => ReadAll(input).GetAwaiter().GetResult());
+        foreach (var (name, exception) in new[] { ("the header identification", header.Exception), ("the load", eager.Exception), ("the reader", sequential.Exception) })
+        {
+            FuzzAssert.True(exception is UnknownImageFormatException || (exception is InvalidImageContentException && isGenericLargeSizeFileType), $"The format is not detected but {name} {Describe(exception)}");
+        }
+
+        // A collection reads the detection prefix only, whose format can be known when that of the whole input is not (a file
+        // type box that the prefix cuts is reported as AVIF); the collection reads a generic file type box with the HEIF codec
+        if (!isGenericLargeSizeFileType && Image.DetectFormat(input.AsSpan(0, Math.Min(input.Length, Image.FormatDetectionPrefixLength))) == ImageFormat.Unknown)
+        {
+            var collection = Run(() =>
+            {
+                using var images = ImageCollection.Load(input, Configuration);
+                return images.Format.ToString();
+            });
+            FuzzAssert.True(collection.Exception is UnknownImageFormatException, $"The format is not detected but the collection {Describe(collection.Exception)}");
         }
     }
 
@@ -238,30 +295,44 @@ internal static partial class DecoderChecks
     private static void CheckCollection(byte[] input, ImageFormat detected, Outcome<DecodedSummary> eager, Outcome<ImageInfo> full)
     {
         var fromSpan = CollectionSummary.Load(() => ImageCollection.Load(input, Configuration), reverse: (input.Length & 16) != 0);
-        using (var stream = new ShortReadStream(input, maxBytesPerRead: (input.Length & 1) != 0 ? 1 + (input.Length % 7) : 0, seekable: true))
+        // From a stream that starts after a few unrelated bytes, read in short reads or not
+        var prefix = (input.Length >> 5) & 3;
+        byte[] data = [.. Enumerable.Repeat((byte)0xA5, prefix), .. input];
+        using (var stream = new ShortReadStream(data, maxBytesPerRead: (input.Length & 1) != 0 ? 1 + (input.Length % 7) : 0, seekable: true) { Position = prefix })
         {
             var fromStream = CollectionSummary.Load(() => ImageCollection.Load(stream, Configuration), reverse: (input.Length & 16) != 0);
             FuzzAssert.True(fromSpan.ToString() == fromStream.ToString() || fromSpan.Exception is ImageResourceLimitException { Kind: ImageResourceLimitKind.EncodedBytes }, $"The collection loaded from a span is {fromSpan}, from a stream {fromStream}");
         }
 
-        var isCollection = detected is ImageFormat.Tiff or ImageFormat.Ico or ImageFormat.Cur;
+        // The collection tells the formats apart from the detection prefix: the detection of a file of the HEIF family reads
+        // the brands that follow it when it has them, and reports a file type box the prefix cuts as AVIF
+        var prefixFormat = Image.DetectFormat(input.AsSpan(0, Math.Min(input.Length, Image.FormatDetectionPrefixLength)));
+        var isCollection = detected is ImageFormat.Tiff or ImageFormat.Ico or ImageFormat.Cur or ImageFormat.Pnm or ImageFormat.Dds;
+
+        // A load and an identification of a Netpbm file read its first image only, and those of a DDS file its first surface:
+        // the collection also reads the images that follow it, which can be malformed or missing
+        var loadReadsEveryEntry = detected is not (ImageFormat.Pnm or ImageFormat.Dds);
         switch (fromSpan.Exception)
         {
             case null:
                 FuzzAssert.True(isCollection, $"A {detected} input is loaded as a collection {fromSpan}");
                 break;
 
-            case not UnsupportedImageFeatureException when !isCollection:
-                FuzzAssert.Fail($"A {detected} input is rejected as a collection with {Describe(fromSpan.Exception)} instead of UnsupportedImageFeatureException");
+            case not UnknownImageFormatException when prefixFormat == ImageFormat.Unknown && !IsGenericLargeSizeFileType(input):
+                FuzzAssert.Fail($"The detection prefix has an unknown format but the collection {Describe(fromSpan.Exception)}");
+                break;
+
+            case not UnsupportedImageFeatureException when prefixFormat != ImageFormat.Unknown && !isCollection:
+                FuzzAssert.Fail($"A {prefixFormat} input is rejected as a collection with {Describe(fromSpan.Exception)} instead of UnsupportedImageFeatureException");
                 break;
 
             default:
-                FuzzAssert.False(isCollection && eager.Succeeded && full.Succeeded, $"The load succeeds ({eager.Value}) but the collection {Describe(fromSpan.Exception)}");
+                FuzzAssert.False(isCollection && loadReadsEveryEntry && eager.Succeeded && full.Succeeded, $"The load succeeds ({eager.Value}) but the collection {Describe(fromSpan.Exception)}");
                 break;
         }
 
         // The collection and the full identification walk the same structure: every entry
-        if (isCollection && fromSpan.Exception is not ImageResourceLimitException && full.Exception is not ImageResourceLimitException)
+        if (isCollection && loadReadsEveryEntry && fromSpan.Exception is not ImageResourceLimitException && full.Exception is not ImageResourceLimitException)
         {
             FuzzAssert.True(fromSpan.Succeeded == full.Succeeded, $"The full identification {Describe(full.Exception)} but the collection {Describe(fromSpan.Exception)}");
         }
@@ -284,7 +355,7 @@ internal static partial class DecoderChecks
         // The default entry: the first page, or the largest representation (then the deepest, which the description of an
         // entry does not tell apart from the other representations of that size)
         var largest = fromSpan.Entries.Max(entry => (long)entry.Width * entry.Height);
-        List<int> candidates = detected is ImageFormat.Tiff ? [0] : [.. Enumerable.Range(0, fromSpan.Entries.Count).Where(index => (long)fromSpan.Entries[index].Width * fromSpan.Entries[index].Height == largest)];
+        List<int> candidates = detected is ImageFormat.Tiff or ImageFormat.Pnm or ImageFormat.Dds ? [0] : [.. Enumerable.Range(0, fromSpan.Entries.Count).Where(index => (long)fromSpan.Entries[index].Width * fromSpan.Entries[index].Height == largest)];
         if (candidates.Exists(index => index >= MaxDecodedEntries))
             return;
 
@@ -299,26 +370,37 @@ internal static partial class DecoderChecks
         }
     }
 
-    private static DecodedSummary ReadAll(byte[] input)
+    /// <summary>
+    /// Reads every frame with the sequential reader: synchronously or asynchronously (a read of the other kind fails), with
+    /// short reads or not, into a destination image or not, through the refinements of the frames or not, with the poster or
+    /// not, as the length of the input chooses.
+    /// </summary>
+    private static async Task<DecodedSummary> ReadAll(byte[] input, ImageReaderOptions? options = null)
     {
         var shortReads = (input.Length & 1) != 0;
         var useInto = (input.Length & 2) != 0;
         var readRefinements = (input.Length & 4) != 0;
         var readPoster = (input.Length & 8) == 0;
-        using var stream = new ShortReadStream(input, maxBytesPerRead: shortReads ? 1 + (input.Length >> 4) % 7 : 0, seekable: !shortReads);
-        using var reader = Image.OpenReader<Rgba64>(stream, ReaderOptions);
+        var asynchronous = (input.Length & 64) != 0;
+        await using var stream = new ShortReadStream(input, maxBytesPerRead: shortReads ? 1 + (input.Length >> 4) % 7 : 0, seekable: !shortReads)
+        {
+            ForbidSynchronousReads = asynchronous,
+            ForbidAsynchronousReads = !asynchronous,
+        };
+        options ??= ReaderOptions;
+        using var reader = await OpenReaderAsync(stream, options, asynchronous).ConfigureAwait(false);
         var info = reader.Info;
         FrameSummary? poster = null;
         if (readPoster && info.HasPosterFrame == true)
         {
-            using var posterImage = reader.ReadPosterFrame();
+            using var posterImage = asynchronous ? await reader.ReadPosterFrameAsync().ConfigureAwait(false) : reader.ReadPosterFrame();
             poster = posterImage is null ? null : FrameSummary.Capture(posterImage.Frames[0]);
         }
 
         var frames = new List<FrameSummary>();
         if (readRefinements)
         {
-            ReadRefinements(reader, frames);
+            await ReadRefinements(reader, frames, asynchronous).ConfigureAwait(false);
         }
 
         Image<Rgba64>? destination = null;
@@ -328,14 +410,14 @@ internal static partial class DecoderChecks
             {
                 if (useInto && destination is not null)
                 {
-                    if (!reader.ReadFrameInto(destination))
+                    if (!(asynchronous ? await reader.ReadFrameIntoAsync(destination).ConfigureAwait(false) : reader.ReadFrameInto(destination)))
                         break;
 
                     frames.Add(FrameSummary.Capture(destination.Frames[0]));
                     continue;
                 }
 
-                var frame = reader.ReadFrame();
+                var frame = asynchronous ? await reader.ReadFrameAsync().ConfigureAwait(false) : reader.ReadFrame();
                 if (frame is null)
                     break;
 
@@ -361,8 +443,16 @@ internal static partial class DecoderChecks
         return new DecodedSummary(info.Width, info.Height, PixelFormat.Rgba64, frames, readPoster ? poster : null, comparePoster: readPoster);
     }
 
+    private static async Task<ImageReader<Rgba64>> OpenReaderAsync(Stream stream, ImageReaderOptions options, bool asynchronous)
+    {
+        if (asynchronous)
+            return await Image.OpenReaderAsync<Rgba64>(stream, options).ConfigureAwait(false);
+
+        return Image.OpenReader<Rgba64>(stream, options);
+    }
+
     /// <summary>Reads every frame through every rendering of it, coarse ones included: the last one is the frame of the load.</summary>
-    private static void ReadRefinements(ImageReader<Rgba64> reader, List<FrameSummary> frames)
+    private static async Task ReadRefinements(ImageReader<Rgba64> reader, List<FrameSummary> frames, bool asynchronous)
     {
         using var destination = new Image<Rgba64>(reader.Info.Width, reader.Info.Height);
         while (true)
@@ -371,7 +461,7 @@ internal static partial class DecoderChecks
             var renderings = 0;
             do
             {
-                refinement = reader.ReadFrameRefinementInto(destination);
+                refinement = asynchronous ? await reader.ReadFrameRefinementIntoAsync(destination).ConfigureAwait(false) : reader.ReadFrameRefinementInto(destination);
                 FuzzAssert.True(refinement is null || (refinement.Downsampling >= 1 && refinement.CompletedPasses >= 0 && ++renderings <= 64), $"The refinement {renderings} has the downsampling {refinement?.Downsampling} and {refinement?.CompletedPasses} passes");
             }
             while (refinement is { IsFinal: false });
@@ -386,18 +476,78 @@ internal static partial class DecoderChecks
         }
     }
 
-    private static Outcome<T> Run<T>(Func<T> action)
+    /// <summary>
+    /// Interrupts the decoding of a HEIC file: a load cancelled while the file is read (from an eighth to seven eighths of the
+    /// file), and a reader disposed after some of the images of a sequence.
+    /// </summary>
+    private static async Task CheckInterruptedDecodingAsync(byte[] input, int frameCount)
+    {
+        var variant = GetVariant(input);
+        using (var cancellation = new CancellationTokenSource())
+        {
+            await using var stream = new ShortReadStream(input, maxBytesPerRead: 1024, seekable: (variant & 1) is 0)
+            {
+                CancellationSource = cancellation,
+                CancelAtPosition = Math.Max(1, (long)input.Length * (1 + ((variant >> 1) % 7)) / 8),
+            };
+            try
+            {
+                using var image = await Image.LoadAsync<Rgba64>(stream, DecodeOptions, cancellation.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (ImageException)
+            {
+            }
+        }
+
+        if (frameCount >= 2)
+        {
+            await using var stream = new ShortReadStream(input, maxBytesPerRead: 0, seekable: true);
+            try
+            {
+                using var reader = Image.OpenReader<Rgba64>(stream, ReaderOptions);
+                var count = 1 + ((variant >> 4) % (frameCount - 1));
+                for (var i = 0; i < count; i++)
+                {
+                    using var frame = reader.ReadFrame();
+                    if (frame is null)
+                        break;
+                }
+            }
+            catch (ImageException)
+            {
+                // The live-allocation limit, which the load of every image does not reach in the same way
+            }
+        }
+    }
+
+    /// <summary>Runs an operation, and checks the pooled buffers once it returned or threw.</summary>
+    private static Outcome<T> Run<T>(Func<T> action, [CallerArgumentExpression(nameof(action))] string operation = "")
         where T : class
     {
+        Outcome<T> outcome;
         try
         {
-            return new Outcome<T>(action(), null);
+            outcome = new Outcome<T>(action(), null);
         }
         catch (ImageException exception)
         {
-            return new Outcome<T>(null, exception);
+            outcome = new Outcome<T>(null, exception);
         }
+
+        PoolAudit.Current?.AssertClean(operation, outcome.Exception);
+        return outcome;
     }
+
+    /// <summary>
+    /// Indicates that the input starts with a file type box whose size is in the 64-bit field and whose major brand starts as a
+    /// generic brand (mif1, msf1, miaf): the detection reports Unknown until it sees the whole box, but the codec reads the
+    /// file (AvifCodec.GetDetectedFormat).
+    /// </summary>
+    private static bool IsGenericLargeSizeFileType(ReadOnlySpan<byte> input)
+        => input.Length >= 18 && input.StartsWith("\0\0\0\u0001ftyp"u8) && input[16] is (byte)'m' && input[17] is (byte)'i' or (byte)'s';
 
     private static bool IsHeifFamily(ImageFormat format) => format is ImageFormat.Avif or ImageFormat.Heic;
 
@@ -528,10 +678,22 @@ internal static partial class DecoderChecks
             => FormattableString.Invariant($"{Width}x{Height} {PixelFormat}, {Frames.Count} frame(s) [{string.Join(", ", Frames.Select(frame => $"{frame.Duration}:{frame.PixelHash}"))}], poster {(ComparePoster ? Poster?.PixelHash ?? "none" : "not read")}");
     }
 
-    /// <summary>A stream over bytes that returns at most a few bytes per read, and that can refuse to seek.</summary>
+    /// <summary>
+    /// A stream over bytes that returns at most a few bytes per read, that can refuse to seek, that fails on a read of the kind
+    /// it forbids (a synchronous read in an asynchronous code path, or the reverse), and that can cancel a token once it was read
+    /// up to a position.
+    /// </summary>
     internal sealed class ShortReadStream(byte[] data, int maxBytesPerRead, bool seekable) : Stream
     {
         private readonly MemoryStream _inner = new(data, writable: false);
+
+        public bool ForbidSynchronousReads { get; init; }
+
+        public bool ForbidAsynchronousReads { get; init; }
+
+        public CancellationTokenSource? CancellationSource { get; init; }
+
+        public long CancelAtPosition { get; init; } = -1;
 
         public override bool CanRead => true;
 
@@ -549,7 +711,20 @@ internal static partial class DecoderChecks
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
-        public override int Read(Span<byte> buffer) => _inner.Read(maxBytesPerRead > 0 && buffer.Length > maxBytesPerRead ? buffer[..maxBytesPerRead] : buffer);
+        public override int Read(Span<byte> buffer)
+        {
+            FuzzAssert.False(ForbidSynchronousReads, "A synchronous read is issued by an asynchronous code path");
+            return ReadCore(buffer);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            FuzzAssert.False(ForbidAsynchronousReads, "An asynchronous read is issued by a synchronous code path");
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(ReadCore(buffer.Span));
+        }
 
         public override long Seek(long offset, SeekOrigin origin) => seekable ? _inner.Seek(offset, origin) : throw new NotSupportedException();
 
@@ -569,6 +744,17 @@ internal static partial class DecoderChecks
             }
 
             base.Dispose(disposing);
+        }
+
+        private int ReadCore(Span<byte> buffer)
+        {
+            var read = _inner.Read(maxBytesPerRead > 0 && buffer.Length > maxBytesPerRead ? buffer[..maxBytesPerRead] : buffer);
+            if (CancellationSource is not null && CancelAtPosition >= 0 && _inner.Position >= CancelAtPosition)
+            {
+                CancellationSource.Cancel();
+            }
+
+            return read;
         }
     }
 }

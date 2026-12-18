@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
-  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the palettes, the names, the Type 1 reader and the reader of the compressed resources). See fuzz/README.md. -->
+  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the palettes, the names, the Type 1 reader, the reader of the compressed resources, the loading of font files and the outlines of their glyphs and instances, and the AFM reader). See fuzz/README.md. -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
@@ -31,6 +31,9 @@
     <!-- The seeds of the bitmap target only: the fonts of the fixtures whose glyphs are images (sbix, CBDT); monochrome-boxes.ttf (EBDT) is a seed of every target -->
     <BitmapSeedFont Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\bitmap-boxes.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\color-bitmaps.ttf" />
     <EmbeddedResource Include="@(BitmapSeedFont)" LogicalName="Seeds/bitmaps/%(Filename)%(Extension)" Link="Seeds\bitmaps\%(Filename)%(Extension)" />
+
+    <!-- The seeds of fonts-afm: the AFM files of the 14 standard fonts, whose metrics the library embeds in a binary form -->
+    <EmbeddedResource Include="..\..\src\Meziantou.Framework.Fonts\Afm\StandardFonts\*.afm" LogicalName="Seeds/afm/%(Filename)%(Extension)" Link="Seeds\afm\%(Filename)%(Extension)" />
 
     <!-- The writer of the bitmap tables of the unit tests, which makes the seeds of the other formats -->
     <Compile Include="..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapWriter.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapStrike.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontBitmapGlyph.cs;..\..\tools\Meziantou.Framework.Imaging.CorpusGenerator\Common\FontWriter.cs" Link="Shared\%(Filename)%(Extension)" />

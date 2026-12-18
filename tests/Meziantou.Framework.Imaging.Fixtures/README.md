@@ -1798,7 +1798,7 @@ follows it, so keep both headings unique in this file.
 | Cineon packing 6 | `cin.packing=6` | 1 | 0 | 0 | 0 |
 
 Not covered by fixtures, and verified elsewhere: encoder outputs (independent readers, FFmpeg and Apple ImageIO), malformed-input robustness beyond the error
-fixtures (`FuzzTests/MutationFuzzTests`, `Tests.Shared/Suites/Decode/TruncationTests`), and limits at every boundary (`Tests.Shared/Suites/Decode/ResourceLimitBoundaryTests`).
+fixtures (the decoder targets of `fuzz/Meziantou.Framework.Imaging.Fuzz`, `Tests.Shared/Suites/Decode/TruncationTests`), and limits at every boundary (`Tests.Shared/Suites/Decode/ResourceLimitBoundaryTests`).
 
 ## AV1 conformance vectors
 
@@ -3204,13 +3204,10 @@ valid fixture goes through every generic suite, and a 192x128 grid alone cost th
 
 ### Fuzz regressions
 
-Minimized inputs found by the fuzz tests (and hand-authored variants of the same defects) live in
-`fuzz/Meziantou.Framework.Imaging.FuzzTests/FuzzRegressions`, apart from the golden corpus: they are
-malformed-input regressions, never pixel references. Each file is listed in `FuzzRegressions/regressions.json` with its
-SHA-256, `origin` (`fuzz-minimized` or `hand-authored`), an allowed `license` (the minimized inputs derive from corpus
-fixtures and are `CC0-1.0`), how it was found (seed group, base seed, iteration, minimization), the defect and fix, and
-the expected outcomes; `FuzzRegressionTests` validates the manifest (hashes, licenses, provenance, missing or orphan files)
-and replays every input.
+Minimized inputs found by the fuzz targets (and hand-authored variants of the same defects) live in
+`fuzz/Meziantou.Framework.Imaging.Fuzz/Regressions/<type>.<method>`, apart from the golden corpus, in the directory of the
+target that reproduces them: they are malformed-input regressions, never pixel references. The tests of the fuzz project
+replay every input with the checks of its target (see `fuzz/README.md`).
 
 ### Interop outputs
 

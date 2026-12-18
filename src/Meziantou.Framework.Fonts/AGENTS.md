@@ -64,7 +64,7 @@ These instructions complete the repository-level `AGENTS.md`.
     notice; cite the clause of the specification in the code as usual.
 - Fully managed, trimmable and NativeAOT-compatible: no reflection.
 - The tests are in `tests/Meziantou.Framework.Imaging.Tests` (`FontTests`, `FontVariationTests`, `ColorFontTests`,
-  `TextShaperTests`, `Conformance/`), the fuzzing in `fuzz/Meziantou.Framework.Imaging.FuzzTests` (`FontFuzzTests`), and
+  `TextShaperTests`, `Conformance/`), the fuzzing in `fuzz/Meziantou.Framework.Fonts.Fuzz` and `fuzz/Meziantou.Framework.Imaging.Fuzz` (`imaging-font`), and
   the corpus and the generated tables in `tools/Meziantou.Framework.Imaging.CorpusGenerator`.
 
 ## Font reader
@@ -88,7 +88,7 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   paint, the private DICT a CFF hinter reads again for each glyph. Font DICTs that share a private DICT read it once
   when the table is read, and those that overlap are charged against the length of the table (as `CffSubsetWriter`).
   Outline coordinates are bounded (`FontErrors.MaxCoordinate`)
-  so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`FontFuzzTests`).
+  so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`fonts-outlines`, `imaging-font`).
   A dictionary or a set keyed by integers read from a file uses `RandomizedEqualityComparer`: the default comparer
   hashes an integer to itself, so that chosen keys would all fall in one bucket.
 - **Validate eagerly what every use needs** (directory, required tables, headers, the structure of `cmap` and of the CFF
@@ -156,7 +156,7 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   `FontCffWriter.cs`, `FontCharstring.cs` and `FontWoff2Writer.cs` of the corpus generator, linked into the tests), the
   values HarfBuzz and FreeType both give for the fonts of the corpus (`Conformance/FontConformanceTests`: names,
   metrics, the whole character map, every advance and outline; a container must give the tables of its original font),
-  and mutation fuzzing (`FontFuzzTests`). The test-side writers are not oracles: a file they write is a fixture only
+  and fuzzing (`fonts-outlines`, `imaging-font`). The test-side writers are not oracles: a file they write is a fixture only
   after the corpus generator has read it back with the reference decoders.
 
 ## Type 1 fonts
@@ -272,8 +272,7 @@ reads the text, `AfmFontMetrics` indexes the characters and the kerning pairs.
   `GetStandardFont` decodes a font once and shares the metrics.
 - Tests: `FontTests` (literals of the specification, and the standard fonts: the test project embeds the AFM files and
   `TheStandardFontsHaveTheMetricsOfTheirAfmFiles` compares every public property of the decoded metrics with the parsed
-  files), and `FontFuzzTests.MutatedAfmFilesFailOnlyWithDocumentedErrors` (mutations of bytes and of lines of the
-  standard fonts, which the fuzz test project embeds).
+  files), and the `fonts-afm` fuzz target (seeded with the standard fonts, which the fuzz project embeds).
 
 ## System fonts
 

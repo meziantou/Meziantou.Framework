@@ -30,6 +30,8 @@ public static partial class ImagingFuzzTargets
     [FuzzDictionary(nameof(PnmTokens))]
     internal static void PnmTarget(ReadOnlySpan<byte> data)
     {
+        // The properties of every decoder (DecoderChecks), then those of the format
+        DecoderChecks.Check(data, [ImageFormat.Pnm]);
         var input = data.ToArray();
         if (Image.DetectFormat(input) != ImageFormat.Pnm)
             return;

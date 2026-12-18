@@ -22,8 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The AVIF decoding workloads wrap AV1 streams of the golden corpus, written by libaom, into AVIF files -->
-    <Compile Include="..\..\fuzz\Meziantou.Framework.Imaging.FuzzTests\FuzzAvifContainer.cs" Link="Workloads\TestEncoders\FuzzAvifContainer.cs" />
+    <!-- The AVIF decoding workloads wrap AV1 streams of the golden corpus, written by libaom, into AVIF files, as imaging-av1-stream does -->
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Imaging.Fuzz\FuzzAv1Stream.cs" Link="Workloads\TestEncoders\FuzzAv1Stream.cs" />
+    <Compile Include="..\..\fuzz\Meziantou.Framework.Imaging.Fuzz\FuzzHeifContainer.cs" Link="Workloads\TestEncoders\FuzzHeifContainer.cs" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\av1\lr-switchable-luma-420-384x216.obu" LogicalName="av1/lr-switchable-luma-420-384x216.obu" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\av1\lr-switchable-chroma-444-384x216.obu" LogicalName="av1/lr-switchable-chroma-444-384x216.obu" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\av1\inter-alt-ref-420-8bit-176x144.obu" LogicalName="av1/inter-alt-ref-420-8bit-176x144.obu" />

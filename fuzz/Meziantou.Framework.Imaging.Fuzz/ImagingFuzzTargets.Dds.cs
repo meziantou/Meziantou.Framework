@@ -35,6 +35,8 @@ public static partial class ImagingFuzzTargets
     [FuzzDictionary(nameof(DdsTokens))]
     internal static void DdsTarget(ReadOnlySpan<byte> data)
     {
+        // The properties of every decoder (DecoderChecks), then those of the format
+        DecoderChecks.Check(data, [ImageFormat.Dds]);
         var input = data.ToArray();
         var identified = Catch(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = DdsConfiguration, Mode = ImageIdentifyMode.FullScan }));
         Image? image = null;

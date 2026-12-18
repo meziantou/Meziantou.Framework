@@ -17,6 +17,16 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <!-- The run_analyzers job of ci.yml sets SkipValidatedTrimAnalyzers: the trimming analyzers take about a third of the
+       analysis time of the biggest libraries. The test_trimming jobs compile the libraries of the trimming harnesses
+       (eng/Trimmable, eng/Trimmable.Wpf) with them, so only the libraries that update-all leaves out of the harnesses
+       (SkipTrimmableValidation) keep them here. -->
+  <PropertyGroup Condition="'$(SkipValidatedTrimAnalyzers)' == 'true' AND '$(IsTrimmable)' == 'true' AND '$(SkipTrimmableValidation)' != 'true' AND $(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src', StringComparison.OrdinalIgnoreCase))">
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
     <Compile Include="$(MSBuildThisFileDirectory)/common/AssemblyInfo.cs"
              Link="Properties/AssemblyInfo.common.cs"

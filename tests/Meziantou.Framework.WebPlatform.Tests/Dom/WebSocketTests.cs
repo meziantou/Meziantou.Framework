@@ -253,18 +253,20 @@ public sealed class WebSocketTests : IDisposable
         await serverTask;
     }
 
-    [Fact(DisableParallelization = true)]
+    [Fact]
     public async Task Messages_AreNotReadWhileTheirTasksDoNotRun()
     {
         const int MessageCount = 200;
         using var server = new LoopbackServer();
         var context = CreateContext(DocumentLoader.Create());
         var sent = 0;
+        var startSending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var serverTask = Task.Run(async () =>
         {
             var (socket, _) = await server.AcceptAsync();
             using (socket)
             {
+                await startSending.Task;
                 var message = new byte[1024 * 1024];
 #pragma warning disable CA5394 // The content of the messages is not secret
                 Random.Shared.NextBytes(message);
@@ -283,14 +285,18 @@ public sealed class WebSocketTests : IDisposable
             <script>
               const ws = new WebSocket('ws://127.0.0.1:{{server.Port}}/');
               let count = 0;
+              ws.onopen = () => { document.title = 'open'; };
               ws.onmessage = () => { if (++count === {{MessageCount}}) { document.title = 'done ' + count; ws.close(); } };
             </script>
             """);
 
-        // The event loop does not run: the WebSocket stops reading the connection once 64 MiB of messages are queued, and the
-        // server cannot send the other ones. The count is checked until it stops changing, once the server has sent a message:
-        // on a slow machine, the connection may not be open after the first second. The test runs alone: the other tests can
-        // keep the threads of the thread pool, which open the connection, busy for seconds
+        // The connection is read once its response is processed by a task of the event loop. The server sends the messages once
+        // the WebSocket is open: the event loop then does not run, so that no message is processed
+        await WaitUntilAsync(() => document.Title == "open", () => document.Title);
+        startSending.SetResult();
+
+        // The WebSocket stops reading the connection once more than 64 MiB of messages are queued (64 messages of 1 MiB), and the
+        // server cannot send the other ones. The count is checked until it stops changing, once the server has sent a message
         var previous = -1;
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while ((Volatile.Read(ref sent) is 0 || Volatile.Read(ref sent) != previous) && Volatile.Read(ref sent) < MessageCount && DateTime.UtcNow < deadline)
@@ -299,7 +305,7 @@ public sealed class WebSocketTests : IDisposable
             await Task.Delay(1000, TestContext.Current.CancellationToken);
         }
 
-        Assert.InRange(Volatile.Read(ref sent), 1, MessageCount / 2);
+        Assert.InRange(Volatile.Read(ref sent), 64, MessageCount / 2);
 
         // The messages are received once their tasks run
         await WaitUntilAsync(() => document.Title.StartsWith("done", StringComparison.Ordinal), () => document.Title);

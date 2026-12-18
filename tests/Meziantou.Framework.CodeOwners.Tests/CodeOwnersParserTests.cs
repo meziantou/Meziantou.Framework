@@ -1386,6 +1386,23 @@ public sealed class CodeOwnersParserTests
         Assert.Equal(expected, entry.IsMatch(path));
     }
 
+    [Theory]
+    [InlineData(CodeOwnersDialect.GitHub, "*", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitHub, "*.md", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitHub, "/docs/", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitHub, "*.js", "docs/a\\b.md", false)]
+    [InlineData(CodeOwnersDialect.GitLab, "*", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitLab, "*.md", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitLab, "/docs/", "docs/a\\b.md", true)]
+    [InlineData(CodeOwnersDialect.GitLab, "*.js", "docs/a\\b.md", false)]
+    public void PatternMatchingPathWithBackslashInFileName(CodeOwnersDialect dialect, string pattern, string path, bool expected)
+    {
+        var file = CodeOwnersFile.Parse(pattern + " @team", dialect);
+        var entry = Assert.Single(file.Entries);
+        Assert.Equal(expected, entry.IsMatch(path));
+        Assert.Equal(expected, file.GetOwners(path).Count is 1);
+    }
+
     [Fact]
     public void GitHubFindEntriesReturnsTheLastMatchingEntry()
     {

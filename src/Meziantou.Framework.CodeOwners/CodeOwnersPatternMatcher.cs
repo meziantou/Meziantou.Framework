@@ -42,7 +42,9 @@ internal sealed class CodeOwnersPatternMatcher
         if (_glob is null || path.IsEmpty)
             return false;
 
-        var separatorIndex = path.LastIndexOf('/');
+        // Globbing reads the path separators of the OS: on Windows, a '\' also separates the segments, and a file
+        // name must not contain one. Split the path where Globbing reads the last segment.
+        var separatorIndex = Path.DirectorySeparatorChar is '/' ? path.LastIndexOf('/') : path.LastIndexOfAny('/', Path.DirectorySeparatorChar);
         return separatorIndex < 0
             ? _glob.IsMatch([], path, PathItemType.File)
             : _glob.IsMatch(path[..separatorIndex], path[(separatorIndex + 1)..], PathItemType.File);

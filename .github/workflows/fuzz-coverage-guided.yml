@@ -134,8 +134,8 @@ env:
   DOTNET_NOLOGO: true
   FUZZ_DURATION_SECONDS: ${{ inputs.duration_seconds || 300 }}
   # Every fuzz/*.Fuzz project, the component label of its issues, and the night of its weekly campaign (0 is Sunday, see
-  # the schedules). The campaigns of a night run at 3:00, with fuzz-pdf.yml on Friday: a new project takes a night with the
-  # fewest, and gets an option of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
+  # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and gets an option
+  # of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
   FUZZ_PROJECTS: |
     [
       { "project": "Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", "component": "aspnetcore-authentication-httpbasic", "day": 6 },

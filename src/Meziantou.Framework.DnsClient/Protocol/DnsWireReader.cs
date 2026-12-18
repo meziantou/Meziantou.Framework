@@ -123,7 +123,7 @@ internal ref struct DnsWireReader
     public string ReadDomainName()
     {
         if (Unsafe.IsNullRef(ref _cache))
-            return DecodeDomainName(out _, out _);
+            return DecodeDomainName(DnsName.MaxLabels, out _, out _);
 
         var startPosition = _position;
         var startsWithPointer = TryPeekPointer(out var nameOffset);
@@ -140,7 +140,7 @@ internal ref struct DnsWireReader
             nameOffset = startPosition;
         }
 
-        var name = DecodeDomainName(out var pointerCount, out var endOffset);
+        var name = DecodeDomainName(DnsName.MaxLabels, out var pointerCount, out var endOffset);
 
         // A name cut by the end of the message or of the window has no end offset: the same offset can give a longer name
         // when it is read from the whole message. The root name does not allocate.
@@ -150,6 +150,16 @@ internal ref struct DnsWireReader
         }
 
         return name;
+    }
+
+    /// <summary>
+    /// Reads a domain name that must not be compressed, such as the algorithm name of a TSIG record (RFC 8945 section 4.2).
+    /// RFC 3597 section 4 forbids compressing the names in the data of the types that are not well-known: a server that
+    /// does not know the type copies its data as is, so a pointer would refer to another part of the new message.
+    /// </summary>
+    public string ReadUncompressedDomainName()
+    {
+        return DecodeDomainName(maxPointers: 0, out _, out _);
     }
 
     /// <summary>Gets the target of the compression pointer at the current position, if there is a valid one.</summary>
@@ -165,15 +175,16 @@ internal ref struct DnsWireReader
         return false;
     }
 
+    /// <param name="maxPointers">The maximum number of compression pointers of the name.</param>
     /// <param name="pointerCount">The number of compression pointers of the name.</param>
     /// <param name="endOffset">The offset after the last byte read to decode the name, or -1 when the message ends before the root label.</param>
-    private string DecodeDomainName(out int pointerCount, out int endOffset)
+    private string DecodeDomainName(int maxPointers, out int pointerCount, out int endOffset)
     {
         // Most names fit on the stack. An escaped name can reach about 4 characters per byte: when the stack buffer
         // is too small, the name is read again from the same position into a buffer that fits any name.
         var startPosition = _position;
         Span<char> buffer = stackalloc char[StackNameBufferLength];
-        var length = ReadDomainNameCore(buffer, _message, ref _position, maxPointers: DnsName.MaxLabels, out pointerCount, out endOffset);
+        var length = ReadDomainNameCore(buffer, _message, ref _position, maxPointers, out pointerCount, out endOffset);
         if (length >= 0)
             return new string(buffer[..length]);
 
@@ -181,7 +192,7 @@ internal ref struct DnsWireReader
         var rented = ArrayPool<char>.Shared.Rent(DnsName.MaxPresentationLength);
         try
         {
-            length = ReadDomainNameCore(rented, _message, ref _position, maxPointers: DnsName.MaxLabels, out pointerCount, out endOffset);
+            length = ReadDomainNameCore(rented, _message, ref _position, maxPointers, out pointerCount, out endOffset);
             Debug.Assert(length >= 0);
             return new string(rented, 0, length);
         }
@@ -223,6 +234,9 @@ internal ref struct DnsWireReader
             // Compression pointer (top 2 bits set)
             if (labelType is 0xC0)
             {
+                if (maxPointers is 0)
+                    throw new DnsProtocolException("Invalid compression pointer: this domain name must not be compressed.");
+
                 if (++pointerCount > maxPointers)
                     throw new DnsProtocolException("Too many compression pointers in domain name (possible loop).");
 

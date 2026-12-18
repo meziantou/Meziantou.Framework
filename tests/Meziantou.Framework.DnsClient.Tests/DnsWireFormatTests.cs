@@ -1168,6 +1168,22 @@ public sealed class DnsWireFormatTests
     }
 
     [Fact]
+    public void DecodeResponse_TsigWithCompressedAlgorithmName_Throws()
+    {
+        // The question name is "hmac-sha256", and the algorithm name of the TSIG record is a pointer to it (0xC00C). RFC 8945
+        // forbids compressing this name: a server that does not know the TSIG type copies the pointer as is, so it would
+        // refer to another name once the server writes the message again.
+        var message = Convert.FromHexString(
+            "123401000001000000000001" +
+            "0b686d61632d736861323536" + "00" + "0001" + "0001" +
+            "00" + "00fa" + "00ff" + "00000000" + "0012" +
+            "c00c" + "00006553f100" + "012c" + "0000" + "1234" + "0000" + "0000");
+
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeResponse(message));
+        Assert.Equal("Invalid compression pointer: this domain name must not be compressed.", exception.Message);
+    }
+
+    [Fact]
     public void TsigVerifier_ZoneTransferSignedByDnspython_IsValid()
     {
         var query = Convert.FromHexString("432100000001000000000001076578616d706c6503636f6d0000fc000108747369672d6b65790000fa00ff00000000003d0b686d61632d7368613235360000006553f100012c00208f837fd4140c88ea5deb125df454c369d4d26fb8661763740ca4c1857a4c99fb432100000000");

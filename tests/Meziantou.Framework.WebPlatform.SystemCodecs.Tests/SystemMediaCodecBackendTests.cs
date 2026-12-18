@@ -246,7 +246,7 @@ public sealed class SystemMediaCodecBackendTests
         {
             player.Seek((index * 0.04) + 0.01);
             var frame = player.GetVideoFrame();
-            Assert.NotNull(frame);
+            Assert.True(frame is not null, $"No frame {index}; player error: {player.Error} {player.ErrorMessage}");
             Assert.Equal((64, 64), (frame.Width, frame.Height));
             var pixels = frame.Pixels.ToArray();
             var gray = 16 + (20 * index);
@@ -408,12 +408,13 @@ public sealed class SystemMediaCodecBackendTests
     private static void AssertVideoColor(BrowsingContext context, Rgba32 color, double time)
     {
         using var screenshot = context.TakeScreenshot();
+        var error = ((HtmlVideoElement)context.Document.QuerySelector("video")!).Error;
         foreach (var (x, y) in new[] { (64, 64), (8, 8), (120, 120) })
         {
             var pixel = screenshot.Frames[0][x, y];
             Assert.True(
                 Math.Abs(pixel.R - color.R) <= 12 && Math.Abs(pixel.G - color.G) <= 12 && Math.Abs(pixel.B - color.B) <= 12 && pixel.A == 255,
-                $"At {time}s, the pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}), expected ({color.R}, {color.G}, {color.B})");
+                $"At {time}s, the pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}), expected ({color.R}, {color.G}, {color.B}); media error: {(error is null ? "none" : $"{error.Code} {error.Message}")}");
         }
     }
 

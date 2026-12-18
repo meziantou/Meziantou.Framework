@@ -46,10 +46,10 @@ internal sealed class AppleCodecBackend(Constants symbols, SystemMediaCodecOptio
                         return false;
 
                     VTRegisterSupplementalVideoDecoderIfAvailable(KCMVideoCodecTypeVp9);
-                    return VTIsHardwareDecodeSupported(KCMVideoCodecTypeVp9) != 0;
+                    return VTIsHardwareDecodeSupported(KCMVideoCodecTypeVp9) != 0 && AppleVideoDecoder.CanCreateSession(symbols, codec, Options);
 
                 case MediaCodec.Av1:
-                    return codec.Profile == 0 && VTIsHardwareDecodeSupported(KCMVideoCodecTypeAv1) != 0;
+                    return codec.Profile == 0 && VTIsHardwareDecodeSupported(KCMVideoCodecTypeAv1) != 0 && AppleVideoDecoder.CanCreateSession(symbols, codec, Options);
 
                 default:
                     return false;

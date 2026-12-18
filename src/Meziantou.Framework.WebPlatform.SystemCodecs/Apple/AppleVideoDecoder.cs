@@ -50,6 +50,33 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         _handle = GCHandle.Alloc(this, GCHandleType.Weak);
     }
 
+    /// <summary>
+    /// Returns whether VideoToolbox creates a session for a codec that it may decode in hardware only (VP9, AV1): a virtual
+    /// machine can report the hardware decoder without giving it (kVTCouldNotFindVideoDecoderErr).
+    /// </summary>
+    public static bool CanCreateSession(Constants symbols, MediaCodecString codec, SystemMediaCodecOptions options)
+    {
+        var config = new VideoDecoderConfig { Codec = codec.Value, CodedWidth = 64, CodedHeight = 64 };
+        using var decoder = new AppleVideoDecoder(symbols, codec, config, description: null, options);
+        try
+        {
+            if (codec.Codec == MediaCodec.Vp9)
+            {
+                decoder.CreateVideoFormatDescription(KCMVideoCodecTypeVp9, "vpcC", VideoBitstreams.CreateVpcC(codec), size: null);
+            }
+            else
+            {
+                decoder.CreateVideoFormatDescription(KCMVideoCodecTypeAv1, "av1C", VideoBitstreams.CreateAv1C(codec, []), size: null);
+            }
+
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     public override IReadOnlyList<VideoFrame> Decode(EncodedVideoChunk chunk)
     {
         var sample = PrepareSample(chunk);

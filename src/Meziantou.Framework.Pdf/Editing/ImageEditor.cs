@@ -10,8 +10,9 @@ internal sealed class ImageEditor : ContentEditor
     private readonly PdfImageOccurrence? _occurrence;
     private readonly PdfStream? _stream;
     private readonly PdfImage? _replacement;
+    private readonly IReadOnlyList<PdfImage>? _layers;
     private readonly PdfImageFit _fit;
-    private readonly Dictionary<EditRun, PdfName> _names = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EditRun, PdfName[]> _names = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Replaces (or removes, without <paramref name="replacement"/>) one occurrence.</summary>
     public ImageEditor(PdfImageOccurrence occurrence, PdfImage? replacement, PdfImageFit fit)
@@ -20,6 +21,16 @@ internal sealed class ImageEditor : ContentEditor
         _occurrence = occurrence;
         _replacement = replacement;
         _fit = fit;
+    }
+
+    /// <summary>Replaces one occurrence by images painted one over the other in its place, stretched.</summary>
+    public ImageEditor(PdfImageOccurrence occurrence, IReadOnlyList<PdfImage> layers)
+        : base(occurrence.Page.Document)
+    {
+        _occurrence = occurrence;
+        _replacement = layers[0];
+        _layers = layers;
+        _fit = PdfImageFit.Stretch;
     }
 
     /// <summary>Removes every placement of an image XObject.</summary>
@@ -40,10 +51,16 @@ internal sealed class ImageEditor : ContentEditor
         if (_replacement is null)
             return true;
 
-        if (!_names.TryGetValue(run, out var name))
+        if (!_names.TryGetValue(run, out var names))
         {
-            name = run.AddResource(PdfNames.XObject, _replacement.GetReference(Document));
-            _names.Add(run, name);
+            var images = _layers ?? [_replacement];
+            names = new PdfName[images.Count];
+            for (var i = 0; i < images.Count; i++)
+            {
+                names[i] = run.AddResource(PdfNames.XObject, images[i].GetReference(Document));
+            }
+
+            _names.Add(run, names);
         }
 
         run.Emit("q");
@@ -60,7 +77,11 @@ internal sealed class ImageEditor : ContentEditor
             run.Emit("cm", PdfReal.Get(matrix.A), PdfReal.Get(matrix.B), PdfReal.Get(matrix.C), PdfReal.Get(matrix.D), PdfReal.Get(matrix.E), PdfReal.Get(matrix.F));
         }
 
-        run.Emit("Do", name);
+        foreach (var name in names)
+        {
+            run.Emit("Do", name);
+        }
+
         run.Emit("Q");
         return true;
     }

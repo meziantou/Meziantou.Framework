@@ -3059,4 +3059,82 @@ public sealed class PdfPageTests
         Assert.True(image.IsInline);
         Assert.Equal("DeviceGray", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
     }
+
+    /// <summary>A document whose page is a scan: a page of text on a tinted gradient rendered at 150 pixels per inch, stored without loss.</summary>
+    private static (PdfDocument Document, Image<Rgba32> Scan) CreateScannedDocument()
+    {
+        var source = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman);
+        var builder = source.Pages.Add(PdfSize.Letter).CreateContentBuilder()
+            .PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Rgb, 0, 0, 0, 792, PdfFunction.Exponential(PdfColor.FromRgb(0.97, 0.95, 0.88), PdfColor.FromRgb(0.92, 0.93, 0.97))));
+        for (var line = 0; line < 30; line++)
+        {
+            builder.DrawText("Minutes of the meeting of the board, item " + line.ToString(CultureInfo.InvariantCulture) + ": the budget is approved.", font, 12, 72, 720 - (line * 20));
+        }
+
+        builder.SetFillColor(PdfColor.FromRgb(0.7, 0.1, 0.1)).Rectangle(400, 60, 120, 80).Fill();
+        var scan = Rendering.PdfRenderer.RenderPage(source.Pages[0], new Rendering.PdfRenderOptions { Dpi = 150 });
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.Letter).CreateContentBuilder().DrawImage(PdfImage.FromImage(scan), 0, 0, 612, 792);
+        return (PdfDocument.Open(document.ToByteArray()), scan);
+    }
+
+    [Fact]
+    public void Example_CompressScannedImages()
+    {
+        var (document, scan) = CreateScannedDocument();
+        using var original = scan;
+        var before = document.ToByteArray().Length;
+
+        #region Pdf_CompressScannedImages
+        // Splits the scanned pages into a sharp mask of the text and two small JPEG images
+        var count = document.CompressScannedImages();
+        #endregion
+
+        Assert.Equal(1, count);
+        var bytes = document.ToByteArray();
+        Assert.True(bytes.Length * 3 < before, $"{bytes.Length} bytes, {before} before");
+        var page = PdfDocument.Open(bytes).Pages[0];
+        Assert.HasCount(2, page.GetImages());
+
+        // The page looks like the scan
+        using var rendered = Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { Dpi = 150 });
+        Assert.Equal(original.Width, rendered.Width);
+        long difference = 0;
+        for (var y = 0; y < original.Height; y++)
+        {
+            for (var x = 0; x < original.Width; x++)
+            {
+                var (expected, actual) = (original.Frames[0][x, y], rendered.Frames[0][x, y]);
+                difference += Math.Abs(expected.R - actual.R) + Math.Abs(expected.G - actual.G) + Math.Abs(expected.B - actual.B);
+            }
+        }
+
+        var mean = difference / (3.0 * original.Width * original.Height);
+        Assert.True(mean < 4, $"The mean difference is {mean}");
+    }
+
+    [Fact]
+    public void CompressScannedImages_KeepsTheSmallImagesAndThePhotos()
+    {
+        using var small = new Image<Rgba32>(40, 40, new Rgba32(10, 10, 10, 255));
+        using var photo = new Image<Rgba32>(300, 400, new Rgba32(120, 160, 200, 255));
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.Letter);
+        page.CreateContentBuilder()
+            .DrawImage(PdfImage.FromImage(small), 0, 0, 612, 792)
+            .DrawImage(PdfImage.FromImage(photo), 0, 0, 612, 792);
+
+        Assert.Equal(0, page.CompressScannedImages());
+        Assert.HasCount(2, page.GetImages());
+    }
+
+    [Fact]
+    public void CompressScannedImages_Options()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { MinPageCoverage = 2 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { JpegQuality = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { BackgroundResolution = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfColorConversionOptions { JpegQuality = 101 });
+    }
 }

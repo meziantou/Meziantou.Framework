@@ -276,9 +276,22 @@ public sealed partial class PdfImage
             [PdfNames.Subtype] = PdfNames.Image,
             [PdfNames.Width] = PdfInteger.Get(Width),
             [PdfNames.Height] = PdfInteger.Get(Height),
-            [PdfNames.ColorSpace] = GetColorSpace(document),
             [PdfNames.BitsPerComponent] = PdfInteger.Get(_bitsPerComponent),
         };
+        if (IsStencilMask)
+        {
+            // A stencil mask has no color space: its samples say where to paint (8.9.6.2)
+            dictionary[PdfNames.ImageMask] = PdfBoolean.True;
+        }
+        else
+        {
+            dictionary[PdfNames.ColorSpace] = GetColorSpace(document);
+        }
+
+        if (ExplicitMask is not null)
+        {
+            dictionary[PdfNames.Mask] = ExplicitMask.GetReference(document);
+        }
         if (_invertedCmyk)
         {
             dictionary[PdfNames.Decode] = PdfArray.FromNumbers(1, 0, 1, 0, 1, 0, 1, 0);

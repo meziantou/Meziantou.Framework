@@ -540,9 +540,39 @@ internal static class PdfImageDecoder
     /// <summary>Applies the soft mask or the explicit mask of an image (8.9.6) to the alpha of its pixels; the alpha of the soft mask when it was decoded already.</summary>
     private static void ApplyMasks(Image<Rgba32> image, PdfDictionary dictionary, RenderCache cache, byte[]? softMaskAlpha)
     {
-        var alpha = softMaskAlpha ?? (dictionary.GetResolved(PdfNames.SMask) is PdfStream softMask
-            ? DecodeMaskSamples(softMask, cache, image.Width, image.Height, stencil: false)
-            : dictionary.GetResolved(PdfNames.Mask) is PdfStream explicitMask ? DecodeMaskSamples(explicitMask, cache, image.Width, image.Height, stencil: true) : null);
+        byte[]? alpha;
+        if (softMaskAlpha is not null)
+        {
+            alpha = softMaskAlpha;
+        }
+        else
+        {
+            var stencil = false;
+            var mask = dictionary.GetResolved(PdfNames.SMask) as PdfStream;
+            if (mask is null && dictionary.GetResolved(PdfNames.Mask) is PdfStream explicitMask)
+            {
+                mask = explicitMask;
+                stencil = true;
+            }
+
+            if (mask is null)
+                return;
+
+            // A mask of a higher resolution than its image keeps its resolution (8.9.6.3): the image is scaled to it. Mixed
+            // raster content paints the colors of the text at a low resolution through a sharp mask of the text.
+            var maskWidth = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
+            var maskHeight = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
+            var width = Math.Max(image.Width, maskWidth);
+            var height = Math.Max(image.Height, maskHeight);
+            if ((width != image.Width || height != image.Height) && (long)width * height <= MaxPixels)
+            {
+                cache.Charge((long)width * height / 1024);
+                image.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
+            }
+
+            alpha = DecodeMaskSamples(mask, cache, image.Width, image.Height, stencil);
+        }
+
         if (alpha is null)
             return;
 

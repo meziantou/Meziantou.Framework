@@ -38,7 +38,7 @@ public static partial class ComponentsFuzzTargets
         }
 
         var uriAccepted = UrlInput<Uri>.TryParse(value, out var uriResult);
-        FuzzAssert.Equal(!dangerous && Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out _), uriAccepted, "InputUrl<Uri> accepts a different set of values");
+        FuzzAssert.Equal(!dangerous && IsValidUri(value), uriAccepted, "InputUrl<Uri> accepts a different set of values");
         if (uriAccepted)
         {
             FuzzAssert.True(uriResult is not null, "InputUrl<Uri> accepted the value without a result");
@@ -47,6 +47,24 @@ public static partial class ComponentsFuzzTargets
                 FuzzAssert.False(DangerousSchemes.Any(scheme => string.Equals(uriResult.Scheme + ":", scheme, StringComparison.OrdinalIgnoreCase)), "InputUrl<Uri> accepted a dangerous absolute URI");
             }
         }
+    }
+
+    private static bool IsValidUri(string value)
+    {
+#if NET11_0_OR_GREATER
+        return Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out _);
+#else
+        // On .NET 10, Uri.TryCreate throws when the host is made only of bidi control characters, and InputUrl<Uri>
+        // rejects these values: https://github.com/dotnet/runtime/issues/1487, fixed in .NET 11.
+        try
+        {
+            return Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out _);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            return false;
+        }
+#endif
     }
 
     // The URL Standard removes the leading C0 controls and spaces, and the tabs and the line endings of the whole URL. The

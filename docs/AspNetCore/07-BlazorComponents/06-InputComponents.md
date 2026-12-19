@@ -98,6 +98,9 @@ default).
 
 [InputUrl\<TValue\>](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}) renders `<input type="url">` for a `string` or a `Uri`. A `Uri` accepts absolute and relative URLs.
 A value that cannot be parsed shows [ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}.ParsingErrorMessage), `The {0} field must be a valid URL.` by default.
+On .NET 10, a `Uri` also rejects a UNC path whose host is made only of bidirectional control characters, such as `\\`
+followed by U+202E: `Uri` throws on these values ([dotnet/runtime#1487](https://github.com/dotnet/runtime/issues/1487)).
+.NET 11 parses them, and the input accepts them there.
 
 URLs with the `javascript:`, `vbscript:` or `data:` scheme are always rejected, even when the value is set without the
 browser's validation. The scheme is read as a browser reads it: the spaces and control characters at the start are

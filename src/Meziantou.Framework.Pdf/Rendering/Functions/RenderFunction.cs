@@ -144,6 +144,9 @@ internal abstract class RenderFunction
 
     private protected abstract void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs);
 
+    /// <summary>Gets the domain of an input of the function.</summary>
+    public (double Start, double End) GetDomain(int input) => (DomainStart(input), DomainEnd(input));
+
     private protected double DomainStart(int input) => _domain[2 * input];
 
     private protected double DomainEnd(int input) => _domain[(2 * input) + 1];

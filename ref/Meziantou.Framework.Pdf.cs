@@ -420,6 +420,25 @@ namespace Meziantou.Framework.Pdf
         public static bool operator !=(Meziantou.Framework.Pdf.PdfColor left, Meziantou.Framework.Pdf.PdfColor right) => throw null;
     }
 
+    public sealed class PdfColorConversionOptions
+    {
+        public bool ConvertImages { get => throw null; set { } }
+        public bool ConvertShadings { get => throw null; set { } }
+        public static Meziantou.Framework.Pdf.PdfColorConversionOptions Default { get => throw null; }
+        public int JpegQuality { get => throw null; set { } }
+        public bool PreserveBlack { get => throw null; set { } }
+        public bool PreserveSpotColors { get => throw null; set { } }
+    }
+
+    public sealed class PdfColorConversionResult
+    {
+        public int AnnotationCount { get => throw null; }
+        public int ContentStreamCount { get => throw null; }
+        public int ImageCount { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> KeptColors { get => throw null; }
+        public int ShadingCount { get => throw null; }
+    }
+
     public sealed class PdfColorantUsage
     {
         public System.Collections.Generic.IReadOnlyList<string> ColorSpaces { get => throw null; }
@@ -659,11 +678,15 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfEmbeddedFile AttachElectronicInvoice(System.IO.Stream xml, Meziantou.Framework.Pdf.PdfElectronicInvoiceProfile profile, Meziantou.Framework.Pdf.PdfElectronicInvoiceOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfEmbeddedFile AttachElectronicInvoice(System.ReadOnlySpan<byte> xml, Meziantou.Framework.Pdf.PdfElectronicInvoiceProfile profile, Meziantou.Framework.Pdf.PdfElectronicInvoiceOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfAutoTagResult AutoTag(Meziantou.Framework.Pdf.PdfAutoTagOptions? options = null) => throw null;
+        public int CompressScannedImages(Meziantou.Framework.Pdf.PdfScanCompressionOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfColorConversionResult ConvertColors(Meziantou.Framework.Pdf.PdfDeviceColorSpace target, Meziantou.Framework.Pdf.PdfColorConversionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfAConversionResult ConvertToPdfA(Meziantou.Framework.Pdf.PdfAConformance conformance, Meziantou.Framework.Pdf.PdfAConversionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfForm CreateForm(Meziantou.Framework.Pdf.PdfRectangle boundingBox, Meziantou.Framework.Pdf.PdfMatrix? matrix = null, Meziantou.Framework.Pdf.PdfTransparencyGroup? group = null) => throw null;
         public Meziantou.Framework.Pdf.PdfForm CreateFormFromPage(Meziantou.Framework.Pdf.PdfPage page) => throw null;
         public Meziantou.Framework.Pdf.PdfPortfolio CreatePortfolio() => throw null;
         public Meziantou.Framework.Pdf.PdfTilingPattern CreateTilingPattern(Meziantou.Framework.Pdf.PdfRectangle cell, double xStep, double yStep, bool isColored = true, Meziantou.Framework.Pdf.PdfMatrix? matrix = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult DeleteText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult DeleteText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfLayoutPage> ExtractLayout(Meziantou.Framework.Pdf.PdfLayoutOptions? options = null) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
         public System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> FindText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? options = null) => throw null;
@@ -682,8 +705,12 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
+        public int RemoveImage(Meziantou.Framework.Pdf.Objects.PdfReference image) => throw null;
         public Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalResult RemoveSignatures(Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions? options = null) => throw null;
         public void RemoveXmpMetadata() { }
+        public void ReplaceImage(Meziantou.Framework.Pdf.Objects.PdfReference image, Meziantou.Framework.Pdf.PdfImage replacement) { }
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult ReplaceText(System.Text.RegularExpressions.Regex pattern, string replacement, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult ReplaceText(string text, string replacement, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
         public void Save(System.IO.Stream stream, Meziantou.Framework.Pdf.PdfSaveOptions? options = null) { }
         public void Save(string path, Meziantou.Framework.Pdf.PdfSaveOptions? options = null) { }
         public System.Threading.Tasks.Task SaveAsync(System.IO.Stream stream, Meziantou.Framework.Pdf.PdfSaveOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
@@ -1207,6 +1234,13 @@ namespace Meziantou.Framework.Pdf
         public static bool operator !=(Meziantou.Framework.Pdf.PdfImageElement? left, Meziantou.Framework.Pdf.PdfImageElement? right) => throw null;
     }
 
+    public enum PdfImageFit
+    {
+        Fit = 0,
+        Stretch = 1,
+        Fill = 2,
+    }
+
     public sealed class PdfImageOccurrence
     {
         public int BitsPerComponent { get => throw null; }
@@ -1630,8 +1664,12 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfMatrix UserSpaceToDisplay { get => throw null; }
         public double UserUnit { get => throw null; }
         public void AddWatermark(string text, Meziantou.Framework.Pdf.PdfWatermarkOptions? options = null) { }
+        public int CompressScannedImages(Meziantou.Framework.Pdf.PdfScanCompressionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder() => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder(Meziantou.Framework.Pdf.PdfContentPlacement placement) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult DeleteText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult DeleteText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult DeleteText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfLayoutPage ExtractLayout(Meziantou.Framework.Pdf.PdfLayoutOptions? options = null) => throw null;
         public string ExtractText() => throw null;
         public string ExtractText(Meziantou.Framework.Pdf.PdfTextExtractionOptions? options) => throw null;
@@ -1645,6 +1683,11 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, Meziantou.Framework.Pdf.PdfRedactionOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(System.Text.RegularExpressions.Regex pattern, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
         public Meziantou.Framework.Pdf.PdfTextRedactionResult RedactText(string text, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfRedactionOptions? redactionOptions = null) => throw null;
+        public bool RemoveImage(Meziantou.Framework.Pdf.PdfImageOccurrence occurrence) => throw null;
+        public bool ReplaceImage(Meziantou.Framework.Pdf.PdfImageOccurrence occurrence, Meziantou.Framework.Pdf.PdfImage image, Meziantou.Framework.Pdf.PdfImageFit fit = Meziantou.Framework.Pdf.PdfImageFit.Fit) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult ReplaceText(System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfTextMatch> matches, string replacement, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult ReplaceText(System.Text.RegularExpressions.Regex pattern, string replacement, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
+        public Meziantou.Framework.Pdf.PdfTextReplaceResult ReplaceText(string text, string replacement, Meziantou.Framework.Pdf.PdfTextSearchOptions? searchOptions = null, Meziantou.Framework.Pdf.PdfTextReplaceOptions? options = null) => throw null;
     }
 
     [System.Flags]
@@ -2177,6 +2220,15 @@ namespace Meziantou.Framework.Pdf
         public static Meziantou.Framework.Pdf.PdfSanitizationResult Sanitize(System.ReadOnlyMemory<byte> file, Meziantou.Framework.Pdf.PdfReadOptions? options = null) => throw null;
     }
 
+    public sealed class PdfScanCompressionOptions
+    {
+        public double BackgroundResolution { get => throw null; set { } }
+        public static Meziantou.Framework.Pdf.PdfScanCompressionOptions Default { get => throw null; }
+        public double ForegroundResolution { get => throw null; set { } }
+        public int JpegQuality { get => throw null; set { } }
+        public double MinPageCoverage { get => throw null; set { } }
+    }
+
     public static class PdfSeparations
     {
         public static Meziantou.Framework.Pdf.PdfColorantUsage GetColorants(Meziantou.Framework.Pdf.PdfPage page) => throw null;
@@ -2250,6 +2302,13 @@ namespace Meziantou.Framework.Pdf
         public override string ToString() => throw null;
         public static bool operator ==(Meziantou.Framework.Pdf.PdfSize left, Meziantou.Framework.Pdf.PdfSize right) => throw null;
         public static bool operator !=(Meziantou.Framework.Pdf.PdfSize left, Meziantou.Framework.Pdf.PdfSize right) => throw null;
+    }
+
+    public sealed class PdfSkippedTextMatch
+    {
+        public Meziantou.Framework.Pdf.PdfTextMatch Match { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfTextReplaceFailureKind Reason { get => throw null; }
+        public override string ToString() => throw null;
     }
 
     public sealed class PdfSoftMask
@@ -2631,6 +2690,35 @@ namespace Meziantou.Framework.Pdf
         StrokeClip = 5,
         FillStrokeClip = 6,
         Clip = 7,
+    }
+
+    public enum PdfTextReplaceFailureKind
+    {
+        GlyphsNotFound = 0,
+        CannotEncode = 1,
+        VerticalText = 2,
+        DegenerateText = 3,
+    }
+
+    public sealed class PdfTextReplaceOptions
+    {
+        public static Meziantou.Framework.Pdf.PdfTextReplaceOptions Default { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfFont? FallbackFont { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfTextReplacementFit Fit { get => throw null; init { } }
+    }
+
+    public sealed class PdfTextReplaceResult
+    {
+        public int ReplacedCount { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextMatch> ReplacedMatches { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfSkippedTextMatch> SkippedMatches { get => throw null; }
+    }
+
+    public enum PdfTextReplacementFit
+    {
+        KeepPosition = 0,
+        Compress = 1,
+        MoveFollowingText = 2,
     }
 
     public sealed class PdfTextSearchOptions

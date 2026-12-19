@@ -90,6 +90,15 @@ internal static class PdfImageExtractor
         if (result.Count >= MaxOccurrences)
             throw new PdfResourceLimitException($"The page paints more than {MaxOccurrences} images");
 
+        // The placements of an operator are consecutive
+        for (var i = result.Count - 1; i >= 0 && result[i].OperationIndex == occurrence.OperationIndex; i--)
+        {
+            if (result[i].IsSameImage(occurrence.Stream, occurrence.Stream is null ? occurrence.EncodedData.Span : default))
+            {
+                occurrence.Ordinal++;
+            }
+        }
+
         result.Add(occurrence);
     }
 

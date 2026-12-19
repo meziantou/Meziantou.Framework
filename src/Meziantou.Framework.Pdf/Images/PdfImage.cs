@@ -24,7 +24,7 @@ public sealed partial class PdfImage
     private readonly byte[]? _iccProfile;
     private readonly PdfImage? _softMask;
 
-    private PdfImage(int width, int height, PdfDeviceColorSpace colorSpace, int bitsPerComponent, ReadOnlyMemory<byte> data, PdfName? filter, byte[]? iccProfile, PdfImage? softMask, bool invertedCmyk = false)
+    internal PdfImage(int width, int height, PdfDeviceColorSpace colorSpace, int bitsPerComponent, ReadOnlyMemory<byte> data, PdfName? filter, byte[]? iccProfile, PdfImage? softMask, bool invertedCmyk = false)
     {
         Width = width;
         Height = height;
@@ -262,15 +262,36 @@ public sealed partial class PdfImage
         if (document.SharedResources.TryGetValue(this, out var reference))
             return reference;
 
+        reference = document.Objects.Add(CreateStream(document));
+        document.SharedResources[this] = reference;
+        return reference;
+    }
+
+    /// <summary>Creates the stream of the image XObject, without adding it to the document; its soft mask is added to the document.</summary>
+    internal PdfStream CreateStream(PdfDocument document)
+    {
         var dictionary = new PdfDictionary
         {
             [PdfNames.Type] = PdfNames.XObject,
             [PdfNames.Subtype] = PdfNames.Image,
             [PdfNames.Width] = PdfInteger.Get(Width),
             [PdfNames.Height] = PdfInteger.Get(Height),
-            [PdfNames.ColorSpace] = GetColorSpace(document),
             [PdfNames.BitsPerComponent] = PdfInteger.Get(_bitsPerComponent),
         };
+        if (IsStencilMask)
+        {
+            // A stencil mask has no color space: its samples say where to paint (8.9.6.2)
+            dictionary[PdfNames.ImageMask] = PdfBoolean.True;
+        }
+        else
+        {
+            dictionary[PdfNames.ColorSpace] = GetColorSpace(document);
+        }
+
+        if (ExplicitMask is not null)
+        {
+            dictionary[PdfNames.Mask] = ExplicitMask.GetReference(document);
+        }
         if (_invertedCmyk)
         {
             dictionary[PdfNames.Decode] = PdfArray.FromNumbers(1, 0, 1, 0, 1, 0, 1, 0);
@@ -295,9 +316,7 @@ public sealed partial class PdfImage
             stream.PngPredictor = new PdfPngPredictor(_colorSpace switch { PdfDeviceColorSpace.Gray => 1, PdfDeviceColorSpace.Rgb => 3, _ => 4 }, _bitsPerComponent, Width);
         }
 
-        reference = document.Objects.Add(stream);
-        document.SharedResources[this] = reference;
-        return reference;
+        return stream;
     }
 
     private PdfObject GetColorSpace(PdfDocument document)

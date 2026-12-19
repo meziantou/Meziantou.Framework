@@ -48,7 +48,7 @@ internal sealed class Utf8Decoder(bool fatal) : WebDecoder(fatal)
             return false;
         }
 
-        result = Encoding.UTF8.GetString(input);
+        result = DecodedTextCache.GetUtf8String(input);
         return true;
     }
 

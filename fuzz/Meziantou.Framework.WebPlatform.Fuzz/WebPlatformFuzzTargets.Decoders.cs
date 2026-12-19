@@ -248,6 +248,33 @@ public static partial class WebPlatformFuzzTargets
         _ = document.ToHtml();
     }
 
+    /// <summary>
+    /// Decodes a large UTF-8 input made of copies of the input (the cache of the decoded strings keeps only large inputs),
+    /// then the same input with a byte changed (an option byte gives its position): the cached strings are the decodings of
+    /// the inputs, as <see cref="Encoding.UTF8"/> gives them.
+    /// </summary>
+    [FuzzTarget("webplatform-decoded-text-cache")]
+    [FuzzSeedSource(nameof(GetDecodedTextCacheSeeds))]
+    public static void DecodedTextCacheTarget(byte options, byte value, ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var input = new byte[DecodedTextCache.MinimumLength + data.Length];
+        for (var position = 0; position < input.Length; position += data.Length)
+        {
+            data[..Math.Min(data.Length, input.Length - position)].CopyTo(input.AsSpan(position));
+        }
+
+        var expected = Encoding.UTF8.GetString(input);
+        FuzzAssert.Equal(expected, DecodedTextCache.GetUtf8String(input), "The decoding of the large input is not the decoding of Encoding.UTF8");
+        FuzzAssert.Equal(expected, DecodedTextCache.GetUtf8String(input), "The cached decoding of the large input is not the decoding of Encoding.UTF8");
+
+        // A byte of the first copy, which the hash may not read
+        input[options % data.Length] = value;
+        FuzzAssert.Equal(Encoding.UTF8.GetString(input), DecodedTextCache.GetUtf8String(input), "The decoding of the changed input is not the decoding of Encoding.UTF8");
+    }
+
     /// <summary>The tokens of the image metadata target: the signatures, the chunks and the blocks of the formats (ASCII only: the tokens are encoded in UTF-8).</summary>
     private static string[] ImageMetadataTokens =>
     [
@@ -757,6 +784,16 @@ public static partial class WebPlatformFuzzTargets
                 yield return ($"Gzip-header-fields-{i}-{chunkSeed}", [(byte)(2 | (chunkSeed << 2)), .. header, .. crc, .. member.AsSpan(10)]);
             }
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDecodedTextCacheSeeds()
+    {
+        // The option byte and the new value of the changed byte, then the bytes copied into the large input
+        yield return ("ascii", [5, (byte)'#', .. "function test() { return 1; }\n"u8]);
+        yield return ("multibyte", [3, 0xA2, .. "z\u00A2\u6C34\U0001D11E"u8]);
+        yield return ("invalid", [0, 0x80, (byte)'a', 0xFF, 0xC2, (byte)'b', 0xE6, 0xB0, 0xF0, 0x9D, 0x84]);
+        yield return ("truncated", [1, (byte)'x', 0xF0, 0x9D, 0x84, 0x9E, 0xE6]);
+        yield return ("one-byte", [0, 0xC3, (byte)'a']);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetEncodingSniffSeeds()

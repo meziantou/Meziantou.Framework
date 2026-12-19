@@ -902,4 +902,63 @@ public sealed class WgslTests
             """, 16);
         Assert.Equal([5u, 1u, 7u, 2u], Enumerable.Range(0, 4).Select(i => BitConverter.ToUInt32(data, i * 4)));
     }
+
+    [Fact]
+    public void Compile_SameSourceAndOptionsReturnTheSameModule()
+    {
+        // The comment makes the source unique: the other tests do not compile it
+        var source = $"// {Guid.NewGuid()}\nstruct S {{ a: vec3<f32>, b: f32 }}\nvar<private> s: S;";
+        var first = CompileOk(source);
+
+        Assert.Same(first, CompileOk(source));
+        Assert.Same(first, CompileOk(new string(source.AsSpan())));
+    }
+
+    [Fact]
+    public void Compile_OtherOptionsCompileTheSourceAgain()
+    {
+        var source = $"// {Guid.NewGuid()}\nenable f16;\nconst a: f16 = 1.5h;";
+        var withF16 = CompileOk(source, WgslCompileOptions.AllExtensions);
+
+        Assert.Contains("f16", CompileError(source, WgslCompileOptions.Default).Text, StringComparison.Ordinal);
+        Assert.Same(withF16, CompileOk(source, WgslCompileOptions.AllExtensions));
+        Assert.NotSame(withF16, Compile(source, new WgslCompileOptions { AllowedExtensions = new(StringComparer.Ordinal) { "f16" }, LanguageFeatures = new(StringComparer.Ordinal) }));
+    }
+
+    [Fact]
+    public void Compile_FailedModuleIsReturnedAgain()
+    {
+        var source = $"// {Guid.NewGuid()}\nconst a: i32 = 1.5;";
+        var first = Compile(source);
+
+        Assert.False(first.Success);
+        Assert.Same(first, Compile(source));
+    }
+
+    [Fact]
+    public void Compile_SharedModuleHasTheComponentOffsetsOfItsStructures()
+    {
+        // The offsets are computed on first use: a module returned to other threads has them already
+        var module = CompileOk($"// {Guid.NewGuid()}\nstruct S {{ a: vec3<f32>, b: f32, c: array<vec2<f32>, 2>, d: i32 }}\nvar<private> s: S;");
+        var structure = ((WgslStructDeclaration)module.Unit!.Declarations.First(declaration => declaration.Name == "S")).Type!;
+
+        Assert.Equal([0, 3, 4, 8], structure.Members.Select(member => member.ComponentOffset));
+        Assert.Equal(9, structure.ComponentCount);
+    }
+
+    [Fact]
+    public void Compile_ManySourcesEvictTheOldestModules()
+    {
+        var source = $"// {Guid.NewGuid()}\nconst a = 1;";
+        var first = CompileOk(source);
+        for (var i = 0; i < 300; i++)
+        {
+            CompileOk($"// {Guid.NewGuid()}\nconst a = {i};");
+        }
+
+        var again = CompileOk(source);
+
+        Assert.NotSame(first, again);
+        Assert.Equal(first.Messages.Count, again.Messages.Count);
+    }
 }

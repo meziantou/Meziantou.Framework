@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Encodings;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Encodings;
 
@@ -186,5 +189,77 @@ public sealed class TextDecoderTests
         Assert.Equal("A", decoder.Decode(bomAndText, stream));
         Assert.Throws<TypeErrorException>(() => decoder.Decode(invalid, stream));
         Assert.Equal("A", decoder.Decode(bomAndText, stream));
+    }
+
+    [Fact]
+    public void Decode_LargeUtf8_SameInputReturnsTheSameString()
+    {
+        var bytes = CreateLargeUtf8Input();
+
+        var first = DecodeUtf8(bytes);
+        var second = DecodeUtf8(bytes.ToArray());
+
+        Assert.Equal(Encoding.UTF8.GetString(bytes), first);
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public void Decode_LargeUtf8_InputThatDiffersOutsideTheHashedBytesIsDecoded()
+    {
+        var bytes = CreateLargeUtf8Input();
+        var first = DecodeUtf8(bytes);
+
+        // The hash reads blocks of 8 bytes far apart: a byte next to the first block is not read
+        var other = bytes.ToArray();
+        other[20] = (byte)'#';
+        var second = DecodeUtf8(other);
+
+        Assert.Equal(Encoding.UTF8.GetString(other), second);
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void Decode_LargeUtf8_InvalidSequencesAreReplaced()
+    {
+        var bytes = CreateLargeUtf8Input();
+        bytes[100] = 0xFF;
+        bytes[2000] = 0xE6;
+        bytes[^1] = 0xF0;
+        var expected = Encoding.UTF8.GetString(bytes);
+
+        Assert.Equal(expected, DecodeUtf8(bytes));
+        Assert.Equal(expected, DecodeUtf8(bytes.ToArray()));
+    }
+
+    [Fact]
+    public void Decode_LargeUtf8_InputWithAnotherReplacementIsDecoded()
+    {
+        var bytes = CreateLargeUtf8Input();
+        bytes[20] = 0xC2;
+        bytes[21] = (byte)'a';
+        var first = DecodeUtf8(bytes);
+
+        // Same length and same hashed bytes, but a valid sequence where the first input has an invalid one
+        var other = bytes.ToArray();
+        other[21] = 0xA2;
+        var second = DecodeUtf8(other);
+
+        Assert.Equal(Encoding.UTF8.GetString(bytes), first);
+        Assert.Equal(Encoding.UTF8.GetString(other), second);
+    }
+
+    // The decoding of a whole resource (e.g. a script), whose large strings are cached
+    private static string DecodeUtf8(byte[] bytes) => WebEncodingRegistry.CreateDecoder(WebEncodingId.Utf8).DecodeToString(bytes);
+
+    private static byte[] CreateLargeUtf8Input()
+    {
+        // Larger than the inputs whose strings are cached, with sequences of 1 to 4 bytes
+        var text = new StringBuilder();
+        while (text.Length < 64 * 1024)
+        {
+            text.Append(Sample).Append(" test ").Append(text.Length.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return Encoding.UTF8.GetBytes(text.ToString());
     }
 }

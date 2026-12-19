@@ -200,40 +200,85 @@ internal sealed class JsString : JsCell, IEquatable<JsString>
     /// <summary>Copies the characters [start, Length) of the string to the same positions of the destination.</summary>
     private void CopyTo(Span<char> destination, int start)
     {
-        // Iterative, so that a deep rope does not overflow the stack
-        var stack = new Stack<JsString>();
-        stack.Push(this);
+        // Iterative, so that a deep rope does not overflow the stack. Each part is copied at its position, in any order: a
+        // concatenation copies its flat part and continues with the other one, and the stack only holds the right part of
+        // the concatenations whose two parts are ropes (a rope built by appending or prepending needs none)
+        Stack<(JsString Node, int Position)>? stack = null;
+        var node = this;
         var position = 0;
-        while (stack.Count > 0)
+        while (true)
         {
-            var node = stack.Pop();
-            var end = position + node.Length;
-            if (end <= start)
+            if (position + node.Length > start)
             {
-                position = end;
-                continue;
+                if (node.TryGetFlatChars(out var chars))
+                {
+                    CopyPart(chars, position, destination, start);
+                }
+                else
+                {
+                    var left = node._left!;
+                    var right = node._right!;
+                    var rightPosition = position + left.Length;
+                    if (left.TryGetFlatChars(out var leftChars))
+                    {
+                        CopyPart(leftChars, position, destination, start);
+                        node = right;
+                        position = rightPosition;
+                        continue;
+                    }
+
+                    if (right.TryGetFlatChars(out var rightChars))
+                    {
+                        CopyPart(rightChars, rightPosition, destination, start);
+                    }
+                    else
+                    {
+                        (stack ??= new Stack<(JsString Node, int Position)>()).Push((right, rightPosition));
+                    }
+
+                    node = left;
+                    continue;
+                }
             }
 
-            ReadOnlySpan<char> chars;
-            if (node._value is { } value)
-            {
-                chars = value;
-            }
-            else if (node._buffer is { } buffer)
-            {
-                chars = buffer.Chars.AsSpan(0, node.Length);
-            }
-            else
-            {
-                stack.Push(node._right!);
-                stack.Push(node._left!);
-                continue;
-            }
+            if (stack is null || !stack.TryPop(out var next))
+                return;
 
-            var skip = Math.Max(start - position, 0);
-            chars[skip..].CopyTo(destination[(position + skip)..]);
-            position = end;
+            (node, position) = next;
         }
+
+        // Copies the characters of a part at position that are at or after start
+        static void CopyPart(ReadOnlySpan<char> chars, int position, Span<char> destination, int start)
+        {
+            var skip = start - position;
+            if (skip <= 0)
+            {
+                chars.CopyTo(destination[position..]);
+            }
+            else if (skip < chars.Length)
+            {
+                chars[skip..].CopyTo(destination[start..]);
+            }
+        }
+    }
+
+    /// <summary>Gets the characters of a string that is not a rope.</summary>
+    private bool TryGetFlatChars(out ReadOnlySpan<char> chars)
+    {
+        if (_value is { } value)
+        {
+            chars = value;
+            return true;
+        }
+
+        if (_buffer is { } buffer)
+        {
+            chars = buffer.Chars.AsSpan(0, Length);
+            return true;
+        }
+
+        chars = default;
+        return false;
     }
 
     public bool Equals([NotNullWhen(true)] JsString? other)

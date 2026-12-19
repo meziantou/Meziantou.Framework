@@ -3331,7 +3331,10 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   break), or from the content box of the block container, whose line boxes start at the position of its inline content where
   the line box after the break started (`InlineResume`, recorded by `LineBoxFragment.StartPosition`, given to the inline layout
   by `LayoutContext.InlineResumes`: none of these lines is the first line, without `::first-line`, `text-indent`, outside
-  marker nor `text-box-trim`), the content before it being in a virtual first fragmentainer whose fragments are dropped.
+  marker nor `text-box-trim`), the content before it being in a virtual first fragmentainer whose fragments are dropped. A
+  break at the block-start edge of such a block container, before its first line box (e.g. pushed to the next page by
+  `orphans`), starts the next segment at the same position of its inline content (`GetResumedStart`): the lines before it
+  are printed in the previous pages, they are not laid out again.
   The floats that precede that box in the tree order and are printed in the pages before the segment, none of them after it
   (`GetFinishedFloats`), are not placed in its strip (`LayoutContext.FinishedFloats`): as in Blink, they are not printed
   again, and the content after the break is not beside them. A page that has a float that precedes the box, pushed to it

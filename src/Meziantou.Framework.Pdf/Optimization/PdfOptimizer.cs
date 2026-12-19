@@ -33,8 +33,6 @@ public static class PdfOptimizer
     private static readonly PdfName ThumbName = PdfName.Create("Thumb");
     private static readonly PdfName OpenActionName = PdfName.Create("OpenAction");
     private static readonly PdfName AcroFormName = PdfName.Create("AcroForm");
-    private static readonly PdfName XfaName = PdfName.Create("XFA");
-    private static readonly PdfName NeedsRenderingName = PdfName.Create("NeedsRendering");
     private static readonly PdfName OutlinesName = PdfName.Create("Outlines");
     private static readonly PdfName PageModeName = PdfName.Create("PageMode");
     private static readonly PdfName FieldsName = PdfName.Create("Fields");
@@ -106,13 +104,9 @@ public static class PdfOptimizer
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveOpenAction, "Remove the open action of the document", () => catalog.Remove(OpenActionName)));
         }
 
-        if (options.RemoveXfa && catalog.GetResolved(AcroFormName) is PdfDictionary acroForm && acroForm.ContainsKey(XfaName))
+        if (options.RemoveXfa && catalog.GetResolved(AcroFormName) is PdfDictionary acroForm && acroForm.ContainsKey(PdfXfaForm.XfaName))
         {
-            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveXfa, "Remove the XFA form", () =>
-            {
-                catalog.Remove(NeedsRenderingName);
-                return acroForm.Remove(XfaName);
-            }));
+            actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveXfa, "Remove the XFA form", () => PdfXfaForm.Remove(catalog, acroForm)));
         }
 
         if (options.RemoveFormFields && catalog.ContainsKey(AcroFormName))

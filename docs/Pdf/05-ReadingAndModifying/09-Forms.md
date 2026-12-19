@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: Create the fields of an interactive form, read and fill them, exchange their values as FDF and XFDF, and flatten the form into the content of its pages.
+description: Create the fields of an interactive form, read and fill them, exchange their values as FDF and XFDF, read and write the data of XFA forms, and flatten the form into the content of its pages.
 ---
 
 [PdfDocument.Form](cref:Meziantou.Framework.Pdf.PdfDocument.Form) is the interactive form of a document (AcroForm): its fields, the values of the fields and the
@@ -39,7 +39,7 @@ var data = document.ToByteArray();
 | [AddSignatureField](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.AddSignatureField) | Signature field, not signed | [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions) |
 
 - A name with periods (`address.city`) creates the field in a hierarchy: the parent fields are created when the form
-  has none. A name that the form already has throws `ArgumentException`.
+  has none, 32 levels deep at most. A name that the form already has throws `ArgumentException`.
 - Every options class derives from [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions): the alternate name shown as a tooltip, read-only, required,
   the font, its size and the color of the text, the border and the background. The text is in Helvetica 12 by
   default; a font size of 0 fits the text in the widget.
@@ -155,6 +155,100 @@ var result = document.Form.ImportData(data);
 - Only the values are read and written: the annotations, rich text values and scripts that FDF and XFDF can carry are
   ignored. The XFDF reader does not process document type definitions. The characters XML cannot hold are written as
   U+FFFD in XFDF; PDF text strings cannot hold unpaired surrogates either.
+
+## XFA forms
+
+Some forms also carry an XFA form (XML Forms Architecture): an XML template of the form and its data, which the viewers
+that support XFA show instead of the fields. A hybrid form has both: the fields of the interactive form, generated from
+the template, and the XFA form. [Xfa](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.Xfa) returns it, or `null` when the form has none:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfInteractiveFormTests.cs;region=Pdf_ReadXfaData;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = PdfDocument.Open(data);
+var xfa = document.Form.Xfa!;
+var packets = xfa.Packets.Select(packet => packet.Name).ToList();
+var name = xfa.GetValue("form1.Name");
+var secondItem = xfa.GetValue("form1.Items.Item[1]");
+
+// The whole data, as XML
+var record = xfa.LoadData().Elements().First();
+```
+<!-- endref -->
+
+- [Packets](cref:Meziantou.Framework.Pdf.PdfXfaForm.Packets) lists the packets of the XDP document (`template`, `datasets`, `config`, ...), whether `/XFA` is one
+  stream ([IsSingleStream](cref:Meziantou.Framework.Pdf.PdfXfaForm.IsSingleStream)) or an array of packets. [Load](cref:Meziantou.Framework.Pdf.PdfXfaPacket.Load) reads a packet as an `XDocument`, and
+  [Save](cref:Meziantou.Framework.Pdf.PdfXfaPacket.Save) writes it back in the same shape. The `preamble` and `postamble` packets of an array hold the
+  start and end tags of the XDP document: they are not XML documents.
+- [GetValue](cref:Meziantou.Framework.Pdf.PdfXfaForm.GetValue) reads a value of the `datasets` packet by a path of names separated by periods, each with an
+  optional index among the nodes of the same name (`form1.Items.Item[1]`), from the `xfa:data` element. `$record.`
+  starts the path at the record, the first element of the data, and `$data.` at the data element. It returns `null`
+  when the data has no such node, when the node is a group of nodes (`xfa:dataNode="dataGroup"`, or a node with
+  children that is not rich text), or when it is null (`xsi:nil="true"`).
+- [LoadData](cref:Meziantou.Framework.Pdf.PdfXfaForm.LoadData) returns the whole `xfa:data` element, and [SaveData](cref:Meziantou.Framework.Pdf.PdfXfaForm.SaveData) writes the changes made to it.
+- The packets are read without processing document type definitions: a packet that has one is rejected with
+  `InvalidPdfContentException`.
+
+[SetValue](cref:Meziantou.Framework.Pdf.PdfXfaForm.SetValue) sets a value, and creates the nodes of the path that the data does not have:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfInteractiveFormTests.cs;region=Pdf_SetXfaValue;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = PdfDocument.Open(data);
+var xfa = document.Form.Xfa!;
+xfa.SetValue("form1.Name", "Jane Doe");
+
+// The nodes the data does not have are created
+xfa.SetValue("form1.Items.Item[2]", "C");
+var output = document.ToByteArray();
+```
+<!-- endref -->
+
+- An index can be the next one of its name, but not further: the other indexes throw `ArgumentException`. Setting a
+  node that holds other nodes throws `InvalidOperationException`.
+- The characters XML cannot hold are written as U+FFFD. `null` makes the node empty. A value removes the `xsi:nil`
+  marker of a null node.
+- A form without `datasets` packet gets one: an element at the end of the XDP stream, or a packet before the
+  `postamble` of the array.
+
+### Synchronize the fields with the XFA data
+
+A viewer that shows the XFA form of a hybrid form shows the values of its data, not those of the fields. After filling
+the fields, [SynchronizeXfaData](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.SynchronizeXfaData) writes their values to the data:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfInteractiveFormTests.cs;region=Pdf_SynchronizeXfaData;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = PdfDocument.Open(data);
+var form = document.Form;
+form.FindField("form1[0].Page1[0].Name[0]")!.Value = "Jane Doe";
+form.FindField("form1[0].Page1[0].Email[0]")!.Value = "jane@example.com";
+((PdfCheckBoxField)form.FindField("form1[0].Page1[0].Agree[0]")!).IsChecked = true;
+
+// The values of the fields are written to the data of the XFA form
+var result = form.SynchronizeXfaData();
+```
+<!-- endref -->
+
+- Each field is matched with the field of the template that has its name, without the indexes of the names generated
+  from a template: `form1[0].Page1[0].Name[0]` is the field `Name` of the subform `Page1` of `form1`. The indexes
+  choose the data nodes of the repeated subforms.
+- The value is written to the data node of the binding of the template field: the names of its subforms (a subform
+  without a name or without data binding adds none), or the path of names of a `dataRef` binding (`$.Contact.Email`,
+  `$record.Phone`). A check box writes the on or off value of its items.
+- [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does
+  not have, rich text, a list box with several choices, a field without data binding or with a global binding, a
+  binding that is not a path of names, a name of the template that is not an XML name, a push button or a signature.
+- Only the data changes: the template, the scripts and the layout of the form are not changed.
+
+### Remove the XFA form
+
+[RemoveFromDocument](cref:Meziantou.Framework.Pdf.PdfXfaForm.RemoveFromDocument) removes the XFA form and the `NeedsRendering` flag of the document, so that every viewer
+shows the fields of the interactive form. [PdfOptimizer](cref:Meziantou.Framework.Pdf.PdfOptimizer) does the same with [RemoveXfa](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveXfa):
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfInteractiveFormTests.cs;region=Pdf_RemoveXfa;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The fields of the interactive form are kept
+document.Form.Xfa?.RemoveFromDocument();
+```
+<!-- endref -->
 
 ## Flatten a form
 

@@ -1258,6 +1258,7 @@ namespace Meziantou.Framework.Pdf
         public bool Exists { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFormField> Fields { get => throw null; }
         public bool NeedAppearances { get => throw null; set { } }
+        public Meziantou.Framework.Pdf.PdfXfaForm? Xfa { get => throw null; }
         public Meziantou.Framework.Pdf.PdfCheckBoxField AddCheckBox(Meziantou.Framework.Pdf.PdfPage page, string name, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfCheckBoxOptions? options = null) => throw null;
         public Meziantou.Framework.Pdf.PdfChoiceField AddComboBox(Meziantou.Framework.Pdf.PdfPage page, string name, Meziantou.Framework.Pdf.PdfRectangle rectangle, System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfChoiceOption> choices, Meziantou.Framework.Pdf.PdfChoiceFieldOptions? options = null) => throw null;
         public string AddFont(Meziantou.Framework.Pdf.PdfFont font) => throw null;
@@ -1271,6 +1272,7 @@ namespace Meziantou.Framework.Pdf
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFormField> GetFields() => throw null;
         public Meziantou.Framework.Pdf.PdfFormImportResult ImportData(Meziantou.Framework.Pdf.PdfFormData data) => throw null;
         public void RemoveField(Meziantou.Framework.Pdf.PdfFormField field) { }
+        public Meziantou.Framework.Pdf.PdfXfaSynchronizationResult SynchronizeXfaData() => throw null;
     }
 
     public sealed class PdfJavaScriptAction : Meziantou.Framework.Pdf.PdfAction
@@ -2806,6 +2808,33 @@ namespace Meziantou.Framework.Pdf
         Outline = 2,
         Push = 3,
         Toggle = 4,
+    }
+
+    public sealed class PdfXfaForm
+    {
+        public Meziantou.Framework.Pdf.PdfInteractiveForm Form { get => throw null; }
+        public bool IsSingleStream { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfXfaPacket> Packets { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfXfaPacket? FindPacket(string name) => throw null;
+        public string? GetValue(string path) => throw null;
+        public System.Xml.Linq.XElement LoadData() => throw null;
+        public void RemoveFromDocument() { }
+        public void SaveData(System.Xml.Linq.XElement data) { }
+        public void SetValue(string path, string? value) { }
+    }
+
+    public sealed class PdfXfaPacket
+    {
+        public string Name { get => throw null; }
+        public System.Xml.Linq.XDocument Load() => throw null;
+        public void Save(System.Xml.Linq.XDocument document) { }
+        public override string ToString() => throw null;
+    }
+
+    public sealed class PdfXfaSynchronizationResult
+    {
+        public System.Collections.Generic.IReadOnlyDictionary<string, string> SkippedFields { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> UpdatedFields { get => throw null; }
     }
 
     public sealed class UnsupportedPdfFeatureException : Meziantou.Framework.Pdf.PdfException

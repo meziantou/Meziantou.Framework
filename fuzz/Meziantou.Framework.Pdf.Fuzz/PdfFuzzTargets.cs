@@ -194,6 +194,272 @@ public static partial class PdfFuzzTargets
         CheckFixedPoint(formData);
     }
 
+    /// <summary>
+    /// The input is the <c>datasets</c> packet of an XFA form, in an array of packets or in one XDP stream (bit 0 of
+    /// <paramref name="options"/>). Reading it only throws <see cref="InvalidPdfContentException"/>; the values of its
+    /// nodes, found by their paths, are the text of the elements; a value set reads back (with the characters XML cannot
+    /// hold replaced), changes no other value, and stays after a save of the document.
+    /// </summary>
+    [FuzzTarget("pdf-xfa-datasets")]
+    [FuzzSeedSource(nameof(GetXfaDatasetsSeeds))]
+    [FuzzDictionary(nameof(XfaTokens))]
+    internal static void XfaDatasets(byte options, string text)
+    {
+        const string Value = " vé<&\"]]>\r\n\t\u0001\uD800 ";
+        var singleStream = (options & 1) != 0;
+        var document = new PdfDocument();
+        var stream = new PdfStream();
+        stream.SetData(Encoding.UTF8.GetBytes(singleStream ? "<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + text + "</xdp:xdp>" : text));
+        PdfObject xfaObject = singleStream ? document.Objects.Add(stream) : new PdfArray([PdfString.FromText("datasets"), document.Objects.Add(stream)]);
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("XFA")] = xfaObject };
+        var xfa = document.Form.Xfa;
+        FuzzAssert.True(xfa is not null, "The XFA form is not found");
+
+        System.Xml.Linq.XElement data;
+        try
+        {
+            data = xfa.LoadData();
+        }
+        catch (InvalidPdfContentException)
+        {
+            return;
+        }
+
+        // The values of the leaves of the data, by their paths
+        // (a node marked as a group or as null has no value)
+        var leaves = new List<(string Path, string? Value, bool IsGroup)>();
+        foreach (var element in data.Descendants())
+        {
+            if (leaves.Count >= 16)
+                break;
+
+            if (!element.HasElements && GetXfaPath(data, element) is { } path)
+            {
+                var isGroup = element.Attribute(XfaDataNamespace + "dataNode")?.Value is "dataGroup";
+                var value = isGroup || element.Attribute(XsiNamespace + "nil")?.Value.Trim() is "true" or "1" ? null : element.Value;
+                leaves.Add((path, value, isGroup));
+                FuzzAssert.Equal(value, xfa.GetValue(path), $"The value of '{FuzzText.Escape(path)}' is not the text of its node");
+            }
+        }
+
+        // A node of a name the data does not have is created
+        var created = "fuzz";
+        for (var i = 0; data.Elements().Any(element => element.Name.LocalName == created); i++)
+        {
+            created = string.Create(CultureInfo.InvariantCulture, $"fuzz{i}");
+        }
+
+        created = "$data." + created + ".created";
+        var values = leaves.Where(leaf => !leaf.IsGroup).ToList();
+        var changedPath = values.Count > 0 ? values[options % values.Count].Path : created;
+        xfa.SetValue(changedPath, Value);
+        xfa.SetValue(created, Value);
+        CheckValues(xfa);
+        CheckValues(PdfDocument.Open(document.ToByteArray()).Form.Xfa!);
+
+        void CheckValues(PdfXfaForm form)
+        {
+            FuzzAssert.Equal(ToXmlText(Value), form.GetValue(changedPath), "The value set does not read back");
+            FuzzAssert.Equal(ToXmlText(Value), form.GetValue(created), "The value of a created node does not read back");
+            foreach (var (path, value, _) in leaves)
+            {
+                if (path != changedPath)
+                {
+                    FuzzAssert.Equal(value, form.GetValue(path), $"The value of '{FuzzText.Escape(path)}' changed");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The input is the template and the <c>datasets</c> packet of an XFA form, and the fields of its interactive form, one
+    /// per line (<c>T</c> text, <c>R</c> rich text, <c>C</c> check box, <c>L</c> multi-select list box, then the full name,
+    /// <c>=</c> and the value), separated by form feeds; bit 0 of <paramref name="options"/> puts the packets in one XDP
+    /// stream. The synchronization only throws <see cref="InvalidPdfContentException"/>; it reports each field once,
+    /// written or skipped, leaves the template unchanged, writes the value of the last field written, and its data stays
+    /// after a save of the document.
+    /// </summary>
+    [FuzzTarget("pdf-xfa-synchronization")]
+    [FuzzSeedSource(nameof(GetXfaSynchronizationSeeds))]
+    [FuzzDictionary(nameof(XfaTokens))]
+    [FuzzDictionary(nameof(XfaTemplateTokens))]
+    internal static void XfaSynchronization(byte options, string text)
+    {
+        var parts = text.Split('\f', 3);
+        var template = parts[0];
+        var datasets = parts.Length > 1 ? parts[1] : "";
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        PdfObject xfaObject;
+        if ((options & 1) != 0)
+        {
+            var stream = new PdfStream();
+            stream.SetData(Encoding.UTF8.GetBytes("<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + template + datasets + "</xdp:xdp>"));
+            xfaObject = document.Objects.Add(stream);
+        }
+        else
+        {
+            var templateStream = new PdfStream();
+            templateStream.SetData(Encoding.UTF8.GetBytes(template));
+            var array = new PdfArray([PdfString.FromText("template"), document.Objects.Add(templateStream)]);
+            if (datasets.Length > 0)
+            {
+                var datasetsStream = new PdfStream();
+                datasetsStream.SetData(Encoding.UTF8.GetBytes(datasets));
+                array.Add(PdfString.FromText("datasets"));
+                array.Add(document.Objects.Add(datasetsStream));
+            }
+
+            xfaObject = array;
+        }
+
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(), [PdfName.Create("XFA")] = xfaObject };
+
+        // The fields; a name the form refuses is skipped
+        var form = document.Form;
+        var rectangle = new PdfRectangle(10, 10, 100, 30);
+        foreach (var line in parts.Length > 2 ? parts[2].Split('\n') : [])
+        {
+            var separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (line.Length < 3 || line[1] != ' ' || separator < 2)
+                continue;
+
+            var name = line[2..separator];
+            var value = line[(separator + 1)..];
+            try
+            {
+                switch (line[0])
+                {
+                    case 'T' or 'R':
+                        var textField = form.AddTextField(page, name, rectangle);
+                        textField.Value = value;
+                        if (line[0] == 'R')
+                        {
+                            textField.Flags |= 1 << 25;
+                        }
+
+                        break;
+                    case 'C':
+                        form.AddCheckBox(page, name, rectangle, new PdfCheckBoxOptions { IsChecked = value.Length > 0 });
+                        break;
+                    case 'L':
+                        form.AddListBox(page, name, rectangle, [new PdfChoiceOption("red", "Red"), new PdfChoiceOption("blue", "Blue")], new PdfChoiceFieldOptions { IsMultiSelect = true });
+                        break;
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+
+        var xfa = form.Xfa!;
+        PdfXfaSynchronizationResult result;
+        System.Xml.Linq.XDocument? templateBefore;
+        try
+        {
+            templateBefore = xfa.FindPacket("template")?.Load();
+            result = form.SynchronizeXfaData();
+        }
+        catch (InvalidPdfContentException)
+        {
+            return;
+        }
+
+        // Each name is reported once
+        var fields = form.GetFields();
+        var names = fields.Select(field => field.FullName).Distinct(StringComparer.Ordinal).Count();
+        FuzzAssert.Equal(names, result.UpdatedFields.Count + result.SkippedFields.Count, "A field is not reported once");
+        foreach (var field in fields)
+        {
+            var fullName = field.FullName;
+            FuzzAssert.True(result.UpdatedFields.Contains(fullName, StringComparer.Ordinal) != result.SkippedFields.ContainsKey(fullName), $"The field '{FuzzText.Escape(fullName)}' is not reported once");
+        }
+
+        // Only the data changes
+        var templateAfter = xfa.FindPacket("template")?.Load();
+        FuzzAssert.True(templateBefore is null ? templateAfter is null : System.Xml.Linq.XNode.DeepEquals(templateBefore, templateAfter), "The template changed");
+
+        // Nothing is written after the last field written (when the names are distinct): its value is the value of a node of the data
+        var data = xfa.LoadData();
+        if (names == fields.Count && result.UpdatedFields.Count > 0 && form.FindField(result.UpdatedFields[^1]) is PdfTextField { Value: { Length: > 0 } last })
+        {
+            var expected = ToXmlText(last);
+            FuzzAssert.True(data.Descendants().Any(element => !element.HasElements && element.Value == expected), $"The value of the field '{FuzzText.Escape(result.UpdatedFields[^1])}' is not in the data");
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        FuzzAssert.True(System.Xml.Linq.XNode.DeepEquals(data, read.LoadData()), "The data changed when the document was saved");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXfaSynchronizationSeeds()
+    {
+        const string Template = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb"><pageSet><pageArea name="Page1"><contentArea w="300pt" h="300pt"/></pageArea></pageSet><subform name="Page1"><bind match="none"/><field name="Name"><ui><textEdit/></ui></field><field name="Email"><ui><textEdit/></ui><bind match="dataRef" ref="$.Contact.Email"/></field><field name="Phone"><ui><textEdit/></ui><bind match="dataRef" ref="$record.Phone"/></field><field name="Notes"><ui><textEdit allowRichText="1"/></ui><value><exData contentType="text/html"/></value></field><field name="Agree"><ui><checkButton/></ui><items><integer>1</integer><integer>0</integer></items></field><field name="Colors"><ui><choiceList open="multiSelect"/></ui></field><field name="Total"><ui><numericEdit/></ui><bind match="global"/></field></subform></subform></template>""";
+        const string Datasets = """<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><form1><Name>Old</Name><Contact><Email>old@example.com</Email></Contact><Agree>0</Agree><Items><Item>A</Item><Item>B</Item></Items></form1></xfa:data></xfa:datasets>""";
+        const string Fields = "T form1[0].Page1[0].Name[0]=Jane Doe\nT form1[0].Page1[0].Email[0]=jane@example.com\nT form1[0].Page1[0].Phone[0]=\nR form1[0].Page1[0].Notes[0]=Bold\nC form1[0].Page1[0].Agree[0]=1\nL form1[0].Page1[0].Colors[0]=\nT form1[0].Page1[0].Total[0]=10\nT Other=Not in the template";
+        yield return FuzzSeed.FromText("hybrid-form", [0], string.Join('\f', Template, Datasets, Fields));
+        yield return FuzzSeed.FromText("hybrid-form-single-stream", [1], string.Join('\f', Template, Datasets, Fields));
+
+        const string Indexes = """<template xmlns="http://www.xfa.org/schema/xfa-template/2.8/"><subform name="order"><subform name="Line"><field name="Product"/></subform><subform><field name="Comment"><bind match="none"/></field><field name="Code"><bind match="dataRef" ref="$data.codes.code[1]"/></field><field name="Bad"><bind match="dataRef" ref="$.items[*].x"/></field></subform></subform></template>""";
+        yield return FuzzSeed.FromText("indexes", [0], string.Join('\f', Indexes, "", "T order[0].Line[0].Product[0]=Apple\nT order[0].Line[1].Product[0]=Pear\nT order[0].#subform[0].Comment[0]=x\nT order[0].#subform[0].Code[0]=B\nT order[0].#subform[0].Bad[0]=x"));
+
+        const string Names = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="bad name"/><subform name="bad group"><field name="Inner"/></subform><field name="Good"/></subform></template>""";
+        yield return FuzzSeed.FromText("names", [0], string.Join('\f', Names, "", "T form1[0].bad name[0]=x\nT form1[0].bad group[0].Inner[0]=z\nT form1[0].Good[0]=y"));
+    }
+
+    private static readonly string[] XfaTemplateTokens =
+    [
+        "<template xmlns=\"http://www.xfa.org/schema/xfa-template/3.3/\">", "</template>", "<subform name=\"", "</subform>", "<subform>", "<field name=\"", "</field>", "<exclGroup name=\"", "</exclGroup>",
+        "<subformSet>", "<area>", "<pageSet>", "<pageArea name=\"", "<bind match=\"none\"/>", "<bind match=\"global\"/>", "<bind match=\"once\"/>", "<bind match=\"dataRef\" ref=\"", "$.", "$record.", "$data.", "[*]", "[1]",
+        "<items><integer>1</integer><integer>0</integer></items>", "<value><exData contentType=\"text/html\"/></value>", "\f", "\nT ", "\nC ", "\nR ", "\nL ", "[0].", "[1].", "=",
+    ];
+
+    /// <summary>Gets the path of a node from the data element, or <see langword="null"/> when a name of the path is not a name a path can hold.</summary>
+    private static string? GetXfaPath(System.Xml.Linq.XElement data, System.Xml.Linq.XElement element)
+    {
+        var dataNamespace = XfaDataNamespace;
+        var parts = new List<string>();
+        for (var node = element; node != data; node = node.Parent!)
+        {
+            // PdfXfaPath accepts 256 parts at most
+            if (parts.Count >= 256)
+                return null;
+
+            var name = node.Name.LocalName;
+            if (node.Name.Namespace == dataNamespace || !System.Xml.XmlConvert.IsStartNCNameChar(name[0]) || !name.All(System.Xml.XmlConvert.IsNCNameChar) || name.Contains('.', StringComparison.Ordinal))
+                return null;
+
+            var index = node.ElementsBeforeSelf().Count(sibling => sibling.Name.LocalName == name && sibling.Name.Namespace != dataNamespace);
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{name}[{index}]"));
+        }
+
+        parts.Add("$data");
+        parts.Reverse();
+        return string.Join('.', parts);
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXfaDatasetsSeeds()
+    {
+        const string Data = "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><Name>Old</Name><Contact><Email>old@example.com</Email></Contact><Agree>0</Agree><Items><Item>A</Item><Item>B</Item></Items></form1></xfa:data></xfa:datasets>";
+        yield return FuzzSeed.FromText("array", [0], Data);
+        yield return FuzzSeed.FromText("single-stream", [1], Data);
+        yield return FuzzSeed.FromText("empty", [0], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"/>");
+        yield return FuzzSeed.FromText("rich-text", [2], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1><Notes xfa:contentType=\"text/html\"><body xmlns=\"http://www.w3.org/1999/xhtml\"><p><b>Bold</b></p></body></Notes><Name/></form1></xfa:data><xfa:dataDescription/></xfa:datasets>");
+        yield return FuzzSeed.FromText("namespaced", [3], "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\">\n  <xfa:data>\n    <o:order xmlns:o=\"urn:order\"><o:line>1</o:line><o:line>2</o:line></o:order>\n  </xfa:data>\n</xfa:datasets>");
+        yield return FuzzSeed.FromText("dtd", [0], "<!DOCTYPE x [<!ENTITY e \"e\">]><x>&e;</x>");
+        yield return FuzzSeed.FromText("nil-and-groups", [4], "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"><xfa:data><form1 xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Name xsi:nil=\"true\"/><Lines xfa:dataNode=\"dataGroup\"/><Note xfa:dataNode=\"dataValue\">x</Note></form1></xfa:data></xfa:datasets>");
+    }
+
+    private static readonly System.Xml.Linq.XNamespace XfaDataNamespace = "http://www.xfa.org/schema/xfa-data/1.0/";
+
+    private static readonly System.Xml.Linq.XNamespace XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
+
+    private static readonly string[] XfaTokens =
+    [
+        "<xfa:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\">", "</xfa:datasets>", "<xfa:data>", "</xfa:data>", "<xfa:data/>", "xfa:contentType=\"text/html\"",
+        "xfa:dataNode=\"dataGroup\"", "<xfa:dataDescription/>", "<form1>", "</form1>", "<Name>", "</Name>", "<Item>", "</Item>", "/>", "xmlns=\"", "xmlns:x=\"urn:x\"", "<x:a>", "</x:a>",
+        "&amp;", "&#xD;", "<![CDATA[", "]]>", "<!--", "-->", "<?xml version=\"1.0\"?>", "<!DOCTYPE", "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"", "xsi:nil=\"true\"",
+    ];
+
     private static void CheckFixedPoint(PdfFormData formData)
     {
         foreach (var field in formData.Fields)

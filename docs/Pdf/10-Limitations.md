@@ -43,6 +43,11 @@ description: What the library does not do, so that you can plan around it.
   without a class of their own (threads, sounds, movies, renditions, transitions, 3D views, rich media) are read as
   dictionaries. The library does not run the actions, except the scripts of the form fields
   ([Form scripts](05-ReadingAndModifying/10-FormScripts.md)).
+- The XFA forms are read and written as data only ([XFA forms](05-ReadingAndModifying/09-Forms.md#xfa-forms)): the
+  template is not laid out and its scripts do not run, so the pages of a dynamic form are not rendered from it. The
+  paths of [GetValue](cref:Meziantou.Framework.Pdf.PdfXfaForm.GetValue) are names and indexes, not the other SOM expressions (`[*]`, `..`, predicates).
+  [SynchronizeXfaData](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.SynchronizeXfaData) skips the rich text fields, the list boxes with several choices, the global bindings and
+  the bindings that are not paths of names, and does not write the values of the data back to the fields.
 - A document opened over HTTP reads its whole page tree, so the dictionaries of all its pages are downloaded when the
   pages are first used; the hint tables of a linearized file are not read.
 - A file larger than 2 GB is read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable): `Open(path)`, `Open(stream)` and `OpenAsync` read the

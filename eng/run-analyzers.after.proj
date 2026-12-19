@@ -1,7 +1,7 @@
 <Project>
   <!--
-    Imported by eng/delta.proj, the traversal project of each run_analyzers job of ci.yml (see its "Generate delta build files" step). A
-    job compiles the projects for one target framework, AnalyzersTargetFramework.
+    Imported by eng/delta.proj, the traversal project of each run_analyzers job of ci.yml (see its "Generate delta
+    build files" step). A job compiles the projects for one target framework, AnalyzersTargetFramework.
 
     delta.proj lists the projects that target several frameworks, this one among them: the job builds their inner build
     for it, as their outer build would, and MSBuild shares it with the projects that reference them for that framework.

@@ -2416,7 +2416,15 @@ internal sealed partial class LayoutEngine
             {
                 var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, current.Fragment.Size, writingDirection, current.Top);
                 if (childBottom > position + BreakAnchorEpsilon)
+                {
+                    // (not an empty box without block size that paints nothing, placed after the break by the margins that collapse
+                    // through it: e.g. an empty paragraph in a block, an item of a column flex container, that contains its block-end
+                    // margin and crosses the break)
+                    if (childBottom - childTop <= BreakAnchorEpsilon && child is BoxFragment emptyBox && IsEmptyBox(emptyBox))
+                        continue;
+
                     return false;
+                }
 
                 pending.Push((child, childTop));
             }

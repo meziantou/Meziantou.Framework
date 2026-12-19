@@ -777,29 +777,28 @@ internal sealed record HttpCacheEntry(
 /// (<see cref="DocumentResource.ContentBytes"/>, which the loader does not modify once it returns them) or its decoded
 /// content (<see cref="DocumentResource.Content"/>), encoded as UTF-8 when the stored response is used. The array of the
 /// body (<see cref="GetArray"/>) is created once (when the bytes are not a whole array), and the responses created from the
-/// stored response share it.
+/// stored response share it. Once the array is created, the body no longer keeps the text or the array of the loader that
+/// holds the bytes, so that the cache keeps only the bytes it counts (<see cref="Length"/>).
 /// </summary>
 internal sealed class HttpCacheEntryBody
 {
-    private readonly ReadOnlyMemory<byte> _bytes;
-    private readonly string? _text;
-    private byte[]? _array;
+    // The array of the body (byte[]), the text to encode (string), or a part of an array (Slice). The field changes once,
+    // from a text or a part of an array to the array of the body: a reader that reads it once sees a consistent value.
+    private object _data;
 
     private HttpCacheEntryBody(ReadOnlyMemory<byte> bytes)
     {
-        _bytes = bytes;
         Length = bytes.Length;
 
         // The bytes of a whole array are the array of the body
-        if (unsafe(MemoryMarshal.TryGetArray(bytes, out var segment)) && segment.Offset == 0 && segment.Count == segment.Array!.Length)
-        {
-            _array = segment.Array;
-        }
+        _data = unsafe(MemoryMarshal.TryGetArray(bytes, out var segment)) && segment.Offset == 0 && segment.Count == segment.Array!.Length
+            ? segment.Array
+            : new Slice(bytes);
     }
 
     private HttpCacheEntryBody(string text)
     {
-        _text = text;
+        _data = text;
         Length = Encoding.UTF8.GetByteCount(text);
     }
 
@@ -810,7 +809,12 @@ internal sealed class HttpCacheEntryBody
     public int Length { get; }
 
     /// <summary>The bytes of the body (the text is encoded, see <see cref="GetArray"/>).</summary>
-    public ReadOnlySpan<byte> Span => _text is null ? _bytes.Span : GetArray();
+    public ReadOnlySpan<byte> Span => Volatile.Read(ref _data) switch
+    {
+        byte[] array => array,
+        Slice slice => slice.Bytes.Span,
+        _ => GetArray(),
+    };
 
     /// <summary>A body whose bytes are an array, which must not be modified once it is stored.</summary>
     public static implicit operator HttpCacheEntryBody(byte[] bytes) => FromBytes(bytes);
@@ -827,14 +831,21 @@ internal sealed class HttpCacheEntryBody
     /// </summary>
     public byte[] GetArray()
     {
-        if (Volatile.Read(ref _array) is { } array)
+        var data = Volatile.Read(ref _data);
+        if (data is byte[] array)
             return array;
 
-        array = _text is not null ? Encoding.UTF8.GetBytes(_text) : _bytes.ToArray();
-        return Interlocked.CompareExchange(ref _array, array, comparand: null) ?? array;
+        array = data is Slice slice ? slice.Bytes.ToArray() : Encoding.UTF8.GetBytes((string)data);
+
+        // Another thread may have created the array first: the field then holds its array
+        return Interlocked.CompareExchange(ref _data, array, data) is var previous && previous == data ? array : (byte[])previous;
+    }
+
+    private sealed class Slice(ReadOnlyMemory<byte> bytes)
+    {
+        public ReadOnlyMemory<byte> Bytes { get; } = bytes;
     }
 }
-
 /// <summary>
 /// The rest of a body that arrives over time (<see cref="DocumentResource.RemainingContentBytes"/>) of a response that the
 /// <see cref="HttpCache"/> stores: the chunks are kept as they are read, and the complete body is given to the callback at

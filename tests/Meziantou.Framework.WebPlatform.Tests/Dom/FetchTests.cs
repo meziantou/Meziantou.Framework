@@ -1492,6 +1492,22 @@ public sealed class FetchTests : IDisposable
         var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/text", baseUrl: null)!)!;
         cache.Store(key, new HttpCacheEntry(false, [], 200, "OK", [], text, now, now));
         Assert.Equal(1024 + 10, cache.Size);
+
+        // Once its array is created, the body no longer keeps the array of the loader that holds the part
+        var (slice, loaderBuffer) = CreateSliceBody();
+        Assert.Equal(4, slice.GetArray().Length);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        Assert.False(loaderBuffer.IsAlive);
+        Assert.Equal("body"u8, slice.Span);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static (HttpCacheEntryBody Body, WeakReference Buffer) CreateSliceBody()
+        {
+            var buffer = new byte[64 * 1024];
+            "body"u8.CopyTo(buffer.AsSpan(1));
+            return (HttpCacheEntryBody.FromBytes(buffer.AsMemory(1, 4)), new WeakReference(buffer));
+        }
     }
 
     [Fact]

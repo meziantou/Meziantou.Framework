@@ -1,13 +1,14 @@
-# Publishes the snapshots of the pinned test corpora that the mirror repositories do not have, and opens a pull request
-# with the lock files that list them (tools/Meziantou.Framework.TestCorpus/readme.md). It runs on main after a change of a
-# pin, so a pull request that changed a pin without publishing (from a fork, for example) only falls back to upstream
-# until this pull request is merged. A manual run on another branch does nothing: the snapshots of a branch are
+# Publishes the snapshots of the pinned test corpora that the mirror repositories do not have, and pushes the lock files
+# that list them to main (tools/Meziantou.Framework.TestCorpus/readme.md). It runs on main after a change of a pin, so a
+# pull request that changed a pin without publishing (from a fork, for example) only falls back to upstream until this
+# workflow pushes the lock files. A manual run on another branch does nothing: the snapshots of a branch are
 # published with its change (--publish), or by this workflow once the change is merged. The fetchers fetch the corpora
 # that have a snapshot from the mirror, so a run does not depend on the upstream of the pins that did not change.
 #
-# The TEST_CORPUS_TOKEN secret is a token that can push to the mirror repositories: a fine-grained personal access
-# token of the owner of the mirror repositories, with the "Contents: read and write" permission on them only. The
-# rulesets of the mirror repositories block moving and deleting tags, whatever the token.
+# The snapshots and the lock files are pushed with tokens of the GitHub App of the repository (the APP_CLIENT_ID variable
+# and the APP_PRIVATE_KEY secret), installed on this repository and on the mirror repositories. The token of a publish
+# job can only write to the mirror repository of its lock file. The rulesets of the mirror repositories block moving and
+# deleting tags, whatever the token: the app must not be in their bypass list.
 name: publish-test-corpora
 on:
   workflow_dispatch:
@@ -50,7 +51,8 @@ defaults:
 jobs:
   publish:
     name: publish (${{ matrix.id }})
-    if: github.ref == 'refs/heads/main'
+    # The push of the lock files by this workflow changes the paths above: it must not run the workflow again
+    if: github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Update the lock files of the mirrors of the test corpora')
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
@@ -78,12 +80,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Check the token
+      - name: Check the private key of the GitHub App
         env:
-          TEST_CORPUS_TOKEN: ${{ secrets.TEST_CORPUS_TOKEN }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
         run: |
-          if (-not $env:TEST_CORPUS_TOKEN) {
-            throw "The TEST_CORPUS_TOKEN secret is not set: it must be a token that can push to the mirror repositories"
+          if (-not $env:APP_PRIVATE_KEY) {
+            throw "The APP_PRIVATE_KEY secret is not set: it must be the private key of the GitHub App installed on the mirror repositories"
           }
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
@@ -91,7 +93,9 @@ jobs:
         uses: $/.github/actions/publish-test-corpora
         with:
           command: ${{ matrix.command }}
-          token: ${{ secrets.TEST_CORPUS_TOKEN }}
+          lock: ${{ matrix.lock }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
       - name: Save the changes of the lock file
         env:
           LOCK_FILE: ${{ matrix.lock }}
@@ -107,24 +111,26 @@ jobs:
           retention-days: 7
 
   # The lock files of the publish jobs that succeeded: a failure of a mirror or of an upstream does not delay the others
-  create_pull_request:
+  push:
     needs: publish
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # The commit is pushed with the token of the GitHub App ($/.github/actions/push-to-main)
+          persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: lock-file-*
           merge-multiple: true
           path: ${{ runner.temp }}/lock-files
-      - name: Open a pull request
+      - name: Commit the lock files
+        id: commit
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PATCHES: ${{ runner.temp }}/lock-files
         run: |
           foreach ($patch in Get-ChildItem $env:PATCHES -Filter *.patch -ErrorAction SilentlyContinue | Where-Object Length -gt 0) {
@@ -134,32 +140,24 @@ jobs:
             }
           }
 
-          $branch = "publish-test-corpora"
-          # --head also matches the pull requests from forks that use the same branch name
-          $openPr = gh pr list --head $branch --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
           git add .
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {
-            # The lock files of main were updated in the meantime: the pull request would revert them
-            if ($openPr) {
-              gh pr close $openPr --comment "The lock files of main are up to date" --delete-branch
-            }
-
             Write-Host "The lock files are up to date"
             exit 0
           }
 
+          # The publish jobs skip the push whose commit has this title
           $title = "Update the lock files of the mirrors of the test corpora"
+          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
-          git checkout -b $branch
-          git commit -m $title
-          git push origin $branch --force
-          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $body = "The snapshots of the pins that changed are published in the mirror repositories: the fetchers read them instead of upstream once this pull request is merged (``tools/Meziantou.Framework.TestCorpus/readme.md``).`n`nCreated by: $runUrl"
-
-          if ($openPr) {
-            gh pr edit $openPr --title $title --body $body
-          } else {
-            gh pr create --title $title --body $body --base main --head $branch
-          }
+          git commit -m $title -m "The snapshots of the pins that changed are published in the mirror repositories: the fetchers read them instead of upstream (tools/Meziantou.Framework.TestCorpus/readme.md).`n`nCreated by: $runUrl"
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
+          "updated=true" >> $env:GITHUB_OUTPUT
+      - name: Push to main
+        if: steps.commit.outputs.updated == 'true'
+        uses: $/.github/actions/push-to-main
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}

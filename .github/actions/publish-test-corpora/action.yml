@@ -1,35 +1,76 @@
 name: 'Publish the snapshots of test corpora'
 description: >-
   Runs a fetcher with --publish: it pushes the snapshots that the mirror repository does not have and writes the lock
-  file (tools/Meziantou.Framework.TestCorpus/readme.md). Without a token, it publishes nothing, with a warning.
+  file (tools/Meziantou.Framework.TestCorpus/readme.md). It pushes with a token of the GitHub App (APP_CLIENT_ID
+  variable, APP_PRIVATE_KEY secret), installed on the mirror repository, that can only write to the mirror repository of
+  the lock file. Without the private key, it publishes nothing, with a warning. The repository must be checked out with
+  persist-credentials: false, otherwise git sends GITHUB_TOKEN to the mirror repository instead of the token of the app.
 
 inputs:
   command:
     description: The command of the fetcher, with --publish (run with bash)
     required: true
-  token:
-    description: A token that can push to the mirror repositories (the TEST_CORPUS_TOKEN secret)
+  lock:
+    description: The lock file of the fetcher (corpus.mirror.json), which names the mirror repository
+    required: true
+  client-id:
+    description: The client ID of the GitHub App (the APP_CLIENT_ID variable)
+    required: false
+    default: ''
+  private-key:
+    description: The private key of the GitHub App (the APP_PRIVATE_KEY secret)
     required: false
     default: ''
 
 runs:
   using: "composite"
   steps:
+    - name: Read the mirror repository
+      id: mirror
+      if: inputs.private-key != ''
+      shell: pwsh
+      env:
+        LOCK_FILE: ${{ inputs.lock }}
+      run: |
+        $repository = (Get-Content $env:LOCK_FILE -Raw | ConvertFrom-Json).repository
+        $owner, $name = $repository -split '/', 2
+        if (-not $owner -or -not $name) {
+          throw "The repository of $env:LOCK_FILE is not owner/name: '$repository'"
+        }
+
+        "owner=$owner" >> $env:GITHUB_OUTPUT
+        "name=$name" >> $env:GITHUB_OUTPUT
+    # Created right before the fetcher runs: the token expires after one hour
+    - name: Create a token of the GitHub App
+      id: app-token
+      if: inputs.private-key != ''
+      uses: actions/create-github-app-token@v3.5.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ steps.mirror.outputs.owner }}
+        repositories: ${{ steps.mirror.outputs.name }}
+        permission-contents: write
     - name: Publish the snapshots
       shell: pwsh
       env:
         COMMAND: ${{ inputs.command }}
-        TEST_CORPUS_TOKEN: ${{ inputs.token }}
+        MIRROR_TOKEN: ${{ steps.app-token.outputs.token }}
         # The token is given to git by a credential helper, for this step only: it is not written to the git
         # configuration. git asks for credentials only when the server requires them: the fetches of the public
         # repositories do not use it, and the pushes to the mirror repositories do.
         GIT_CONFIG_COUNT: '1'
         GIT_CONFIG_KEY_0: credential.https://github.com.helper
-        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$TEST_CORPUS_TOKEN"; }; f'
+        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$MIRROR_TOKEN"; }; f'
       run: |
-        if (-not $env:TEST_CORPUS_TOKEN) {
-          Write-Output "::warning::The TEST_CORPUS_TOKEN secret is not set: the snapshots are not published ($env:COMMAND)"
+        if (-not $env:MIRROR_TOKEN) {
+          Write-Output "::warning::The APP_PRIVATE_KEY secret is not set: the snapshots are not published ($env:COMMAND)"
           exit 0
+        }
+
+        # git sends the header that actions/checkout persists without asking the credential helper
+        if (git config --get-regexp '^http\..*\.extraheader$') {
+          throw "The repository is checked out with the credentials of GITHUB_TOKEN: set persist-credentials: false on actions/checkout"
         }
 
         bash -c $env:COMMAND

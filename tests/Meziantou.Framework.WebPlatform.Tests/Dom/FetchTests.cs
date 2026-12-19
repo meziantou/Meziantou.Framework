@@ -810,7 +810,8 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
-    [Fact]
+    // RunUntilIdleAsync has no deadline: a read that never completes fails the test instead of hanging the run
+    [Fact(Timeout = 60_000)]
     public async Task Fetch_OpaqueResponse_TheBodyOfTheInternalResponseIsReadWhenNeeded()
     {
         // 32 MiB in chunks of 64 KiB: without a consumer, the reading pauses after 16 MiB; cache.put() reads the rest

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<title>Editable grid</title>
+<form id=grid method=post>
+<table class=grid>
+<thead><tr><th><input type=checkbox aria-label="Select all"><th>Name<th>Status<th>Actions</thead>
+<tbody>
+<tr><td><input type=checkbox name=id value=1><td><input name=name value="Row &quot;one&quot;"><td><select name=status><option>Open<option selected>Closed</select><td><button name=delete value=1>Delete</button>
+<tr><td><input type=checkbox name=id value=2><td><textarea name=desc>Multi
+line</textarea><td><select name=status><optgroup label=Active><option>Open</optgroup></select><td><a href="?edit=2&amp;page=1">Edit</a>
+<form><tr><td>form in tbody</td></tr></form>
+<tr><td colspan=4><select><option>unclosed select in cell<td>next cell</td></tr>
+<select><option>select in tbody</select>
+<tr><td><input type=hidden name=row value=3><input type=hidden name=version value=7>hidden inputs</tr>
+</tbody>
+<tfoot><tr><td colspan=4><button type=submit>Save</button> <input type=reset></tfoot>
+</table>
+</form>
+<table><tr><td><select><option>a</option><table><tr><td>table in select in table</td></tr></table></select></td></tr></table>
+<table><select><tr><td>tr in select in table</select></table>
+<table><caption><select><option>select in caption</caption></table>

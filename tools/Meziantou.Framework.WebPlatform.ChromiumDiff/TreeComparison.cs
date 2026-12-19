@@ -166,8 +166,13 @@ internal static class TreeComparison
                 var (minimal, diff) = await MinimizeAsync(session, mode, checkIndex, html);
 
                 // A difference that minimizes to the reproduction or a pattern of a known difference is known
-                if (knownDifferences.Any(known => (known.Reproductions ?? []).Any(r => r.Input == minimal && mode.Name.StartsWith(r.Mode, StringComparison.Ordinal)) || (known.Patterns ?? []).Any(p => p.IsMatch(mode, minimal))))
+                // (the report lists them, so that the comparisons can be added to the differences of the known difference)
+                var known = knownDifferences.FirstOrDefault(known => (known.Reproductions ?? []).Any(r => r.Input == minimal && mode.Name.StartsWith(r.Mode, StringComparison.Ordinal)) || (known.Patterns ?? []).Any(p => p.IsMatch(mode, minimal)));
+                if (known is not null)
                 {
+                    report.Append("KNOWN DIFFERENCE ").Append(group.Key.Id).Append(' ').Append(group.Key.Check).Append(" (").AppendJoin(", ", modes.Select(m => m.Name)).Append(")\n")
+                        .Append("  minimized (").Append(mode.Name).Append("): ").Append(JsonSerializer.Serialize(minimal)).Append('\n')
+                        .Append("  reason: ").Append(known.Reason).Append('\n');
                     explained += group.Count();
                     foreach (var difference in group)
                     {

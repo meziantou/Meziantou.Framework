@@ -8,15 +8,16 @@ using ChromiumDiff;
 //
 // Usage:
 //   ChromiumDiff install [--with-deps]                installs the Chromium build of Playwright (and its system dependencies)
-//   ChromiumDiff [--filter <text>] [--pages]          compares the trees of the corpus: the tree construction tests and the
-//                [--corpus <dir>] [--report <file>]   seeds of the fuzzing target (unless --no-tests), the pages of
-//                [--exclude-nul] [--no-tests]         pages.txt (--pages, downloaded once, only parsed as documents), the
-//                [--generate <count>] [--seed <n>]    files of the --corpus directories (without the inputs that contain
-//                [--documents | --fragments]          U+0000 with --exclude-nul), and <count> generated inputs; only as
-//                [--context <name>]...                documents or as fragments, in the given contexts (e.g. "td",
-//                [--parallelism <n>]                  "svg path", "body quirks"); --browser compares with
-//                [--browser chromium|firefox|webkit]  another browser, to triage the differences; --minimize
-//                [--minimize]                         reduces the input of each unexpected difference
+//   ChromiumDiff [--filter <text>] [--pages]          compares the trees of the corpus: the tree construction tests, the
+//                [--corpus <dir>] [--report <file>]   seeds of the fuzzing target and the documents of parse-corpus
+//                [--exclude-nul] [--no-tests]         (unless --no-tests), the pages of pages.txt and parse-pages.txt
+//                [--generate <count>] [--seed <n>]    (--pages, downloaded once, only parsed as documents), the files of
+//                [--documents | --fragments]          the --corpus directories (without the inputs that contain U+0000
+//                [--context <name>]...                with --exclude-nul), and <count> generated inputs; only as
+//                [--parallelism <n>]                  documents or as fragments, in the given contexts (e.g. "td",
+//                [--browser chromium|firefox|webkit]  "svg path", "body quirks"); --browser compares with another
+//                [--minimize]                         browser, to triage the differences; --minimize reduces the input
+//                                                     of each unexpected difference
 //   ChromiumDiff --layout [--filter <text>]           compares the layout of the pages of pages.txt (with --pages or
 //                [--pages] [--corpus <dir>]           without --corpus) and of the HTML files of the --corpus directories
 //                [--record] [--tolerance <px>]        (see LayoutComparison.cs); --record records the subresources of

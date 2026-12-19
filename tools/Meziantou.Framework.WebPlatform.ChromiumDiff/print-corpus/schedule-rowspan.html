@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conference schedule</title>
+<style>
+  /* The schedule of a conference: a long table whose header and footer are repeated on each page, with cells that span several rows (rowspan) across the page breaks. The pages have the same width: Chromium lays out a table that continues on the next pages in the width of its first page */
+  @page { size: 500px 380px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  table { width: 100%; border-collapse: collapse }
+  caption { text-align: left; font-weight: bold; margin-bottom: 4px }
+  th, td { border: 1px solid #999; padding: 3px 4px; text-align: left; vertical-align: top }
+  thead { background: #e8e8e8 }
+  tfoot td { font-style: italic }
+</style>
+</head>
+<body>
+<h1>Web platform conference</h1>
+<table>
+  <caption>Schedule of the two days</caption>
+  <thead><tr><th>Day</th><th>Time</th><th>Session</th><th>Room</th></tr></thead>
+  <tfoot><tr><td colspan="4">The schedule may change; see the screens in the hall.</td></tr></tfoot>
+  <tbody id="schedule"></tbody>
+</table>
+<script>
+  const talks = [
+    'Opening keynote', 'The state of the layout engines', 'Printing the web', 'Fonts in depth', 'Accessible forms',
+    'Testing the parsers', 'Lunch break', 'Performance of the style engines', 'Building with web components',
+    'The future of the selectors', 'Grids and subgrids', 'Closing remarks',
+  ];
+  const rows = [];
+  for (const day of ['Monday', 'Tuesday']) {
+    talks.forEach((talk, i) => {
+      const dayCell = i === 0 ? `<td rowspan="${talks.length}">${day}</td>` : '';
+      const room = i % 3 === 0 ? `<td rowspan="${Math.min(3, talks.length - i)}">Room ${String.fromCharCode(65 + i / 3)}</td>` : '';
+      rows.push(`<tr>${dayCell}<td>${9 + Math.floor(i * 0.75)}:${i % 4 === 0 ? '00' : (i % 4) * 15}</td><td>${talk}</td>${room}</tr>`);
+    });
+  }
+  document.getElementById('schedule').innerHTML = rows.join('');
+</script>
+</body>
+</html>

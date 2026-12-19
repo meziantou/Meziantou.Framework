@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<title>Tables with misnested content</title>
+<table>
+  text before the rows
+  <caption>Sales <b>by region</caption>
+  <col width=100><col>
+  <tr><td>North<td>12</tr>
+  <b>bold foster parented</b>
+  <form action=/submit><input type=hidden name=token value=abc><input name=visible></form>
+  <tr><td>South<td>14
+  <tbody>
+  <tr><th>East<td><table><tr><td>nested<td>table</table>after nested
+  <td>West</td>
+  </tbody>
+  <tfoot><tr><td colspan=2>Total</tfoot>
+  <thead><tr><th>Region<th>Value</thead>
+  <script>var inTable = 1;</script>
+  <style>td { color: red }</style>
+  <template><tr><td>template row</template>
+  <select><option>in table</select>
+  <p>paragraph in table</p>
+</table>
+<table><td>cell without row</td></table>
+<table><tr><td><table><tr><td>deep</td></tr></table></td></tr></table>
+<table><tr><td>a</td></tr></tbody></thead></tfoot></caption></colgroup></col></td></th></tr><tr><td>b</td></tr></table>
+<table><caption><table><tr><td>table in caption</td></tr></table></caption></table>
+<table><colgroup><col span=2><td>implied tbody</td></table>
+<table><tr><td>1</td></tr>
+<table><tr><td>second table closes the first</td></tr></table>
+<p>after <a href=#>link <table><tr><td>table in a</td></tr></table> after table</a></p>
+<table><tr><td><a href=#>cell link</td><td>next</td></tr></table>
+<table><input type=HIDDEN><input type=text><input type="hidden "></table>
+<table>x<tr>y</tr>z</table>
+<table><tr><td></table><p>closed by end tag</p>
+<table>&nbsp;<tr><td>space</td></tr> &#32; </table>

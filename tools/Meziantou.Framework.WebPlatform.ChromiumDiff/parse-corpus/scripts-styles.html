@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Scripts and styles</title>
+<script>
+  var html = "<script>alert(1)<\/script>";
+  var end = "</scr" + "ipt>";
+  if (a < b && c > d) { console.log("</p>"); }
+</script>
+<script><!--
+  document.write("<script>inner()</script>");
+--></script>
+<script><!--<script></script>still script--></script>after
+<script><!--<script>
+  </script>-->
+</script>
+<script type="application/ld+json">{"@context":"https://schema.org","name":"A &amp; B </b>"}</script>
+<script type=module>import { x } from "./x.js"; x("<div>");</script>
+<script type=text/template id=tpl><div class="item"><%= name %></div></script>
+<script type="text/x-template"><p>{{ message }}</p></script>
+<style>
+  /* </p> <b> */
+  body::before { content: "</style"; }
+  a[href*="&amp;"] { color: red }
+</style>
+<style media=print>@page { margin: 1cm } <!-- --></style>
+<noscript><link rel=stylesheet href=noscript.css><style>.js { display: none }</style><meta name=robots content=noindex></noscript>
+<noscript><div>div in head noscript</div></noscript>
+</head>
+<body>
+<noscript><p>Please enable <b>JavaScript</b>.</p><img src=pixel.gif></noscript>
+<script>document.body.className = "js";</script
+><p>script end tag with newline before &gt;</p>
+<script>/*</SCRIPT >*/ var t = 1;</ScRiPt>
+<script type=text/plain>
+<![CDATA[ x ]]> <!-- </script> -->
+<style></STYLE ><p>after style</p>
+<script src="a.js" async defer nomodule integrity="sha384-x" crossorigin></script>
+<script>
+</script>
+<script></script><style></style><title>title in body &amp;</title>
+<textarea></textarea><xmp><b>xmp</b> &amp;</xmp><iframe src=x><p>iframe text</p></iframe>
+<noembed><b>noembed</b></noembed><noframes><i>noframes</i></noframes>
+</body>
+</html>

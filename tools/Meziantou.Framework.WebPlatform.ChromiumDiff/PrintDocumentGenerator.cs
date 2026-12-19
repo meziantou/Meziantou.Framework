@@ -7,9 +7,10 @@ namespace ChromiumDiff;
 /// Generates documents to print, from the parts that the print stylesheets of the applications combine: page rules (sizes,
 /// margins, a first page without margins for a full-bleed cover, left and right pages of other widths), the styles of the
 /// root of the application stylesheets (<c>html, body { height: 100% }</c>, <c>min-height: 100vh</c>, a flex body, a
-/// reset), and content (paragraphs, headings that start a page, lists, tables with a repeated header, boxes that avoid
-/// breaks, columns, flex rows, a cover page), with scripts that change the document when it is printed (<c>beforeprint</c>).
-/// The same seed gives the same documents.
+/// reset), and content (paragraphs, headings that start a page or are kept with the next paragraph, paragraphs with orphans
+/// and widows, lists, ordered lists, preformatted text, tables with a repeated header, grids, quotes whose decorations are
+/// cloned on each page, boxes that avoid breaks, columns balanced or filled one after the other, flex rows, a cover page),
+/// with scripts that change the document when it is printed (<c>beforeprint</c>). The same seed gives the same documents.
 /// </summary>
 internal static class PrintDocumentGenerator
 {
@@ -76,7 +77,7 @@ internal static class PrintDocumentGenerator
         var blockCount = random.Next(3, 13);
         for (var i = 0; i < blockCount; i++)
         {
-            switch (random.Next(9))
+            switch (random.Next(15))
             {
                 case 0:
                 case 1:
@@ -130,6 +131,52 @@ internal static class PrintDocumentGenerator
 
                 case 7:
                     html.Append("<div style='display: flex; gap: 16px'><div style='flex: 1'>").Append(Text(random, 10, 60)).Append("</div><div style='flex: 1'>").Append(Text(random, 10, 60)).Append("</div></div>\n");
+                    break;
+
+                case 8:
+                    // (the numbers of the markers continue on the next page)
+                    html.Append(CultureInfo.InvariantCulture, $"<ol start={random.Next(1, 20)}>");
+                    for (var j = random.Next(2, 16); j > 0; j--)
+                    {
+                        html.Append("<li>").Append(Text(random, 3, 20)).Append("</li>");
+                    }
+
+                    html.Append("</ol>\n");
+                    break;
+
+                case 9:
+                    // (a heading kept with the paragraph that follows it, and a paragraph with orphans and widows)
+                    html.Append("<h3 style='break-after: avoid'>").Append(Text(random, 2, 6)).Append("</h3>")
+                        .Append(CultureInfo.InvariantCulture, $"<p style='orphans: {random.Next(1, 5)}; widows: {random.Next(1, 5)}'>").Append(Text(random, 30, 120)).Append("</p>\n");
+                    break;
+
+                case 10:
+                    html.Append("<pre style='white-space: pre-wrap; margin: 8px 0'>");
+                    for (var j = random.Next(2, 20); j > 0; j--)
+                    {
+                        html.Append(Text(random, 1, 12)).Append('\n');
+                    }
+
+                    html.Append("</pre>\n");
+                    break;
+
+                case 11:
+                    html.Append(CultureInfo.InvariantCulture, $"<div style='display: grid; grid-template-columns: repeat({random.Next(2, 4)}, 1fr); gap: 8px'>");
+                    for (var j = random.Next(2, 13); j > 0; j--)
+                    {
+                        html.Append(random.Next(2) == 0 ? "<div style='break-inside: avoid; border: 1px solid #888'>" : "<div style='border: 1px solid #888'>").Append(Text(random, 4, 30)).Append("</div>");
+                    }
+
+                    html.Append("</div>\n");
+                    break;
+
+                case 12:
+                    html.Append("<blockquote style='margin: 8px 24px; padding: 4px 8px; border-left: 3px solid #888").Append(random.Next(2) == 0 ? "; box-decoration-break: clone" : "").Append("'><p>")
+                        .Append(Text(random, 20, 100)).Append("</p></blockquote>\n");
+                    break;
+
+                case 13:
+                    html.Append("<div style='columns: 2; column-gap: 24px; column-fill: auto'><p>").Append(Text(random, 40, 200)).Append("</p></div>\n");
                     break;
 
                 default:

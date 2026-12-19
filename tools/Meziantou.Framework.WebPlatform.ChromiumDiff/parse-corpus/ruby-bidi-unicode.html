@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Ruby, bidi and Unicode</title>
+<p lang=ja><ruby>漢<rp>(</rp><rt>かん</rt><rp>)</rp>字<rp>(</rp><rt>じ</rt><rp>)</rp></ruby>
+<p lang=ja><ruby><rb>東<rb>京<rtc><rt>とう<rt>きょう</rtc><rtc><rt>Tokyo</ruby>
+<p><ruby>a<rt>b<rp>c<rt>d</ruby><ruby><span><rt>in span</rt></span></ruby><ruby><rtc><rb>rb in rtc</ruby>
+<p dir=rtl lang=ar>مرحبا <bdi>user123</bdi> <bdo dir=ltr>abc</bdo> &rlm;!</p>
+<p lang=he dir=auto>שלום עולם</p>
+<p>Combining: e&#x301; a&#x300;&#x302; Ω̃ — zero width: a&#x200B;b&#x200C;c&#x200D;d &#xFEFF;bom</p>
+<p>Emoji: 👩‍👩‍👧‍👦 🇫🇷 👍🏽 ❤️ 1️⃣</p>
+<p>Scripts: Ελληνικά Русский हिन्दी ไทย 한국어 中文 ગુજરાતી ᚠᛇᚻ 𝔘𝔫𝔦𝔠𝔬𝔡𝔢 𐐷</p>
+<p>Spaces: a&#x2002;b&#x2003;c&#x2009;d&#x3000;e&#xA0;f&#x1680;g</p>
+<p>Line separators: a&#x2028;b&#x2029;c&#x85;d</p>
+<p>Noncharacters and private use: &#xFDD0; &#xE000; &#xF8FF; &#x10FFFD;</p>
+<p>Tags: <wbr>word<wbr>break <span lang=zh-Hant-TW>繁體</span> <i lang=en-Latn-US-x-private>x</i></p>

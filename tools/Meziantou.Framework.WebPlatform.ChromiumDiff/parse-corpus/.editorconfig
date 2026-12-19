@@ -1,0 +1,6 @@
+# The documents of the parse corpus test how the parser handles whitespace (the whitespace-only lines before and after
+# the html, head and body elements, the CR LF line endings): the editors must keep it as it is
+[*]
+trim_trailing_whitespace = false
+insert_final_newline = unset
+end_of_line = unset

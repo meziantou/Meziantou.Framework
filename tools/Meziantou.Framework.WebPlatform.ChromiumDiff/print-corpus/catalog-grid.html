@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product catalog</title>
+<style>
+  /* A catalog of products laid out by a grid whose rows continue on the next pages: a card is not split (break-inside: avoid), so a row that does not fit moves to the next page; the pages have different widths, and the grid has a fixed number of columns */
+  @page { size: 520px 400px; margin: 20px }
+  @page :first { margin-right: 120px }
+  @page :left { margin-left: 120px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 20px; line-height: 26px; margin: 0 0 10px }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+  .card { break-inside: avoid; border: 1px solid #aaa; padding: 6px }
+  .card h2 { font-size: 13px; line-height: 16px; margin: 0 0 4px }
+  .card p { margin: 0 0 4px }
+  .price { font-weight: bold }
+</style>
+</head>
+<body>
+<h1>Garden tools, spring catalog</h1>
+<div class="grid" id="grid"></div>
+<script>
+  // The cards of the catalog, as an application renders them from its data
+  const products = [
+    ['Spade', 'Forged steel blade and ash handle, for digging and edging.'],
+    ['Rake', 'Fourteen teeth, for leveling the soil and collecting leaves.'],
+    ['Hoe', 'A light hoe for weeding between the rows of vegetables.'],
+    ['Pruning shears', 'Bypass blades that cut branches up to two centimeters.'],
+    ['Watering can', 'Ten liters, with a removable rose for the seedlings.'],
+    ['Wheelbarrow', 'A steel tray of ninety liters on a pneumatic wheel.'],
+    ['Gloves', 'Leather palms and breathable backs, in three sizes.'],
+    ['Hose reel', 'Holds thirty meters of hose, with a crank and wheels.'],
+    ['Trowel', 'A narrow blade for planting bulbs and small plants.'],
+    ['Hedge trimmer', 'Long blades with a notch for the thicker branches.'],
+    ['Compost bin', 'Three hundred liters, with a door at the bottom.'],
+    ['Seed tray', 'Forty cells and a transparent cover that keeps the moisture.'],
+    ['Kneeler', 'A foam pad with handles that also works as a seat.'],
+    ['Leaf blower', 'Cordless, with two speeds and a battery of an hour.'],
+  ];
+  document.getElementById('grid').innerHTML = products.map(([name, text], i) =>
+    `<div class="card"><h2>${name}</h2><p>${text}</p><p class="price">${(9.5 + i * 4.25).toFixed(2)} €</p></div>`).join('');
+</script>
+</body>
+</html>

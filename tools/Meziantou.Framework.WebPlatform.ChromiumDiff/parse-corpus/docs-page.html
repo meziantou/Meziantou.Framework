@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Array.prototype.map() - Reference</title></head>
+<body>
+<div class="layout">
+<aside class="sidebar"><nav><details open><summary>Array</summary><ol><li><a href="at">at()</a></li><li><em><a href="map" aria-current="page">map()</a></em></li><li><a href="flat">flat()</a></li></ol></details></nav></aside>
+<main><article>
+<header><h1>Array.prototype.map()</h1><div class="baseline"><span class="badge">Baseline</span> Widely available</div></header>
+<p>The <strong><code>map()</code></strong> method of <a href="/Array"><code>Array</code></a> instances creates a new array populated with the results of calling a provided function on every element.</p>
+<h2 id="syntax"><a href="#syntax">Syntax</a></h2>
+<div class="code-example"><pre class="brush: js-nolint"><code>map(callbackFn)
+map(callbackFn, thisArg)
+</code></pre></div>
+<h3 id="parameters">Parameters</h3>
+<dl><dt id="callbackfn"><code>callbackFn</code></dt><dd><p>A function to execute for each element. Its arguments:</p><dl><dt><code>element</code></dt><dd><p>The current element.</p></dd><dt><code>index</code></dt><dd><p>The index.</p></dd></dl></dd></dl>
+<h2 id="examples">Examples</h2>
+<pre class="brush: js notranslate"><code><span class="token keyword">const</span> numbers <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token punctuation">]</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> html <span class="token operator">=</span> <span class="token string">"&lt;li&gt;"</span> <span class="token operator">+</span> x <span class="token operator">+</span> <span class="token string">"&lt;/li&gt;"</span><span class="token punctuation">;</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>a <span class="token operator">&lt;</span> b <span class="token operator">&amp;&amp;</span> b <span class="token operator">&gt;</span> c<span class="token punctuation">)</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
+</code></pre>
+<div class="notecard warning"><h4>Warning:</h4><p>Don't use <code>map</code> when you don't use the result.</p></div>
+<h2 id="browser_compatibility">Browser compatibility</h2>
+<table class="bc-table"><thead><tr class="bc-platforms"><td></td><th class="bc-platform-desktop" colspan="2"><span>Desktop</span></th></tr><tr class="bc-browsers"><td></td><th><span class="bc-head-txt-label">Chrome</span></th><th><span class="bc-head-txt-label">Firefox</span></th></tr></thead><tbody><tr><th scope="row"><code>map</code></th><td class="bc-supports-yes"><abbr class="bc-level-yes" title="Full support">Yes</abbr><span>1</span></td><td class="bc-supports-yes"><abbr title="Full support">Yes</abbr><span>1.5</span></td></tr></tbody></table>
+<h2 id="see_also">See also</h2><ul><li><a href="forEach"><code>Array.prototype.forEach()</code></a></li><li><a href="https://example.com/polyfill" class="external" target="_blank">Polyfill <span class="external-icon"></span></a></li></ul>
+</article></main>
+</div>
+</body>
+</html>

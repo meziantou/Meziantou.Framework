@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<title>Customizable select</title>
+<style>select, ::picker(select) { appearance: base-select; }</style>
+<select name=flavor>
+  <button><selectedcontent></selectedcontent></button>
+  <option value=vanilla><img src=vanilla.png alt=""> <span>Vanilla</span></option>
+  <option value=chocolate selected><img src=chocolate.png alt=""> <span>Chocolate</span> <small>new</small></option>
+  <hr>
+  <optgroup><legend>Fruit</legend>
+    <option value=strawberry><div class=swatch></div> Strawberry</option>
+  </optgroup>
+</select>
+<select>
+  <div class=wrapper><option>wrapped option</option></div>
+  <span>text in span</span>
+  <option><b>bold</b> <i>option</i></option>
+  <p>paragraph in select</p>
+  <svg><circle r=1></circle></svg>
+</select>
+<select>
+  <button>Pick <selectedcontent><option>stale</option></selectedcontent></button>
+  <option>One</option><option>Two</option>
+</select>
+<select><datalist><option>in datalist</option></datalist></select>
+<select><option><option>empty<option label=labelled></select>
+<select><button><select>nested select in button</select></button><option>x</select>

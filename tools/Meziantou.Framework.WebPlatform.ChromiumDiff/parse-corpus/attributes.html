@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<title>Attributes</title>
+<div id=a id=b class="first" CLASS="second" data-Value="Mixed" DATA-x=1>duplicates</div>
+<div title=unquoted/value alt=a"b c='d"e' f="g'h" g=`tick` h=<lt i=x=y>odd values</div>
+<div a="1"b="2"c='3'd=4>no spaces</div>
+<div =start x>equals first</div>
+<div "quote=1 'single=2 <lt=3>odd names</div>
+<div a
+b
+c="multi
+line">newlines</div>
+<div a=1 / b=2 /c=3>slashes</div>
+<input value="  spaced  " placeholder = "around equals" disabled = disabled>
+<br clear=all/><img src=a.png/><img src="b.png"/ alt=x>
+<a href="javascript:void(0)" onclick="return confirm('Sure?') && go(&quot;x&quot;)">handlers</a>
+<p xml:lang=en xmlns=http://www.w3.org/1999/xhtml xmlns:foo=bar foo:bar=baz xlink:href=x>namespaced names in HTML</p>
+<svg xml:lang=en xml:space=preserve xmlns:xlink=http://www.w3.org/1999/xlink xlink:href=a xlink:title=b xlink:arcrole=c xmlns=http://www.w3.org/2000/svg XLINK:HREF=d><g Attributename=x viewbox=v contentScriptType=t /></svg>
+<math definitionurl=a DEFINITIONURL=b xlink:href=c><mi xml:lang=en /></math>
+<p class="a&#9;b&#10;c">tab and newline references</p>
+<p title="&#0;&#x0D;&#x0C;">control references</p>
+<p data-json='{"a": "<b>", "b": [1, 2]}'>JSON</p>
+<p hidden=until-found inert popover=auto anchor=x>new attributes</p>
+<p></p id=end-tag-attribute>
+<p a=1 a=2 A=3>case-insensitive duplicates</p>
+<p ÿ=1 é=2>non-ASCII names</p>
+<p data-emoji="😀 &#x1F600;">emoji</p>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+text before html
+<html lang=en class=no-js>
+<html data-second=1 lang=fr>
+<head profile=x>
+<meta charset=utf-8>
+<base href=https://example.com/base/>
+<link rel=icon href=favicon.ico>
+<title>Head &amp; body <b>structure</b></title>
+<div>div in head moves to body</div>
+<meta name=after-div content=x>
+</head>
+<meta name=after-head content=x>
+<link rel=after-head>
+<script>after head</script>
+<style>after head{}</style>
+<title>after head title</title>
+<base href=after-head>
+ <!-- comment after head -->
+<body class=a>
+<body class=b id=second-body onload=x>
+<head><title>head in body</title></head>
+<html data-third=1>
+<p>Content</p>
+<frameset><frame></frameset>
+</body>
+<p>after body end tag</p>
+</html>
+<p>after html end tag</p>
+   

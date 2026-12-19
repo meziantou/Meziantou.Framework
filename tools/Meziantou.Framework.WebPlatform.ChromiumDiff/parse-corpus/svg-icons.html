@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<title>Inline SVG</title>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="icon-check" viewbox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24"><polygon points="12,2 15,9 22,9 17,14 19,21 12,17 5,21 7,14 2,9 9,9"/></symbol>
+</svg>
+<button><svg class=icon aria-hidden=true><use xlink:href="#icon-check" href="#icon-check"></use></svg> Save</button>
+<svg width=200 height=100 viewbox="0 0 200 100" preserveaspectratio="xMidYMid meet">
+  <defs>
+    <lineargradient id=g gradientunits=userSpaceOnUse x1=0 x2=200><stop offset=0 stop-color=red /><stop offset=1 stop-color=blue /></lineargradient>
+    <clippath id=c clippathunits=objectBoundingBox><circle cx=.5 cy=.5 r=.5 /></clippath>
+    <filter id=f><fegaussianblur stddeviation=2 /><feColorMatrix type=saturate values=0.5 /><fedropshadow dx=1 dy=1 /></filter>
+    <radialGradient id=r><stop offset="0%"/></radialGradient>
+  </defs>
+  <rect width=200 height=100 fill="url(#g)" clip-path="url(#c)" filter="url(#f)"/>
+  <TEXT x=10 y=50 textlength=100 lengthadjust=spacing>Chart &amp; title<tspan dy=10>sub</tspan></TEXT>
+  <foreignObject x=0 y=0 width=200 height=100><div xmlns="http://www.w3.org/1999/xhtml"><p>HTML <b>inside</b> SVG</p><table><tr><td>cell</table></div></foreignObject>
+  <foreignobject><svg><desc>nested</desc></svg></foreignobject>
+  <a xlink:href="https://example.com" xlink:title=link xml:space=preserve><circle r=5 /></a>
+  <animateTransform attributename=transform type=rotate from="0" to="360" dur=1s repeatcount=indefinite />
+  <script type=text/javascript><![CDATA[ if (1 < 2) { console.log("<b>"); } ]]></script>
+  <style>circle { fill: red; } /* </b> */</style>
+  <title>Tooltip <b>bold in title</b></title>
+  <desc><p>paragraph in desc</p></desc>
+  <g><b>breaks out</b></g>
+  <image href=x.png width=10 height=10 />
+</svg>
+<p>Text after SVG <svg/> self-closed and <svg><path/></svg>.
+<svg><g><font color=red>font with color breaks out</font></g></svg>
+<svg><g><font>font without attributes stays</font></g></svg>
+<svg><p>p breaks out</svg> after
+<svg></p><path/></svg>
+<svg></br>end br</svg>
+<svg><![CDATA[cdata <text> in svg]]></svg>
+<svg><altglyph/><altglyphdef/><altglyphitem/><glyphref/><feBlend/><fecomposite/><fespotlight/><textpath/><MASK/></svg>

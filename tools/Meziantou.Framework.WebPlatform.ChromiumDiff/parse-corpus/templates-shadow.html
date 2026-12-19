@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<title>Templates and declarative shadow DOM</title>
+<template id=row><tr><td class=name></td><td class=value></td></tr></template>
+<template id=item><li><a href=#><slot name=label>Default</slot></a></li></template>
+<template><template><p>nested template</p></template><col><caption>x</caption></template>
+<template><html><head><body><frameset><frame></template>
+<template><td>td</td><th>th</th></template>
+<template><option>o</option><optgroup></template>
+<template><tbody><tr></tr></tbody><colgroup></colgroup></template>
+<template><thead><caption><tfoot></template>
+<template>text<div>and</div>elements</template>
+<custom-card>
+  <template shadowrootmode=open shadowrootdelegatesfocus>
+    <style>:host { display: block }</style>
+    <header><slot name=title></slot></header>
+    <slot></slot>
+  </template>
+  <h2 slot=title>Card title</h2>
+  <p>Card body</p>
+</custom-card>
+<user-avatar><template shadowrootmode=closed shadowrootclonable shadowrootserializable><img src=a.png><slot></slot></template>Name</user-avatar>
+<div><template shadowrootmode=open></template><template shadowrootmode=open>second is a template</template></div>
+<div><template shadowrootmode=invalid>not a shadow root</template></div>
+<div><template shadowrootmode=OPEN><span>uppercase mode</span></template></div>
+<table><template shadowrootmode=open><tr><td>in table</template><tr><td>row</table>
+<div><template shadowrootmode=open><template shadowrootmode=open><p>nested shadow</p></template></template></div>
+<template><script>in template</script><style>p{}</style><template shadowrootmode=open>in template</template></template>
+<my-element is=x data-state='{"open":true,"items":[1,2]}'><slot-like>content</slot-like></my-element>

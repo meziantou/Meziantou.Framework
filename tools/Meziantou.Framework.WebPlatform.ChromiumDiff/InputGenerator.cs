@@ -21,6 +21,9 @@ internal static class InputGenerator
         "rp", "object", "applet", "marquee", "img", "image", "br", "wbr", "embed", "area", "param", "source", "track", "keygen",
         "math", "svg", "center", "address", "blockquote", "menu", "search", "details", "summary", "dialog", "main", "section",
         "figure", "selectedcontent", "sarcasm", "custom-element", "isindex", "basefont", "bgsound", "dir", "slot",
+        "article", "aside", "header", "footer", "nav", "hgroup", "h3", "h6", "picture", "video", "audio", "canvas", "map",
+        "output", "progress", "meter", "mark", "abbr", "q", "sup", "sub", "var", "kbd", "samp", "bdi", "bdo", "data",
+        "time", "ins", "del", "o:p", "v:shape", "w:anchorlock", "blink", "multicol", "spacer", "xmp", "nextid", "acronym",
     ];
 
     private static readonly string[] FormattingTags = ["a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"];
@@ -28,10 +31,11 @@ internal static class InputGenerator
     private static readonly string[] SvgTags =
     [
         "svg", "foreignObject", "foreignobject", "desc", "title", "path", "g", "text", "clipPath", "linearGradient", "feBlend",
-        "altGlyph", "use", "font", "script", "style",
+        "altGlyph", "use", "font", "script", "style", "symbol", "defs", "textPath", "feGaussianBlur", "radialGradient", "a",
+        "image", "tspan", "animateTransform", "fecolormatrix", "glyphRef",
     ];
 
-    private static readonly string[] MathTags = ["math", "mi", "mo", "mn", "ms", "mtext", "annotation-xml", "mglyph", "malignmark", "mrow", "semantics"];
+    private static readonly string[] MathTags = ["math", "mi", "mo", "mn", "ms", "mtext", "annotation-xml", "mglyph", "malignmark", "mrow", "semantics", "annotation", "mfrac", "msqrt", "mtable", "mtd", "none"];
 
     private static readonly string[] Attributes =
     [
@@ -41,6 +45,10 @@ internal static class InputGenerator
         "shadowrootmode=open", "shadowrootmode=closed", "shadowrootserializable", "shadowrootdelegatesfocus", "shadowrootclonable",
         "href=\"a&amp;b\"", "title='a\"b'", "title=\"a&b<c>\u00A0\"", "value=&quot;", "x=\"&notin;&noti\"", "x", "X=1", "x=2",
         "selected", "multiple", "name=n", "lang=en", "dir=rtl", "is=x-y", "ATTR=Value", "data-x=\"a\nb\"", "nonce=n",
+        "href=?a=1&copy=2", "href=\"?a=1&notin;b\"", "title=&amp", "a=1 a=2", "x=\"1\"y=\"2\"", "=x", "\"x=1", "a/b=1",
+        "style='mso-list:Ignore'", "xmlns:o=\"urn:schemas-microsoft-com:office:office\"", "o:title=\"\"", "v:shapes=x",
+        "preserveaspectratio=none", "attributename=x", "DEFINITIONURL=y", "XLINK:HREF=z", "xml:space=preserve", "label=l",
+        "value=\"  v  \"", "type=module", "type=text/template", "type=submit", "popover", "slot=s", "colspan=2", "span=2",
     ];
 
     private static readonly string[] Texts =
@@ -48,6 +56,8 @@ internal static class InputGenerator
         "x", "y z", " ", "  ", "\n", "\t", "\r\n", "\u00A0", "&amp;", "&nbsp;", "&lt;", "&gt;", "&quot;", "&noti", "&notit;",
         "&amp", "&#0;", "&#x80;", "&#xD800;", "&#x110000;", "&#9;", "&#x2603;", "&", "<", ">", "\"", "'", "<3", "</", "a&b",
         "é", "\U0001F600", "-->", "]]>", "=",
+        "&copy", "&copy=", "&NotEqualTilde;", "&acE;", "&fjlig;", "&#x9F;", "&#xFFFE;", "&#99999999;", "&#X41;", "&#;",
+        "&ampx", "&AMP;", "\r", "\f", "\u2028", "\uFEFF", "\u200D", "a\r\nb", "&nbsp&nbsp;", "</p", "<a", "<!", "<?",
     ];
 
     private static readonly string[] Others =
@@ -56,6 +66,11 @@ internal static class InputGenerator
         "<!x>", "</3>", "<![CDATA[x]]>", "<![CDATA[]]>", "<![CDATA[a]]b]]>", "<![CDATA[x", "<!DOCTYPE html>", "<!doctype x>",
         "</br>", "</p>", "</html>", "</body>", "</head>", "</template>", "</table>", "</select>", "</svg>", "</math>",
         "</foreignObject>", "</annotation-xml>", "<br/>", "<p/>", "<svg/>", "<math/>", "<div/>",
+        "<!--[if mso]>", "<![endif]-->", "<![if !supportLists]>", "<![endif]>", "<!--[if !IE]>-->", "<!--<![endif]-->",
+        "<!-- c --!>", "<!--- x --->", "<!ELEMENT x>", "<?xml version=\"1.0\"?>", "</ x>", "</div x=1>", "</p id=a>",
+        "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">",
+        "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\">", "<!doctype html system \"about:legacy-compat\">",
+        "</frameset>", "</caption>", "</tr>", "</td>", "</option>", "</optgroup>", "</li>", "</a>", "</b>",
     ];
 
     private static readonly string[] Snippets =
@@ -78,6 +93,20 @@ internal static class InputGenerator
         "<title>a<b>", "<style><!--", "<script><!--<script>", "<script><!--<script></script>", "<xmp></xmp>",
         "<iframe><p>", "<noembed><a>", "<noframes><b>", "<object><param>", "<applet><a>", "<marquee><b>",
         "<svg><![CDATA[x]]>", "<math><![CDATA[x]]>", "<svg><script>x</script>", "<svg><style><p>", "<math><mi></mi><p>",
+        "<p><o:p></o:p></p>", "<span lang=EN-US><o:p>&nbsp;</o:p></span>", "<v:shape><v:imagedata/></v:shape>",
+        "<center><table><tr><td>", "<font face=x><h1>", "<a href=x><div>", "<span><p>", "<ul><li><ul><li>", "<dl><dt><dd><dt>",
+        "<select><optgroup label=x><option>", "<select><button><selectedcontent></selectedcontent></button><option>",
+        "<select><div><option><img>", "<select><hr><optgroup><legend>", "<datalist><option>", "<form><table><tr><form>",
+        "<table><tbody><form><tr>", "<table><tr><td><select><option><td>", "<table><caption><select>", "<table><select><tr>",
+        "<svg><symbol viewbox=x><use xlink:href=#a>", "<svg><lineargradient gradientunits=x>", "<svg><g><font color=x>",
+        "<svg><foreignObject><svg><b>", "<svg><desc><svg><p>", "<math><annotation-xml encoding=MathML-Content><div>",
+        "<math><semantics><annotation-xml encoding=\"application/xhtml+xml\"><p>", "<math><mtext><table><tr>",
+        "<template shadowrootmode=open><style>", "<template shadowrootmode=OPEN>", "<template shadowrootmode=closed><slot>",
+        "<template><template shadowrootmode=open>", "<table><template shadowrootmode=open><tr>",
+        "<script type=application/ld+json>{\"a\":\"</b>\"}</script>", "<script><!--<script>-->", "<script></script\n>",
+        "<pre>\r\n", "<textarea>\r\n", "<plaintext></plaintext>", "<noscript><noscript>", "<head><noscript><div>",
+        "<ruby><rb><rtc><rt>", "<ruby><span><rt>", "<details><summary><p>", "<dialog><form method=dialog><button>",
+        "<frameset><noframes><body>", "<html><head></head> <frameset>", "<body><frameset>", "<p><svg><p>",
     ];
 
     public static IEnumerable<Input> Generate(int count, int seed)
@@ -137,6 +166,13 @@ internal static class InputGenerator
             {
                 builder.Append(Pick(random, Snippets));
             }
+        }
+
+        // Chromium decodes the bytes of the document, and the decoder removes a byte order mark at the start, while the library
+        // parses the string: the generated documents do not start with U+FEFF (elsewhere, it is a character of the text in both)
+        while (builder.Length > 0 && builder[0] == '\uFEFF')
+        {
+            builder.Remove(0, 1);
         }
 
         return builder.ToString();

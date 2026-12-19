@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Membership application</title>
+<style>
+  /* A form printed to be filled by hand, with the values that the user typed: text fields, checkboxes, radio buttons, a select and a textarea in fieldsets that are not split, the navigation hidden by a print style sheet, and the URLs of the links printed after them. The controls have explicit sizes: their default sizes depend on the metrics of the fonts and of the themes */
+  @page { size: 460px 380px; margin: 20px }
+  @page :first { margin-right: 100px }
+  @page :left { margin-left: 120px }
+  body { margin: 0; font-size: 12px; line-height: 18px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  fieldset { break-inside: avoid; margin: 0 0 10px; border: 1px solid #999 }
+  label { display: block; margin: 2px 0 }
+  input[type=text], select, textarea { font: inherit; font-size: 12px; box-sizing: border-box; height: 20px; padding: 1px 2px; border: 1px solid #777 }
+  textarea { width: 300px; height: 56px }
+  @media print {
+    nav { display: none }
+    a[href^="http"]::after { content: " (" attr(href) ")" }
+  }
+</style>
+</head>
+<body>
+<nav><a href="/">Home</a> | <a href="/events">Events</a></nav>
+<h1>Membership application</h1>
+<p>Fill this form and bring it to the desk of the club with the fee. The rules of the club are on <a href="https://club.example/rules">the website</a>.</p>
+<fieldset>
+<legend>Member</legend>
+<label>Name <input type="text" value="Alex Martin" size="24"></label>
+<label>Date of birth <input type="text" value="1990-04-12" size="12"></label>
+<label>Email <input type="text" value="alex@example.com" size="24"></label>
+</fieldset>
+<fieldset>
+<legend>Membership</legend>
+<label><input type="radio" name="kind" checked> Yearly, with access to every course</label>
+<label><input type="radio" name="kind"> Quarterly, with access to two courses</label>
+<label><input type="checkbox" checked> I want to receive the newsletter</label>
+<label><input type="checkbox"> I want to volunteer at the events</label>
+<label>Main course <select><option>Pottery</option><option selected>Photography</option></select></label>
+</fieldset>
+<fieldset>
+<legend>Remarks</legend>
+<textarea rows="3" cols="40">I already took the introduction course last year.</textarea>
+</fieldset>
+<p>Signature and date:</p>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moving checklist</title>
+<style>
+  /* A checklist of nested lists with markers of several styles, inside and outside, whose items continue on the next pages of different widths */
+  @page { size: 420px 320px; margin: 20px }
+  @page :first { margin-right: 110px }
+  @page :left { margin-left: 120px }
+  body { margin: 0; font-size: 12px; line-height: 17px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  ol { list-style: upper-roman; padding-left: 30px; margin: 0 }
+  ol ol { list-style: lower-alpha }
+  ul { list-style: square; padding-left: 20px }
+  ul.inside { list-style-position: inside }
+  li { margin: 2px 0 }
+</style>
+</head>
+<body>
+<h1>Moving checklist</h1>
+<ol>
+  <li>Two months before
+    <ol>
+      <li>Give notice to the landlord, by registered letter.</li>
+      <li>Ask three moving companies for a quote, and compare their insurance.</li>
+      <li>Sort the cupboards: give, sell or throw away what you do not want to move.</li>
+    </ol>
+  </li>
+  <li>One month before
+    <ol>
+      <li>Book the moving company or rent a van for the day.</li>
+      <li>Tell the post office the new address, to forward the mail for six months.</li>
+      <li>Change the address of the contracts:
+        <ul>
+          <li>electricity and gas;</li>
+          <li>internet and phone;</li>
+          <li>home insurance, which must cover the new home from the day of the move.</li>
+        </ul>
+      </li>
+    </ol>
+  </li>
+  <li>One week before
+    <ol>
+      <li>Pack the boxes room by room, and write on each box the room where it goes.</li>
+      <li>Defrost the freezer and eat what is left in it.</li>
+    </ol>
+  </li>
+  <li>On the day
+    <ul class="inside">
+      <li>Read the meters of the old home and of the new one, and take a picture of them.</li>
+      <li>Check the rooms of the old home before you give the keys back.</li>
+      <li>Keep a box with the essentials: the tools, the chargers, the bedding of the first night.</li>
+    </ul>
+  </li>
+</ol>
+</body>
+</html>

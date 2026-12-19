@@ -803,6 +803,11 @@ internal sealed class BlockFormattingContext : FormattingContext
         var layout = box.Style.Layout;
         var exclusions = blockFormattingContext.Exclusions;
 
+        // (a float printed in the pages before the strip of a page of another inline size is not placed again in it, see
+        // LayoutContext.FinishedFloats: it has no fragment and no exclusion there)
+        if (context.FinishedFloats is { } finishedFloats && finishedFloats.Contains(box))
+            return new LogicalRect(new LogicalOffset(content.BlockFormattingContextOffset.Inline, ceiling), default);
+
         // https://drafts.csswg.org/css2/#flow-control: "the top outer edge of the float must be below the bottom outer edge of
         // all earlier left-floating boxes (in the case of 'clear: left')..."
         if (exclusions.GetClearanceOffset(ExclusionSpace.GetClearSides(layout.Clear, writingDirection)) is { } clearOffset)

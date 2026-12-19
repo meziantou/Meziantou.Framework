@@ -534,6 +534,35 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(25)]
+    [InlineData(80)]
+    [InlineData(95)]
+    [InlineData(150)]
+    [InlineData(165)]
+    public void Pages_FloatPrintedBeforeAPageOfAnotherWidthIsNotPrintedAgain(int leadHeight)
+    {
+        // The left pages have a 100px left margin (their page areas are 250px wide), the right ones 50px margins (300px wide):
+        // the content of each page of another width is laid out again in its page area, where a float that precedes it and is
+        // printed in the previous page is not placed again (it is printed once, and the lines after the break are not beside it)
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 12));
+        var content = string.Concat(Enumerable.Range(0, 6).Select(i => $"<div id=f{i} style='float: right; width: 80px; height: 60px; break-inside: avoid'></div><p style='margin: 0 0 10px'>{words}</p>"));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :left { margin-left: 100px }</style>
+            <div style='height: {{leadHeight}}px'></div>{{content}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 2);
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Single(GetPageRects(pages, document.GetElementById($"f{i}")!));
+        }
+
+        Assert.Equal(72, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
     [InlineData("", "")]
     [InlineData("html { height: 100% }", "")]
     [InlineData("html, body { height: 100% }", "")]
@@ -2714,6 +2743,61 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal(2, pages.Count);
         Assert.Equal([(0, new PhysicalRect(0, 20, 100, 160)), (1, new PhysicalRect(0, 20, 100, 160))], GetPageRects(pages, document.GetElementById("cell")!));
+    }
+
+    [Fact]
+    public void Pages_RepeatedFooterFollowsTheLastRowAfterACellThatSpansRows()
+    {
+        // The cells that span 12 rows are broken between their rows: the footer repeated on each page follows the last row of the
+        // page (as in Blink), on the pages after the first one too
+        var rows = string.Concat(Enumerable.Range(0, 30).Select(i => $"<tr id=r{i}>{(i % 12 == 0 ? "<td rowspan=12>Group</td>" : "")}<td>Row</td></tr>"));
+        var document = Parse($$"""
+            <style>td { padding: 0; line-height: 20px }</style>
+            <div style='height: 50px'></div>
+            <table style='border-spacing: 0'>
+              <thead><tr><td>Day</td><td>Talk</td></tr></thead>
+              <tfoot><tr><td id=footer colspan=2>Footer</td></tr></tfoot>
+              <tbody>{{rows}}</tbody>
+            </table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 300, PageHeight = 260, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 2);
+        var footers = GetPageRects(pages, document.GetElementById("footer")!);
+        Assert.Equal(pages.Count, footers.Count);
+        foreach (var (page, footer) in footers)
+        {
+            var lastRowBottom = Enumerable.Range(0, 30).SelectMany(i => GetPageRects(pages, document.GetElementById($"r{i}")!)).Where(rect => rect.Page == page).Max(rect => rect.Rect.Bottom);
+            Assert.Equal(lastRowBottom, footer.Top);
+        }
+    }
+
+    [Theory]
+    [InlineData("top")]
+    [InlineData("middle")]
+    public void Pages_RowWithBreakInsideAvoidKeepsTheRowsItsCellsSpan(string alignment)
+    {
+        // https://drafts.csswg.org/css-break-3/#break-within: a break between the rows that a cell spans breaks the cell, which is
+        // in the first of these rows: the row avoids it (as in Blink), and the rows of each group are on the same page, also when
+        // the line of the cell is in the first row
+        var rows = string.Concat(Enumerable.Range(0, 30).Select(i => $"<tr id=r{i}>{(i % 3 == 0 ? "<td rowspan=3>Room</td>" : "")}<td>Talk</td></tr>"));
+        for (var leadHeight = 0; leadHeight < 260; leadHeight += 10)
+        {
+            var document = Parse($$"""
+                <style>td { padding: 0; line-height: 20px; vertical-align: {{alignment}} } tr { break-inside: avoid }</style>
+                <div style='height: {{leadHeight}}px'></div>
+                <table style='border-spacing: 0'>{{rows}}</table>
+                """);
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 260, MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+            var pages = session.GetPages();
+            Assert.True(pages.Count > 2);
+            for (var i = 0; i < 30; i++)
+            {
+                var rects = GetPageRects(pages, document.GetElementById($"r{i}")!);
+                Assert.Single(rects);
+                Assert.Equal(GetPageRects(pages, document.GetElementById($"r{i - (i % 3)}")!)[0].Page, rects[0].Page);
+            }
+        }
     }
 
     [Theory]

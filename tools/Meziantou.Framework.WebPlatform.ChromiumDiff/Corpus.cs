@@ -14,8 +14,9 @@ internal sealed record Input(string Id, string Html, bool Fragments = true);
 internal static class Corpus
 {
     /// <summary>
-    /// Returns the inputs of the tree construction tests (<paramref name="tests"/>), of the seeds of the webplatform-html
-    /// fuzzing target, of the pages of pages.txt (<paramref name="pages"/>), and of the files of <paramref name="directories"/>.
+    /// Returns the inputs of the tree construction tests, of the seeds of the webplatform-html fuzzing target and of the
+    /// documents of parse-corpus (<paramref name="tests"/>), of the pages of pages.txt and parse-pages.txt
+    /// (<paramref name="pages"/>), and of the files of <paramref name="directories"/>.
     /// </summary>
     public static IEnumerable<Input> Load(string root, bool tests, bool pages, IEnumerable<string> directories)
     {
@@ -40,6 +41,13 @@ internal static class Corpus
             var seeds = Path.Combine(root, "fuzz", "Meziantou.Framework.WebPlatform.Fuzz", "Seeds", "html");
             foreach (var file in Directory.EnumerateFiles(seeds, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
                 yield return new Input("seeds/" + Path.GetRelativePath(seeds, file).Replace('\\', '/'), Encoding.UTF8.GetString(File.ReadAllBytes(file)));
+
+            // Documents modelled on the markup that applications and sites produce (newsletters, exports of word processors,
+            // content management systems, server-side rendering of frameworks, legacy pages...), with the structures that the
+            // tree construction tests cover with minimal inputs only; each one is also parsed as a fragment in every context
+            var parseCorpus = Path.Combine(root, "tools", "Meziantou.Framework.WebPlatform.ChromiumDiff", "parse-corpus");
+            foreach (var file in Directory.EnumerateFiles(parseCorpus, "*.html", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                yield return new Input("parse-corpus/" + Path.GetRelativePath(parseCorpus, file).Replace('\\', '/'), Encoding.UTF8.GetString(File.ReadAllBytes(file)));
         }
 
         if (pages)
@@ -73,18 +81,22 @@ internal static class Corpus
 
     private static IEnumerable<Input> LoadPages(string root)
     {
-        foreach (var page in GetPages(root))
+        // (the pages of parse-pages.txt are only parsed: the layout and render comparisons use the pages of pages.txt)
+        foreach (var page in GetPages(root).Concat(GetPages(root, "parse-pages.txt")))
             yield return new Input(page.Url, Encoding.UTF8.GetString(File.ReadAllBytes(page.Path)), Fragments: false);
     }
 
-    /// <summary>Returns the pages of pages.txt and the paths of their HTML files, downloaded once in artifacts/chromium-diff/pages.</summary>
-    public static IEnumerable<Page> GetPages(string root)
+    /// <summary>
+    /// Returns the pages of pages.txt (or of the list <paramref name="listName"/>) and the paths of their HTML files,
+    /// downloaded once in artifacts/chromium-diff/pages.
+    /// </summary>
+    public static IEnumerable<Page> GetPages(string root, string listName = "pages.txt")
     {
         var cache = Path.Combine(root, "artifacts", "chromium-diff", "pages");
         Directory.CreateDirectory(cache);
         using var client = new HttpClient();
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Meziantou.Framework.WebPlatform differential testing)");
-        foreach (var line in File.ReadLines(Path.Combine(root, "tools", "Meziantou.Framework.WebPlatform.ChromiumDiff", "pages.txt")))
+        foreach (var line in File.ReadLines(Path.Combine(root, "tools", "Meziantou.Framework.WebPlatform.ChromiumDiff", listName)))
         {
             if (line.Length == 0 || line.StartsWith('#', StringComparison.Ordinal))
                 continue;

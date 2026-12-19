@@ -22,9 +22,11 @@ public static partial class ImagingFuzzTargets
         // the samples that change
 
         // Intra block copy is for the frames of 16 superblocks of 64x64 samples: one row of them is the smallest frame, and
-        // its search looks for blocks of at least 4 rows. The search of the effort 9 takes up to a millisecond for each
-        // sample of a frame, and the instrumentation of the fuzzer multiplies it by 20: its wide frames have 4 to 8 rows and
-        // no 4:4:4 lossy frame, the others at most 32x16 samples
+        // its search looks for blocks of at least 4 rows. The lossy search of the effort 9 costs about as much for each
+        // superblock of a frame whatever its number of rows, since it also tries the blocks that end below the frame: 40 ms
+        // for 4:2:2 samples and 12 ms for monochrome ones on arm64, which the instrumentation of the fuzzer multiplies by 20
+        // to 50. Its wide frames have 4 to 8 rows and are monochrome when lossy (a 4:2:2 one took more than 30 s), the others
+        // have at most 32x16 samples
         var effort = (options & 1) != 0 ? 9 : (options >> 1) & 7;
         var isHighestEffort = effort is 9;
         var isWide = (widthByte & 0x80) != 0;
@@ -38,9 +40,9 @@ public static partial class ImagingFuzzTargets
         };
         var isLossless = qualityByte > 100;
         var format = (options >> 4) & 3;
-        if (format is 3 && isWide && isHighestEffort && !isLossless)
+        if (isWide && isHighestEffort && !isLossless)
         {
-            format = 2;
+            format = 0;
         }
 
         var bitDepth = 8 + (2 * ((options >> 6) % 3));
@@ -135,7 +137,8 @@ public static partial class ImagingFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetAv1EncoderSeeds()
     {
         // The cases of the unit tests: the pages of a few colors that repeat, with and without other samples, lossy and
-        // lossless, in every chroma format, and pages of many shades
+        // lossless, in every chroma format, and pages of many shades. The wide lossy frames of the effort 9 are coded
+        // monochrome whatever the format of their name
         var page = new byte[MaxAv1PageSide * MaxAv1PageSide];
         var shades = new byte[MaxAv1PageSide * MaxAv1PageSide];
         var state = 12345u;

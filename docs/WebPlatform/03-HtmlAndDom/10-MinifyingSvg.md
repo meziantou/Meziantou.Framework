@@ -254,8 +254,10 @@ stroke, as the stroke may be wider where the document is rendered.
 ### Rename the identifiers
 
 The references of the SVG elements are renamed with the identifiers: `href`, `url(#...)`, the ARIA attributes, and the
-`begin` and `end` attributes of the animations. An identifier keeps its name when a style sheet, an HTML element or an
-element that is not written references it. All the identifiers are kept when the document has a script, an event handler
+`begin` and `end` attributes of the animations. The attributes of the HTML elements that reference identifiers (`for`,
+`form`, `list`, `headers`, `itemref`, `popovertarget`, `commandfor`, `interestfor` and `anchor`) are lists of identifiers
+only on the HTML elements: on an SVG element, they are unknown attributes, whose `url(#...)` references are renamed. An
+identifier keeps its name when a style sheet, an HTML element or an element that is not written references it. All the identifiers are kept when the document has a script, an event handler
 attribute (`onclick`), an external style sheet, or a style sheet that tests the `id` attribute or uses `attr()`.
 
 The minifier does not know the references of the other files. Do not set [ShortenIdentifiers](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ShortenIdentifiers) for a sprite, whose elements are used

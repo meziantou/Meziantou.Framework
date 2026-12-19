@@ -9,9 +9,16 @@ namespace Meziantou.Framework.WebPlatform.Formatting;
 
 public sealed partial class SvgMinifyFormatter
 {
-    /// <summary>The attributes whose value is an identifier or a list of identifiers separated by whitespace: the ARIA attributes, and the attributes of the HTML elements.</summary>
+    /// <summary>The attributes of all the elements whose value is an identifier or a list of identifiers separated by whitespace: the ARIA attributes.</summary>
     private static readonly FrozenSet<string> IdentifierListAttributes = FrozenSet.Create(StringComparer.Ordinal,
-        "aria-actions", "aria-activedescendant", "aria-controls", "aria-describedby", "aria-details", "aria-errormessage", "aria-flowto", "aria-labelledby", "aria-owns",
+        "aria-actions", "aria-activedescendant", "aria-controls", "aria-describedby", "aria-details", "aria-errormessage", "aria-flowto", "aria-labelledby", "aria-owns");
+
+    /// <summary>
+    /// The attributes of the HTML elements whose value is an identifier or a list of identifiers. They have no meaning on the
+    /// other elements, where their value is read like the one of an unknown attribute (<c>form="fill:url(#a)"</c> references
+    /// <c>a</c>).
+    /// </summary>
+    private static readonly FrozenSet<string> HtmlIdentifierListAttributes = FrozenSet.Create(StringComparer.Ordinal,
         "for", "form", "list", "headers", "itemref", "popovertarget", "commandfor", "interestfor", "anchor");
 
     /// <summary>Returns the new name of an identifier that an attribute references, or null to keep it.</summary>
@@ -35,7 +42,7 @@ public sealed partial class SvgMinifyFormatter
         if (ns is not null)
             return value;
 
-        if (IdentifierListAttributes.Contains(name))
+        if (IdentifierListAttributes.Contains(name) || (element.IsHtmlNamespace && HtmlIdentifierListAttributes.Contains(name)))
             return ReplaceIdentifierList(value, replace);
 
         if (element.IsSvgNamespace && AnimationElements.Contains(element.LocalName))

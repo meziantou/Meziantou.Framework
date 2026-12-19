@@ -1,5 +1,6 @@
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Drawing;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Pdf.Rendering.Graphics;
 
@@ -19,6 +20,7 @@ internal sealed partial class ContentRenderer
     private double _startX;
     private double _startY;
     private FillRule? _pendingClip;
+    private PathCombiner.WorkBudget? _combineBudget;
 
     /// <summary>Gets or initializes the paths that a glyph procedure of a Type 3 font paints in a text clipping mode: they are added to it instead of being painted.</summary>
     public List<VectorPath>? ClipCollector { get; init; }
@@ -209,7 +211,10 @@ internal sealed partial class ContentRenderer
 
             try
             {
-                var merged = previous.Path.Combine(devicePath, PathCombineMode.Intersect, fillRule);
+                // The work of the intersection is charged to the page: it grows with the square of the segments, and the
+                // innermost path collects the segments of every path intersected with it
+                _combineBudget ??= new PathCombiner.WorkBudget(_cache.Charge);
+                var merged = PathCombiner.Combine(previous.Path, devicePath, PathCombineMode.Intersect, previous.FillRule, fillRule, _combineBudget, CancellationToken.None);
                 _state.Clip = new ClipPath(merged, FillRule.NonZero, previous.Previous);
                 return;
             }
@@ -259,12 +264,12 @@ internal sealed partial class ContentRenderer
         }
     }
 
-    /// <summary>Creates the pen of the current line parameters: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2).</summary>
+    /// <summary>Creates the pen of the current line parameters: a width of 0 is the thinnest line the device can draw, one pixel (8.4.3.2); a width beyond the coordinates the canvas draws (2^24) is drawn as wide as they go.</summary>
     private Func<Brush, Pen> CreatePen(double width, AffineTransform transform, bool scalesWithTransform)
     {
         var scale = Math.Sqrt(Math.Abs(transform.Determinant));
         var minimum = scale > 0 ? 1 / scale : 1;
-        var penWidth = Math.Max(width, minimum);
+        var penWidth = Math.Min(Math.Max(width, minimum), MaxCoordinate);
         var dashes = _state.DashArray;
 
         // The pen measures the dashes in the units of the path, and uses a pattern of an odd number of lengths twice. A pattern

@@ -380,7 +380,7 @@ internal sealed partial class ContentRenderer
             switch (key.Value)
             {
                 case "LW" when value is PdfNumber number:
-                    _state.LineWidth = Math.Abs(number.DoubleValue);
+                    _state.LineWidth = Math.Abs(Finite(number.DoubleValue));
                     break;
                 case "LC" when value is PdfNumber number:
                     _state.LineCap = (int)number.DoubleValue switch { 1 => LineCap.Round, 2 => LineCap.Square, _ => LineCap.Butt };

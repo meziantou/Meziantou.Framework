@@ -641,6 +641,39 @@ public sealed class BinaryDataTests
         Assert.Equal(16 * 1024 * 1024, realm.Execute("new ArrayBuffer(16 * 1024 * 1024).byteLength").AsNumber());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedDataBlock_CountsInTheMemoryLimitOfTheEnginesOfTheThread(bool reserved)
+    {
+        // A host function of the outer engine runs another engine, which creates the block: the allocations of the thread
+        // count in the limit of the outer engine
+        using var inner = new JsEngine();
+        var innerRealm = inner.CreateRealm();
+        JsSharedDataBlock? block = null;
+        using (inner.Enter())
+        {
+            innerRealm.GlobalObject.SetProperty("createBlock", innerRealm.CreateFunction("createBlock", 1, (_, arguments) =>
+            {
+                block = CreateBlock(reserved, 0, (int)arguments[0].AsNumber());
+                return innerRealm.CreateSharedArrayBuffer(block);
+            }));
+        }
+
+        using var outer = new JsEngine(new JsEngineOptions { MemoryLimit = 48 * 1024 * 1024 });
+        var outerRealm = outer.CreateRealm();
+        using (outer.Enter())
+        {
+            outerRealm.GlobalObject.SetProperty("runInner", outerRealm.CreateFunction("runInner", 0, (_, _) =>
+                JsValue.FromNumber(innerRealm.Execute("createBlock(32 * 1024 * 1024).byteLength").AsNumber())));
+        }
+
+        var exception = Assert.Throws<JsTerminationException>(() => outerRealm.Execute("runInner(); new ArrayBuffer(20 * 1024 * 1024)"));
+        Assert.Equal(JsTerminationReason.MemoryLimit, exception.Reason);
+        Assert.NotNull(block);
+        Assert.Equal(16 * 1024 * 1024, outerRealm.Execute("new ArrayBuffer(16 * 1024 * 1024).byteLength").AsNumber());
+    }
+
     [Fact]
     public void SharedArrayBuffer_SpanKeepsTheBlockMemoryAlive()
     {

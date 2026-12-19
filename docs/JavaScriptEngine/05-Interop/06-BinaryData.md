@@ -92,11 +92,16 @@ the shared memory of a WebAssembly runtime).
 The maximum size of a shared memory is often much larger than the memory it uses. [JsSharedDataBlock.TryCreateReserved](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.TryCreateReserved)
 creates a growable block that only reserves the addresses of its maximum byte length in the virtual memory, and
 commits the memory as the block grows: only the bytes of its current length use memory. Its memory is native and is
-freed once the block is not referenced, so the spans and references of `GetSpan` and `GetReference` are valid only
-while you keep a reference to the block (or to a `SharedArrayBuffer` of the block); the `Memory<byte>` of `GetMemory`
-keeps the block alive. The memory limit of the engine counts the maximum byte length, as it does for `TryCreate`. Where
-the virtual memory cannot be reserved (e.g. in the browser), and for a maximum smaller than 1 MiB, the block is a pinned
-array, as with `TryCreate`. The shared `WebAssembly.Memory` objects of `Meziantou.Framework.WebPlatform` use these
+freed once the block is not referenced, so the spans and references of
+[GetSpan](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.GetSpan) and
+[GetReference](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.GetReference) are valid only while you keep a
+reference to the block (or to a `SharedArrayBuffer` of the block); the `Memory<byte>` of
+[GetMemory](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.GetMemory) keeps the block alive. The memory
+limit of the engine counts the maximum byte length, as it does for
+[TryCreate](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.TryCreate). Where the virtual memory cannot be
+reserved (e.g. in the browser), when it cannot be reserved or committed, and for a maximum smaller than 1 MiB, the block
+is a pinned array of the maximum byte length, as with
+[TryCreate](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.TryCreate). The shared `WebAssembly.Memory` objects of `Meziantou.Framework.WebPlatform` use these
 blocks.
 
 When that runtime has its own waiters, set [Waiters](cref:Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock.Waiters) before the scripts get a buffer of the block:

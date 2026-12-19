@@ -264,7 +264,7 @@ public sealed class JsSharedDataBlock
         // The new pages are zeroed by the system: only the end of the last committed page is cleared
         var reservation = _reservation!;
         var committedEnd = (int)Math.Min(reservation.CommittedByteLength, (nuint)newByteLength);
-        if (!reservation.TryCommit((nuint)newByteLength))
+        if (!reservation.TryCommit((nuint)newByteLength, VirtualMemoryReservation.GetGrowthSpare((nuint)newByteLength)))
             return false;
 
         if (committedEnd > current)

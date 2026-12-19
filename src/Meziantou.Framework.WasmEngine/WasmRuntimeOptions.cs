@@ -56,8 +56,9 @@ public sealed class WasmStoreOptions
     public Action? CheckInterrupt { get; init; }
 
     /// <summary>
-    /// Gets the allocator of the bytes of the shared memories created by the store, or <see langword="null"/> to allocate
-    /// pinned .NET arrays.
+    /// Gets the allocator of the bytes of the shared memories created by the store, or <see langword="null"/> for the default
+    /// blocks: the virtual memory of a memory of 1 MiB or more is reserved for its maximum size and committed as it grows (on
+    /// Windows, Linux and macOS), and the other memories are pinned .NET arrays.
     /// </summary>
     public WasmSharedMemoryAllocator? SharedMemoryAllocator { get; init; }
 

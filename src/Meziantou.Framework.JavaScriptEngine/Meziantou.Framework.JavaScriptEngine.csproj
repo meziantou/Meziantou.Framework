@@ -26,6 +26,11 @@
     <Using Include="Meziantou.Framework.Globalization.Cldr" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The reservation of virtual memory, shared with Meziantou.Framework.WasmEngine -->
+    <Compile Include="../../common/VirtualMemoryReservation.cs" Link="Runtime/Shared/VirtualMemoryReservation.cs" />
+    <Using Include="Meziantou.Framework.VirtualMemory" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The engine-neutral operations of Temporal, shared with Meziantou.Framework.Temporal -->
     <Compile Include="../../common/Temporal/**/*.cs" Link="Temporal/Shared/%(RecursiveDir)%(Filename)%(Extension)" />
     <Using Include="Meziantou.Framework.Temporal.Core" />

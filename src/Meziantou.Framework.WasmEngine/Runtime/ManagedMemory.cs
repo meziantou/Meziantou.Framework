@@ -10,7 +10,7 @@ namespace Meziantou.Framework.WasmEngine;
 /// rest, and the GC does not manage the memories of the short-lived instances. The bytes given to the host (<see cref="Data"/>
 /// and <see cref="GetSpan"/>) are a pinned .NET array, which stays valid for as long as the host keeps it: the native
 /// memory is copied to the array once, and only the engine uses its address. The bytes of a shared memory are a
-/// <see cref="WasmSharedMemoryBlock"/> allocated for the maximum size of the memory, which never moves.
+/// <see cref="WasmSharedMemoryBlock"/> reserved for the maximum size of the memory, which never moves.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0055:Do not use finalizer", Justification = "The memory usage metric is decremented when the memory is collected")]
 internal sealed unsafe class ManagedMemory : WasmMemory
@@ -92,7 +92,7 @@ internal sealed unsafe class ManagedMemory : WasmMemory
         var type = new WasmMemoryType(info.Minimum, info.Maximum, info.Is64, info.Shared);
         if (info.Shared)
         {
-            var block = (store.Options.SharedMemoryAllocator ?? PinnedArraySharedMemoryBlock.Create)(initial, maxByteLength);
+            var block = (store.Options.SharedMemoryAllocator ?? PinnedArraySharedMemoryBlock.CreateDefault)(initial, maxByteLength);
             if (block.ByteLength < initial || block.Capacity < block.ByteLength)
                 throw new WasmAllocationException("The shared memory allocator returned a block smaller than the memory");
 

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Meziantou.Framework.JavaScriptEngine;
+namespace Meziantou.Framework.VirtualMemory;
 
 /// <summary>
 /// A range of addresses reserved in the virtual memory of the process, whose pages are committed on demand from its start:
@@ -9,6 +9,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// </summary>
 internal sealed partial class VirtualMemoryReservation : SafeHandle
 {
+    private const nuint MaxGrowthSpareByteLength = 64 * 1024 * 1024;
+
     private readonly nuint _reservedByteLength;
     private nuint _committedByteLength;
 
@@ -29,6 +31,13 @@ internal sealed partial class VirtualMemoryReservation : SafeHandle
 
     /// <summary>Gets the number of committed bytes from the start of the range (a multiple of the page size).</summary>
     public nuint CommittedByteLength => _committedByteLength;
+
+    /// <summary>
+    /// Gets the spare bytes to commit when a memory grows to <paramref name="byteLength"/> bytes: a memory that grows once
+    /// likely grows again, so its next growths are not system calls (as the native memory of the WebAssembly memories that
+    /// are not shared). The spare pages use no physical memory until they are written.
+    /// </summary>
+    public static nuint GetGrowthSpare(nuint byteLength) => Math.Min(byteLength, MaxGrowthSpareByteLength);
 
     /// <summary>Reserves a range of <paramref name="byteLength"/> bytes (rounded up to the page size), or returns null when it cannot be reserved.</summary>
     public static VirtualMemoryReservation? TryReserve(nuint byteLength)
@@ -57,7 +66,13 @@ internal sealed partial class VirtualMemoryReservation : SafeHandle
     /// Commits the pages of the first <paramref name="byteLength"/> bytes of the range (they are zeroed the first time), and
     /// returns false when they cannot be committed. The calls must not be concurrent.
     /// </summary>
-    public bool TryCommit(nuint byteLength)
+    /// <param name="byteLength">The number of bytes from the start of the range that must be committed.</param>
+    /// <param name="spareByteLength">
+    /// The number of bytes to commit after <paramref name="byteLength"/> when the pages must be committed, within the range
+    /// (e.g. for a memory that grows by small steps: each commit is a system call, and adds memory pressure to the GC).
+    /// The pages are committed without them when they cannot be committed.
+    /// </param>
+    public bool TryCommit(nuint byteLength, nuint spareByteLength = 0)
     {
         if (byteLength <= _committedByteLength)
             return true;
@@ -66,12 +81,19 @@ internal sealed partial class VirtualMemoryReservation : SafeHandle
             return false;
 
         var committed = RoundUpToPageSize(byteLength);
+        var withSpare = spareByteLength > _reservedByteLength - committed ? _reservedByteLength : RoundUpToPageSize(committed + spareByteLength);
         var success = false;
         DangerousAddRef(ref success);
         try
         {
-            if (!Commit(handle + (nint)_committedByteLength, committed - _committedByteLength))
+            if (withSpare > committed && Commit(handle + (nint)_committedByteLength, withSpare - _committedByteLength))
+            {
+                committed = withSpare;
+            }
+            else if (!Commit(handle + (nint)_committedByteLength, committed - _committedByteLength))
+            {
                 return false;
+            }
         }
         finally
         {
@@ -100,32 +122,50 @@ internal sealed partial class VirtualMemoryReservation : SafeHandle
         return (byteLength + pageSize - 1) & ~(pageSize - 1);
     }
 
+    // The file is compiled by projects with and without the updated memory safety rules: the calls are in unsafe blocks,
+    // which both accept
     private static nint Reserve(nuint byteLength)
     {
         if (OperatingSystem.IsWindows())
-            return unsafe(WindowsInterop.VirtualAlloc(0, byteLength, WindowsConstants.MemReserve, WindowsConstants.PageNoAccess));
+        {
+            unsafe
+            {
+                return WindowsInterop.VirtualAlloc(0, byteLength, WindowsConstants.MemReserve, WindowsConstants.PageNoAccess);
+            }
+        }
 
         // The pages are not accessible until they are committed. MAP_NORESERVE: the reserved pages do not count against the
         // commit limit of Linux (the committed pages do, once they are writable).
         var flags = OperatingSystem.IsMacOS() ? UnixConstants.MapPrivate | UnixConstants.MapAnonymousDarwin : UnixConstants.MapPrivate | UnixConstants.MapAnonymousLinux | UnixConstants.MapNoReserveLinux;
-        var address = unsafe(UnixInterop.Mmap(0, byteLength, UnixConstants.ProtNone, flags, fd: -1, offset: 0));
+        nint address;
+        unsafe
+        {
+            address = UnixInterop.Mmap(0, byteLength, UnixConstants.ProtNone, flags, fd: -1, offset: 0);
+        }
+
         return address == UnixConstants.MapFailed ? 0 : address;
     }
 
     private static bool Commit(nint address, nuint byteLength)
     {
-        if (OperatingSystem.IsWindows())
-            return unsafe(WindowsInterop.VirtualAlloc(address, byteLength, WindowsConstants.MemCommit, WindowsConstants.PageReadWrite)) != 0;
+        unsafe
+        {
+            if (OperatingSystem.IsWindows())
+                return WindowsInterop.VirtualAlloc(address, byteLength, WindowsConstants.MemCommit, WindowsConstants.PageReadWrite) != 0;
 
-        return unsafe(UnixInterop.Mprotect(address, byteLength, UnixConstants.ProtRead | UnixConstants.ProtWrite)) == 0;
+            return UnixInterop.Mprotect(address, byteLength, UnixConstants.ProtRead | UnixConstants.ProtWrite) == 0;
+        }
     }
 
     private static bool Release(nint address, nuint byteLength)
     {
-        if (OperatingSystem.IsWindows())
-            return unsafe(WindowsInterop.VirtualFree(address, 0, WindowsConstants.MemRelease)) != 0;
+        unsafe
+        {
+            if (OperatingSystem.IsWindows())
+                return WindowsInterop.VirtualFree(address, 0, WindowsConstants.MemRelease) != 0;
 
-        return unsafe(UnixInterop.Munmap(address, byteLength)) == 0;
+            return UnixInterop.Munmap(address, byteLength) == 0;
+        }
     }
 
     private static class WindowsConstants

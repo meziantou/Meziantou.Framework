@@ -488,7 +488,7 @@ for the same object, and the conversions of the values, the types and the except
 - A `WebAssembly.Module` is serializable within its agent cluster (`postMessage()` to a window, a dedicated worker or a worklet):
   the compiled module is shared.
 - The bytes of a shared memory are a growable shared data block of the script engine (`IJsAdapter.CreateGrowableSharedDataBlock`),
-  allocated for the maximum size of the memory, which never moves (the `SharedMemoryAllocator` of the store of the engine,
+  reserved for the maximum size of the memory, which never moves (the `SharedMemoryAllocator` of the store of the engine,
   `AdapterSharedMemoryBlock`): the engine accesses its bytes through its address, and the memory can be
   imported by the stores of every agent. A shared memory is serialized as the memory itself (the deserialized object
   wraps the same `WasmMemory`).

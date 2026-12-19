@@ -319,8 +319,9 @@ public sealed class WasmWaitSignal
 }
 
 /// <summary>
-/// The bytes of a shared memory, allocated once for the capacity of the memory, whose address never changes: the memory
-/// grows within the capacity. The default blocks are pinned .NET arrays; set <see cref="WasmStoreOptions.SharedMemoryAllocator"/>
+/// The bytes of a shared memory, reserved once for the capacity of the memory, whose address never changes: the memory
+/// grows within the capacity. The virtual memory of a large default block is reserved for the capacity and committed as
+/// the memory grows, and the other default blocks are pinned .NET arrays; set <see cref="WasmStoreOptions.SharedMemoryAllocator"/>
 /// to provide the bytes (e.g. the data block of a <c>SharedArrayBuffer</c> of a script engine). The members can be called
 /// from any thread.
 /// </summary>
@@ -367,12 +368,17 @@ internal sealed class PinnedArraySharedMemoryBlock : WasmSharedMemoryBlock
         _byteLength = byteLength;
     }
 
-    public static PinnedArraySharedMemoryBlock Create(ulong byteLength, ulong capacity)
+    /// <summary>
+    /// Allocates the default block of a shared memory: the virtual memory of a large block is reserved for its capacity and
+    /// committed as it grows (see <see cref="ReservedSharedMemoryBlock"/>), and the other blocks are a pinned array.
+    /// </summary>
+    /// <exception cref="WasmAllocationException">The capacity is larger than the largest array.</exception>
+    public static WasmSharedMemoryBlock CreateDefault(ulong byteLength, ulong capacity)
     {
         if (capacity > (ulong)Array.MaxLength)
             throw new WasmAllocationException("The shared memory is too large");
 
-        return new PinnedArraySharedMemoryBlock(GC.AllocateArray<byte>((int)capacity, pinned: true), byteLength);
+        return (WasmSharedMemoryBlock?)ReservedSharedMemoryBlock.TryCreate(byteLength, capacity) ?? new PinnedArraySharedMemoryBlock(GC.AllocateArray<byte>((int)capacity, pinned: true), byteLength);
     }
 
     private static unsafe nint GetAddress(byte[] data) => (nint)Unsafe.AsPointer(ref System.Runtime.InteropServices.MemoryMarshal.GetArrayDataReference(data));
@@ -392,6 +398,72 @@ internal sealed class PinnedArraySharedMemoryBlock : WasmSharedMemoryBlock
                 GC.KeepAlive(_data);
                 return true;
             }
+        }
+    }
+}
+
+/// <summary>
+/// A <see cref="WasmSharedMemoryBlock"/> whose bytes are virtual memory reserved for the capacity, and committed as the
+/// memory grows: a memory that does not grow to its maximum does not use the memory of its maximum. The pages are zeroed
+/// by the operating system, and nothing writes the bytes after the length. The memory is released when the block is
+/// collected (or when the process exits).
+/// </summary>
+internal sealed class ReservedSharedMemoryBlock : WasmSharedMemoryBlock
+{
+    /// <summary>The smallest capacity reserved: a smaller block is a pinned array, which uses less than a reservation.</summary>
+    internal const ulong MinReservedCapacity = 1024 * 1024;
+
+    private readonly VirtualMemoryReservation _reservation;
+    private readonly Lock _growLock = new();
+    private ulong _byteLength;
+
+    private ReservedSharedMemoryBlock(VirtualMemoryReservation reservation, ulong byteLength, ulong capacity)
+        : base(reservation.Address, capacity)
+    {
+        _reservation = reservation;
+        _byteLength = byteLength;
+    }
+
+    /// <summary>
+    /// Reserves the virtual memory of a block and commits its first <paramref name="byteLength"/> bytes, or returns null
+    /// when the capacity is small, the platform cannot reserve memory, or the memory cannot be reserved or committed.
+    /// </summary>
+    public static ReservedSharedMemoryBlock? TryCreate(ulong byteLength, ulong capacity)
+    {
+        if (capacity < MinReservedCapacity || byteLength > capacity || capacity > nuint.MaxValue)
+            return null;
+
+#pragma warning disable CA2000 // The block owns the reservation, which is disposed when it cannot be committed
+        var reservation = VirtualMemoryReservation.TryReserve((nuint)capacity);
+#pragma warning restore CA2000
+        if (reservation is null)
+            return null;
+
+        if (!reservation.TryCommit((nuint)byteLength))
+        {
+            reservation.Dispose();
+            return null;
+        }
+
+        return new ReservedSharedMemoryBlock(reservation, byteLength, capacity);
+    }
+
+    public override ulong ByteLength => Volatile.Read(ref _byteLength);
+
+    public override bool TryGrow(ulong newByteLength)
+    {
+        // The pages are committed before the length is published: the other threads only access the bytes of the length
+        lock (_growLock)
+        {
+            var current = _byteLength;
+            if (newByteLength < current || newByteLength > Capacity)
+                return false;
+
+            if (!_reservation.TryCommit((nuint)newByteLength, VirtualMemoryReservation.GetGrowthSpare((nuint)newByteLength)))
+                return false;
+
+            Volatile.Write(ref _byteLength, newByteLength);
+            return true;
         }
     }
 }

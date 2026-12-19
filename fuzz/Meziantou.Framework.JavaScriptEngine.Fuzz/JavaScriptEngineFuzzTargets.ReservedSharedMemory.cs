@@ -79,8 +79,9 @@ public static partial class JavaScriptEngineFuzzTargets
     {
         // The waiters complete every wait at once: the script does not block, and both runs wait alike
         block.Waiters = new CheckingWaiters(block);
-        using var engine = CreateEngine(loader: null);
-        var realm = engine.CreateRealm();
+        // The clock and Math.random are fixed: the two runs of a script compute the same values
+        using var engine = CreateEngine(loader: null, FixedTimeProvider.Instance);
+        var realm = CreateDeterministicRealm(engine);
         using (engine.Enter())
         {
             realm.GlobalObject.SetProperty("sab", realm.CreateSharedArrayBuffer(block));

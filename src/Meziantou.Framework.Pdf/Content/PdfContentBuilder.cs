@@ -528,6 +528,64 @@ public sealed class PdfContentBuilder
         return Operator("Tj");
     }
 
+    /// <summary>
+    /// Shows a text with a font and fallback fonts: each grapheme cluster is shown with the first font that has its glyphs,
+    /// such as an emoji with a color font in a text of a font without emojis. The font changes (<c>Tf</c>) where the text
+    /// changes font; after the call, the font is <paramref name="font"/>.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="font">The font of the text.</param>
+    /// <param name="fontSize">The font size, in user space units.</param>
+    /// <param name="fallbackFonts">The fonts of the characters <paramref name="font"/> does not have, in order of preference.</param>
+    /// <returns>The builder.</returns>
+    /// <remarks>Each part of the text is shaped on its own: the characters of a cluster are always shown with one font.</remarks>
+    /// <exception cref="ArgumentException">A character of the text has no glyph in any of the fonts.</exception>
+    /// <exception cref="InvalidOperationException">No text object is open.</exception>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../../tests/Meziantou.Framework.Pdf.Tests/PdfFontTests.cs" ref:region="PdfFont_FallbackFonts" ref:dedent="true">
+    /// var text = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+    /// var emoji = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+    ///
+    /// // The emoji is shown with the color font, the rest of the text with Noto Sans
+    /// page.CreateContentBuilder()
+    ///     .BeginText()
+    ///     .MoveTextPosition(10, 40)
+    ///     .ShowText("Office \U0001F600 AVATAR", text, 20, [emoji])
+    ///     .EndText();
+    /// </code>
+    /// </example>
+    public PdfContentBuilder ShowText(string text, PdfFont font, double fontSize, IReadOnlyList<PdfFont> fallbackFonts)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(fallbackFonts);
+        EnsureInText();
+        var parts = FontFallback.Split(text, font, fallbackFonts);
+
+        // Check first: a character no font has leaves the content unchanged
+        foreach (var (start, length, partFont) in parts)
+        {
+            partFont.ValidateText(text.Substring(start, length));
+        }
+
+        foreach (var (start, length, partFont) in parts)
+        {
+            if (!ReferenceEquals(_font, partFont) || _fontSize != fontSize)
+            {
+                SetFont(partFont, fontSize);
+            }
+
+            ShowText(text.Substring(start, length));
+        }
+
+        if (!ReferenceEquals(_font, font) || _fontSize != fontSize)
+        {
+            SetFont(font, fontSize);
+        }
+
+        return this;
+    }
+
     /// <summary>Moves to the next line and shows a text (<c>'</c>).</summary>
     /// <param name="text">The text.</param>
     /// <returns>The builder.</returns>
@@ -677,7 +735,7 @@ public sealed class PdfContentBuilder
             needsActualText = !inOrder;
         }
 
-        var consistent = font.GetUsage(_document).Record(new ShapedText([.. shaped], 0, mappings, needsActualText));
+        var consistent = RecordGlyphs(font, new ShapedText([.. shaped], 0, mappings, needsActualText));
         needsActualText |= text is not null && !consistent;
         return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
     }
@@ -1293,10 +1351,9 @@ public sealed class PdfContentBuilder
             pendingAdjustment += shaped.TrailingAdjustment;
         }
 
-        var usage = font.GetUsage(_document);
         foreach (var shaped in shapedTexts)
         {
-            needsActualText |= !usage.Record(shaped);
+            needsActualText |= !RecordGlyphs(font, shaped);
         }
 
         // The replacement text is the texts of the segments, made when the glyphs cannot give it back
@@ -1316,8 +1373,56 @@ public sealed class PdfContentBuilder
     }
 
     /// <summary>
+    /// Records the glyphs of a shaped text in the fonts of the document: the outlines in the subset of the font, the
+    /// glyphs drawn with their colors in its Type 3 fonts.
+    /// </summary>
+    /// <returns><see langword="false"/> when a glyph already shows another text in the document.</returns>
+    private bool RecordGlyphs(EmbeddedPdfFont font, ShapedText shaped)
+    {
+        if (!font.HasColorGlyphs)
+            return font.GetUsage(_document).Record(shaped);
+
+        var colors = font.GetColorUsage(_document);
+        var outlines = new List<ShapedGlyph>(shaped.Glyphs.Length);
+        foreach (var glyph in shaped.Glyphs)
+        {
+            if (font.IsType3Glyph(glyph.Glyph))
+            {
+                colors.GetCode(_document, glyph.Glyph);
+            }
+            else
+            {
+                outlines.Add(glyph);
+            }
+        }
+
+        var consistent = true;
+        var mappings = new List<(int Glyph, string Text)>(shaped.Mappings.Length);
+        foreach (var (glyph, text) in shaped.Mappings)
+        {
+            if (font.IsType3Glyph(glyph))
+            {
+                consistent &= colors.Record(_document, glyph, text);
+            }
+            else
+            {
+                mappings.Add((glyph, text));
+            }
+        }
+
+        if (outlines.Count > 0 || mappings.Count > 0)
+        {
+            consistent &= font.GetUsage(_document).Record(new ShapedText([.. outlines], shaped.TrailingAdjustment, [.. mappings], shaped.NeedsActualText));
+        }
+
+        return consistent;
+    }
+
+    /// <summary>
     /// Writes glyphs from left to right: <c>TJ</c> arrays whose numbers move each glyph to its position, a text rise
     /// (<c>Ts</c>) for the glyphs above or below the baseline, and the replacement text of the glyphs when there is one.
+    /// The glyphs a font draws with their colors are shown with its Type 3 fonts: the font changes (<c>Tf</c>) in the
+    /// middle of the text, then the font of the outlines is set again.
     /// </summary>
     private PdfContentBuilder WriteGlyphs(List<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
     {
@@ -1337,6 +1442,9 @@ public sealed class PdfContentBuilder
             Operator("T*");
         }
 
+        var mixedFont = _font is EmbeddedPdfFont { HasColorGlyphs: true } colorFont ? colorFont : null;
+        var baseFont = mixedFont?.GetReference(_document);
+        var currentFont = baseFont;
         var rise = 0d;
         var start = 0;
         do
@@ -1356,9 +1464,35 @@ public sealed class PdfContentBuilder
 
             _buffer.WriteByte((byte)'[');
             var inString = false;
+            var isEmpty = true;
             for (var i = start; i < end; i++)
             {
                 var glyph = glyphs[i];
+                var code = glyph.Glyph;
+                var codeFormat = "X4";
+                if (mixedFont is not null)
+                {
+                    PdfReference font;
+                    if (mixedFont.IsType3Glyph(code))
+                    {
+                        (font, code) = mixedFont.GetColorUsage(_document).GetCode(_document, code);
+                        codeFormat = "X2";
+                    }
+                    else
+                    {
+                        font = mixedFont.GetUsage(_document).Reference;
+                    }
+
+                    if (!font.Equals(currentFont))
+                    {
+                        EndGlyphArray(ref inString, isEmpty);
+                        SelectFont(font);
+                        currentFont = font;
+                        _buffer.WriteByte((byte)'[');
+                        isEmpty = true;
+                    }
+                }
+
                 if (glyph.Adjustment != 0)
                 {
                     if (inString)
@@ -1376,25 +1510,32 @@ public sealed class PdfContentBuilder
                     inString = true;
                 }
 
-                glyph.Glyph.TryFormat(hex, out var hexLength, "X4", CultureInfo.InvariantCulture);
+                code.TryFormat(hex, out var hexLength, codeFormat, CultureInfo.InvariantCulture);
                 _buffer.WriteAscii(hex[..hexLength]);
-            }
-
-            if (inString)
-            {
-                _buffer.WriteByte((byte)'>');
+                isEmpty = false;
             }
 
             if (end == glyphs.Count && pendingAdjustment != 0)
             {
+                if (inString)
+                {
+                    _buffer.WriteByte((byte)'>');
+                    inString = false;
+                }
+
                 _buffer.WriteNumber(pendingAdjustment);
+                isEmpty = false;
             }
 
-            _buffer.WriteAscii("] ");
-            Operator("TJ");
+            EndGlyphArray(ref inString, isEmpty: isEmpty && mixedFont is not null);
             start = end;
         }
         while (start < glyphs.Count);
+
+        if (baseFont is not null && !baseFont.Equals(currentFont))
+        {
+            SelectFont(baseFont);
+        }
 
         if (rise != 0)
         {
@@ -1407,6 +1548,33 @@ public sealed class PdfContentBuilder
         }
 
         return this;
+    }
+
+    /// <summary>Ends a <c>TJ</c> array; an empty one is left out.</summary>
+    private void EndGlyphArray(ref bool inString, bool isEmpty)
+    {
+        if (inString)
+        {
+            _buffer.WriteByte((byte)'>');
+            inString = false;
+        }
+
+        if (isEmpty)
+        {
+            // The array is the only thing in the buffer: the operators before it are written
+            _buffer.Clear();
+            return;
+        }
+
+        _buffer.WriteAscii("] ");
+        Operator("TJ");
+    }
+
+    /// <summary>Sets a font of the resources with the current font size (<c>Tf</c>), without changing the font the builder measures with.</summary>
+    private void SelectFont(PdfReference font)
+    {
+        WriteName(AddResource(PdfNames.Font, "F", font));
+        Operator("Tf", _fontSize);
     }
 
     private PdfContentBuilder SetPattern(PdfPattern pattern, PdfColor? color, bool stroke)

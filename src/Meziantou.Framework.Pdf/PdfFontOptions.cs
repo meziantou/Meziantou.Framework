@@ -12,4 +12,10 @@ public sealed record PdfFontOptions
     /// </summary>
     /// <remarks>The permissions are those the font declares. The caller is responsible for having the right to embed the font.</remarks>
     public bool IgnoreEmbeddingRestrictions { get; init; }
+
+    /// <summary>
+    /// Gets how the glyphs of the color tables of the font (<c>COLR</c>, <c>sbix</c>, <c>CBDT</c>) are drawn. The default is
+    /// <see cref="PdfColorGlyphs.Auto"/>: with their colors.
+    /// </summary>
+    public PdfColorGlyphs ColorGlyphs { get; init; }
 }

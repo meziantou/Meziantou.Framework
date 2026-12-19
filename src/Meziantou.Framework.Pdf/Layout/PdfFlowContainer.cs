@@ -3,7 +3,7 @@ using Meziantou.Framework.Pdf.Layout;
 namespace Meziantou.Framework.Pdf;
 
 /// <summary>
-/// A sequence of blocks of a flow document: headings, paragraphs, lists, images, tables, rules and spaces, laid out from
+/// A sequence of blocks of a flow document: headings, paragraphs, lists, images, drawings, tables, rules and spaces, laid out from
 /// top to bottom. <see cref="PdfFlowDocument"/> is the container of the pages; the cells of a table are containers too.
 /// </summary>
 public class PdfFlowContainer
@@ -98,6 +98,30 @@ public class PdfFlowContainer
             throw new ArgumentOutOfRangeException(nameof(width), width, "The width must be positive");
 
         Blocks.Add(new ImageBlock(image, alternateDescription, width));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a drawing (<c>Figure</c>) of a size, drawn by a function when the document is built: shapes, a chart, a diagram.
+    /// The drawing is scaled down to the width of its container and to the height of a page, and moves to the next column or
+    /// page when it does not fit in the rest of the current one.
+    /// </summary>
+    /// <param name="width">The width of the drawing, in points.</param>
+    /// <param name="height">The height of the drawing, in points.</param>
+    /// <param name="draw">The function that draws in the box of the drawing (<see cref="PdfFlowDrawingContext.Bounds"/>), with the content builder of its page. It is called once, when the document is built.</param>
+    /// <param name="alternateDescription">The description of the drawing, which screen readers read, or <see langword="null"/> for a decoration, which is an artifact of the tagged documents.</param>
+    /// <returns>The container.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not a positive finite number.</exception>
+    public PdfFlowContainer Drawing(double width, double height, Action<PdfFlowDrawingContext> draw, string? alternateDescription = null)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
+        if (!(width > 0 && double.IsFinite(width)))
+            throw new ArgumentOutOfRangeException(nameof(width), width, "The width must be a positive finite number");
+
+        if (!(height > 0 && double.IsFinite(height)))
+            throw new ArgumentOutOfRangeException(nameof(height), height, "The height must be a positive finite number");
+
+        Blocks.Add(new DrawingBlock(width, height, draw, alternateDescription));
         return this;
     }
 

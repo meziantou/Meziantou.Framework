@@ -24,3 +24,23 @@ var document = plot.ToPdf(new ScenePdfOptions { Fonts = fonts });
 var pdf = document.ToByteArray();
 ```
 <!-- endref -->
+
+## Flow documents
+
+The `Scene` extension method adds a scene, a chart or a diagram to a `PdfFlowDocument` (or a cell of its tables): a
+figure laid out between the paragraphs, scaled down to the width of the column.
+
+<!-- ref:../../tests/Meziantou.Framework.Pdf.VectorGraphics.Tests/ScenePdfRendererTests.cs;region=PdfFlowDocument_Chart;format=md-fenced-code-block;dedent=true -->
+```csharp
+var plot = new Plot { Title = "Sales by region", Description = "North sold 12 units, South 7.", Width = 400, Height = 300 };
+plot.Add(new BarMark<(string Region, double Amount)>([("North", 12), ("South", 7)], x: sale => sale.Region, y: sale => sale.Amount));
+
+var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Report", Language = "en-US" });
+flow.Heading(1, "Sales")
+    .Paragraph("The sales of the quarter, by region:")
+    .Scene(plot) // a figure of the flow, scaled down to the width of the page
+    .Paragraph("North sold more than South.");
+
+var document = flow.Build();
+```
+<!-- endref -->

@@ -5,12 +5,13 @@ namespace Meziantou.Framework.Pdf.Layout;
 
 /// <summary>
 /// Breaks the runs of a paragraph into lines (Unicode line breaking, UAX #14): a line ends at the last break opportunity
-/// that fits, at a mandatory break, or inside a word longer than the line, between its grapheme clusters. The characters
+/// that fits, at a mandatory break, at a hyphenation point of the word that does not fit when a hyphenator is given, or
+/// inside a word longer than the line, between its grapheme clusters. The characters
 /// of the mandatory breaks are not shown, nor are the soft hyphens, except at the end of a line, as a hyphen.
 /// </summary>
 internal static class FlowText
 {
-    public static List<FlowLine> Break(FlowRun[] runs, Func<FlowRun, (PdfFont Font, double Size, PdfColor Color)> resolve, double width, double lineHeight)
+    public static List<FlowLine> Break(FlowRun[] runs, Func<FlowRun, (PdfFont Font, double Size, PdfColor Color)> resolve, double width, double lineHeight, IPdfHyphenator? hyphenator = null)
     {
         var text = new StringBuilder();
         var starts = new int[runs.Length + 1];
@@ -24,7 +25,7 @@ internal static class FlowText
 
         starts[runs.Length] = text.Length;
         var full = text.ToString();
-        var context = new LineContext(runs, starts, styles, full, width, lineHeight);
+        var context = new LineContext(runs, starts, styles, full, width, lineHeight, hyphenator);
         if (full.Length == 0)
         {
             context.AddLine(0, 0, endsParagraph: true);
@@ -58,11 +59,12 @@ internal static class FlowText
         return context.Lines;
     }
 
-    private sealed class LineContext(FlowRun[] runs, int[] starts, (PdfFont Font, double Size, PdfColor Color)[] styles, string text, double width, double lineHeight)
+    private sealed class LineContext(FlowRun[] runs, int[] starts, (PdfFont Font, double Size, PdfColor Color)[] styles, string text, double width, double lineHeight, IPdfHyphenator? hyphenator)
     {
         private int _lineStart = -1;
         private int _lineEnd;
         private double _lineWidth;
+        private int[] _hyphenPositions = [];
 
         public List<FlowLine> Lines { get; } = [];
 
@@ -74,12 +76,24 @@ internal static class FlowText
             var hyphenWidth = GetHyphenWidth(start, contentEnd);
             if (_lineStart >= 0 && _lineWidth + Measure(_lineEnd, start) + contentWidth + hyphenWidth > width)
             {
-                EndLine(endsParagraph: false);
+                // The word that does not fit ends the line with a hyphen when its start fits, and the rest starts the next line
+                if (TryHyphenate(_lineStart, start, contentEnd, out var hyphenIndex))
+                {
+                    AddLine(_lineStart, hyphenIndex, endsParagraph: false, hyphenate: true);
+                    _lineStart = -1;
+                    _lineWidth = 0;
+                    start = hyphenIndex;
+                    contentWidth = Measure(start, contentEnd);
+                }
+                else
+                {
+                    EndLine(endsParagraph: false);
+                }
             }
 
             if (_lineStart < 0 && contentWidth + hyphenWidth > width)
             {
-                // A word longer than the line: it is broken between its grapheme clusters
+                // A word longer than the line: it is hyphenated, or broken between its grapheme clusters
                 AddLongWord(start, contentEnd);
                 _lineEnd = contentEnd;
                 return;
@@ -172,6 +186,30 @@ internal static class FlowText
         private void AddLongWord(int start, int end)
         {
             var pieceStart = start;
+            while (true)
+            {
+                var pieceEnd = GetFittingClusters(pieceStart, end);
+                if (pieceEnd >= end)
+                    break;
+
+                // The piece that fits ends with a hyphen, at a hyphenation point, or between two grapheme clusters
+                var hyphenate = TryHyphenate(pieceStart, pieceStart, end, out var hyphenIndex);
+                if (hyphenate)
+                {
+                    pieceEnd = hyphenIndex;
+                }
+
+                AddLine(pieceStart, pieceEnd, endsParagraph: false, hyphenate);
+                pieceStart = pieceEnd;
+            }
+
+            _lineStart = pieceStart;
+            _lineWidth = Measure(pieceStart, end);
+        }
+
+        /// <summary>Gets the end of the grapheme clusters from the start of a text that fit the line, at least one cluster, or the end of the text when it fits.</summary>
+        private int GetFittingClusters(int start, int end)
+        {
             var pieceWidth = 0d;
             var enumerator = StringInfo.GetTextElementEnumerator(text[start..end]);
             while (enumerator.MoveNext())
@@ -180,17 +218,46 @@ internal static class FlowText
                 var elementEnd = elementStart + ((string)enumerator.Current).Length;
                 var elementWidth = Measure(elementStart, elementEnd);
                 if (pieceWidth > 0 && elementWidth > 0 && pieceWidth + elementWidth > width)
-                {
-                    AddLine(pieceStart, elementStart, endsParagraph: false);
-                    pieceStart = elementStart;
-                    pieceWidth = 0;
-                }
+                    return elementStart;
 
                 pieceWidth += elementWidth;
             }
 
-            _lineStart = pieceStart;
-            _lineWidth = pieceWidth;
+            return end;
+        }
+
+        /// <summary>Finds the last hyphenation point of the first word of a text where the line, ended by a hyphen, fits.</summary>
+        private bool TryHyphenate(int lineStart, int start, int end, out int hyphenIndex)
+        {
+            hyphenIndex = -1;
+            if (hyphenator is null)
+                return false;
+
+            var (wordStart, wordEnd) = HyphenationBreaker.FindWord(text, start, end);
+            return HyphenationBreaker.TryFindBreak(hyphenator, text, wordStart, wordEnd, lineStart, ref _hyphenPositions, (Context: this, LineStart: lineStart), static (state, candidate) => state.Context.FitsHyphenated(state.LineStart, candidate), out hyphenIndex);
+        }
+
+        // Whether the line, ended by a hyphen in the font of the character before the hyphenation point, fits
+        private bool FitsHyphenated(int lineStart, int candidate)
+        {
+            var run = GetRun(candidate - 1);
+            var (font, size, _) = styles[run];
+            if (!font.CanEncode(PdfTextWrapper.Hyphen))
+                return false;
+
+            return Measure(lineStart, candidate) + font.GetTextWidth(PdfTextWrapper.Hyphen, size) <= width;
+        }
+
+        /// <summary>Gets the run of the character at an index.</summary>
+        private int GetRun(int index)
+        {
+            for (var run = 0; run < runs.Length; run++)
+            {
+                if (index >= starts[run] && index < starts[run + 1])
+                    return run;
+            }
+
+            return runs.Length - 1;
         }
 
         /// <summary>Gets the end of the text without its trailing spaces and mandatory breaks.</summary>

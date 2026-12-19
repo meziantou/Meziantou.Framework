@@ -81,6 +81,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.HttpClientMock'">https://framework.meziantou.net/httpclientmock/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.HumanReadableSerializer'">https://framework.meziantou.net/humanreadableserializer/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.HumanReadableSerializer.Html'">https://framework.meziantou.net/humanreadableserializer/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Hyphenation'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Iconify'">https://framework.meziantou.net/iconify/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Imaging'">https://framework.meziantou.net/imaging/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Imaging.Barcodes'">https://framework.meziantou.net/barcodes/</PackageProjectUrl>

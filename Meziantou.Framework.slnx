@@ -469,6 +469,7 @@
     <Project Path="src/Meziantou.Framework.HttpClientMock/Meziantou.Framework.HttpClientMock.csproj" />
     <Project Path="src/Meziantou.Framework.HumanReadableSerializer.Html/Meziantou.Framework.HumanReadableSerializer.Html.csproj" />
     <Project Path="src/Meziantou.Framework.HumanReadableSerializer/Meziantou.Framework.HumanReadableSerializer.csproj" />
+    <Project Path="src/Meziantou.Framework.Hyphenation/Meziantou.Framework.Hyphenation.csproj" />
     <Project Path="src/Meziantou.Framework.Iconify.SourceGenerator/Meziantou.Framework.Iconify.SourceGenerator.csproj" />
     <Project Path="src/Meziantou.Framework.Iconify/Meziantou.Framework.Iconify.csproj" />
     <Project Path="src/Meziantou.Framework.Imaging.Barcodes/Meziantou.Framework.Imaging.Barcodes.csproj" />
@@ -666,6 +667,7 @@
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.FSharp.Tests/Meziantou.Framework.HumanReadableSerializer.FSharp.Tests.fsproj" />
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.Html.Tests/Meziantou.Framework.HumanReadableSerializer.Html.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.Tests/Meziantou.Framework.HumanReadableSerializer.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.Hyphenation.Tests/Meziantou.Framework.Hyphenation.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Iconify.AotTests/Meziantou.Framework.Iconify.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.Iconify.Tests/Meziantou.Framework.Iconify.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.AotSmoke/Meziantou.Framework.Imaging.AotSmoke.csproj" />
@@ -893,6 +895,7 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Hyphenation.Fuzz/Meziantou.Framework.Hyphenation.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz.csproj" />

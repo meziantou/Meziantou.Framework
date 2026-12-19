@@ -3,6 +3,7 @@
 // Assembly References:
 //   Meziantou.Framework.Fonts
 //   Meziantou.Framework.Hashing
+//   Meziantou.Framework.Hyphenation
 //   Meziantou.Framework.Imaging
 //   Meziantou.Framework.Unicode
 //   System.Formats.Asn1 (net10.0)
@@ -420,6 +421,12 @@ namespace Meziantou.Framework.Pdf
         public static bool operator !=(Meziantou.Framework.Pdf.PdfColor left, Meziantou.Framework.Pdf.PdfColor right) => throw null;
     }
 
+    public enum PdfColorGlyphs
+    {
+        Auto = 0,
+        Monochrome = 1,
+    }
+
     public sealed class PdfColorantUsage
     {
         public System.Collections.Generic.IReadOnlyList<string> ColorSpaces { get => throw null; }
@@ -528,6 +535,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfContentBuilder ShowGlyphs(System.ReadOnlySpan<Meziantou.Framework.Pdf.PdfGlyph> glyphs, string? text = null) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder ShowText(params System.ReadOnlySpan<Meziantou.Framework.Pdf.PdfTextSegment> segments) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder ShowText(string text) => throw null;
+        public Meziantou.Framework.Pdf.PdfContentBuilder ShowText(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFont> fallbackFonts) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder ShowTextOnNextLine(string text) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder Stroke() => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder Transform(Meziantou.Framework.Pdf.PdfMatrix matrix) => throw null;
@@ -620,6 +628,14 @@ namespace Meziantou.Framework.Pdf
         Information = 0,
         Warning = 1,
         Error = 2,
+    }
+
+    public sealed class PdfDictionaryHyphenator : Meziantou.Framework.Pdf.IPdfHyphenator
+    {
+        public Meziantou.Framework.HyphenationDictionary Dictionary { get => throw null; }
+        public PdfDictionaryHyphenator(Meziantou.Framework.HyphenationDictionary dictionary) { }
+        public static Meziantou.Framework.Pdf.PdfDictionaryHyphenator? FromLanguage(string? language) => throw null;
+        public int Hyphenate(System.ReadOnlySpan<char> word, System.Span<int> breakPositions) => throw null;
     }
 
     public sealed class PdfDocument
@@ -916,6 +932,7 @@ namespace Meziantou.Framework.Pdf
 
     public class PdfFlowContainer
     {
+        public Meziantou.Framework.Pdf.PdfFlowContainer Drawing(double width, double height, System.Action<Meziantou.Framework.Pdf.PdfFlowDrawingContext> draw, string? alternateDescription = null) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowContainer Heading(int level, string text) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowContainer Image(Meziantou.Framework.Pdf.PdfImage image, string alternateDescription, double? width = null) => throw null;
         public Meziantou.Framework.Pdf.PdfFlowContainer List(System.Collections.Generic.IEnumerable<System.Action<Meziantou.Framework.Pdf.PdfFlowContainer>> items, bool ordered = false) => throw null;
@@ -932,6 +949,7 @@ namespace Meziantou.Framework.Pdf
         public PdfFlowDocument(Meziantou.Framework.Pdf.PdfFlowOptions? options = null) { }
         public Meziantou.Framework.Pdf.PdfDocument Build() => throw null;
         public Meziantou.Framework.Pdf.PdfFlowDocument Columns(int count, double gap, System.Action<Meziantou.Framework.Pdf.PdfFlowContainer> content) => throw null;
+        public new Meziantou.Framework.Pdf.PdfFlowDocument Drawing(double width, double height, System.Action<Meziantou.Framework.Pdf.PdfFlowDrawingContext> draw, string? alternateDescription = null) => throw null;
         public new Meziantou.Framework.Pdf.PdfFlowDocument Heading(int level, string text) => throw null;
         public new Meziantou.Framework.Pdf.PdfFlowDocument Image(Meziantou.Framework.Pdf.PdfImage image, string alternateDescription, double? width = null) => throw null;
         public new Meziantou.Framework.Pdf.PdfFlowDocument List(System.Collections.Generic.IEnumerable<System.Action<Meziantou.Framework.Pdf.PdfFlowContainer>> items, bool ordered = false) => throw null;
@@ -945,14 +963,26 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfFlowDocument TableOfContents(string title = "Contents") => throw null;
     }
 
+    public sealed class PdfFlowDrawingContext
+    {
+        public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfContentBuilder Content { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfPage Page { get => throw null; }
+        public double Scale { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfStructureElement? StructureElement { get => throw null; }
+    }
+
     public sealed class PdfFlowOptions
     {
         public bool CreateOutline { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFont>? FallbackFonts { get => throw null; init { } }
         public Meziantou.Framework.Pdf.PdfFont Font { get => throw null; init { } }
         public double FontSize { get => throw null; init { } }
         public System.Func<int, int, string>? Footer { get => throw null; init { } }
         public System.Func<int, int, string>? Header { get => throw null; init { } }
         public Meziantou.Framework.Pdf.PdfFont? HeadingFont { get => throw null; init { } }
+        public bool Hyphenate { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.IPdfHyphenator? Hyphenator { get => throw null; init { } }
         public string? Language { get => throw null; init { } }
         public double LineHeight { get => throw null; init { } }
         public double MarginBottom { get => throw null; init { } }
@@ -990,12 +1020,14 @@ namespace Meziantou.Framework.Pdf
         public abstract double Ascent { get; }
         public abstract double CapHeight { get; }
         public abstract double Descent { get; }
+        public virtual bool HasColorGlyphs { get => throw null; }
         public abstract string PostScriptName { get; }
         public abstract bool CanEncode(string text);
         public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont GetStandardFont(Meziantou.Framework.Pdf.PdfStandardFont font) => throw null;
         public double GetTextWidth(string text, double fontSize) => throw null;
+        public double GetTextWidth(string text, double fontSize, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFont> fallbackFonts) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont Load(System.ReadOnlySpan<byte> data, int faceIndex = 0) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont Load(string path, int faceIndex = 0) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont Load(System.ReadOnlySpan<byte> data, int faceIndex, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
@@ -1004,6 +1036,7 @@ namespace Meziantou.Framework.Pdf
 
     public sealed class PdfFontOptions : System.IEquatable<Meziantou.Framework.Pdf.PdfFontOptions>
     {
+        public Meziantou.Framework.Pdf.PdfColorGlyphs ColorGlyphs { get => throw null; init { } }
         public static Meziantou.Framework.Pdf.PdfFontOptions Default { get => throw null; }
         public bool IgnoreEmbeddingRestrictions { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.Pdf.PdfFontOptions? other) => throw null;
@@ -1784,6 +1817,8 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfParagraphStyle : System.IEquatable<Meziantou.Framework.Pdf.PdfParagraphStyle>
     {
         public Meziantou.Framework.Pdf.PdfTextAlignment? Alignment { get => throw null; init { } }
+        public bool? Hyphenate { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.IPdfHyphenator? Hyphenator { get => throw null; init { } }
         public double Indent { get => throw null; init { } }
         public double? SpaceAfter { get => throw null; init { } }
         public double? SpaceBefore { get => throw null; init { } }
@@ -2657,6 +2692,7 @@ namespace Meziantou.Framework.Pdf
     public sealed class PdfTextStyle : System.IEquatable<Meziantou.Framework.Pdf.PdfTextStyle>
     {
         public Meziantou.Framework.Pdf.PdfColor? Color { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfFont>? FallbackFonts { get => throw null; init { } }
         public Meziantou.Framework.Pdf.PdfFont? Font { get => throw null; init { } }
         public double? FontSize { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.Pdf.PdfTextStyle? other) => throw null;

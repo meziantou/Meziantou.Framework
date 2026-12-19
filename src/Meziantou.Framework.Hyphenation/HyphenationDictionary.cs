@@ -1,39 +1,35 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Frozen;
-using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
-using Meziantou.Framework.WebPlatform.Infra;
 
-namespace Meziantou.Framework.WebPlatform.Unicode;
+namespace Meziantou.Framework;
 
 /// <summary>
-/// The automatic hyphenation of a language (https://drafts.csswg.org/css-text-4/#hyphenation): Liang's algorithm
-/// (https://tug.org/docs/liang/) with the patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen) compiled by
-/// <c>tools/Meziantou.Framework.WebPlatform.SpecGen</c> (<c>HyphenationGenerator</c>) into the embedded resources <c>Unicode/Hyphenation/*.hyph</c>, as Chrome
-/// does on Android, Linux and ChromeOS, whose dictionaries come from the same patterns.
+/// The hyphenation dictionary of a language: finds where a word can be hyphenated with Liang's algorithm
+/// (https://tug.org/docs/liang/) and the patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen), compiled into
+/// the embedded resources of the package.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The algorithm and the choices left to the user agent follow Chrome (<c>third_party/blink/renderer/platform/text/hyphenation.cc</c>,
-/// <c>hyphenation/hyphenation_minikin.cc</c>, and the hyphenator of Android <c>hyphenation/hyphenator_aosp.cc</c>, Copyright (C) 2015
-/// The Android Open Source Project, Apache License 2.0): the language fallbacks, the punctuation around a word, the limits of
-/// <c>hyphenate-limit-chars: auto</c> (5 characters in the word, 2 before and 2 after the hyphen, and at least 3 after the
-/// hyphen and at most 62 characters in the word for the patterns), and the capitalized words, which are not hyphenated in
-/// English. The lengths are in UTF-16 code units, and the words with a character that is not a letter of the patterns are not
-/// hyphenated.
+/// The algorithm and the choices left to the implementation follow the hyphenation of Chrome on Android, Linux and ChromeOS,
+/// whose dictionaries come from the same patterns (<c>third_party/blink/renderer/platform/text/hyphenation/hyphenation_minikin.cc</c>,
+/// and the hyphenator of Android <c>hyphenation/hyphenator_aosp.cc</c>, Copyright (C) 2015 The Android Open Source Project,
+/// Apache License 2.0): the language fallbacks, at least 2 characters before the hyphen and 3 after it, at most 62
+/// characters in the word, and the capitalized words, which Chrome does not hyphenate in English
+/// (<see cref="HyphenatesCapitalizedWords"/>). The lengths are in UTF-16 code units, and the words with a character that is
+/// not a letter of the patterns are not hyphenated.
 /// </para>
 /// <para>
-/// A dictionary is loaded on first use and is immutable: an instance is shared by the threads. It is read in place, in the
-/// memory of the embedded resource (or in one pinned copy when the resource stream does not expose its memory), so that the
-/// trie takes no memory of the managed heap.
+/// A dictionary is loaded on first use and is immutable: an instance can be used by several threads at the same time. It is
+/// read in place, in the memory of the embedded resource (or in one pinned copy when the resource stream does not expose its
+/// memory), so that the trie takes no memory of the managed heap.
 /// </para>
 /// </remarks>
-internal sealed partial class HyphenationDictionary
+public sealed partial class HyphenationDictionary
 {
-    private const string ResourcePrefix = "Meziantou.Framework.WebPlatform.Unicode.Hyphenation.";
+    private const string ResourcePrefix = "Meziantou.Framework.Hyphenation.";
     private const byte FormatVersion = 3;
     private const int HeaderLength = 16;
 
@@ -44,12 +40,9 @@ internal sealed partial class HyphenationDictionary
     // two word boundaries
     private const int PatternMinPrefix = 2;
     private const int PatternMinSuffix = 3;
-    private const int MaxWordLength = 62;
 
-    // https://drafts.csswg.org/css-text-4/#propdef-hyphenate-limit-chars: the values of auto (Chrome's hyphenation.h)
-    private const int DefaultMinWordLength = 5;
-    private const int DefaultMinPrefixLength = 2;
-    private const int DefaultMinSuffixLength = 2;
+    /// <summary>The longest word that is hyphenated, in UTF-16 code units.</summary>
+    public const int MaxWordLength = 62;
 
     /// <summary>
     /// The language fallbacks of Chrome (<c>HyphenationMinikin::CreateLocaleFallbackMap</c>, from CLDR as compiled by Android): the
@@ -189,17 +182,23 @@ internal sealed partial class HyphenationDictionary
         static int Align(int offset) => (offset + 3) & ~3;
     }
 
-    /// <summary>The locale of the dictionary (e.g. <c>en-us</c>).</summary>
+    /// <summary>Gets the locale of the dictionary, in lowercase (e.g. <c>en-us</c>).</summary>
     public string Locale { get; }
 
-    /// <summary>Whether the words that start with an uppercase letter are hyphenated.</summary>
+    /// <summary>Gets a value indicating whether the words that start with an uppercase letter are hyphenated: they are not in English.</summary>
     public bool HyphenatesCapitalizedWords { get; }
 
+    /// <summary>Gets the locales of the dictionaries of the package, in lowercase (e.g. <c>de-1996</c>, <c>en-us</c>, <c>fr</c>).</summary>
+    public static IReadOnlyList<string> SupportedLanguages => Registry.Languages;
+
     /// <summary>
-    /// Returns the hyphenator of a language (a BCP 47 language tag, matched case-insensitively with the fallbacks of Chrome,
-    /// e.g. <c>en</c> is en-us, <c>de-DE</c> is de-1996, <c>pt-BR</c> is pt), or null when the language is empty or has no
-    /// dictionary.
+    /// Returns the dictionary of a language, or <see langword="null"/> when the language is empty or has no dictionary.
     /// </summary>
+    /// <param name="language">
+    /// A BCP 47 language tag, matched case-insensitively with the fallbacks of Chrome: <c>en</c> is en-us, <c>en-AU</c> is
+    /// en-gb, <c>de-DE</c> is de-1996, <c>pt-BR</c> is pt.
+    /// </param>
+    /// <returns>The dictionary of the language, or <see langword="null"/>.</returns>
     public static HyphenationDictionary? Get(string? language)
     {
         if (string.IsNullOrEmpty(language))
@@ -217,6 +216,16 @@ internal sealed partial class HyphenationDictionary
         }
 
         return Registry.Indexes.TryGetValue(locale, out var index) ? Registry.Dictionaries[index].Value : null;
+    }
+
+    /// <summary>Gets the dictionary of a language.</summary>
+    /// <param name="language">A BCP 47 language tag (see <see cref="Get(string?)"/>).</param>
+    /// <param name="dictionary">The dictionary of the language, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the language has a dictionary.</returns>
+    public static bool TryGet(string? language, [NotNullWhen(true)] out HyphenationDictionary? dictionary)
+    {
+        dictionary = Get(language);
+        return dictionary is not null;
     }
 
     /// <summary>The locale of the dictionary of a locale: the fallback of the locale or of its prefixes, or its first subtag.</summary>
@@ -238,76 +247,59 @@ internal sealed partial class HyphenationDictionary
         }
     }
 
-    /// <summary>
-    /// Finds the automatic hyphenation opportunities of a word, as Chrome does (<c>Hyphenation::HyphenLocations</c>): sets
-    /// <c>opportunities[i]</c> when the word may be hyphenated before <c>text[i]</c>, and returns whether there is one. The text
-    /// is the content between two soft wrap opportunities: the leading spaces, opening punctuation and quotes and the trailing
-    /// spaces, punctuation and controls are not part of the word.
-    /// </summary>
-    /// <param name="minWordLength">The minimum number of characters of the word, 0 for auto (<c>hyphenate-limit-chars</c>).</param>
-    /// <param name="minPrefixLength">The minimum number of characters before the hyphen, 0 for auto.</param>
-    /// <param name="minSuffixLength">The minimum number of characters after the hyphen, 0 for auto (the value before the hyphen when it is set).</param>
-    public bool FindOpportunities(ReadOnlySpan<char> text, int minWordLength, int minPrefixLength, int minSuffixLength, Span<bool> opportunities)
+    /// <summary>Finds the positions where a word can be hyphenated.</summary>
+    /// <param name="word">The word, without the punctuation and the spaces around it. The letters are matched in any case.</param>
+    /// <param name="breakPositions">
+    /// The buffer that receives the positions, in increasing order: a position is the index of the UTF-16 code unit of
+    /// <paramref name="word"/> before which a hyphen can be inserted. A buffer of the length of the word is always large enough.
+    /// </param>
+    /// <returns>
+    /// The number of positions written; 0 when the word cannot be hyphenated: shorter than 5 or longer than
+    /// <see cref="MaxWordLength"/> UTF-16 code units, or with a character that is not a letter of the patterns.
+    /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="breakPositions"/> is too small for the positions of the word.</exception>
+    /// <remarks>
+    /// The positions are at least 2 code units after the start of the word and 3 before its end. <see cref="HyphenatesCapitalizedWords"/>
+    /// is not applied: the caller decides whether a capitalized word is hyphenated.
+    /// </remarks>
+    public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
     {
-        // Hyphenation::SetLimits
-        var prefix = minPrefixLength > 0 ? minPrefixLength : DefaultMinPrefixLength;
-        var suffix = minSuffixLength > 0 ? minSuffixLength : minPrefixLength > 0 ? minPrefixLength : DefaultMinSuffixLength;
-        var wordLength = Math.Max(minWordLength > 0 ? minWordLength : DefaultMinWordLength, prefix + suffix);
-
-        // HyphenationMinikin::WordToHyphenate
-        var start = 0;
-        while (start < text.Length && Rune.DecodeFromUtf16(text[start..], out var rune, out var length) == OperationStatus.Done && IsLeadingCharacter(rune.Value))
-        {
-            start += length;
-        }
-
-        var end = text.Length;
-        while (end > start && Rune.DecodeLastFromUtf16(text[start..end], out var rune, out var length) == OperationStatus.Done && IsTrailingCharacter(rune.Value))
-        {
-            end -= length;
-        }
-
-        // Hyphenation::ShouldHyphenateWord
-        var word = text[start..end];
-        if (word.Length < wordLength || word.Length > MaxWordLength)
-            return false;
-
-        if (!HyphenatesCapitalizedWords && Rune.DecodeFromUtf16(word, out var first, out _) == OperationStatus.Done && UnicodeProperties.GetGeneralCategory(first.Value) == UnicodeCategory.UppercaseLetter)
-            return false;
-
         Span<bool> points = stackalloc bool[MaxWordLength];
-        points = points[..word.Length];
-        if (!Hyphenate(word, points))
-            return false;
+        if (word.Length > MaxWordLength || !Hyphenate(word, points[..word.Length]))
+            return 0;
 
-        var found = false;
-        for (var i = prefix; i <= word.Length - suffix; i++)
+        var count = 0;
+        for (var i = 0; i < word.Length; i++)
         {
             if (points[i])
             {
-                opportunities[start + i] = true;
-                found = true;
+                if (count >= breakPositions.Length)
+                    throw new ArgumentException("The buffer is too small for the positions of the word", nameof(breakPositions));
+
+                breakPositions[count++] = i;
             }
         }
 
-        return found;
-
-        // Character::TreatAsSpace, and the opening punctuation and the quotes (Line_Break OP and QU)
-        static bool IsLeadingCharacter(int codePoint) => codePoint is ' ' or '\t' or '\n' or 0xA0 || CharacterProperties.GetLineBreakClass(codePoint) is LineBreakClass.OP or LineBreakClass.QU;
-
-        // The space separators, the punctuation and the controls
-        static bool IsTrailingCharacter(int codePoint) => UnicodeProperties.GetGeneralCategory(codePoint) is UnicodeCategory.SpaceSeparator or UnicodeCategory.Control
-            or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation or UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation
-            or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation or UnicodeCategory.OtherPunctuation;
+        return count;
     }
 
     /// <summary>
-    /// Liang's algorithm (Android's <c>Hyphenator::hyphenate</c>): sets <c>result[i]</c> when the patterns allow a hyphen before
-    /// <c>word[i]</c>, at least 2 characters after the start of the word and 3 before its end. Returns false when the word
-    /// cannot be hyphenated: too short or too long, or with a character that is not a letter of the patterns.
+    /// Finds where a word can be hyphenated (Liang's algorithm, Android's <c>Hyphenator::hyphenate</c>): sets <c>result[i]</c>
+    /// when the patterns allow a hyphen before <c>word[i]</c>, and clears the other elements.
     /// </summary>
-    internal bool Hyphenate(ReadOnlySpan<char> word, Span<bool> result)
+    /// <param name="word">The word, without the punctuation and the spaces around it. The letters are matched in any case.</param>
+    /// <param name="result">The buffer that receives the hyphenation points; its length must be at least the length of the word.</param>
+    /// <returns>
+    /// <see langword="false"/> when the word cannot be hyphenated: shorter than 5 or longer than <see cref="MaxWordLength"/>
+    /// UTF-16 code units, or with a character that is not a letter of the patterns.
+    /// </returns>
+    /// <exception cref="ArgumentException"><paramref name="result"/> is shorter than <paramref name="word"/>.</exception>
+    /// <remarks>The points are at least 2 code units after the start of the word and 3 before its end.</remarks>
+    public bool Hyphenate(ReadOnlySpan<char> word, Span<bool> result)
     {
+        if (result.Length < word.Length)
+            throw new ArgumentException("The buffer is shorter than the word", nameof(result));
+
         result.Clear();
         if (word.Length < PatternMinPrefix + PatternMinSuffix || word.Length > MaxWordLength)
             return false;
@@ -466,6 +458,8 @@ internal sealed partial class HyphenationDictionary
     /// <summary>The dictionaries, loaded on first use (in a nested class: the tables of the generated part are initialized first).</summary>
     private static class Registry
     {
+        public static readonly IReadOnlyList<string> Languages = Array.AsReadOnly(DictionaryNames);
+
         public static readonly FrozenDictionary<string, int> Indexes = DictionaryNames.Index().ToFrozenDictionary(entry => entry.Item, entry => entry.Index, StringComparer.OrdinalIgnoreCase);
 
         public static readonly Lazy<HyphenationDictionary>[] Dictionaries = [.. DictionaryNames.Select((name, index) => new Lazy<HyphenationDictionary>(() => Load(name, DictionaryResources[index], DictionaryVariants[index]), LazyThreadSafetyMode.ExecutionAndPublication))];

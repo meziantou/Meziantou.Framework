@@ -1,6 +1,8 @@
-using Meziantou.Framework.Pdf.Layout;
 using System.Globalization;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Pdf.Layout;
 using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Rendering;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -478,6 +480,217 @@ public sealed class PdfFlowDocumentTests
         Assert.Null(element.GetAttribute("List", "ListNumbering"));
         element.SetAttribute("List", "ListNumbering", value: null);
         Assert.HasCount(2, Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("A")]));
+    }
+
+    [Fact]
+    public void Example_FlowDocumentHyphenation()
+    {
+        #region PdfFlowDocument_Hyphenation
+        var flow = new PdfFlowDocument(new PdfFlowOptions
+        {
+            PageSize = new PdfSize(200, 400),
+            MarginLeft = 20,
+            MarginRight = 20,
+            Language = "en-US",
+
+            // The words that do not fit at the end of a line are hyphenated with the bundled dictionary of the language
+            Hyphenate = true,
+        });
+        flow.Paragraph("Hyphenation of the internationalization documentation is straightforward.")
+            .Paragraph("A paragraph that is never hyphenated", new PdfParagraphStyle { Hyphenate = false });
+
+        var document = flow.Build();
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var lines = read.Pages[0].ExtractTextLayout().Lines.Select(line => line.Text).ToList();
+        Assert.Contains(lines, line => line.EndsWith('-', StringComparison.Ordinal));
+        Assert.All(read.Pages[0].ExtractTextLayout().Lines, line => Assert.True(line.Bounds.Right <= 180.5, $"{line.Text}: {line.Bounds}"));
+
+        // The search joins the parts of a hyphenated word
+        Assert.Single(read.FindText("internationalization"));
+        Assert.Single(read.FindText("documentation"));
+    }
+
+    [Fact]
+    public void AWordLongerThanTheLineIsHyphenated()
+    {
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(120, 300), MarginLeft = 10, MarginRight = 10, Language = "en", Hyphenate = true })
+            .Paragraph("incomprehensibilities");
+
+        var read = PdfDocument.Open(flow.Build().ToByteArray());
+
+        var lines = read.Pages[0].ExtractTextLayout().Lines.Select(line => line.Text).ToList();
+        Assert.HasCountGreaterThanOrEqual(2, lines);
+        Assert.All(lines.SkipLast(1), line => Assert.EndsWith("-", line, StringComparison.Ordinal));
+        Assert.Equal("incomprehensibilities", string.Concat(lines).Replace("-", "", StringComparison.Ordinal));
+
+        // Each part ends at a hyphenation point of the dictionary
+        var points = new int[32];
+        var count = HyphenationDictionary.Get("en")!.Hyphenate("incomprehensibilities", points);
+        var position = 0;
+        foreach (var line in lines.SkipLast(1))
+        {
+            position += line.Length - 1;
+            Assert.Contains(position, points[..count]);
+        }
+    }
+
+    [Fact]
+    public void TheParagraphsAreHyphenatedWithTheHyphenatorOfTheirStyle()
+    {
+        var hyphenator = new PdfPatternHyphenator(Hyphenator.Parse("a1b"));
+        var text = string.Join(' ', Enumerable.Repeat("aaaaaaabaaaaaaa", 4));
+
+        Assert.Contains("aaaaaaabaaaaaaa aaaaaaabaaaaaaa aaaaaaa-", GetLines(new PdfFlowDocument(Small()).Paragraph(text, new PdfParagraphStyle { Hyphenate = true, Hyphenator = hyphenator })));
+        Assert.DoesNotContain(GetLines(new PdfFlowDocument(Hyphenated(hyphenator)).Heading(1, text)), line => line.EndsWith('-', StringComparison.Ordinal));
+        Assert.DoesNotContain(GetLines(new PdfFlowDocument(Small()).Paragraph(text)), line => line.EndsWith('-', StringComparison.Ordinal));
+        Assert.Contains(GetLines(new PdfFlowDocument(Hyphenated(hyphenator)).Paragraph(text)), line => line.EndsWith('-', StringComparison.Ordinal));
+
+        static PdfFlowOptions Hyphenated(IPdfHyphenator hyphenator) => new() { PageSize = new PdfSize(300, 300), MarginLeft = 30, MarginRight = 30, MarginTop = 30, MarginBottom = 30, Hyphenate = true, Hyphenator = hyphenator };
+
+        static List<string> GetLines(PdfFlowDocument flow) => [.. PdfDocument.Open(flow.Build().ToByteArray()).Pages.SelectMany(page => page.ExtractTextLayout().Lines).Select(line => line.Text)];
+    }
+
+    [Fact]
+    public void WithoutADictionaryTheWordsAreNotHyphenated()
+    {
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(120, 300), MarginLeft = 10, MarginRight = 10, Language = "ja", Hyphenate = true })
+            .Paragraph("incomprehensibilities");
+
+        var lines = PdfDocument.Open(flow.Build().ToByteArray()).Pages[0].ExtractTextLayout().Lines;
+
+        Assert.DoesNotContain(lines, line => line.Text.EndsWith('-', StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Example_FlowDocumentFallbackFonts()
+    {
+        #region PdfFlowDocument_FallbackFonts
+        var flow = new PdfFlowDocument(new PdfFlowOptions
+        {
+            Font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"),
+
+            // The characters the font does not have, such as the emojis, are shown with the color font
+            FallbackFonts = [PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-color-emoji" / "Noto-COLRv1.subset.ttf")],
+        });
+        flow.Paragraph("Office AVATAR \U0001F600 \U0001F44D\U0001F3FD");
+
+        var document = flow.Build();
+        #endregion
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Office AVATAR \U0001F600 \U0001F44D\U0001F3FD", page.ExtractText());
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.Equal(["Type0", "Type0", "Type3"], fonts.Keys.Select(key => fonts.Get<PdfDictionary>(key)!.GetName(PdfNames.Subtype)!.Value).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheFallbackFontsOfARunAreThoseOfItsStyle()
+    {
+        var text = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var emoji = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-color-emoji" / "Noto-COLRv1.subset.ttf");
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Font = text, PageSize = new PdfSize(300, 300), MarginLeft = 20, MarginRight = 20 });
+        flow.Paragraph(builder => builder
+            .Text("Office ")
+            .Text("\U0001F600 AVATAR", new PdfTextStyle { FallbackFonts = [emoji], FontSize = 20 }));
+        Assert.Throws<ArgumentException>(() => new PdfFlowDocument(new PdfFlowOptions { Font = text }).Paragraph("\U0001F600").Build());
+
+        var page = PdfDocument.Open(flow.Build().ToByteArray()).Pages[0];
+        Assert.Equal("Office \U0001F600 AVATAR", page.ExtractText());
+        var line = Assert.Single(page.ExtractTextLayout().Lines);
+        Assert.Equal(text.GetTextWidth("Office ", 11) + text.GetTextWidth("\U0001F600 AVATAR", 20, [emoji]), line.Bounds.Width, 1);
+    }
+
+    [Fact]
+    public void Example_FlowDocumentDrawing()
+    {
+        #region PdfFlowDocument_Drawing
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Progress", Language = "en-US" });
+        flow.Paragraph("The project is 60% complete:")
+            .Drawing(width: 300, height: 20, context =>
+            {
+                // The box of the drawing on the page, scaled down when it is wider than the column
+                var box = context.Bounds;
+                context.Content
+                    .SetFillColor(PdfColor.FromRgb(0.85, 0.85, 0.85)).Rectangle(box).Fill()
+                    .SetFillColor(PdfColor.FromRgb(0.2, 0.6, 0.2)).Rectangle(box.Left, box.Bottom, box.Width * 0.6, box.Height).Fill();
+            }, alternateDescription: "A progress bar at 60%");
+
+        var document = flow.Build();
+        #endregion
+
+        var figure = Assert.Single(document.StructureTree.Elements).Children[1];
+        Assert.Equal("Figure", figure.Type);
+        Assert.Equal("A progress bar at 60%", figure.AlternateDescription);
+        using var image = document.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        var row = (int)(72 + (11 * 1.25) + 8 + 10); // the middle of the drawing, below the margin, the line of the paragraph and the space after it
+        Assert.Equal(new Rgba32(51, 153, 51), image.Frames[0][100, row]);
+        Assert.Equal(image.Frames[0][300, row].R, image.Frames[0][300, row].G);
+        Assert.InRange(image.Frames[0][300, row].R, 200, 230);
+    }
+
+    [Fact]
+    public void ADrawingThatDoesNotFitMovesToTheNextPage()
+    {
+        var calls = new List<(PdfPage Page, PdfRectangle Bounds, double Scale, PdfStructureElement? Element)>();
+        var flow = new PdfFlowDocument(SmallPages)
+            .Paragraph(string.Join(' ', Enumerable.Repeat("word", 120)))
+            .Drawing(400, 200, context =>
+            {
+                calls.Add((context.Page, context.Bounds, context.Scale, context.StructureElement));
+                context.Content.Rectangle(context.Bounds).Fill();
+            }, "A rectangle")
+            .Drawing(100, 1000, context => calls.Add((context.Page, context.Bounds, context.Scale, context.StructureElement)));
+
+        var document = flow.Build();
+
+        Assert.HasCount(2, calls);
+        Assert.Equal(3, document.Pages.Count);
+
+        // Scaled down to the width of the column (240 points), on the next page
+        var (page, bounds, scale, element) = calls[0];
+        Assert.Same(document.Pages[1], page);
+        Assert.Equal(0.6, scale, 6);
+        Assert.Equal(new PdfRectangle(30, 150, 270, 270), bounds);
+        Assert.Equal("Figure", element?.Type);
+
+        // Scaled down to the height of the page, an artifact without an alternate description
+        (page, bounds, scale, element) = calls[1];
+        Assert.Same(document.Pages[2], page);
+        Assert.Equal(240, bounds.Height, 6);
+        Assert.Null(element);
+        Assert.Equal(["P", "Figure"], Assert.Single(document.StructureTree.Elements).Children.Select(child => child.Type));
+        Assert.Throws<ArgumentOutOfRangeException>(() => flow.Drawing(0, 10, _ => { }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => flow.Drawing(10, double.NaN, _ => { }));
+    }
+
+    [Fact]
+    public void ADrawingAtTheTopOfColumnsBelowAParagraphFitsTheRestOfThePage()
+    {
+        PdfRectangle? bounds = null;
+        var flow = new PdfFlowDocument(SmallPages)
+            .Paragraph("Introduction")
+            .Columns(2, 10, columns => columns.Drawing(20, 1000, context => bounds = context.Bounds));
+
+        flow.Build();
+
+        Assert.NotNull(bounds);
+        Assert.True(bounds.Value.Bottom >= 30 - 1e-6 && bounds.Value.Top < 270, bounds.ToString());
+    }
+
+    [Fact]
+    public void ADrawingInATableCellIsPlacedWithTheCell()
+    {
+        PdfRectangle? bounds = null;
+        var flow = new PdfFlowDocument(SmallPages).Table(table => table
+            .Columns(1, 1)
+            .Row(row => row.Cell("Text").Cell(cell => cell.Drawing(50, 20, context => bounds = context.Bounds))));
+
+        flow.Build();
+
+        Assert.NotNull(bounds);
+        Assert.True(bounds.Value.Left >= 150 && bounds.Value.Top <= 270, bounds.ToString());
     }
 
     private static PdfFlowOptions Small(PdfFont? font = null) => new()

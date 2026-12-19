@@ -46,21 +46,24 @@ internal sealed class EmbeddedPdfFont : PdfFont
     private double[]?[]? _widthChunks;
     private ShapingState? _shapingState;
     private Dictionary<int, string>? _characterTexts;
+    private byte[]? _type3Glyphs;
 
     public EmbeddedPdfFont(FontFace face, PdfFontOptions options)
     {
-        if (face.Outlines is not (FontOutlineKind.TrueType or FontOutlineKind.Cff or FontOutlineKind.Cff2))
-            throw new UnsupportedPdfFeatureException($"The outlines of the font '{face.FamilyName}' cannot be embedded: only TrueType, CFF and CFF2 outlines can");
+        // A font without outlines has its glyphs drawn as Type 3 glyphs: the images of its bitmaps
+        if (face.Outlines is not (FontOutlineKind.TrueType or FontOutlineKind.Cff or FontOutlineKind.Cff2) && !face.IsBitmapOnly)
+            throw new UnsupportedPdfFeatureException($"The outlines of the font '{face.FamilyName}' cannot be embedded: only TrueType, CFF and CFF2 outlines and bitmaps can");
 
         if (!options.IgnoreEmbeddingRestrictions && face.TryGetTable(Os2Tag, out var os2) && os2.Length >= 10)
         {
             // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, or bitmaps only
             var type = (os2.Span[8] << 8) | os2.Span[9];
-            if ((type & 0x000F) == 0x0002 || (type & 0x0200) != 0)
+            if ((type & 0x000F) == 0x0002 || ((type & 0x0200) != 0 && !face.IsBitmapOnly))
                 throw new UnsupportedPdfFeatureException($"The license of the font '{face.FamilyName}' does not allow embedding its outlines");
         }
 
         Face = face;
+        DrawsColorGlyphs = options.ColorGlyphs == PdfColorGlyphs.Auto && face.HasColorGlyphs;
         _scale = 1000d / face.UnitsPerEm;
         PostScriptName = face.Instance is null ? CreatePostScriptName(face) : CreateInstanceName(face);
         ItalicAngle = GetItalicAngle(face);
@@ -82,6 +85,66 @@ internal sealed class EmbeddedPdfFont : PdfFont
     public override double Descent { get; }
 
     public override double CapHeight { get; }
+
+    /// <summary>Gets a value indicating whether the glyphs of the color tables of the font (<c>COLR</c>, <c>sbix</c>, <c>CBDT</c>) are drawn with their colors.</summary>
+    public bool DrawsColorGlyphs { get; }
+
+    public override bool HasColorGlyphs => DrawsColorGlyphs || Face.IsBitmapOnly;
+
+    /// <summary>
+    /// Indicates whether a glyph is shown with a Type 3 font (<see cref="ColorFontUsage"/>): a glyph the font draws with
+    /// its own colors, or any glyph of a font without outlines.
+    /// </summary>
+    public bool IsType3Glyph(int glyph)
+    {
+        if (Face.IsBitmapOnly)
+            return true;
+
+        if (!DrawsColorGlyphs || (uint)glyph >= (uint)Face.GlyphCount)
+            return false;
+
+        // What each glyph is is computed once: 0 when it is not computed yet, 1 for an outline, 2 for a color glyph
+        var states = Volatile.Read(ref _type3Glyphs);
+        if (states is null)
+        {
+            var created = new byte[Face.GlyphCount];
+            states = Interlocked.CompareExchange(ref _type3Glyphs, created, comparand: null) ?? created;
+        }
+
+        var state = Volatile.Read(ref states[glyph]);
+        if (state == 0)
+        {
+            state = IsColorGlyph(glyph) ? (byte)2 : (byte)1;
+            Volatile.Write(ref states[glyph], state);
+        }
+
+        return state == 2;
+    }
+
+    private bool IsColorGlyph(int glyph)
+    {
+        try
+        {
+            return Face.IsColorGlyph(glyph) || (Face.HasBitmapGlyphs && Face.TryGetBitmapGlyph(glyph, double.MaxValue, out _));
+        }
+        catch (FontException)
+        {
+            // A malformed entry of the color tables: the glyph is drawn as its outline
+            return false;
+        }
+    }
+
+    /// <summary>Gets the Type 3 fonts of the glyphs of the font a document shows with their colors, creating them on first use.</summary>
+    internal ColorFontUsage GetColorUsage(PdfDocument document)
+    {
+        if (!document.ColorFonts.TryGetValue(this, out var usage))
+        {
+            usage = new ColorFontUsage(this);
+            document.ColorFonts.Add(this, usage);
+        }
+
+        return usage;
+    }
 
     public override bool CanEncode(string text)
     {
@@ -208,7 +271,7 @@ internal sealed class EmbeddedPdfFont : PdfFont
         }
     }
 
-    internal override PdfReference GetReference(PdfDocument document) => GetUsage(document).Reference;
+    internal override PdfReference GetReference(PdfDocument document) => Face.IsBitmapOnly ? GetColorUsage(document).GetFirstReference(document) : GetUsage(document).Reference;
 
     /// <summary>Gets what a document uses of the font, creating the font dictionary on first use.</summary>
     internal EmbeddedFontUsage GetUsage(PdfDocument document)

@@ -61,7 +61,7 @@ public static partial class PdfFuzzTargets
 
     private static readonly string[] LineEndings = ["None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow", "Butt", "ROpenArrow", "RClosedArrow", "Slash"];
 
-    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W"];
+    private static readonly string[] FlowLayoutTokens = ["\n", "# ", "## ", "- ", "|", "---", " ", "W", "tion", "ation", "\u00AD", "\n@"];
 
     // A media box can be thousands of inches wide: the limit of the image rejects the pages larger than 2000 x 2000 pixels at 18 dpi,
     // as the renderer would spend most of the time of an input painting their background
@@ -1450,8 +1450,8 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is an option byte (the page size, the alignment, the columns), then a text whose lines are blocks: a
-    /// heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), or a paragraph. The text is
+    /// The input is an option byte (the page size, the alignment, the columns, the hyphenation), then a text whose lines are blocks: a
+    /// heading (<c>#</c>), a list item (<c>-</c>), a table row (<c>|</c>), a rule (<c>---</c>), a drawing (<c>@</c>), or a paragraph. The text is
     /// laid out without an exception, every line of every page is inside the margins, and the document reads back with
     /// its tags.
     /// </summary>
@@ -1466,7 +1466,8 @@ public static partial class PdfFuzzTargets
         var text = new string([.. input.Take(4000).Where(c => c is '\n' || (c >= ' ' && font.CanEncode(c.ToString())))]);
         var size = (options & 1) == 0 ? new PdfSize(200, 220) : PdfSize.A5;
         var alignment = (PdfTextAlignment)((options >> 1) & 3);
-        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}" });
+        // The words that do not fit are hyphenated with the dictionary of English
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}", Language = "en-US", Hyphenate = (options & 64) != 0 });
         var style = new PdfParagraphStyle { Alignment = alignment };
         void AddBlocks(PdfFlowContainer container, IEnumerable<string> lines)
         {
@@ -1519,6 +1520,19 @@ public static partial class PdfFuzzTargets
                 if (line == "---")
                 {
                     container.Rule();
+                }
+                else if (line.StartsWith('@', StringComparison.Ordinal))
+                {
+                    // A drawing whose size comes from the line: it is scaled down to its column and to a page
+                    var drawingWidth = 1 + (line.Length * 37 % 500);
+                    var drawingHeight = 1 + (line.Length * 53 % 900);
+                    container.Drawing(drawingWidth, drawingHeight, context =>
+                    {
+                        var bounds = context.Bounds;
+                        FuzzAssert.True(bounds.Left >= 19.99 && bounds.Right <= size.Width - 19.99 && bounds.Bottom >= 19.99 && bounds.Top <= size.Height - 19.99, $"A drawing is outside of the margins: {bounds}");
+                        FuzzAssert.True(context.Scale is > 0 and <= 1 && Math.Abs((bounds.Width / context.Scale) - drawingWidth) < 1e-6, $"The scale of a drawing is not the one of its box: {context.Scale} {bounds}");
+                        context.Content.Rectangle(bounds).Fill();
+                    }, line.Length % 2 == 0 ? line : null);
                 }
                 else if (line.StartsWith('#', StringComparison.Ordinal))
                 {
@@ -2435,6 +2449,8 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("document", [0x11], "# Title\nA paragraph of text that is long enough to be broken into several lines of the page.\n- One\n- Two\n|a|b\n|c|d\n|e\n---\n## Section\nEnd.");
         yield return FuzzSeed.FromText("columns", [0x26], "# Columns\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n- item");
         yield return FuzzSeed.FromText("long-word", [0x00], new string('W', 200));
+        yield return FuzzSeed.FromText("drawings", [0x20], "@ a drawing\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\nText\n|a|@\n- item");
+        yield return FuzzSeed.FromText("hyphenation", [0x40], "Hyphenation of the internationalization documentation is straightforward.\nincomprehensibilities\n- characteristically\n|responsibilities|b");
 
         // The rows taller than a page or a column, split between them (PdfFlowDocumentTests)
         var words = string.Join(' ', Enumerable.Repeat("word", 60));

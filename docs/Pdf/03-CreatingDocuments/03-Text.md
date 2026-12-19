@@ -103,12 +103,33 @@ builder.DrawTextBox("A narrow column needs hyphenation", font, 12, new PdfRectan
 <!-- endref -->
 
 - [PdfPatternHyphenator](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator) applies the hyphenation patterns of a language, read by [Hyphenator](cref:Meziantou.Framework.Hyphenator) of
-  `Meziantou.Framework.Unicode`. No pattern is included: the hyph-utf8 project of the TeX community publishes patterns
-  for many languages, each under its own license.
+  `Meziantou.Framework.Unicode`, from files you provide.
 - The word that does not fit at the end of a line is broken at the last hyphenation point where the line, ended by a
   hyphen, fits. The lines are not hyphenated otherwise.
 - Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words.
 - The hyphen is the hyphen-minus (`-`): a font without it is not hyphenated.
+
+The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Hyphenation`, compiled from the
+patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without
+pattern files:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxDictionaryHyphenation;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The dictionary of the language, bundled in Meziantou.Framework.Hyphenation
+var options = new PdfTextBoxOptions
+{
+    Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),
+};
+
+builder.DrawTextBox("The documentation of internationalization", font, 12, new PdfRectangle(50, 400, 140, 550), options);
+```
+<!-- endref -->
+
+- The language is a BCP 47 tag (`en-US`, `de`, `pt-BR`): a region or a script without a dictionary of its own falls
+  back to the dictionary of the language, and [FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) returns `null` for a language without one. See
+  [Hyphenation](../../Unicode/10-Hyphenation.md#use-the-bundled-dictionaries) for the list.
+- In the languages whose dictionary asks for it, such as English, the words that start with an uppercase letter are not
+  hyphenated, to keep the proper nouns whole.
 
 For full control of the lines (other break rules, a line height per line), measure the words with
 [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) and start a new line before the word that does not fit:

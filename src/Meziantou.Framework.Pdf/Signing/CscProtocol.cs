@@ -14,6 +14,10 @@ internal static partial class CscProtocol
         if (response.Certificate?.Certificates is not { Count: > 0 } certificates || certificates.Exists(string.IsNullOrEmpty))
             throw new InvalidDataException("The response of credentials/info has no certificate");
 
+        // JSON null elements are not checked by the serializer
+        if (response.Authorization?.Objects?.Contains(null!) == true || response.Key?.Algorithms?.Contains(null!) == true)
+            throw new InvalidDataException("The response of credentials/info has a null element");
+
         return response;
     }
 

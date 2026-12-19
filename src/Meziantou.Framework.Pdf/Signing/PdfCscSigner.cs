@@ -96,24 +96,6 @@ public sealed class PdfCscSigner : PdfExternalSigner
         if (string.Equals(info.Key?.Status, "disabled", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The key of the credential '{credentialId}' is disabled");
 
-        var certificates = new List<X509Certificate2>();
-        try
-        {
-            foreach (var item in info.Certificate!.Certificates!)
-            {
-                certificates.Add(X509CertificateLoader.LoadCertificate(CscProtocol.DecodeBase64(item, "certificate")));
-            }
-        }
-        catch (CryptographicException ex)
-        {
-            foreach (var certificate in certificates)
-            {
-                certificate.Dispose();
-            }
-
-            throw new InvalidDataException("A certificate of the credential is not valid", ex);
-        }
-
         var objects = new List<PdfCscAuthorizationObject>();
         foreach (var item in info.Authorization?.Objects ?? [])
         {
@@ -121,6 +103,32 @@ public sealed class PdfCscSigner : PdfExternalSigner
             {
                 objects.Add(new PdfCscAuthorizationObject(item.Id, item.Type, item.Format, item.Label, item.Description));
             }
+        }
+
+        // The certificates loaded before an error are disposed
+        var certificates = new List<X509Certificate2>();
+        try
+        {
+            foreach (var item in info.Certificate!.Certificates!)
+            {
+                try
+                {
+                    certificates.Add(X509CertificateLoader.LoadCertificate(CscProtocol.DecodeBase64(item, "certificate")));
+                }
+                catch (CryptographicException ex)
+                {
+                    throw new InvalidDataException("A certificate of the credential is not valid", ex);
+                }
+            }
+        }
+        catch
+        {
+            foreach (var certificate in certificates)
+            {
+                certificate.Dispose();
+            }
+
+            throw;
         }
 
         return new PdfCscSigner(

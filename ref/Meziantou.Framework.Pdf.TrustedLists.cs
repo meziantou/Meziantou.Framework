@@ -26,12 +26,13 @@ namespace Meziantou.Framework.Pdf.TrustedLists
 
     public sealed class PdfTrustServiceHistory : System.IEquatable<Meziantou.Framework.Pdf.TrustedLists.PdfTrustServiceHistory>
     {
+        public System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> Certificates { get => throw null; init { } }
         public string? ServiceName { get => throw null; init { } }
         public string ServiceType { get => throw null; init { } }
         public string Status { get => throw null; init { } }
         public System.DateTimeOffset? StatusStartingTime { get => throw null; init { } }
-        public PdfTrustServiceHistory(string ServiceType, string Status, System.DateTimeOffset? StatusStartingTime, string? ServiceName) { }
-        public void Deconstruct(out string ServiceType, out string Status, out System.DateTimeOffset? StatusStartingTime, out string? ServiceName) => throw null;
+        public PdfTrustServiceHistory(string ServiceType, string Status, System.DateTimeOffset? StatusStartingTime, string? ServiceName, System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> Certificates) { }
+        public void Deconstruct(out string ServiceType, out string Status, out System.DateTimeOffset? StatusStartingTime, out string? ServiceName, out System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> Certificates) => throw null;
         public bool Equals(Meziantou.Framework.Pdf.TrustedLists.PdfTrustServiceHistory? other) => throw null;
         public override bool Equals(object? obj) => throw null;
         public override int GetHashCode() => throw null;
@@ -73,6 +74,7 @@ namespace Meziantou.Framework.Pdf.TrustedLists
     public sealed class PdfTrustedListOptions
     {
         public static readonly System.Uri EuListOfTrustedListsUri;
+        public bool AllowExpiredLists { get => throw null; init { } }
         public System.Collections.Generic.IList<string> ListOfTrustedListsSigningCertificateDigests { get => throw null; }
         public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ListOfTrustedListsSigningCertificates { get => throw null; }
         public System.Uri ListOfTrustedListsUri { get => throw null; init { } }

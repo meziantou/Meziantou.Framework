@@ -77,9 +77,10 @@ description: What the library does not do, so that you can plan around it.
   API and the `signatures/signDoc` operation are not used.
 - The trusted lists ([Trusted lists](07-Security/06-TrustedLists.md)) are read for their trust
   services: the qualification of a certificate is computed from the type, the status and the qualifiers of its service,
-  not from the QC statements of the certificate, and the services of the time stamps are not checked against the lists.
-  The certificates that sign the list of trusted lists are not included: the application pins them. The lists in PDF
-  are not read.
+  not from the QC statements of the certificate. The services of the lists are trust anchors of the time stamp
+  authorities too, but the service of a time stamp is not reported. A criterion of a qualification the library does
+  not evaluate (other than key usages and policies) withholds the qualification. The certificates that sign the list of
+  trusted lists are not included: the application pins them. The lists in PDF are not read.
 - Removing the signatures ([Remove signatures](07-Security/04-DigitalSignatures.md#remove-signatures)) keeps the
   read-only flags that the viewers set on the fields a signature locked, and the revisions of the file until it is saved in full.
 - The writer encrypts the embedded files with the method of the other streams.

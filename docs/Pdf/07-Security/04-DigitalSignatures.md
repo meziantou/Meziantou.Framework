@@ -144,14 +144,17 @@ credential (`credentials/authorize`) then signs the digest (`signatures/signHash
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Csc;format=md-fenced-code-block;dedent=true -->
 ```csharp
+// The authorization factors the user entered, such as a PIN and a one-time password
+var factors = new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = "123456", ["OTP"] = "424242" };
+
 // A credential of a remote signing service (Cloud Signature Consortium API v2): the service holds the key
 var authorization = new PdfCscAuthorization
 {
     AccessToken = "access-token", // the OAuth 2.0 access token the application got from the service
     AuthorizationDataProvider = (request, cancellationToken) =>
     {
-        // The credential asks for the authorization factors of the user, such as a PIN and a one-time password
-        IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => AskUser(item.Id), StringComparer.Ordinal);
+        // The credential asks for the authorization factors its objects describe
+        IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => factors[item.Id], StringComparer.Ordinal);
         return ValueTask.FromResult(values);
     },
 };

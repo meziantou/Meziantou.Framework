@@ -1198,17 +1198,19 @@ public sealed class PdfSignerTests
         using var service = new TestCscService();
         using var httpClient = new HttpClient(service);
         var document = CreateDocument();
-        static string AskUser(string label) => label == "PIN" ? TestCscService.Pin : TestCscService.Otp;
 
         #region PdfSigning_Csc
+        // The authorization factors the user entered, such as a PIN and a one-time password
+        var factors = new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = "123456", ["OTP"] = "424242" };
+
         // A credential of a remote signing service (Cloud Signature Consortium API v2): the service holds the key
         var authorization = new PdfCscAuthorization
         {
             AccessToken = "access-token", // the OAuth 2.0 access token the application got from the service
             AuthorizationDataProvider = (request, cancellationToken) =>
             {
-                // The credential asks for the authorization factors of the user, such as a PIN and a one-time password
-                IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => AskUser(item.Id), StringComparer.Ordinal);
+                // The credential asks for the authorization factors its objects describe
+                IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => factors[item.Id], StringComparer.Ordinal);
                 return ValueTask.FromResult(values);
             },
         };
@@ -1346,6 +1348,39 @@ public sealed class PdfSignerTests
     }
 
     [Theory]
+    [InlineData("null-object")]
+    [InlineData("null-algorithm")]
+    [InlineData("invalid-base64-certificate")]
+    [InlineData("invalid-certificate")]
+    public async Task InvalidCredentialInformationIsRejected(string kind)
+    {
+        using var service = new TestCscService
+        {
+            CredentialInfoTransform = info =>
+            {
+                switch (kind)
+                {
+                    case "null-object":
+                        info["auth"]!["objects"]!.AsArray().Add(null);
+                        break;
+                    case "null-algorithm":
+                        info["key"]!["algo"]!.AsArray().Add(null);
+                        break;
+                    case "invalid-base64-certificate":
+                        info["cert"]!["certificates"]!.AsArray().Add("not base64!");
+                        break;
+                    default:
+                        info["cert"]!["certificates"]!.AsArray().Add("AAAA");
+                        break;
+                }
+            },
+        };
+        using var httpClient = new HttpClient(service);
+        var authorization = new PdfCscAuthorization { AccessToken = TestCscService.AccessToken };
+        await Assert.ThrowsAsync<InvalidDataException>(() => PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, authorization, XunitCancellationToken));
+    }
+
+    [Theory]
     [InlineData("""{"signatures":[]}""")]
     [InlineData("""{"signatures":["not base64!"]}""")]
     [InlineData("""{"signatures":null}""")]
@@ -1475,6 +1510,168 @@ public sealed class PdfSignerTests
         // Clearing a field that is not signed changes nothing
         field.ClearSignature();
         Assert.Same(empty, widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N));
+    }
+
+    [Fact]
+    public void ClearingAnInheritedSignatureClearsTheFieldsThatInheritIt()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+        var first = Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.A"));
+        var second = Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.B"));
+        Assert.True(first.IsSigned);
+        Assert.True(second.IsSigned);
+
+        first.ClearSignature();
+
+        Assert.False(first.IsSigned);
+        Assert.False(second.IsSigned);
+        Assert.Null(document.Form.Fields.Single().Dictionary[PdfName.Create("V")]);
+        foreach (var field in new[] { first, second })
+        {
+            Assert.Empty(field.Widgets.Single().Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+        }
+
+        Assert.Null(document.Catalog[PdfName.Create("Perms")]);
+        Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    [Fact]
+    public void RemovingANonTerminalSignedFieldRemovesItsCertification()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        document.Form.RemoveField(document.Form.Fields.Single());
+
+        Assert.Null(document.Catalog[PdfName.Create("Perms")]);
+        Assert.Null(document.Form.Dictionary![PdfName.Create("SigFlags")]);
+        Assert.Empty(document.Form.Fields);
+        Assert.Empty(document.Pages[0].Annotations);
+    }
+
+    [Fact]
+    public void RemovingAFieldThatInheritsASignatureKeepsTheSignatureOfItsParent()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        document.Form.RemoveField(document.Form.FindField("Parent.A")!);
+
+        Assert.NotNull(document.Catalog[PdfName.Create("Perms")]);
+        Assert.True(Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.B")).IsSigned);
+        Assert.Equal(3, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingSignaturesHandlesTheValuesOfWidgets(bool removeFields)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 200));
+        var signature = document.Objects.Add(CreateSignatureDictionary());
+        var parent = new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Sig"), [PdfName.Create("T")] = PdfString.FromText("Signature") };
+        var parentReference = document.Objects.Add(parent);
+        var widget = CreateSignedWidget(document, page, parentReference, name: null);
+        widget[PdfName.Create("FT")] = PdfName.Create("Sig");
+        widget[PdfName.Create("V")] = signature;
+        var widgetReference = document.Objects.Add(widget);
+        parent[PdfNames.Kids] = new PdfArray(widgetReference);
+        page.Dictionary[PdfNames.Annots] = new PdfArray(widgetReference);
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(parentReference), [PdfName.Create("SigFlags")] = PdfInteger.Get(3) };
+
+        var result = document.RemoveSignatures(new PdfSignatureRemovalOptions { RemoveFields = removeFields });
+
+        if (removeFields)
+        {
+            Assert.Equal(["Signature"], result.RemovedFields);
+            Assert.Empty(result.ClearedFields);
+            Assert.Empty(document.Form.Fields);
+            Assert.Empty(page.Annotations);
+            Assert.Null(document.Form.Dictionary![PdfName.Create("SigFlags")]);
+        }
+        else
+        {
+            Assert.Equal(["Signature"], result.ClearedFields);
+            Assert.False(widget.ContainsKey(PdfName.Create("V")));
+            Assert.Empty(widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+            Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+        }
+    }
+
+    [Fact]
+    public void RemovingSignaturesClearsTheFieldsThatInheritASignature()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        var result = document.RemoveSignatures();
+
+        Assert.Equal(["Parent.A", "Parent.B"], result.ClearedFields.Order(StringComparer.Ordinal));
+        Assert.True(result.RemovedCertification);
+        foreach (var field in document.Form.GetFields())
+        {
+            Assert.False(Assert.IsType<PdfSignatureField>(field).IsSigned);
+            Assert.Empty(field.Widgets.Single().Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+        }
+
+        Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    // A signature field whose value is in a parent field, which two terminal fields inherit; the signature certifies the document
+    private static PdfDocument CreateDocumentWithInheritedSignature()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 200));
+        var signature = CreateSignatureDictionary();
+        var signatureReference = document.Objects.Add(signature);
+        var parent = new PdfDictionary
+        {
+            [PdfName.Create("FT")] = PdfName.Create("Sig"),
+            [PdfName.Create("T")] = PdfString.FromText("Parent"),
+            [PdfName.Create("V")] = signatureReference,
+        };
+        var parentReference = document.Objects.Add(parent);
+        var first = document.Objects.Add(CreateSignedWidget(document, page, parentReference, "A"));
+        var second = document.Objects.Add(CreateSignedWidget(document, page, parentReference, "B"));
+        parent[PdfNames.Kids] = new PdfArray(first, second);
+        page.Dictionary[PdfNames.Annots] = new PdfArray(first, second);
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(parentReference), [PdfName.Create("SigFlags")] = PdfInteger.Get(3) };
+        document.Catalog[PdfName.Create("Perms")] = new PdfDictionary { [PdfName.Create("DocMDP")] = signatureReference };
+        return document;
+    }
+
+    private static PdfDictionary CreateSignatureDictionary() => new()
+    {
+        [PdfNames.Type] = PdfName.Create("Sig"),
+        [PdfName.Create("Filter")] = PdfName.Create("Adobe.PPKLite"),
+        [PdfName.Create("SubFilter")] = PdfName.Create("ETSI.CAdES.detached"),
+        [PdfName.Create("Contents")] = PdfString.FromBytes([0], hexadecimal: true),
+        [PdfName.Create("ByteRange")] = PdfArray.FromNumbers(0, 0, 0, 0),
+        [PdfName.Create("Reference")] = new PdfArray(new PdfDictionary
+        {
+            [PdfName.Create("TransformMethod")] = PdfName.Create("DocMDP"),
+            [PdfName.Create("TransformParams")] = new PdfDictionary { [PdfName.Create("P")] = PdfInteger.Get(2) },
+        }),
+    };
+
+    // A widget that shows a signature: its appearance is not empty
+    private static PdfDictionary CreateSignedWidget(PdfDocument document, PdfPage page, PdfReference parent, string? name)
+    {
+        var appearance = new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfName.Create("XObject"), [PdfNames.Subtype] = PdfName.Create("Form"), [PdfName.Create("BBox")] = PdfArray.FromNumbers(0, 0, 100, 40) });
+        appearance.SetData("0 g 0 0 100 40 re f"u8);
+        var widget = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(10, 10, 110, 50),
+            [PdfNames.P] = page.Reference,
+            [PdfNames.Parent] = parent,
+            [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(appearance) },
+        };
+        if (name is not null)
+        {
+            widget[PdfName.Create("T")] = PdfString.FromText(name);
+        }
+
+        return widget;
     }
 
     [Fact]

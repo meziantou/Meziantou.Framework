@@ -24,7 +24,7 @@ public static class PdfTrustedLists
     /// <exception cref="ArgumentException">The options pin no certificate.</exception>
     /// <exception cref="HttpRequestException">The list of trusted lists could not be downloaded.</exception>
     /// <exception cref="CryptographicException">The signature of the list of trusted lists is not valid, or is not made with a pinned certificate.</exception>
-    /// <exception cref="InvalidDataException">The list of trusted lists is not a trusted list, or is too large.</exception>
+    /// <exception cref="InvalidDataException">The list of trusted lists is not a trusted list, is too large, or is out of date (past its next update) and <see cref="PdfTrustedListOptions.AllowExpiredLists"/> is not set.</exception>
     [RequiresUnreferencedCode(TrustedListSignature.TrimmingMessage)]
     [RequiresDynamicCode(TrustedListSignature.TrimmingMessage)]
     public static async Task<PdfTrustedListSet> OpenEuAsync(HttpClient httpClient, PdfTrustedListOptions options, CancellationToken cancellationToken = default)
@@ -34,8 +34,10 @@ public static class PdfTrustedLists
         if (options.ListOfTrustedListsSigningCertificates.Count == 0 && options.ListOfTrustedListsSigningCertificateDigests.Count == 0)
             throw new ArgumentException("The options pin no certificate of the list of trusted lists", nameof(options));
 
+        var now = DateTimeOffset.UtcNow;
         var data = await DownloadAsync(httpClient, options.ListOfTrustedListsUri, options.MaxListSize, cancellationToken).ConfigureAwait(false);
         var listOfTrustedLists = Open(data, options.ListOfTrustedListsSigningCertificates, options.ListOfTrustedListsSigningCertificateDigests);
+        CheckUpToDate(listOfTrustedLists, options, now);
 
         var lists = new List<PdfTrustedList>();
         var failures = new List<PdfTrustedListFailure>();
@@ -56,6 +58,7 @@ public static class PdfTrustedLists
                 if (!string.Equals(list.Territory, pointer.Territory, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"The list of the territory '{pointer.Territory}' is the list of the territory '{list.Territory}'");
 
+                CheckUpToDate(list, options, now);
                 lists.Add(list);
             }
             catch (Exception ex) when (ex is HttpRequestException or CryptographicException or InvalidDataException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -82,6 +85,19 @@ public static class PdfTrustedLists
         return Open(ReadAll(stream), signingCertificates, []);
     }
 
+    /// <summary>Checks that a downloaded list is not out of date: a list past its next update, or closed (no next update), is not trusted.</summary>
+    private static void CheckUpToDate(PdfTrustedList list, PdfTrustedListOptions options, DateTimeOffset now)
+    {
+        if (options.AllowExpiredLists)
+            return;
+
+        if (list.NextUpdate is not { } nextUpdate)
+            throw new InvalidDataException($"The trusted list of the territory '{list.Territory}' is closed: it has no next update");
+
+        if (nextUpdate < now)
+            throw new InvalidDataException($"The trusted list of the territory '{list.Territory}' is out of date: its next update was due on {nextUpdate:O}");
+    }
+
     [RequiresUnreferencedCode(TrustedListSignature.TrimmingMessage)]
     [RequiresDynamicCode(TrustedListSignature.TrimmingMessage)]
     internal static PdfTrustedList Open(byte[] data, IEnumerable<X509Certificate2> certificates, IEnumerable<string> digests)
@@ -91,14 +107,14 @@ public static class PdfTrustedLists
         return TrustedListReader.Read(data, document);
     }
 
-    internal static byte[] ReadAll(Stream stream)
+    internal static byte[] ReadAll(Stream stream, int maxSize = TrustedListReader.MaxListSize)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         int read;
         while ((read = stream.Read(chunk)) > 0)
         {
-            if (buffer.Length + read > TrustedListReader.MaxListSize)
+            if (buffer.Length + read > maxSize)
                 throw new InvalidDataException("The trusted list is too large");
 
             buffer.Write(chunk, 0, read);

@@ -29,18 +29,37 @@ public sealed class PdfSignatureField : PdfFormField
     /// it is this signature (<c>/Perms</c>), and the signature flags of the form (<c>/SigFlags</c>) are recomputed.
     /// </summary>
     /// <remarks>
-    /// The lock of the field (<c>/Lock</c>) and its seed values (<c>/SV</c>) are kept: they apply to the next signature.
+    /// When the field inherits its value from a parent field, the value of the parent is removed: the other fields that
+    /// inherit it are cleared too. The lock of the field (<c>/Lock</c>) and its seed values (<c>/SV</c>) are kept: they
+    /// apply to the next signature.
     /// Save the document with <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>: an incremental save keeps the signed
     /// revision in the file. <see cref="PdfDocument.RemoveSignatures"/> removes every signature of a document.
     /// </remarks>
-    public void ClearSignature()
+    public void ClearSignature() => ClearSignature(updateSignatureFlags: true);
+
+    /// <summary>Removes the signature of the field; returns the fields that lost it, this one and those that inherited it from the same ancestor.</summary>
+    internal List<PdfSignatureField> ClearSignature(bool updateSignatureFlags)
     {
         // The value is the one of the field, or of the ancestor it inherits it from: its parent fields, or the /Parent
         // chain of its dictionary. An ancestor can have another value, which the field inherits once the first is removed
         var signatures = new List<PdfDictionary>();
+        var affected = new List<PdfSignatureField> { this };
         for (var i = 0; i < MaxDepth && GetSignatureDictionary() is { } signature; i++)
         {
             signatures.Add(signature);
+
+            // The value of an ancestor: the other fields that inherit it lose it too, and their widgets must not show it
+            if (!ReferenceEquals(Dictionary.GetResolved(VName), signature))
+            {
+                foreach (var field in Form.GetFields())
+                {
+                    if (field is PdfSignatureField other && !affected.Exists(item => ReferenceEquals(item.Dictionary, other.Dictionary)) && ReferenceEquals(other.GetSignatureDictionary(), signature))
+                    {
+                        affected.Add(other);
+                    }
+                }
+            }
+
             for (var (node, depth) = ((PdfFormField?)this, 0); node is not null && depth < MaxDepth; (node, depth) = (node.Parent, depth + 1))
             {
                 RemoveValue(node.Dictionary, signature);
@@ -53,11 +72,14 @@ public sealed class PdfSignatureField : PdfFormField
         }
 
         if (signatures.Count == 0)
-            return;
+            return [];
 
-        foreach (var (widget, _) in GetWidgetDictionaries())
+        foreach (var field in affected)
         {
-            PdfFieldAppearance.WriteEmptyAppearance(Form.Document, widget);
+            foreach (var (widget, _) in field.GetWidgetDictionaries())
+            {
+                PdfFieldAppearance.WriteEmptyAppearance(Form.Document, widget);
+            }
         }
 
         foreach (var signature in signatures)
@@ -65,7 +87,12 @@ public sealed class PdfSignatureField : PdfFormField
             Form.RemoveSignatureReferences(signature);
         }
 
-        Form.UpdateSignatureFlags();
+        if (updateSignatureFlags)
+        {
+            Form.UpdateSignatureFlags();
+        }
+
+        return affected;
 
         static void RemoveValue(PdfDictionary dictionary, PdfDictionary signature)
         {

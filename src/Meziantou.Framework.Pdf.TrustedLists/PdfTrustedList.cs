@@ -104,7 +104,7 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
         {
             foreach (var service in services)
             {
-                foreach (var identity in service.Certificates)
+                foreach (var identity in service.AllCertificates)
                 {
                     if (identity.RawData.AsSpan().SequenceEqual(current.RawData) || CertificateHelpers.IsIssuedBy(current, identity))
                     {

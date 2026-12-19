@@ -74,8 +74,7 @@ internal static class TrustedListReader
                     }
                 }
 
-                var certificates = ReadCertificates(information.Elements(Tsl + "ServiceDigitalIdentity"));
-                services.Add(new PdfTrustService(providerName, territory, certificates, current, history));
+                services.Add(new PdfTrustService(providerName, territory, current, history));
             }
         }
 
@@ -120,7 +119,8 @@ internal static class TrustedListReader
             }
         }
 
-        return new TrustServiceState(type, status, Date(information.Element(Tsl + "StatusStartingTime")), Name(information.Element(Tsl + "ServiceName")), additionalInformation, qualifications);
+        var certificates = ReadCertificates(information.Elements(Tsl + "ServiceDigitalIdentity"));
+        return new TrustServiceState(type, status, Date(information.Element(Tsl + "StatusStartingTime")), Name(information.Element(Tsl + "ServiceName")), additionalInformation, qualifications, certificates);
     }
 
     private static List<X509Certificate2> ReadCertificates(IEnumerable<XElement> identities)
@@ -150,35 +150,31 @@ internal static class TrustedListReader
 
     /// <summary>
     /// Whether a list of criteria of a qualification applies to a certificate (ETSI TS 119 612, 5.5.9.2.2): its
-    /// <c>assert</c> is <c>all</c>, <c>atLeastOne</c> or <c>none</c> of its key usages, policy sets and nested lists.
+    /// <c>assert</c> is <c>all</c>, <c>atLeastOne</c> or <c>none</c> of its key usages, policy sets and nested lists;
+    /// <see langword="null"/> when the result depends on a criterion the library does not evaluate.
     /// </summary>
-    public static bool Matches(XElement? criteria, X509Certificate2 certificate, int depth = 0)
+    public static bool? Matches(XElement? criteria, X509Certificate2 certificate, int depth = 0)
     {
         if (criteria is null)
             return true;
 
         if (depth > MaxCriteriaDepth)
-            return false;
+            return null;
 
-        var results = new List<bool>();
+        var results = new List<bool?>();
         foreach (var criterion in criteria.Elements())
         {
             if (criterion.Name == Qualifications + "KeyUsage")
             {
                 var usages = CertificateHelpers.GetKeyUsages(certificate) ?? X509KeyUsageFlags.None;
-                results.Add(criterion.Elements(Qualifications + "KeyUsageBit").All(bit =>
-                {
-                    var flag = GetKeyUsage((string?)bit.Attribute("name"));
-                    var expected = string.Equals(bit.Value.Trim(), "true", StringComparison.Ordinal);
-                    return flag is { } value && usages.HasFlag(value) == expected;
-                }));
+                var bits = criterion.Elements(Qualifications + "KeyUsageBit").Select(bit => (Flag: GetKeyUsage((string?)bit.Attribute("name")), Expected: string.Equals(bit.Value.Trim(), "true", StringComparison.Ordinal))).ToList();
+                results.Add(bits.Exists(bit => bit.Flag is null) ? null : bits.TrueForAll(bit => usages.HasFlag(bit.Flag!.Value) == bit.Expected));
             }
             else if (criterion.Name == Qualifications + "PolicySet")
             {
                 var policies = CertificateHelpers.GetPolicies(certificate);
-                results.Add(criterion.Elements(Qualifications + "PolicyIdentifier")
-                    .Select(item => Text(item.Element(Xades + "Identifier")))
-                    .All(identifier => identifier is not null && policies.Contains(identifier.StartsWith("urn:oid:", StringComparison.Ordinal) ? identifier[8..] : identifier)));
+                var identifiers = criterion.Elements(Qualifications + "PolicyIdentifier").Select(item => Text(item.Element(Xades + "Identifier"))).ToList();
+                results.Add(identifiers.Contains(null) ? null : identifiers.TrueForAll(identifier => policies.Contains(identifier!.StartsWith("urn:oid:", StringComparison.Ordinal) ? identifier[8..] : identifier)));
             }
             else if (criterion.Name == Qualifications + "CriteriaList")
             {
@@ -186,16 +182,16 @@ internal static class TrustedListReader
             }
             else if (criterion.Name.Namespace != Qualifications || criterion.Name.LocalName != "Description")
             {
-                // A criterion the library does not evaluate does not match
-                results.Add(false);
+                // A criterion the library does not evaluate: its result is unknown
+                results.Add(null);
             }
         }
 
         return ((string?)criteria.Attribute("assert")) switch
         {
-            "all" => results.TrueForAll(item => item),
-            "none" => !results.Contains(true),
-            _ => results.Contains(true),
+            "all" => results.Contains(false) ? false : results.Contains(null) ? null : true,
+            "none" => results.Contains(true) ? false : results.Contains(null) ? null : true,
+            _ => results.Contains(true) ? true : results.Contains(null) ? null : false,
         };
     }
 

@@ -144,16 +144,50 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
     }
 
-    /// <summary>The trust service of a certificate: the one the first provider of the options that knows it gives.</summary>
+    /// <summary>
+    /// The trust service of a certificate: the one the first provider of the options that knows it gives, when a valid
+    /// certification path (signatures, validity at the time, basic constraints of the authorities) leads from the
+    /// certificate to an anchor of the service. A provider finds the service by names and signatures only.
+    /// </summary>
     private PdfTrustServiceStatus? GetTrustService(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
     {
         foreach (var provider in _options.TrustServiceProviders)
         {
-            if (provider.GetTrustService(certificate, evidence.Certificates, time) is { } status)
+            if (provider.GetTrustService(certificate, evidence.Certificates, time) is { } status && IsIssuedThrough(certificate, time, evidence, status.TrustAnchors))
                 return status;
         }
 
         return null;
+    }
+
+    /// <summary>Whether the chain of a certificate is built to one of the anchors, without error at the time.</summary>
+    private static bool IsIssuedThrough(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors)
+    {
+        if (anchors.Count == 0)
+            return false;
+
+        using var chain = new X509Chain();
+        var policy = chain.ChainPolicy;
+        policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        foreach (var anchor in anchors)
+        {
+            policy.CustomTrustStore.Add(anchor);
+        }
+
+        foreach (var item in evidence.Certificates)
+        {
+            policy.ExtraStore.Add(item);
+        }
+
+        policy.RevocationMode = X509RevocationMode.NoCheck;
+        policy.DisableCertificateDownloads = true;
+        policy.VerificationTime = time.UtcDateTime;
+        policy.VerificationTimeIgnored = false;
+        if (!chain.Build(certificate))
+            return false;
+
+        var last = chain.ChainElements[^1].Certificate;
+        return anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(last.RawData));
     }
 
     private X509Chain CreateChain(DateTimeOffset time, List<X509Certificate2> certificates, IReadOnlyList<X509Certificate2> anchors, X509RevocationMode revocationMode)

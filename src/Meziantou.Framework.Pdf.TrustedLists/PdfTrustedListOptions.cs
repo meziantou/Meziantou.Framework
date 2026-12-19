@@ -22,6 +22,13 @@ public sealed class PdfTrustedListOptions
     /// <summary>Gets the SHA-256 digests of the certificates the list of trusted lists can be signed with, in hexadecimal (the colons and spaces are ignored).</summary>
     public IList<string> ListOfTrustedListsSigningCertificateDigests { get; } = [];
 
+    /// <summary>
+    /// Gets a value indicating whether the lists past their next update, or closed (without next update), are read. By
+    /// default, such a list of trusted lists is refused, and such a list of a territory is reported in
+    /// <see cref="PdfTrustedListSet.Failures"/>.
+    /// </summary>
+    public bool AllowExpiredLists { get; init; }
+
     /// <summary>Gets the territories whose lists are read, such as <c>FR</c>; empty (the default) for all of them.</summary>
     public IList<string> Territories { get; } = [];
 

@@ -24,44 +24,71 @@ public sealed partial class PdfDocument
         var removed = new List<string>();
         var cleared = new List<string>();
         var removedCertification = PdfSignatureFields.GetDocumentCertificationLevel(this) is not null;
+
+        // The signature flags are recomputed once, at the end
+        var fieldsToRemove = new List<PdfFormField>();
         foreach (var field in Form.GetFields().OfType<PdfSignatureField>().ToList())
         {
             if (field.GetSignatureDictionary() is not { } signature)
                 continue;
 
-            if (PdfSignatureFields.IsDocumentTimestamp(signature))
+            if (PdfSignatureFields.IsDocumentTimestamp(signature) ? options.IncludeDocumentTimestamps : options.RemoveFields)
             {
-                if (!options.IncludeDocumentTimestamps)
-                    continue;
-
-                Form.RemoveField(field);
+                fieldsToRemove.Add(field);
                 removed.Add(field.FullName);
             }
-            else if (options.RemoveFields)
+            else if (!PdfSignatureFields.IsDocumentTimestamp(signature))
             {
-                Form.RemoveField(field);
-                removed.Add(field.FullName);
-            }
-            else
-            {
-                field.ClearSignature();
-                cleared.Add(field.FullName);
+                foreach (var affected in field.ClearSignature(updateSignatureFlags: false))
+                {
+                    AddName(cleared, affected.FullName);
+                }
             }
         }
 
-        // The signatures of the fields the form does not see as terminal signature fields, such as a widget with a value
+        Form.RemoveFields(fieldsToRemove, updateSignatureFlags: false);
+
+        // The signatures of the fields the form does not see as terminal signature fields: a parent field, or a widget
+        // with a value. They are cleared or removed as the others
+        Dictionary<PdfDictionary, PdfFormField>? fieldsByDictionary = null;
+        fieldsToRemove.Clear();
         foreach (var entry in PdfSignatureFields.GetFields(this))
         {
-            if (entry.Type != "Sig" || entry.Field.GetResolved(PdfSignatureFields.ValueName) is not PdfDictionary signature || (!options.IncludeDocumentTimestamps && PdfSignatureFields.IsDocumentTimestamp(signature)))
+            if (entry.Type != "Sig" || entry.Field.GetResolved(PdfSignatureFields.ValueName) is not PdfDictionary signature)
                 continue;
+
+            var isDocumentTimestamp = PdfSignatureFields.IsDocumentTimestamp(signature);
+            if (isDocumentTimestamp && !options.IncludeDocumentTimestamps)
+                continue;
+
+            fieldsByDictionary ??= Form.GetFieldsByDictionary();
+            var field = fieldsByDictionary.GetValueOrDefault(entry.Field);
+
+            // A widget with a value is removed with the field it belongs to
+            var owner = field ?? (entry.Field.Get<PdfDictionary>(PdfNames.Parent) is { } parent ? fieldsByDictionary.GetValueOrDefault(parent) : null);
+            if (owner is not null && (isDocumentTimestamp || options.RemoveFields))
+            {
+                fieldsToRemove.Add(owner);
+                Form.RemoveSignatureReferences(signature);
+                AddName(removed, entry.Name);
+                continue;
+            }
 
             entry.Field.Remove(PdfSignatureFields.ValueName);
             Form.RemoveSignatureReferences(signature);
-            if (!cleared.Contains(entry.Name, StringComparer.Ordinal) && !removed.Contains(entry.Name, StringComparer.Ordinal))
+            if (field is not null)
             {
-                cleared.Add(entry.Name);
+                ClearAppearances(field);
             }
+            else if (entry.Field.GetName(PdfNames.Subtype)?.Value == "Widget")
+            {
+                PdfFieldAppearance.WriteEmptyAppearance(this, entry.Field);
+            }
+
+            AddName(cleared, entry.Name);
         }
+
+        Form.RemoveFields(fieldsToRemove, updateSignatureFlags: false);
 
         // The usage rights signature (12.8.2.3) is not in a field
         if (Catalog.GetResolved(PdfSignatureFields.PermsName) is PdfDictionary permissions)
@@ -91,5 +118,39 @@ public sealed partial class PdfDocument
         }
 
         return new PdfSignatureRemovalResult(removed, cleared, removedCertification, removedValidationData, warnings);
+
+        static void AddName(List<string> names, string name)
+        {
+            if (!names.Contains(name, StringComparer.Ordinal))
+            {
+                names.Add(name);
+            }
+        }
+
+        // The widgets of a field and of its descendants that do not have a value of their own
+        void ClearAppearances(PdfFormField field)
+        {
+            var pending = new Stack<(PdfFormField Field, int Depth)>();
+            pending.Push((field, 0));
+            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            while (pending.TryPop(out var item))
+            {
+                if (!visited.Add(item.Field.Dictionary) || item.Depth > 32)
+                    continue;
+
+                if (item.Depth > 0 && item.Field.Dictionary.ContainsKey(PdfSignatureFields.ValueName))
+                    continue;
+
+                foreach (var (widget, _) in item.Field.GetWidgetDictionaries())
+                {
+                    PdfFieldAppearance.WriteEmptyAppearance(this, widget);
+                }
+
+                foreach (var child in item.Field.Children)
+                {
+                    pending.Push((child, item.Depth + 1));
+                }
+            }
+        }
     }
 }

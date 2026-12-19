@@ -20,7 +20,7 @@ internal static class TrustedListSignature
 
     /// <summary>Loads a trusted list as a DOM document, without document type definitions nor external resources.</summary>
     /// <exception cref="InvalidDataException">The document is not well-formed XML.</exception>
-    public static XmlDocument Load(byte[] data)
+    public static XmlDocument Load(byte[] data, long maxCharacters = TrustedListReader.MaxListSize)
     {
         var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
         var settings = new XmlReaderSettings
@@ -28,7 +28,7 @@ internal static class TrustedListSignature
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             MaxCharactersFromEntities = 0,
-            MaxCharactersInDocument = TrustedListReader.MaxListSize,
+            MaxCharactersInDocument = maxCharacters,
         };
         try
         {
@@ -73,27 +73,45 @@ internal static class TrustedListSignature
         }
 
         var signedProperties = CheckReferences(document, root, signatureElement, signedXml);
-        var certificate = GetSigningCertificate(signedXml) ?? throw new CryptographicException("The signature of the trusted list has no certificate");
-        if (!IsTrusted(certificate, certificates, certificateDigests))
-            throw new CryptographicException($"The trusted list is signed by '{certificate.Subject}', which is not one of the trusted certificates");
 
-        bool isValid;
-        try
+        // The key information can hold several certificates (a chain): the signer is a pinned one that verifies the signature
+        var candidates = GetCertificates(signedXml);
+        if (candidates.Count == 0)
+            throw new CryptographicException("The signature of the trusted list has no certificate");
+
+        var trusted = certificates.ToList();
+        var digests = certificateDigests.ToList();
+        var pinned = candidates.FindAll(candidate => IsTrusted(candidate, trusted, digests));
+        if (pinned.Count == 0)
+            throw new CryptographicException($"The trusted list is signed by '{candidates[0].Subject}', which is not one of the trusted certificates");
+
+        Exception? error = null;
+        foreach (var certificate in pinned)
         {
-            isValid = signedXml.CheckSignature(certificate, verifySignatureOnly: true);
+            try
+            {
+                if (!signedXml.CheckSignature(certificate, verifySignatureOnly: true))
+                {
+                    error ??= new CryptographicException("The signature of the trusted list is not valid: the list was changed after it was signed");
+                    continue;
+                }
+            }
+            catch (Exception ex) when (IsInvalidSignatureException(ex))
+            {
+                error ??= new CryptographicException("The signature of the trusted list is not valid: " + ex.Message, ex);
+                continue;
+            }
+
+            if (!IdentifiesCertificate(signedProperties, certificate))
+            {
+                error = new CryptographicException("The signing certificate property of the signature of the trusted list does not identify the certificate that signed it");
+                continue;
+            }
+
+            return certificate;
         }
-        catch (Exception ex) when (IsInvalidSignatureException(ex))
-        {
-            throw new CryptographicException("The signature of the trusted list is not valid: " + ex.Message, ex);
-        }
 
-        if (!isValid)
-            throw new CryptographicException("The signature of the trusted list is not valid: the list was changed after it was signed");
-
-        if (!IdentifiesCertificate(signedProperties, certificate))
-            throw new CryptographicException("The signing certificate property of the signature of the trusted list does not identify the certificate that signed it");
-
-        return certificate;
+        throw error!;
     }
 
     // SignedXml reports some malformed signatures (base64 values, empty identifiers, unknown algorithms) with these exceptions
@@ -168,7 +186,7 @@ internal static class TrustedListSignature
         return hasEnveloped;
     }
 
-    /// <summary>The element whose <c>Id</c> attribute has a value, when exactly one element has it: a duplicate identifier is a signature wrapping attack.</summary>
+    /// <summary>The element a reference points to, when exactly one element has its identifier (<c>Id</c>, <c>ID</c> or <c>id</c>): a duplicate of a referenced identifier is a signature wrapping attack.</summary>
     private static XmlElement? FindUniqueElementById(XmlDocument document, string id)
     {
         if (id.Length == 0)
@@ -200,20 +218,18 @@ internal static class TrustedListSignature
         return false;
     }
 
-    private static X509Certificate2? GetSigningCertificate(SignedXml signedXml)
+    private static List<X509Certificate2> GetCertificates(SignedXml signedXml)
     {
+        var result = new List<X509Certificate2>();
         if (signedXml.KeyInfo is null)
-            return null;
+            return result;
 
         foreach (var clause in signedXml.KeyInfo.OfType<KeyInfoX509Data>())
         {
-            foreach (var certificate in clause.Certificates?.OfType<X509Certificate2>() ?? [])
-            {
-                return certificate;
-            }
+            result.AddRange(clause.Certificates?.OfType<X509Certificate2>() ?? []);
         }
 
-        return null;
+        return result;
     }
 
     private static bool IsTrusted(X509Certificate2 certificate, IEnumerable<X509Certificate2> certificates, IEnumerable<string> certificateDigests)

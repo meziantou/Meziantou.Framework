@@ -12,6 +12,9 @@ public sealed class PdfTrustedListSet : IPdfTrustServiceProvider
 {
     private const string ContainerNamespace = "urn:meziantou:pdf:trusted-lists";
 
+    // The saved lists, in base64: each list is up to 64 MB, and the European lists are much smaller
+    private const int MaxSavedSize = 1024 * 1024 * 1024;
+
     internal PdfTrustedListSet(PdfTrustedList listOfTrustedLists, IReadOnlyList<PdfTrustedList> lists, IReadOnlyList<PdfTrustedListFailure> failures)
     {
         ListOfTrustedLists = listOfTrustedLists;
@@ -32,11 +35,11 @@ public sealed class PdfTrustedListSet : IPdfTrustServiceProvider
     /// <param name="stream">The stream.</param>
     /// <returns>The lists.</returns>
     /// <remarks>Load the lists the application saved itself only: the signatures are not checked.</remarks>
-    /// <exception cref="InvalidDataException">The stream does not hold saved lists.</exception>
+    /// <exception cref="InvalidDataException">The stream does not hold saved lists, or is larger than 1 GB.</exception>
     public static PdfTrustedListSet Load(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var document = TrustedListSignature.Load(PdfTrustedLists.ReadAll(stream));
+        var document = TrustedListSignature.Load(PdfTrustedLists.ReadAll(stream, MaxSavedSize), MaxSavedSize);
         if (document.DocumentElement is not { LocalName: "TrustedLists", NamespaceURI: ContainerNamespace } root)
             throw new InvalidDataException("The stream does not hold saved trusted lists");
 

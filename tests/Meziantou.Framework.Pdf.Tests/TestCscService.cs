@@ -56,6 +56,9 @@ internal sealed class TestCscService : HttpMessageHandler
     /// <summary>Gets or sets a value indicating whether <c>signatures/signHash</c> returns the signature value of another hash.</summary>
     public bool SignsAnotherHash { get; set; }
 
+    /// <summary>Gets or sets a function that changes the response of <c>credentials/info</c>.</summary>
+    public Action<JsonObject>? CredentialInfoTransform { get; set; }
+
     /// <summary>Gets or sets the operation that answers with an error.</summary>
     public string? FailingOperation { get; set; }
 
@@ -105,6 +108,7 @@ internal sealed class TestCscService : HttpMessageHandler
                     },
                     ["multisign"] = 1,
                 };
+                CredentialInfoTransform?.Invoke(info);
                 return Json(info);
 
             case "credentials/authorize":

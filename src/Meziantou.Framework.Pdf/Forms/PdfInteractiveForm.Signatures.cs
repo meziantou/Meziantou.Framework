@@ -10,8 +10,8 @@ public sealed partial class PdfInteractiveForm
     /// <summary>
     /// Removes a field from the form, with its descendants: it is removed from the fields of the form (<c>/Fields</c>)
     /// or from the kids of its parent, from the order of the calculations (<c>/CO</c>), and its widgets are removed from
-    /// their pages. The certification of a signature field it holds is removed too, and the signature flags of the
-    /// form (<c>/SigFlags</c>) are recomputed.
+    /// their pages. The certification of a signature that no field holds anymore is removed too, and the signature flags
+    /// of the form (<c>/SigFlags</c>) are recomputed.
     /// </summary>
     /// <param name="field">The field, terminal or not.</param>
     /// <exception cref="ArgumentException">The field is not a field of this form.</exception>
@@ -21,22 +21,37 @@ public sealed partial class PdfInteractiveForm
         if (!ReferenceEquals(field.Form, this))
             throw new ArgumentException("The field is not a field of this form", nameof(field));
 
-        if (Dictionary is not { } dictionary)
+        RemoveFields([field], updateSignatureFlags: true);
+    }
+
+    /// <summary>Removes fields and their descendants; the signature flags are recomputed when asked, so that a caller that removes many fields recomputes them once.</summary>
+    internal void RemoveFields(IReadOnlyCollection<PdfFormField> fields, bool updateSignatureFlags)
+    {
+        if (Dictionary is not { } dictionary || fields.Count == 0)
             return;
 
-        // The field and its descendants, their widgets, and the signatures they hold
+        // The fields and their descendants, their widgets, and the signatures they hold or inherit
         var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var signatures = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         var widgets = new Dictionary<PdfPage, List<(PdfObject Item, PdfDictionary Dictionary)>>();
         var pending = new Stack<PdfFormField>();
-        pending.Push(field);
+        foreach (var field in fields)
+        {
+            pending.Push(field);
+            if (IsSignatureField(field) && field.GetInherited(PdfFormField.VName) is PdfDictionary inherited)
+            {
+                signatures.Add(inherited);
+            }
+        }
+
         while (pending.TryPop(out var node) && removed.Count < MaxFields)
         {
             if (!removed.Add(node.Dictionary))
                 continue;
 
-            if (node is PdfSignatureField && node.Dictionary.GetResolved(PdfFormField.VName) is PdfDictionary signature)
+            if (node.Dictionary.GetResolved(PdfFormField.VName) is PdfDictionary signature && IsSignatureField(node))
             {
-                RemoveSignatureReferences(signature);
+                signatures.Add(signature);
             }
 
             foreach (var (widget, reference) in node.GetWidgetDictionaries())
@@ -65,42 +80,96 @@ public sealed partial class PdfInteractiveForm
 
         AnnotationRemover.RemoveWidgets(Document, widgets);
 
-        // The field is in the kids of its parent, or in the fields of the form
-        RemoveItems(field.Parent?.Dictionary.Get<PdfArray>(PdfNames.Kids), field.Dictionary);
-        RemoveItems(field.Dictionary.Get<PdfDictionary>(PdfNames.Parent)?.Get<PdfArray>(PdfNames.Kids), field.Dictionary);
-        RemoveItems(dictionary.Get<PdfArray>(FieldsName), field.Dictionary);
-        if (dictionary.Get<PdfArray>(CalculationOrderName) is { } order)
+        // The fields are in the kids of their parents, or in the fields of the form
+        var roots = new HashSet<PdfDictionary>(fields.Select(field => field.Dictionary), ReferenceEqualityComparer.Instance);
+        var arrays = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
+        if (dictionary.Get<PdfArray>(FieldsName) is { } topFields)
         {
-            for (var i = order.Count - 1; i >= 0; i--)
+            arrays.Add(topFields);
+        }
+
+        foreach (var field in fields)
+        {
+            if (field.Parent?.Dictionary.Get<PdfArray>(PdfNames.Kids) is { } kids)
             {
-                if (order.GetResolved(i) is PdfDictionary item && removed.Contains(item))
-                {
-                    order.RemoveAt(i);
-                }
+                arrays.Add(kids);
             }
 
+            if (field.Dictionary.Get<PdfDictionary>(PdfNames.Parent)?.Get<PdfArray>(PdfNames.Kids) is { } parentKids)
+            {
+                arrays.Add(parentKids);
+            }
+        }
+
+        foreach (var array in arrays)
+        {
+            RemoveItems(array, roots);
+        }
+
+        if (dictionary.Get<PdfArray>(CalculationOrderName) is { } order)
+        {
+            RemoveItems(order, removed);
             if (order.Count == 0)
             {
                 dictionary.Remove(CalculationOrderName);
             }
         }
 
-        UpdateSignatureFlags();
-
-        static void RemoveItems(PdfArray? array, PdfDictionary dictionary)
+        // The certification of a signature no field holds anymore
+        if (signatures.Count > 0)
         {
-            if (array is null)
-                return;
+            foreach (var entry in PdfSignatureFields.GetFields(Document))
+            {
+                if (entry.Field.GetResolved(PdfSignatureFields.ValueName) is PdfDictionary value)
+                {
+                    signatures.Remove(value);
+                }
+            }
 
+            foreach (var signature in signatures)
+            {
+                RemoveSignatureReferences(signature);
+            }
+        }
+
+        if (updateSignatureFlags)
+        {
+            UpdateSignatureFlags();
+        }
+
+        static void RemoveItems(PdfArray array, HashSet<PdfDictionary> items)
+        {
             for (var i = array.Count - 1; i >= 0; i--)
             {
-                if (ReferenceEquals(array.GetResolved(i), dictionary))
+                if (array.GetResolved(i) is PdfDictionary item && items.Contains(item))
                 {
                     array.RemoveAt(i);
                 }
             }
         }
     }
+
+    /// <summary>Gets the fields of the hierarchy, terminal or not, by their dictionary.</summary>
+    internal Dictionary<PdfDictionary, PdfFormField> GetFieldsByDictionary()
+    {
+        var fields = new Dictionary<PdfDictionary, PdfFormField>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(PdfFormField Field, int Depth)>(Fields.Select(item => (item, 0)));
+        while (pending.TryPop(out var item) && fields.Count < MaxFields)
+        {
+            if (!fields.TryAdd(item.Field.Dictionary, item.Field) || item.Depth >= MaxDepth)
+                continue;
+
+            foreach (var child in item.Field.Children)
+            {
+                pending.Push((child, item.Depth + 1));
+            }
+        }
+
+        return fields;
+    }
+
+    /// <summary>Gets a value indicating whether a field, terminal or not, is a signature field (<c>/FT /Sig</c>, inherited).</summary>
+    internal static bool IsSignatureField(PdfFormField field) => field is PdfSignatureField || field.GetInherited(PdfFormField.FTName) is PdfName { Value: "Sig" };
 
     /// <summary>Removes the entries of the permissions of the catalog (<c>/Perms</c>, 12.8.4.2) that refer to a signature.</summary>
     internal void RemoveSignatureReferences(PdfDictionary signature)

@@ -45,7 +45,7 @@ public sealed class PdfTrustedListTests
         Assert.Equal("FR", trustedList.Territory);
         Assert.Equal(1, trustedList.SequenceNumber);
         Assert.Equal("Test supervisory body FR", trustedList.SchemeOperatorName);
-        Assert.Equal(new DateTimeOffset(2026, 7, 1, 0, 0, 0, TimeSpan.Zero), trustedList.NextUpdate);
+        Assert.True(trustedList.NextUpdate > DateTimeOffset.UtcNow);
         Assert.Equal(authority.Thumbprint, Assert.Single(Assert.Single(trustedList.Services).Certificates).Thumbprint);
 
         // Without the list, the signer is not trusted
@@ -284,6 +284,136 @@ public sealed class PdfTrustedListTests
         var status = list.GetTrustService(signer, [intermediatePublic], DateTimeOffset.UtcNow);
         Assert.NotNull(status);
         Assert.Equal(root.Thumbprint, Assert.Single(status.TrustAnchors).Thumbprint);
+    }
+
+    [Fact]
+    public void ATrustServiceIsReportedForAValidCertificationPathOnly()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        using var signer = CreateSigner(authority, "Jane Doe");
+        var list = PdfTrustedLists.OpenSigned(new MemoryStream(Sign(CreateList("FR", [new Service(authority, Granted, LongAgo)]), listSigner)), [listSigner]);
+        var signedFile = SignDocument(signer, authority);
+
+        // The list finds the service by the names and the signatures of the certificates, whatever their validity
+        var later = DateTimeOffset.UtcNow.AddYears(10);
+        Assert.NotNull(list.GetTrustService(signer, [], later));
+
+        // The verification reports it only when the chain of the signer is valid at the time
+        var options = new PdfSignatureVerificationOptions { VerificationTime = later };
+        options.TrustServiceProviders.Add(list);
+        var signature = PdfSignatureVerifier.Verify(signedFile, options: null, options).Single();
+        Assert.False(signature.IsTrusted);
+        Assert.Null(signature.TrustService);
+    }
+
+    [Fact]
+    public async Task OutOfDateListsAreRefused()
+    {
+        using var lotlSigner = CreateCertificate("EU list signer", authority: false);
+        using var frSigner = CreateCertificate("FR list signer", authority: false);
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var server = new TestServer();
+        var lotlUri = new Uri("https://lists.example.com/eu-lotl.xml");
+        var frUri = new Uri("https://lists.example.com/fr.xml");
+        var expired = DateTimeOffset.UtcNow.AddDays(-1);
+        server.Files[lotlUri] = Sign(CreateList("EU", [], [new Pointer("FR", frUri, frSigner)]), lotlSigner);
+        server.Files[frUri] = Sign(CreateList("FR", [new Service(authority, Granted, LongAgo)], nextUpdate: expired), frSigner);
+        using var httpClient = new HttpClient(server);
+        var options = new PdfTrustedListOptions { ListOfTrustedListsUri = lotlUri };
+        options.ListOfTrustedListsSigningCertificates.Add(lotlSigner);
+
+        // An expired list of a territory is a failure
+        var lists = await PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken);
+        Assert.Empty(lists.Lists);
+        Assert.IsType<InvalidDataException>(Assert.Single(lists.Failures).Exception);
+
+        var allowed = new PdfTrustedListOptions { ListOfTrustedListsUri = lotlUri, AllowExpiredLists = true };
+        allowed.ListOfTrustedListsSigningCertificates.Add(lotlSigner);
+        Assert.Equal(["FR"], (await PdfTrustedLists.OpenEuAsync(httpClient, allowed, XunitCancellationToken)).Lists.Select(list => list.Territory));
+
+        // An expired list of trusted lists is refused
+        server.Files[lotlUri] = Sign(CreateList("EU", [], [new Pointer("FR", frUri, frSigner)], nextUpdate: expired), lotlSigner);
+        await Assert.ThrowsAsync<InvalidDataException>(() => PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken));
+        Assert.Equal("EU", (await PdfTrustedLists.OpenEuAsync(httpClient, allowed, XunitCancellationToken)).ListOfTrustedLists.Territory);
+    }
+
+    [Fact]
+    public void TheIdentityOfAServiceIsTheOneOfItsStatusAtTheTime()
+    {
+        using var oldAuthority = CreateCertificate("Qualified CA 2020", authority: true);
+        using var newAuthority = CreateCertificate("Qualified CA 2026", authority: true);
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        var changedAt = DateTimeOffset.UtcNow.AddDays(-10);
+        var service = new Service(newAuthority, Granted, changedAt) { History = [(Granted, LongAgo)], HistoryCertificate = oldAuthority };
+        var list = PdfTrustedLists.OpenSigned(new MemoryStream(Sign(CreateList("FR", [service]), listSigner)), [listSigner]);
+        using var oldSigner = CreateSigner(oldAuthority, "Jane Doe");
+        using var newSigner = CreateSigner(newAuthority, "John Doe");
+
+        Assert.Equal(oldAuthority.Thumbprint, Assert.Single(Assert.Single(list.Services[0].History).Certificates).Thumbprint);
+        Assert.Equal(newAuthority.Thumbprint, Assert.Single(list.Services[0].Certificates).Thumbprint);
+
+        // The certificate of the history identifies the service before the change only, and the current one after it
+        Assert.Equal(oldAuthority.Thumbprint, Assert.Single(list.GetTrustService(oldSigner, [], changedAt.AddDays(-1))!.TrustAnchors).Thumbprint);
+        Assert.Null(list.GetTrustService(oldSigner, [], changedAt.AddDays(1)));
+        Assert.Null(list.GetTrustService(newSigner, [], changedAt.AddDays(-1)));
+        Assert.NotNull(list.GetTrustService(newSigner, [], changedAt.AddDays(1)));
+    }
+
+    [Fact]
+    public void ACriterionThatCannotBeEvaluatedWithholdsTheQualification()
+    {
+        using var authority = CreateCertificate("Qualified CA", authority: true);
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        using var signer = CreateSigner(authority, "Jane Doe");
+        const string NotQualified = "http://uri.etsi.org/TrstSvc/TrustedList/SvcInfoExt/NotQualified";
+
+        // The certificate has the key usage of the criteria, but the criteria also check an attribute of its subject
+        var service = new Service(authority, Granted, LongAgo) { Qualifiers = [(NotQualified, null)], HasUnknownCriterion = true };
+        var list = PdfTrustedLists.OpenSigned(new MemoryStream(Sign(CreateList("FR", [service]), listSigner)), [listSigner]);
+        var status = list.GetTrustService(signer, [], DateTimeOffset.UtcNow)!;
+        Assert.True(status.IsGranted);
+        Assert.Empty(status.Qualifiers);
+        Assert.False(status.IsQualified);
+
+        // Without it, the criteria are evaluated
+        var known = new Service(authority, Granted, LongAgo) { Qualifiers = [(NotQualified, null)] };
+        var knownList = PdfTrustedLists.OpenSigned(new MemoryStream(Sign(CreateList("FR", [known]), listSigner)), [listSigner]);
+        Assert.Equal([NotQualified], knownList.GetTrustService(signer, [], DateTimeOffset.UtcNow)!.Qualifiers);
+    }
+
+    [Fact]
+    public void TheSignerIsAPinnedCertificateOfTheKeyInformation()
+    {
+        using var listSigner = CreateCertificate("FR list signer", authority: false);
+        using var other = CreateCertificate("Other signer", authority: false);
+        var data = Sign(CreateList("FR", []), listSigner, keyInfoCertificates: [other]);
+
+        // The first certificate of the key information is pinned too, but did not sign the list
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(data), [other, listSigner]).Territory);
+        Assert.Equal("FR", PdfTrustedLists.OpenSigned(new MemoryStream(data), [listSigner]).Territory);
+        Assert.Throws<CryptographicException>(() => PdfTrustedLists.OpenSigned(new MemoryStream(data), [other]));
+    }
+
+    [Fact]
+    public void ASetLargerThanAListIsSavedAndLoaded()
+    {
+        // Two lists of 40 MB: the saved set is larger than the limit of one list
+        var padding = new string('x', 40 * 1024 * 1024);
+        var lists = new[] { "EU", "FR" }.Select(territory =>
+        {
+            var xml = CreateList(territory, []).Replace("</tsl:TrustServiceStatusList>", "<!--" + padding + "--></tsl:TrustServiceStatusList>", StringComparison.Ordinal);
+            return PdfTrustedList.Load(new MemoryStream(Encoding.UTF8.GetBytes(xml)));
+        }).ToList();
+        var set = new PdfTrustedListSet(lists[0], [lists[1]], []);
+
+        using var stream = new MemoryStream();
+        set.Save(stream);
+        Assert.True(stream.Length > 64 * 1024 * 1024);
+        stream.Position = 0;
+        var loaded = PdfTrustedListSet.Load(stream);
+        Assert.Equal("EU", loaded.ListOfTrustedLists.Territory);
+        Assert.Equal(["FR"], loaded.Lists.Select(list => list.Territory));
     }
 
     [Fact]

@@ -38,12 +38,16 @@ var isQualified = signature.IsValid && signature.IsTrusted == true && signature.
   its signature, for a list the application checked before.
 - The service of a certificate is the one that has the certificate of its issuer, or of an issuer of the chain the
   signature embeds. [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService) gives its type, its status at the validation time of the signature (from the
-  history of the service), its name, its provider and its territory. The certificates of a service that is granted at
-  that time are trust anchors: a service that was withdrawn before the signature is not trusted.
+  history of the service), its name, its provider and its territory. The certificate of the issuer must identify the
+  service at that time: after a change of keys, the certificates of the history identify the service before the change
+  only. The service is reported when the chain of the certificate is valid at that time up to it. The certificates of a
+  service that is granted at that time are trust anchors: a service that was withdrawn before the signature is not
+  trusted.
 - [IsQualified](cref:Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus.IsQualified) is `true` for a granted qualified certificate authority (`CA/QC`) whose qualifiers
   (`Qualifications` extensions, matched on the key usage and the policies of the certificate) do not mark the
   certificate as not qualified or as a certificate for seals or website authentication, and for a qualified time stamp
-  authority (`TSA/QTST`). [Qualifiers](cref:Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus.Qualifiers) gives the qualifiers that apply.
+  authority (`TSA/QTST`). [Qualifiers](cref:Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus.Qualifiers) gives the qualifiers that apply. A qualification whose criteria
+  the library cannot evaluate (a criterion other than the key usages and the policies) withholds the qualification.
 
 ## Download the EU trusted lists
 
@@ -69,8 +73,10 @@ var cached = PdfTrustedListSet.Load(cache);
   digests in [ListOfTrustedListsSigningCertificateDigests](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.ListOfTrustedListsSigningCertificateDigests) (hexadecimal, colons and spaces ignored). The European
   Commission publishes them in the Official Journal of the European Union, and they change: the library does not
   include them, and [OpenEuAsync](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedLists.OpenEuAsync) throws `ArgumentException` without them.
-- The list of a member state that cannot be downloaded or whose signature is not valid is not trusted, and is reported in
-  [Failures](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Failures); the other lists are read. [Territories](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.Territories) restricts the lists to download.
+- The list of a member state that cannot be downloaded, whose signature is not valid, or that is out of date (past its
+  next update, or closed) is not trusted, and is reported in
+  [Failures](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Failures); the other lists are read. An out of date list of
+  trusted lists throws `InvalidDataException`. [AllowExpiredLists](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.AllowExpiredLists) reads them anyway. [Territories](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.Territories) restricts the lists to download.
 - [PdfTrustedListSet](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet) is a trust service provider for all the lists. [Save](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Save) and
   [Load](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Load) keep the lists that were checked, so that they are not downloaded for each verification: download
   them again before [NextUpdate](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList.NextUpdate).
@@ -79,8 +85,10 @@ var cached = PdfTrustedListSet.Load(cache);
 
 The signature of a list must be an enveloped XAdES signature of the whole list: one `ds:Signature` element, child of the
 root, with a reference to the document (enveloped signature and canonicalization transforms only) and a reference to its
-signed properties, whose signing certificate is the certificate of the signature. A list with another signature, two
-signatures, a reference to another element or duplicate identifiers is refused. The lists are read without DTD and
-without external entities, up to [MaxListSize](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.MaxListSize).
+signed properties, whose signing certificate is the certificate of the signature. The certificate of the signature is a
+pinned certificate of the key information that verifies the signature: the key information can hold other
+certificates. A list with another signature, two signatures, a reference to another element, or two elements with the
+identifier a reference points to is refused. The lists are read without DTD and without external entities, up to
+[MaxListSize](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.MaxListSize).
 
 The signature check uses `SignedXml`, which is not compatible with trimming and native AOT.

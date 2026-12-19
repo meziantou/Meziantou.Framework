@@ -76,6 +76,12 @@ internal static class TestTrustedListBuilder
     {
         public IReadOnlyList<(string Status, DateTimeOffset StatusStartingTime)> History { get; init; } = [];
 
+        /// <summary>Gets the certificate that identified the service in its history; <see cref="Certificate"/> by default.</summary>
+        public X509Certificate2? HistoryCertificate { get; init; }
+
+        /// <summary>Gets a criterion the library does not evaluate, added to the criteria of the qualifiers.</summary>
+        public bool HasUnknownCriterion { get; init; }
+
         public IReadOnlyList<string> AdditionalInformation { get; init; } = [];
 
         /// <summary>Gets the qualifiers of the service, and the policy of the certificates they apply to (<see langword="null"/> for all).</summary>
@@ -86,7 +92,12 @@ internal static class TestTrustedListBuilder
     public sealed record Pointer(string Territory, Uri Location, X509Certificate2 Certificate, string MimeType = TslMimeType);
 
     /// <summary>Creates the XML of a list.</summary>
-    public static string CreateList(string territory, IEnumerable<Service> services, IEnumerable<Pointer>? pointers = null, int sequenceNumber = 1)
+    /// <param name="territory">The territory of the list.</param>
+    /// <param name="services">The services of the list.</param>
+    /// <param name="pointers">The pointers to other lists.</param>
+    /// <param name="sequenceNumber">The sequence number of the list.</param>
+    /// <param name="nextUpdate">The next update of the list; in six months by default.</param>
+    public static string CreateList(string territory, IEnumerable<Service> services, IEnumerable<Pointer>? pointers = null, int sequenceNumber = 1, DateTimeOffset? nextUpdate = null)
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var scheme = new XElement(Tsl + "SchemeInformation",
@@ -107,7 +118,7 @@ internal static class TestTrustedListBuilder
                     new XElement(Tsl + "OtherInformation", new XElement(AdditionalTypes + "MimeType", pointer.MimeType)))))));
         }
 
-        scheme.Add(new XElement(Tsl + "NextUpdate", new XElement(Tsl + "dateTime", XmlConvert.ToString(now.AddMonths(6)))));
+        scheme.Add(new XElement(Tsl + "NextUpdate", new XElement(Tsl + "dateTime", XmlConvert.ToString(nextUpdate ?? DateTimeOffset.UtcNow.AddMonths(6)))));
         var root = new XElement(Tsl + "TrustServiceStatusList",
             new XAttribute("Id", "tsl-" + territory),
             new XAttribute("TSLTag", "http://uri.etsi.org/19612/TSLTag"),
@@ -119,8 +130,8 @@ internal static class TestTrustedListBuilder
             root.Add(new XElement(Tsl + "TrustServiceProviderList", new XElement(Tsl + "TrustServiceProvider",
                 new XElement(Tsl + "TSPInformation", new XElement(Tsl + "TSPName", new XElement(Tsl + "Name", new XAttribute(XNamespace.Xml + "lang", "en"), "Test provider " + territory))),
                 new XElement(Tsl + "TSPServices", list.Select(service => new XElement(Tsl + "TSPService",
-                    ServiceInformation(Tsl + "ServiceInformation", service, service.Status, service.StatusStartingTime),
-                    service.History.Count == 0 ? null : new XElement(Tsl + "ServiceHistory", service.History.Select(item => ServiceInformation(Tsl + "ServiceHistoryInstance", service, item.Status, item.StatusStartingTime)))))))));
+                    ServiceInformation(Tsl + "ServiceInformation", service, service.Certificate, service.Status, service.StatusStartingTime),
+                    service.History.Count == 0 ? null : new XElement(Tsl + "ServiceHistory", service.History.Select(item => ServiceInformation(Tsl + "ServiceHistoryInstance", service, service.HistoryCertificate ?? service.Certificate, item.Status, item.StatusStartingTime)))))))));
         }
 
         return new XDocument(new XDeclaration("1.0", "UTF-8", null), root).ToString(SaveOptions.DisableFormatting);
@@ -131,7 +142,8 @@ internal static class TestTrustedListBuilder
     /// <param name="certificate">The certificate of the signer, with its private key.</param>
     /// <param name="signingCertificateDigestOf">The certificate whose digest the signing certificate property has; the signer by default.</param>
     /// <param name="extraReference">The URI of a third reference, or <see langword="null"/>.</param>
-    public static byte[] Sign(string xml, X509Certificate2 certificate, X509Certificate2? signingCertificateDigestOf = null, string? extraReference = null)
+    /// <param name="keyInfoCertificates">Other certificates of the key information, before the certificate of the signer.</param>
+    public static byte[] Sign(string xml, X509Certificate2 certificate, X509Certificate2? signingCertificateDigestOf = null, string? extraReference = null, IEnumerable<X509Certificate2>? keyInfoCertificates = null)
     {
         var document = new XmlDocument { PreserveWhitespace = true };
         document.LoadXml(xml);
@@ -164,7 +176,14 @@ internal static class TestTrustedListBuilder
         }
 
         var keyInfo = new KeyInfo();
-        keyInfo.AddClause(new KeyInfoX509Data(certificate));
+        var data = new KeyInfoX509Data();
+        foreach (var other in keyInfoCertificates ?? [])
+        {
+            data.AddCertificate(other);
+        }
+
+        data.AddCertificate(certificate);
+        keyInfo.AddClause(data);
         signedXml.KeyInfo = keyInfo;
         signedXml.ComputeSignature();
         document.DocumentElement!.AppendChild(document.ImportNode(signedXml.GetXml(), deep: true));
@@ -192,7 +211,7 @@ internal static class TestTrustedListBuilder
 
     private static XElement Identity(X509Certificate2 certificate) => new(Tsl + "DigitalId", new XElement(Tsl + "X509Certificate", Convert.ToBase64String(certificate.RawData)));
 
-    private static XElement ServiceInformation(XName name, Service service, string status, DateTimeOffset start)
+    private static XElement ServiceInformation(XName name, Service service, X509Certificate2 identity, string status, DateTimeOffset start)
     {
         var extensions = new XElement(Tsl + "ServiceInformationExtensions");
         foreach (var information in service.AdditionalInformation)
@@ -208,13 +227,14 @@ internal static class TestTrustedListBuilder
                     new XElement(Ecc + "CriteriaList", new XAttribute("assert", "all"),
                         item.Policy is null
                             ? new XElement(Ecc + "KeyUsage", new XElement(Ecc + "KeyUsageBit", new XAttribute("name", "nonRepudiation"), "true"))
-                            : new XElement(Ecc + "PolicySet", new XElement(Ecc + "PolicyIdentifier", new XElement(Xades + "Identifier", item.Policy)))))))));
+                            : new XElement(Ecc + "PolicySet", new XElement(Ecc + "PolicyIdentifier", new XElement(Xades + "Identifier", item.Policy))),
+                        service.HasUnknownCriterion ? new XElement(Ecc + "CertSubjectDNAttribute", new XElement(Ecc + "AttributeOID", "2.5.4.10")) : null))))));
         }
 
         return new XElement(name,
             new XElement(Tsl + "ServiceTypeIdentifier", service.Type),
             new XElement(Tsl + "ServiceName", new XElement(Tsl + "Name", new XAttribute(XNamespace.Xml + "lang", "en"), "Test service " + service.Certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false))),
-            new XElement(Tsl + "ServiceDigitalIdentity", Identity(service.Certificate)),
+            new XElement(Tsl + "ServiceDigitalIdentity", Identity(identity)),
             new XElement(Tsl + "ServiceStatus", status),
             new XElement(Tsl + "StatusStartingTime", XmlConvert.ToString(start)),
             extensions.HasElements ? extensions : null);

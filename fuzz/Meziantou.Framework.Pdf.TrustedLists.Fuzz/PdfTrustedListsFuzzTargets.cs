@@ -66,7 +66,7 @@ public static class PdfTrustedListsFuzzTargets
         var (_, _, certificate) = Certificates.Value;
         if (list.GetTrustService(certificate, [], Time) is { } status)
         {
-            FuzzAssert.True(status.TrustAnchors.Count == 1 && list.Services.Any(service => service.Certificates.Contains(status.TrustAnchors[0])), "The anchor of a service is not a certificate of the service");
+            FuzzAssert.True(status.TrustAnchors.Count == 1 && list.Services.Any(service => service.Certificates.Contains(status.TrustAnchors[0]) || service.History.Any(item => item.Certificates.Contains(status.TrustAnchors[0]))), "The anchor of a service is not a certificate of the service");
             FuzzAssert.False(status.IsQualified && !status.IsGranted, "A service that is not granted is qualified");
         }
 
@@ -148,6 +148,7 @@ public static class PdfTrustedListsFuzzTargets
         yield return ("empty", CreateList("FR", []));
         yield return ("granted", CreateList("FR", [new Service(authority, Granted, start) { AdditionalInformation = [ForeSignatures] }]));
         yield return ("withdrawn", CreateList("FR", [new Service(authority, Withdrawn, start.AddMonths(6)) { History = [(Granted, start)] }]));
+        yield return ("unknown-criterion", CreateList("FR", [new Service(authority, Granted, start) { Qualifiers = [(QcForESig, null)], HasUnknownCriterion = true }]));
         yield return ("qualifiers", CreateList("FR", [new Service(authority, Granted, start) { Qualifiers = [(QcForESeal, "0.4.0.194112.1.3"), (QcWithQscd, null), (QcForESig, "0.4.0.194112.1.2")] }]));
         yield return ("list-of-lists", CreateList("EU", [], [new Pointer("FR", new Uri("https://lists.example.com/fr.xml"), authority), new Pointer("FR", new Uri("https://lists.example.com/fr.pdf"), authority, "application/pdf")]));
     }

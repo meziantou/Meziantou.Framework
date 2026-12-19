@@ -534,10 +534,13 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData(5)]
     [InlineData(10)]
     [InlineData(25)]
+    [InlineData(75)]
     [InlineData(80)]
     [InlineData(95)]
+    [InlineData(145)]
     [InlineData(150)]
     [InlineData(165)]
     public void Pages_FloatPrintedBeforeAPageOfAnotherWidthIsNotPrintedAgain(int leadHeight)

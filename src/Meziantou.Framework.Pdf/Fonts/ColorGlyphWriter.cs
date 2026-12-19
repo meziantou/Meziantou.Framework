@@ -22,6 +22,9 @@ internal sealed class ColorGlyphWriter
     // The samples of each side of the grid of a gradient that is sampled
     private const int GridSize = 64;
 
+    // The number of intervals between two stops of different opacities in the function of the colors of a shading
+    private const int PremultipliedSteps = 16;
+
     private readonly PdfDocument _document;
     private readonly EmbeddedPdfFont _font;
     private readonly Dictionary<long, PdfExtGState> _opacities = [];
@@ -340,6 +343,8 @@ internal sealed class ColorGlyphWriter
                 DrawMasked(target, destination, source, inverted: true);
                 break;
 
+            // The two parts of these modes are added (Porter-Duff): PDF composes them with source over, which is exact where
+            // the layers are opaque or transparent, and lets their translucent overlap fade (PDF has no additive composition)
             case ColorCompositeMode.SourceAtop:
                 DrawMasked(target, destination, source, inverted: true);
                 DrawMasked(target, source, destination, inverted: false);
@@ -585,14 +590,36 @@ internal sealed class ColorGlyphWriter
 
     private static PdfFunction CreateFunction(GradientStop[] stops, bool alpha)
     {
-        var values = new (double Position, PdfColor Color)[stops.Length];
+        var values = new List<(double Position, PdfColor Color)>(stops.Length);
         for (var i = 0; i < stops.Length; i++)
         {
             var stop = stops[i];
-            values[i] = (stop.Offset, alpha ? PdfColor.FromGray(Clamp(stop.Alpha)) : PdfColor.FromRgb(Clamp(stop.Red), Clamp(stop.Green), Clamp(stop.Blue)));
+            values.Add((stop.Offset, alpha ? PdfColor.FromGray(Clamp(stop.Alpha)) : PdfColor.FromRgb(Clamp(stop.Red), Clamp(stop.Green), Clamp(stop.Blue))));
+
+            // The renderers of the fonts interpolate the colors multiplied by their opacity, and the shading interpolates
+            // the colors and the opacities (the soft mask) separately: between two stops of different opacities, the
+            // colors of intermediate stops follow the interpolation of the fonts
+            if (!alpha && i + 1 < stops.Length && stops[i + 1].Alpha != stop.Alpha && stops[i + 1].Offset > stop.Offset)
+            {
+                var next = stops[i + 1];
+                for (var step = 1; step < PremultipliedSteps; step++)
+                {
+                    var u = step / (double)PremultipliedSteps;
+                    var mixed = stop.Alpha + (u * (next.Alpha - stop.Alpha));
+                    if (!(mixed > 0))
+                        continue;
+
+                    values.Add((
+                        stop.Offset + (u * (next.Offset - stop.Offset)),
+                        PdfColor.FromRgb(
+                            Clamp(((stop.Red * stop.Alpha) + (u * ((next.Red * next.Alpha) - (stop.Red * stop.Alpha)))) / mixed),
+                            Clamp(((stop.Green * stop.Alpha) + (u * ((next.Green * next.Alpha) - (stop.Green * stop.Alpha)))) / mixed),
+                            Clamp(((stop.Blue * stop.Alpha) + (u * ((next.Blue * next.Alpha) - (stop.Blue * stop.Alpha)))) / mixed))));
+                }
+            }
         }
 
-        return PdfFunction.Gradient(values);
+        return PdfFunction.Gradient([.. values]);
     }
 
     /// <summary>Gets the color of a gradient at a point of the space of its paint, as the renderers of the fonts do.</summary>

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using Meziantou.Framework.Fonts;
+using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -1085,6 +1086,69 @@ public sealed class PdfFontTests
         Assert.Equal(text.GetTextWidth("Office ", 20) + emoji.GetTextWidth("\U0001F600", 20) + text.GetTextWidth(" AVATAR", 20), text.GetTextWidth("Office \U0001F600 AVATAR", 20, [emoji]), 6);
         Assert.Throws<ArgumentException>(() => page.CreateContentBuilder().BeginText().ShowText("\u0E01", text, 20, [emoji]));
         Assert.True(CountColoredPixels(reopened) > 100);
+    }
+
+    [Fact]
+    public void FallbackFontsHandleVariationSequencesOfTheCmapTable()
+    {
+        var text = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var emoji = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 100));
+
+        // The emoji font has no glyph for U+FE0F: it maps the sequences in the format 14 of its cmap table
+        page.CreateContentBuilder()
+            .BeginText()
+            .MoveTextPosition(10, 40)
+            .ShowText("I \u2764\uFE0F #\uFE0F 1", text, 20, [emoji])
+            .EndText();
+
+        // "#" followed by U+FE0F is the emoji of the color font, although the text font has "#"
+        Assert.Equal(text.GetTextWidth("a", 20) + emoji.GetTextWidth("#\uFE0F", 20), text.GetTextWidth("a#\uFE0F", 20, [emoji]), 6);
+        Assert.Equal(text.GetTextWidth("a#", 20), text.GetTextWidth("a#", 20, [emoji]), 6);
+        Assert.Equal(text.GetTextWidth("I \u2764", 20, [emoji]), text.GetTextWidth("I \u2764\uFE0F", 20, [emoji]), 6);
+        Assert.True(CountColoredPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]) > 50);
+    }
+
+    [Fact]
+    public void GradientsBetweenStopsOfDifferentOpacitiesInterpolateTheColorsMultipliedByTheirOpacity()
+    {
+        // From a transparent red to an opaque green: midway, the color is green at half opacity, not a mix of red and green
+        var builder = FontSamples.ColorPaints(('D', new FontColorPaint.Glyph(3, new FontColorPaint.Linear(new FontColorLine(0, (0, 0, 0), (1, 1, 1)), 128, 0, 896, 0, 128, 768))));
+        var font = PdfFont.Load(builder.Build());
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(120, 100));
+
+        // 1024 units per em at 102.4 points: a unit is a tenth of a point, the glyph covers (22.8, 10)-(99.6, 86.8)
+        page.CreateContentBuilder().DrawText("D", font, 102.4, 10, 10);
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        var middle = image.Frames[0][61, 52];
+        Assert.InRange(middle.R, 100, 160);
+        Assert.InRange(middle.G, 230, 255);
+        Assert.InRange(middle.B, 100, 160);
+    }
+
+    [Theory]
+    [InlineData(9, 0xFFFFFF, 0xFF0000)] // Source atop: the source inside the backdrop
+    [InlineData(10, 0xFF0000, 0x00FF00)] // Destination atop: the backdrop inside the source, and the rest of the source
+    [InlineData(11, 0xFF0000, 0xFFFFFF)] // Xor: the parts where only one of them is
+    public void OpaqueLayersAreComposed(int mode, int ring, int center)
+    {
+        // The source is the red outer rectangle (128, 0)-(896, 768), the backdrop the green inner one (384, 256)-(640, 512)
+        var paint = new FontColorPaint.Composite(new FontColorPaint.Glyph(3, new FontColorPaint.Solid(0)), mode, new FontColorPaint.Glyph(5, new FontColorPaint.Solid(1)));
+        var font = PdfFont.Load(FontSamples.ColorPaints(('D', paint)).Build());
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(120, 100)).CreateContentBuilder().DrawText("D", font, 102.4, 10, 10);
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        foreach (var (x, y, color) in new[] { (30, 20, ring), (61, 52, center) })
+        {
+            var pixel = image.Frames[0][x, y];
+            Assert.InRange(pixel.R, Math.Max(0, (color >> 16) - 10), Math.Min(255, (color >> 16) + 10));
+            Assert.InRange(pixel.G, Math.Max(0, ((color >> 8) & 0xFF) - 10), Math.Min(255, ((color >> 8) & 0xFF) + 10));
+            Assert.InRange(pixel.B, Math.Max(0, (color & 0xFF) - 10), Math.Min(255, (color & 0xFF) + 10));
+        }
     }
 
     private static int CountColoredPixels(PdfPage page)

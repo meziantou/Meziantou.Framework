@@ -14,7 +14,7 @@
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Pdf.Fixtures\encryption\*.pdf" LogicalName="document-seeds/encryption/%(FileName)%(Extension)" Link="Seeds\encryption\%(FileName)%(Extension)" />
 
     <!-- The fonts the texts are broken into lines with -->
-    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans\NotoSans-Regular.subset.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-naskh-arabic\NotoNaskhArabic-Regular.subset.ttf" LogicalName="%(FileName)%(Extension)" Link="Fonts\%(FileName)%(Extension)" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans\NotoSans-Regular.subset.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-naskh-arabic\NotoNaskhArabic-Regular.subset.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-color-emoji\Noto-COLRv1.subset.ttf" LogicalName="%(FileName)%(Extension)" Link="Fonts\%(FileName)%(Extension)" />
     <!-- The color fonts of the tests of the Type 3 glyphs -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\twemoji_smiley-*;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\color-fonts\test_glyphs-glyf_colr_1.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\color-*.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\synthetic\bitmap-boxes.ttf" LogicalName="color-fonts/%(FileName)%(Extension)" Link="Fonts\%(FileName)%(Extension)" />
   </ItemGroup>

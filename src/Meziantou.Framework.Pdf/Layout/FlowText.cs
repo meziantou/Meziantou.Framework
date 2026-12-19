@@ -185,6 +185,22 @@ internal static class FlowText
 
         private void AddLongWord(int start, int end)
         {
+            // The word is hyphenated once, from its start, which is before the text when its first part ends the line above
+            var wordStart = -1;
+            var wordEnd = -1;
+            var positionCount = 0;
+            if (hyphenator is not null)
+            {
+                var first = start;
+                while (first > 0 && HyphenationBreaker.IsWordCharacterAt(text, char.IsLowSurrogate(text[first - 1]) && first >= 2 ? first - 2 : first - 1))
+                {
+                    first -= char.IsLowSurrogate(text[first - 1]) && first >= 2 ? 2 : 1;
+                }
+
+                (wordStart, wordEnd) = HyphenationBreaker.FindWord(text, first, end);
+                positionCount = HyphenationBreaker.Hyphenate(hyphenator, text.AsSpan(wordStart, wordEnd - wordStart), ref _hyphenPositions);
+            }
+
             var pieceStart = start;
             while (true)
             {
@@ -193,9 +209,10 @@ internal static class FlowText
                     break;
 
                 // The piece that fits ends with a hyphen, at a hyphenation point, or between two grapheme clusters
-                var hyphenate = TryHyphenate(pieceStart, pieceStart, end, out var hyphenIndex);
-                if (hyphenate)
+                var hyphenate = false;
+                if (positionCount > 0 && HyphenationBreaker.TryFindBreak(_hyphenPositions.AsSpan(0, positionCount), wordStart, wordEnd, pieceStart, (Context: this, LineStart: pieceStart), static (state, candidate) => state.Context.FitsHyphenated(state.LineStart, candidate), out var hyphenIndex))
                 {
+                    hyphenate = true;
                     pieceEnd = hyphenIndex;
                 }
 
@@ -210,17 +227,18 @@ internal static class FlowText
         /// <summary>Gets the end of the grapheme clusters from the start of a text that fit the line, at least one cluster, or the end of the text when it fits.</summary>
         private int GetFittingClusters(int start, int end)
         {
+            // The clusters are read in place, up to the first one that does not fit
             var pieceWidth = 0d;
-            var enumerator = StringInfo.GetTextElementEnumerator(text[start..end]);
-            while (enumerator.MoveNext())
+            var elementStart = start;
+            while (elementStart < end)
             {
-                var elementStart = start + enumerator.ElementIndex;
-                var elementEnd = elementStart + ((string)enumerator.Current).Length;
+                var elementEnd = elementStart + Math.Max(1, StringInfo.GetNextTextElementLength(text.AsSpan(elementStart, end - elementStart)));
                 var elementWidth = Measure(elementStart, elementEnd);
                 if (pieceWidth > 0 && elementWidth > 0 && pieceWidth + elementWidth > width)
                     return elementStart;
 
                 pieceWidth += elementWidth;
+                elementStart = elementEnd;
             }
 
             return end;

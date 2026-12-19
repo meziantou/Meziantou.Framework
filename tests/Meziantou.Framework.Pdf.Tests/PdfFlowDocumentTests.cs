@@ -537,6 +537,31 @@ public sealed class PdfFlowDocumentTests
     }
 
     [Fact]
+    public void AWordOverSeveralLinesIsHyphenatedOnce()
+    {
+        var hyphenator = new RecordingHyphenator(PdfDictionaryHyphenator.FromLanguage("en")!);
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(70, 300), MarginLeft = 10, MarginRight = 10, Hyphenate = true, Hyphenator = hyphenator })
+            .Paragraph("incomprehensibilities");
+
+        var lines = PdfDocument.Open(flow.Build().ToByteArray()).Pages[0].ExtractTextLayout().Lines.Select(line => line.Text).ToList();
+
+        Assert.HasCountGreaterThanOrEqual(3, lines);
+        Assert.Equal("incomprehensibilities", string.Concat(lines).Replace("-", "", StringComparison.Ordinal));
+        Assert.Equal(["incomprehensibilities"], hyphenator.Words);
+    }
+
+    private sealed class RecordingHyphenator(IPdfHyphenator inner) : IPdfHyphenator
+    {
+        public List<string> Words { get; } = [];
+
+        public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
+        {
+            Words.Add(word.ToString());
+            return inner.Hyphenate(word, breakPositions);
+        }
+    }
+
+    [Fact]
     public void TheParagraphsAreHyphenatedWithTheHyphenatorOfTheirStyle()
     {
         var hyphenator = new PdfPatternHyphenator(Hyphenator.Parse("a1b"));
@@ -677,6 +702,25 @@ public sealed class PdfFlowDocumentTests
 
         Assert.NotNull(bounds);
         Assert.True(bounds.Value.Bottom >= 30 - 1e-6 && bounds.Value.Top < 270, bounds.ToString());
+    }
+
+    [Fact]
+    public void ADrawingInARepeatedHeaderRowIsDrawnOnEachPage()
+    {
+        var pages = new List<PdfPage>();
+        var flow = new PdfFlowDocument(SmallPages).Table(table =>
+        {
+            table.Columns(1, 1).HeaderRow(row => row.Cell(cell => cell.Drawing(20, 10, context => pages.Add(context.Page))).Cell("Value"));
+            for (var i = 0; i < 40; i++)
+            {
+                table.Row("Row " + i.ToString(CultureInfo.InvariantCulture), "Value");
+            }
+        });
+
+        var document = flow.Build();
+
+        Assert.True(document.Pages.Count > 1);
+        Assert.Equal(document.Pages, pages);
     }
 
     [Fact]

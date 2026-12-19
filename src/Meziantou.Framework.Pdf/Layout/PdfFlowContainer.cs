@@ -108,7 +108,7 @@ public class PdfFlowContainer
     /// </summary>
     /// <param name="width">The width of the drawing, in points.</param>
     /// <param name="height">The height of the drawing, in points.</param>
-    /// <param name="draw">The function that draws in the box of the drawing (<see cref="PdfFlowDrawingContext.Bounds"/>), with the content builder of its page. It is called once, when the document is built.</param>
+    /// <param name="draw">The function that draws in the box of the drawing (<see cref="PdfFlowDrawingContext.Bounds"/>), with the content builder of its page. It is called when the document is built, once for each place the drawing is shown: a drawing in the header rows of a table is drawn again on each page where they are repeated.</param>
     /// <param name="alternateDescription">The description of the drawing, which screen readers read, or <see langword="null"/> for a decoration, which is an artifact of the tagged documents.</param>
     /// <returns>The container.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not a positive finite number.</exception>

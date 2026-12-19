@@ -421,10 +421,6 @@ namespace Meziantou.Framework.Pdf
         public static bool operator !=(Meziantou.Framework.Pdf.PdfColor left, Meziantou.Framework.Pdf.PdfColor right) => throw null;
     }
 
-    public enum PdfColorGlyphs
-    {
-        Auto = 0,
-        Monochrome = 1,
     public sealed class PdfColorConversionOptions
     {
         public bool ConvertImages { get => throw null; set { } }
@@ -442,6 +438,12 @@ namespace Meziantou.Framework.Pdf
         public int ImageCount { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> KeptColors { get => throw null; }
         public int ShadingCount { get => throw null; }
+    }
+
+    public enum PdfColorGlyphs
+    {
+        Auto = 0,
+        Monochrome = 1,
     }
 
     public sealed class PdfColorantUsage

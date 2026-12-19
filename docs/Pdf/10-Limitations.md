@@ -19,7 +19,9 @@ description: What the library does not do, so that you can plan around it.
   need an embedded font.
 - The glyphs of the `SVG ` table of a font are drawn as their outlines. In the other color glyphs, the parts that have
   the color of the text take it only in solid colors: in a gradient, they are black. The `plus` composition mode of
-  `COLR` is drawn as `source over`. The grayscale bitmaps of a font without outlines are drawn in black. A variable font is embedded as static fonts, one per instance used, and CFF2 outlines as
+  `COLR` is drawn as `source over`, and the translucent overlap of the two layers of the `source atop`,
+  `destination atop` and `xor` modes is fainter than it should be (PDF has no additive composition). The grayscale
+  bitmaps of a font without outlines are drawn in black. A variable font is embedded as static fonts, one per instance used, and CFF2 outlines as
   CFF: see [Variable fonts](03-CreatingDocuments/04-Fonts.md#variable-fonts).
 - The appearances the API writes for the values of form fields use the font of their default appearance when the form
   knows it, otherwise the standard 14 fonts: the fields of a saved document that use an embedded font need the font

@@ -541,7 +541,26 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     /// <summary>Indicates whether a character is not shown, so that a font without its glyph can still show the text: controls and formatting characters.</summary>
-    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format;
+    // The variation selectors the font has no glyph for are not shown, like the format characters: the cmap table maps the
+    // sequences it supports (format 14)
+    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format || FontFallback.IsVariationSelector(rune.Value);
+
+    internal override bool HasVariationSequences(string text)
+    {
+        var previous = -1;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (FontFallback.IsVariationSelector(rune.Value))
+            {
+                if (previous < 0 || Face.MapVariation(previous, rune.Value, out _) == CmapVariation.NotFound)
+                    return false;
+            }
+
+            previous = rune.Value;
+        }
+
+        return previous >= 0;
+    }
 
     private ArgumentException CreateMissingGlyphException(Rune rune, string parameterName)
     {

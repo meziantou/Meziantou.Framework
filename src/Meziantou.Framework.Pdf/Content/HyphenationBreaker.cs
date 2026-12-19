@@ -49,27 +49,44 @@ internal static class HyphenationBreaker
     /// <exception cref="InvalidOperationException">The hyphenator returned an invalid number of positions.</exception>
     public static bool TryFindBreak<TState>(IPdfHyphenator hyphenator, string text, int wordStart, int wordEnd, int lineStart, ref int[] positions, TState state, Func<TState, int, bool> fits, out int hyphenIndex)
     {
-        hyphenIndex = -1;
-        if (wordEnd - wordStart < 2)
-            return false;
+        var count = Hyphenate(hyphenator, text.AsSpan(wordStart, wordEnd - wordStart), ref positions);
+        return TryFindBreak(positions.AsSpan(0, count), wordStart, wordEnd, lineStart, state, fits, out hyphenIndex);
+    }
 
-        var word = text.AsSpan(wordStart, wordEnd - wordStart);
+    /// <summary>Gets the positions of a word before which a hyphen can be inserted, in an array reused for the next words.</summary>
+    /// <returns>The number of positions, at the start of <paramref name="positions"/>.</returns>
+    /// <exception cref="InvalidOperationException">The hyphenator returned an invalid number of positions.</exception>
+    public static int Hyphenate(IPdfHyphenator hyphenator, ReadOnlySpan<char> word, ref int[] positions)
+    {
+        if (word.Length < 2)
+            return 0;
+
         if (positions.Length < word.Length)
         {
             positions = new int[word.Length];
         }
 
-        // The array of the positions is reused for the next words: the rest of a long word is hyphenated for each line
         var buffer = positions.AsSpan(0, word.Length);
         buffer.Clear();
         var count = hyphenator.Hyphenate(word, buffer);
         if (count < 0 || count > buffer.Length)
             throw new InvalidOperationException("The hyphenator returned an invalid number of positions");
 
-        for (var i = count - 1; i >= 0; i--)
+        return count;
+    }
+
+    /// <summary>
+    /// Finds the last position of the hyphenation of a word where the line can end with a hyphen: after
+    /// <paramref name="lineStart"/>, and accepted by a function, which measures the line from its start to the position,
+    /// with the hyphen.
+    /// </summary>
+    public static bool TryFindBreak<TState>(ReadOnlySpan<int> positions, int wordStart, int wordEnd, int lineStart, TState state, Func<TState, int, bool> fits, out int hyphenIndex)
+    {
+        hyphenIndex = -1;
+        for (var i = positions.Length - 1; i >= 0; i--)
         {
-            var position = buffer[i];
-            if (position <= 0 || position >= word.Length)
+            var position = positions[i];
+            if (position <= 0 || position >= wordEnd - wordStart)
                 continue;
 
             var candidate = wordStart + position;

@@ -90,12 +90,16 @@ page.CreateContentBuilder()
 ```
 <!-- endref -->
 
+- A grapheme cluster with a variation selector, such as an emoji followed by U+FE0F, is shown with the first font that
+  has the variation sequence in its `cmap` table (format 14), then with the first font that has its characters. A
+  variation selector the font has no glyph for is not shown.
 - The color glyphs are Type 3 glyphs, the other glyphs of the font stay in its embedded subset: a text mixes both.
   The text is still extracted, searched and copied.
 - The parts of a glyph that have the color of the text (the foreground of `COLR`) take the fill color of the text.
 - The layers of a glyph are transparency groups, composed with the blend modes of PDF; the other composition modes
   are made of soft masks. A gradient that a PDF shading cannot draw as the font does (a sweep, a gradient that repeats
-  or reflects) is sampled on a grid, and a gradient whose stops have different opacities gets a soft mask.
+  or reflects) is sampled on a grid, and a gradient whose stops have different opacities gets a soft mask. Between
+  such stops, the colors are interpolated multiplied by their opacity, as the fonts are rendered.
 - [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) with fallback fonts measures the text as it is shown. The text style of a flow document has fallback
   fonts too: see [Flow documents](10-FlowDocuments.md#fonts-and-emojis).
 - Set [ColorGlyphs](cref:Meziantou.Framework.Pdf.PdfFontOptions.ColorGlyphs) to [PdfColorGlyphs.Monochrome](cref:Meziantou.Framework.Pdf.PdfColorGlyphs.Monochrome) to draw every glyph as its outline, in the color of the

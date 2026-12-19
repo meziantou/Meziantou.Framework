@@ -91,6 +91,8 @@ var document = flow.Build();
 - [PdfFlowDrawingContext](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext) gives the page, its content builder, the box of the drawing on the page and its scale. A drawing
   wider than its column, or taller than a page, is scaled down: its box is smaller than its size, and the callback draws
   in it. The graphics state is saved before the callback and restored after it.
+- The callback is called when the document is built, once for each place of the drawing: a drawing in the header rows
+  of a table is drawn on each page where they are repeated.
 - The drawing is a `Figure` of the structure tree, with its alternate description; without one, it is an artifact.
   [StructureElement](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext.StructureElement) is the figure, to tag what the callback draws.
 - A drawing does not break across pages: it moves to the next page when it does not fit the rest of the current one.

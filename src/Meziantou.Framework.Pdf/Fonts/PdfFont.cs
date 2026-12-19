@@ -172,6 +172,9 @@ public abstract class PdfFont
     /// </summary>
     internal virtual bool HasCharacterWidths => false;
 
+    /// <summary>Gets a value indicating whether the font has a glyph for each variation sequence of a text (a character followed by a variation selector), in the format 14 of its <c>cmap</c> table.</summary>
+    internal virtual bool HasVariationSequences(string text) => false;
+
     /// <summary>Gets the width of a character in glyph space units, when the font has a glyph for it.</summary>
     /// <remarks>Only when <see cref="HasCharacterWidths"/> is <see langword="true"/>. A surrogate has no width.</remarks>
     internal virtual bool TryGetCharacterWidth(char character, out int width)

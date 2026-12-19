@@ -196,12 +196,24 @@ public static partial class GeoFuzzTargets
             var features = 0;
             var names = 0;
             var isFeatureCollection = false;
+            var isInvalidType = false;
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (NameEquals(property, "type"))
                 {
                     types++;
-                    isFeatureCollection = property.Value.ValueKind is JsonValueKind.String && property.Value.ValueEquals("FeatureCollection");
+                    isInvalidType = false;
+                    try
+                    {
+                        isFeatureCollection = property.Value.ValueKind is JsonValueKind.String && property.Value.ValueEquals("FeatureCollection");
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                    {
+                        // An escaped unpaired surrogate in the type: both readers reject it when it is the only type, and the
+                        // other members are still counted
+                        isFeatureCollection = false;
+                        isInvalidType = true;
+                    }
                 }
                 else if (NameEquals(property, "features"))
                 {
@@ -213,11 +225,11 @@ public static partial class GeoFuzzTargets
                 }
             }
 
-            return types > 1 || features > 1 || names > 1 || (features is 1 && !isFeatureCollection);
+            return types > 1 || features > 1 || names > 1 || (features is 1 && !isFeatureCollection && !isInvalidType);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
         {
-            // Invalid JSON, or an escaped unpaired surrogate in the type
+            // Invalid JSON
             return false;
         }
 

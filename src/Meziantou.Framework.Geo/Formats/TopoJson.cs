@@ -30,7 +30,8 @@ namespace Meziantou.Framework.Geo;
 /// in either direction, are written once. The rings are also cut at their first position, so they are read back
 /// starting at the same position. It closes the rings that are not, writes the altitudes as a third value (which GDAL
 /// does not read), the identifiers as strings, and the properties as <see cref="GeoJson"/> does. Without
-/// <see cref="TopoJsonWriterOptions.Quantization"/>, the features are read back as they were written; with it, the
+/// <see cref="TopoJsonWriterOptions.Quantization"/>, the features are read back as they were written (a -0 coordinate is
+/// written as 0); with it, the
 /// positions are rounded to a grid and the arcs delta-encoded.
 /// </para>
 /// </remarks>

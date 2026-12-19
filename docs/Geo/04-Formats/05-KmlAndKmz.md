@@ -69,10 +69,11 @@ using (var stream = File.OpenRead("trip.kmz"))
 ## What the writer writes
 
 - A KML 2.2 document with a `Placemark` per feature, also for the features without a geometry.
-- The `name` and `description` of a placemark come from the string properties named by
+- The `name` and `description` of a placemark are the text of the properties named by
   [NameProperty](cref:Meziantou.Framework.Geo.KmlWriterOptions.NameProperty) and
   [DescriptionProperty](cref:Meziantou.Framework.Geo.KmlWriterOptions.DescriptionProperty) (`name` and `description`
-  by default). The other properties are `ExtendedData` items, as text.
+  by default), whatever their type: a number is written as it would be in an `ExtendedData` item, and is read back as a
+  string. The other properties are `ExtendedData` items, as text.
 - The identifier is written when it is a valid XML identifier: a number, such as the `id` of a GeoJSON feature, is
   not.
 - A geometry with altitudes gets the `absolute` altitude mode; otherwise, Google Earth draws it on the ground.

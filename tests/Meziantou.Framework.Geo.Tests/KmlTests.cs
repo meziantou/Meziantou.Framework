@@ -343,12 +343,35 @@ public sealed class KmlTests
         Assert.Equal(
             """<?xml version="1.0" encoding="utf-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>T</name><description>a ]]&gt; &lt;b&gt;</description><ExtendedData><Data name="name"><value>5</value></Data></ExtendedData><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>""",
             Kml.Format(features, new KmlWriterOptions { NameProperty = "title", DescriptionProperty = "text" }));
+        Assert.Contains("<Placemark><name>5</name><ExtendedData>", Kml.Format(features), StringComparison.Ordinal);
         Assert.Contains("""<Data name="title"><value>T</value></Data>""", Kml.Format(features, new KmlWriterOptions { NameProperty = null }));
         Assert.Contains("<Document>\n    <Placemark>", Kml.Format(features, new KmlWriterOptions { Indented = true }));
 
         using var stream = new MemoryStream();
         Kml.Write(features, stream);
         Assert.Equal((byte)'<', stream.ToArray()[0]);
+    }
+
+    [Fact]
+    public void Format_NonStringName()
+    {
+        const string Source = """
+            <kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+              <Schema id="places"><SimpleField name="name" type="int" /><SimpleField name="visited" type="bool" /></Schema>
+              <Placemark><ExtendedData><SchemaData schemaUrl="#places"><SimpleData name="name">1</SimpleData><SimpleData name="visited">1</SimpleData></SchemaData></ExtendedData></Placemark>
+            </Document></kml>
+            """;
+        var features = Kml.Parse(Source);
+        Assert.Equal(1d, features[0].Properties["name"]);
+
+        // The name is written as an element, as it is read back as a string either way
+        var kml = Kml.Format(features);
+        Assert.Equal(
+            """<?xml version="1.0" encoding="utf-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>1</name><ExtendedData><Data name="visited"><value>true</value></Data></ExtendedData></Placemark></Document></kml>""",
+            kml);
+        Assert.Equal(kml, Kml.Format(Kml.Parse(kml)));
+        Assert.Contains("<Placemark><name>true</name></Placemark>", Kml.Format([new GeoFeature(geometry: null, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = true })]), StringComparison.Ordinal);
+        Assert.Contains("<Placemark />", Kml.Format([new GeoFeature(geometry: null, new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = null })]), StringComparison.Ordinal);
     }
 
     [Fact]

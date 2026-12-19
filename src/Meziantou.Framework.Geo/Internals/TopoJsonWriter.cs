@@ -70,10 +70,10 @@ internal sealed class TopoJsonWriter
         if (_bounds is { } bounds)
         {
             writer.WriteStartArray("bbox");
-            writer.WriteNumberValue(bounds.West);
-            writer.WriteNumberValue(bounds.South);
-            writer.WriteNumberValue(bounds.East);
-            writer.WriteNumberValue(bounds.North);
+            WriteCoordinate(writer, bounds.West);
+            WriteCoordinate(writer, bounds.South);
+            WriteCoordinate(writer, bounds.East);
+            WriteCoordinate(writer, bounds.North);
             writer.WriteEndArray();
             if (_quantized)
             {
@@ -83,8 +83,8 @@ internal sealed class TopoJsonWriter
                 writer.WriteNumberValue(_scaleY);
                 writer.WriteEndArray();
                 writer.WriteStartArray("translate");
-                writer.WriteNumberValue(bounds.West);
-                writer.WriteNumberValue(bounds.South);
+                WriteCoordinate(writer, bounds.West);
+                WriteCoordinate(writer, bounds.South);
                 writer.WriteEndArray();
                 writer.WriteEndObject();
             }
@@ -439,17 +439,21 @@ internal sealed class TopoJsonWriter
         }
         else
         {
-            writer.WriteNumberValue(position.Longitude);
-            writer.WriteNumberValue(position.Latitude);
+            WriteCoordinate(writer, position.Longitude);
+            WriteCoordinate(writer, position.Latitude);
         }
 
         if (position.Altitude is { } altitude)
         {
-            writer.WriteNumberValue(altitude);
+            WriteCoordinate(writer, altitude);
         }
 
         writer.WriteEndArray();
     }
+
+    // -0 is written as 0: it is the same coordinate, and the positions that differ only by the sign of a zero are
+    // merged, so the bounds must not keep a sign that no written position has. Adding 0 turns -0 into 0.
+    private static void WriteCoordinate(Utf8JsonWriter writer, double value) => writer.WriteNumberValue(value + 0d);
 
     private sealed class TopoPath(int[] ids, bool isRing)
     {

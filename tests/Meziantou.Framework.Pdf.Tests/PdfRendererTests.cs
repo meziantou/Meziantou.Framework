@@ -1064,6 +1064,31 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void ClipsBeyondTheDepthLimitChargeTheirIntersectionToThePage()
+    {
+        // Sixteen nested clips, then text objects that clip with glyphs stacked on each other: each one is intersected with
+        // the innermost clip, which collects their segments. The work of the intersections counts in the operations of the page
+        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+            string.Concat(Enumerable.Repeat("BT /F1 40 Tf 7 Tr -20 Tc 10 40 Td (ABCDEFGHIJKLMNOPQRSTUVWXYZ) Tj ET ", 8)) +
+            "1 0 0 rg 0 0 100 100 re f";
+        var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 }));
+    }
+
+    [Fact]
+    public void LineWidthsBeyondTheCoordinatesOfTheCanvasAreDrawnAsWideAsTheyGo()
+    {
+        // The width of the line is beyond 2^24: the line covers the page, above and below the segment
+        using var image = RenderHandWritten("1 0 0 RG 525162414815.5 w 40 50 m 60 50 l S");
+
+        AssertColor(Pixel(image, 50, 5), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 95), 255, 0, 0);
+        AssertColor(Pixel(image, 10, 50), 255, 255, 255);
+    }
+
+    [Fact]
     public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
     {
         // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too
@@ -2683,6 +2708,44 @@ public sealed class PdfRendererTests
         var pixels = new Rgba32[image.Width * image.Height];
         image.Frames[0].CopyPixelDataTo(pixels);
         return pixels;
+    }
+
+    [Fact]
+    public void ExplicitMaskOfAHigherResolutionThanItsImage_KeepsItsResolution()
+    {
+        // A red image of one pixel painted through a 2 x 2 checkerboard: 0 paints, 1 masks (8.9.6.3)
+        var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("ÿ\u0000\u0000", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Mask 6 0 R"),
+                HandWrittenPdf.Stream("@\u0080", " /Type /XObject /Subtype /Image /Width 2 /Height 2 /ImageMask true /BitsPerComponent 1"),
+            ]);
+
+        AssertColor(Pixel(image, 25, 75), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 75), 255, 255, 255);
+        AssertColor(Pixel(image, 25, 25), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 25), 255, 0, 0);
+    }
+
+    [Fact]
+    public void SoftMaskWithAMatteOfAHigherResolutionThanItsImage_KeepsItsResolution()
+    {
+        // A red image of one pixel painted through a 2 x 2 soft mask with a matte color (11.6.5.3)
+        var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("ÿ\u0000\u0000", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R"),
+                HandWrittenPdf.Stream("ÿ\u0000\u0000ÿ", " /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Matte [0 0 0]"),
+            ]);
+
+        AssertColor(Pixel(image, 25, 75), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 75), 255, 255, 255);
+        AssertColor(Pixel(image, 25, 25), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 25), 255, 0, 0);
     }
 
     private static Image<Rgba32> Render(PdfDocument document) => PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { UseSystemFonts = false });

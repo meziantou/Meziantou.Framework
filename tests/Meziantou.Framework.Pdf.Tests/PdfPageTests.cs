@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.TestHarness;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -2609,5 +2610,755 @@ public sealed class PdfPageTests
                 Assert.Equal(x < 50 ? 255 : before.Frames[0][x, 50].G, after.Frames[0][x, 50].G);
             }
         }
+    }
+
+    [Fact]
+    public void Example_ReplaceText()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Status: Draft", font, 12, 72, 720);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("This Draft is confidential", font, 12, 72, 720);
+
+        #region Pdf_ReplaceText
+        // Shows another text in place of every occurrence, in the same font and size
+        var result = document.ReplaceText("Draft", "Final");
+        var edited = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(2, result.ReplacedCount);
+        Assert.Equal("Status: Final", edited.Pages[0].ExtractText());
+        #endregion
+
+        Assert.Empty(result.SkippedMatches);
+        Assert.Equal("This Final is confidential", edited.Pages[1].ExtractText());
+    }
+
+    [Fact]
+    public void Example_ReplaceTextGroups()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Total: 120 EUR", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720);
+
+        #region Pdf_ReplaceTextGroups
+        // The replacement refers to the groups of the regular expression
+        var pattern = new Regex(@"(?<amount>[0-9]+) EUR", RegexOptions.None, TimeSpan.FromSeconds(1));
+        document.ReplaceText(pattern, "${amount} USD");
+        #endregion
+
+        Assert.Equal("Total: 120 USD", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ReplaceText_KeepsTheFollowingGlyphsInPlace()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hello world) Tj ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        var result = document.Pages[0].ReplaceText("Hello", "Hi");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hi world", Regex.Replace(read.ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+        Assert.Equal(10, FindGlyph(read, "H").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_MoveFollowingText()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hello world) Tj ET");
+        var page = document.Pages[0];
+        var w = FindGlyph(page, "w").Origin;
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var difference = font.GetTextWidth("Hello", 10) - font.GetTextWidth("Hi", 10);
+
+        page.ReplaceText("Hello", "Hi", options: new PdfTextReplaceOptions { Fit = PdfTextReplacementFit.MoveFollowingText });
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hi world", read.ExtractText());
+        Assert.Equal(w.X - difference, FindGlyph(read, "w").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_MoveFollowingText_KeepsTheNextOperatorInPlace()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hello world) Tj (next) Tj ET");
+        var page = document.Pages[0];
+        var n = FindGlyph(page, "n").Origin;
+
+        page.ReplaceText("Hello", "Hi", options: new PdfTextReplaceOptions { Fit = PdfTextReplacementFit.MoveFollowingText });
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(n.X, FindGlyph(read, "n").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_TextPaintedAtTheSamePlace_ReplacesTheMatchOnly()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (A) Tj ET BT /F1 10 Tf 10 100 Td (B) Tj ET");
+
+        var result = document.Pages[0].ReplaceText("B", "C");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.Contains("(A)", content, StringComparison.Ordinal);
+        Assert.Contains("(C)", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("(B)", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReplaceText_AReplacementText_IsSkipped()
+    {
+        var document = CreateRedactionDocument("/Span << /ActualText (Hello) >> BDC BT /F1 10 Tf 10 100 Td (H) Tj ET EMC BT /F1 10 Tf 10 80 Td (H) Tj ET");
+
+        var result = document.Pages[0].ReplaceText("H", "J");
+
+        Assert.Equal(1, result.ReplacedCount);
+        Assert.Equal(PdfTextReplaceFailureKind.GlyphsNotFound, Assert.Single(result.SkippedMatches).Reason);
+    }
+
+    [Fact]
+    public void ReplaceText_FallbackFont_IncludesTheWordSpacing()
+    {
+        // The font of the text has no glyph for é: the standard fallback font shows the replacement, whose space takes the word spacing
+        var document = CreateRedactionDocument("BT /F2 10 Tf 5 Tw 10 100 Td (Hi) Tj (next) Tj ET", "/Font << /F2 6 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 72 /LastChar 105 /Widths [722 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 278] /Encoding << /Differences [72 /H 105 /i] >> >>");
+        var n = FindGlyph(document.Pages[0], "n").Origin;
+
+        var result = document.Pages[0].ReplaceText("Hi", "é a", options: new PdfTextReplaceOptions { FallbackFont = PdfFont.GetStandardFont(PdfStandardFont.Helvetica) });
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(n.X, FindGlyph(read, "n").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_CompressAWiderReplacement()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hi world) Tj ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        document.Pages[0].ReplaceText("Hi", "Hey", options: new PdfTextReplaceOptions { Fit = PdfTextReplacementFit.Compress });
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hey world", read.ExtractText());
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+        var glyphs = read.ExtractTextLayout().Lines[0].Glyphs;
+        Assert.True(glyphs.First(glyph => glyph.Text == "y").End.X <= w.X - 2.7 + 0.001);
+        Assert.Contains(" Tz", Encoding.ASCII.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReplaceText_AMatchSpanningSeveralOperators()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hel) Tj [(lo) -250 (world)] TJ ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        var result = document.Pages[0].ReplaceText("Hello", "Bye");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Bye world", Regex.Replace(read.ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void DeleteText_KeepsTheOtherGlyphs()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Code: secret 42) Tj ET");
+        var digit = FindGlyph(document.Pages[0], "4").Origin;
+
+        var result = document.DeleteText("secret ");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("secret", read.ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(digit.X, FindGlyph(read, "4").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_InAFormPaintedByTwoPages_ChangesOnlyThePage()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /X1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /X1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("/X1 Do"))
+            .Add(6, HandWrittenPdf.Stream("BT /F1 10 Tf 10 100 Td (Header text) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 7 0 R >> >>"))
+            .Add(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Pages[0].ReplaceText("Header", "Footer");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal("Footer text", read.Pages[0].ExtractText());
+        Assert.Equal("Header text", read.Pages[1].ExtractText());
+    }
+
+    [Fact]
+    public void ReplaceText_ASubsetFontWithoutTheGlyphs_UsesTheFallbackFont()
+    {
+        var builder = new PdfDocument();
+        builder.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Hello world", PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), 12, 72, 720);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        // The subset has the glyphs of "Hello world" only
+        var low = document.Pages[0].ReplaceText("world", "low");
+        Assert.Equal(1, low.ReplacedCount);
+        Assert.Equal("Hello low", Regex.Replace(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+
+        var skipped = document.Pages[0].ReplaceText("Hello", "Bye");
+        Assert.Equal(PdfTextReplaceFailureKind.CannotEncode, Assert.Single(skipped.SkippedMatches).Reason);
+
+        var replaced = document.Pages[0].ReplaceText("Hello", "Bye", options: new PdfTextReplaceOptions { FallbackFont = PdfFont.GetStandardFont(PdfStandardFont.Helvetica) });
+        Assert.Equal(1, replaced.ReplacedCount);
+        Assert.Equal("Bye low", Regex.Replace(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void ReplaceText_TheDocumentCanBeSavedIncrementally()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Version 1) Tj ET");
+
+        document.ReplaceText("1", "2");
+
+        using var stream = new MemoryStream();
+        document.SaveIncremental(stream);
+        Assert.Equal("Version 2", PdfDocument.Open(stream.ToArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void Example_ReplaceImage()
+    {
+        using var red = new Image<Rgba32>(4, 2, new Rgba32(255, 0, 0, 255));
+        var builder = new PdfDocument();
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(PdfImage.FromImage(red), 10, 20, 100, 50);
+        var document = PdfDocument.Open(builder.ToByteArray());
+        using var blue = new Image<Rgba32>(10, 10, new Rgba32(0, 0, 255, 255));
+
+        #region Pdf_ReplaceImage
+        // Shows another image at the place of the first image of the page; Fit keeps its proportions
+        var page = document.Pages[0];
+        var logo = page.GetImages()[0];
+        page.ReplaceImage(logo, PdfImage.FromImage(blue), PdfImageFit.Fit);
+        #endregion
+
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal(10, image.Width);
+        Assert.Equal(35, image.Bounds.Left, 0.001);
+        Assert.Equal(85, image.Bounds.Right, 0.001);
+        Assert.Equal(20, image.Bounds.Bottom, 0.001);
+        Assert.Equal(70, image.Bounds.Top, 0.001);
+    }
+
+    [Theory]
+    [InlineData(PdfImageFit.Stretch, 10, 110, 20, 70)]
+    [InlineData(PdfImageFit.Fill, 10, 110, -5, 95)]
+    public void ReplaceImage_Fit(PdfImageFit fit, double left, double right, double bottom, double top)
+    {
+        using var red = new Image<Rgba32>(4, 2, new Rgba32(255, 0, 0, 255));
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A5);
+        page.CreateContentBuilder().DrawImage(PdfImage.FromImage(red), 10, 20, 100, 50);
+        using var blue = new Image<Rgba32>(10, 10, new Rgba32(0, 0, 255, 255));
+
+        Assert.True(page.ReplaceImage(page.GetImages()[0], PdfImage.FromImage(blue), fit));
+
+        var bounds = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Bounds;
+        Assert.Equal(new PdfRectangle(left, bottom, right, top), new PdfRectangle(Math.Round(bounds.Left, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Bottom, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Right, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Top, 3, MidpointRounding.AwayFromZero)));
+    }
+
+    [Fact]
+    public void RemoveImage_AnInlineImageAndAnImageOfAForm()
+    {
+        using var pixels = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var pdfImage = PdfImage.FromImage(pixels);
+        var builder = new PdfDocument();
+        var content = builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(pdfImage, 10, 20, 100, 50);
+        var logo = builder.CreateForm(new PdfRectangle(0, 0, 10, 10));
+        logo.CreateContentBuilder().DrawImage(pdfImage, 0, 0, 10, 10);
+        content.Translate(200, 300).DrawForm(logo);
+        content.AppendRawContent("q 5 0 0 5 300 300 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 80> EI Q"u8);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawForm(logo);
+        var document = PdfDocument.Open(builder.ToByteArray());
+        var page = document.Pages[0];
+        var images = page.GetImages();
+        Assert.HasCount(3, images);
+
+        Assert.True(page.RemoveImage(images.Single(image => image.IsInline)));
+        Assert.True(page.RemoveImage(page.GetImages().Single(image => image.Bounds.Left > 100)));
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(10, Assert.Single(read.Pages[0].GetImages()).Bounds.Left, 0.001);
+
+        // The form keeps its image on the other page
+        Assert.Single(read.Pages[1].GetImages());
+    }
+
+    [Fact]
+    public void RemoveImage_TheSameImageTwiceAtTheSamePlace_RemovesTheOccurrenceOnly()
+    {
+        var document = CreateRedactionDocument(
+            "q 0 0 50 50 re W n 100 0 0 100 0 0 cm /Im1 Do Q q 50 50 50 50 re W n 100 0 0 100 0 0 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream("ÿ", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+        var page = document.Pages[0];
+        var images = page.GetImages();
+        Assert.HasCount(2, images);
+
+        Assert.True(page.RemoveImage(images[1]));
+
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.Single(Regex.Matches(content, "/Im1 Do", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Matches(@"^q\s+0 0 50 50 re\s+W\s+n\s+100 0 0 100 0 0 cm\s+/Im1 Do", content);
+    }
+
+    [Fact]
+    public void RemoveImage_KeepsTheResourceOfAType3FontWithoutResources()
+    {
+        var document = CreateRedactionDocument(
+            "q 10 0 0 10 0 0 cm /Im1 Do Q BT /F2 10 Tf 10 100 Td (a) Tj ET",
+            "/XObject << /Im1 6 0 R >> /Font << /F2 7 0 R >>",
+            HandWrittenPdf.Stream("ÿ", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"),
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 8 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>",
+            HandWrittenPdf.Stream("1000 0 d0 q 1000 0 0 1000 0 0 cm /Im1 Do Q"));
+        var page = document.Pages[0];
+
+        Assert.True(page.RemoveImage(page.GetImages()[0]));
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.NotNull(read.Resources!.Get<PdfDictionary>(PdfNames.XObject)?[PdfName.Create("Im1")]);
+    }
+
+    [Fact]
+    public void RemoveImage_AnInlineImageBeforeBinaryOperators_KeepsTheFollowingContent()
+    {
+        // The rewritten content gives the length of the inline image: the operators that follow it are not read as its data
+        var document = CreateRedactionDocument(
+            "BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI" + new string(' ', 40) + "\u0091\u0007 q 10 0 0 10 50 50 cm /Im1 Do Q q 10 0 0 10 90 90 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream("ÿ", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+        var page = document.Pages[0];
+        Assert.HasCount(3, page.GetImages());
+
+        Assert.True(page.RemoveImage(page.GetImages()[^1]));
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.HasCount(2, read.GetImages());
+        Assert.Contains("\u0091\u0007", Encoding.Latin1.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReplaceImage_AnOccurrenceOfAnotherPage_Throws()
+    {
+        using var pixels = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 10, 20, 100, 50);
+        var other = document.Pages.Add(PdfSize.A5);
+
+        Assert.Throws<ArgumentException>(() => other.RemoveImage(document.Pages[0].GetImages()[0]));
+    }
+
+    [Fact]
+    public void Example_ReplaceAndRemoveImageEverywhere()
+    {
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        using var blue = new Image<Rgba32>(3, 3, new Rgba32(0, 0, 255, 255));
+        var builder = new PdfDocument();
+        var image = PdfImage.FromImage(red);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(image, 10, 20, 100, 50);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(image, 10, 20, 100, 50);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        #region Pdf_ReplaceImageEverywhere
+        // Every page that paints the image shows the new one
+        var reference = document.Pages[0].GetImages()[0].Reference!;
+        document.ReplaceImage(reference, PdfImage.FromImage(blue));
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.All(read.Pages, page => Assert.Equal(3, Assert.Single(page.GetImages()).Width));
+
+        Assert.Equal(2, document.RemoveImage(reference));
+        read = PdfDocument.Open(document.ToByteArray());
+        Assert.All(read.Pages, page => Assert.Empty(page.GetImages()));
+    }
+
+    [Fact]
+    public void Example_ConvertColorsToGray()
+    {
+        using var photo = new Image<Rgba32>(4, 4, new Rgba32(200, 30, 30, 255));
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(200, 200)).CreateContentBuilder()
+            .SetFillColor(PdfColor.FromRgb(0.1, 0.4, 0.9)).Rectangle(10, 10, 80, 80).Fill()
+            .SetFillColor(PdfColor.FromCmyk(0, 0.8, 0.8, 0)).Rectangle(110, 10, 80, 80).Fill()
+            .DrawImage(PdfImage.FromImage(photo), 10, 110, 80, 80)
+            .PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Rgb, 110, 0, 190, 0, PdfFunction.Exponential(PdfColor.FromRgb(1, 0, 0), PdfColor.FromRgb(0, 0, 1))));
+
+        #region Pdf_ConvertColorsToGray
+        // Converts the content, the images and the shadings of every page to shades of gray
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+        #endregion
+
+        Assert.Equal(1, result.ContentStreamCount);
+        Assert.Equal(1, result.ImageCount);
+        Assert.Equal(1, result.ShadingCount);
+        Assert.Empty(result.KeptColors);
+        using var image = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 36 });
+        var frame = image.Frames[0];
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var pixel = frame[x, y];
+                Assert.True(pixel.R == pixel.G && pixel.G == pixel.B, $"The pixel ({x}, {y}) is {pixel}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_ToCmyk_ReplacesTheRgbOperators()
+    {
+        var document = CreateRedactionDocument("0.2 0.4 0.6 rg 1 0 0 RG 0 g 10 10 50 50 re B BT /F1 10 Tf 10 100 Td (Text) Tj ET");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(1, result.ContentStreamCount);
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.DoesNotContain(" rg", content, StringComparison.Ordinal);
+        Assert.DoesNotContain(" RG", content, StringComparison.Ordinal);
+        Assert.DoesNotContain(" g", content, StringComparison.Ordinal);
+
+        // The black of DeviceGray becomes the black ink alone
+        Assert.Contains("0 0 0 1 k", content, StringComparison.Ordinal);
+        Assert.Equal("Text", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ConvertColors_RendersTheSameColors()
+    {
+        var builder = new PdfDocument();
+        builder.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder()
+            .SetFillColor(PdfColor.FromRgb(0.1, 0.6, 0.3)).Rectangle(0, 0, 50, 100).Fill()
+            .SetFillColor(PdfColor.FromRgb(0.9, 0.8, 0.1)).Rectangle(50, 0, 50, 100).Fill();
+        var bytes = builder.ToByteArray();
+        using var before = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(bytes).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+        var document = PdfDocument.Open(bytes);
+
+        document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        using var after = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+        foreach (var x in new[] { 25, 75 })
+        {
+            var expected = before.Frames[0][x, 50];
+            var actual = after.Frames[0][x, 50];
+            var difference = Math.Max(Math.Abs(expected.R - actual.R), Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B)));
+            Assert.True(difference <= 12, $"{expected} became {actual}");
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_TheTargetColorsDoNotChange()
+    {
+        var document = CreateRedactionDocument("0.2 0.4 0.6 rg 10 10 50 50 re f");
+
+        Assert.Equal(1, document.ConvertColors(PdfDeviceColorSpace.Cmyk).ContentStreamCount);
+        var content = document.Pages[0].GetContentData();
+
+        var second = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(0, second.ContentStreamCount);
+        Assert.Equal(content, document.Pages[0].GetContentData());
+        Assert.Equal(0, CreateRedactionDocument("1 0 0 rg 10 10 50 50 re f").ConvertColors(PdfDeviceColorSpace.Rgb).ContentStreamCount);
+    }
+
+    [Theory]
+    [InlineData(true, "/CS0 cs 1 sc")]
+    [InlineData(false, "0.")]
+    public void ConvertColors_SpotColors(bool preserveSpotColors, string expected)
+    {
+        var document = CreateRedactionDocument(
+            "/CS0 cs 1 sc 10 10 50 50 re f",
+            "/ColorSpace << /CS0 [/Separation /Gold /DeviceCMYK 6 0 R] >>",
+            "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 1 0.1] /N 1 >>");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Rgb, new PdfColorConversionOptions { PreserveSpotColors = preserveSpotColors });
+
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.Contains(expected, content, StringComparison.Ordinal);
+        if (preserveSpotColors)
+        {
+            Assert.Equal(["Kept the spot color /Gold"], result.KeptColors);
+        }
+        else
+        {
+            Assert.Contains(" rg", content, StringComparison.Ordinal);
+            Assert.DoesNotContain(" sc", content, StringComparison.Ordinal);
+            Assert.Empty(result.KeptColors);
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_AnUncoloredPattern()
+    {
+        var document = CreateRedactionDocument(
+            "/CS0 cs 1 0 0 /P1 scn 10 10 50 50 re f",
+            "/ColorSpace << /CS0 [/Pattern /DeviceRGB] >> /Pattern << /P1 6 0 R >>",
+            HandWrittenPdf.Stream("0 0 5 5 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        // The operator names a color space of the resources (8.6.8)
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        var content = Encoding.ASCII.GetString(page.GetContentData());
+        var name = Assert.Single(Regex.Matches(content, @"/(?<name>\w+) cs", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups["name"].Value;
+        var space = page.Resources!.Get<PdfDictionary>(PdfNames.ColorSpace)!.Get<PdfArray>(PdfName.Create(name))!;
+        Assert.Equal(["Pattern", "DeviceGray"], space.Select(item => ((PdfName)item).Value));
+        Assert.Matches(@"0\.\d+ /P1 scn", content);
+    }
+
+    [Fact]
+    public void ConvertColors_AColorSpaceThatContainsItself_IsKept()
+    {
+        var document = CreateRedactionDocument("/CS0 cs 1 0 0 /P1 scn 10 10 50 50 re f", "/ColorSpace << /CS0 6 0 R >>", "[/Pattern 6 0 R]");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Contains(result.KeptColors, item => item.Contains("nested", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ConvertColors_AFormWithTheColorSpaceOfThePage()
+    {
+        // The form sets a color in the color space of the content that paints it (8.10.1): red, then blue
+        var document = CreateRedactionDocument(
+            "/DeviceRGB cs /X1 Do /CS0 cs /X1 Do",
+            "/XObject << /X1 6 0 R >> /ColorSpace << /CS0 [/Indexed /DeviceRGB 0 <0000FF>] >>",
+            HandWrittenPdf.Stream("1 0 0 sc 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Rgb);
+
+        using var image = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72 });
+        var pixel = image.Frames[0][5, image.Height - 5];
+        Assert.Equal(new Rgba32(0, 0, 255, 255), pixel);
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.HasCount(2, Regex.Matches(content, @"/\w+ Do", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => match.Value).Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ConvertColors_TheDefaultColorSpaceOfTheResources()
+    {
+        // DefaultGray maps the grays to a calibrated gray with a gamma: the conversion keeps what the page shows
+        var document = CreateRedactionDocument("0.5 g 0 0 100 100 re f", "/ColorSpace << /DefaultGray [/CalGray << /WhitePoint [0.9505 1 1.089] /Gamma 2.2 >>] >>");
+        using var before = PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { Dpi = 72 });
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(1, result.ContentStreamCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Null(read.Resources!.Get<PdfDictionary>(PdfNames.ColorSpace)?[PdfName.Create("DefaultGray")]);
+        using var after = PdfRenderer.RenderPage(read, new PdfRenderOptions { Dpi = 72 });
+        Assert.InRange(Math.Abs(before.Frames[0][50, 150].R - after.Frames[0][50, 150].R), 0, 2);
+    }
+
+    [Fact]
+    public void ConvertColors_AType3GlyphWithTheResourcesOfItsFont()
+    {
+        var document = CreateRedactionDocument(
+            "BT /F2 10 Tf 10 100 Td (a) Tj ET",
+            "/Font << /F2 6 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 7 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] /Resources << /ColorSpace << /CS0 /DeviceRGB >> >> >>",
+            HandWrittenPdf.Stream("1000 0 d0 /CS0 cs 1 0 0 sc 0 0 1000 1000 re f"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var glyph = (PdfStream)read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.Font)!.Get<PdfDictionary>(PdfName.Create("F2"))!.Get<PdfDictionary>(PdfName.Create("CharProcs"))!.GetResolved(PdfName.Create("a"))!;
+        Assert.Matches(@"0\.\d+ g", Encoding.ASCII.GetString(glyph.GetDecodedData()));
+    }
+
+    [Fact]
+    public void ConvertColors_ReportsTheSoftMasksAndTheDefaultAppearances()
+    {
+        var document = CreateRedactionDocument(
+            "/GS1 gs 0 0 10 10 re f",
+            "/ExtGState << /GS1 << /SMask << /S /Luminosity /G 6 0 R >> >> >>",
+            HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency >>"));
+        document.Catalog[PdfNames.AcroForm] = new PdfDictionary { [PdfName.Create("DA")] = new PdfString("/Helv 0 Tf 1 0 0 rg"u8.ToArray(), isHexadecimal: false) };
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Contains(result.KeptColors, item => item.Contains("soft masks", StringComparison.Ordinal));
+        Assert.Contains(result.KeptColors, item => item.Contains("/DA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ConvertColors_AShadingWhoseFunctionTakesTooManyInputs_IsKept()
+    {
+        var document = CreateRedactionDocument(
+            "/Sh1 sh",
+            "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Function << /FunctionType 4 /Domain [0 1 0 1 0 1] /Range [0 1 0 1 0 1] /Length 9 >> >> >>");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(0, result.ShadingCount);
+    }
+
+    [Fact]
+    public void ConvertColors_ToCmyk_AGrayImageUsesTheBlackInk()
+    {
+        var document = CreateRedactionDocument(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream("\u0080\u0080", " /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal("DeviceCMYK", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
+        var data = ((PdfStream)image.Reference!.Resolve()!).GetDecodedData();
+        Assert.Equal([0, 0, 0, 127, 0, 0, 0, 127], data);
+    }
+
+    [Fact]
+    public void ConvertColors_AFormAndAnAnnotation()
+    {
+        var document = CreateRedactionDocument(
+            "/X1 Do",
+            "/XObject << /X1 6 0 R >>",
+            HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency /CS /DeviceRGB >>"));
+        document.Pages[0].Dictionary[PdfName.Create("Annots")] = new PdfArray { new PdfDictionary { [PdfNames.Type] = PdfName.Create("Annot"), [PdfNames.Subtype] = PdfName.Create("Square"), [PdfName.Create("Rect")] = PdfArray.FromNumbers(0, 0, 10, 10), [PdfName.Create("C")] = PdfArray.FromNumbers(1, 0, 0) } };
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(1, result.AnnotationCount);
+        var read = PdfDocument.Open(document.ToByteArray());
+        var form = (PdfStream)read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.GetResolved(PdfName.Create("X1"))!;
+        Assert.Matches(@"^0\.\d+ g", Encoding.ASCII.GetString(form.GetDecodedData()));
+        Assert.Equal("DeviceGray", form.Dictionary.Get<PdfDictionary>(PdfNames.Group)!.GetName(PdfName.Create("CS"))!.Value);
+        Assert.Single(read.Pages[0].Annotations[0].Dictionary.Get<PdfArray>(PdfName.Create("C"))!);
+    }
+
+    [Fact]
+    public void ConvertColors_AJpegImageStaysJpeg()
+    {
+        using var photo = new Image<Rgba32>(16, 16, new Rgba32(30, 120, 220, 255));
+        var builder = new PdfDocument();
+        builder.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawImage(PdfImage.FromImageAsJpeg(photo), 0, 0, 100, 100);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(1, result.ImageCount);
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal("DCTDecode", Assert.Single(image.Filters).Value);
+        Assert.Equal("DeviceCMYK", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
+        using var decoded = image.Decode();
+        var pixel = decoded!.Frames[0][8, 8];
+        Assert.True(pixel.B >= 150 && pixel.R <= 90 && pixel.B > pixel.G && pixel.G > pixel.R, pixel.ToString());
+    }
+
+    [Fact]
+    public void ConvertColors_AnInlineImage()
+    {
+        var document = CreateRedactionDocument("q 10 0 0 10 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /RGB ID ÿ\u0000\u0000 EI Q");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(1, result.ImageCount);
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.True(image.IsInline);
+        Assert.Equal("DeviceGray", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
+    }
+
+    /// <summary>A document whose page is a scan: a page of text on a tinted gradient rendered at 150 pixels per inch, stored without loss.</summary>
+    private static (PdfDocument Document, Image<Rgba32> Scan) CreateScannedDocument()
+    {
+        var source = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman);
+        var builder = source.Pages.Add(PdfSize.Letter).CreateContentBuilder()
+            .PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Rgb, 0, 0, 0, 792, PdfFunction.Exponential(PdfColor.FromRgb(0.97, 0.95, 0.88), PdfColor.FromRgb(0.92, 0.93, 0.97))));
+        for (var line = 0; line < 30; line++)
+        {
+            builder.DrawText("Minutes of the meeting of the board, item " + line.ToString(CultureInfo.InvariantCulture) + ": the budget is approved.", font, 12, 72, 720 - (line * 20));
+        }
+
+        builder.SetFillColor(PdfColor.FromRgb(0.7, 0.1, 0.1)).Rectangle(400, 60, 120, 80).Fill();
+        var scan = Rendering.PdfRenderer.RenderPage(source.Pages[0], new Rendering.PdfRenderOptions { Dpi = 150 });
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.Letter).CreateContentBuilder().DrawImage(PdfImage.FromImage(scan), 0, 0, 612, 792);
+        return (PdfDocument.Open(document.ToByteArray()), scan);
+    }
+
+    [Fact]
+    public void Example_CompressScannedImages()
+    {
+        var (document, scan) = CreateScannedDocument();
+        using var original = scan;
+        var before = document.ToByteArray().Length;
+
+        #region Pdf_CompressScannedImages
+        // Splits the scanned pages into a sharp mask of the text and two small JPEG images
+        var count = document.CompressScannedImages();
+        #endregion
+
+        Assert.Equal(1, count);
+        var bytes = document.ToByteArray();
+        Assert.True(bytes.Length * 3 < before, $"{bytes.Length} bytes, {before} before");
+        var page = PdfDocument.Open(bytes).Pages[0];
+        Assert.HasCount(2, page.GetImages());
+
+        // The page looks like the scan
+        using var rendered = Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { Dpi = 150 });
+        Assert.Equal(original.Width, rendered.Width);
+        long difference = 0;
+        for (var y = 0; y < original.Height; y++)
+        {
+            for (var x = 0; x < original.Width; x++)
+            {
+                var (expected, actual) = (original.Frames[0][x, y], rendered.Frames[0][x, y]);
+                difference += Math.Abs(expected.R - actual.R) + Math.Abs(expected.G - actual.G) + Math.Abs(expected.B - actual.B);
+            }
+        }
+
+        var mean = difference / (3.0 * original.Width * original.Height);
+        Assert.True(mean < 4, $"The mean difference is {mean}");
+    }
+
+    [Fact]
+    public void CompressScannedImages_KeepsTheSmallImagesAndThePhotos()
+    {
+        using var small = new Image<Rgba32>(40, 40, new Rgba32(10, 10, 10, 255));
+        using var photo = new Image<Rgba32>(300, 400, new Rgba32(120, 160, 200, 255));
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.Letter);
+        page.CreateContentBuilder()
+            .DrawImage(PdfImage.FromImage(small), 0, 0, 612, 792)
+            .DrawImage(PdfImage.FromImage(photo), 0, 0, 612, 792);
+
+        Assert.Equal(0, page.CompressScannedImages());
+        Assert.HasCount(2, page.GetImages());
+    }
+
+    [Fact]
+    public void CompressScannedImages_AnImageWithItsOwnTransparency_IsKept()
+    {
+        var pixels = new string('\u0080', 200 * 200);
+        var document = CreateRedactionDocument(
+            "q 200 0 0 200 0 0 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream(pixels, " /Type /XObject /Subtype /Image /Width 200 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 8 /SMaskInData 1"));
+
+        Assert.Equal(0, document.CompressScannedImages());
+    }
+
+    [Fact]
+    public void CompressScannedImages_Options()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { MinPageCoverage = 2 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { JpegQuality = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfScanCompressionOptions { BackgroundResolution = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfColorConversionOptions { JpegQuality = 101 });
     }
 }

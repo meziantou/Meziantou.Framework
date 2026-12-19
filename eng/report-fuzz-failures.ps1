@@ -9,7 +9,8 @@ input and the commands that reproduce it (one section per architecture when it f
 the details are added to it as a comment instead. A failed campaign without any result for the project (a build error, a
 job timeout) gets a single issue pointing to the run.
 
-Reads GITHUB_SHA, RUN_URL and FUZZ_JOB_RESULT from the environment.
+Reads GITHUB_SHA, RUN_URL and FUZZ_JOB_RESULT from the environment. Without RUN_URL (a local campaign, see
+eng/run-fuzz-campaign.ps1), the issues do not link to a run: the failing inputs are in their body.
 #>
 param(
     # The fuzz project, for instance Meziantou.Framework.Yaml.Fuzz
@@ -26,7 +27,10 @@ param(
     [string[]]$Labels,
 
     # Writes the issues to this directory instead of calling gh
-    [string]$DryRunDirectory
+    [string]$DryRunDirectory,
+
+    # What found the failures: the start of the first sentence of the issues
+    [string]$Campaign = 'The weekly fuzzing campaign'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,7 +45,8 @@ function Limit-Length([string]$Text) {
         return $Text
     }
 
-    return $Text.Substring(0, $MaxBodyLength) + "`n`n... (truncated, see the run: $RunUrl)"
+    $suffix = if ($RunUrl) { ", see the run: $RunUrl" } else { '' }
+    return $Text.Substring(0, $MaxBodyLength) + "`n`n... (truncated$suffix)"
 }
 
 # 'a,b' arrives as a single value through pwsh -File
@@ -66,9 +71,12 @@ foreach ($group in $failures | Group-Object -CaseSensitive Title) {
     $architectures = @($group.Group | ForEach-Object { $_.Result.architecture } | Where-Object { $_ } | Sort-Object -Unique)
     $on = if ($architectures.Count -gt 0) { " on $($architectures -join ', ')" } else { '' }
     $body = [System.Text.StringBuilder]::new()
-    [void]$body.AppendLine("The weekly fuzzing campaign found a failure in the target ``$($result.target)`` of ``fuzz/$($result.project)``$on.")
+    [void]$body.AppendLine("$Campaign found a failure in the target ``$($result.target)`` of ``fuzz/$($result.project)``$on.")
     [void]$body.AppendLine()
-    [void]$body.AppendLine("- Run: $RunUrl (the failing inputs and the logs are in the ``fuzz-results-$($result.project)-*`` artifacts)")
+    if ($RunUrl) {
+        [void]$body.AppendLine("- Run: $RunUrl (the failing inputs and the logs are in the ``fuzz-results-$($result.project)-*`` artifacts)")
+    }
+
     [void]$body.AppendLine("- Commit: $Commit")
     foreach ($failure in $group.Group) {
         [void]$body.AppendLine()
@@ -86,7 +94,7 @@ foreach ($group in $failures | Group-Object -CaseSensitive Title) {
 # The jobs of a project always upload the results of the targets they fuzzed; none means they failed before
 # (FUZZ_JOB_RESULT is the result of all the jobs of the matrix, so it says that some project failed, not which one)
 if ($results.Count -eq 0 -and $env:FUZZ_JOB_RESULT -eq 'failure') {
-    $body = "The weekly fuzzing campaign of ``fuzz/$Project`` failed without any target result: a build error, an error of the tools, or a job timeout. See the run: $RunUrl`n`n- Commit: $Commit"
+    $body = "$Campaign of ``fuzz/$Project`` failed without any target result: a build error, an error of the tools, or a job timeout. See the run: $RunUrl`n`n- Commit: $Commit"
     $issues.Add([pscustomobject]@{ Title = "Fuzzing: the campaign of $Project failed without a reported target failure"; Body = $body })
 }
 

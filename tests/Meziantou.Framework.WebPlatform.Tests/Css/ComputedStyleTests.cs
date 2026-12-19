@@ -1070,10 +1070,37 @@ public sealed class ComputedStyleTests : IDisposable
     [Theory]
     [InlineData("<div id=target style='--x: if(style(random(0, 1) = random(0, 1)): same; else: different)'></div>", "different")] // The random() functions of an if() condition are keyed by property and index
     [InlineData("<div id=target style='--x: if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): same; else: different)'></div>", "same")]
+    [InlineData("<div id=target style='--x: random(if(style(random(0, 1) = random(0, 1)): 1; else: 2), 3)'></div>", "random(2, 3)")] // The if() functions of the arguments of a random() are substituted in the property (https://github.com/meziantou/Meziantou.Framework/issues/6678)
+    [InlineData("<div id=target style='--x: random(if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): 1; else: 2), 3)'></div>", "random(1, 3)")]
     [InlineData("<div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "yes")] // The quirky lengths are valid in quirks mode
     [InlineData("<!doctype html><div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "no")]
     [InlineData("<div id=target style='--x: if(supports(color: ff0000): yes; else: no)'></div>", "yes")]
-    public void IfConditions(string html, string expected) => Assert.Equal(expected, Get(html, "--x"));
+    public void IfConditions(string html, string expected)
+    {
+        // A seeded generator: the random() functions that are not shared draw distinct values on every run
+        var document = _contexts.Create(new BrowsingContextOptions { Random = new Random(42) }).Navigate(_ => html);
+        Assert.Equal(expected, GetStyle(document, "#target").GetPropertyValue("--x"));
+    }
+
+    // The random() functions of an if() condition are evaluated during the substitution (ua-early-<property>-<index>): they do
+    // not share their value with the random() functions of the substituted branch, whose indexes restart from 1
+    [Theory]
+    [InlineData("random(0, 1)")]
+    [InlineData("random(property-scoped, 0, 1)")]
+    public void IfConditions_RandomIndependentOfBranch(string random)
+    {
+        var html = "<style>@property --n { syntax: '<number>'; inherits: false; initial-value: 0 } #target { --n: if(style(" + random + " < 0.5): " + random + "; else: 2) }</style><div id=target></div>";
+        var values = new List<double>();
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var document = _contexts.Create(new BrowsingContextOptions { Random = new Random(seed) }).Navigate(_ => html);
+            values.Add(double.Parse(GetStyle(document, "#target").GetPropertyValue("--n"), CultureInfo.InvariantCulture));
+        }
+
+        Assert.Contains(values, value => value < 0.5);
+        Assert.Contains(values, value => value is >= 0.5 and < 1);
+        Assert.Contains(2, values);
+    }
 
     [Fact]
     public void Random_UsesGeneratorOfBrowsingContext()

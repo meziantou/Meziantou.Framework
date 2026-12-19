@@ -35,6 +35,12 @@ description: What the library does not do, so that you can plan around it.
   ([Read the columns in order](05-ReadingAndModifying/03-ExtractingText.md#read-the-columns-in-order)) finds the columns
   from the blank spaces of the page: it reads them from left to right, and keeps the order of the content for the text
   written vertically.
+- The replacement of text ([Replace text](05-ReadingAndModifying/11-EditingContent.md#replace-text)) leaves the text
+  written vertically, the replacement texts (`/ActualText`) and the glyphs of Type 3 fonts as they are. Its
+  [MoveFollowingText](cref:Meziantou.Framework.Pdf.PdfTextReplacementFit.MoveFollowingText) moves the glyphs of the same text operator only: the text does not flow again. The
+  conversion of colors keeps the vertex colors of the mesh shadings without a function and the default appearance
+  strings of the form fields. The compression of scanned pages finds the text by its contrast with the paper: a light
+  text on a dark background stays in the background image.
 - The text search ([Search a document](05-ReadingAndModifying/03-ExtractingText.md#search-a-document)) ignores the case
   with the simple case mapping of Unicode, not the rules of a language ("ß" does not match "SS"), and ignores the
   diacritics by removing the nonspacing marks of the canonical
@@ -46,6 +52,11 @@ description: What the library does not do, so that you can plan around it.
   without a class of their own (threads, sounds, movies, renditions, transitions, 3D views, rich media) are read as
   dictionaries. The library does not run the actions, except the scripts of the form fields
   ([Form scripts](05-ReadingAndModifying/10-FormScripts.md)).
+- The XFA forms are read and written as data only ([XFA forms](05-ReadingAndModifying/09-Forms.md#xfa-forms)): the
+  template is not laid out and its scripts do not run, so the pages of a dynamic form are not rendered from it. The
+  paths of [GetValue](cref:Meziantou.Framework.Pdf.PdfXfaForm.GetValue) are names and indexes, not the other SOM expressions (`[*]`, `..`, predicates).
+  [SynchronizeXfaData](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.SynchronizeXfaData) skips the rich text fields, the list boxes with several choices, the global bindings and
+  the bindings that are not paths of names, and does not write the values of the data back to the fields.
 - A document opened over HTTP reads its whole page tree, so the dictionaries of all its pages are downloaded when the
   pages are first used; the hint tables of a linearized file are not read.
 - A file larger than 2 GB is read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable): `Open(path)`, `Open(stream)` and `OpenAsync` read the

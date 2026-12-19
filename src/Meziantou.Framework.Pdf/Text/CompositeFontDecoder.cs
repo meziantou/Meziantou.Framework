@@ -102,6 +102,28 @@ internal sealed class CompositeFontDecoder : PdfFontDecoder
         return ToUnicode?.GetUnicode(value, length) ?? _encoding.GetCharsetText(value, length);
     }
 
+    protected override IEnumerable<(uint Code, byte[] Bytes)> EnumerateEncodableCodes()
+    {
+        // The codes of the ToUnicode CMap: a subset lists the glyphs it has
+        if (ToUnicode is null)
+            yield break;
+
+        foreach (var (value, length) in ToUnicode.EnumerateUnicodeCodes(65536))
+        {
+            var code = _keepsValues ? value : unchecked(value + LengthOffsets[length]);
+            if (_encoding.GetCid(value, length) is null)
+                continue;
+
+            var bytes = new byte[length];
+            for (var i = 0; i < length; i++)
+            {
+                bytes[i] = (byte)(value >> (8 * (length - 1 - i)));
+            }
+
+            yield return (code, bytes);
+        }
+    }
+
     private (uint Value, int Length) Split(uint code)
     {
         if (_keepsValues)

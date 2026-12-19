@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Filters.Jbig2;
 using Meziantou.Framework.Pdf.Objects;
@@ -79,6 +80,26 @@ public sealed partial class PdfImage
             default:
                 throw new ArgumentOutOfRangeException(nameof(compression), compression, message: null);
         }
+    }
+
+    /// <summary>Gets a value indicating whether the image is a stencil mask (<c>/ImageMask</c>, 8.9.6.2): a bilevel image whose black pixels are painted.</summary>
+    internal bool IsStencilMask { get; private init; }
+
+    /// <summary>Gets the stencil mask of the image (<c>/Mask</c>, 8.9.6.3): the image is painted where the mask is black.</summary>
+    internal PdfImage? ExplicitMask { get; private init; }
+
+    /// <summary>Gets the length of the encoded data of the image, without its masks.</summary>
+    internal int EncodedLength => _data.Length;
+
+    /// <summary>Gets a stencil mask from this bilevel image: its black pixels are painted.</summary>
+    internal PdfImage AsStencilMask() => new(Width, Height, _data, _filter, _decodeParameters) { IsStencilMask = true };
+
+    /// <summary>Gets a copy of this image that is painted only where a stencil mask is black.</summary>
+    internal PdfImage WithExplicitMask(PdfImage mask)
+    {
+        Debug.Assert(mask.IsStencilMask);
+        Debug.Assert(_decodeParameters is null);
+        return new PdfImage(Width, Height, _colorSpace, _bitsPerComponent, _data, _filter, _iccProfile, _softMask, _invertedCmyk) { ExplicitMask = mask };
     }
 
     private void AddDecodeParameters(PdfDictionary dictionary)

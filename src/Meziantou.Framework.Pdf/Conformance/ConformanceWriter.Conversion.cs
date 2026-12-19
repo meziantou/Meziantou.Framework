@@ -793,7 +793,7 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
-    private static List<PdfStream> GetContentStreams(PdfDocument document)
+    internal static List<PdfStream> GetContentStreams(PdfDocument document)
     {
         var result = new List<PdfStream>();
         var visited = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);

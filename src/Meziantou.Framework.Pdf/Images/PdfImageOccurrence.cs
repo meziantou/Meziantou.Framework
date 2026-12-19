@@ -116,6 +116,9 @@ public sealed class PdfImageOccurrence
     /// <summary>Gets the limits of the decoding of the data.</summary>
     internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
 
+    /// <summary>Gets the stream of the image XObject, or <see langword="null"/> for an inline image.</summary>
+    internal PdfStream? Stream => _stream;
+
     internal static PdfImageOccurrence FromXObject(PdfPage page, PdfMatrix matrix, PdfStream stream, string name, PdfReference? reference, PdfDictionary? resources)
     {
         return new PdfImageOccurrence(page, matrix, stream.Dictionary, stream.EncodedData, resources, stream, inlineDictionary: null)
@@ -174,6 +177,13 @@ public sealed class PdfImageOccurrence
 
     /// <summary>Gets the index of the operator of the content of the page that paints the image: its <c>Do</c> or <c>BI</c>, or the <c>Do</c> of the form that contains it.</summary>
     internal int OperationIndex { get; private set; } = -1;
+
+    /// <summary>Gets the number of placements of the same image before this one in the same operator of the page (<see cref="OperationIndex"/>): a form can paint an image several times.</summary>
+    internal int Ordinal { get; set; }
+
+    /// <summary>Gets a value indicating whether two placements paint the same image: the same image XObject, or an inline image with the same data.</summary>
+    internal bool IsSameImage(PdfStream? stream, ReadOnlySpan<byte> inlineData)
+        => _stream is not null ? ReferenceEquals(_stream, stream) : stream is null && EncodedData.Span.SequenceEqual(inlineData);
 
     internal PdfImageOccurrence WithOperation(int operation)
     {

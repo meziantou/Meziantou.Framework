@@ -96,7 +96,7 @@ public sealed class FuzzReplayTests
         // minutes to build the project and to minimize the corpus. A project with more targets needs more shards.
         const int MaxTargetsPerJob = 30;
         var campaign = FuzzCampaigns.ReadAll().SingleOrDefault(campaign => campaign.Project == ProjectName);
-        Assert.True(campaign is not null, $"Add {ProjectName} to FUZZ_PROJECTS in .github/workflows/{FuzzCampaigns.WorkflowName}.");
+        Assert.True(campaign is not null, $"Add {ProjectName} to fuzz/{FuzzCampaigns.ProjectsFileName}.");
         Assert.True(FuzzTargets.Count <= MaxTargetsPerJob * campaign.Shards, $"{ProjectName} has {FuzzTargets.Count} targets for {campaign.Shards} shard(s).");
     }
 }

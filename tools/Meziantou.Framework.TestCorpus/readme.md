@@ -71,12 +71,14 @@ with its other paths when it has one.
 ### Publishing from CI
 
 The `publish-test-corpora` workflow (`.github/workflows/publish-test-corpora.yml`) runs on main after a change of a pin,
-and can be run manually on main. It publishes the snapshots that the mirrors do not have, and opens a pull request with
-the lock files. So a pull request that changes a pin without publishing (from a fork, or by someone who cannot push to
-the mirrors) falls back to upstream only until that pull request is merged. The weekly update of the WebPlatform
+and can be run manually on main. It publishes the snapshots that the mirrors do not have, and pushes the lock files to
+main with the GitHub App of the repository (the `APP_CLIENT_ID` variable and the `APP_PRIVATE_KEY` secret). So a pull
+request that changes a pin without publishing (from a fork, or by someone who cannot push to the mirrors) falls back to
+upstream only until the workflow has run on main. The weekly update of the WebPlatform
 specifications (`update-webplatform-specs.yml`) publishes the snapshots of the pins it changes, so its pull request has
 the lock file.
 
-The workflows push with the `TEST_CORPUS_TOKEN` secret: a fine-grained personal access token of the owner of the mirror
-repositories, with the "Contents: read and write" permission on them only. Without it, the update workflow publishes
-nothing, with a warning, and `publish-test-corpora` fails.
+The workflows push to the mirror repositories with a token of the same GitHub App, which is installed on them too. The
+token of a fetcher can only write to the mirror repository of its lock file. Without the private key, the update workflow
+publishes nothing, with a warning, and `publish-test-corpora` fails. The app must not be in the bypass list of the
+rulesets of the mirror repositories: they block moving and deleting tags.

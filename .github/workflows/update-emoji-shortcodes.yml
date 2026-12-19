@@ -20,13 +20,17 @@ jobs:
   update_file:
     runs-on: ubuntu-26.04
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # The branch is pushed with the token of the GitHub App ($/.github/actions/open-pull-request)
+          persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
-      - run: |
+      - name: Update
+        id: update
+        run: |
           # Built first and run with --no-build: `dotnet run` exits 1 for a build or restore failure, which is
           # also how the generator reports "files updated", so a broken build would otherwise be committed as
           # an empty update.
@@ -42,28 +46,37 @@ jobs:
             throw "The emoji shortcode generator failed with exit code $LASTEXITCODE"
           }
           if ($LASTEXITCODE -eq 1) {
+            $branch = "update-emoji-shortcodes"
+            $title = "Update emoji shortcode mappings"
             git config --global user.email "git@meziantou.net"
             git config --global user.name "meziantou"
-            git checkout -b update-emoji-shortcodes
             # Staged explicitly: `git add .` would also pick up anything else the build left in the tree
             git add src/Meziantou.Framework.HtmlToMarkdown/EmojiShortcodeMappings.g.cs src/Meziantou.Framework.Markdown/Parsing/EmojiShortcodes.g.cs
-            # An unchanged tree must never reach the force-push below: it would reset the shared branch and
+            # An unchanged tree must never reach the force-push of the branch: it would reset the shared branch and
             # wipe the diff of a pull request that is already open, while the step still reported success.
             git diff --cached --quiet
             if ($LASTEXITCODE -eq 0) {
               throw "The generator reported an update but nothing changed in the tracked files"
             }
-            git commit -m "Update emoji shortcode mappings"
-            git push origin update-emoji-shortcodes --force
+            git commit -m $title
             $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            $body = "Update emoji shortcode mappings`n`nCreated by: $runUrl"
-            # --head also matches the pull requests from forks that use the same branch name
-            $openPr = gh pr list --head update-emoji-shortcodes --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
-            if ($openPr) {
-              gh pr edit $openPr --title "Update emoji shortcode mappings" --body $body
-            } else {
-              gh pr create --title "Update emoji shortcode mappings" --body $body --base main --head update-emoji-shortcodes
-            }
+            $body = "$title`n`nCreated by: $runUrl"
+            $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
+            "updated=true" >> $env:GITHUB_OUTPUT
+            "branch=$branch" >> $env:GITHUB_OUTPUT
+            "title=$title" >> $env:GITHUB_OUTPUT
+            "draft=false" >> $env:GITHUB_OUTPUT
           }
         env:
+          # The tools read the GitHub API with it: anonymous calls share the rate limit of the runner
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Open a pull request
+        if: steps.update.outputs.updated == 'true'
+        uses: $/.github/actions/open-pull-request
+        with:
+          branch: ${{ steps.update.outputs.branch }}
+          title: ${{ steps.update.outputs.title }}
+          body-file: ${{ runner.temp }}/pull-request-body.md
+          draft: ${{ steps.update.outputs.draft }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}

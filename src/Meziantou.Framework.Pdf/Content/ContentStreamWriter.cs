@@ -16,6 +16,9 @@ internal static class ContentStreamWriter
             {
                 foreach (var (key, value) in dictionary)
                 {
+                    if (key == PdfNames.L || key == PdfNames.Length)
+                        continue;
+
                     PdfObjectSerializer.WriteName(writer, key);
                     writer.WriteSpace();
                     PdfObjectSerializer.Write(writer, value, ReferenceWriter.Identity);
@@ -23,7 +26,10 @@ internal static class ContentStreamWriter
                 }
             }
 
-            writer.WriteAscii("ID ");
+            // The length of the data (8.9.7): the end of the image does not depend on the bytes that follow it
+            writer.WriteAscii("/L ");
+            writer.WriteInteger(inlineData.Length);
+            writer.WriteAscii(" ID ");
             writer.Write(inlineData);
             writer.WriteAscii("\nEI\n");
             return;
@@ -35,7 +41,8 @@ internal static class ContentStreamWriter
             writer.WriteSpace();
         }
 
-        writer.WriteAscii(name);
+        // The reader reads the name of an operator byte by byte (Latin-1): it is written back unchanged
+        writer.WriteLatin1(name);
         writer.WriteNewLine();
     }
 }

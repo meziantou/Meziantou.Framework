@@ -1,21 +1,26 @@
+#if !NET11_0_OR_GREATER
 using System.Diagnostics.CodeAnalysis;
 
 namespace Meziantou.Framework.Compression.Internals.Tar;
 
 /// <summary>
-/// A read-only view of a seekable tar stream that rejects the header of a metadata entry (extended attributes, GNU long
-/// name) whose content is larger than the rest of the stream. <see cref="System.Formats.Tar.TarReader"/> allocates a buffer of the
-/// size of such an entry before reading its content: a 1.6 GB size in a small archive would allocate 1.6 GB before
-/// reporting that the archive is truncated (fuzz regression).
+/// A view of a tar stream that rejects the header of a metadata entry (extended attributes, GNU long name) larger than
+/// <see cref="MaxMetadataSize"/>. <see cref="System.Formats.Tar.TarReader"/> allocates a buffer of the size of such an entry
+/// before reading its content: in .NET 10, a 1.6 GB size in a small archive allocates 1.6 GB before reporting that the archive
+/// is truncated (fuzz regression). .NET 11 rejects these entries itself, with the same limit.
 /// </summary>
 /// <remarks>
-/// <see cref="System.Formats.Tar.TarReader"/> reads a header with a read of one record (512 bytes). While the entries are listed,
-/// the content of an entry is read through this view only to locate it (one byte), and the content of a metadata entry is read
-/// right after its header: a read that starts in the content of a metadata entry is not a header, even when it is one record
-/// (a long name of 511 characters and its NUL terminator).
+/// <see cref="System.Formats.Tar.TarReader"/> reads a header with a read of one record (512 bytes). The records are checked
+/// while <see cref="IsReadingHeaders"/> is <see langword="true"/>: the reader of the archive sets it only while the reads are
+/// headers, the content of their metadata entries, or the padding that ends the content of an entry (less than a record). A
+/// read that starts in the content of a metadata entry is not a header, even when it is one record (a long name of 511
+/// characters and its NUL terminator).
 /// </remarks>
 internal sealed class TarHeaderCheckingStream : Stream
 {
+    /// <summary>The largest metadata entry that .NET 11 reads (<c>TarHeader.MaxMetadataBlockSize</c>).</summary>
+    internal const int MaxMetadataSize = 1024 * 1024;
+
     private const int RecordSize = 512;
     private const int SizeOffset = 124;
     private const int SizeLength = 12;
@@ -23,6 +28,9 @@ internal sealed class TarHeaderCheckingStream : Stream
 
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The view does not own the stream")]
     private readonly Stream _inner;
+
+    // The number of bytes read from a stream that is not seekable
+    private long _position;
 
     // The end of the content of the last metadata entry whose header was checked
     private long _metadataContentEnd = -1;
@@ -32,9 +40,12 @@ internal sealed class TarHeaderCheckingStream : Stream
         _inner = inner;
     }
 
+    /// <summary>Gets or sets a value indicating whether the records that are read are headers to check.</summary>
+    public bool IsReadingHeaders { get; set; } = true;
+
     public override bool CanRead => true;
 
-    public override bool CanSeek => true;
+    public override bool CanSeek => _inner.CanSeek;
 
     public override bool CanWrite => false;
 
@@ -46,15 +57,32 @@ internal sealed class TarHeaderCheckingStream : Stream
         set => _inner.Position = value;
     }
 
+    private long CurrentPosition => _inner.CanSeek ? _inner.Position : _position;
+
     public override int Read(Span<byte> buffer)
     {
-        var start = _inner.Position;
+        var start = CurrentPosition;
         var read = _inner.Read(buffer);
-        if (buffer.Length is RecordSize && read is RecordSize && start >= _metadataContentEnd)
+        if (IsPartOfHeader(buffer.Length, read, start))
         {
-            CheckHeader(buffer, start + RecordSize);
+            // A decompression stream can return a part of a header: the header is checked whole
+            read += _inner.ReadAtLeast(buffer[read..], RecordSize - read, throwOnEndOfStream: false);
         }
 
+        OnRead(buffer, read, start);
+        return read;
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var start = CurrentPosition;
+        var read = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        if (IsPartOfHeader(buffer.Length, read, start))
+        {
+            read += await _inner.ReadAtLeastAsync(buffer[read..], RecordSize - read, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        OnRead(buffer.Span, read, start);
         return read;
     }
 
@@ -68,21 +96,6 @@ internal sealed class TarHeaderCheckingStream : Stream
     {
         Span<byte> value = stackalloc byte[1];
         return Read(value) is 1 ? value[0] : -1;
-    }
-
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-    {
-        if (cancellationToken.IsCancellationRequested)
-            return ValueTask.FromCanceled<int>(cancellationToken);
-
-        try
-        {
-            return new(Read(buffer.Span));
-        }
-        catch (Exception ex)
-        {
-            return ValueTask.FromException<int>(ex);
-        }
     }
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -101,9 +114,26 @@ internal sealed class TarHeaderCheckingStream : Stream
 
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
+    private bool IsHeader(int bufferLength, long start) => IsReadingHeaders && bufferLength is RecordSize && start >= _metadataContentEnd;
+
+    private bool IsPartOfHeader(int bufferLength, int read, long start) => read is > 0 and < RecordSize && IsHeader(bufferLength, start);
+
+    private void OnRead(ReadOnlySpan<byte> buffer, int read, long start)
+    {
+        if (!_inner.CanSeek)
+        {
+            _position += read;
+        }
+
+        if (read is RecordSize && IsHeader(buffer.Length, start))
+        {
+            CheckHeader(buffer, start + RecordSize);
+        }
+    }
+
     /// <summary>
     /// Rejects the header of an entry whose content <see cref="System.Formats.Tar.TarReader"/> reads in memory (the extended
-    /// attributes of PAX, and the long names and link targets of GNU) when the content is larger than the rest of the stream.
+    /// attributes of PAX, and the long names and link targets of GNU) when the content is larger than <see cref="MaxMetadataSize"/>.
     /// </summary>
     /// <param name="header">The record that was read.</param>
     /// <param name="contentStart">The position after the record: the start of the content of the entry.</param>
@@ -115,8 +145,8 @@ internal sealed class TarHeaderCheckingStream : Stream
         if (!TryParseSize(header.Slice(SizeOffset, SizeLength), out var size))
             return;
 
-        if (size > (ulong)(_inner.Length - contentStart))
-            throw new InvalidDataException("The tar archive is truncated.");
+        if (size > MaxMetadataSize)
+            throw new InvalidDataException("The tar archive is corrupted: a metadata entry is larger than 1 MB.");
 
         _metadataContentEnd = contentStart + (long)size;
     }
@@ -167,3 +197,4 @@ internal sealed class TarHeaderCheckingStream : Stream
         return true;
     }
 }
+#endif

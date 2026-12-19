@@ -320,7 +320,7 @@ public sealed class ArchiveFileTests
     [Theory]
     [InlineData("14000000000\0")]
     [InlineData("\u0080\0\0\0\0\0\0\0`\0\0\0")]
-    public void Tar_ExtendedAttributesLargerThanTheArchive_ThrowsWithoutAllocatingTheirSize(string size)
+    public async Task Tar_ExtendedAttributesLargerThanAllowed_ThrowWithoutAllocatingTheirSize(string size)
     {
         using var tar = new MemoryStream();
         using (var writer = new System.Formats.Tar.TarWriter(tar, leaveOpen: true))
@@ -329,7 +329,8 @@ public sealed class ArchiveFileTests
         }
 
         // The size field of the extended attributes header is 1.5 GB (octal, or base-256), and its checksum is updated: the
-        // reader would allocate a buffer of this size before reading the attributes (fuzz regression)
+        // reader of .NET 10 would allocate a buffer of this size before reading the attributes (fuzz regression). .NET 11 reads
+        // 1 MB of metadata at most.
         var data = tar.ToArray();
         System.Text.Encoding.Latin1.GetBytes(size).CopyTo(data, 124);
         "        "u8.CopyTo(data.AsSpan(148));
@@ -343,17 +344,25 @@ public sealed class ArchiveFileTests
 
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         Assert.Throws<InvalidDataException>(() => ArchiveFile.Open(new MemoryStream(data)));
+        using (var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 7)))
+        {
+            Assert.Throws<InvalidDataException>(() => reader.MoveToNextEntry());
+        }
+
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 64 * 1024 * 1024);
+
+        using var asyncReader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(data, 7));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void Tar_LongNameWhoseContentLooksLikeAHeader()
     {
         // The GNU long name entry holds the name and its NUL terminator: 512 bytes, a block that a header check could read as
-        // an extended attributes header whose size (32 KB) is larger than the archive
+        // an extended attributes header of 2 MB
         var name = new char[511];
         name.AsSpan().Fill('a');
-        "000000100000".CopyTo(name.AsSpan(124));
+        "000010000000".CopyTo(name.AsSpan(124));
         name[156] = 'x';
         var fullName = new string(name);
 
@@ -363,11 +372,55 @@ public sealed class ArchiveFileTests
             writer.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, fullName) { DataStream = new MemoryStream("A"u8.ToArray()) });
         }
 
-        Assert.True(tar.Length < 32768);
-        tar.Position = 0;
-        using var archive = ArchiveFile.Open(tar);
-        var entry = Assert.Single(archive.Entries);
-        Assert.Equal(fullName, entry.FullName);
+        using (var archive = ArchiveFile.Open(new MemoryStream(tar.ToArray())))
+        {
+            Assert.Equal(fullName, Assert.Single(archive.Entries).FullName);
+        }
+
+        using var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(tar.ToArray(), 7));
+        Assert.True(reader.MoveToNextEntry());
+        Assert.Equal(fullName, reader.Entry!.FullName);
+        Assert.False(reader.MoveToNextEntry());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tar_ContentThatLooksLikeAHeader(bool readContent)
+    {
+        // The content of the first file is one record that looks like an extended attributes header of 2 MB. The forward reader
+        // reads it, or skips it by reading it, from a stream that is not seekable.
+        var content = new byte[512];
+        "000010000000"u8.CopyTo(content.AsSpan(124));
+        content[156] = (byte)'x';
+
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, leaveOpen: true))
+        {
+            writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "header.bin") { DataStream = new MemoryStream(content) });
+            writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "b.txt") { DataStream = new MemoryStream("B"u8.ToArray()) });
+        }
+
+        using (var reader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(tar.ToArray(), 512)))
+        {
+            Assert.True(reader.MoveToNextEntry());
+            if (readContent)
+            {
+                using var stream = reader.OpenEntryStream();
+                var buffer = new byte[512];
+                stream.ReadExactly(buffer);
+                Assert.Equal(content, buffer);
+            }
+
+            Assert.True(reader.MoveToNextEntry());
+            Assert.Equal("b.txt", reader.Entry!.FullName);
+            Assert.False(reader.MoveToNextEntry());
+        }
+
+        using var asyncReader = ArchiveReader.Create(ZipTestData.CreateForwardOnlyStream(tar.ToArray(), 512));
+        Assert.True(await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+        Assert.True(await asyncReader.MoveToNextEntryAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("b.txt", asyncReader.Entry!.FullName);
     }
 
     [Theory]

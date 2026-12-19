@@ -1,0 +1,58 @@
+name: 'Push to main'
+description: >-
+  Pushes the commits of HEAD to main, with a token of the GitHub App (APP_CLIENT_ID variable, APP_PRIVATE_KEY secret),
+  which can bypass the ruleset of main. The push runs the workflows of main: a push made with GITHUB_TOKEN runs none.
+  When main changed during the run, the commits are rebased on it first. The token is created here, right before it is
+  used, because it expires after one hour. The repository must be checked out with persist-credentials: false,
+  otherwise git sends GITHUB_TOKEN instead of the token of the app.
+
+inputs:
+  client-id:
+    description: The client ID of the GitHub App (the APP_CLIENT_ID variable)
+    required: true
+  private-key:
+    description: The private key of the GitHub App (the APP_PRIVATE_KEY secret)
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Create a token of the GitHub App
+      id: app-token
+      uses: actions/create-github-app-token@v3.5.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: write
+    - name: Push to main
+      shell: pwsh
+      env:
+        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        # The token is given to git by a credential helper, for this step only: it is not written to the git
+        # configuration
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: credential.https://github.com.helper
+        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$APP_TOKEN"; }; f'
+      run: |
+        # git sends the header that actions/checkout persists without asking the credential helper
+        if (git config --get-regexp '^http\..*\.extraheader$') {
+          throw "The repository is checked out with the credentials of GITHUB_TOKEN: set persist-credentials: false on actions/checkout"
+        }
+
+        # Another push can land between the fetch and the push: try again on the new main
+        for ($attempt = 1; ; $attempt++) {
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { throw "Cannot fetch main (exit code $LASTEXITCODE)" }
+
+          git rebase origin/main
+          if ($LASTEXITCODE -ne 0) {
+            git rebase --abort
+            throw "The commits conflict with the changes of main"
+          }
+
+          git push origin HEAD:refs/heads/main
+          if ($LASTEXITCODE -eq 0) { break }
+          if ($attempt -ge 5) { throw "Cannot push to main (exit code $LASTEXITCODE)" }
+
+          Start-Sleep -Seconds (10 * $attempt)
+        }

@@ -34,10 +34,12 @@ jobs:
     # Loads about 160 MB of sources, builds about 250 maps, then builds and packs their projects
     timeout-minutes: 45
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # The branch is pushed with the token of the GitHub App ($/.github/actions/open-pull-request)
+          persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
       # The files are named by their SHA-256, so an older cache only misses the files whose pins changed
@@ -46,7 +48,9 @@ jobs:
           path: ${{ env.SourcesCache }}
           key: geo-maps-sources-${{ hashFiles('tools/Meziantou.Framework.Geo.Maps.Tool/data-versions.json') }}
           restore-keys: geo-maps-sources-
-      - run: |
+      - name: Update
+        id: update
+        run: |
           $before = Get-Content $env:PinsPath -Raw | ConvertFrom-Json
 
           # Built first and run with --no-build, so that a build failure is not mistaken for a failure of the tool
@@ -80,9 +84,8 @@ jobs:
             }
           }
 
-          # Pull requests created with GITHUB_TOKEN run no workflow, so this is the only check the projects get before
-          # they are merged and published: they are built, which also writes their public API to ref/, then packed, with
-          # the layers update-projects wrote, which checks their hashes. The pull request is a draft when this or the tests fail.
+          # The projects are built, which also writes their public API to ref/, then packed, with the layers update-projects
+          # wrote, which checks their hashes. The pull request is a draft when this or the tests fail.
           $projects = Get-ChildItem $env:MapsDirectory -Filter *.csproj -Recurse -Depth 1 | Sort-Object FullName
           $solution = Join-Path $env:RUNNER_TEMP "maps.slnx"
           (@("<Solution>") + ($projects | ForEach-Object { "  <Project Path=`"$($_.FullName)`" />" }) + @("</Solution>")) -join "`n" | Set-Content $solution
@@ -103,14 +106,12 @@ jobs:
 
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
-          git checkout -b $branch
           git add --all -- $env:PinsPath $env:MapsDirectory ref slnx eng/Trimmable Meziantou.Framework.slnx
-          # An unchanged tree must never reach the force-push below: it would reset the shared branch and wipe
+          # An unchanged tree must never reach the force-push of the branch: it would reset the shared branch and wipe
           # the diff of a pull request that is already open
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { throw "git reported a change of the maps but nothing is staged" }
           git commit -m $title
-          git push origin $branch --force
 
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           $changes = @()
@@ -136,20 +137,21 @@ jobs:
           $details = if ($projectChanges.Count -gt 0) { "<details><summary>Projects</summary>`n`n$($projectChanges -join "`n")`n`n</details>" } else { "" }
           $body = "$title`n`n$($changes -join "`n")`n`n$details`n`n$status`n`nCreated by: $runUrl"
 
-          # The branch is reused every week, so update the pull request when one is already open
-          # --head also matches the pull requests from forks that use the same branch name
-          $openPr = gh pr list --head $branch --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
-          if ($openPr) {
-            gh pr edit $openPr --title $title --body $body
-            if ($passed) {
-              gh pr ready $openPr
-            } else {
-              gh pr ready $openPr --undo
-            }
-          } elseif ($passed) {
-            gh pr create --title $title --body $body --base main --head $branch
-          } else {
-            gh pr create --title $title --body $body --base main --head $branch --draft
-          }
+          $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
+          "updated=true" >> $env:GITHUB_OUTPUT
+          "branch=$branch" >> $env:GITHUB_OUTPUT
+          "title=$title" >> $env:GITHUB_OUTPUT
+          "draft=$(if ($passed) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
         env:
+          # The tools read the GitHub API with it: anonymous calls share the rate limit of the runner
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Open a pull request
+        if: steps.update.outputs.updated == 'true'
+        uses: $/.github/actions/open-pull-request
+        with:
+          branch: ${{ steps.update.outputs.branch }}
+          title: ${{ steps.update.outputs.title }}
+          body-file: ${{ runner.temp }}/pull-request-body.md
+          draft: ${{ steps.update.outputs.draft }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}

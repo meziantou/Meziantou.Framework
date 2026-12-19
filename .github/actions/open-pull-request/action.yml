@@ -1,0 +1,88 @@
+name: 'Open a pull request'
+description: >-
+  Pushes the commit of HEAD to a branch of the repository, and opens a pull request from it to main, or updates the one
+  that is open. It uses a token of the GitHub App (APP_CLIENT_ID variable, APP_PRIVATE_KEY secret), so that the pull
+  request runs the workflows: a pull request created with GITHUB_TOKEN runs none. The token is created here, right
+  before it is used, because it expires after one hour. The repository must be checked out with
+  persist-credentials: false, otherwise git sends GITHUB_TOKEN instead of the token of the app.
+
+inputs:
+  branch:
+    description: The branch to push to. It is reused by every run, so it is force-pushed.
+    required: true
+  title:
+    description: The title of the pull request
+    required: true
+  body-file:
+    description: The file that contains the body of the pull request
+    required: true
+  draft:
+    description: "'true' to open the pull request as a draft, or to convert the open one to a draft"
+    required: false
+    default: 'false'
+  client-id:
+    description: The client ID of the GitHub App (the APP_CLIENT_ID variable)
+    required: true
+  private-key:
+    description: The private key of the GitHub App (the APP_PRIVATE_KEY secret)
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Create a token of the GitHub App
+      id: app-token
+      uses: actions/create-github-app-token@v3.5.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: write
+        permission-pull-requests: write
+    - name: Push the branch and open the pull request
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        BRANCH: ${{ inputs.branch }}
+        TITLE: ${{ inputs.title }}
+        BODY_FILE: ${{ inputs.body-file }}
+        DRAFT: ${{ inputs.draft }}
+        # The token is given to git by a credential helper, for this step only: it is not written to the git
+        # configuration
+        GIT_CONFIG_COUNT: '1'
+        GIT_CONFIG_KEY_0: credential.https://github.com.helper
+        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
+      run: |
+        # git sends the header that actions/checkout persists without asking the credential helper
+        if (git config --get-regexp '^http\..*\.extraheader$') {
+          throw "The repository is checked out with the credentials of GITHUB_TOKEN: set persist-credentials: false on actions/checkout"
+        }
+
+        git push origin "HEAD:refs/heads/$env:BRANCH" --force
+        if ($LASTEXITCODE -ne 0) { throw "Cannot push to $env:BRANCH (exit code $LASTEXITCODE)" }
+
+        # --head also matches the pull requests from forks that use the same branch name
+        $openPr = gh pr list --head $env:BRANCH --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
+        if ($LASTEXITCODE -ne 0) { throw "Cannot list the pull requests (exit code $LASTEXITCODE)" }
+
+        $draft = $env:DRAFT -eq 'true'
+        if ($openPr) {
+          gh pr edit $openPr --title $env:TITLE --body-file $env:BODY_FILE
+          if ($LASTEXITCODE -ne 0) { throw "Cannot edit the pull request $openPr (exit code $LASTEXITCODE)" }
+          # The pull request can already be in the requested state: the exit code is not checked
+          if ($draft) {
+            gh pr ready $openPr --undo
+          } else {
+            gh pr ready $openPr
+          }
+        } else {
+          if ($draft) {
+            gh pr create --title $env:TITLE --body-file $env:BODY_FILE --base main --head $env:BRANCH --draft
+          } else {
+            gh pr create --title $env:TITLE --body-file $env:BODY_FILE --base main --head $env:BRANCH
+          }
+
+          if ($LASTEXITCODE -ne 0) { throw "Cannot create the pull request (exit code $LASTEXITCODE)" }
+        }
+
+        # The exit code of the last command is the exit code of the step
+        exit 0

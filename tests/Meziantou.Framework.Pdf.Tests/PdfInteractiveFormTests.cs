@@ -1,4 +1,5 @@
 using System.Text;
+using System.Xml.Linq;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
 using Meziantou.Framework.Pdf.TestHarness;
@@ -631,6 +632,11 @@ public sealed class PdfInteractiveFormTests
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "name.child", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "a..b", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "", rectangle));
+        Assert.Throws<ArgumentException>(() => form.AddTextField(page, "a\uD800b", rectangle));
+        Assert.Throws<ArgumentException>(() => form.AddListBox(page, "list.\uDC00", rectangle, [new PdfChoiceOption("a", "A")]));
+        Assert.Throws<ArgumentException>(() => form.AddTextField(page, string.Join('.', Enumerable.Repeat("deep", 33)), rectangle));
+        var deep = new PdfDocument();
+        Assert.HasCount(32, deep.Form.AddTextField(deep.Pages.Add(PdfSize.A5), string.Join('.', Enumerable.Repeat("deep", 32)), rectangle).FullName.Split('.'));
         Assert.Throws<ArgumentException>(() => form.AddTextField(other, "other", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "comb", rectangle, new PdfTextFieldOptions { IsComb = true }));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "long", rectangle, new PdfTextFieldOptions { MaxLength = 2, Value = "abc" }));
@@ -899,5 +905,364 @@ public sealed class PdfInteractiveFormTests
         var elements = read.StructureTree.Elements;
         Assert.Null(elements[0].Dictionary[PdfNames.K]);
         Assert.HasCount(1, elements[1].Dictionary.Get<PdfArray>(PdfNames.K)!);
+    }
+
+    private const string XfaTemplate = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb"><pageSet><pageArea name="Page1"><contentArea w="300pt" h="300pt"/></pageArea></pageSet><subform name="Page1"><bind match="none"/><field name="Name"><ui><textEdit/></ui></field><field name="Email"><ui><textEdit/></ui><bind match="dataRef" ref="$.Contact.Email"/></field><field name="Phone"><ui><textEdit/></ui><bind match="dataRef" ref="$record.Phone"/></field><field name="Notes"><ui><textEdit allowRichText="1"/></ui><value><exData contentType="text/html"/></value></field><field name="Agree"><ui><checkButton/></ui><items><integer>1</integer><integer>0</integer></items></field><field name="Colors"><ui><choiceList open="multiSelect"/></ui></field><field name="Total"><ui><numericEdit/></ui><bind match="global"/></field></subform></subform></template>""";
+
+    private const string XfaDatasets = """<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data><form1><Name>Old</Name><Contact><Email>old@example.com</Email></Contact><Agree>0</Agree><Items><Item>A</Item><Item>B</Item></Items></form1></xfa:data></xfa:datasets>""";
+
+    /// <summary>
+    /// A hybrid form written by hand: an XFA form (a template and its data) and the fields of the interactive form generated
+    /// from it, named after the template (<c>form1[0].Page1[0].Name[0]</c>). <c>/XFA</c> is an array of packets or one stream.
+    /// </summary>
+    private static byte[] CreateXfaForm(bool singleStream, bool withDatasets = true)
+    {
+        const string Widget = " /Type /Annot /Subtype /Widget /Rect [10 10 150 30] /P 3 0 R";
+        var datasets = withDatasets ? XfaDatasets : "";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /NeedsRendering false /AcroForm << /Fields [10 0 R 19 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 40 0 R >> >> /XFA " + (singleStream ? "20 0 R" : withDatasets ? "[(preamble) 20 0 R (template) 21 0 R (datasets) 22 0 R (postamble) 23 0 R]" : "[(preamble) 20 0 R (template) 21 0 R (postamble) 23 0 R]") + " >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R] >>")
+            .Add(10, "<< /T (form1[0]) /Kids [11 0 R] >>")
+            .Add(11, "<< /T (Page1[0]) /Parent 10 0 R /Kids [12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R] >>")
+            .Add(12, "<< /FT /Tx /T (Name[0]) /Parent 11 0 R /V (Old)" + Widget + " >>")
+            .Add(13, "<< /FT /Tx /T (Email[0]) /Parent 11 0 R" + Widget + " >>")
+            .Add(14, "<< /FT /Tx /T (Phone[0]) /Parent 11 0 R" + Widget + " >>")
+            .Add(15, "<< /FT /Tx /Ff 33554432 /T (Notes[0]) /Parent 11 0 R /V (Bold) /RV (<body><p><b>Bold</b></p></body>)" + Widget + " >>")
+            .Add(16, "<< /FT /Btn /T (Agree[0]) /Parent 11 0 R /V /Off /AS /Off /AP << /N << /1 30 0 R /Off 30 0 R >> >>" + Widget + " >>")
+            .Add(17, "<< /FT /Ch /Ff 2097152 /T (Colors[0]) /Parent 11 0 R /Opt [(red) (blue)]" + Widget + " >>")
+            .Add(18, "<< /FT /Tx /T (Total[0]) /Parent 11 0 R /V (10)" + Widget + " >>")
+            .Add(19, "<< /FT /Tx /T (Other) /V (Not in the template)" + Widget + " >>")
+            .Add(30, HandWrittenPdf.Stream(" ", " /Type /XObject /Subtype /Form /BBox [0 0 140 20]"))
+            .Add(40, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        if (singleStream)
+        {
+            file.Add(20, HandWrittenPdf.Stream("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">" + XfaTemplate + datasets + "</xdp:xdp>"));
+        }
+        else
+        {
+            file.Add(20, HandWrittenPdf.Stream("<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">"))
+                .Add(21, HandWrittenPdf.Stream(XfaTemplate))
+                .Add(23, HandWrittenPdf.Stream("</xdp:xdp>"));
+            if (withDatasets)
+            {
+                file.Add(22, HandWrittenPdf.Stream(XfaDatasets));
+            }
+        }
+
+        return file.ToArray();
+    }
+
+    private static string[] GetXfaPacketNames(bool singleStream) => singleStream ? ["template", "datasets"] : ["preamble", "template", "datasets", "postamble"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Example_ReadXfaData(bool singleStream)
+    {
+        var data = CreateXfaForm(singleStream);
+
+        #region Pdf_ReadXfaData
+        var document = PdfDocument.Open(data);
+        var xfa = document.Form.Xfa!;
+        var packets = xfa.Packets.Select(packet => packet.Name).ToList();
+        var name = xfa.GetValue("form1.Name");
+        var secondItem = xfa.GetValue("form1.Items.Item[1]");
+
+        // The whole data, as XML
+        var record = xfa.LoadData().Elements().First();
+        #endregion
+
+        Assert.Equal(singleStream, xfa.IsSingleStream);
+        Assert.Equal(GetXfaPacketNames(singleStream), packets);
+        Assert.Equal("Old", name);
+        Assert.Equal("B", secondItem);
+        Assert.Equal("form1", record.Name.LocalName);
+        Assert.Equal("A", xfa.GetValue("form1.Items.Item"));
+        Assert.Equal("old@example.com", xfa.GetValue("$record.Contact.Email"));
+        Assert.Equal("Old", xfa.GetValue("xfa.datasets.data.form1[0].Name[0]"));
+        Assert.Equal("Old", xfa.GetValue("$data.form1.Name"));
+        Assert.Null(xfa.GetValue("form1.Items"));
+        Assert.Null(xfa.GetValue("form1.Missing"));
+        Assert.Null(xfa.GetValue("form1.Items.Item[2]"));
+        Assert.True(XNode.DeepEquals(XElement.Parse(XfaTemplate), xfa.FindPacket("template")!.Load().Root));
+        Assert.Null(xfa.FindPacket("config"));
+    }
+
+    [Fact]
+    public void AFormWithoutXfaHasNoXfaForm()
+    {
+        Assert.Null(PdfDocument.Open(CreateForm()).Form.Xfa);
+        Assert.Null(new PdfDocument().Form.Xfa);
+        Assert.Throws<InvalidOperationException>(() => PdfDocument.Open(CreateForm()).Form.SynchronizeXfaData());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Example_SetXfaValue(bool singleStream)
+    {
+        var data = CreateXfaForm(singleStream);
+
+        #region Pdf_SetXfaValue
+        var document = PdfDocument.Open(data);
+        var xfa = document.Form.Xfa!;
+        xfa.SetValue("form1.Name", "Jane Doe");
+
+        // The nodes the data does not have are created
+        xfa.SetValue("form1.Items.Item[2]", "C");
+        var output = document.ToByteArray();
+        #endregion
+
+        var read = PdfDocument.Open(output).Form.Xfa!;
+        Assert.Equal(singleStream, read.IsSingleStream);
+        Assert.Equal(GetXfaPacketNames(singleStream), read.Packets.Select(packet => packet.Name));
+        Assert.Equal("Jane Doe", read.GetValue("form1.Name"));
+        Assert.Equal("C", read.GetValue("form1.Items.Item[2]"));
+        Assert.Equal("B", read.GetValue("form1.Items.Item[1]"));
+        Assert.Equal("old@example.com", read.GetValue("form1.Contact.Email"));
+
+        // Only the data changed
+        Assert.True(XNode.DeepEquals(XElement.Parse(XfaTemplate), read.FindPacket("template")!.Load().Root));
+        Assert.Equal("Old", PdfDocument.Open(output).Form.FindField("form1[0].Page1[0].Name[0]")!.Value);
+        var datasets = read.FindPacket("datasets")!.Load().Root!;
+        Assert.Equal("xfa", datasets.GetPrefixOfNamespace("http://www.xfa.org/schema/xfa-data/1.0/"));
+        if (!singleStream)
+        {
+            Assert.Equal("<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\">", Encoding.UTF8.GetString(((PdfStream)PdfDocument.Open(output).Form.Dictionary!.Get<PdfArray>(PdfName.Create("XFA"))!.GetResolved(1)).GetDecodedData()));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void XfaValuesAreWrittenAsXmlText(bool singleStream)
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        var xfa = document.Form.Xfa!;
+
+        xfa.SetValue("form1.Name", "<a> & \"b\"\r\nline\u0001\uD800");
+        xfa.SetValue("form1.Agree", null);
+        xfa.SetValue("form1.New.Value", "");
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal("<a> & \"b\"\r\nline��", read.GetValue("form1.Name"));
+        Assert.Equal("", read.GetValue("form1.Agree"));
+        Assert.Equal("", read.GetValue("form1.New.Value"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("form1..Name")]
+    [InlineData("form1.Items.Item[*]")]
+    [InlineData("form1.Items.Item[-1]")]
+    [InlineData("form1.Items.Item[a]")]
+    [InlineData("form1.#subform")]
+    [InlineData("form1.Name[0")]
+    [InlineData("$template.form1")]
+    [InlineData("form1.Items.Item[5]")]
+    public void InvalidXfaPathsAreRejected(string path)
+    {
+        var xfa = PdfDocument.Open(CreateXfaForm(singleStream: false)).Form.Xfa!;
+
+        Assert.Throws<ArgumentException>(() => xfa.SetValue(path, "x"));
+        if (path is not "form1.Items.Item[5]")
+        {
+            Assert.Throws<ArgumentException>(() => xfa.GetValue(path));
+        }
+    }
+
+    [Fact]
+    public void AnXfaDataGroupIsNotAValue()
+    {
+        var xfa = PdfDocument.Open(CreateXfaForm(singleStream: false)).Form.Xfa!;
+
+        Assert.Throws<InvalidOperationException>(() => xfa.SetValue("form1.Items", "x"));
+        Assert.Equal("A", xfa.GetValue("form1.Items.Item"));
+
+        // An empty node marked as a group is a group too, and a node marked as a value is a value
+        XNamespace xfaData = "http://www.xfa.org/schema/xfa-data/1.0/";
+        var data = xfa.LoadData();
+        data.Element("form1")!.Add(new XElement("Lines", new XAttribute(xfaData + "dataNode", "dataGroup")), new XElement("Note", new XAttribute(xfaData + "dataNode", "dataValue"), new XElement("b", "x")));
+        xfa.SaveData(data);
+
+        Assert.Null(xfa.GetValue("form1.Lines"));
+        Assert.Throws<InvalidOperationException>(() => xfa.SetValue("form1.Lines", "x"));
+        Assert.Equal("x", xfa.GetValue("form1.Note"));
+        xfa.SetValue("form1.Note", "y");
+        Assert.Equal("y", xfa.GetValue("form1.Note"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AValueWrittenToANullXfaNodeIsNotNull(bool singleStream)
+    {
+        XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        var xfa = document.Form.Xfa!;
+        var data = xfa.LoadData();
+        var record = data.Element("form1")!;
+        record.Add(new XAttribute(XNamespace.Xmlns + "xsi", xsi.NamespaceName));
+        record.Element("Name")!.ReplaceWith(new XElement("Name", new XAttribute(xsi + "nil", "true")));
+        record.Element("Agree")!.ReplaceWith(new XElement("Agree", new XAttribute(xsi + "nil", "true")));
+        record.Add(new XElement("Other", new XAttribute(xsi + "nil", "true")));
+        xfa.SaveData(data);
+        Assert.Null(xfa.GetValue("form1.Name"));
+        Assert.Null(xfa.GetValue("form1.Other"));
+
+        xfa.SetValue("form1.Other", "Set");
+        document.Form.FindField("form1[0].Page1[0].Name[0]")!.Value = "Jane";
+        ((PdfCheckBoxField)document.Form.FindField("form1[0].Page1[0].Agree[0]")!).IsChecked = true;
+        document.Form.SynchronizeXfaData();
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal("Set", read.GetValue("form1.Other"));
+        Assert.Equal("Jane", read.GetValue("form1.Name"));
+        Assert.Equal("1", read.GetValue("form1.Agree"));
+        var readRecord = read.LoadData().Element("form1")!;
+        Assert.Null(readRecord.Element("Name")!.Attribute(xsi + "nil"));
+        Assert.Null(readRecord.Element("Agree")!.Attribute(xsi + "nil"));
+        Assert.Null(readRecord.Element("Other")!.Attribute(xsi + "nil"));
+    }
+
+    [Fact]
+    public void XfaFieldsWhoseNamesAreNotXmlNamesAreSkipped()
+    {
+        var template = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="bad name"/><subform name="bad group"><field name="Inner"/></subform><field name="Good"/></subform></template>""";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R] /XFA [(template) 20 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(10, "<< /T (form1[0]) /Kids [<< /FT /Tx /T (bad name[0]) /V (x) >> 11 0 R << /FT /Tx /T (Good[0]) /V (y) >>] >>")
+            .Add(11, "<< /T (bad group[0]) /Parent 10 0 R /Kids [<< /FT /Tx /T (Inner[0]) /V (z) >>] >>")
+            .Add(20, HandWrittenPdf.Stream(template));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Form.SynchronizeXfaData();
+
+        Assert.Equal(["form1[0].Good[0]"], result.UpdatedFields);
+        Assert.Contains("not an XML name", result.SkippedFields["form1[0].bad name[0]"], StringComparison.Ordinal);
+        Assert.Contains("not a path of names", result.SkippedFields["form1[0].bad group[0].Inner[0]"], StringComparison.Ordinal);
+        Assert.Equal("y", document.Form.Xfa!.GetValue("form1.Good"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADatasetsPacketIsAddedWhenTheFormHasNone(bool singleStream)
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream, withDatasets: false));
+        var xfa = document.Form.Xfa!;
+        Assert.Null(xfa.GetValue("form1.Name"));
+        Assert.Empty(xfa.LoadData().Elements());
+
+        xfa.SetValue("form1.Name", "Jane");
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal(GetXfaPacketNames(singleStream), read.Packets.Select(packet => packet.Name));
+        Assert.Equal("Jane", read.GetValue("form1.Name"));
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE x [<!ENTITY e \"e\">]><x>&e;</x>")]
+    [InlineData("<xmlns:datasets xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\"/>")]
+    [InlineData("<?xml version=\"1.0IIIIIIII\u00E6\u00E6\u00E6\u00E6\u00E6\u00E6IIIIIIIIIIIIIIIIIIIIIIIIIIIIIII\"?>")]
+    public void InvalidXfaPacketsAreRejected(string xml)
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream: false));
+        var packet = document.Form.Xfa!.FindPacket("datasets")!;
+        ((PdfStream)document.Form.Dictionary!.Get<PdfArray>(PdfName.Create("XFA"))!.GetResolved(5)).SetData(Encoding.UTF8.GetBytes(xml));
+
+        Assert.Throws<InvalidPdfContentException>(packet.Load);
+        Assert.Throws<InvalidPdfContentException>(() => document.Form.Xfa!.GetValue("x"));
+        Assert.Throws<InvalidPdfContentException>(document.Form.Xfa!.FindPacket("preamble")!.Load);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Example_SynchronizeXfaData(bool singleStream)
+    {
+        var data = CreateXfaForm(singleStream);
+
+        #region Pdf_SynchronizeXfaData
+        var document = PdfDocument.Open(data);
+        var form = document.Form;
+        form.FindField("form1[0].Page1[0].Name[0]")!.Value = "Jane Doe";
+        form.FindField("form1[0].Page1[0].Email[0]")!.Value = "jane@example.com";
+        ((PdfCheckBoxField)form.FindField("form1[0].Page1[0].Agree[0]")!).IsChecked = true;
+
+        // The values of the fields are written to the data of the XFA form
+        var result = form.SynchronizeXfaData();
+        #endregion
+
+        Assert.Equal(["form1[0].Page1[0].Name[0]", "form1[0].Page1[0].Email[0]", "form1[0].Page1[0].Phone[0]", "form1[0].Page1[0].Agree[0]"], result.UpdatedFields);
+        Assert.Equal(["Other", "form1[0].Page1[0].Colors[0]", "form1[0].Page1[0].Notes[0]", "form1[0].Page1[0].Total[0]"], result.SkippedFields.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains("rich text", result.SkippedFields["form1[0].Page1[0].Notes[0]"], StringComparison.Ordinal);
+        Assert.Contains("several choices", result.SkippedFields["form1[0].Page1[0].Colors[0]"], StringComparison.Ordinal);
+        Assert.Contains("global binding", result.SkippedFields["form1[0].Page1[0].Total[0]"], StringComparison.Ordinal);
+        Assert.Contains("no field of this name", result.SkippedFields["Other"], StringComparison.Ordinal);
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal("Jane Doe", read.GetValue("form1.Name"));
+        Assert.Equal("jane@example.com", read.GetValue("form1.Contact.Email"));
+        Assert.Equal("", read.GetValue("form1.Phone"));
+        Assert.Equal("1", read.GetValue("form1.Agree"));
+        Assert.Null(read.GetValue("form1.Total"));
+        Assert.Null(read.GetValue("form1.Notes"));
+        Assert.Null(read.GetValue("form1.Page1"));
+        Assert.True(XNode.DeepEquals(XElement.Parse(XfaTemplate), read.FindPacket("template")!.Load().Root));
+
+        // Unchecked, the check box writes the off value of its items
+        ((PdfCheckBoxField)form.FindField("form1[0].Page1[0].Agree[0]")!).IsChecked = false;
+        form.SynchronizeXfaData();
+        Assert.Equal("0", form.Xfa!.GetValue("form1.Agree"));
+    }
+
+    [Fact]
+    public void XfaFieldsAreSynchronizedByTheIndexesOfTheirNames()
+    {
+        var template = """<template xmlns="http://www.xfa.org/schema/xfa-template/2.8/"><subform name="order"><subform name="Line"><field name="Product"/></subform><subform><field name="Comment"><bind match="none"/></field><field name="Code"><bind match="dataRef" ref="$data.codes.code[1]"/></field><field name="Bad"><bind match="dataRef" ref="$.items[*].x"/></field></subform></subform></template>""";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R] /XFA [(template) 20 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(10, "<< /T (order[0]) /Kids [11 0 R 12 0 R 13 0 R] >>")
+            .Add(11, "<< /T (Line[0]) /Parent 10 0 R /Kids [<< /FT /Tx /T (Product[0]) /V (Apple) >>] >>")
+            .Add(12, "<< /T (Line[1]) /Parent 10 0 R /Kids [<< /FT /Tx /T (Product[0]) /V (Pear) >>] >>")
+            .Add(13, "<< /T (#subform[0]) /Parent 10 0 R /Kids [<< /FT /Tx /T (Comment[0]) /V (x) >> << /FT /Tx /T (Code[0]) /V (B) >> << /FT /Tx /T (Bad[0]) /V (x) >> << /FT /Btn /Ff 65536 /T (Button[0]) >>] >>")
+            .Add(20, HandWrittenPdf.Stream(template));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Form.SynchronizeXfaData();
+
+        Assert.Equal(["order[0].Line[0].Product[0]", "order[0].Line[1].Product[0]"], result.UpdatedFields);
+        Assert.Equal(["order[0].#subform[0].Bad[0]", "order[0].#subform[0].Button[0]", "order[0].#subform[0].Code[0]", "order[0].#subform[0].Comment[0]"], result.SkippedFields.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains("previous index", result.SkippedFields["order[0].#subform[0].Code[0]"], StringComparison.Ordinal);
+        Assert.Contains("not a path of names", result.SkippedFields["order[0].#subform[0].Bad[0]"], StringComparison.Ordinal);
+        Assert.Contains("not bound", result.SkippedFields["order[0].#subform[0].Comment[0]"], StringComparison.Ordinal);
+        Assert.Contains("no value", result.SkippedFields["order[0].#subform[0].Button[0]"], StringComparison.Ordinal);
+
+        var xfa = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal(["template", "datasets"], xfa.Packets.Select(packet => packet.Name));
+        Assert.Equal("Apple", xfa.GetValue("order.Line[0].Product"));
+        Assert.Equal("Pear", xfa.GetValue("order.Line[1].Product"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Example_RemoveXfa(bool singleStream)
+    {
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+
+        #region Pdf_RemoveXfa
+        // The fields of the interactive form are kept
+        document.Form.Xfa?.RemoveFromDocument();
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Null(read.Form.Xfa);
+        Assert.False(read.Catalog.ContainsKey(PdfName.Create("NeedsRendering")));
+        Assert.Equal("Old", read.Form.FindField("form1[0].Page1[0].Name[0]")!.Value);
     }
 }

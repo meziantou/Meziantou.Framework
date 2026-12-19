@@ -58,7 +58,8 @@ A fully managed PDF library for .NET, written from ISO 32000-2 (PDF 2.0): read, 
   (`PdfPage.GetImages`), content drawn over or under the content of a page (`PdfContentPlacement`), text watermarks
   (`PdfDocument.AddWatermark`: centered, in a corner or along an edge, or tiled over the page, on a range of pages), headers and footers with page numbers, dates and Bates numbers
   (`PdfDocument.AddHeaderFooter`, `PdfBates`), interactive forms created, read, filled and flattened (`PdfDocument.Form`), and their values exchanged as FDF
-  and XFDF (`PdfFormData`), their scripts read (`PdfFormField.Actions`, `PdfInteractiveForm.CalculationOrder`,
+  and XFDF (`PdfFormData`), the data of their XFA forms read, written and synchronized with the fields
+  (`PdfInteractiveForm.Xfa`, `PdfInteractiveForm.SynchronizeXfaData`), their scripts read (`PdfFormField.Actions`, `PdfInteractiveForm.CalculationOrder`,
   `PdfDocument.JavaScripts`; `Meziantou.Framework.Pdf.JavaScript` runs them), redaction
   (`PdfPage.Redact`: the text, paths, image pixels and annotations of areas removed from the content, not hidden;
   `PdfDocument.RedactText`: the occurrences of a text)

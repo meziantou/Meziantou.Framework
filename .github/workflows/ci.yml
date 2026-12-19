@@ -163,31 +163,6 @@ jobs:
         if: steps.build-project.outputs.has-project == 'true'
         run: dotnet restore ${{ steps.build-project.outputs.project }} /p:Configuration=Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /bl:build.restore.binlog
 
-      # The compilations of WebPlatform are the biggest of the repository. In the build of all the projects, the analyzed
-      # one and the one with WebPlatformIdlMetadata started at the same time, next to the other projects, and the runner
-      # ran out of memory. This step compiles them one at a time, with the same properties as the next step, which then
-      # finds them up to date. Their references still build in parallel.
-      - name: Build WebPlatform
-        if: steps.build-project.outputs.has-project == 'true'
-        env:
-          FRAMEWORK: ${{ matrix.framework }}
-        run: |
-          $project = "src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj"
-          if (-not (Test-Path -LiteralPath eng/delta.proj) -or -not (Select-String -LiteralPath eng/delta.proj -Pattern $project -SimpleMatch -Quiet)) {
-            Write-Host "The delta build does not contain WebPlatform for $env:FRAMEWORK."
-            exit 0
-          }
-
-          $arguments = @("--no-restore", "-mt", "--configuration", "Release", "--framework", $env:FRAMEWORK, "/p:IsOfficialBuild=true", "/p:SkipUnsupportedPlatforms=false", "/p:AnalyzersTargetFramework=$env:FRAMEWORK")
-          dotnet build $project @arguments /bl:build.webplatform.binlog
-          if ($LASTEXITCODE -ne 0) { throw "Failed to build $project" }
-
-          dotnet build $project @arguments /p:WebPlatformIdlMetadata=true /bl:build.webplatform.idlmetadata.binlog
-          if ($LASTEXITCODE -ne 0) { throw "Failed to build $project with WebPlatformIdlMetadata" }
-
-          # The compiler server keeps the memory of these compilations (about 8.5 GB) when it goes on to the next step
-          dotnet build-server shutdown
-
       # Analyzers are disabled when building the tests (RunAnalyzers=false) and the IDExxxx
       # diagnostics are only reported in Release with IsOfficialBuild.
       # AnalyzersTargetFramework makes the traversal build the projects for the framework of this job only

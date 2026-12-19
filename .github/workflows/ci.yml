@@ -75,10 +75,17 @@ jobs:
       - name: Validate generated files and test project TFMs
         run: dotnet run ./eng/update-all.cs
 
+  # One job for each target framework of the affected projects (compute_test_matrix): building all the projects for
+  # all their target frameworks in one job ran the 16 GB runner out of memory, and took about 47 minutes.
   run_analyzers:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && needs.compute_test_matrix.outputs.has-analyzer-projects == 'true'
+    needs: compute_test_matrix
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJson(needs.compute_test_matrix.outputs.analyzer-frameworks) }}
     env:
       # This job only compiles the .NET code, so the npm packages of the projects are not needed
       EnableDefaultNpmPackageFile: false
@@ -103,37 +110,69 @@ jobs:
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
 
-      - name: Generate delta build file
-        id: build-project
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          output-project: eng/delta.proj
-          # This job only builds, so it keeps the projects whose tests cannot run on Linux.
-          # They compile everywhere, and this is the only job that reports the IDExxxx
-          # diagnostics for them.
-          properties: SkipUnsupportedPlatforms=false
-          base-commit: ${{ github.event.pull_request.base.sha }}
-          run-generate: ${{ case(github.event_name == 'pull_request', 'true', 'false') }}
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
+      # The affected projects that target the framework of this job, in two traversal projects: eng/delta.proj lists
+      # the ones that target several frameworks, which the job builds for this one only, and references
+      # eng/delta-single-target.proj, which lists the ones that only target it (eng/run-analyzers.after.proj). The
+      # other projects are only built as their references.
+      - parallel:
+          - name: Generate delta build files
+            uses: $/.github/actions/deltabuild
+            with:
+              input-project: eng/build.proj
+              # This job only builds, so it keeps the projects whose tests cannot run on Linux.
+              # They compile everywhere, and this is the only job that reports the IDExxxx
+              # diagnostics for them.
+              properties: SkipUnsupportedPlatforms=false
+              base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+              run-generate: "true"
+              full-rebuild-triggers: |
+                .github/workflows/ci.yml
+                eng/**/*.proj
+              outputs: |
+                {
+                  "outputs": [
+                    {
+                      "output": "eng/delta.proj",
+                      "where": "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))",
+                      "traversalAfterImport": "run-analyzers.after.proj"
+                    },
+                    {
+                      "output": "eng/delta-single-target.proj",
+                      "where": "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
+                    }
+                  ]
+                }
 
-      # Generating the public API of a project runs this tool, and a delta build does not
-      # necessarily contain it
-      - run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
+          # Generating the public API of a project runs this tool, and a delta build does not necessarily contain it.
+          # The job always has projects to build: compute_test_matrix only creates the jobs of the frameworks that
+          # affected projects target.
+          - name: Build PublicApiGenerator.Tool
+            run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
+
+      - name: Select the project to build
+        id: build-project
+        run: |
+          $project = $(if (Test-Path -LiteralPath eng/delta.proj) { "eng/delta.proj" } elseif (Test-Path -LiteralPath eng/delta-single-target.proj) { "eng/delta-single-target.proj" } else { "" })
+          Write-Host "Project: $project"
+          "project=$project" >> $env:GITHUB_OUTPUT
+          "has-project=$(($project -ne '').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      # Without AnalyzersTargetFramework, so that the projects are restored for all their target frameworks: a project
+      # can reference another one for a framework that is not the one of this job (netstandard2.0 for the analyzers).
+      - name: Restore
         if: steps.build-project.outputs.has-project == 'true'
+        run: dotnet restore ${{ steps.build-project.outputs.project }} /p:Configuration=Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /bl:build.restore.binlog
 
       # Analyzers are disabled when building the tests (RunAnalyzers=false) and the IDExxxx
       # diagnostics are only reported in Release with IsOfficialBuild.
-      # -graph schedules each project once its references are built. Without it, a project that
-      # waits for a reference stays on its node, so the long compilations queue on a few nodes
-      # while the others are idle.
+      # AnalyzersTargetFramework makes the traversal build the projects for the framework of this job only
+      # (eng/run-analyzers.after.proj). The static graph (-graph) does not allow a traversal to reference inner builds:
+      # MSBuild schedules the projects as they are requested.
       # -mt (MSBuild multithreaded mode) runs the projects as threads of one process. The tasks that do not support it
       # run in a task host, which only makes them slower. The other dotnet build/test/pack/publish commands use it too.
       - name: Build all projects
         if: steps.build-project.outputs.has-project == 'true'
-        run: dotnet build ${{ steps.build-project.outputs.project }} -graph -mt --configuration Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /bl:build.binlog
+        run: dotnet build ${{ steps.build-project.outputs.project }} --no-restore -mt --configuration Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /p:AnalyzersTargetFramework=${{ matrix.framework }} /bl:build.binlog
 
       - name: Skip build
         if: steps.build-project.outputs.has-project != 'true'
@@ -146,7 +185,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: binlog-analyzers
+          name: binlog-analyzers-${{ matrix.framework }}
           if-no-files-found: ${{ case(steps.build-project.outputs.has-project == 'true', 'error', 'warn') }}
           retention-days: 3
           path: '**/*.binlog'
@@ -163,6 +202,8 @@ jobs:
       has-trimmable-projects: ${{ steps.compute-trimmable-projects.outputs.has-projects }}
       has-trimmable-wpf-projects: ${{ steps.compute-trimmable-projects.outputs.has-wpf-projects }}
       base-commit: ${{ steps.base-commit.outputs.base-commit }}
+      analyzer-frameworks: ${{ steps.compute-analyzer-frameworks.outputs.frameworks }}
+      has-analyzer-projects: ${{ steps.compute-analyzer-frameworks.outputs.has-projects }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -192,8 +233,20 @@ jobs:
           Write-Host "Base commit: $baseCommit"
           "base-commit=$baseCommit" >> $env:GITHUB_OUTPUT
 
-      - name: List affected test projects
-        id: affected-tests
+      # A single analysis of the repository writes the affected projects of each job. A .json output makes DeltaBuild
+      # write the affected project paths, relative to the folder containing the output file, instead of a traversal
+      # project.
+      # - affected-test-projects.json: "dotnet test" runs a test project on the JIT, which validates nothing for the
+      #   ones meant to be published with Native AOT. The test_aot job runs them as native executables.
+      # - affected-globalization-sensitive-test-projects.json: the projects whose tests also run in invariant
+      #   globalization mode. The Meziantou.Framework.GlobalizationSensitivity.Analyzer rules make a test project set
+      #   the property when it, or the project it tests (including that project's references), depends on ICU.
+      # - affected-aot-projects.json: not limited to the test projects, some of them are console applications that
+      #   return a non-zero exit code when a check fails.
+      # - affected-trimmable-projects.json: the trimming harnesses only reference libraries. They are not in
+      #   eng/build.proj, so their own files are full rebuild triggers.
+      # - affected-analyzer-projects.json: all the projects, with their target frameworks, for the run_analyzers jobs.
+      - name: List affected projects
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -201,70 +254,62 @@ jobs:
           # that only run on Windows. The per-job traversal below keeps the default and drops
           # them again on the platforms that cannot run them.
           properties: SkipUnsupportedPlatforms=false
-          # A .json output makes DeltaBuild write the affected project paths, relative to the
-          # folder containing the output file, instead of a traversal project.
-          output-project: affected-test-projects.json
           base-commit: ${{ steps.base-commit.outputs.base-commit }}
           run-generate: "true"
-          test-projects-only: "true"
-          # "dotnet test" runs a test project on the JIT, which validates nothing for the ones
-          # meant to be published with Native AOT. The test_aot job runs them as native executables.
-          where: "'$(PublishAot)' != 'true'"
           full-rebuild-triggers: |
             .github/workflows/ci.yml
             eng/**/*.proj
+          outputs: |
+            {
+              "outputs": [
+                {
+                  "output": "affected-test-projects.json",
+                  "testProjectsOnly": true,
+                  "where": "'$(PublishAot)' != 'true'"
+                },
+                {
+                  "output": "affected-globalization-sensitive-test-projects.json",
+                  "testProjectsOnly": true,
+                  "where": "'$(PublishAot)' != 'true' AND '$(GlobalizationSensitive)' == 'true'"
+                },
+                {
+                  "output": "affected-aot-projects.json",
+                  "where": "'$(PublishAot)' == 'true'"
+                },
+                {
+                  "output": "affected-trimmable-projects.json",
+                  "include": ["src/**/*.csproj"],
+                  "fullRebuildTriggers": [
+                    ".github/workflows/ci.yml",
+                    "eng/**/*.proj",
+                    "eng/Trimmable.targets",
+                    "eng/Trimmable/**",
+                    "eng/Trimmable.Wpf/**"
+                  ]
+                },
+                {
+                  "output": "affected-analyzer-projects.json",
+                  "outputTargetFrameworks": true
+                }
+              ]
+            }
 
-      - name: List affected globalization-sensitive test projects
-        id: affected-globalization-sensitive-tests
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-globalization-sensitive-test-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          test-projects-only: "true"
-          # The projects whose tests also run in invariant globalization mode. The
-          # Meziantou.Framework.GlobalizationSensitivity.Analyzer rules make a test project set the
-          # property when it, or the project it tests (including that project's references), depends on ICU.
-          where: "'$(PublishAot)' != 'true' AND '$(GlobalizationSensitive)' == 'true'"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
+      # The run_analyzers jobs: one for each target framework of the affected projects
+      - name: Compute analyzer target frameworks
+        id: compute-analyzer-frameworks
+        run: |
+          $frameworks = @()
+          if (Test-Path -LiteralPath "affected-analyzer-projects.json") {
+            $projects = @(Get-Content -Raw -LiteralPath "affected-analyzer-projects.json" | ConvertFrom-Json)
+            Write-Host "Affected projects: $($projects.Count)"
+            $frameworks = @($projects | ForEach-Object { $_.targetFrameworks } | Where-Object { $_ } | Sort-Object -Unique)
+          }
 
-      - name: List affected Native AOT projects
-        id: affected-aot-projects
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-aot-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          # Not limited to the test projects: some of them are console applications that return
-          # a non-zero exit code when a check fails
-          where: "'$(PublishAot)' == 'true'"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-
-      - name: List affected trimmable projects
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-trimmable-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          # The trimming harnesses only reference libraries. They are not in eng/build.proj, so
-          # their own files are full rebuild triggers.
-          include: src/**/*.csproj
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-            eng/Trimmable.targets
-            eng/Trimmable/**
-            eng/Trimmable.Wpf/**
+          # -InputObject does not unroll the array, so the result is a JSON array for 0, 1 or more frameworks
+          $json = ConvertTo-Json -InputObject @($frameworks) -Compress
+          Write-Host "Target frameworks: $json"
+          "frameworks=$json" >> $env:GITHUB_OUTPUT
+          "has-projects=$(($frameworks.Count -gt 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Compute test matrix
         id: compute-matrix
@@ -858,7 +903,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 
-      # -graph: see the "Build all projects" step of the run_analyzers job
+      # -graph schedules each project once its references are built. Without it, a project that
+      # waits for a reference stays on its node, so the long compilations queue on a few nodes
+      # while the others are idle.
       - name: Build
         if: steps.build-project.outputs.has-project == 'true'
         run: dotnet build ${{ steps.build-project.outputs.project }} -graph -mt --configuration ${{ matrix.configuration }} /bl ${{ env.FRAMEWORK_ARGUMENTS }} ${{ env.ADDITIONAL_ARGUMENTS }}

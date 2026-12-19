@@ -110,40 +110,48 @@ jobs:
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
 
+      # The deltabuild steps below run at the same time, and the concurrent installations of the tool would fail: the
+      # action does not install it when it is already there
+      - name: Install DeltaBuild
+        uses: $/.github/actions/install-dotnet-tool
+        with:
+          package: Meziantou.DeltaBuild
+
       # The affected projects that target the framework of this job, in two traversal projects: the ones that target
       # several frameworks, which the job builds for this one only, and the ones that only target it
       # (eng/run-analyzers.after.proj). The other projects are only built as their references.
-      - name: Generate delta build file for the projects with several target frameworks
-        id: multi-target-project
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          output-project: eng/delta.proj
-          # This job only builds, so it keeps the projects whose tests cannot run on Linux.
-          # They compile everywhere, and this is the only job that reports the IDExxxx
-          # diagnostics for them.
-          properties: SkipUnsupportedPlatforms=false
-          where: "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))"
-          traversal-after-import: run-analyzers.after.proj
-          base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
-          run-generate: "true"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
+      - parallel:
+          - name: Generate delta build file for the projects with several target frameworks
+            id: multi-target-project
+            uses: $/.github/actions/deltabuild
+            with:
+              input-project: eng/build.proj
+              output-project: eng/delta.proj
+              # This job only builds, so it keeps the projects whose tests cannot run on Linux.
+              # They compile everywhere, and this is the only job that reports the IDExxxx
+              # diagnostics for them.
+              properties: SkipUnsupportedPlatforms=false
+              where: "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))"
+              traversal-after-import: run-analyzers.after.proj
+              base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+              run-generate: "true"
+              full-rebuild-triggers: |
+                .github/workflows/ci.yml
+                eng/**/*.proj
 
-      - name: Generate delta build file for the projects with a single target framework
-        id: single-target-project
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          output-project: eng/delta-single-target.proj
-          properties: SkipUnsupportedPlatforms=false
-          where: "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
-          base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
-          run-generate: "true"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
+          - name: Generate delta build file for the projects with a single target framework
+            id: single-target-project
+            uses: $/.github/actions/deltabuild
+            with:
+              input-project: eng/build.proj
+              output-project: eng/delta-single-target.proj
+              properties: SkipUnsupportedPlatforms=false
+              where: "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
+              base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+              run-generate: "true"
+              full-rebuild-triggers: |
+                .github/workflows/ci.yml
+                eng/**/*.proj
 
       # eng/delta.proj references eng/delta-single-target.proj, which can also exist alone
       - name: Select the project to build

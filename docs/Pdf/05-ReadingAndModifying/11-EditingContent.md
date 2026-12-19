@@ -99,8 +99,9 @@ var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
 - The conversion covers the content of the pages, the forms, the patterns, the glyphs of Type 3 fonts and the
   appearances of the annotations, the images, the shadings, the blending color spaces of the transparency groups and
   the colors of the annotations.
-- A color is converted as the [renderer](../06-Rendering/01-Overview.md) shows it. The colors already in the target color
-  space do not change, so converting again to the same target changes nothing.
+- A color is converted as the [renderer](../06-Rendering/01-Overview.md) shows it, through the default color spaces of
+  the resources (`DefaultGray`, `DefaultRGB`, `DefaultCMYK`) when there are some; that of the target is removed. The
+  colors already in the target color space do not change, so converting again to the same target changes nothing.
 - [PdfColorConversionOptions](cref:Meziantou.Framework.Pdf.PdfColorConversionOptions):
   - [PreserveSpotColors](cref:Meziantou.Framework.Pdf.PdfColorConversionOptions.PreserveSpotColors) (default `true`) keeps the spot colors (`Separation` and `DeviceN`), so that a
     printer still gets their inks.

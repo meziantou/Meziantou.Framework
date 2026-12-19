@@ -2932,6 +2932,24 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void RemoveImage_AnInlineImageBeforeBinaryOperators_KeepsTheFollowingContent()
+    {
+        // The rewritten content gives the length of the inline image: the operators that follow it are not read as its data
+        var document = CreateRedactionDocument(
+            "BI /W 1 /H 1 /CS /G /BPC 8 ID \u0080 EI" + new string(' ', 40) + "\u0091\u0007 q 10 0 0 10 50 50 cm /Im1 Do Q q 10 0 0 10 90 90 cm /Im1 Do Q",
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream("ÿ", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8"));
+        var page = document.Pages[0];
+        Assert.HasCount(3, page.GetImages());
+
+        Assert.True(page.RemoveImage(page.GetImages()[^1]));
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.HasCount(2, read.GetImages());
+        Assert.Contains("\u0091\u0007", Encoding.Latin1.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReplaceImage_AnOccurrenceOfAnotherPage_Throws()
     {
         using var pixels = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));

@@ -18,7 +18,9 @@ public sealed partial class PdfDocument
     /// <c>DeviceCMYK</c>, the calibrated and ICC-based colors through their profiles), then to the target: unchanged for
     /// <see cref="PdfDeviceColorSpace.Rgb"/>, through the sRGB gray profile for <see cref="PdfDeviceColorSpace.Gray"/>, and
     /// through the same CMYK profile for <see cref="PdfDeviceColorSpace.Cmyk"/>. The colors already in the target color
-    /// space do not change, so a second conversion to the same target changes nothing.
+    /// space do not change, so a second conversion to the same target changes nothing. A default color space of the
+    /// resources (<c>/DefaultGray</c>, <c>/DefaultRGB</c>, <c>/DefaultCMYK</c>, 8.6.5.6) gives the colors of its device color
+    /// space; that of the target is removed, so that the converted colors are not changed by it.
     /// </para>
     /// <para>
     /// An image is decoded and stored again with 8 bits per component: compressed with JPEG when it was, and without loss

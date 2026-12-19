@@ -12,6 +12,13 @@ namespace Meziantou.Framework.WebPlatform.SystemCodecs.Apple;
 /// first key frame, and created again when the parameter sets of an Annex B stream change. VideoToolbox outputs the frames
 /// in decoding order: <see cref="FrameReorderQueue"/> sorts them by timestamp.
 /// </summary>
+/// <remarks>
+/// A hardware decoder can fail on a valid stream (the paravirtualized decoder of a virtual machine, a decoder that the
+/// system takes back): when the hardware decoder of AVC or HEVC reports an error, the session is created again with the
+/// software decoder, which decodes the samples from the last key frame again, as browsers fall back to software decoding.
+/// The frames that the hardware decoder already output are not output twice. A group of pictures of more than 32 MiB is
+/// not kept: an error of the hardware decoder in it fails the chunk.
+/// </remarks>
 [SupportedOSPlatform("macos")]
 internal sealed class AppleVideoDecoder : MediaVideoDecoder
 {
@@ -23,6 +30,18 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private readonly byte[]? _description;
     private readonly FrameReorderQueue _reorderQueue;
     private readonly List<VideoFrame> _decodedFrames = [];
+
+    // The samples since the last key frame are kept up to this size: a longer group of pictures is not decoded again
+    private const int MaxSamplesSinceKeyFrameSize = 32 * 1024 * 1024;
+
+    // The samples since the last key frame, and the indexes in the list of the ones whose frame was output: what the
+    // software decoder decodes again when the hardware decoder fails. The index of a sample is its sourceFrameRefCon
+    private readonly List<(byte[] Sample, CMSampleTimingInfo Timing)> _samplesSinceKeyFrame = [];
+    private readonly HashSet<nint> _outputSamples = [];
+    private long _samplesSinceKeyFrameSize;
+    private bool _samplesSinceKeyFrameTruncated;
+    private bool _hardwareDecoderFailed;
+    private bool _redecoding;
     private GCHandle _handle;
     private ParameterSets? _parameterSets;
     private nint _formatDescription;
@@ -83,6 +102,62 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         if (sample is null)
             return [];
 
+        var isKeyFrame = chunk.Type == EncodedVideoChunkType.Key;
+        var timing = new CMSampleTimingInfo
+        {
+            PresentationTimeStamp = CMTime.FromMicroseconds(chunk.Timestamp),
+            Duration = chunk.Duration is { } duration ? CMTime.FromMicroseconds((long)duration) : default,
+            DecodeTimeStamp = default,
+        };
+
+        var canFallBack = CanFallBackToSoftware;
+        nint sampleIndex = -1;
+        if (canFallBack)
+        {
+            if (isKeyFrame)
+            {
+                ClearSamplesSinceKeyFrame();
+            }
+
+            if (!_samplesSinceKeyFrameTruncated && _samplesSinceKeyFrameSize + sample.Length <= MaxSamplesSinceKeyFrameSize)
+            {
+                sampleIndex = _samplesSinceKeyFrame.Count;
+                _samplesSinceKeyFrame.Add((sample, timing));
+                _samplesSinceKeyFrameSize += sample.Length;
+            }
+            else
+            {
+                // The group of pictures is too long to be decoded again: an error of the hardware decoder fails the chunk
+                ClearSamplesSinceKeyFrame();
+                _samplesSinceKeyFrameTruncated = true;
+                canFallBack = false;
+            }
+        }
+
+        var status = DecodeSample(sample, timing, sampleIndex);
+        if (canFallBack && (status != 0 || _callbackException is not null))
+        {
+            status = FallBackToSoftware();
+        }
+
+        if (status != 0)
+            throw new InvalidDataException($"VideoToolbox cannot decode the chunk ({FourCharCode(status)})");
+
+        return TakeFrames(isKeyFrame, flush: false);
+    }
+
+    /// <summary>Gets whether the decoder creates a software session when the hardware decoder fails: AVC and HEVC have both, unless the configuration asks for the hardware.</summary>
+    private bool CanFallBackToSoftware => !_hardwareDecoderFailed && !PreferSoftware && _config.HardwareAcceleration != HardwareAcceleration.PreferHardware && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc;
+
+    private bool PreferSoftware => _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
+
+    /// <summary>Decodes a sample and waits for its frames.</summary>
+    /// <param name="sample">The bytes of the sample.</param>
+    /// <param name="timing">The timestamps of the sample.</param>
+    /// <param name="sampleIndex">The index of the sample in <see cref="_samplesSinceKeyFrame"/>, or -1.</param>
+    /// <returns>The status of <c>VTDecompressionSessionDecodeFrame</c>; the errors of the frames are in <see cref="_callbackException"/>.</returns>
+    private int DecodeSample(byte[] sample, CMSampleTimingInfo timing, nint sampleIndex)
+    {
         unsafe
         {
             nint blockBuffer = 0;
@@ -95,20 +170,13 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                     Check(CMBlockBufferReplaceDataBytes(pointer, blockBuffer, 0, (nuint)sample.Length), "CMBlockBufferReplaceDataBytes");
                 }
 
-                var timing = new CMSampleTimingInfo
-                {
-                    PresentationTimeStamp = CMTime.FromMicroseconds(chunk.Timestamp),
-                    Duration = chunk.Duration is { } duration ? CMTime.FromMicroseconds((long)duration) : default,
-                    DecodeTimeStamp = default,
-                };
                 var size = (nuint)sample.Length;
                 Check(CMSampleBufferCreateReady(0, blockBuffer, _formatDescription, 1, 1, &timing, 1, &size, &sampleBuffer), "CMSampleBufferCreateReady");
 
                 uint infoFlags;
-                var status = VTDecompressionSessionDecodeFrame(_session, sampleBuffer, 0, null, &infoFlags);
+                var status = VTDecompressionSessionDecodeFrame(_session, sampleBuffer, 0, (void*)sampleIndex, &infoFlags);
                 _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
-                if (status != 0)
-                    throw new InvalidDataException($"VideoToolbox cannot decode the chunk ({FourCharCode(status)})");
+                return status;
             }
             finally
             {
@@ -123,8 +191,46 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 }
             }
         }
+    }
 
-        return TakeFrames(chunk.Type == EncodedVideoChunkType.Key, flush: false);
+    /// <summary>
+    /// Creates the session again with the software decoder, and decodes the samples since the last key frame again: the
+    /// frames that the hardware decoder output before its error are skipped.
+    /// </summary>
+    /// <returns>The status of the first sample that the software decoder cannot decode, or 0.</returns>
+    private int FallBackToSoftware()
+    {
+        _hardwareDecoderFailed = true;
+        _callbackException = null;
+        InvalidateSession();
+        CreateSession();
+
+        _redecoding = true;
+        try
+        {
+            for (var i = 0; i < _samplesSinceKeyFrame.Count; i++)
+            {
+                var (sample, timing) = _samplesSinceKeyFrame[i];
+                var status = DecodeSample(sample, timing, i);
+                if (status != 0 || _callbackException is not null)
+                    return status;
+            }
+
+            return 0;
+        }
+        finally
+        {
+            _redecoding = false;
+            ClearSamplesSinceKeyFrame();
+        }
+    }
+
+    private void ClearSamplesSinceKeyFrame()
+    {
+        _samplesSinceKeyFrame.Clear();
+        _outputSamples.Clear();
+        _samplesSinceKeyFrameSize = 0;
+        _samplesSinceKeyFrameTruncated = false;
     }
 
     public override IReadOnlyList<VideoFrame> Flush()
@@ -153,6 +259,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             _decodedFrames.Clear();
             _reorderQueue.Clear();
             _callbackException = null;
+            ClearSamplesSinceKeyFrame();
         }
     }
 
@@ -347,6 +454,8 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     {
         unsafe
         {
+            // The samples since the key frame are of the previous format description
+            ClearSamplesSinceKeyFrame();
             if (_session != 0 && VTDecompressionSessionCanAcceptFormatDescription(_session, formatDescription) != 0)
             {
                 CFRelease(_formatDescription);
@@ -376,8 +485,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             {
                 var pixelFormat = _options.VideoPixelFormat == VideoPixelFormat.BGRA ? KCVPixelFormatType32Bgra : KCVPixelFormatType420YpCbCr8BiPlanarVideoRange;
                 SetAndRelease(destination, _symbols.PixelFormatTypeKey, CreateNumber((int)pixelFormat));
-                var preferSoftware = _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
-                if (preferSoftware && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc)
+                if ((PreferSoftware || _hardwareDecoderFailed) && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc)
                 {
                     CFDictionarySetValue(specification, _symbols.EnableHardwareAcceleratedVideoDecoder, _symbols.BooleanFalse);
                 }
@@ -409,17 +517,25 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     {
         unsafe
         {
+            InvalidateSession();
+            if (_formatDescription != 0)
+            {
+                CFRelease(_formatDescription);
+                _formatDescription = 0;
+            }
+        }
+    }
+
+    /// <summary>Releases the session, and keeps the format description.</summary>
+    private void InvalidateSession()
+    {
+        unsafe
+        {
             if (_session != 0)
             {
                 VTDecompressionSessionInvalidate(_session);
                 CFRelease(_session);
                 _session = 0;
-            }
-
-            if (_formatDescription != 0)
-            {
-                CFRelease(_formatDescription);
-                _formatDescription = 0;
             }
         }
     }
@@ -444,8 +560,16 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 if (imageBuffer == 0 || (infoFlags & FrameDropped) != 0)
                     return;
 
+                // The hardware decoder already output the frame of this sample before its error
+                if (decoder._redecoding && decoder._outputSamples.Contains(sourceFrameRefCon))
+                    return;
+
                 var frame = decoder.CopyFrame(imageBuffer, presentationTimeStamp.ToMicroseconds() ?? 0, presentationDuration.ToMicroseconds() is > 0 and var duration ? (ulong)duration : null);
                 decoder._decodedFrames.Add(frame);
+                if (sourceFrameRefCon >= 0)
+                {
+                    decoder._outputSamples.Add(sourceFrameRefCon);
+                }
             }
             catch (Exception exception)
             {

@@ -991,7 +991,7 @@ internal sealed partial class InlineLayoutAlgorithm
     /// number of characters in the word / before the hyphen / after the hyphen, then the word must not be hyphenated. Nonspacing
     /// combining marks (Mn) and intra-word punctuation (P*) do not count towards the minimum". The <c>auto</c> values do not
     /// restrict the soft hyphens (the explicit hyphenation opportunities). The automatic hyphenation opportunities are limited by
-    /// <see cref="HyphenationDictionary.FindOpportunities"/>.
+    /// <see cref="HyphenationOpportunities.FindOpportunities"/>.
     /// </summary>
     private bool IsHyphenationAllowed(int position, ComputedStyle style)
     {

@@ -1,6 +1,6 @@
 ---
 title: Hyphenation
-description: Find where a word can be hyphenated, from the hyphenation patterns of its language.
+description: Find where a word can be hyphenated, from the hyphenation patterns of its language or from the bundled dictionaries of 46 languages.
 ---
 
 ## Hyphenate a word
@@ -31,7 +31,7 @@ Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
 
 ## Get patterns
 
-No pattern is included in the package. The [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes patterns for
+No pattern is included in `Meziantou.Framework.Unicode` (see [the bundled dictionaries](#use-the-bundled-dictionaries)). The [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project publishes patterns for
 many languages, each under its own license: use the plain text files (`hyph-<language>.pat.txt` and
 `hyph-<language>.hyp.txt`).
 
@@ -64,3 +64,52 @@ Hyphenation that changes the spelling of a word is not supported.
 
 To hyphenate the paragraphs drawn on images, give the hyphenator to the text style of
 [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces).
+
+## Use the bundled dictionaries
+
+The `Meziantou.Framework.Unicode.Hyphenation` package comes with the hyphenation dictionaries of 46 languages, compiled from the
+patterns of the [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project: no pattern file to find, read or parse.
+
+```shell
+dotnet add package Meziantou.Framework.Unicode.Hyphenation
+```
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The dictionary of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
+var dictionary = HyphenationDictionary.Get("en")!;
+
+Span<int> positions = stackalloc int[HyphenationDictionary.MaxWordLength];
+var count = dictionary.Hyphenate("hyphenation", positions);
+Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
+```
+<!-- endref -->
+
+[HyphenationDictionary.Get](cref:Meziantou.Framework.HyphenationDictionary.Get) takes a BCP 47 language tag, in any case, and finds the dictionary with the language fallbacks
+of Chrome: `en` and `en-US` are American English, `en-AU` is British English, `de-DE` is the German of the 1996
+orthography, `pt-BR` is Portuguese. It returns `null` for a language without a dictionary:
+
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
+```csharp
+if (HyphenationDictionary.TryGet("fr-CA", out var dictionary))
+{
+    Assert.Equal("fr", dictionary.Locale);
+}
+
+Assert.False(HyphenationDictionary.TryGet("ja", out _)); // no dictionary
+Assert.Contains("de-1996", HyphenationDictionary.SupportedLanguages);
+```
+<!-- endref -->
+
+- [SupportedLanguages](cref:Meziantou.Framework.HyphenationDictionary.SupportedLanguages) lists the locales of the dictionaries.
+- A dictionary is read from the package the first time it is used, then shared: it is immutable and can be used by
+  several threads at the same time.
+- [Hyphenate](cref:Meziantou.Framework.HyphenationDictionary.Hyphenate) writes the indexes before which a hyphen can be inserted, and does not allocate. A word shorter
+  than 5 or longer than [MaxWordLength](cref:Meziantou.Framework.HyphenationDictionary.MaxWordLength) UTF-16 code units, or with a character that is not a letter of the
+  patterns, has no break.
+- [HyphenatesCapitalizedWords](cref:Meziantou.Framework.HyphenationDictionary.HyphenatesCapitalizedWords) is `false` for English: hyphenate the words that start with an uppercase letter only
+  when you know they are not proper nouns.
+- The patterns keep the licenses of hyph-utf8, listed in the `hyphenation/LICENSES.txt` file of the package.
+
+The PDF library uses these dictionaries to hyphenate text boxes and flow documents: see
+[Hyphenate words](../Pdf/03-CreatingDocuments/03-Text.md#hyphenate-words).

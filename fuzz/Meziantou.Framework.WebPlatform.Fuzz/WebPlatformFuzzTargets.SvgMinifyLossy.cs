@@ -310,7 +310,8 @@ public static partial class WebPlatformFuzzTargets
             if (name is "values" or "to" or "from" or "by" && isAnimation && element.GetAttribute("attributeName")?.Trim() is "href" or "xlink:href")
                 return value.Split(';').SelectMany(item => GetFragment(item.Trim(' ', '\t', '\n', '\f', '\r')));
 
-            if (name is "aria-labelledby" or "aria-describedby")
+            // The ARIA attributes whose value is an ID reference or a list of ID references (https://w3c.github.io/aria/): url(#a) is the identifier "url(#a)"
+            if (name is "aria-actions" or "aria-activedescendant" or "aria-controls" or "aria-describedby" or "aria-details" or "aria-errormessage" or "aria-flowto" or "aria-labelledby" or "aria-owns")
                 return value.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
 
             return GetUrls(value).SelectMany(GetFragment);

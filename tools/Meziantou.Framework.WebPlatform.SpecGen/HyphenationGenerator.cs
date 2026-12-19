@@ -5,7 +5,7 @@ namespace SpecGen;
 
 /// <summary>
 /// Compiles the hyphenation patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen, the source of the dictionaries
-/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionary</c>, the automatic
+/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionary</c> (<c>Meziantou.Framework.Unicode.Hyphenation</c>), the automatic
 /// hyphenation of <c>hyphens: auto</c> (https://drafts.csswg.org/css-text-4/#hyphenation).
 /// </summary>
 /// <remarks>
@@ -57,7 +57,8 @@ internal static class HyphenationGenerator
     {
         var patternsDirectory = context.SpecData("hyphenation", "hyph-utf8", "tex", "generic", "hyph-utf8", "patterns");
         var lowercaseMappings = LoadLowercaseMappings(context.SpecData("unicode", "UnicodeData.txt"));
-        var outputDirectory = context.Source("Unicode", "Hyphenation");
+        var projectDirectory = Path.Combine(context.Root, "src", "Meziantou.Framework.Unicode.Hyphenation");
+        var outputDirectory = Path.Combine(projectDirectory, "Data");
 
         // The dictionaries whose trie is identical (e.g. nb and nn) share their resource, and the ones whose values are
         // identical too (e.g. bn and as) share a variant
@@ -121,20 +122,20 @@ internal static class HyphenationGenerator
         context.WriteFile(Path.Combine(outputDirectory, "LICENSES.txt"), notices.ToString());
 
         var writer = new CodeWriter("tests/Meziantou.Framework.WebPlatform.SpecData/hyphenation (hyph-utf8)");
-        writer.Line("namespace Meziantou.Framework.WebPlatform.Unicode;").Line();
-        using (writer.Block("internal sealed partial class HyphenationDictionary"))
+        writer.Line("namespace Meziantou.Framework;").Line();
+        using (writer.Block("public sealed partial class HyphenationDictionary"))
         {
             writer.Summary("The names of the dictionaries: the locales of the dictionaries of Chrome (lowercase).");
             writer.Line("private static readonly string[] DictionaryNames = [" + string.Join(", ", Dictionaries.Select(d => CodeWriter.Literal(d.Name))) + "];");
             writer.Line();
-            writer.Summary("The embedded resource of each dictionary of <see cref=\"DictionaryNames\"/> (<c>Unicode/Hyphenation/&lt;name&gt;.hyph</c>): the dictionaries with the same trie share it.");
+            writer.Summary("The embedded resource of each dictionary of <see cref=\"DictionaryNames\"/> (<c>Data/&lt;name&gt;.hyph</c>): the dictionaries with the same trie share it.");
             writer.Line("private static readonly string[] DictionaryResources = [" + string.Join(", ", resourceNames.Select(CodeWriter.Literal)) + "];");
             writer.Line();
             writer.Summary("The value table of each dictionary of <see cref=\"DictionaryNames\"/> in its resource: the dictionaries with the same patterns share it.");
             writer.Line("private static readonly byte[] DictionaryVariants = [" + string.Join(", ", resourceVariants) + "];");
         }
 
-        context.WriteFile(Path.Combine(outputDirectory, "HyphenationDictionary.Dictionaries.g.cs"), writer.ToString());
+        context.WriteFile(Path.Combine(projectDirectory, "HyphenationDictionary.Dictionaries.g.cs"), writer.ToString());
     }
 
     /// <summary>Writes a resource: the trie, and the value table of each variant.</summary>

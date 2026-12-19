@@ -6,8 +6,18 @@ inputs:
     description: Input traversal project path
     required: true
   output-project:
-    description: Output delta project path
-    required: true
+    description: Output delta project path. Required unless outputs is set.
+    required: false
+    default: ""
+  outputs:
+    description: |
+      JSON object that lists several outputs to write from a single analysis, passed as --outputs:
+      {"outputs": [{"output": "a.json", "where": "..."}, ...]}. Each output uses the options of the
+      other inputs, overridden by the ones it sets (testProjectsOnly, where, include, fullRebuildTriggers,
+      traversalAfterImport, outputTargetFrameworks, ...). Output paths are relative to the workspace.
+      The project and has-project outputs of the action are empty: check the files instead.
+    required: false
+    default: ""
   traversal-after-import:
     description: |
       Project imported after traversal project references in the generated file.
@@ -96,6 +106,7 @@ runs:
       env:
         INPUT_PROJECT: ${{ inputs.input-project }}
         OUTPUT_PROJECT: ${{ inputs.output-project }}
+        OUTPUTS: ${{ inputs.outputs }}
         TRAVERSAL_AFTER_IMPORT: ${{ inputs.traversal-after-import }}
         MSBUILD_PROPERTIES: ${{ inputs.properties }}
         FULL_REBUILD_TRIGGERS: ${{ inputs.full-rebuild-triggers }}
@@ -110,9 +121,29 @@ runs:
         $arguments = @(
           "generate"
           "--input", $env:INPUT_PROJECT
-          "--output", $env:OUTPUT_PROJECT
           "--no-output-if-empty"
         )
+
+        if ($env:OUTPUTS) {
+          if ($env:OUTPUT_PROJECT) { throw "The output-project and outputs inputs cannot be combined" }
+
+          # DeltaBuild resolves the relative output paths from the folder of the file, which is not the workspace
+          $outputs = $env:OUTPUTS | ConvertFrom-Json
+          foreach ($output in $outputs.outputs) {
+            $output.output = [System.IO.Path]::GetFullPath($output.output, $PWD.Path)
+          }
+
+          $outputsFile = Join-Path $env:RUNNER_TEMP "deltabuild-outputs-$([Guid]::NewGuid()).json"
+          ConvertTo-Json -InputObject $outputs -Depth 10 | Set-Content -LiteralPath $outputsFile
+          Get-Content -LiteralPath $outputsFile
+          $arguments += @("--outputs", $outputsFile)
+        }
+        elseif ($env:OUTPUT_PROJECT) {
+          $arguments += @("--output", $env:OUTPUT_PROJECT)
+        }
+        else {
+          throw "The output-project or outputs input is required"
+        }
 
         if ($env:TRAVERSAL_AFTER_IMPORT) {
           $arguments += @("--traversal-after-import", $env:TRAVERSAL_AFTER_IMPORT)
@@ -180,6 +211,7 @@ runs:
 
     - name: Compute output project
       id: compute-project
+      if: ${{ inputs.outputs == '' }}
       shell: pwsh
       env:
         INPUT_PROJECT: ${{ inputs.input-project }}

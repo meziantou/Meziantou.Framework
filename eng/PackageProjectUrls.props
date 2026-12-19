@@ -112,6 +112,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.OpenTelemetryCollector.InMemory'">https://framework.meziantou.net/opentelemetrycollector/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.JavaScript'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.TrustedLists'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.VectorGraphics'">https://framework.meziantou.net/vector-graphics/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.PooledMemoryStream'">https://framework.meziantou.net/pooledmemorystream/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.ProcessWrapper'">https://framework.meziantou.net/processwrapper/</PackageProjectUrl>
@@ -150,6 +151,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.UndoRedo'">https://framework.meziantou.net/undoredo/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode.Dictionaries'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode.Hyphenation'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unix.ControlGroups'">https://framework.meziantou.net/unix-control-groups/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Uri'">https://framework.meziantou.net/uri/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.ValueStopwatch'">https://framework.meziantou.net/valuestopwatch/</PackageProjectUrl>

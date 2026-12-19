@@ -19,4 +19,10 @@ public sealed record PdfParagraphStyle
 
     /// <summary>Gets the style of the text of the paragraph, or <see langword="null"/> for the style of the document.</summary>
     public PdfTextStyle? TextStyle { get; init; }
+
+    /// <summary>Gets a value indicating whether the words that do not fit at the end of a line are hyphenated, or <see langword="null"/> for <see cref="PdfFlowOptions.Hyphenate"/>.</summary>
+    public bool? Hyphenate { get; init; }
+
+    /// <summary>Gets the hyphenator of the paragraph, or <see langword="null"/> for <see cref="PdfFlowOptions.Hyphenator"/>. It is used when the paragraph is hyphenated.</summary>
+    public IPdfHyphenator? Hyphenator { get; init; }
 }

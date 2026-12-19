@@ -33,7 +33,7 @@ public static partial class WebPlatformFuzzTargets
         var responseHeaders = ParseHeaders(separator < 0 ? input : input[..separator]);
         var requestHeaders = ParseHeaders(separator < 0 ? "" : input[(separator + 2)..]);
         var responseTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var entry = new HttpCacheEntry(IncludeCredentials: false, requestHeaders, 200, "OK", responseHeaders, [], responseTime.AddSeconds(-1), responseTime);
+        var entry = new HttpCacheEntry(IncludeCredentials: false, requestHeaders, 200, "OK", responseHeaders, HttpCacheEntryBody.Empty, responseTime.AddSeconds(-1), responseTime);
         var noCache = new List<KeyValuePair<string, string>>(requestHeaders) { new("Cache-Control", "no-cache") };
         var previous = HttpCacheFreshnessRank(HttpCacheFreshness.Fresh);
         foreach (var age in HttpCacheAges)
@@ -89,25 +89,40 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(HttpCache.ParseContentRange([new("Content-Range", HttpCache.FormatContentRange(first, last, completeLength))]) == (first, last, completeLength), $"The range of '{contentRange}' does not round-trip");
         }
 
-        Check(new HttpCacheEntry(IncludeCredentials: false, [], 206, "Partial Content", headers, body, time, time));
-        Check(new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", [], body, time, time));
+        // The body is stored as the loader gives it: an array, a part of a larger array, or the decoded text (encoded as UTF-8
+        // when the stored response is used). The three bodies are the same bytes, and give the same responses
+        var paddedBody = new byte[body.Length + 2];
+        body.CopyTo(paddedBody.AsSpan(1));
+        HttpCacheEntryBody[] bodies = [body, HttpCacheEntryBody.FromBytes(paddedBody.AsMemory(1, body.Length)), HttpCacheEntryBody.FromText(lines.Length > 1 ? lines[1] : "")];
+        foreach (var storedBody in bodies)
+        {
+            FuzzAssert.Equal(body.Length, storedBody.Length, "The length of a stored body is not the length of its bytes");
+            FuzzAssert.True(storedBody.Span.SequenceEqual(body) && storedBody.GetArray().AsSpan().SequenceEqual(body), "A stored body is not the bytes it was created from");
+            FuzzAssert.True(ReferenceEquals(storedBody.GetArray(), storedBody.GetArray()), "The array of a stored body is created again");
+            var partial = Check(new HttpCacheEntry(IncludeCredentials: false, [], 206, "Partial Content", headers, storedBody, time, time));
+            var complete = Check(new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", [], storedBody, time, time));
+            FuzzAssert.True(partial.AsSpan().SequenceEqual(Check(new HttpCacheEntry(IncludeCredentials: false, [], 206, "Partial Content", headers, body, time, time)))
+                && complete.AsSpan().SequenceEqual(Check(new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", [], body, time, time))), $"The response of '{range}' depends on how the body is stored");
+        }
 
-        void Check(HttpCacheEntry entry)
+        // The body of the response of the range, or null
+        byte[]? Check(HttpCacheEntry entry)
         {
             if (HttpCache.GetStoredRange(entry) is not var (storedFirst, storedLast, storedLength))
             {
                 FuzzAssert.True(HttpCache.GetRangeEntry(entry, range) is null, "A response without stored range answers a range request");
-                return;
+                return null;
             }
 
             FuzzAssert.True(storedFirst <= storedLast && storedLast < storedLength && storedLast - storedFirst < entry.Body.Length, $"The stored range {storedFirst}-{storedLast}/{storedLength} is not within the body of {entry.Body.Length} bytes");
             if (HttpCache.GetRangeEntry(entry, range) is not { } rangeEntry)
-                return;
+                return null;
 
             FuzzAssert.Equal(206, rangeEntry.Status, "The response of a range is not a 206 response");
             FuzzAssert.True(HttpCache.ParseContentRange(rangeEntry.Headers) is var (rangeFirst, rangeLast, rangeLength)
                 && rangeLength == storedLength && rangeFirst >= storedFirst && rangeLast <= storedLast && rangeEntry.Body.Length == rangeLast - rangeFirst + 1
-                && rangeEntry.Body.AsSpan().SequenceEqual(entry.Body.AsSpan((int)(rangeFirst - storedFirst), rangeEntry.Body.Length)), $"The response of '{range}' is not the bytes of the stored range {storedFirst}-{storedLast}/{storedLength}");
+                && rangeEntry.Body.Span.SequenceEqual(entry.Body.Span.Slice((int)(rangeFirst - storedFirst), rangeEntry.Body.Length)), $"The response of '{range}' is not the bytes of the stored range {storedFirst}-{storedLast}/{storedLength}");
+            return rangeEntry.Body.GetArray();
         }
     }
 
@@ -147,7 +162,7 @@ public static partial class WebPlatformFuzzTargets
         var storedKey = HttpCache.GetKey("https://example.com", crossSite: false, storedUrl)!;
         var requestedKey = HttpCache.GetKey("https://example.com", crossSite: false, requestedUrl)!;
         var time = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var entry = new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", headers, [], time, time);
+        var entry = new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", headers, HttpCacheEntryBody.Empty, time, time);
         cache.Store(storedKey, entry);
         FuzzAssert.Equal(equivalent || storedKey == requestedKey, cache.Select(requestedKey, includeCredentials: false, []) is not null, "The selection of the stored response disagrees with the equivalence of the URLs");
         cache.Invalidate(storedKey);

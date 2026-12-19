@@ -288,6 +288,9 @@ Assert.Equal(bytes, script.ContentBytes?.ToArray());
 ```
 <!-- endref -->
 
+- The bytes of a resource must not change once the loader returns it: the library keeps them without a copy (the HTTP
+  cache stores them, the documents, scripts and images read them later). Do not return a buffer that the loader reuses
+  or returns to an `ArrayPool`.
 - The `Content-Type` header gives the type of the resource (`text/html` when there is none) and its encoding. The bytes
   are decoded as a browser decodes them: byte order mark, `charset`, then, for HTML, `<meta charset>` and the detection of
   the encoding from the content.

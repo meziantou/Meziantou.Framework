@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -241,7 +243,7 @@ internal sealed class HttpCache
         }
     }
 
-    private static long GetSize(HttpCacheEntry entry) => entry.Body.LongLength + EntryOverhead;
+    private static long GetSize(HttpCacheEntry entry) => (long)entry.Body.Length + EntryOverhead;
 
     private void MarkAsRecentlyUsed(string key)
     {
@@ -508,7 +510,7 @@ internal sealed class HttpCache
             }
         }
 
-        var body = entry.Body.AsSpan((int)(start - first), (int)(end - start + 1)).ToArray();
+        var body = entry.Body.Span.Slice((int)(start - first), (int)(end - start + 1)).ToArray();
         headers.Add(new("Content-Range", FormatContentRange(start, end, completeLength)));
         headers.Add(new("Content-Length", body.Length.ToString(CultureInfo.InvariantCulture)));
         return entry with { Status = 206, StatusMessage = "Partial Content", Headers = headers, Body = body };
@@ -765,11 +767,85 @@ internal sealed record HttpCacheEntry(
     int Status,
     string StatusMessage,
     IReadOnlyList<KeyValuePair<string, string>> Headers,
-    byte[] Body,
+    HttpCacheEntryBody Body,
     DateTimeOffset RequestTime,
     DateTimeOffset ResponseTime,
     IPAddressSpace? AddressSpace = null);
 
+/// <summary>
+/// The body of a stored response of the <see cref="HttpCache"/>. The body of the loader is kept without a copy: its bytes
+/// (<see cref="DocumentResource.ContentBytes"/>, which the loader does not modify once it returns them) or its decoded
+/// content (<see cref="DocumentResource.Content"/>), encoded as UTF-8 when the stored response is used. The array of the
+/// body (<see cref="GetArray"/>) is created once (when the bytes are not a whole array), and the responses created from the
+/// stored response share it. Once the array is created, the body no longer keeps the text or the array of the loader that
+/// holds the bytes, so that the cache keeps only the bytes it counts (<see cref="Length"/>).
+/// </summary>
+internal sealed class HttpCacheEntryBody
+{
+    // The array of the body (byte[]), the text to encode (string), or a part of an array (Slice). The field changes once,
+    // from a text or a part of an array to the array of the body: a reader that reads it once sees a consistent value.
+    private object _data;
+
+    private HttpCacheEntryBody(ReadOnlyMemory<byte> bytes)
+    {
+        Length = bytes.Length;
+
+        // The bytes of a whole array are the array of the body
+        _data = unsafe(MemoryMarshal.TryGetArray(bytes, out var segment)) && segment.Offset == 0 && segment.Count == segment.Array!.Length
+            ? segment.Array
+            : new Slice(bytes);
+    }
+
+    private HttpCacheEntryBody(string text)
+    {
+        _data = text;
+        Length = Encoding.UTF8.GetByteCount(text);
+    }
+
+    /// <summary>An empty body.</summary>
+    public static HttpCacheEntryBody Empty { get; } = new(ReadOnlyMemory<byte>.Empty);
+
+    /// <summary>The number of bytes of the body.</summary>
+    public int Length { get; }
+
+    /// <summary>The bytes of the body (the text is encoded, see <see cref="GetArray"/>).</summary>
+    public ReadOnlySpan<byte> Span => Volatile.Read(ref _data) switch
+    {
+        byte[] array => array,
+        Slice slice => slice.Bytes.Span,
+        _ => GetArray(),
+    };
+
+    /// <summary>A body whose bytes are an array, which must not be modified once it is stored.</summary>
+    public static implicit operator HttpCacheEntryBody(byte[] bytes) => FromBytes(bytes);
+
+    /// <summary>A body whose bytes are given by the loader, which must not be modified once they are stored.</summary>
+    public static HttpCacheEntryBody FromBytes(ReadOnlyMemory<byte> bytes) => bytes.IsEmpty ? Empty : new(bytes);
+
+    /// <summary>A body whose decoded content is given by the loader: its bytes are its UTF-8 encoding.</summary>
+    public static HttpCacheEntryBody FromText(string text) => text.Length == 0 ? Empty : new(text);
+
+    /// <summary>
+    /// The bytes of the body as an array, created the first time the body is used (a part of an array is copied, the text is
+    /// encoded as UTF-8), and the same array afterward. The array must not be modified: the responses of the stored response share it.
+    /// </summary>
+    public byte[] GetArray()
+    {
+        var data = Volatile.Read(ref _data);
+        if (data is byte[] array)
+            return array;
+
+        array = data is Slice slice ? slice.Bytes.ToArray() : Encoding.UTF8.GetBytes((string)data);
+
+        // Another thread may have created the array first: the field then holds its array
+        return Interlocked.CompareExchange(ref _data, array, data) is var previous && previous == data ? array : (byte[])previous;
+    }
+
+    private sealed class Slice(ReadOnlyMemory<byte> bytes)
+    {
+        public ReadOnlyMemory<byte> Bytes { get; } = bytes;
+    }
+}
 /// <summary>
 /// The rest of a body that arrives over time (<see cref="DocumentResource.RemainingContentBytes"/>) of a response that the
 /// <see cref="HttpCache"/> stores: the chunks are kept as they are read, and the complete body is given to the callback at

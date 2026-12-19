@@ -1626,7 +1626,11 @@ public sealed class DocumentResource
     /// parameter of the <c>Content-Type</c> header, then the <c>&lt;meta charset&gt;</c> of an HTML document (or UTF-8 for
     /// the other documents, and the encoding of the document for the scripts and style sheets).
     /// </summary>
-    /// <param name="content">The bytes of the resource.</param>
+    /// <param name="content">
+    /// The bytes of the resource. They must not be modified once the resource is returned by the loader: the library keeps
+    /// them without a copy (e.g. the HTTP cache stores them, and the documents, scripts and images read them later), so a
+    /// loader must not return a buffer that it reuses or returns to a pool.
+    /// </param>
     public DocumentResource(ReadOnlyMemory<byte> content)
     {
         ContentBytes = content;

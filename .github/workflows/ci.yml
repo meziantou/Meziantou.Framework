@@ -110,48 +110,38 @@ jobs:
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
 
-      # The deltabuild steps below run at the same time, and the concurrent installations of the tool would fail: the
-      # action does not install it when it is already there
-      - name: Install DeltaBuild
-        uses: $/.github/actions/install-dotnet-tool
-        with:
-          package: Meziantou.DeltaBuild
-
-      # The affected projects that target the framework of this job, in two traversal projects: the ones that target
-      # several frameworks, which the job builds for this one only, and the ones that only target it
-      # (eng/run-analyzers.after.proj). The other projects are only built as their references.
+      # The affected projects that target the framework of this job, in two traversal projects: eng/delta.proj lists
+      # the ones that target several frameworks, which the job builds for this one only, and references
+      # eng/delta-single-target.proj, which lists the ones that only target it (eng/run-analyzers.after.proj). The
+      # other projects are only built as their references.
       - parallel:
-          - name: Generate delta build file for the projects with several target frameworks
-            id: multi-target-project
+          - name: Generate delta build files
             uses: $/.github/actions/deltabuild
             with:
               input-project: eng/build.proj
-              output-project: eng/delta.proj
               # This job only builds, so it keeps the projects whose tests cannot run on Linux.
               # They compile everywhere, and this is the only job that reports the IDExxxx
               # diagnostics for them.
               properties: SkipUnsupportedPlatforms=false
-              where: "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))"
-              traversal-after-import: run-analyzers.after.proj
               base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
               run-generate: "true"
               full-rebuild-triggers: |
                 .github/workflows/ci.yml
                 eng/**/*.proj
-
-          - name: Generate delta build file for the projects with a single target framework
-            id: single-target-project
-            uses: $/.github/actions/deltabuild
-            with:
-              input-project: eng/build.proj
-              output-project: eng/delta-single-target.proj
-              properties: SkipUnsupportedPlatforms=false
-              where: "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
-              base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
-              run-generate: "true"
-              full-rebuild-triggers: |
-                .github/workflows/ci.yml
-                eng/**/*.proj
+              outputs: |
+                {
+                  "outputs": [
+                    {
+                      "output": "eng/delta.proj",
+                      "where": "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))",
+                      "traversalAfterImport": "run-analyzers.after.proj"
+                    },
+                    {
+                      "output": "eng/delta-single-target.proj",
+                      "where": "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
+                    }
+                  ]
+                }
 
           # Generating the public API of a project runs this tool, and a delta build does not necessarily contain it.
           # The job always has projects to build: compute_test_matrix only creates the jobs of the frameworks that
@@ -159,14 +149,10 @@ jobs:
           - name: Build PublicApiGenerator.Tool
             run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
 
-      # eng/delta.proj references eng/delta-single-target.proj, which can also exist alone
       - name: Select the project to build
         id: build-project
-        env:
-          HAS_MULTI_TARGET_PROJECTS: ${{ steps.multi-target-project.outputs.has-project }}
-          HAS_SINGLE_TARGET_PROJECTS: ${{ steps.single-target-project.outputs.has-project }}
         run: |
-          $project = $(if ($env:HAS_MULTI_TARGET_PROJECTS -eq "true") { "eng/delta.proj" } elseif ($env:HAS_SINGLE_TARGET_PROJECTS -eq "true") { "eng/delta-single-target.proj" } else { "" })
+          $project = $(if (Test-Path -LiteralPath eng/delta.proj) { "eng/delta.proj" } elseif (Test-Path -LiteralPath eng/delta-single-target.proj) { "eng/delta-single-target.proj" } else { "" })
           Write-Host "Project: $project"
           "project=$project" >> $env:GITHUB_OUTPUT
           "has-project=$(($project -ne '').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
@@ -272,19 +258,20 @@ jobs:
           Write-Host "Base commit: $baseCommit"
           "base-commit=$baseCommit" >> $env:GITHUB_OUTPUT
 
-      # The deltabuild steps below run at the same time (background steps), and the concurrent installations of the
-      # tool would fail: the action does not install it when it is already there
-      - name: Install DeltaBuild
-        uses: $/.github/actions/install-dotnet-tool
-        with:
-          package: Meziantou.DeltaBuild
-
-      # Each listing evaluates the projects of the repository. The ones of the test jobs run in the background, next to
-      # the analyzers, whose target frameworks take the longest to compute. Their outputs are available after the
-      # wait-all step below.
-      - name: List affected test projects
-        id: affected-tests
-        background: true
+      # A single analysis of the repository writes the affected projects of each job. A .json output makes DeltaBuild
+      # write the affected project paths, relative to the folder containing the output file, instead of a traversal
+      # project.
+      # - affected-test-projects.json: "dotnet test" runs a test project on the JIT, which validates nothing for the
+      #   ones meant to be published with Native AOT. The test_aot job runs them as native executables.
+      # - affected-globalization-sensitive-test-projects.json: the projects whose tests also run in invariant
+      #   globalization mode. The Meziantou.Framework.GlobalizationSensitivity.Analyzer rules make a test project set
+      #   the property when it, or the project it tests (including that project's references), depends on ICU.
+      # - affected-aot-projects.json: not limited to the test projects, some of them are console applications that
+      #   return a non-zero exit code when a check fails.
+      # - affected-trimmable-projects.json: the trimming harnesses only reference libraries. They are not in
+      #   eng/build.proj, so their own files are full rebuild triggers.
+      # - affected-analyzer-projects.json: all the projects, with their target frameworks, for the run_analyzers jobs.
+      - name: List affected projects
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -292,113 +279,55 @@ jobs:
           # that only run on Windows. The per-job traversal below keeps the default and drops
           # them again on the platforms that cannot run them.
           properties: SkipUnsupportedPlatforms=false
-          # A .json output makes DeltaBuild write the affected project paths, relative to the
-          # folder containing the output file, instead of a traversal project.
-          output-project: affected-test-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          test-projects-only: "true"
-          # "dotnet test" runs a test project on the JIT, which validates nothing for the ones
-          # meant to be published with Native AOT. The test_aot job runs them as native executables.
-          where: "'$(PublishAot)' != 'true'"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-
-      - name: List affected globalization-sensitive test projects
-        id: affected-globalization-sensitive-tests
-        background: true
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-globalization-sensitive-test-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          test-projects-only: "true"
-          # The projects whose tests also run in invariant globalization mode. The
-          # Meziantou.Framework.GlobalizationSensitivity.Analyzer rules make a test project set the
-          # property when it, or the project it tests (including that project's references), depends on ICU.
-          where: "'$(PublishAot)' != 'true' AND '$(GlobalizationSensitive)' == 'true'"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-
-      - name: List affected Native AOT projects
-        id: affected-aot-projects
-        background: true
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-aot-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          # Not limited to the test projects: some of them are console applications that return
-          # a non-zero exit code when a check fails
-          where: "'$(PublishAot)' == 'true'"
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-
-      - name: List affected trimmable projects
-        background: true
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-trimmable-projects.json
-          base-commit: ${{ steps.base-commit.outputs.base-commit }}
-          run-generate: "true"
-          # The trimming harnesses only reference libraries. They are not in eng/build.proj, so
-          # their own files are full rebuild triggers.
-          include: src/**/*.csproj
-          full-rebuild-triggers: |
-            .github/workflows/ci.yml
-            eng/**/*.proj
-            eng/Trimmable.targets
-            eng/Trimmable/**
-            eng/Trimmable.Wpf/**
-
-      - name: List affected projects for the analyzers
-        uses: $/.github/actions/deltabuild
-        with:
-          input-project: eng/build.proj
-          properties: SkipUnsupportedPlatforms=false
-          output-project: affected-analyzer-projects.json
           base-commit: ${{ steps.base-commit.outputs.base-commit }}
           run-generate: "true"
           full-rebuild-triggers: |
             .github/workflows/ci.yml
             eng/**/*.proj
+          outputs: |
+            {
+              "outputs": [
+                {
+                  "output": "affected-test-projects.json",
+                  "testProjectsOnly": true,
+                  "where": "'$(PublishAot)' != 'true'"
+                },
+                {
+                  "output": "affected-globalization-sensitive-test-projects.json",
+                  "testProjectsOnly": true,
+                  "where": "'$(PublishAot)' != 'true' AND '$(GlobalizationSensitive)' == 'true'"
+                },
+                {
+                  "output": "affected-aot-projects.json",
+                  "where": "'$(PublishAot)' == 'true'"
+                },
+                {
+                  "output": "affected-trimmable-projects.json",
+                  "include": ["src/**/*.csproj"],
+                  "fullRebuildTriggers": [
+                    ".github/workflows/ci.yml",
+                    "eng/**/*.proj",
+                    "eng/Trimmable.targets",
+                    "eng/Trimmable/**",
+                    "eng/Trimmable.Wpf/**"
+                  ]
+                },
+                {
+                  "output": "affected-analyzer-projects.json",
+                  "outputTargetFrameworks": true
+                }
+              ]
+            }
 
       # The run_analyzers jobs: one for each target framework of the affected projects
       - name: Compute analyzer target frameworks
         id: compute-analyzer-frameworks
         run: |
-          $projects = @()
-          if (Test-Path -LiteralPath "affected-analyzer-projects.json") {
-            $projects = @(
-              Get-Content -Raw -LiteralPath "affected-analyzer-projects.json"
-              | ConvertFrom-Json
-              | ForEach-Object { [System.IO.Path]::GetFullPath($_.Replace('\', '/'), $PWD.Path) }
-            )
-          }
-
-          Write-Host "Affected projects: $($projects.Count)"
           $frameworks = @()
-          if ($projects.Count -gt 0) {
-            $projectList = Join-Path $env:RUNNER_TEMP "analyzer-projects.txt"
-            $frameworkList = Join-Path $env:RUNNER_TEMP "analyzer-frameworks.txt"
-            Set-Content -LiteralPath $projectList -Value $projects
-            dotnet msbuild eng/list-target-frameworks.proj -nologo -verbosity:quiet /p:Configuration=Release /p:SkipUnsupportedPlatforms=false "/p:ProjectList=$projectList" "/p:OutputFile=$frameworkList"
-            if ($LASTEXITCODE -ne 0) { throw "Failed to list the target frameworks of the affected projects" }
-
-            $frameworks = @(
-              Get-Content -LiteralPath $frameworkList
-              | ForEach-Object { $_.Split(';', [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries) }
-              | Sort-Object -Unique
-            )
+          if (Test-Path -LiteralPath "affected-analyzer-projects.json") {
+            $projects = @(Get-Content -Raw -LiteralPath "affected-analyzer-projects.json" | ConvertFrom-Json)
+            Write-Host "Affected projects: $($projects.Count)"
+            $frameworks = @($projects | ForEach-Object { $_.targetFrameworks } | Where-Object { $_ } | Sort-Object -Unique)
           }
 
           # -InputObject does not unroll the array, so the result is a JSON array for 0, 1 or more frameworks
@@ -406,9 +335,6 @@ jobs:
           Write-Host "Target frameworks: $json"
           "frameworks=$json" >> $env:GITHUB_OUTPUT
           "has-projects=$(($frameworks.Count -gt 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-      - name: Wait for the listings of the affected projects
-        wait-all:
 
       - name: Compute test matrix
         id: compute-matrix

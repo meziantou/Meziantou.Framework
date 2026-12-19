@@ -263,8 +263,19 @@ jobs:
           Write-Host "Base commit: $baseCommit"
           "base-commit=$baseCommit" >> $env:GITHUB_OUTPUT
 
+      # The deltabuild steps below run at the same time (background steps), and the concurrent installations of the
+      # tool would fail: the action does not install it when it is already there
+      - name: Install DeltaBuild
+        uses: $/.github/actions/install-dotnet-tool
+        with:
+          package: Meziantou.DeltaBuild
+
+      # Each listing evaluates the projects of the repository. The ones of the test jobs run in the background, next to
+      # the analyzers, whose target frameworks take the longest to compute. Their outputs are available after the
+      # wait-all step below.
       - name: List affected test projects
         id: affected-tests
+        background: true
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -287,6 +298,7 @@ jobs:
 
       - name: List affected globalization-sensitive test projects
         id: affected-globalization-sensitive-tests
+        background: true
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -305,6 +317,7 @@ jobs:
 
       - name: List affected Native AOT projects
         id: affected-aot-projects
+        background: true
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -320,6 +333,7 @@ jobs:
             eng/**/*.proj
 
       - name: List affected trimmable projects
+        background: true
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -383,6 +397,9 @@ jobs:
           Write-Host "Target frameworks: $json"
           "frameworks=$json" >> $env:GITHUB_OUTPUT
           "has-projects=$(($frameworks.Count -gt 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Wait for the listings of the affected projects
+        wait-all:
 
       - name: Compute test matrix
         id: compute-matrix

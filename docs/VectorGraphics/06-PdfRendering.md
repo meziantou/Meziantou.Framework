@@ -1,6 +1,6 @@
 ---
 title: PDF rendering
-description: Draw a scene, a chart or a diagram as a PDF document or on a PDF page, with the fonts of the scene embedded.
+description: Draw a scene, a chart or a diagram as a PDF document, on a PDF page or in a flow document, with the fonts of the scene embedded.
 ---
 
 `Meziantou.Framework.Pdf.VectorGraphics` draws scenes with [Meziantou.Framework.Pdf](../Pdf/01-Introduction.md), as
@@ -42,6 +42,30 @@ returns the rectangle it covers.
 [ScenePdfOptions.Scale](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfOptions.Scale) is the number of points per
 unit of the drawing. It is 0.75 by default: a unit is a CSS pixel, so a chart of 640 by 400 pixels is a page of
 480 by 300 points, the size a browser gives its SVG.
+
+## Charts in flow documents
+
+[Scene](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfFlowExtensions.Scene) adds a scene, a chart or a diagram to a [flow document](../Pdf/03-CreatingDocuments/10-FlowDocuments.md#drawings-and-charts),
+a cell of a table or an item of a list: it is a figure of the flow, laid out between the paragraphs, scaled down to the
+width of the column and to the height of a page:
+
+<!-- ref:../../tests/Meziantou.Framework.Pdf.VectorGraphics.Tests/ScenePdfRendererTests.cs;region=PdfFlowDocument_Chart;format=md-fenced-code-block;dedent=true -->
+```csharp
+var plot = new Plot { Title = "Sales by region", Description = "North sold 12 units, South 7.", Width = 400, Height = 300 };
+plot.Add(new BarMark<(string Region, double Amount)>([("North", 12), ("South", 7)], x: sale => sale.Region, y: sale => sale.Amount));
+
+var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Report", Language = "en-US" });
+flow.Heading(1, "Sales")
+    .Paragraph("The sales of the quarter, by region:")
+    .Scene(plot) // a figure of the flow, scaled down to the width of the page
+    .Paragraph("North sold more than South.");
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+The size of the figure is the size of the scene times [ScenePdfOptions.Scale](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfOptions.Scale), or the `width` argument, which
+keeps the proportions of the scene. The figure is tagged as with [DrawScene](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfRenderer.DrawScene).
 
 ## Accessibility
 

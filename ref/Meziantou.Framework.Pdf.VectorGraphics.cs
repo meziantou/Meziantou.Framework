@@ -10,6 +10,12 @@
 
 namespace Meziantou.Framework.Pdf.VectorGraphics
 {
+    public static class ScenePdfFlowExtensions
+    {
+        public static T Scene<T>(this T container, Meziantou.Framework.VectorGraphics.ISceneSource source, Meziantou.Framework.Pdf.VectorGraphics.ScenePdfOptions? options = null, double? width = null) where T : Meziantou.Framework.Pdf.PdfFlowContainer => throw null;
+        public static T Scene<T>(this T container, Meziantou.Framework.VectorGraphics.Scene scene, Meziantou.Framework.Pdf.VectorGraphics.ScenePdfOptions? options = null, double? width = null) where T : Meziantou.Framework.Pdf.PdfFlowContainer => throw null;
+    }
+
     public sealed class ScenePdfOptions
     {
         public Meziantou.Framework.VectorGraphics.SceneFontCollection? Fonts { get => throw null; set { } }

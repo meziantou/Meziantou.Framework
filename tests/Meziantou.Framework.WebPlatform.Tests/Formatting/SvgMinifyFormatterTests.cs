@@ -203,6 +203,8 @@ public sealed class SvgMinifyFormatterTests
     // The center of an arc that is almost half an ellipse would move by more than one unit: the arc needs more digits
     [InlineData("M 0 0 A 100.004 100.004 0 0 1 199.996 0", 2, "M0 0A100.004 100.004 0 0 1 199.996 0")]
     [InlineData("M 0 0 A 100.5 100.5 0 0 1 200 0", 0, "M0 0A100.5 100.5 0 0 1 200 0")]
+    // A thin half ellipse: its radii are scaled up in proportion to the distance between its ends, which the rounding keeps
+    [InlineData("M 99.256 4 A 083E-10 004 0 0 1 99.996 4", 2, "M99.26 4A83e-10 4 0 0 1 100 4")]
     // Only the ends of this arc have more digits
     [InlineData("M 0.123456 0 L 1.123456 0 V 5 H 0 V 0 A 100.004 100.004 0 0 1 199.996 0 L 200.123456 10.123456", 2, "M.12 0h1V5H0V0A100.004 100.004 0 0 1 199.996 0l.124 10.12")]
     // An arc whose radius is zero is a line
@@ -355,6 +357,19 @@ public sealed class SvgMinifyFormatterTests
     }
 
     [Fact]
+    public void MinifyInlineSvg_IgnoresTheMarkersOfTheTemplatesOfARemovedSubtree()
+    {
+        // The content of the template is in the removed metadata element: its marker is not written, so the rectangle is
+        // converted, as it is when the output is minified again
+        var document = HtmlDocumentParser.ParseDocument("<svg><metadata><foreignObject><template><svg><marker></marker></svg></template></foreignObject></metadata><rect width=\"10\" height=\"10\"></rect></svg>");
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter { ConvertShapesToPaths = true } };
+        var minified = document.ToHtml(formatter);
+
+        Assert.Equal("<svg><path d=\"M0 0h10v10H0z\"/></svg>", minified);
+        Assert.Equal(minified, HtmlDocumentParser.ParseDocument(minified).ToHtml(formatter));
+    }
+
+    [Fact]
     public void MinifyInlineSvg_Documentation()
     {
         #region WebPlatform_MinifyInlineSvg
@@ -498,6 +513,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<rect id=\"a\" width=\"10\" height=\"10\"/><script>a</script>", null)]
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><rect width=\"10\" height=\"10\"/></g>", null)]
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><polyline points=\"0 0 5 0 10 0\"/></g>", "<marker id=\"m\"/><g marker-mid=\"url(#m)\"><path d=\"M0 0H5h5\"/></g>")]
+    // The markers of a removed subtree are not written: the rectangle is converted, as it is when the output is minified again
+    [InlineData("<metadata><g style=\"marker\"/><marker/></metadata><rect width=\"10\" height=\"10\"/>", "<path d=\"M0 0h10v10H0z\"/>")]
     [InlineData("<style>.a{fill:red}</style><rect class=\"a\" width=\"10\" height=\"10\"/>", "<style>.a{fill:red}</style><path class=\"a\" d=\"M0 0h10v10H0z\"/>")]
     public void Minify_ConvertShapesToPaths(string content, string? expected)
     {
@@ -583,6 +600,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<g><animate id=\"first\" attributeName=\"x\" begin=\"0s;last.end+1.5s\"/><animate id=\"last\" attributeName=\"x\" begin=\"1.5s; first.end ;click\"/></g>", "<g><animate id=\"a\" attributeName=\"x\" begin=\"0s;b.end+1.5s\"/><animate id=\"b\" attributeName=\"x\" begin=\"1.5s;a.end ;click\"/></g>")]
     [InlineData("<g id=\"first\"/><g id=\"second\"/><use><animate attributeName=\"href\" values=\"#first;#second\"/></use>", "<g id=\"a\"/><g id=\"b\"/><use><animate attributeName=\"href\" values=\"#a;#b\"/></use>")]
     [InlineData("<linearGradient id=\"first\"/><linearGradient id=\"second\"/><g fill=\"red\"><animate attributeName=\"fill\" values=\"red;url(#first);url(#second)\"/></g>", "<linearGradient id=\"a\"/><linearGradient id=\"b\"/><g fill=\"red\"><animate attributeName=\"fill\" values=\"red;url(#a);url(#b)\"/></g>")]
+    // The attributes of the HTML elements that reference identifiers are unknown attributes on the SVG elements
+    [InlineData("<linearGradient id=\"first\"/><g form=\"fill:url(#first)\" for=\"first\"/>", "<linearGradient id=\"a\"/><g form=\"fill:url(#a)\" for=\"first\"/>")]
     // The colors are not references
     [InlineData("<g id=\"abc\"/><g fill=\"#abc\"><animate attributeName=\"fill\" values=\"#abc;#def\"/></g>", "<g fill=\"#abc\"><animate attributeName=\"fill\" values=\"#abc;#def\"/></g>")]
     // The elements that have the same identifier

@@ -74,6 +74,7 @@ on:
           - ntp
           - opentelemetry-collector
           - pdf
+          - pdf-trusted-lists
           - pdf-vector-graphics
           - pooled-memory-stream
           - process-wrapper
@@ -96,6 +97,7 @@ on:
           - type-converter
           - unicode-dictionaries
           - unicode
+          - unicode-hyphenation
           - uri
           - vector-graphics
           - versioning

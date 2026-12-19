@@ -1,7 +1,7 @@
 ---
 title: Flow documents
 slug: flowdocuments
-description: "Build a document from headings, paragraphs, lists, images and tables: the library breaks the text into lines and the blocks into pages, and tags the document for accessibility."
+description: "Build a document from headings, paragraphs, lists, images, drawings and tables: the library breaks the text into lines and the blocks into pages, and tags the document for accessibility."
 ---
 
 ## Build a document from blocks
@@ -46,6 +46,7 @@ var document = flow.Build();
 | [Paragraph](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Paragraph) | A paragraph of text, or of runs of text in several fonts, sizes and colors, with links ([PdfInlineBuilder](cref:Meziantou.Framework.Pdf.PdfInlineBuilder)) |
 | [List](cref:Meziantou.Framework.Pdf.PdfFlowContainer.List) | A bulleted or numbered list, whose items hold texts or blocks (nested lists) |
 | [Image](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Image) | An image with its alternate description, scaled down to fit the column and the page |
+| [Drawing](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Drawing) | A drawing of the content builder, such as a chart, with its alternate description, scaled down to fit the column and the page |
 | [Table](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Table) | A table: header rows repeated on each page, cells that span columns and rows and hold blocks |
 | [Rule](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Rule), [Spacer](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Spacer) | A horizontal line, an empty space |
 | [PageBreak](cref:Meziantou.Framework.Pdf.PdfFlowDocument.PageBreak) | The next block starts a new page |
@@ -56,7 +57,8 @@ var document = flow.Build();
   the text style of a paragraph; [PdfTextStyle](cref:Meziantou.Framework.Pdf.PdfTextStyle) the font, size and color of a run.
 - The text is broken at the break opportunities of the Unicode line breaking algorithm, and a word longer than the
   line between its characters. A line feed, or another mandatory break (carriage return, form feed, U+2028...), breaks
-  the line. A soft hyphen (U+00AD) is drawn only when the line ends there, as a hyphen.
+  the line. A soft hyphen (U+00AD) is drawn only when the line ends there, as a hyphen. The words are hyphenated when
+  [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set: see [Hyphenation](#hyphenation).
 - A paragraph whose first strong character is right to left (Hebrew, Arabic) is aligned to the right, and an
   embedded font shapes its text.
 - A table row moves to the next page or column, with the rows its cells span, when it does not fit the rest of the
@@ -64,6 +66,108 @@ var document = flow.Build();
   of its cells continues in the next column, below the header rows on a new page, and each part of a cell is drawn
   with its borders, background and padding.
 - The table of contents needs the pages of the headings: `Build` lays the document out again until they are stable.
+
+## Drawings and charts
+
+[Drawing](cref:Meziantou.Framework.Pdf.PdfFlowContainer.Drawing) reserves a box of the flow and draws it when the page is written, with the content builder of the page:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=PdfFlowDocument_Drawing;format=md-fenced-code-block;dedent=true -->
+```csharp
+var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Progress", Language = "en-US" });
+flow.Paragraph("The project is 60% complete:")
+    .Drawing(width: 300, height: 20, context =>
+    {
+        // The box of the drawing on the page, scaled down when it is wider than the column
+        var box = context.Bounds;
+        context.Content
+            .SetFillColor(PdfColor.FromRgb(0.85, 0.85, 0.85)).Rectangle(box).Fill()
+            .SetFillColor(PdfColor.FromRgb(0.2, 0.6, 0.2)).Rectangle(box.Left, box.Bottom, box.Width * 0.6, box.Height).Fill();
+    }, alternateDescription: "A progress bar at 60%");
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+- [PdfFlowDrawingContext](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext) gives the page, its content builder, the box of the drawing on the page and its scale. A drawing
+  wider than its column, or taller than a page, is scaled down: its box is smaller than its size, and the callback draws
+  in it. The graphics state is saved before the callback and restored after it.
+- The callback is called when the document is built, once for each place of the drawing: a drawing in the header rows
+  of a table is drawn on each page where they are repeated.
+- The drawing is a `Figure` of the structure tree, with its alternate description; without one, it is an artifact.
+  [StructureElement](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext.StructureElement) is the figure, to tag what the callback draws.
+- A drawing does not break across pages: it moves to the next page when it does not fit the rest of the current one.
+
+The charts and the diagrams of `Meziantou.Framework.Pdf.VectorGraphics` flow with the `Scene` extension method, which
+draws their vector content in the box:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.VectorGraphics.Tests/ScenePdfRendererTests.cs;region=PdfFlowDocument_Chart;format=md-fenced-code-block;dedent=true -->
+```csharp
+var plot = new Plot { Title = "Sales by region", Description = "North sold 12 units, South 7.", Width = 400, Height = 300 };
+plot.Add(new BarMark<(string Region, double Amount)>([("North", 12), ("South", 7)], x: sale => sale.Region, y: sale => sale.Amount));
+
+var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Report", Language = "en-US" });
+flow.Heading(1, "Sales")
+    .Paragraph("The sales of the quarter, by region:")
+    .Scene(plot) // a figure of the flow, scaled down to the width of the page
+    .Paragraph("North sold more than South.");
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+## Hyphenation
+
+A word that does not fit at the end of a line is hyphenated when [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set, with the bundled dictionary of the
+[Language](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Language) of the document:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=PdfFlowDocument_Hyphenation;format=md-fenced-code-block;dedent=true -->
+```csharp
+var flow = new PdfFlowDocument(new PdfFlowOptions
+{
+    PageSize = new PdfSize(200, 400),
+    MarginLeft = 20,
+    MarginRight = 20,
+    Language = "en-US",
+
+    // The words that do not fit at the end of a line are hyphenated with the bundled dictionary of the language
+    Hyphenate = true,
+});
+flow.Paragraph("Hyphenation of the internationalization documentation is straightforward.")
+    .Paragraph("A paragraph that is never hyphenated", new PdfParagraphStyle { Hyphenate = false });
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+- The dictionaries of 46 languages come with the package, see [Hyphenate words](03-Text.md#hyphenate-words). A document
+  whose language has no dictionary is not hyphenated; set [Hyphenator](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenator) to use another one.
+- [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) turns the hyphenation on or off for a paragraph ([Hyphenate](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenate)), or gives it the hyphenator of
+  another language ([Hyphenator](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenator)). The headings are not hyphenated.
+- A word is broken at the last hyphenation point where the line, ended by a hyphen, fits; a word longer than the line
+  is broken at its hyphenation points before its characters. The hyphen is the hyphen-minus of the font of the word.
+
+## Fonts and emojis
+
+[FallbackFonts](cref:Meziantou.Framework.Pdf.PdfFlowOptions.FallbackFonts) gives the fonts of the characters the fonts of the text do not have, such as an emoji font:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=PdfFlowDocument_FallbackFonts;format=md-fenced-code-block;dedent=true -->
+```csharp
+var flow = new PdfFlowDocument(new PdfFlowOptions
+{
+    Font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf"),
+
+    // The characters the font does not have, such as the emojis, are shown with the color font
+    FallbackFonts = [PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-color-emoji" / "Noto-COLRv1.subset.ttf")],
+});
+flow.Paragraph("Office AVATAR \U0001F600 \U0001F44D\U0001F3FD");
+
+var document = flow.Build();
+```
+<!-- endref -->
+
+Each grapheme cluster is shown with the first font that has its glyphs, and measured with it. A run of text has its own
+list ([PdfTextStyle.FallbackFonts](cref:Meziantou.Framework.Pdf.PdfTextStyle.FallbackFonts)). The color glyphs of the fonts are drawn with their colors: see
+[Color and emoji fonts](04-Fonts.md#color-and-emoji-fonts).
 
 ## Pages and styles
 

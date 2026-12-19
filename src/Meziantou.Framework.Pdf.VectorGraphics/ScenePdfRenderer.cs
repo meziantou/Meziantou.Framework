@@ -119,7 +119,7 @@ public static class ScenePdfRenderer
             content.BeginStructureElement(figure);
         }
 
-        new ScenePdfWriter(page, content, scene, scene.Fonts ?? options.Fonts, figure).Draw(position, options.Scale);
+        Draw(page, content, scene, options.Fonts, figure, position, options.Scale);
         if (figure is not null)
         {
             content.EndMarkedContent();
@@ -129,8 +129,14 @@ public static class ScenePdfRenderer
         return PdfRectangle.FromSize(position.X, position.Y - (scene.Height * options.Scale), scene.Width * options.Scale, scene.Height * options.Scale);
     }
 
+    /// <summary>Draws a scene with a content builder of a page: the figure, if any, is the element of its links.</summary>
+    internal static void Draw(PdfPage page, PdfContentBuilder content, Scene scene, SceneFontCollection? fonts, PdfStructureElement? figure, PdfPoint position, double scale)
+    {
+        new ScenePdfWriter(page, content, scene, scene.Fonts ?? fonts, figure).Draw(position, scale);
+    }
+
     // The title and the description, as one sentence each
-    private static string? GetAlternateDescription(Scene scene)
+    internal static string? GetAlternateDescription(Scene scene)
     {
         var title = scene.Title?.Trim();
         var description = scene.Description?.Trim();

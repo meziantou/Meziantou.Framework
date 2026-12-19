@@ -59,7 +59,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var evidence = new Evidence(certificates, crls, ocsps);
         if (info.TimestampCertificate is { } timestampCertificate && info.TimestampTime is { } timestampTime && !info.IsDocumentTimestamp)
         {
-            var (_, isTrusted, _) = Check(timestampCertificate, timestampTime, evidence);
+            var (_, isTrusted, _, _) = Check(timestampCertificate, timestampTime, evidence);
             info.IsTimestampTrusted = isTrusted;
         }
 
@@ -75,16 +75,19 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             return;
         }
 
-        var (status, trusted, revocation) = Check(signer, validationTime, evidence);
+        var (status, trusted, revocation, trustService) = Check(signer, validationTime, evidence);
+        info.TrustService = trustService;
         info.ChainStatus = status;
         info.RevocationStatus = revocation;
         info.IsTrusted = trusted;
     }
 
-    /// <summary>The status of the chain of a certificate, whether it is trusted, and the revocation status of its certificates.</summary>
-    private (X509ChainStatusFlags Status, bool IsTrusted, PdfRevocationStatus Revocation) Check(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
+    /// <summary>The status of the chain of a certificate, whether it is trusted, the revocation status of its certificates, and the trust service that issued it.</summary>
+    private (X509ChainStatusFlags Status, bool IsTrusted, PdfRevocationStatus Revocation, PdfTrustServiceStatus? TrustService) Check(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
     {
-        using var chain = CreateChain(time, evidence.Certificates, X509RevocationMode.NoCheck);
+        var trustService = GetTrustService(certificate, time, evidence);
+        var anchors = trustService is { IsGranted: true } ? trustService.TrustAnchors : [];
+        using var chain = CreateChain(time, evidence.Certificates, anchors, X509RevocationMode.NoCheck);
         var built = chain.Build(certificate);
         var status = X509ChainStatusFlags.NoError;
         foreach (var item in chain.ChainStatus)
@@ -97,7 +100,8 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         var needsOnlineCheck = false;
         for (var i = 0; i < elements.Count; i++)
         {
-            if (IsSelfIssued(elements[i]))
+            // A root, or a trust anchor of a trust service: its trust is not checked with revocation data
+            if (IsSelfIssued(elements[i]) || (i == elements.Count - 1 && anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(elements[i].RawData))))
             {
                 statuses[i] = PdfRevocationStatus.Good;
                 continue;
@@ -109,19 +113,19 @@ internal sealed class SignatureTrustEvaluator : IDisposable
 
         if (needsOnlineCheck && _options.CheckRevocationOnline)
         {
-            CheckOnline(certificate, time, evidence, statuses);
+            CheckOnline(certificate, time, evidence, anchors, statuses);
         }
 
         var revocation = statuses.Contains(PdfRevocationStatus.Revoked) ? PdfRevocationStatus.Revoked
             : statuses.Length > 0 && statuses.All(item => item == PdfRevocationStatus.Good) ? PdfRevocationStatus.Good
             : PdfRevocationStatus.Unknown;
-        return (status, built && status == X509ChainStatusFlags.NoError && revocation != PdfRevocationStatus.Revoked, revocation);
+        return (status, built && status == X509ChainStatusFlags.NoError && revocation != PdfRevocationStatus.Revoked, revocation, trustService);
     }
 
     /// <summary>The revocation status of the certificates the evidence of the document does not cover, as the online checks of the system give it.</summary>
-    private void CheckOnline(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, PdfRevocationStatus[] statuses)
+    private void CheckOnline(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors, PdfRevocationStatus[] statuses)
     {
-        using var chain = CreateChain(time, evidence.Certificates, X509RevocationMode.Online);
+        using var chain = CreateChain(time, evidence.Certificates, anchors, X509RevocationMode.Online);
         chain.Build(certificate);
         for (var i = 0; i < Math.Min(chain.ChainElements.Count, statuses.Length); i++)
         {
@@ -140,7 +144,53 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
     }
 
-    private X509Chain CreateChain(DateTimeOffset time, List<X509Certificate2> certificates, X509RevocationMode revocationMode)
+    /// <summary>
+    /// The trust service of a certificate: the one the first provider of the options that knows it gives, when a valid
+    /// certification path (signatures, validity at the time, basic constraints of the authorities) leads from the
+    /// certificate to an anchor of the service. A provider finds the service by names and signatures only.
+    /// </summary>
+    private PdfTrustServiceStatus? GetTrustService(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence)
+    {
+        foreach (var provider in _options.TrustServiceProviders)
+        {
+            if (provider.GetTrustService(certificate, evidence.Certificates, time) is { } status && IsIssuedThrough(certificate, time, evidence, status.TrustAnchors))
+                return status;
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether the chain of a certificate is built to one of the anchors, without error at the time.</summary>
+    private static bool IsIssuedThrough(X509Certificate2 certificate, DateTimeOffset time, Evidence evidence, IReadOnlyList<X509Certificate2> anchors)
+    {
+        if (anchors.Count == 0)
+            return false;
+
+        using var chain = new X509Chain();
+        var policy = chain.ChainPolicy;
+        policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        foreach (var anchor in anchors)
+        {
+            policy.CustomTrustStore.Add(anchor);
+        }
+
+        foreach (var item in evidence.Certificates)
+        {
+            policy.ExtraStore.Add(item);
+        }
+
+        policy.RevocationMode = X509RevocationMode.NoCheck;
+        policy.DisableCertificateDownloads = true;
+        policy.VerificationTime = time.UtcDateTime;
+        policy.VerificationTimeIgnored = false;
+        if (!chain.Build(certificate))
+            return false;
+
+        var last = chain.ChainElements[^1].Certificate;
+        return anchors.Any(anchor => anchor.RawData.AsSpan().SequenceEqual(last.RawData));
+    }
+
+    private X509Chain CreateChain(DateTimeOffset time, List<X509Certificate2> certificates, IReadOnlyList<X509Certificate2> anchors, X509RevocationMode revocationMode)
     {
         var chain = new X509Chain();
         var policy = chain.ChainPolicy;
@@ -148,6 +198,17 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         if (_options.TrustMode == X509ChainTrustMode.CustomRootTrust)
         {
             policy.CustomTrustStore.AddRange(_options.TrustedRoots);
+            foreach (var anchor in anchors)
+            {
+                policy.CustomTrustStore.Add(anchor);
+            }
+        }
+        else
+        {
+            foreach (var anchor in anchors)
+            {
+                policy.ExtraStore.Add(anchor);
+            }
         }
 
         foreach (var certificate in certificates)
@@ -193,7 +254,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
 
         foreach (var crl in evidence.CertificateRevocationLists)
         {
-            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || !CmsSignature.VerifySignature(crl.SignatureAlgorithm, crl.SignatureParameters, issuer, crl.SignedData.Span, crl.Signature))
+            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || !X509Signature.Verify(crl.SignatureAlgorithm, crl.SignatureParameters, issuer, crl.SignedData.Span, crl.Signature))
                 continue;
 
             var entry = crl.RevokedCertificates.Find(item => item.SerialNumber.AsSpan().SequenceEqual(serialNumber));
@@ -233,7 +294,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             var identifiesResponder = ocsp.ResponderName is { } name
                 ? name.AsSpan().SequenceEqual(candidate.SubjectName.RawData)
                 : ocsp.ResponderKeyHash.AsSpan().SequenceEqual(RevocationReader.GetKeyHash(candidate));
-            if (!identifiesResponder || !CmsSignature.VerifySignature(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature))
+            if (!identifiesResponder || !X509Signature.Verify(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature))
                 continue;
 
             if (candidate.SubjectName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData) && candidate.PublicKey.EncodedKeyValue.RawData.AsSpan().SequenceEqual(issuer.PublicKey.EncodedKeyValue.RawData))
@@ -242,7 +303,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             if (candidate.IssuerName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData)
                 && HasOcspSigningUsage(candidate)
                 && candidate.NotBefore.ToUniversalTime() <= ocsp.ProducedAt.UtcDateTime && ocsp.ProducedAt.UtcDateTime <= candidate.NotAfter.ToUniversalTime()
-                && IsSignedBy(candidate, issuer))
+                && X509Signature.IsSignedBy(candidate, issuer))
             {
                 return true;
             }
@@ -266,23 +327,6 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
 
         return false;
-    }
-
-    /// <summary>Whether the signature of a certificate is valid for the key of another (RFC 5280, 4.1).</summary>
-    private static bool IsSignedBy(X509Certificate2 certificate, X509Certificate2 issuer)
-    {
-        try
-        {
-            var reader = new AsnReader(certificate.RawData, AsnEncodingRules.DER).ReadSequence();
-            var signed = reader.ReadEncodedValue();
-            var (algorithm, parameters) = RevocationReader.ReadAlgorithm(reader);
-            var signature = RevocationReader.ReadSignature(reader);
-            return CmsSignature.VerifySignature(algorithm, parameters, issuer, signed.Span, signature);
-        }
-        catch (AsnContentException)
-        {
-            return false;
-        }
     }
 
     private static bool IsSelfIssued(X509Certificate2 certificate) => certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);

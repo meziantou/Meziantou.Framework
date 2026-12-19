@@ -336,7 +336,7 @@ public sealed class SystemMediaCodecBackendTests
             await context.EventLoop.RunUntilIdleAsync();
             Assert.False(video.Seeking);
 
-            AssertVideoColor(context, color, time);
+            await AssertVideoColorAsync(context, color, time);
         }
     }
 
@@ -364,7 +364,7 @@ public sealed class SystemMediaCodecBackendTests
         video.SrcObject = new Dom.FileApi.Blob([File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "h264-colors.mp4"))]);
         await context.EventLoop.RunUntilIdleAsync();
         Assert.Equal(HtmlMediaElement.HaveEnoughData, video.ReadyState);
-        AssertVideoColor(context, SegmentColors[0], video.CurrentTime);
+        await AssertVideoColorAsync(context, SegmentColors[0], video.CurrentTime);
 
         var play = video.Play();
         await context.EventLoop.RunUntilIdleAsync();
@@ -381,7 +381,7 @@ public sealed class SystemMediaCodecBackendTests
             previousTime = time;
 
             var segment = (int)Math.Floor(time);
-            AssertVideoColor(context, SegmentColors[segment], time);
+            await AssertVideoColorAsync(context, SegmentColors[segment], time);
             if (shownSegments.Count == 0 || shownSegments[^1] != segment)
             {
                 shownSegments.Add(segment);
@@ -397,17 +397,22 @@ public sealed class SystemMediaCodecBackendTests
         Assert.True(video.Ended);
         Assert.True(video.Paused);
         Assert.Equal(4, video.CurrentTime, 0.01);
-        AssertVideoColor(context, SegmentColors[3], video.CurrentTime);
+        await AssertVideoColorAsync(context, SegmentColors[3], video.CurrentTime);
     }
 
     /// <summary>The colors of the segments of 1 second of h264-colors.mp4 (<c>segmentColors</c> of tools/Meziantou.Framework.WebPlatform.MediaFixtures).</summary>
     private static readonly Rgba32[] SegmentColors = [new(0, 255, 0), new(0, 0, 255), new(255, 0, 0), new(255, 255, 255)];
 
     /// <summary>Checks the color of the center and two corners of the 128x128 video in the screenshot of the page.</summary>
-    /// <remarks>H.264 is lossy and the decoders convert YUV to RGB a little differently: each channel may differ by 12.</remarks>
-    private static void AssertVideoColor(BrowsingContext context, Rgba32 color, double time)
+    /// <remarks>
+    /// H.264 is lossy and the decoders convert YUV to RGB a little differently: each channel may differ by 12. A decoder
+    /// that fails while the screenshot is painted reports the error to the element in a task: the loop runs it before the
+    /// error is read, so that the message of a failure gives it.
+    /// </remarks>
+    private static async Task AssertVideoColorAsync(BrowsingContext context, Rgba32 color, double time)
     {
         using var screenshot = context.TakeScreenshot();
+        await context.EventLoop.RunUntilIdleAsync();
         var error = ((HtmlVideoElement)context.Document.QuerySelector("video")!).Error;
         foreach (var (x, y) in new[] { (64, 64), (8, 8), (120, 120) })
         {

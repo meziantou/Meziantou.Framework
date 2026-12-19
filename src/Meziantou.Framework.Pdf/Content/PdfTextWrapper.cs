@@ -154,15 +154,6 @@ internal static class PdfTextWrapper
         return builder.ToString();
     }
 
-    private static bool IsWordCharacter(Rune rune) => Rune.GetUnicodeCategory(rune) is
-        UnicodeCategory.UppercaseLetter or
-        UnicodeCategory.LowercaseLetter or
-        UnicodeCategory.TitlecaseLetter or
-        UnicodeCategory.ModifierLetter or
-        UnicodeCategory.OtherLetter or
-        UnicodeCategory.NonSpacingMark or
-        UnicodeCategory.SpacingCombiningMark;
-
     /// <summary>The sums of the widths of the characters of a text, to measure a candidate line without reading its characters.</summary>
     private sealed class CharacterWidths
     {
@@ -578,44 +569,17 @@ internal static class PdfTextWrapper
                 return false;
 
             var (wordStart, wordEnd) = FindWord(segmentStart, segmentEnd);
-            if (wordEnd - wordStart < 2)
+            return HyphenationBreaker.TryFindBreak(hyphenator, text, wordStart, wordEnd, lineStart, ref _hyphenPositions, (Context: this, LineStart: lineStart), static (state, candidate) => state.Context.FitsHyphenated(state.LineStart, candidate), out hyphenIndex);
+        }
+
+        // Whether the line, ended by a hyphen at a position of its last word, fits
+        private bool FitsHyphenated(int lineStart, int candidate)
+        {
+            // A part of a word the font cannot show is an error
+            if (_usePrefixes && !char.IsLowSurrogate(text[candidate]) && candidate <= GetGlyphsEnd() && IsWiderThanTwoLines(lineStart, candidate))
                 return false;
 
-            var word = text.AsSpan(wordStart, wordEnd - wordStart);
-            if (_hyphenPositions.Length < word.Length)
-            {
-                _hyphenPositions = new int[word.Length];
-            }
-
-            // The array is reused: the rest of a long word is hyphenated for each line
-            var positions = _hyphenPositions.AsSpan(0, word.Length);
-            positions.Clear();
-            var count = hyphenator.Hyphenate(word, positions);
-            if (count < 0 || count > positions.Length)
-                throw new InvalidOperationException("The hyphenator returned an invalid number of positions");
-
-            for (var i = count - 1; i >= 0; i--)
-            {
-                var position = positions[i];
-                if (position <= 0 || position >= word.Length)
-                    continue;
-
-                var candidate = wordStart + position;
-                if (candidate <= lineStart)
-                    continue;
-
-                // A part of a word the font cannot show is an error
-                if (_usePrefixes && !char.IsLowSurrogate(text[candidate]) && candidate <= GetGlyphsEnd() && IsWiderThanTwoLines(lineStart, candidate))
-                    continue;
-
-                if (GetHyphenatedWidth(lineStart, candidate) <= width)
-                {
-                    hyphenIndex = candidate;
-                    return true;
-                }
-            }
-
-            return false;
+            return GetHyphenatedWidth(lineStart, candidate) <= width;
         }
 
         // Finds the first word of a segment: an empty range at the end of the segment when it has no letter
@@ -627,26 +591,13 @@ internal static class PdfTextWrapper
                     return (_wordStart, _wordEnd);
 
                 // The rest of the known word, unless the segment starts in the middle of a surrogate pair
-                if (IsWordCharacterAt(segmentStart))
+                if (HyphenationBreaker.IsWordCharacterAt(text, segmentStart))
                     return (segmentStart, _wordEnd);
             }
 
-            var wordStart = segmentStart;
-            while (wordStart < segmentEnd && !IsWordCharacterAt(wordStart))
-            {
-                wordStart++;
-            }
-
-            var wordEnd = wordStart;
-            while (wordEnd < segmentEnd && IsWordCharacterAt(wordEnd))
-            {
-                wordEnd += char.IsHighSurrogate(text[wordEnd]) && wordEnd + 1 < segmentEnd ? 2 : 1;
-            }
-
+            var (wordStart, wordEnd) = HyphenationBreaker.FindWord(text, segmentStart, segmentEnd);
             (_wordScanStart, _wordStart, _wordEnd, _wordSegmentEnd) = (segmentStart, wordStart, wordEnd, segmentEnd);
             return (wordStart, wordEnd);
         }
-
-        private bool IsWordCharacterAt(int index) => Rune.TryGetRuneAt(text, index, out var rune) && IsWordCharacter(rune);
     }
 }

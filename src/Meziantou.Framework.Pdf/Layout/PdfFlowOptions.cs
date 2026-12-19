@@ -29,6 +29,12 @@ public sealed class PdfFlowOptions
     /// <summary>Gets the font of the headings, or <see langword="null"/> for Helvetica Bold when <see cref="Font"/> is Helvetica, and <see cref="Font"/> otherwise.</summary>
     public PdfFont? HeadingFont { get; init; }
 
+    /// <summary>
+    /// Gets the fonts of the characters the fonts of the text do not have, in order of preference, such as a color font
+    /// for the emojis; the text styles can have their own (<see cref="PdfTextStyle.FallbackFonts"/>). The default is none.
+    /// </summary>
+    public IReadOnlyList<PdfFont>? FallbackFonts { get; init; }
+
     /// <summary>Gets the font size of the text, in points. The default is 11.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public double FontSize
@@ -64,6 +70,17 @@ public sealed class PdfFlowOptions
 
     /// <summary>Gets the natural language of the document (<see cref="PdfDocument.Language"/>), such as <c>en-US</c>, which PDF/UA requires.</summary>
     public string? Language { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the words that do not fit at the end of a line of a paragraph are hyphenated: they are
+    /// broken at the last hyphenation point where the line, ended by a hyphen, fits. The headings are not hyphenated. The
+    /// default is <see langword="false"/>; <see cref="PdfParagraphStyle.Hyphenate"/> overrides it for a paragraph.
+    /// </summary>
+    /// <remarks>The hyphenation points come from <see cref="Hyphenator"/>, or from the bundled dictionary of <see cref="Language"/> (<see cref="PdfDictionaryHyphenator.FromLanguage"/>); without either, the words are not hyphenated.</remarks>
+    public bool Hyphenate { get; init; }
+
+    /// <summary>Gets the hyphenator of the paragraphs, or <see langword="null"/> for the bundled dictionary of <see cref="Language"/>. It is used when <see cref="Hyphenate"/> is <see langword="true"/>.</summary>
+    public IPdfHyphenator? Hyphenator { get; init; }
 
     /// <summary>Gets a value indicating whether the document is tagged (14.8): its content is in a structure tree of headings, paragraphs, lists, tables and figures, and the decorations are artifacts. The default is <see langword="true"/>.</summary>
     public bool Tagged { get; init; } = true;

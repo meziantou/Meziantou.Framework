@@ -625,6 +625,55 @@ public sealed class ScenePdfRendererTests
     }
 
     [Fact]
+    public void ChartsFlowInDocuments()
+    {
+        #region PdfFlowDocument_Chart
+        var plot = new Plot { Title = "Sales by region", Description = "North sold 12 units, South 7.", Width = 400, Height = 300 };
+        plot.Add(new BarMark<(string Region, double Amount)>([("North", 12), ("South", 7)], x: sale => sale.Region, y: sale => sale.Amount));
+
+        var flow = new PdfFlowDocument(new PdfFlowOptions { Title = "Report", Language = "en-US" });
+        flow.Heading(1, "Sales")
+            .Paragraph("The sales of the quarter, by region:")
+            .Scene(plot) // a figure of the flow, scaled down to the width of the page
+            .Paragraph("North sold more than South.");
+
+        var document = flow.Build();
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        var root = Assert.Single(read.StructureTree.Elements);
+        Assert.Equal(["H1", "P", "Figure", "P"], root.Children.Select(element => element.Type));
+        var figure = root.Children[2];
+        Assert.Equal("Sales by region. North sold 12 units, South 7.", figure.AlternateDescription);
+        var text = read.Pages[0].ExtractText();
+        Assert.Contains("North", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("quarter", StringComparison.Ordinal) < text.IndexOf("North sold more", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScenesInFlowDocumentsAreScaledToTheColumn()
+    {
+        var scene = new Scene(1000, 100, "sans-serif");
+        scene.Root.Add(new SceneRectangle(0, 0, 1000, 100) { Fill = (SceneColor)"#ff0000" });
+        var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = new PdfSize(300, 300), MarginLeft = 50, MarginRight = 50, MarginTop = 50, MarginBottom = 50 });
+        flow.Scene(scene).Scene(scene, width: 100);
+
+        var document = flow.Build();
+
+        // Without a title nor a description, a scene is an artifact
+        Assert.Empty(Assert.Single(document.StructureTree.Elements).Children);
+        using var image = document.Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+
+        // The first drawing fills the column, 200 by 20 points; the second one is 100 by 10 points, below it
+        Assert.Equal(new Rgba32(255, 0, 0), image.Frames[0][52, 60]);
+        Assert.Equal(new Rgba32(255, 0, 0), image.Frames[0][247, 60]);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][253, 60]);
+        Assert.Equal(new Rgba32(255, 0, 0), image.Frames[0][147, 83]);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][153, 83]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => flow.Scene(scene, width: 0));
+    }
+
+    [Fact]
     public void TransparencyGroupsContainTheMiters()
     {
         // The miter of this corner reaches 16.8 units above it, to y = 23.2: the transparency group of the faded group

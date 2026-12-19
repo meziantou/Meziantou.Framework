@@ -952,6 +952,27 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("body { display: flex; flex-direction: column }", false)]
+    [InlineData("body { display: flex; flex-direction: column; min-height: 100vh }", false)]
+    [InlineData("", true)]
+    [InlineData("body { display: flex; flex-direction: column }", true)]
+    [InlineData("body { display: flex; flex-direction: column; min-height: 100vh }", true)]
+    public void Pages_ParagraphAfterAnEmptyBlockAtTheEndOfAPageIsLaidOutInTheWidthOfItsPage(string style, bool forcedBreak)
+    {
+        // The right pages are 284px wide, the left ones 344px: the empty paragraph in the nested blocks is placed after its margin,
+        // which crosses the end of the page (in a column flex container, the item contains it), the paragraph after it starts the
+        // next page (https://github.com/meziantou/Meziantou.Framework/issues/6682)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 50px } @page :left { margin: 0 20px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            {{(forcedBreak ? "<p>x</p>" : "")}}<p style='height: 275px{{(forcedBreak ? "; break-before: page" : "")}}'></p><div><div><p></p></div></div><div><p id=b>b<br>c</p></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(forcedBreak ? 2 : 1, forcedBreak ? 284d : 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("html, body { height: 100% }")]
     public void Pages_ContentAfterAForcedBreakAtTheStartOfAPageThatFitsInItIsNotBroken(string style)
@@ -2043,6 +2064,43 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal((1, 200d, c.Rect.Y), (d.Page, d.Rect.X, d.Rect.Y));
         Assert.True(c.Rect.Y >= 100);
         Assert.Equal([120, 68], pages.Select(page => CountWords(page.Content)));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
+    [Fact]
+    public void Pages_ContentBeforeTheEmptyRestThatTheBreakOfAPageOfAnotherInlineSizeCrossesIsNotRepeated()
+    {
+        // The break at the end of the 400px wide first page crosses the empty rest of a box that reserves 120px, whose content
+        // (44 words, 6 lines) ends before it. In the 200px wide page area of the second page, that content (11 lines) ends
+        // after the break offset from the box after it: the second page starts after that content, its last line is not laid
+        // out again
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } @page :first { size: 400px 100px }</style>
+            <div id=a style='min-height: 120px'>{{Words(44)}}</div><div id=b>{{Words(4)}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([44, 4], pages.Select(page => CountWords(page.Content)));
+        Assert.Equal([(1, new PhysicalRect(0, 10, 200, 10))], GetPageRects(pages, document.GetElementById("b")!));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
+    [Fact]
+    public void Pages_BoxAfterTheEmptyRestThatTheBreakOfAPageOfAnotherInlineSizeCrossesIsNotSkippedWhenTheContentBeforeItOverflows()
+    {
+        // As above, with a box of a fixed height: in the 200px wide page area of the second page, its content (13 lines)
+        // overflows the box (120px) into the box after it. The second page starts at the box after it, not after that content
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } @page :first { size: 400px 100px }</style>
+            <div id=a style='height: 120px'>{{Words(52)}}</div><div id=b>{{Words(4)}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(1, new PhysicalRect(0, 0, 200, 10))], GetPageRects(pages, document.GetElementById("b")!));
 
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }

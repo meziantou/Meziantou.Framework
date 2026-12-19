@@ -343,7 +343,7 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>
     /// Adds the automatic hyphenation opportunities of the geminate l of a Catalan word (l·l, or ŀl): the syllables are
     /// separated after the middle dot, which the hyphen replaces at the break (see <see cref="GetHyphenationBreak"/>). There is
-    /// no Catalan dictionary. The limits are the ones of <see cref="HyphenationDictionary.FindOpportunities"/> (the minimum length
+    /// no Catalan dictionary. The limits are the ones of <see cref="HyphenationOpportunities.FindOpportunities"/> (the minimum length
     /// of the word, and of the parts before and after the opportunity), and the word has no soft hyphen (see <see cref="HyphenateWord"/>).
     /// </summary>
     private static bool AddCatalanOpportunities(ReadOnlySpan<char> word, HyphenateLimitChars limits, Span<bool> points)

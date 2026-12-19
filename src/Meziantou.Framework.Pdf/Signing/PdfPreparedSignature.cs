@@ -114,7 +114,7 @@ public sealed class PdfPreparedSignature
             if (!reader.TryReadInt32(out var contentsStart) || !reader.TryReadInt32(out var reservedSize))
                 throw InvalidState("the position of the signature is not valid");
 
-            var hashAlgorithm = CmsSignature.GetHashAlgorithm(reader.ReadObjectIdentifier());
+            var hashAlgorithm = X509Signature.GetHashAlgorithm(reader.ReadObjectIdentifier());
             if (hashAlgorithm is not { } hash || hash == HashAlgorithmName.SHA1)
                 throw InvalidState("the digest algorithm is not supported");
 

@@ -673,6 +673,21 @@ public sealed class AvifDecoderTests
         Assert.Throws<UnsupportedImageFeatureException>(() => ImageCollection.Load(data));
     }
 
+    [Theory]
+    [InlineData("AAAAEGZ0eXBtc2Yxc2VxIA==")] // msf1, minor version "seq ", no compatible brand
+    [InlineData("AAAAEGZ0eXBtaWYxNklJRA==")] // mif1, no compatible brand
+    [InlineData("AAAAEGZ0eXBtaWFmAAAAAA==")] // miaf, no compatible brand
+    public void AFileTypeBoxWhoseBrandsNameNoFormatIsUnknownEverywhere(string base64)
+    {
+        // The detection prefix holds the whole file type box, whose generic major brand names no format, and the minor
+        // version of the major brand is not a compatible brand: the collection rejects the file as the detection and the
+        // load do
+        var data = Convert.FromBase64String(base64);
+        Assert.Equal(ImageFormat.Unknown, Image.DetectFormat(data));
+        Assert.Throws<UnknownImageFormatException>(() => Image.Load(data));
+        Assert.Throws<UnknownImageFormatException>(() => ImageCollection.Load(data));
+    }
+
     [Fact]
     public void MalformedBoxesAreInvalidContent()
     {

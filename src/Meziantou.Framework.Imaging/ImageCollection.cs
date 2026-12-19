@@ -512,10 +512,11 @@ public sealed class ImageCollection : IDisposable
             return Ktx2CollectionReader.Create(input, configuration);
 
         // A codec can match a prefix whose format is not known yet (an AVIF or HEIC file type box with a 64-bit size): the
-        // loader decodes it with that codec, so it is a single image of the codec's format too
+        // loader decodes it with that codec, so it is a single image of the codec's format too. A prefix that shows that the
+        // codec rejects the data (a file type box whose brands name no format) is not
         var codec = ImageCodecRegistry.Default.Detect(prefix[..available]);
         var format = codec?.GetDetectedFormat(prefix[..available]) ?? ImageFormat.Unknown;
-        if (format == ImageFormat.Unknown && codec is not null)
+        if (format == ImageFormat.Unknown && codec is not null && codec.IsFormatPending(prefix[..available]))
         {
             format = codec.Format;
         }

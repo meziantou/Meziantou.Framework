@@ -31,8 +31,21 @@ internal abstract class ImageCodec
     /// tell apart (the brands of a HEIF file).
     /// </summary>
     /// <param name="prefix">The first bytes of the data.</param>
-    /// <returns>The format, or <see cref="ImageFormat.Unknown"/> when the prefix shows that no codec reads the data.</returns>
+    /// <returns>
+    /// The format, or <see cref="ImageFormat.Unknown"/> when the prefix shows that no codec reads the data, or does not tell
+    /// the format yet (<see cref="IsFormatPending"/>).
+    /// </returns>
     public virtual ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => Format;
+
+    /// <summary>
+    /// Gets a value indicating whether the prefix, for which <see cref="GetDetectedFormat"/> returns <see cref="ImageFormat.Unknown"/>,
+    /// does not tell the format of the data yet, so that the decoder of the codec still reads them (a HEIF file type box with a
+    /// 64-bit size that the prefix cuts). When it returns <see langword="false"/>, the decoder rejects the data with
+    /// <see cref="UnknownImageFormatException"/>, as the loaders that see the prefix only do.
+    /// </summary>
+    /// <param name="prefix">The first bytes of the data.</param>
+    /// <returns><see langword="true"/> if the decoder of the codec reads the data.</returns>
+    public virtual bool IsFormatPending(ReadOnlySpan<byte> prefix) => false;
 
     /// <summary>
     /// Gets a value indicating whether the format is addressed by file offsets instead of being a byte stream (TIFF,

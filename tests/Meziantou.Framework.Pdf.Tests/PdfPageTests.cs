@@ -2879,4 +2879,184 @@ public sealed class PdfPageTests
         read = PdfDocument.Open(document.ToByteArray());
         Assert.All(read.Pages, page => Assert.Empty(page.GetImages()));
     }
+
+    [Fact]
+    public void Example_ConvertColorsToGray()
+    {
+        using var photo = new Image<Rgba32>(4, 4, new Rgba32(200, 30, 30, 255));
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(200, 200)).CreateContentBuilder()
+            .SetFillColor(PdfColor.FromRgb(0.1, 0.4, 0.9)).Rectangle(10, 10, 80, 80).Fill()
+            .SetFillColor(PdfColor.FromCmyk(0, 0.8, 0.8, 0)).Rectangle(110, 10, 80, 80).Fill()
+            .DrawImage(PdfImage.FromImage(photo), 10, 110, 80, 80)
+            .PaintShading(PdfShading.Axial(PdfDeviceColorSpace.Rgb, 110, 0, 190, 0, PdfFunction.Exponential(PdfColor.FromRgb(1, 0, 0), PdfColor.FromRgb(0, 0, 1))));
+
+        #region Pdf_ConvertColorsToGray
+        // Converts the content, the images and the shadings of every page to shades of gray
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+        #endregion
+
+        Assert.Equal(1, result.ContentStreamCount);
+        Assert.Equal(1, result.ImageCount);
+        Assert.Equal(1, result.ShadingCount);
+        Assert.Empty(result.KeptColors);
+        using var image = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 36 });
+        var frame = image.Frames[0];
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var pixel = frame[x, y];
+                Assert.True(pixel.R == pixel.G && pixel.G == pixel.B, $"The pixel ({x}, {y}) is {pixel}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_ToCmyk_ReplacesTheRgbOperators()
+    {
+        var document = CreateRedactionDocument("0.2 0.4 0.6 rg 1 0 0 RG 0 g 10 10 50 50 re B BT /F1 10 Tf 10 100 Td (Text) Tj ET");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(1, result.ContentStreamCount);
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.DoesNotContain(" rg", content, StringComparison.Ordinal);
+        Assert.DoesNotContain(" RG", content, StringComparison.Ordinal);
+        Assert.DoesNotContain(" g", content, StringComparison.Ordinal);
+
+        // The black of DeviceGray becomes the black ink alone
+        Assert.Contains("0 0 0 1 k", content, StringComparison.Ordinal);
+        Assert.Equal("Text", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ConvertColors_RendersTheSameColors()
+    {
+        var builder = new PdfDocument();
+        builder.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder()
+            .SetFillColor(PdfColor.FromRgb(0.1, 0.6, 0.3)).Rectangle(0, 0, 50, 100).Fill()
+            .SetFillColor(PdfColor.FromRgb(0.9, 0.8, 0.1)).Rectangle(50, 0, 50, 100).Fill();
+        var bytes = builder.ToByteArray();
+        using var before = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(bytes).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+        var document = PdfDocument.Open(bytes);
+
+        document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        using var after = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+        foreach (var x in new[] { 25, 75 })
+        {
+            var expected = before.Frames[0][x, 50];
+            var actual = after.Frames[0][x, 50];
+            var difference = Math.Max(Math.Abs(expected.R - actual.R), Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B)));
+            Assert.True(difference <= 12, $"{expected} became {actual}");
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_TheTargetColorsDoNotChange()
+    {
+        var document = CreateRedactionDocument("0.2 0.4 0.6 rg 10 10 50 50 re f");
+
+        Assert.Equal(1, document.ConvertColors(PdfDeviceColorSpace.Cmyk).ContentStreamCount);
+        var content = document.Pages[0].GetContentData();
+
+        var second = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(0, second.ContentStreamCount);
+        Assert.Equal(content, document.Pages[0].GetContentData());
+        Assert.Equal(0, CreateRedactionDocument("1 0 0 rg 10 10 50 50 re f").ConvertColors(PdfDeviceColorSpace.Rgb).ContentStreamCount);
+    }
+
+    [Theory]
+    [InlineData(true, "/CS0 cs 1 sc")]
+    [InlineData(false, "0.")]
+    public void ConvertColors_SpotColors(bool preserveSpotColors, string expected)
+    {
+        var document = CreateRedactionDocument(
+            "/CS0 cs 1 sc 10 10 50 50 re f",
+            "/ColorSpace << /CS0 [/Separation /Gold /DeviceCMYK 6 0 R] >>",
+            "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 1 0.1] /N 1 >>");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Rgb, new PdfColorConversionOptions { PreserveSpotColors = preserveSpotColors });
+
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.Contains(expected, content, StringComparison.Ordinal);
+        if (preserveSpotColors)
+        {
+            Assert.Equal(["Kept the spot color /Gold"], result.KeptColors);
+        }
+        else
+        {
+            Assert.Contains(" rg", content, StringComparison.Ordinal);
+            Assert.DoesNotContain(" sc", content, StringComparison.Ordinal);
+            Assert.Empty(result.KeptColors);
+        }
+    }
+
+    [Fact]
+    public void ConvertColors_AnUncoloredPattern()
+    {
+        var document = CreateRedactionDocument(
+            "/CS0 cs 1 0 0 /P1 scn 10 10 50 50 re f",
+            "/ColorSpace << /CS0 [/Pattern /DeviceRGB] >> /Pattern << /P1 6 0 R >>",
+            HandWrittenPdf.Stream("0 0 5 5 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << >>"));
+
+        document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        var content = Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData());
+        Assert.Contains("[/Pattern /DeviceGray] cs", content, StringComparison.Ordinal);
+        Assert.Matches(@"0\.\d+ /P1 scn", content);
+    }
+
+    [Fact]
+    public void ConvertColors_AFormAndAnAnnotation()
+    {
+        var document = CreateRedactionDocument(
+            "/X1 Do",
+            "/XObject << /X1 6 0 R >>",
+            HandWrittenPdf.Stream("1 0 0 rg 0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency /CS /DeviceRGB >>"));
+        document.Pages[0].Dictionary[PdfName.Create("Annots")] = new PdfArray { new PdfDictionary { [PdfNames.Type] = PdfName.Create("Annot"), [PdfNames.Subtype] = PdfName.Create("Square"), [PdfName.Create("Rect")] = PdfArray.FromNumbers(0, 0, 10, 10), [PdfName.Create("C")] = PdfArray.FromNumbers(1, 0, 0) } };
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(1, result.AnnotationCount);
+        var read = PdfDocument.Open(document.ToByteArray());
+        var form = (PdfStream)read.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.GetResolved(PdfName.Create("X1"))!;
+        Assert.Matches(@"^0\.\d+ g", Encoding.ASCII.GetString(form.GetDecodedData()));
+        Assert.Equal("DeviceGray", form.Dictionary.Get<PdfDictionary>(PdfNames.Group)!.GetName(PdfName.Create("CS"))!.Value);
+        Assert.Single(read.Pages[0].Annotations[0].Dictionary.Get<PdfArray>(PdfName.Create("C"))!);
+    }
+
+    [Fact]
+    public void ConvertColors_AJpegImageStaysJpeg()
+    {
+        using var photo = new Image<Rgba32>(16, 16, new Rgba32(30, 120, 220, 255));
+        var builder = new PdfDocument();
+        builder.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawImage(PdfImage.FromImageAsJpeg(photo), 0, 0, 100, 100);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Cmyk);
+
+        Assert.Equal(1, result.ImageCount);
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal("DCTDecode", Assert.Single(image.Filters).Value);
+        Assert.Equal("DeviceCMYK", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
+        using var decoded = image.Decode();
+        var pixel = decoded!.Frames[0][8, 8];
+        Assert.True(pixel.B >= 150 && pixel.R <= 90 && pixel.B > pixel.G && pixel.G > pixel.R, pixel.ToString());
+    }
+
+    [Fact]
+    public void ConvertColors_AnInlineImage()
+    {
+        var document = CreateRedactionDocument("q 10 0 0 10 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /RGB ID ÿ\u0000\u0000 EI Q");
+
+        var result = document.ConvertColors(PdfDeviceColorSpace.Gray);
+
+        Assert.Equal(1, result.ImageCount);
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.True(image.IsInline);
+        Assert.Equal("DeviceGray", image.Dictionary.GetName(PdfNames.ColorSpace)!.Value);
+    }
 }

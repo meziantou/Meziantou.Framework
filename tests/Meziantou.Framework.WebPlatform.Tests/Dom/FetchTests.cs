@@ -810,7 +810,10 @@ public sealed class FetchTests : IDisposable
         Assert.True(body.WasCanceled);
     }
 
-    [Fact]
+    // RunUntilIdleAsync has no deadline: a read that never completes fails the test instead of hanging the run. The timeout
+    // only catches a hang (like the HangTimeout of CpuTimeBudget): it runs while the test waits for a thread of the test
+    // scheduler, after each of its awaits, so a shorter one fails the test on a busy runner
+    [Fact(Timeout = 300_000)]
     public async Task Fetch_OpaqueResponse_TheBodyOfTheInternalResponseIsReadWhenNeeded()
     {
         // 32 MiB in chunks of 64 KiB: without a consumer, the reading pauses after 16 MiB; cache.put() reads the rest
@@ -825,16 +828,14 @@ public sealed class FetchTests : IDisposable
             </script>
             """);
 
-        await WaitUntilAsync(() => document.Title == "opaque" && body.ChunksRead >= 256, () => document.Title + ":" + body.ChunksRead);
-        for (var i = 0; i < 20; i++)
-        {
-            _contexts.EventLoop.RunUntilIdle();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
+        // Each chunk is given to Fetch.js from a task, and the read of a chunk is an operation of the event loop: the event
+        // loop is idle once the reading pauses (polling the event loop would wait for a timer tick at each chunk)
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("opaque", document.Title);
         Assert.InRange(body.ChunksRead, 256, 257);
 
         TestScriptEngines.Evaluate(_engine, document.DefaultView!, "store()");
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => document.Title != "opaque", () => document.Title + ":" + body.ChunksRead);
         Assert.Equal("stored", document.Title);
         Assert.Equal(512, body.ChunksRead);

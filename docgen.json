@@ -36,7 +36,7 @@
   "references": [
     {
       "id": "Microsoft.AspNetCore.App.Ref",
-      "version": "10.0.15"
+      "version": "11.0.0"
     },
     {
       "id": "Microsoft.CodeAnalysis.Common",
@@ -48,7 +48,7 @@
     },
     {
       "id": "Microsoft.NETCore.App.Ref",
-      "version": "10.0.15"
+      "version": "11.0.0"
     }
   ],
   "diagnostics": {

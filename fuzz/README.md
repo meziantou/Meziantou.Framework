@@ -7,11 +7,12 @@ The fuzz projects live apart from `tests/` because their campaigns run at a diff
 - `Meziantou.Framework.Fuzzing`: the helpers of the `*.Fuzz` projects. `Meziantou.Framework.Fuzzing.Tests` tests them, and
   checks the weekly workflows.
 
-They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects: its
-`FUZZ_PROJECTS` table gives the component label of each project and the night of its campaign, and a manual run fuzzes
+They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects:
+`fuzz/fuzz-projects.json` gives the component label of each project and the night of its campaign, and a manual run fuzzes
 one component or all of them. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
-with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
-more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of the project checks it).
+with the fewest, and an option of the `component` input of the workflow (`Meziantou.Framework.Fuzzing.Tests` checks
+both). A project with more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of
+the project checks it).
 `eng/run-fuzz.ps1` writes a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
 `eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A failed
 target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the campaign
@@ -143,6 +144,24 @@ dotnet fuzz repro --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10
 
 The [documentation of `dotnet fuzz`](https://github.com/meziantou/Meziantou.fuzztesting/blob/main/docs/cli.md) describes
 its other commands, such as `minimize` and `coverage`.
+
+### Running a long local campaign
+
+`eng/run-fuzz-campaign.ps1` fuzzes the projects of the weekly workflow for a fixed time (7 hours by default) on this
+machine, and opens an issue for each failed target, as the workflow does (labeled `fuzzing` and `component:<name>`, or a
+comment on the open issue with the same title). The Claude Code skill `fuzz-campaign` (`.claude/skills/fuzz-campaign`)
+runs it.
+
+```bash
+pwsh eng/run-fuzz-campaign.ps1 -Duration 7h
+pwsh eng/run-fuzz-campaign.ps1 -Duration 90m -Projects yaml,csv -DryRun
+```
+
+It fuzzes the targets fuzzed the longest ago first, and keeps when each one was last fuzzed in
+`artifacts/fuzz-campaign/state.json` of the main checkout, so that each campaign continues where the previous one
+stopped. Each target starts from its local corpus (`artifacts/fuzz-campaign/corpus`), plus the corpus of the weekly
+campaigns (`-NoRestoreCorpus` skips it). The summary of the campaign, the log of each batch and its results are in
+`artifacts/fuzz-campaign/campaigns/<id>`. `-DryRun` writes the issues there instead of opening them.
 
 ### Corpus
 

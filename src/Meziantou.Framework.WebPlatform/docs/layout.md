@@ -3065,7 +3065,13 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   balanced with them. There is no break between the header and the section after it. The slicer adds a copy of the
   fragments of the header (`Fragment.CloneSubtree`) at the start of the fragments after the first one that have other
   sections, and a copy of the footer in the fragments before the one of the footer: at the end of the fragmentainer when
-  a row is broken there (also by a forced break in its cells), after the last row when the break is between two rows. The copies are fragments of the same
+  a row is broken there (also by a forced break in its cells), after the last row when the break is between two rows. A
+  row whose cells all span the next rows can be broken again in each fragmentainer where it continues, so the rows that
+  its cells span never run under the copy of the footer, and the footer itself is not broken before the end of the body;
+  the content that a cell slices in a fragmentainer is not sliced there anymore when the cell moves to the next one. The
+  break before the footer leaves room for its copy in the fragmentainer before it (`BreakCandidate.IsBeforeRepeatedFooter`),
+  and a break inside a repeated footer is a last resort (`BreakCandidate.InRepeatedFooter`): a break between the rows that
+  violates `break-inside: avoid` is better. The copies are fragments of the same
   boxes (they are painted and hit tested; `getClientRects()` returns the rectangles of the original ones).
 - **Collapsed borders of a fragmented table**: each fragment of the table grid box paints the collapsed borders of the
   fragments of its cells; the borders along a cell that is broken run to the edge of its fragment, no border is painted

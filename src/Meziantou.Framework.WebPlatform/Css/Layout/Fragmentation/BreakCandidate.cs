@@ -147,6 +147,19 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
     public bool IsAfterRepeatedHeader { get; init; }
 
     /// <summary>
+    /// Whether the break is before the footer of the table of <see cref="Repeated"/>: <see cref="CloneEndEdges"/> has the block size
+    /// of the footer, whose copy is in the fragmentainer before the break, and <see cref="CloneStartEdges"/> does not have the one of
+    /// the header.
+    /// </summary>
+    public bool IsBeforeRepeatedFooter { get; init; }
+
+    /// <summary>
+    /// The repeated header and footer of the table whose footer contains the break, or null: a break inside the footer is a last
+    /// resort when the breaker decides that it is repeated (see <see cref="RepeatedSections.IsFooterDisabled"/>).
+    /// </summary>
+    public RepeatedSections? InRepeatedFooter { get; init; }
+
+    /// <summary>
     /// The nearest box around the break that repeats its edges until it ends (see <see cref="ParallelGroup.OwnCloneStart"/>; its
     /// edges are in <see cref="CloneStartEdges"/> and <see cref="CloneEndEdges"/>), or null.
     /// </summary>
@@ -158,15 +171,18 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
     /// </summary>
     public BreakCandidate ResolveRepeated()
     {
-        if (Repeated is null && CloneOwner is null)
+        if (Repeated is null && CloneOwner is null && InRepeatedFooter is null)
             return this;
 
         var (endedStart, endedEnd) = CloneOwner?.GetEndedCloneEdges() ?? default;
         return this with
         {
-            CloneStartEdges = Math.Max(0, CloneStartEdges - (Repeated is { IsHeaderDisabled: true } header ? header.HeaderSize : 0) - endedStart),
+            CloneStartEdges = Math.Max(0, CloneStartEdges - (Repeated is { IsHeaderDisabled: true } header && !IsBeforeRepeatedFooter ? header.HeaderSize : 0) - endedStart),
             CloneEndEdges = Math.Max(0, CloneEndEdges - (Repeated is { IsFooterDisabled: true } footer ? footer.FooterSize : 0) - endedEnd),
             IsAfterRepeatedHeader = IsAfterRepeatedHeader && Repeated is not { IsHeaderDisabled: true },
+            IsBeforeRepeatedFooter = false,
+            Appeal = InRepeatedFooter is { IsFooterDisabled: false } && Appeal != BreakAppeal.Forced ? BreakAppeal.LastResort : Appeal,
+            InRepeatedFooter = null,
             Repeated = null,
             CloneOwner = null,
         };

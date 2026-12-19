@@ -115,12 +115,16 @@ internal sealed class FragmentationFlow
     /// <summary>The largest end of the unbreakable intervals up to each index (sorted by start).</summary>
     private double[]? _maxEnds;
 
-    private FragmentationFlow(WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, FragmentationFlow? root = null)
+    private FragmentationFlow(WritingDirection writingDirection, HashSet<ContainerBox>? spannerBoxes, FragmentationFlow? parent = null)
     {
         _writingDirection = writingDirection;
         _spannerBoxes = spannerBoxes;
-        _root = root ?? this;
+        _root = parent?._root ?? this;
+        _parent = parent;
     }
+
+    /// <summary>The flow whose contents contain this parallel flow, or null for the flow of the strip.</summary>
+    private readonly FragmentationFlow? _parent;
 
     /// <summary>
     /// The boxes of the flow whose contents are parallel flows (https://drafts.csswg.org/css-break-3/#parallel-flows): the items of
@@ -405,20 +409,61 @@ internal sealed class FragmentationFlow
 
     private bool _slicesMonolithicContent;
 
-    private HashSet<int>? _monolithicSlices;
+    /// <summary>The fragmentainers that start in monolithic content sliced by the pages, with the flows that sliced it (see <see cref="AddMonolithicSlice"/>).</summary>
+    private Dictionary<int, List<FragmentationFlow>>? _monolithicSlices;
 
     /// <summary>
-    /// Records that the fragmentainer of an index starts in monolithic content sliced by the pages: as in Blink (whose page
-    /// grows over the monolithic content that does not fit), the boxes with <c>box-decoration-break: clone</c> do not repeat
+    /// Records that the fragmentainer of an index starts in monolithic content of the flow sliced by the pages: as in Blink (whose
+    /// page grows over the monolithic content that does not fit), the boxes with <c>box-decoration-break: clone</c> do not repeat
     /// their edges there.
     /// </summary>
-    public void AddMonolithicSlice(int index) => (_root._monolithicSlices ??= []).Add(index);
+    public void AddMonolithicSlice(int index)
+    {
+        var slices = _root._monolithicSlices ??= [];
+        if (!slices.TryGetValue(index, out var flows))
+        {
+            flows = [];
+            slices[index] = flows;
+        }
+
+        flows.Add(this);
+    }
 
     /// <summary>Returns whether the fragmentainer of an index starts in monolithic content sliced by the pages (see <see cref="AddMonolithicSlice"/>).</summary>
-    public bool StartsInMonolithicSlice(int index) => _root._monolithicSlices?.Contains(index) == true;
+    public bool StartsInMonolithicSlice(int index) => _root._monolithicSlices?.ContainsKey(index) == true;
 
     /// <summary>Forgets the slices of the monolithic content (the breaks are found again).</summary>
     public void ClearMonolithicSlices() => _root._monolithicSlices?.Clear();
+
+    /// <summary>
+    /// Forgets the slices of the monolithic content of the flow and of its parallel flows: the flow of a parallel item that
+    /// starts in a next fragmentainer is placed again there (its slices in the current one were not kept).
+    /// </summary>
+    public void RemoveMonolithicSlices()
+    {
+        if (_root._monolithicSlices is not { } slices)
+            return;
+
+        foreach (var (index, flows) in slices)
+        {
+            flows.RemoveAll(IsInFlow);
+            if (flows.Count == 0)
+            {
+                slices.Remove(index);
+            }
+        }
+
+        bool IsInFlow(FragmentationFlow flow)
+        {
+            for (var current = flow; current is not null; current = current._parent)
+            {
+                if (ReferenceEquals(current, this))
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>Whether the flow is collected with the rules of the pages (see <see cref="PageBreakRules"/>).</summary>
     private bool _isPaged;
@@ -1281,6 +1326,12 @@ internal sealed class FragmentationFlow
         /// <summary>The repeated header and footer of the nearest table whose sections are visited (their block sizes are in <see cref="CloneStart"/> and <see cref="CloneEnd"/>), or null.</summary>
         public RepeatedSections? Repeated { get; init; }
 
+        /// <summary>Whether the break is before the footer of the table of <see cref="Repeated"/>: only the block size of the footer is in <see cref="CloneEnd"/>, not the one of the header in <see cref="CloneStart"/>.</summary>
+        public bool IsBeforeRepeatedFooter { get; init; }
+
+        /// <summary>The repeated header and footer of the table whose footer contains the contents that are visited (see <see cref="BreakCandidate.InRepeatedFooter"/>), or null.</summary>
+        public RepeatedSections? InRepeatedFooter { get; init; }
+
         /// <summary>The nearest box around the contents that repeats its edges until it ends (see <see cref="ParallelGroup.OwnCloneStart"/>), or null.</summary>
         public ParallelGroup? CloneOwner { get; init; }
 
@@ -1446,8 +1497,15 @@ internal sealed class FragmentationFlow
                 {
                     childContext = childContext with { CloneStart = withRepeated.CloneStart, CloneEnd = withRepeated.CloneEnd, Repeated = repeated };
                 }
+                else if (ReferenceEquals(child, repeated.Footer))
+                {
+                    // (a break inside the footer is a last resort: it is repeated in the fragmentainers before it, and is not taller
+                    // than a quarter of them)
+                    childContext = childContext with { InRepeatedFooter = repeated };
+                }
 
-                breakContext = ReferenceEquals(child, repeated.Footer) ? context with { Avoid = true } : withRepeated;
+                // (the break before the footer leaves room for its copy, repeated in the fragmentainer before the one of the footer)
+                breakContext = ReferenceEquals(child, repeated.Footer) ? context with { Avoid = true, CloneEnd = withRepeated.CloneEnd, Repeated = repeated, IsBeforeRepeatedFooter = true } : withRepeated;
 
                 // (no break between the header and the section after it when the header is repeated: it would be repeated before
                 // the same content, see BreakCandidate.IsAfterRepeatedHeader)
@@ -1624,6 +1682,7 @@ internal sealed class FragmentationFlow
             CloneStart = context.CloneStart,
             CloneEnd = context.CloneEnd,
             Repeated = context.Repeated,
+            InRepeatedFooter = context.InRepeatedFooter,
             CloneOwner = context.CloneOwner,
             CanGrow = grows,
             OwnCloneStart = clones ? edges.BlockStart : 0,
@@ -1752,7 +1811,7 @@ internal sealed class FragmentationFlow
         }
         else if (IsMonolithic(box))
         {
-            var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root) { ContentEnd = Math.Min(bottom, context.ClipEnd) };
+            var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this) { ContentEnd = Math.Min(bottom, context.ClipEnd) };
             flow.AddUnbreakable(top, Math.Min(bottom, context.ClipEnd));
 
             // (the content that overflows a monolithic box adds pages, see VisitChildren)
@@ -1832,7 +1891,7 @@ internal sealed class FragmentationFlow
     private ParallelItem CreateContentItem(BoxFragment box, double top, double bottom, VisitContext context, bool grows = false)
     {
         var layout = box.Box.Style.Layout;
-        var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root);
+        var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this);
         var avoid = context.Avoid || layout.Fragmentation.BreakInside is BreakInside.Avoid or BreakInside.AvoidColumn;
         var item = new ParallelItem(flow)
         {
@@ -1954,6 +2013,7 @@ internal sealed class FragmentationFlow
             CloneStart = context.CloneStart,
             CloneEnd = context.CloneEnd,
             Repeated = context.Repeated,
+            InRepeatedFooter = context.InRepeatedFooter,
             CloneOwner = context.CloneOwner,
             CanGrow = canGrow,
         };
@@ -2056,7 +2116,7 @@ internal sealed class FragmentationFlow
     /// <summary>The flow of the parallel item of a nested multi-column container: the columns are at least as tall as the tallest unbreakable content of the container.</summary>
     private FragmentationFlow CreateNestedColumnsFlow(NestedColumns nested, double top, double bottom)
     {
-        var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root) { ContentEnd = bottom };
+        var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this) { ContentEnd = bottom };
         flow.AddUnbreakable(top, Math.Min(bottom, top + nested.Flow.GetTallestUnbreakable(double.NegativeInfinity, double.PositiveInfinity)));
         return flow;
     }
@@ -2381,6 +2441,7 @@ internal sealed class FragmentationFlow
             CloneStart = context.CloneStart,
             CloneEnd = context.CloneEnd,
             Repeated = context.Repeated,
+            InRepeatedFooter = context.InRepeatedFooter,
             CloneOwner = context.CloneOwner,
             CanGrow = blockSizeIsAuto || box.Box.Display.Internal == DisplayInternal.TableRow || structure.Kind == ParallelStructureKind.FlexColumnItems,
         };
@@ -2410,7 +2471,7 @@ internal sealed class FragmentationFlow
                 continue;
 
             var nested = TakeNestedColumns(child, childBottom, context);
-            var flow = nested is null ? new FragmentationFlow(_writingDirection, _spannerBoxes, _root) : CreateNestedColumnsFlow(nested, childTop, childBottom);
+            var flow = nested is null ? new FragmentationFlow(_writingDirection, _spannerBoxes, this) : CreateNestedColumnsFlow(nested, childTop, childBottom);
             var item = new ParallelItem(flow)
             {
                 Box = child,
@@ -2564,7 +2625,7 @@ internal sealed class FragmentationFlow
 
                 // The items in the order of the block axis (column-reverse)
                 // (the items at the same position stay in the order of the content: the sort compares their indexes)
-                var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, _root);
+                var flow = new FragmentationFlow(_writingDirection, _spannerBoxes, this);
                 var tops = new double[line.Count];
                 var indexes = new int[line.Count];
                 for (var i = 0; i < line.Count; i++)
@@ -2978,12 +3039,17 @@ internal sealed class FragmentationFlow
                 }
             }
 
-            candidate = candidate with { CloneStartEdges = Math.Max(0, cloneStart), CloneEndEdges = Math.Max(0, cloneEnd), Repeated = context.Repeated, CloneOwner = context.CloneOwner };
+            candidate = candidate with { CloneStartEdges = Math.Max(0, cloneStart), CloneEndEdges = Math.Max(0, cloneEnd), Repeated = context.Repeated, IsBeforeRepeatedFooter = context.IsBeforeRepeatedFooter, CloneOwner = context.CloneOwner };
         }
 
         if (context.AvoidDepth != 0)
         {
             candidate = candidate with { AvoidDepth = context.AvoidDepth };
+        }
+
+        if (context.InRepeatedFooter is not null)
+        {
+            candidate = candidate with { InRepeatedFooter = context.InRepeatedFooter };
         }
 
         if (candidate.IsRange)
@@ -3749,6 +3815,9 @@ internal sealed class ParallelGroup(BoxFragment container, double[] trackStarts,
 
     /// <summary>The repeated header and footer of the nearest table that contains the group (their block sizes are in <see cref="CloneStart"/> and <see cref="CloneEnd"/>), or null.</summary>
     public RepeatedSections? Repeated { get; init; }
+
+    /// <summary>The repeated header and footer of the table whose footer contains the group (see <see cref="BreakCandidate.InRepeatedFooter"/>), or null.</summary>
+    public RepeatedSections? InRepeatedFooter { get; init; }
 
     /// <summary>Whether the tracks grow with their items (the block size of the box is automatic).</summary>
     public bool CanGrow { get; init; }

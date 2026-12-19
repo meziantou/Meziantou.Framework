@@ -10,6 +10,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
 /// borders, a repeated header and footer), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
 /// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
+/// In each page, the footer and its repeated copy follow the rows of the body.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -81,6 +82,35 @@ public static partial class WebPlatformFuzzTargets
         foreach (var page in session.GetPages())
         {
             CountWords(page.Content);
+
+            // The footer, and its copy repeated at the end of the page, follow the rows of the body in the page: it covers none of
+            // them, and the footer of the table is not broken before the end of its body
+            var rowsEnd = double.NegativeInfinity;
+            var footerStart = double.PositiveInfinity;
+            FindSections(page.Content, top: 0, isInBody: false);
+            FuzzAssert.True(footerStart >= rowsEnd - 0.01, string.Create(CultureInfo.InvariantCulture, $"The footer starts at {footerStart} before the end of a row at {rowsEnd} in the page {page.Index}: {html}"));
+
+            void FindSections(Fragment fragment, double top, bool isInBody)
+            {
+                top += fragment.Offset.Y;
+                switch (fragment)
+                {
+                    case BoxFragment { Box: { Element.LocalName: "tbody", PseudoElement: null } }:
+                        isInBody = true;
+                        break;
+                    case BoxFragment { Box: { Element.LocalName: "tr", PseudoElement: null } } when isInBody:
+                        rowsEnd = Math.Max(rowsEnd, top + fragment.Size.Height);
+                        break;
+                    case BoxFragment { Box: { Element.LocalName: "tfoot", PseudoElement: null } }:
+                        footerStart = Math.Min(footerStart, top);
+                        break;
+                }
+
+                foreach (var child in fragment.ChildrenSpan)
+                {
+                    FindSections(child, top, isInBody);
+                }
+            }
         }
 
         for (var i = 0; i < counts.Length; i++)

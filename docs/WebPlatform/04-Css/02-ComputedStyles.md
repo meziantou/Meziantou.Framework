@@ -102,3 +102,14 @@ the browsing context. With a fake `TimeProvider`, you choose the time at which y
 
 The values of the `random()` and `random-item()` functions are drawn from the generator of the browsing context. With a
 seeded generator, a page gets the same values on every run: see [Randomness](../05-LoadingPages/13-Randomness.md).
+
+The `random()` functions of the conditions of an `if()` function are evaluated in the property that declares them, also
+when the `if()` function is in the arguments of a `random()` function. Each one gets its own value, unless they share it
+(`property-scoped`, for example):
+
+```css
+/* The two random() functions draw distinct values: the condition is false */
+--x: random(if(style(random(0, 1) = random(0, 1)): 1; else: 2), 3);
+/* The two random() functions share their value: the condition is true */
+--y: random(if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): 1; else: 2), 3);
+```

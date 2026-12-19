@@ -1075,7 +1075,12 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "yes")] // The quirky lengths are valid in quirks mode
     [InlineData("<!doctype html><div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "no")]
     [InlineData("<div id=target style='--x: if(supports(color: ff0000): yes; else: no)'></div>", "yes")]
-    public void IfConditions(string html, string expected) => Assert.Equal(expected, Get(html, "--x"));
+    public void IfConditions(string html, string expected)
+    {
+        // A seeded generator: the random() functions that are not shared draw distinct values on every run
+        var document = _contexts.Create(new BrowsingContextOptions { Random = new Random(42) }).Navigate(_ => html);
+        Assert.Equal(expected, GetStyle(document, "#target").GetPropertyValue("--x"));
+    }
 
     [Fact]
     public void Random_UsesGeneratorOfBrowsingContext()

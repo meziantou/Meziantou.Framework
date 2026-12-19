@@ -617,6 +617,12 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>The elements that are only kept because of their identifiers (see <see cref="IsReferenceable"/>).</summary>
         private readonly List<Element> _referenceableElements = [];
 
+        /// <summary>Whether the nodes are written (see <see cref="IsWritten"/>).</summary>
+        private readonly Dictionary<Node, bool> _writtenNodes = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The nodes of the current walk of <see cref="IsWritten"/>.</summary>
+        private readonly List<Node> _writtenWalk = [];
+
         /// <summary>The elements that are written, in tree order (before the empty containers are removed).</summary>
         private List<Element> Elements => _analysis.Elements;
 
@@ -755,16 +761,38 @@ public sealed partial class SvgMinifyFormatter
                 : PathSimplification.All;
         }
 
-        /// <summary>Whether an element is written: neither it nor one of its ancestors is removed (the descendants of a removed subtree are not all marked as removed).</summary>
+        /// <summary>
+        /// Whether an element is written: neither it nor one of its ancestors is removed (the descendants of a removed subtree are
+        /// not all marked as removed). The ancestors of the content of a template are the ones of the template element. The
+        /// result of each node of the walk is cached, so that the markers of a large removed subtree do not walk the same
+        /// ancestors again.
+        /// </summary>
         private bool IsWritten(Element element)
         {
-            for (Node? node = element; node is not null; node = node.ParentNode)
+            var result = true;
+            _writtenWalk.Clear();
+            for (Node? node = element; node is not null; node = node.ParentNode ?? (node as DocumentFragment)?.Host)
             {
+                if (_writtenNodes.TryGetValue(node, out var cached))
+                {
+                    result = cached;
+                    break;
+                }
+
+                _writtenWalk.Add(node);
                 if (node is Element ancestor && _analysis.RemovedElements.Contains(ancestor))
-                    return false;
+                {
+                    result = false;
+                    break;
+                }
             }
 
-            return true;
+            foreach (var node in _writtenWalk)
+            {
+                _writtenNodes[node] = result;
+            }
+
+            return result;
         }
 
         /// <summary>

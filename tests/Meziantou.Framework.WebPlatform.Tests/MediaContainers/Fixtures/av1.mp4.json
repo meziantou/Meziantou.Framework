@@ -1,0 +1,69 @@
+{
+ "file": "av1.mp4",
+ "codec": "av01.0.00M.08",
+ "description": "gQAMAAoKAAAAAq//m18gCA==",
+ "packets": [
+  {
+   "timestamp": 0,
+   "duration": 40000,
+   "key": true,
+   "data": "CgoAAAACr/+bXyAIMl8QAIAAwRvGeEguk1hi13aca2IhTcvPtd+DRb5tXEL0ePQyS3cYQpAqZUK6P5xURtxuUVDlhQ2BebDEmSwgCjdNxynCjxQEw+hZwhLFVp2VdwqzuwXJy/rcClgC0hYDWQ=="
+  },
+  {
+   "timestamp": 40000,
+   "duration": 40000,
+   "key": false,
+   "data": "MiMgCeBAAAAjQACAALS7T7fqKtWW3CMm0IzwiDXJ1GmIlAalQDIfKATggAAgI0ABwAC0vRykNkXZW1UMm0IzwiDXJ1F9MTINKAKBAABAo0ABwADP0DINMAPEAADRRoADgACcwA=="
+  },
+  {
+   "timestamp": 80000,
+   "duration": 40000,
+   "key": false,
+   "data": "GgG4"
+  },
+  {
+   "timestamp": 120000,
+   "duration": 40000,
+   "key": false,
+   "data": "Mg0wBkgOAIFGgAOAANF0"
+  },
+  {
+   "timestamp": 160000,
+   "duration": 40000,
+   "key": false,
+   "data": "GgGo"
+  },
+  {
+   "timestamp": 200000,
+   "duration": 40000,
+   "key": false,
+   "data": "MhsoBkgFWICjQAHAAKsfWnPWfTFYfSZ06xofysAyDDAKYAqxoUaAA4AAiA=="
+  },
+  {
+   "timestamp": 240000,
+   "duration": 40000,
+   "key": false,
+   "data": "GgHo"
+  },
+  {
+   "timestamp": 280000,
+   "duration": 40000,
+   "key": false,
+   "data": "MiwwDkQboVlGgAKAAIex2k3HbcrLkDQCBSZIcgUsfwsX/PrWwi70+7Q3Jh/+gA=="
+  },
+  {
+   "timestamp": 320000,
+   "duration": 40000,
+   "key": false,
+   "data": "MgwwEAITcKlGgAOAAIg="
+  },
+  {
+   "timestamp": 360000,
+   "duration": 40000,
+   "key": false,
+   "data": "MgwwEgAOYdFGgAEApHA="
+  }
+ ],
+ "codedWidth": 64,
+ "codedHeight": 64
+}

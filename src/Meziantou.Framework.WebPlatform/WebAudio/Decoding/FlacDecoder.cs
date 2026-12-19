@@ -113,6 +113,32 @@ internal static class FlacDecoder
         return new DecodedAudio(output.ToArrays(), sampleRate);
     }
 
+    /// <summary>
+    /// Decodes the frames of a chunk of a FLAC stream (a chunk of WebCodecs holds one frame, or several frames in a row), with
+    /// the 34 bytes of the STREAMINFO block of the stream: returns the samples of each channel.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The STREAMINFO block or a frame is invalid.</exception>
+    public static float[][] DecodeFrames(ReadOnlySpan<byte> streamInfoBlock, ReadOnlySpan<byte> frames)
+    {
+        var streamInfo = ReadStreamInfo(streamInfoBlock);
+        var output = new SampleWriter(streamInfo.Channels, totalSamples: 0);
+        var reader = new BitReader(frames, 0);
+        var samples = new long[streamInfo.Channels][];
+        while (reader.BytePosition < frames.Length)
+        {
+            if (reader.BytePosition + 2 > frames.Length || !IsFrameSync(frames, reader.BytePosition))
+                throw new InvalidDataException("The chunk does not hold FLAC frames");
+
+            var (blockSize, _, bitsPerSample) = DecodeFrame(ref reader, streamInfo, samples);
+            output.Write(samples, blockSize, bitsPerSample);
+        }
+
+        if (output.Frames == 0)
+            throw new InvalidDataException("The chunk holds no FLAC frame");
+
+        return output.ToArrays();
+    }
+
     private static bool IsFrameSync(ReadOnlySpan<byte> data, int offset) => data[offset] == 0xFF && (data[offset + 1] & 0xFE) == 0xF8;
 
     private static StreamInfo ReadStreamInfo(ReadOnlySpan<byte> block)

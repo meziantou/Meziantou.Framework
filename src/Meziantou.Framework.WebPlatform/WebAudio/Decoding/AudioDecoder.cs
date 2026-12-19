@@ -19,9 +19,24 @@ internal static class AudioDecoder
 
     /// <summary>Decodes an audio file and resamples it to <paramref name="sampleRate"/>.</summary>
     /// <exception cref="InvalidDataException">The format is not supported, the file is invalid, or the decoded audio does not fit in an <see cref="AudioBuffer"/>.</exception>
-    public static DecodedAudio Decode(ReadOnlySpan<byte> data, float sampleRate)
+    public static DecodedAudio Decode(ReadOnlySpan<byte> data, float sampleRate) => Resample(DecodeFile(data, sampleRate), sampleRate);
+
+    /// <summary>
+    /// Decodes an audio file and resamples it to <paramref name="sampleRate"/>: WAV and FLAC are decoded by the library, the
+    /// other formats are demuxed and decoded by the audio decoders of <paramref name="codecs"/>.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The format is not supported, the file is invalid, or the decoded audio does not fit in an <see cref="AudioBuffer"/>.</exception>
+    public static DecodedAudio Decode(ReadOnlyMemory<byte> data, float sampleRate, Media.MediaCodecBackend? codecs)
     {
-        var decoded = DecodeFile(data, sampleRate);
+        var span = data.Span;
+        if (codecs is null || WavDecoder.IsWav(span) || FlacDecoder.TryGetStreamOffset(span, out _))
+            return Decode(span, sampleRate);
+
+        return Resample(CodecAudioDecoder.Decode(data, codecs, (rate, frames, channels) => CheckLength(frames, channels, rate, sampleRate)), sampleRate);
+    }
+
+    private static DecodedAudio Resample(DecodedAudio decoded, float sampleRate)
+    {
         if (decoded.Channels.Length is 0 or > AudioNode.MaxChannels)
             throw new InvalidDataException($"The audio has {decoded.Channels.Length} channels: an AudioBuffer has from 1 to {AudioNode.MaxChannels} channels");
 

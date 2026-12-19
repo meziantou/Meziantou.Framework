@@ -1,6 +1,6 @@
 ---
 title: Audio and video
-description: Load the audio and video files of the media elements, read their duration, dimensions and tracks, play them without decoding them, and combine media backends.
+description: Load the audio and video files of the media elements, read their duration, dimensions and tracks, decode them with codecs or play them without decoding them, and combine media backends.
 ---
 
 The `audio` and `video` elements run on a media backend, set in
@@ -160,6 +160,46 @@ private sealed class ToneMediaBackend : MediaBackend
 `canPlayType()` answers the most confident answer of the backends, and the `SourceBuffer` of the Media Source Extensions
 uses the first backend that supports its type.
 
+## Decode the media elements
+
+[DecodingMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.DecodingMediaBackend) decodes the media elements with the
+decoders of a [MediaCodecBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaCodecBackend), such as the codecs of the
+operating system (see [Operating system codecs](14-OperatingSystemCodecs.md)). Combine it with [MetadataMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MetadataMediaBackend), which
+plays the files whose codecs the backend does not decode:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.SystemCodecs.Tests/SystemMediaCodecBackendTests.cs;region=SystemMediaCodecBackend_BrowsingContextOptions;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The codecs of the operating system, or null on an operating system without codec library
+var codecs = SystemMediaCodecBackend.Create();
+var options = new Dom.BrowsingContextOptions
+{
+    // WebCodecs, MediaRecorder, MediaCapabilities and decodeAudioData()
+    MediaCodecs = codecs,
+
+    // The media elements: the resources whose codecs the operating system decodes are decoded, the other ones are only read
+    MediaBackend = codecs is null
+        ? MetadataMediaBackend.Instance
+        : MediaBackend.Combine(new DecodingMediaBackend(codecs), MetadataMediaBackend.Instance),
+};
+```
+<!-- endref -->
+
+The backend reads the MP4, WebM and Matroska, Ogg, MP3, ADTS, FLAC and WAVE files, and plays the first video track and the
+first audio track that the codecs decode:
+
+- A `video` element paints the frame of its current position, and `drawImage()` and `createImageBitmap()` draw it. Seeking
+  decodes from the key frame that precedes the position. `getVideoPlaybackQuality()` counts the frames decoded and the
+  frames skipped to reach a position.
+- The audio plays in a `MediaElementAudioSourceNode` and the audio tracks of `captureStream()`.
+- `canPlayType()` answers `probably` only for the codecs that the backend decodes.
+- A file whose chunks the codecs reject, or whose data is invalid after valid packets, fails with `MEDIA_ERR_DECODE`.
+- A response that arrives over time is played once the description of its tracks is received: `buffered` and `readyState`
+  follow the packets received so far, and the playback waits at their end until more data arrives.
+
+`decodeAudioData()` also uses the codecs of
+[BrowsingContextOptions.MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs) for the
+formats other than WAVE and FLAC, which the library decodes itself.
+
 ## What works
 
 - **Loading**: the elements fetch their resources, select a `source` element, and fire `loadstart`, `durationchange`,
@@ -196,7 +236,7 @@ The format of a file is sniffed from its bytes: its `Content-Type` is ignored.
 
 ## What does not work
 
-Nothing is decoded:
+Without a decoding backend, nothing is decoded:
 
 - A `video` element paints its poster frame (the `poster` attribute), before and while it plays, or nothing, also when
   it is attached to a `MediaSource`. Its box has the size of its poster, or else the size of the video.
@@ -207,9 +247,10 @@ Nothing is decoded:
 - `requestVideoFrameCallback()` never calls its callbacks: no frame is presented.
 - A response that never completes (a live stream, such as an internet radio) stays `HAVE_METADATA`: it does not play.
   Nothing is decoded, so the backend cannot tell which part of an incomplete resource can be played.
-- The Media Source Extensions do not support the WebM clusters of unknown size (the files that `MediaRecorder` writes).
+- The Media Source Extensions do not support the WebM clusters of unknown size (the files that `MediaRecorder` writes),
+  and do not decode the frames, even with [DecodingMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.DecodingMediaBackend).
 
-To decode the media, write your own [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBackend): its
+To decode the media, use [DecodingMediaBackend](cref:Meziantou.Framework.WebPlatform.Media.DecodingMediaBackend), or write your own [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBackend): its
 [MediaPlayer](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer) gives the frames to paint
 ([GetVideoFrame](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.GetVideoFrame)). A player that never gives frames
 returns `false` from [ProvidesVideoFrames](cref:Meziantou.Framework.WebPlatform.Media.MediaPlayer.ProvidesVideoFrames), so

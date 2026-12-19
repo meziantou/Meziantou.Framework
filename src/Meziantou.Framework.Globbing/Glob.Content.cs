@@ -18,7 +18,7 @@ public sealed partial class Glob
         if (!_pathSeparatorAware)
             return DirectoryContentMatch.None;
 
-        return MatchesDirectoryContent(new PathReader(folderPath, filename, PathItemType.Directory), _segments, _matchLeadingDot);
+        return MatchesDirectoryContent(new PathReader(folderPath, filename, PathItemType.Directory, slashSeparatorOnly: _slashSeparatorOnly), _segments, _matchLeadingDot);
     }
 
     private static DirectoryContentMatch MatchesDirectoryContent(PathReader pathReader, ReadOnlySpan<Segment> patternSegments, ReadOnlySpan<bool> matchLeadingDot)

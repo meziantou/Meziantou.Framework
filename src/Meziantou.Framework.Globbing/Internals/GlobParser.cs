@@ -298,7 +298,7 @@ internal static class GlobParser
                 }
             }
 
-            FinishSegment(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings.IgnoreCase, currentSegmentMatchLeadingDot, settings.PathSeparatorAware);
+            FinishSegment(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings.IgnoreCase, currentSegmentMatchLeadingDot, settings.PathSeparatorAware, settings.SlashSeparatorOnly);
 
             if (gitLabMatchesContent)
             {
@@ -363,7 +363,7 @@ internal static class GlobParser
         }
     }
 
-    private static void FinishSegment(List<Segment> segments, List<bool> matchLeadingDot, ref List<Segment>? subSegments, ref ValueStringBuilder currentLiteral, bool ignoreCase, bool currentSegmentMatchLeadingDot, bool pathSeparatorAware)
+    private static void FinishSegment(List<Segment> segments, List<bool> matchLeadingDot, ref List<Segment>? subSegments, ref ValueStringBuilder currentLiteral, bool ignoreCase, bool currentSegmentMatchLeadingDot, bool pathSeparatorAware, bool slashSeparatorOnly)
     {
         if (subSegments is not null)
         {
@@ -377,7 +377,7 @@ internal static class GlobParser
             // the alternative the path takes tells: '{.a,b}' matches '.a', and '{.a,}*' does not match '.b'. The
             // segment checks it while matching, so the leading dot must not be rejected before.
             var requiresLiteralLeadingDot = !currentSegmentMatchLeadingDot && CanStartWithLiteralDot(subSegments);
-            segments.Add(CreateSegment(subSegments, ignoreCase, pathSeparatorAware, restrictsLeadingDot: !currentSegmentMatchLeadingDot, requiresLiteralLeadingDot));
+            segments.Add(CreateSegment(subSegments, ignoreCase, pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot: !currentSegmentMatchLeadingDot, requiresLiteralLeadingDot));
             matchLeadingDot.Add(currentSegmentMatchLeadingDot || requiresLiteralLeadingDot);
             subSegments = null;
         }
@@ -642,7 +642,7 @@ internal static class GlobParser
         errorMessage = null;
         if (subSegments is not null || currentLiteral.Length > 0)
         {
-            FinishSegment(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings.IgnoreCase, currentSegmentMatchLeadingDot, settings.PathSeparatorAware);
+            FinishSegment(segments, matchLeadingDot, ref subSegments, ref currentLiteral, settings.IgnoreCase, currentSegmentMatchLeadingDot, settings.PathSeparatorAware, settings.SlashSeparatorOnly);
             return true;
         }
 
@@ -1221,7 +1221,7 @@ internal static class GlobParser
 
     /// <param name="restrictsLeadingDot">Whether a leading dot of the path segment must be written in the pattern instead of being matched by a wildcard or a bracket expression.</param>
     /// <param name="requiresLiteralLeadingDot">Whether the segment itself must check that a leading dot is written in the pattern, as it depends on the alternative of an alternation.</param>
-    private static Segment CreateSegment(List<Segment> parts, bool ignoreCase, bool pathSeparatorAware, bool restrictsLeadingDot, bool requiresLiteralLeadingDot)
+    private static Segment CreateSegment(List<Segment> parts, bool ignoreCase, bool pathSeparatorAware, bool slashSeparatorOnly, bool restrictsLeadingDot, bool requiresLiteralLeadingDot)
     {
         Debug.Assert(parts.Count > 0);
         Debug.Assert(!requiresLiteralLeadingDot || parts[0] is AlternationSegment);
@@ -1229,8 +1229,8 @@ internal static class GlobParser
         // Concat Literal and single character sets (abc[d])
         for (var i = parts.Count - 2; i >= 0; i--)
         {
-            var s1 = GetString(parts[i], pathSeparatorAware, restrictsLeadingDot);
-            var s2 = GetString(parts[i + 1], pathSeparatorAware, restrictsLeadingDot);
+            var s1 = GetString(parts[i], pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot);
+            var s2 = GetString(parts[i + 1], pathSeparatorAware, slashSeparatorOnly, restrictsLeadingDot);
 
             if (s1 is null || s2 is null)
                 continue;
@@ -1244,12 +1244,12 @@ internal static class GlobParser
             // separator would read past the end of the segment. A '[.]' must not become a literal either when the
             // leading dot has to be written in the pattern: '{,.a}[.]a' does not match '.a', and the pattern that
             // ToString writes for '[.]a' must not become '.a'.
-            static string? GetString(Segment segment, bool pathSeparatorAware, bool restrictsLeadingDot)
+            static string? GetString(Segment segment, bool pathSeparatorAware, bool slashSeparatorOnly, bool restrictsLeadingDot)
             {
                 return segment switch
                 {
                     LiteralSegment literal => literal.Value,
-                    CharacterSetSegment set when set.Set.Length == 1 && !(pathSeparatorAware && PathReader.IsPathSeparator(set.Set[0])) && !(restrictsLeadingDot && set.Set[0] == '.') => set.Set,
+                    CharacterSetSegment set when set.Set.Length == 1 && !(pathSeparatorAware && (slashSeparatorOnly ? set.Set[0] is '/' : PathReader.IsPathSeparator(set.Set[0]))) && !(restrictsLeadingDot && set.Set[0] == '.') => set.Set,
                     _ => null,
                 };
             }
@@ -1324,7 +1324,11 @@ internal static class GlobParser
                     if (nextCharacters is not null && IgnoreCaseExpansion.TryExpand(CollectionsMarshal.AsSpan(nextCharacters), ignoreCase, out var expandedCharacters))
                     {
                         var stopCharacters = new List<char>(expandedCharacters);
-                        if (pathSeparatorAware)
+                        if (pathSeparatorAware && slashSeparatorOnly)
+                        {
+                            stopCharacters.Add('/');
+                        }
+                        else if (pathSeparatorAware)
                         {
                             stopCharacters.Add(Path.DirectorySeparatorChar);
                             if (Path.DirectorySeparatorChar != Path.AltDirectorySeparatorChar)
@@ -1413,6 +1417,7 @@ internal static class GlobParser
         // fnmatch and gitignore read '.' and '..' as ordinary names
         public bool NormalizeDotSegments => Dialect is GlobDialect.Standard or GlobDialect.MSBuild;
         public bool PathSeparatorAware => Dialect is not GlobDialect.Posix;
+        public bool SlashSeparatorOnly => PathReader.UsesSlashSeparatorOnly(Dialect);
         public bool SupportsLeadingExclude => Dialect is GlobDialect.Standard or GlobDialect.Git;
 
         // MSBuild escapes a character with '%XX', and '\' is a path separator

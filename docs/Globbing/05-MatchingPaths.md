@@ -35,7 +35,8 @@ A pattern is matched against the path from the start: `src/*.cs` matches `src/Pr
 with `Path.GetRelativePath`, before you match it.
 
 In the path, `/` is a separator on every operating system, and `\` is one too on Windows. A pattern always uses `/`,
-except in the MSBuild dialect, which accepts both.
+except in the MSBuild dialect, which accepts both. The CODEOWNERS dialects match the paths of a git repository, where
+`\` is an ordinary character on every operating system.
 
 ## Skip the directories that cannot match
 

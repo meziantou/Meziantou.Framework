@@ -384,7 +384,10 @@ public static partial class WebPlatformFuzzTargets
         // clones contain a button, select or input element (e.g. an option that contains a button, cloned into a
         // selectedcontent in a button): the start tag of the clone closes the button or the select that contains the
         // selectedcontent, so the rest of the clones are parsed as options and selectedcontent elements of the select, each of
-        // them cloned again by the next round trip. The markup grows exponentially (fuzz regression). This holds in the contents
+        // them cloned again by the next round trip. The markup grows exponentially (fuzz regression). The same goes for the clones
+        // that contain an a (or nobr) element when the selectedcontent element is in an a (or nobr) element: the start tag of the
+        // clone runs the adoption agency algorithm, which closes the elements up to the outer one, the selectedcontent included,
+        // so the rest of the clones are parsed as options of the select (fuzz regression). This holds in the contents
         // of a template too: the children parsed steps of a multiple select clone its options whether it is connected or not
         // (fuzz regression).
         var markup = document.ToHtml();
@@ -597,8 +600,13 @@ public static partial class WebPlatformFuzzTargets
         }
 
         // The start tag of a button closes the button that contains the selectedcontent element, and the start tags of a select
-        // and of an input close the select (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody)
-        static bool ContainsTagClosingSelectedContent(Element selectedContent) => selectedContent.QuerySelector("button, select, input") is not null;
+        // and of an input close the select (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody). The start
+        // tag of an a (or nobr) element in an a (or nobr) element runs the adoption agency algorithm, which closes the elements
+        // up to the outer one: an element containing the selectedcontent element.
+        static bool ContainsTagClosingSelectedContent(Element selectedContent) =>
+            selectedContent.QuerySelector("button, select, input") is not null ||
+            (selectedContent.Closest("a") is not null && selectedContent.QuerySelector("a") is not null) ||
+            (selectedContent.Closest("nobr") is not null && selectedContent.QuerySelector("nobr") is not null);
     }
 
     // The document into which the HTML streaming target streams its input: markers in the head and in the body (for the

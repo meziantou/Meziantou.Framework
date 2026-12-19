@@ -16,7 +16,15 @@ internal sealed class PooledList<T> : IDisposable
 
     public int Count { get; private set; }
 
-    public T this[int index] => AsSpan()[index];
+    public T this[int index]
+    {
+        get => AsSpan()[index];
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)Count, nameof(index));
+            _items[index] = value;
+        }
+    }
 
     public ReadOnlySpan<T> AsSpan() => _items.AsSpan(0, Count);
 

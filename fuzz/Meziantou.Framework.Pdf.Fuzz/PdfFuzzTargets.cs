@@ -2625,6 +2625,12 @@ public static partial class PdfFuzzTargets
                 {
                     FuzzAssert.Equal(string.Concat(word.Glyphs.Select(glyph => glyph.Text)), word.Text, "The text of a word is not the text of its glyphs");
                 }
+
+                // The TJ adjustments that move the pen back over the last glyph of a replacement text shorten its box
+                foreach (var glyph in line.Glyphs)
+                {
+                    FuzzAssert.True(glyph.Bounds.Left <= glyph.Bounds.Right && glyph.Bounds.Bottom <= glyph.Bounds.Top, $"The box of the glyph '{glyph.Text}' is {glyph.Bounds}");
+                }
             }
         }
         catch (PdfException)
@@ -2689,6 +2695,7 @@ public static partial class PdfFuzzTargets
             "BT /F1 12 Tf 72 720 Td [(Hel) 0 (lo)] TJ 0 -14 Td (World) Tj T* (x) ' 1 2 (y) \" ET",
             "q 2 0 0 2 0 0 cm BT /F1 12 Tf 0 1 -1 0 300 300 Tm [(A) -500 (B) 250.5 (C)] TJ ET Q",
             "/Span << /ActualText (fi) >> BDC BT /F1 12 Tf 72 720 Td (A) Tj ET EMC /X Do",
+            "BT /F1 10 Tf 100 700 Td /Span << /ActualText (xy) >> BDC [(ab) 556 (c) -300] TJ EMC ET",
         ];
         for (var i = 0; i < contents.Length; i++)
         {

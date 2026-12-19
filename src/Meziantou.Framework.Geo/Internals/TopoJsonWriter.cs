@@ -16,7 +16,7 @@ internal sealed class TopoJsonWriter
     private readonly double _scaleY;
 
     // The distinct positions, quantized when there is a transform, and their index
-    private readonly Dictionary<GeoPosition, int> _positionIds;
+    private readonly Dictionary<GeoPosition, int> _positionIds = [];
     private readonly List<GeoPosition> _positions = [];
 
     // The lines and rings, in the order of the geometries, and the arcs they are made of
@@ -45,10 +45,6 @@ internal sealed class TopoJsonWriter
             }
         }
 
-        // Without a transform, the positions are written as they are: 0 and -0 are distinct positions, as the bounds tell
-        // them apart
-        _positionIds = _quantized ? [] : new(SignedZeroPositionComparer.Instance);
-
         foreach (var (_, features) in objects)
         {
             foreach (var feature in features)
@@ -74,10 +70,10 @@ internal sealed class TopoJsonWriter
         if (_bounds is { } bounds)
         {
             writer.WriteStartArray("bbox");
-            writer.WriteNumberValue(bounds.West);
-            writer.WriteNumberValue(bounds.South);
-            writer.WriteNumberValue(bounds.East);
-            writer.WriteNumberValue(bounds.North);
+            WriteCoordinate(writer, bounds.West);
+            WriteCoordinate(writer, bounds.South);
+            WriteCoordinate(writer, bounds.East);
+            WriteCoordinate(writer, bounds.North);
             writer.WriteEndArray();
             if (_quantized)
             {
@@ -87,8 +83,8 @@ internal sealed class TopoJsonWriter
                 writer.WriteNumberValue(_scaleY);
                 writer.WriteEndArray();
                 writer.WriteStartArray("translate");
-                writer.WriteNumberValue(bounds.West);
-                writer.WriteNumberValue(bounds.South);
+                WriteCoordinate(writer, bounds.West);
+                WriteCoordinate(writer, bounds.South);
                 writer.WriteEndArray();
                 writer.WriteEndObject();
             }
@@ -443,17 +439,21 @@ internal sealed class TopoJsonWriter
         }
         else
         {
-            writer.WriteNumberValue(position.Longitude);
-            writer.WriteNumberValue(position.Latitude);
+            WriteCoordinate(writer, position.Longitude);
+            WriteCoordinate(writer, position.Latitude);
         }
 
         if (position.Altitude is { } altitude)
         {
-            writer.WriteNumberValue(altitude);
+            WriteCoordinate(writer, altitude);
         }
 
         writer.WriteEndArray();
     }
+
+    // -0 is written as 0: it is the same coordinate, and the positions that differ only by the sign of a zero are
+    // merged, so the bounds must not keep a sign that no written position has. Adding 0 turns -0 into 0.
+    private static void WriteCoordinate(Utf8JsonWriter writer, double value) => writer.WriteNumberValue(value + 0d);
 
     private sealed class TopoPath(int[] ids, bool isRing)
     {
@@ -462,19 +462,6 @@ internal sealed class TopoJsonWriter
         public bool IsRing { get; } = isRing;
 
         public int[] Arcs { get; set; } = [];
-    }
-
-    private sealed class SignedZeroPositionComparer : IEqualityComparer<GeoPosition>
-    {
-        public static SignedZeroPositionComparer Instance { get; } = new();
-
-        public bool Equals(GeoPosition x, GeoPosition y) =>
-            x.Equals(y)
-            && double.IsNegative(x.Longitude) == double.IsNegative(y.Longitude)
-            && double.IsNegative(x.Latitude) == double.IsNegative(y.Latitude)
-            && double.IsNegative(x.Altitude ?? 0) == double.IsNegative(y.Altitude ?? 0);
-
-        public int GetHashCode(GeoPosition obj) => obj.GetHashCode();
     }
 
     private sealed class ArcComparer : IEqualityComparer<int[]>

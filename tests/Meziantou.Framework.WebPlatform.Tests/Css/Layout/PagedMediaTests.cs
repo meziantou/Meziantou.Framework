@@ -2805,6 +2805,7 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.True(pages.Count > 1);
         var footers = GetPageRects(pages, document.GetElementById("footer")!);
+        Assert.Equal(pages.Count, footers.Count);
         foreach (var (page, footer) in footers)
         {
             Assert.Equal(15, footer.Height);
@@ -2834,7 +2835,9 @@ public sealed class PagedMediaTests : IDisposable
         using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = 100 });
         var pages = session.GetPages();
         Assert.True(pages.Count > 1);
-        foreach (var (page, footer) in GetPageRects(pages, document.GetElementById("footer")!))
+        var footers = GetPageRects(pages, document.GetElementById("footer")!);
+        Assert.Equal(pages.Count, footers.Count);
+        foreach (var (page, footer) in footers)
         {
             Assert.Equal(15, footer.Height);
             var rowsBottom = Enumerable.Range(0, 4).SelectMany(i => GetPageRects(pages, document.GetElementById($"r{i}")!)).Where(rect => rect.Page == page).Select(rect => rect.Rect.Bottom).DefaultIfEmpty(0).Max();

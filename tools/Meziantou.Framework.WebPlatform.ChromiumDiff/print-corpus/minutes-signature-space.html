@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minutes of the board meeting</title>
+<style>
+  /* A block that reserves the space of the signatures (min-height) crossed by the end of a wide first page, its text ending before it: in the narrower next pages, its text ends after the start of the next page, which must not repeat its last line (https://github.com/meziantou/Meziantou.Framework/issues/6681) */
+  @page { size: 500px 300px; margin: 20px 220px 20px 20px }
+  @page :first { margin-right: 20px }
+  body { margin: 0; font-size: 13px; line-height: 20px }
+  h1 { font-size: 16px; line-height: 20px; margin: 0 0 20px }
+  p { margin: 0 0 20px }
+  .approval { min-height: 102px }
+  .approval p { margin: 0 }
+</style>
+</head>
+<body>
+<h1>Minutes of the board meeting</h1>
+<p>The board met on the first Monday of the month, in the meeting room of the north wing, with seven members present.</p>
+<p>The treasurer presented the accounts of the year, which show a small surplus after the renovation of the roof.</p>
+<div class="approval">
+<p>The accounts were approved by all the members present. The secretary and the treasurer sign the minutes below, and a copy is sent to every member of the association before the next meeting of the board, with the report of the treasurer and the list of the works voted for the coming year.</p>
+</div>
+<p>Next meeting: the first Monday of next month.</p>
+<p>Agenda: the schedule of the works of the south wing.</p>
+</body>
+</html>

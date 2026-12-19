@@ -787,7 +787,7 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Runs an action on each resource dictionary of the pages, forms, patterns, Type 3 fonts and annotation appearances, once.</summary>
-    private static void ForEachResources(PdfDocument document, Action<PdfDictionary> action)
+    internal static void ForEachResources(PdfDocument document, Action<PdfDictionary> action)
     {
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         void VisitResources(PdfDictionary? resources, int depth)

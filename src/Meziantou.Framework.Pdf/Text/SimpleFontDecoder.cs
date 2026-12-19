@@ -139,6 +139,16 @@ internal sealed class SimpleFontDecoder : PdfFontDecoder
         return _texts[code];
     }
 
+    protected override IEnumerable<(uint Code, byte[] Bytes)> EnumerateEncodableCodes()
+    {
+        // A code without width is a glyph the font (a subset) may not have; a space has no outline and can be shown anyway
+        for (uint code = 0; code < 256; code++)
+        {
+            if (_widths[code] > 0 || GetText(code) == " ")
+                yield return (code, [(byte)code]);
+        }
+    }
+
     private string? ComputeText(uint code)
     {
         if (ToUnicode?.GetUnicode(code, 1) is { } text)

@@ -32,6 +32,12 @@ description: What the library does not do, so that you can plan around it.
   ([Read the columns in order](05-ReadingAndModifying/03-ExtractingText.md#read-the-columns-in-order)) finds the columns
   from the blank spaces of the page: it reads them from left to right, and keeps the order of the content for the text
   written vertically.
+- The replacement of text ([Replace text](05-ReadingAndModifying/11-EditingContent.md#replace-text)) leaves the text
+  written vertically, the replacement texts (`/ActualText`) and the glyphs of Type 3 fonts as they are. Its
+  [MoveFollowingText](cref:Meziantou.Framework.Pdf.PdfTextReplacementFit.MoveFollowingText) moves the glyphs of the same text operator only: the text does not flow again. The
+  conversion of colors keeps the vertex colors of the mesh shadings without a function and the default appearance
+  strings of the form fields. The compression of scanned pages finds the text by its contrast with the paper: a light
+  text on a dark background stays in the background image.
 - The text search ([Search a document](05-ReadingAndModifying/03-ExtractingText.md#search-a-document)) ignores the case
   with the simple case mapping of Unicode, not the rules of a language ("ß" does not match "SS"), and ignores the
   diacritics by removing the nonspacing marks of the canonical

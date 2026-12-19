@@ -230,6 +230,13 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         _length += count;
     }
 
+    public void WriteLatin1(ReadOnlySpan<char> value)
+    {
+        EnsureCapacity(value.Length);
+        var count = Encoding.Latin1.GetBytes(value, _buffer.AsSpan(_length));
+        _length += count;
+    }
+
     public void WriteInteger(long value)
     {
         EnsureCapacity(20);

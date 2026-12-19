@@ -16,6 +16,12 @@ internal abstract class PdfFontDecoder
     private const double DefaultAscent = 0.8;
     private const double DefaultDescent = -0.2;
 
+    // The most codes read to find the codes of the texts: a ToUnicode CMap can map large ranges
+    private const int MaxEncodableCodes = 65536;
+
+    private Dictionary<string, byte[]>? _encodings;
+    private int _longestText;
+
     private protected PdfFontDecoder(PdfDictionary font, PdfDictionary? descriptor, CMap? toUnicode)
     {
         ToUnicode = toUnicode;
@@ -87,4 +93,56 @@ internal abstract class PdfFontDecoder
 
     /// <summary>Gets the text of a code, or <see langword="null"/> when it is unknown.</summary>
     public abstract string? GetText(uint code);
+
+    /// <summary>
+    /// Enumerates the codes the font can show again: the codes whose text is known and whose glyph the font has, as far
+    /// as the font dictionary tells (a simple font: a code with a width; a composite font: a code of its ToUnicode CMap).
+    /// </summary>
+    /// <returns>The codes and their bytes in a string.</returns>
+    protected virtual IEnumerable<(uint Code, byte[] Bytes)> EnumerateEncodableCodes() => [];
+
+    /// <summary>
+    /// Encodes a text with the codes of the font: each part of the text (the longest first, so that a ligature is shown
+    /// as one glyph) is the text of a code the font shows. The first code of a text, in the order of
+    /// <see cref="EnumerateEncodableCodes"/>, is used.
+    /// </summary>
+    /// <returns>The bytes of the string, or <see langword="null"/> when a part of the text has no code.</returns>
+    public byte[]? Encode(string text)
+    {
+        if (_encodings is null)
+        {
+            var encodings = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var (code, bytes) in EnumerateEncodableCodes().Take(MaxEncodableCodes))
+            {
+                if (GetText(code) is { Length: > 0 } codeText && encodings.TryAdd(codeText, bytes))
+                {
+                    _longestText = Math.Max(_longestText, codeText.Length);
+                }
+            }
+
+            _encodings = encodings;
+        }
+
+        var result = new List<byte>(text.Length * 2);
+        var position = 0;
+        while (position < text.Length)
+        {
+            var found = false;
+            for (var length = Math.Min(_longestText, text.Length - position); length > 0; length--)
+            {
+                if (_encodings.TryGetValue(text.Substring(position, length), out var bytes))
+                {
+                    result.AddRange(bytes);
+                    position += length;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+                return null;
+        }
+
+        return [.. result];
+    }
 }

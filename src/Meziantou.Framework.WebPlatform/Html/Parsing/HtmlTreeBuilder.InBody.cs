@@ -910,6 +910,12 @@ internal sealed partial class HtmlTreeBuilder
                 }
 
                 _activeFormatting.Remove(formattingEntry);
+
+                // The usual end of a formatting element (e.g. <a href="...">...</a>): its token is in no other entry of the
+                // list, so the tokenizer reuses it (and its attributes) for the next tags
+                var formattingToken = formattingEntry.Token!;
+                formattingToken.Retained = false;
+                _tokenizer.ReleaseTag(formattingToken);
                 return;
             }
 

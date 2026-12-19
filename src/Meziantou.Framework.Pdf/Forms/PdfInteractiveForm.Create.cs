@@ -468,6 +468,14 @@ public sealed partial class PdfInteractiveForm
         if (Array.Exists(parts, part => part.Length == 0))
             throw new ArgumentException($"The field name '{name}' has an empty part", nameof(name));
 
+        // The partial names are text strings (7.9.2.2): a name they cannot hold (an unpaired surrogate) would not be found
+        // again, nor a field deeper than the hierarchy is read
+        if (!string.Equals(PdfString.FromText(name).ToText(), name, StringComparison.Ordinal))
+            throw new ArgumentException($"The field name '{name}' has characters a text string cannot hold", nameof(name));
+
+        if (parts.Length > MaxDepth)
+            throw new ArgumentException($"The field name '{name}' has more than {MaxDepth} parts", nameof(name));
+
         var form = GetOrCreateDictionary();
         var container = form.Get<PdfArray>(FieldsName);
         if (container is null)

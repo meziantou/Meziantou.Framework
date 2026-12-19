@@ -20,6 +20,7 @@ public sealed class PdfXfaForm
     private const int MaxPackets = 4096;
 
     private static readonly XNamespace DataNamespace = PdfXfaXml.DataNamespace;
+    private static readonly XNamespace XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     private readonly PdfDictionary _dictionary;
 
@@ -141,20 +142,20 @@ public sealed class PdfXfaForm
     /// The path, from the <c>xfa:data</c> element; <c>$data.</c> or <c>xfa.datasets.data.</c> may start it, and
     /// <c>$record.</c> starts it at the record (the first element of the data).
     /// </param>
-    /// <returns>The text of the node: empty when it is empty, <see langword="null"/> when the data has no such node or when it is a group of nodes.</returns>
+    /// <returns>The text of the node: empty when it is empty, <see langword="null"/> when the data has no such node, when it is a group of nodes (<c>xfa:dataNode="dataGroup"</c> or a node with children), or when it is null (<c>xsi:nil="true"</c>).</returns>
     /// <exception cref="ArgumentException">The path is not a path of names and indexes (the other SOM expressions are not supported).</exception>
     /// <exception cref="InvalidPdfContentException">The <c>datasets</c> packet is not a well-formed XML document.</exception>
     public string? GetValue(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         var parsed = PdfXfaPath.Parse(path, nameof(path));
-        var node = Find(LoadData(), parsed, create: false, out _);
-        return node is null || IsGroup(node) ? null : node.Value;
+        var node = Find(LoadData(), parsed, create: false, new PdfXfaDataIndex(), out _);
+        return node is null || IsGroup(node) || IsNil(node) ? null : node.Value;
     }
 
     /// <summary>Sets the value of a node of the data, and writes the <c>datasets</c> packet. The nodes of the path that the data does not have are created.</summary>
     /// <param name="path">The path, as <see cref="GetValue(string)"/> takes it.</param>
-    /// <param name="value">The text; <see langword="null"/> or empty makes the node empty. The characters XML cannot hold are written as U+FFFD.</param>
+    /// <param name="value">The text; <see langword="null"/> or empty makes the node empty. The characters XML cannot hold are written as U+FFFD. A value removes the <c>xsi:nil</c> marker of a null node.</param>
     /// <exception cref="ArgumentException">The path is not a path of names and indexes, or one of its indexes is after the next node of its name.</exception>
     /// <exception cref="InvalidOperationException">The node is a group of nodes, not a value.</exception>
     /// <exception cref="InvalidPdfContentException">The <c>datasets</c> packet is not a well-formed XML document.</exception>
@@ -163,7 +164,7 @@ public sealed class PdfXfaForm
         ArgumentNullException.ThrowIfNull(path);
         var parsed = PdfXfaPath.Parse(path, nameof(path));
         var data = LoadData();
-        var node = Find(data, parsed, create: true, out var error) ?? throw new ArgumentException(error, nameof(path));
+        var node = Find(data, parsed, create: true, new PdfXfaDataIndex(), out var error) ?? throw new ArgumentException(error, nameof(path));
         if (IsGroup(node))
             throw new InvalidOperationException($"The data node '{path}' is a group of nodes, not a value");
 
@@ -184,7 +185,19 @@ public sealed class PdfXfaForm
         return dictionary.Remove(XfaName);
     }
 
-    internal static bool IsGroup(XElement node) => node.HasElements && node.Attribute(DataNamespace + "contentType") is null;
+    /// <summary>
+    /// Gets a value indicating whether a data node is a group of nodes: <c>xfa:dataNode="dataGroup"</c>, or a node with
+    /// children that is not rich text (XFA 3.3, the data DOM).
+    /// </summary>
+    internal static bool IsGroup(XElement node) => node.Attribute(DataNamespace + "dataNode")?.Value switch
+    {
+        "dataGroup" => true,
+        "dataValue" => false,
+        _ => node.HasElements && node.Attribute(DataNamespace + "contentType") is null,
+    };
+
+    /// <summary>Gets a value indicating whether a data node is null: <c>xsi:nil="true"</c> (XML Schema, 2.6.2).</summary>
+    internal static bool IsNil(XElement node) => node.Attribute(XsiNamespace + "nil")?.Value.Trim() is "true" or "1";
 
     internal static void SetNodeValue(XElement node, string? value)
     {
@@ -192,12 +205,18 @@ public sealed class PdfXfaForm
         node.Attribute(DataNamespace + "contentType")?.Remove();
         if (!string.IsNullOrEmpty(value))
         {
+            // A node that has a value is not null anymore
+            node.Attribute(XsiNamespace + "nil")?.Remove();
             node.Add(new XText(PdfFormData.ToXmlText(value)));
         }
     }
 
-    /// <summary>Finds the node of a path, and creates the nodes it does not have when <paramref name="create"/> is set: a node of an index after the next one is not created.</summary>
-    internal static XElement? Find(XElement data, PdfXfaPath path, bool create, out string? error)
+    /// <summary>
+    /// Finds the node of a path, and creates the nodes it does not have when <paramref name="create"/> is set: a node of
+    /// an index after the next one is not created. The children of the nodes are found with <paramref name="index"/>,
+    /// which a batch of paths shares.
+    /// </summary>
+    internal static XElement? Find(XElement data, PdfXfaPath path, bool create, PdfXfaDataIndex index, out string? error)
     {
         error = null;
         var current = data;
@@ -211,34 +230,40 @@ public sealed class PdfXfaForm
             }
         }
 
+        List<XElement>? firstCreatedSiblings = null;
         XElement? firstCreated = null;
-        foreach (var (name, index) in path.Segments)
+        foreach (var (name, position) in path.Segments)
         {
-            XElement? found = null;
-            var count = 0;
-            foreach (var child in current.Elements())
+            var children = index.GetChildren(current, name);
+            XElement found;
+            if (position < children.Count)
             {
-                if (child.Name.LocalName == name && child.Name.Namespace != DataNamespace && count++ == index)
-                {
-                    found = child;
-                    break;
-                }
+                found = children[position];
             }
-
-            if (found is null)
+            else
             {
-                if (!create || count != index)
+                if (!create || position != children.Count)
                 {
                     // The nodes created for the path are removed: the data does not change
-                    firstCreated?.Remove();
-                    error = $"The data has no node '{name}[{index}]', nor the node of the previous index";
+                    if (firstCreated is not null)
+                    {
+                        firstCreated.Remove();
+                        firstCreatedSiblings!.RemoveAt(firstCreatedSiblings.Count - 1);
+                    }
+
+                    error = $"The data has no node '{name}[{position}]', nor the node of the previous index";
                     return null;
                 }
 
                 // The data nodes are in the namespace of their parent, the record and the nodes of the data element in none
                 found = new XElement((ReferenceEquals(current, data) ? XNamespace.None : current.Name.Namespace) + name);
                 current.Add(found);
-                firstCreated ??= found;
+                children.Add(found);
+                if (firstCreated is null)
+                {
+                    firstCreated = found;
+                    firstCreatedSiblings = children;
+                }
             }
 
             current = found;

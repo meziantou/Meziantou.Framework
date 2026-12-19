@@ -19,21 +19,28 @@ internal static class PdfXfaSynchronizer
     public static PdfXfaSynchronizationResult Synchronize(PdfXfaForm xfa, IReadOnlyList<PdfFormField> fields)
     {
         var updated = new List<string>();
+        var updatedNames = new HashSet<string>(StringComparer.Ordinal);
         var skipped = new Dictionary<string, string>(StringComparer.Ordinal);
 
         var template = xfa.FindPacket("template")?.Load().Root;
         var templateFields = template is null ? [] : ReadTemplate(template);
         var data = xfa.LoadData();
+        var dataIndex = new PdfXfaDataIndex();
         foreach (var field in fields)
         {
             var fullName = field.FullName;
-            var reason = Synchronize(field, fullName, template is not null, templateFields, data);
+            var reason = Synchronize(field, fullName, template is not null, templateFields, data, dataIndex);
+
+            // Several fields can have the same name: a field written is reported as written
             if (reason is null)
             {
                 skipped.Remove(fullName);
-                updated.Add(fullName);
+                if (updatedNames.Add(fullName))
+                {
+                    updated.Add(fullName);
+                }
             }
-            else
+            else if (!updatedNames.Contains(fullName))
             {
                 skipped[fullName] = reason;
             }
@@ -48,7 +55,7 @@ internal static class PdfXfaSynchronizer
     }
 
     /// <summary>Writes the value of a field to the data, and returns the reason it was not written, or <see langword="null"/>.</summary>
-    private static string? Synchronize(PdfFormField field, string fullName, bool hasTemplate, Dictionary<string, TemplateField> templateFields, XElement data)
+    private static string? Synchronize(PdfFormField field, string fullName, bool hasTemplate, Dictionary<string, TemplateField> templateFields, XElement data, PdfXfaDataIndex dataIndex)
     {
         if (field is PdfPushButtonField or PdfSignatureField)
             return "The field has no value";
@@ -72,7 +79,7 @@ internal static class PdfXfaSynchronizer
 
         var scope = templateField.Path!;
         var path = PdfXfaPath.Create(scope.FromRecord, scope.Segments.Select(segment => segment.NamePart >= 0 && segment.NamePart < indexes.Count ? (segment.Name, indexes[segment.NamePart]) : (segment.Name, segment.Index)));
-        var node = PdfXfaForm.Find(data, path, create: true, out var error);
+        var node = PdfXfaForm.Find(data, path, create: true, dataIndex, out var error);
         if (node is null)
             return error;
 
@@ -153,6 +160,9 @@ internal static class PdfXfaSynchronizer
                                 "none" => scope,
                                 "dataRef" => Resolve(reference, scope),
                                 _ when name is null => scope,
+
+                                // A name that is not an XML name cannot name a data node: the fields of the subform are skipped
+                                _ when !PdfXfaPath.IsName(name) => null,
                                 _ => scope.Add(name, childNames.Count - 1),
                             };
                             Walk(child, childNames, childScope, depth + 1);
@@ -192,7 +202,7 @@ internal static class PdfXfaSynchronizer
                                     break;
                                 default:
                                     path = scope?.Add(name ?? "", fieldNames.Count - 1);
-                                    reason = scope is null ? "The data binding of a subform of the XFA field is not a path of names" : name is null ? "The XFA field has no name" : null;
+                                    reason = scope is null ? "The data binding of a subform of the XFA field is not a path of names" : name is null ? "The XFA field has no name" : !PdfXfaPath.IsName(name) ? "The name of the XFA field is not an XML name: it cannot name a data node" : null;
                                     break;
                             }
 

@@ -15,7 +15,8 @@ public sealed class PdfXfaSynchronizationResult
     /// <summary>
     /// Gets the fields whose value was not written, by their fully qualified names, with the reason: a field the template
     /// does not have, a rich text field, a list box with several choices, a field without data binding or with a global
-    /// binding, a binding that is not a path of names, a field that has no value (a push button or a signature).
+    /// binding, a binding that is not a path of names, a name of the template that is not an XML name, a field that has
+    /// no value (a push button or a signature).
     /// </summary>
     public IReadOnlyDictionary<string, string> SkippedFields { get; }
 }

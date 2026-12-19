@@ -24,7 +24,8 @@ public sealed partial class PdfInteractiveForm
     /// </para>
     /// <para>
     /// The rich text fields, the list boxes with several choices, the fields without binding or with a global binding,
-    /// and the bindings that are not paths of names are skipped. Only the data changes: the template, the scripts and
+    /// the bindings that are not paths of names and the names of the template that are not XML names are skipped. A value
+    /// removes the <c>xsi:nil</c> marker of a null data node. Only the data changes: the template, the scripts and
     /// the layout of the form are not changed.
     /// </para>
     /// </remarks>

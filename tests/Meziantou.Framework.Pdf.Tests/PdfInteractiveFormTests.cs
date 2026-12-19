@@ -632,6 +632,11 @@ public sealed class PdfInteractiveFormTests
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "name.child", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "a..b", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "", rectangle));
+        Assert.Throws<ArgumentException>(() => form.AddTextField(page, "a\uD800b", rectangle));
+        Assert.Throws<ArgumentException>(() => form.AddListBox(page, "list.\uDC00", rectangle, [new PdfChoiceOption("a", "A")]));
+        Assert.Throws<ArgumentException>(() => form.AddTextField(page, string.Join('.', Enumerable.Repeat("deep", 33)), rectangle));
+        var deep = new PdfDocument();
+        Assert.HasCount(32, deep.Form.AddTextField(deep.Pages.Add(PdfSize.A5), string.Join('.', Enumerable.Repeat("deep", 32)), rectangle).FullName.Split('.'));
         Assert.Throws<ArgumentException>(() => form.AddTextField(other, "other", rectangle));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "comb", rectangle, new PdfTextFieldOptions { IsComb = true }));
         Assert.Throws<ArgumentException>(() => form.AddTextField(page, "long", rectangle, new PdfTextFieldOptions { MaxLength = 2, Value = "abc" }));
@@ -1074,6 +1079,71 @@ public sealed class PdfInteractiveFormTests
 
         Assert.Throws<InvalidOperationException>(() => xfa.SetValue("form1.Items", "x"));
         Assert.Equal("A", xfa.GetValue("form1.Items.Item"));
+
+        // An empty node marked as a group is a group too, and a node marked as a value is a value
+        XNamespace xfaData = "http://www.xfa.org/schema/xfa-data/1.0/";
+        var data = xfa.LoadData();
+        data.Element("form1")!.Add(new XElement("Lines", new XAttribute(xfaData + "dataNode", "dataGroup")), new XElement("Note", new XAttribute(xfaData + "dataNode", "dataValue"), new XElement("b", "x")));
+        xfa.SaveData(data);
+
+        Assert.Null(xfa.GetValue("form1.Lines"));
+        Assert.Throws<InvalidOperationException>(() => xfa.SetValue("form1.Lines", "x"));
+        Assert.Equal("x", xfa.GetValue("form1.Note"));
+        xfa.SetValue("form1.Note", "y");
+        Assert.Equal("y", xfa.GetValue("form1.Note"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AValueWrittenToANullXfaNodeIsNotNull(bool singleStream)
+    {
+        XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+        var document = PdfDocument.Open(CreateXfaForm(singleStream));
+        var xfa = document.Form.Xfa!;
+        var data = xfa.LoadData();
+        var record = data.Element("form1")!;
+        record.Add(new XAttribute(XNamespace.Xmlns + "xsi", xsi.NamespaceName));
+        record.Element("Name")!.ReplaceWith(new XElement("Name", new XAttribute(xsi + "nil", "true")));
+        record.Element("Agree")!.ReplaceWith(new XElement("Agree", new XAttribute(xsi + "nil", "true")));
+        record.Add(new XElement("Other", new XAttribute(xsi + "nil", "true")));
+        xfa.SaveData(data);
+        Assert.Null(xfa.GetValue("form1.Name"));
+        Assert.Null(xfa.GetValue("form1.Other"));
+
+        xfa.SetValue("form1.Other", "Set");
+        document.Form.FindField("form1[0].Page1[0].Name[0]")!.Value = "Jane";
+        ((PdfCheckBoxField)document.Form.FindField("form1[0].Page1[0].Agree[0]")!).IsChecked = true;
+        document.Form.SynchronizeXfaData();
+
+        var read = PdfDocument.Open(document.ToByteArray()).Form.Xfa!;
+        Assert.Equal("Set", read.GetValue("form1.Other"));
+        Assert.Equal("Jane", read.GetValue("form1.Name"));
+        Assert.Equal("1", read.GetValue("form1.Agree"));
+        var readRecord = read.LoadData().Element("form1")!;
+        Assert.Null(readRecord.Element("Name")!.Attribute(xsi + "nil"));
+        Assert.Null(readRecord.Element("Agree")!.Attribute(xsi + "nil"));
+        Assert.Null(readRecord.Element("Other")!.Attribute(xsi + "nil"));
+    }
+
+    [Fact]
+    public void XfaFieldsWhoseNamesAreNotXmlNamesAreSkipped()
+    {
+        var template = """<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><field name="bad name"/><subform name="bad group"><field name="Inner"/></subform><field name="Good"/></subform></template>""";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R] /XFA [(template) 20 0 R] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Add(10, "<< /T (form1[0]) /Kids [<< /FT /Tx /T (bad name[0]) /V (x) >> 11 0 R << /FT /Tx /T (Good[0]) /V (y) >>] >>")
+            .Add(11, "<< /T (bad group[0]) /Parent 10 0 R /Kids [<< /FT /Tx /T (Inner[0]) /V (z) >>] >>")
+            .Add(20, HandWrittenPdf.Stream(template));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Form.SynchronizeXfaData();
+
+        Assert.Equal(["form1[0].Good[0]"], result.UpdatedFields);
+        Assert.Contains("not an XML name", result.SkippedFields["form1[0].bad name[0]"], StringComparison.Ordinal);
+        Assert.Contains("not a path of names", result.SkippedFields["form1[0].bad group[0].Inner[0]"], StringComparison.Ordinal);
+        Assert.Equal("y", document.Form.Xfa!.GetValue("form1.Good"));
     }
 
     [Theory]

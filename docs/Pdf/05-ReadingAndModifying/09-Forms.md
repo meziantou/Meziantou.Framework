@@ -39,7 +39,7 @@ var data = document.ToByteArray();
 | [AddSignatureField](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.AddSignatureField) | Signature field, not signed | [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions) |
 
 - A name with periods (`address.city`) creates the field in a hierarchy: the parent fields are created when the form
-  has none. A name that the form already has throws `ArgumentException`.
+  has none, 32 levels deep at most. A name that the form already has throws `ArgumentException`.
 - Every options class derives from [PdfFormFieldOptions](cref:Meziantou.Framework.Pdf.PdfFormFieldOptions): the alternate name shown as a tooltip, read-only, required,
   the font, its size and the color of the text, the border and the background. The text is in Helvetica 12 by
   default; a font size of 0 fits the text in the widget.
@@ -182,7 +182,8 @@ var record = xfa.LoadData().Elements().First();
 - [GetValue](cref:Meziantou.Framework.Pdf.PdfXfaForm.GetValue) reads a value of the `datasets` packet by a path of names separated by periods, each with an
   optional index among the nodes of the same name (`form1.Items.Item[1]`), from the `xfa:data` element. `$record.`
   starts the path at the record, the first element of the data, and `$data.` at the data element. It returns `null`
-  when the data has no such node, or when the node is a group of nodes.
+  when the data has no such node, when the node is a group of nodes (`xfa:dataNode="dataGroup"`, or a node with
+  children that is not rich text), or when it is null (`xsi:nil="true"`).
 - [LoadData](cref:Meziantou.Framework.Pdf.PdfXfaForm.LoadData) returns the whole `xfa:data` element, and [SaveData](cref:Meziantou.Framework.Pdf.PdfXfaForm.SaveData) writes the changes made to it.
 - The packets are read without processing document type definitions: a packet that has one is rejected with
   `InvalidPdfContentException`.
@@ -203,7 +204,8 @@ var output = document.ToByteArray();
 
 - An index can be the next one of its name, but not further: the other indexes throw `ArgumentException`. Setting a
   node that holds other nodes throws `InvalidOperationException`.
-- The characters XML cannot hold are written as U+FFFD. `null` makes the node empty.
+- The characters XML cannot hold are written as U+FFFD. `null` makes the node empty. A value removes the `xsi:nil`
+  marker of a null node.
 - A form without `datasets` packet gets one: an element at the end of the XDP stream, or a packet before the
   `postamble` of the array.
 
@@ -233,7 +235,7 @@ var result = form.SynchronizeXfaData();
   `$record.Phone`). A check box writes the on or off value of its items.
 - [PdfXfaSynchronizationResult](cref:Meziantou.Framework.Pdf.PdfXfaSynchronizationResult) lists the fields written and the fields skipped, with the reason: a field the template does
   not have, rich text, a list box with several choices, a field without data binding or with a global binding, a
-  binding that is not a path of names, a push button or a signature.
+  binding that is not a path of names, a name of the template that is not an XML name, a push button or a signature.
 - Only the data changes: the template, the scripts and the layout of the form are not changed.
 
 ### Remove the XFA form

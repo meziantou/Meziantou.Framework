@@ -153,6 +153,12 @@ jobs:
                 .github/workflows/ci.yml
                 eng/**/*.proj
 
+          # Generating the public API of a project runs this tool, and a delta build does not necessarily contain it.
+          # The job always has projects to build: compute_test_matrix only creates the jobs of the frameworks that
+          # affected projects target.
+          - name: Build PublicApiGenerator.Tool
+            run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
+
       # eng/delta.proj references eng/delta-single-target.proj, which can also exist alone
       - name: Select the project to build
         id: build-project
@@ -164,11 +170,6 @@ jobs:
           Write-Host "Project: $project"
           "project=$project" >> $env:GITHUB_OUTPUT
           "has-project=$(($project -ne '').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-      # Generating the public API of a project runs this tool, and a delta build does not
-      # necessarily contain it
-      - run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
-        if: steps.build-project.outputs.has-project == 'true'
 
       # Without AnalyzersTargetFramework, so that the projects are restored for all their target frameworks: a project
       # can reference another one for a framework that is not the one of this job (netstandard2.0 for the analyzers).

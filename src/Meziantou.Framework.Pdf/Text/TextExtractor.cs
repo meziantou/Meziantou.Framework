@@ -220,6 +220,7 @@ internal sealed partial class TextExtractor : IDisposable
                     ShowText(ref state, text);
                     break;
                 case "TJ" when operands.Length >= 1 && reader.TryGetArray(operands[^1], out var array):
+                    // Whether the array has shown a glyph: the numbers after it move the pen from the end of that glyph
                     var afterText = false;
                     for (var i = 0; i < array.Count; i++)
                     {
@@ -228,7 +229,7 @@ internal sealed partial class TextExtractor : IDisposable
                         if (reader.TryGetString(item, out var segment))
                         {
                             ShowText(ref state, segment);
-                            afterText = true;
+                            afterText |= !segment.IsEmpty;
                         }
                         else if (item.TryGetNumber(out var adjustment))
                         {
@@ -241,7 +242,6 @@ internal sealed partial class TextExtractor : IDisposable
                             }
 
                             Advance(ref state, offsetX, offsetY);
-                            afterText = false;
                         }
                     }
 
@@ -453,7 +453,7 @@ internal sealed partial class TextExtractor : IDisposable
                 AddGlyph(glyph, GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high));
             }
 
-            _lastGlyph = _actualText is not null && _glyphs.Count > count ? new GlyphAdvance(count, startX, startY, matrix, advanceX, advanceY, acrossX, acrossY, low, high) : null;
+            _lastGlyph = _actualText is not null && _glyphs.Count > count ? new GlyphAdvance(count, startX, startY, endX, endY, matrix, advanceX, advanceY, acrossX, acrossY, low, high, OffsetX: 0, OffsetY: 0) : null;
 
             x += advanceX;
             y += advanceY;
@@ -463,8 +463,8 @@ internal sealed partial class TextExtractor : IDisposable
     }
 
     /// <summary>
-    /// Shortens the advance of the last glyph of a replacement text by a TJ adjustment that moves the pen back over it, so
-    /// that the replacement text ends where the glyphs it replaces end: a glyph whose advance the adjustment cancels (the
+    /// Shortens the advance of the last glyph of a replacement text by the TJ adjustments that move the pen back over it, so
+    /// that the replacement text ends where the glyphs it replaces end: a glyph whose advance the adjustments cancel (the
     /// glyph of zero advance a font shapes for a variation selector) does not widen it.
     /// </summary>
     private void ShortenLastGlyph(double offsetX, double offsetY)
@@ -472,21 +472,27 @@ internal sealed partial class TextExtractor : IDisposable
         if (_lastGlyph is not { } last || _actualText is null || last.Index != _glyphs.Count - 1 || last.Index < _actualTextStart)
             return;
 
-        var advanceX = Shorten(last.AdvanceX, offsetX);
-        var advanceY = Shorten(last.AdvanceY, offsetY);
-        if (advanceX == last.AdvanceX && advanceY == last.AdvanceY)
+        // The adjustments since the glyph add up: one that moves the pen away and one that moves it back cancel each other
+        last = last with { OffsetX = last.OffsetX + offsetX, OffsetY = last.OffsetY + offsetY };
+        _lastGlyph = last;
+        var advanceX = Shorten(last.AdvanceX, last.OffsetX);
+        var advanceY = Shorten(last.AdvanceY, last.OffsetY);
+
+        // The end moves back by the part of the advance that the adjustments cancel. Subtracting the two advances first
+        // keeps the end finite when the end of the full advance is
+        var (fullX, fullY) = last.Matrix.TransformVector(last.AdvanceX, last.AdvanceY);
+        var (vectorX, vectorY) = last.Matrix.TransformVector(advanceX, advanceY);
+        var endX = last.EndX - (fullX - vectorX);
+        var endY = last.EndY - (fullY - vectorY);
+        if (!double.IsFinite(endX) || !double.IsFinite(endY) || !double.IsFinite(vectorX) || !double.IsFinite(vectorY))
             return;
 
-        var (previousX, previousY) = last.Matrix.TransformVector(last.AdvanceX, last.AdvanceY);
-        var (vectorX, vectorY) = last.Matrix.TransformVector(advanceX, advanceY);
         var glyph = _glyphs[last.Index];
-        _glyphs[last.Index] = glyph with { EndX = glyph.EndX + vectorX - previousX, EndY = glyph.EndY + vectorY - previousY };
+        _glyphs[last.Index] = glyph with { EndX = endX, EndY = endY };
         if (_bounds is not null)
         {
             _bounds[last.Index] = GetBounds(last.StartX, last.StartY, vectorX, vectorY, last.AcrossX, last.AcrossY, last.Low, last.High);
         }
-
-        _lastGlyph = last with { AdvanceX = advanceX, AdvanceY = advanceY };
 
         // An adjustment against the advance shortens it, down to nothing; one along the advance is a gap after the glyph
         static double Shorten(double advance, double offset)
@@ -868,9 +874,12 @@ internal sealed partial class TextExtractor : IDisposable
 
     private static bool EndsWithSpace(string text) => text.Length > 0 && char.IsWhiteSpace(text[^1]);
 
-    /// <summary>The origin, the advance in text space and the box parameters of a glyph, to shorten its advance.</summary>
+    /// <summary>
+    /// The origin, the end and the advance in text space of a glyph, its box parameters, and the sum of the TJ adjustments
+    /// since it, to shorten its advance.
+    /// </summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct GlyphAdvance(int Index, double StartX, double StartY, PdfMatrix Matrix, double AdvanceX, double AdvanceY, double AcrossX, double AcrossY, double Low, double High);
+    private readonly record struct GlyphAdvance(int Index, double StartX, double StartY, double EndX, double EndY, PdfMatrix Matrix, double AdvanceX, double AdvanceY, double AcrossX, double AcrossY, double Low, double High, double OffsetX, double OffsetY);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct TextGlyph(string? Text, double X, double Y, double EndX, double EndY, double Size, double Angle, PdfFontDecoder? Font, int Operation)

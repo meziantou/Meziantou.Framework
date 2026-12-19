@@ -2639,17 +2639,71 @@ public static partial class PdfFuzzTargets
                 {
                     FuzzAssert.Equal(string.Concat(word.Glyphs.Select(glyph => glyph.Text)), word.Text, "The text of a word is not the text of its glyphs");
                 }
-
-                // The TJ adjustments that move the pen back over the last glyph of a replacement text shorten its box
-                foreach (var glyph in line.Glyphs)
-                {
-                    FuzzAssert.True(glyph.Bounds.Left <= glyph.Bounds.Right && glyph.Bounds.Bottom <= glyph.Bounds.Top, $"The box of the glyph '{glyph.Text}' is {glyph.Bounds}");
-                }
             }
         }
         catch (PdfException)
         {
         }
+    }
+
+    /// <summary>
+    /// The replacement text of glyphs shown by a TJ array ends where its numbers move the pen back over its last glyph, and
+    /// no further than that glyph's advance. The first byte is the number of glyphs, from 1 to 8, each of a Courier advance
+    /// of 6; each other byte is an adjustment of 20 times its value as a signed byte, or an empty string for 0x80.
+    /// </summary>
+    [FuzzTarget("pdf-text-adjustments")]
+    [FuzzSeedSource(nameof(GetTextAdjustmentsSeeds))]
+    internal static void TextAdjustments(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var glyphs = 1 + (data[0] % 8);
+        var content = new StringBuilder("BT /F1 10 Tf 100 700 Td /Span << /ActualText (xy) >> BDC [(").Append('a', glyphs).Append(')');
+        var offset = 0d;
+        foreach (var value in data[1..Math.Min(data.Length, 64)])
+        {
+            if (value == 0x80)
+            {
+                content.Append(" ()");
+                continue;
+            }
+
+            var adjustment = (sbyte)value * 20;
+            content.Append(' ').Append(adjustment.ToString(CultureInfo.InvariantCulture));
+            offset -= adjustment / 100d;
+        }
+
+        content.Append("] TJ EMC ET");
+        var bytes = Encoding.Latin1.GetBytes(content.ToString());
+        var file = Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n" +
+            "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n" +
+            "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj\n" +
+            "5 0 obj << /Length " + bytes.Length.ToString(CultureInfo.InvariantCulture) + " >> stream\n").Concat(bytes).Concat(Encoding.Latin1.GetBytes("\nendstream endobj\ntrailer << /Root 1 0 R >>\n%%EOF")).ToArray();
+
+        var layout = PdfDocument.Open(file, ReadOptions).Pages[0].ExtractTextLayout();
+        var glyph = layout.Lines.Single().Glyphs.Single();
+        FuzzAssert.Equal("xy", glyph.Text, "The replacement text is not one glyph");
+
+        // The last glyph starts at 100 + 6 * (glyphs - 1); the numbers after it shorten its advance of 6, down to nothing
+        var expected = 100 + (6 * (glyphs - 1)) + Math.Clamp(6 + offset, 0, 6);
+        FuzzAssert.True(Math.Abs(glyph.End.X - expected) < 1e-9, $"The replacement text ends at {glyph.End.X}, not at {expected}");
+        FuzzAssert.True(Math.Abs(glyph.Bounds.Right - expected) < 1e-9 && Math.Abs(glyph.Bounds.Left - 100) < 1e-9, $"The box of the replacement text is {glyph.Bounds}, not from 100 to {expected}");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextAdjustmentsSeeds()
+    {
+        // The cases of PdfTextExtractionTests.LayoutOfReplacementTextEndsWhereTheAdjustmentsMoveTheLastGlyph (300 is 15 x 20)
+        yield return ("cancel", [1, 30]);
+        yield return ("past-the-glyph", [1, 45]);
+        yield return ("half", [1, 15]);
+        yield return ("gap", [1, unchecked((byte)-15)]);
+        yield return ("consecutive", [1, 15, 15]);
+        yield return ("empty-string", [1, 15, 0x80, 15]);
+        yield return ("gap-then-back", [1, unchecked((byte)-15), 15]);
+        yield return ("back-then-gap", [1, 30, unchecked((byte)-15)]);
+        yield return ("empty-string-first", [1, 0x80, 15]);
     }
 
     private static void CheckOperand(ContentStreamReader reader, byte[] content, in ContentOperand operand, PdfObject expected)

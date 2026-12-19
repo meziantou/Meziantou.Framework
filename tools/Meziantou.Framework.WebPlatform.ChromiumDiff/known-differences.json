@@ -124,9 +124,25 @@
   {
     "reason": "Chromium and WebKit deviation: in a fragment whose context element is a MathML or SVG element, an end tag when the stack of open elements has only the html element is processed with the rules of the current insertion mode (e.g. the adoption agency algorithm removes the formatting element from the list of active formatting elements). The adjusted current node is the context element, so the rules for foreign content apply, and they ignore the end tag (fragment case), as in Firefox",
     "differences": [
+      "parse-corpus/formatting-misnested.html fragment(math",
+      "parse-corpus/formatting-misnested.html fragment(svg",
+      "parse-corpus/tables-misnested.html fragment(math",
+      "parse-corpus/tables-misnested.html fragment(svg",
       "tricky01.dat#3"
     ],
     "reproductions": [
+      {
+        "mode": "fragment(math ",
+        "input": "<select><a><select></a><"
+      },
+      {
+        "mode": "fragment(svg ",
+        "input": "<select><a><select></a><"
+      },
+      {
+        "mode": "fragment(svg ",
+        "input": "<strong><b></strong><foreignobject>\t<![CDATA["
+      },
       {
         "mode": "fragment(math ",
         "input": "<strong><a></strong></a><big>"
@@ -147,11 +163,19 @@
     "patterns": [
       {
         "mode": "fragment(math ",
-        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*</(\\w+)>.*</\\1>.*"
+        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*<select\\b.*</\\1>.*"
       },
       {
         "mode": "fragment(svg ",
-        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*</(\\w+)>.*</\\1>.*"
+        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*<select\\b.*</\\1>.*"
+      },
+      {
+        "mode": "fragment(math ",
+        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*</([^>]+)>.*</\\1>.*"
+      },
+      {
+        "mode": "fragment(svg ",
+        "pattern": "(?i).*<(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)\\b[^>]*>.*</([^>]+)>.*</\\1>.*"
       }
     ]
   },
@@ -159,6 +183,14 @@
     "reason": "Chromium deviation: the input, keygen and textarea start tags in a fragment whose context element is select are inserted. There is no select element in select scope (fragment case), so they are ignored (as in the html5lib test tests_innerHTML_1.dat#76, Firefox and WebKit)",
     "differences": [
       "html5test-com.dat#26 fragment(select)",
+      "parse-corpus/attributes.html fragment(select)",
+      "parse-corpus/forms.html fragment(select)",
+      "parse-corpus/github-markdown.html fragment(select)",
+      "parse-corpus/media-embeds.html fragment(select)",
+      "parse-corpus/product-page.html fragment(select)",
+      "parse-corpus/quirks-table-p.html fragment(select)",
+      "parse-corpus/table-forms-select.html fragment(select)",
+      "parse-corpus/tables-misnested.html fragment(select)",
       "pending-spec-changes.dat#1 fragment(select)",
       "seeds/1.html fragment(select)",
       "seeds/2.html fragment(select)",
@@ -193,6 +225,8 @@
   {
     "reason": "Chromium, Firefox and WebKit deviation: in a fragment whose context element is template, the form element pointer is set and used as when there is no template element on the stack of open elements (the context element is not on the stack). The html5lib tests (template.dat#120) expect the rules for a template element on the stack: the form element pointer is not set, so a form start tag in a form is inserted",
     "differences": [
+      "parse-corpus/forms.html fragment(template)",
+      "parse-corpus/table-forms-select.html fragment(template)",
       "seeds/2.html fragment(template)",
       "template.dat#120 fragment(template)",
       "template.dat#123 fragment(template)",

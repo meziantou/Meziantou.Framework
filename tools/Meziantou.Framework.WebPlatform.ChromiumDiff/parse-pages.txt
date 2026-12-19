@@ -1,0 +1,57 @@
+# Real-world pages that are only parsed (--pages), not laid out or rendered: pages with markup that the parser handles in
+# unusual ways (legacy and hand-written markup, very large documents, inline SVG and MathML, templates, frameworks)
+# Specifications and references with large and old markup
+https://html.spec.whatwg.org/multipage/syntax.html
+https://html.spec.whatwg.org/multipage/named-characters.html
+https://html.spec.whatwg.org/multipage/scripting.html
+https://html.spec.whatwg.org/multipage/form-elements.html
+https://www.w3.org/TR/html401/struct/tables.html
+https://www.w3.org/TR/xhtml1/
+https://www.w3.org/TR/MathML3/chapter3.html
+https://www.w3.org/TR/SVG2/struct.html
+https://datatracker.ietf.org/doc/html/rfc9112
+# MathML and SVG heavy pages
+https://en.wikipedia.org/wiki/Quadratic_formula
+https://en.wikipedia.org/wiki/Fourier_transform
+https://developer.mozilla.org/en-US/docs/Web/MathML/Reference/Element/math
+https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/foreignObject
+https://simpleicons.org/
+https://heroicons.com/
+# Tables and forms
+https://en.wikipedia.org/wiki/List_of_countries_and_dependencies_by_population
+https://en.wikipedia.org/wiki/Comparison_of_programming_languages
+https://www.w3schools.com/html/html_forms.asp
+https://www.w3schools.com/tags/tag_select.asp
+https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/template
+https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input
+# Hand-written, legacy and minimal pages
+http://info.cern.ch/hypertext/WWW/TheProject.html
+https://www.spacejam.com/1996/
+https://www.paulgraham.com/articles.html
+https://www.gnu.org/philosophy/free-sw.html
+https://www.openbsd.org/
+https://old.reddit.com/r/programming/
+https://lobste.rs/
+https://slashdot.org/
+https://www.craigslist.org/about/sites
+# Sites built with frameworks (server-side rendering, hydration markers, custom elements)
+https://nextjs.org/
+https://vuejs.org/
+https://angular.dev/
+https://svelte.dev/
+https://astro.build/
+https://react.dev/
+https://www.youtube.com/
+https://github.com/whatwg/html/issues
+https://www.nuget.org/packages/Meziantou.Framework.WebPlatform
+# News, shops, government (ads, trackers, embedded JSON)
+https://www.lemonde.fr/
+https://www.spiegel.de/
+https://www.nhk.or.jp/
+https://www.aljazeera.net/
+https://www.gov.uk/
+https://www.usa.gov/
+https://www.service-public.fr/
+https://www.amazon.com/
+https://www.ikea.com/
+https://www.booking.com/

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<title>Misnested formatting</title>
+<p>1 <b>bold <i>bold italic</b> italic</i> plain</p>
+<p>2 <b><p>new paragraph</b> still?</p>
+<p>3 <a href=a>first <a href=b>second</a> link</a></p>
+<p>4 <a href=x><div>block in link</div></a></p>
+<p>5 <b>bold<div>block</b>still in div</div>after
+<p>6 <font color=red><font color=red><font color=red><font color=red>Noah's ark</font></font></font></font>
+<p>7 <b><b><b><b><p>four bold, three reconstructed
+<p>8 <i><i class=x><i><i class=x><p>attributes differ
+<p>9 <em><strong>emphasis</em> strong</strong>
+<p>10 <u><table><tr><td>table in u</u></td></tr></table></u>
+<p>11 <nobr>a<nobr>b</nobr>c
+<p>12 <s><p>strike reopen</s> after
+<p>13 <code>code <pre>pre in code</pre> after</code>
+<p>14 <small><big>size</small></big>
+<p>15 <b id=a class=c>attrs</b> <b ID=a CLASS=c><p>reconstruct with attributes
+<p>16 <a><b><a><i>adoption</a></b></i>
+<div>17 <b><div><div><div><div><div><div><div><div>deep</b>after
+<p>18 <tt>teletype<marquee>marquee</tt></marquee>
+<p>19 <b><button>button</b>after</button>
+<p>20 <i><object>object</i></object><i><applet>applet</i></applet>
+<p>21 </b></i></a></font></nobr> stray end tags
+<p>22 <span><b><span>span</b></span></span>
+<p>23 <b><table><td></b><i></table>X
+<p>24 <a><p>X<a>Y</a>Z</p></a>
+<p>25 <b>1<p>2<b>3</p>4</b>5
+<h1>26 <h2>heading in heading</h2></h1><h3>closed by </h4>
+<p>27 <cite><q><dfn><abbr title=t><mark><ins><del>inline</ins></del></mark></abbr></dfn></q></cite>

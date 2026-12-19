@@ -532,6 +532,21 @@ internal sealed class FragmentSlicer
             _clonedEndEdges += endEdges;
         }
 
+        // The block-end edge of the last row before the break at the end of each fragmentainer of a table that repeats its footer
+        // (see GetRowEndBefore), read before the rows are sliced: their offsets are then the ones in their fragmentainers
+        double?[]? rowEnds = null;
+        if (repeated is { Footer: not null, IsFooterDisabled: false })
+        {
+            rowEnds = new double?[borderBoxLast - first + 1];
+            for (var index = first; index <= borderBoxLast; index++)
+            {
+                if (map.GetRange(index + 1) is var (breakPosition, _))
+                {
+                    rowEnds[index - first] = GetRowEndBefore(box, unclampedTop, breakPosition);
+                }
+            }
+        }
+
         // The floats that continue in each fragmentainer (placed again at its start, see GetResumedFloatShift)
         Dictionary<int, List<(bool StartSide, double MarginStart, double MarginEnd)>>? resumedFloats = null;
         for (var i = 0; i < children.Length; i++)
@@ -768,7 +783,7 @@ internal sealed class FragmentSlicer
                     var footerOffset = Math.Max(sliceBottom, _fragmentainers[index].BlockSize) - _writingDirection.ToLogical(border.Add(padding)).BlockEnd - repeated.FooterBlockSize;
                     // (not after a row that ends in a later fragmentainer: a row broken by the breaks of its contents, whose parallel
                     // flows are broken while the position of the flow of the table does not progress)
-                    if (map.GetRange(index + 1) is var (breakPosition, _) && GetRowEndBefore(box, unclampedTop, breakPosition) is { } rowEnd
+                    if (rowEnds is not null && index >= first && rowEnds[index - first] is { } rowEnd
                         && map.MapEnd(rowEnd, top) is var rowEndPlacement && rowEndPlacement.Index == index)
                     {
                         footerOffset = Math.Min(footerOffset, rowEndPlacement.Offset + repeated.FooterSize - repeated.FooterBlockSize);

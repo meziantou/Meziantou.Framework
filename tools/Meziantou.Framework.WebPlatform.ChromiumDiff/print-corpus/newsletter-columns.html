@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neighborhood newsletter</title>
+<style>
+  /* A newsletter in two columns filled one after the other (column-fill: auto) that continue on the next pages of different widths, with headings kept with the next paragraph and boxes that are not split between two columns (break-inside: avoid). The last columns are not balanced: Chromium and the library balance them with other heuristics */
+  @page { size: 560px 420px; margin: 24px }
+  @page :first { margin-right: 120px }
+  @page :left { margin-left: 140px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 22px; line-height: 28px; margin: 0 0 6px }
+  .issue { margin: 0 0 10px; color: #555 }
+  .columns { columns: 2; column-gap: 20px; column-fill: auto }
+  h2 { font-size: 15px; line-height: 20px; margin: 10px 0 6px; border-bottom: 1px solid #999; break-after: avoid }
+  p { margin: 0 0 8px }
+  .box { break-inside: avoid; border: 1px solid #999; padding: 6px; margin: 0 0 8px; background: #f2f2f2 }
+</style>
+</head>
+<body>
+<h1>The Elm Street newsletter</h1>
+<p class="issue">Issue 34, winter edition</p>
+<div class="columns">
+<h2>The market moves indoors</h2>
+<p>From the first Saturday of December, the weekly market moves to the covered hall of the old station. The producers keep their usual places, and the bakery opens a stand with hot drinks near the entrance.</p>
+<p>The hall is heated, and the market keeps its hours, from eight in the morning to one in the afternoon. The bicycle racks of the station square stay available for the customers.</p>
+<div class="box"><b>Good to know:</b> the parking of the station is free on Saturday mornings during the winter, for the first two hours.</div>
+<p>The market returns to the square in March, when the evenings get longer and the producers bring the first vegetables of the spring.</p>
+<h2>Works on the bridge</h2>
+<p>The renovation of the footbridge over the canal starts in January and lasts eight weeks. During the works, the pedestrians cross the canal on the road bridge, where a temporary path is separated from the traffic by barriers.</p>
+<p>The workers replace the wooden deck and paint the steel structure. The lights of the footbridge are replaced by lamps that use less power and light the deck without lighting the windows of the houses along the canal.</p>
+<div class="box"><b>Schedule:</b> closure from January 8 to March 4. The works stop during the school holidays in February.</div>
+<p>The city holds a meeting about the works on December 14 in the library, where the engineers present the plans and answer the questions of the residents.</p>
+<h2>Club news</h2>
+<p>The chess club meets on Tuesday evenings in the back room of the café on the corner. Players of every level are welcome, and the club lends boards to the beginners.</p>
+<p>The choir prepares its winter concert, which takes place in the church on the twentieth. The rehearsals are open to the public on the last Thursday of the month.</p>
+<p>The garden club looks for volunteers to prune the trees of the square in February. The club provides the tools and the gloves; the volunteers bring their own good mood.</p>
+<div class="box"><b>Contact:</b> write to the editors to announce the events of your club in the next issue, before the end of February.</div>
+<p>The next issue comes out in the spring, with the program of the festival of the neighborhood and the results of the survey about the playground.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<title>Checkout form</title>
+<form id=checkout action="/order?step=2&amp;x=1" method=post>
+<fieldset><legend>Shipping <em>address</em></legend>
+<label>Name <input name=name required autocomplete=name></label>
+<label>Country
+<select name=country>
+<option value="">Choose…
+<optgroup label=Europe>
+<option value=fr selected>France
+<option value=de>Germany
+<hr>
+<optgroup label="North America">
+<option value=us>United States
+<option value=ca disabled>Canada</optgroup>
+</select></label>
+<label>Notes <textarea name=notes rows=3>
+First line kept after the leading newline
+&lt;not a tag&gt; <b>not bold</b></textarea></label>
+<input list=cities name=city><datalist id=cities><option value=Paris><option value=Berlin>Berlin</option></datalist>
+</fieldset>
+<form><input name=nested-form-ignored></form>
+<p><input type=checkbox checked> Remember me <input type=radio name=r value=1><input type=radio name=r value=2 CHECKED>
+<p><button type=submit>Pay <b>now</button> <button><button>nested</button></button>
+<keygen name=key><output for=a b>0</output><progress value=3 max=10>30%</progress><meter value=0.5>half</meter>
+<select multiple size=3><option>a<option>b<option selected>c</select>
+<select><input name=closes-select>after</select>
+<select><textarea>closes select</textarea></select>
+<select><select>second select closes</select>
+<select><option>1<option>2</option></option><optgroup><option>3</optgroup><option>4</select>
+<isindex action=/search prompt="Find:">
+</form>
+<label for=x>Outside</label><input id=x type=email value='a@example.com' pattern="[^@]+@[^@]+">
+<select><script>document.write("<option>scripted")</script><template><option>t</template></select>

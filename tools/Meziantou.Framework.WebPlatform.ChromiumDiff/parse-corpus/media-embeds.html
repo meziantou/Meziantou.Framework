@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<title>Media and embeds</title>
+<picture><source srcset="a.avif" type="image/avif"><source srcset="a.webp 1x, a@2x.webp 2x" type="image/webp" media="(min-width: 600px)"><img src="a.jpg" alt="A photo" loading=lazy decoding=async width=600 height=400 sizes="(max-width: 600px) 100vw, 600px"></picture>
+<video controls autoplay muted playsinline poster=p.jpg><source src=v.webm type=video/webm><source src=v.mp4 type='video/mp4; codecs="avc1.42E01E"'><track kind=captions src=c.vtt srclang=en default>Your browser does not support <a href=v.mp4>video</a>.</video>
+<audio controls><source src=a.ogg><p>Fallback</audio>
+<img src=map.png usemap=#m><map name=m><area shape=rect coords=0,0,10,10 href=a><area shape=circle coords=5,5,5 nohref></map>
+<object data=movie.swf type=application/x-shockwave-flash width=10 height=10><param name=movie value=movie.swf><param name=quality value=high><embed src=movie.swf quality=high><p>Fallback <b>content</b></object>
+<iframe src="https://www.youtube.com/embed/x?rel=0&amp;autoplay=1" width=560 height=315 frameborder=0 allow="accelerometer; autoplay" allowfullscreen></iframe>
+<iframe srcdoc="<p>Hello &amp; <b>world</b></p>"></iframe>
+<canvas width=100 height=100>Canvas fallback <img src=c.png></canvas>
+<image src=legacy-image.png alt=image-tag>
+<figure><img src=f.png alt=""><figcaption>Figure <b>1</b></figcaption></figure>
+<embed src=a.pdf type=application/pdf><param name=stray><source src=stray><track src=stray>
+<dialog open><form method=dialog><p>Dialog <button value=ok>OK</button></form></dialog>
+<div popover id=p>Popover <button popovertarget=p popovertargetaction=hide>Close</button></div>
+<search><form role=search><input type=search name=q></form></search>
+<details name=group open><summary>Accordion</summary>Content</details><details name=group><summary>Second</summary></details>
+<slot name=stray>slot outside shadow</slot><portal src=x></portal><fencedframe></fencedframe>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Service agreement</title>
+<style>
+  /* A contract whose annex is printed on named pages of another size (page: annex), and whose signature block is not split. The annex does not use break-before: right, which Chromium does not honor (it starts the annex on a left page) */
+  @page { size: 420px 360px; margin: 24px }
+  @page :first { margin-right: 110px }
+  @page :left { margin-left: 110px }
+  @page annex { size: 560px 360px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 17px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 10px }
+  h2 { font-size: 14px; line-height: 18px; margin: 12px 0 4px; break-after: avoid }
+  p { margin: 0 0 6px }
+  .signatures { break-inside: avoid; display: flex; gap: 40px; margin-top: 20px }
+  .signatures div { flex: 1; border-top: 1px solid #000; padding-top: 4px }
+  .annex { page: annex; break-before: page }
+  .annex table { width: 100%; border-collapse: collapse }
+  .annex th, .annex td { border: 1px solid #999; padding: 2px 4px; text-align: left }
+</style>
+</head>
+<body>
+<h1>Service agreement</h1>
+<p>This agreement is made between the provider, a company that maintains the heating systems of buildings, and the customer, the owners of the building at 4 Lake Road.</p>
+<h2>1. Services</h2>
+<p>The provider inspects the boiler of the building twice a year, before and after the heating season, and repairs the failures reported by the customer within two working days.</p>
+<h2>2. Duration</h2>
+<p>The agreement starts on the first of January and lasts one year. It renews itself for a year unless one of the parties ends it by letter at least two months before its end.</p>
+<h2>3. Price</h2>
+<p>The customer pays a yearly fee, listed in the annex, in two parts: the first in January and the second in July. The spare parts are charged in addition, at the prices of the annex.</p>
+<h2>4. Liability</h2>
+<p>The provider is liable for the damage caused by its work. It is not liable for the failures caused by a use of the system that does not follow the instructions of the manufacturer.</p>
+<h2>5. Disputes</h2>
+<p>The parties try to settle their disputes amicably. When they cannot, the dispute goes to the court of the place of the building.</p>
+<div class="signatures"><div>For the provider</div><div>For the customer</div></div>
+<section class="annex">
+<h2>Annex: prices</h2>
+<table>
+  <tr><th>Item</th><th>Unit</th><th>Price</th></tr>
+  <tr><td>Yearly fee, two inspections and the repairs</td><td>year</td><td>480.00</td></tr>
+  <tr><td>Emergency visit on a weekend or a holiday</td><td>visit</td><td>95.00</td></tr>
+  <tr><td>Ignition electrode</td><td>part</td><td>24.50</td></tr>
+  <tr><td>Circulation pump</td><td>part</td><td>210.00</td></tr>
+  <tr><td>Expansion vessel of eighteen liters</td><td>part</td><td>86.00</td></tr>
+  <tr><td>Pressure gauge</td><td>part</td><td>18.90</td></tr>
+</table>
+<p>The prices do not include the taxes. They change each year with the index of the cost of the services, published in December.</p>
+</section>
+</body>
+</html>

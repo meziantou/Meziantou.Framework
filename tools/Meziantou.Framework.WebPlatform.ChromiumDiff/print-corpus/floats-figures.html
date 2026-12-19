@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Travel journal</title>
+<style>
+  /* A journal with figures floated left and right that the text wraps around, near the end of the pages: a float that does not fit moves to the next page with its text. The first and the left pages are narrower: the text of a page of another width is laid out again in its width, where a figure printed on the previous page is not printed again, and the lines are not beside it */
+  @page { size: 460px 340px; margin: 20px }
+  @page :first { margin-right: 120px }
+  @page :left { margin-left: 120px }
+  body { margin: 0; font-size: 12px; line-height: 17px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  p { margin: 0 0 8px }
+  figure { margin: 0 0 6px; width: 120px; border: 1px solid #999; padding: 4px; break-inside: avoid }
+  figure div { height: 70px; background: #9bc }
+  figcaption { font-size: 10px; line-height: 13px }
+  .left { float: left; margin-right: 10px }
+  .right { float: right; margin-left: 10px }
+</style>
+</head>
+<body>
+<h1>Three days on the coast</h1>
+<figure class="right"><div></div><figcaption>The harbor at dawn, before the boats left.</figcaption></figure>
+<p>We arrived late on Friday evening, after a long drive along the cliffs. The inn was at the end of the harbor, above a shop that sold ropes and lanterns, and our room looked over the boats.</p>
+<p>On Saturday morning the fishermen left before sunrise. We walked to the lighthouse along the path of the customs officers, which follows the edge of the cliffs and crosses small valleys full of ferns.</p>
+<figure class="left"><div></div><figcaption>The path of the customs officers, north of the lighthouse.</figcaption></figure>
+<p>The lighthouse is open to visitors in the afternoon. Its keeper told us about the storms of the winter, when the waves reach the gallery, and about the time when the lamp was turned by a clockwork that he wound every four hours.</p>
+<p>In the evening we ate at the only restaurant of the village, where the menu depends on the catch of the day. That night it was mackerel, grilled with potatoes and a salad of the garden.</p>
+<figure class="right"><div></div><figcaption>The beach of the cove, at low tide.</figcaption></figure>
+<p>On Sunday the weather turned. We spent the morning in the small museum of the village, which shows the models of the boats built in the yard of the harbor over two centuries, and the tools of the sail makers.</p>
+<p>The rain stopped at noon, and we went down to the cove, where the low tide uncovered the rocks and their pools. Children looked for crabs while their parents read on the sand.</p>
+<figure class="left"><div></div><figcaption>The museum of the boat yard.</figcaption></figure>
+<p>We left on Monday after a last walk on the pier. The road back crossed the moor, purple with heather, and we promised ourselves to come back in the spring, when the birds nest on the cliffs.</p>
+</body>
+</html>

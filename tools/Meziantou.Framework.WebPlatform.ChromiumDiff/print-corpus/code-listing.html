@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code review notes</title>
+<style>
+  /* Review notes with code listings: preformatted text whose long lines wrap (white-space: pre-wrap), numbered by counters, and listings that continue on the next page, on pages of different widths */
+  @page { size: 480px 340px; margin: 20px }
+  @page :first { margin-right: 110px }
+  @page :left { margin-left: 120px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 8px }
+  p { margin: 0 0 6px }
+  pre { white-space: pre-wrap; margin: 0 0 8px; padding: 4px; background: #f3f3f3; border-left: 3px solid #999; counter-reset: line }
+  pre span { counter-increment: line }
+  pre span::before { content: counter(line) "  "; color: #777 }
+</style>
+</head>
+<body>
+<h1>Review of the export module</h1>
+<p>The export reads the orders of the period and writes them to a file. The comments below refer to the numbered lines of the listing.</p>
+<pre><span>public async Task ExportAsync(DateOnly from, DateOnly to, Stream output, CancellationToken cancellationToken)</span>
+<span>{</span>
+<span>    var orders = await repository.GetOrdersAsync(from, to, cancellationToken);</span>
+<span>    using var writer = new StreamWriter(output, leaveOpen: true);</span>
+<span>    await writer.WriteLineAsync("number;date;customer;total");</span>
+<span>    foreach (var order in orders)</span>
+<span>    {</span>
+<span>        await writer.WriteLineAsync($"{order.Number};{order.Date:yyyy-MM-dd};{order.Customer.Name};{order.Total.ToString(CultureInfo.InvariantCulture)}");</span>
+<span>    }</span>
+<span>}</span></pre>
+<p>Line 3 loads every order of the period in memory. For a period of a year, it is more than a hundred thousand orders: read them with an asynchronous enumeration instead.</p>
+<p>Line 8 writes the name of the customer without escaping it. A name that contains a semicolon or a quote breaks the file: use the writer of the CSV library, which quotes the values.</p>
+<pre><span>await foreach (var order in repository.EnumerateOrdersAsync(from, to, cancellationToken))</span>
+<span>{</span>
+<span>    csv.WriteRecord(new { order.Number, Date = order.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Customer = order.Customer.Name, order.Total });</span>
+<span>    await csv.NextRecordAsync();</span>
+<span>}</span></pre>
+<p>The rest of the module looks good. The tests cover the empty period and the period of a single day; add a test with a customer whose name contains a semicolon.</p>
+</body>
+</html>

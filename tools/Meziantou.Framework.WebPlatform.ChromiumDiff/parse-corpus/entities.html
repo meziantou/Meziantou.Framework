@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<title>Character references &amp; entities &copy 2026</title>
+<p>Named: &amp; &lt; &gt; &quot; &apos; &nbsp; &copy; &reg; &trade; &hellip; &mdash; &ndash; &laquo;x&raquo; &euro; &check; &bigstar;</p>
+<p>Without semicolon: &amp &lt &gt &quot &copy &reg &nbsp &AMP &LT &not &notin &notit; &noti &ampx &copyright</p>
+<p>Unknown: &foo; &bar &;  & ; &#; &#x; &#xG; &#a;</p>
+<p>Multi-codepoint: &NotEqualTilde; &acE; &bne; &fjlig; &ThickSpace; &nvlt; &race;</p>
+<p>Numeric: &#65;&#x41;&#X42;&#0065;&#x0000041; &#9731; &#x1F600; &#128512;</p>
+<p>Replaced: &#0; &#x80; &#x81; &#x82; &#x8D; &#x8E; &#x91; &#x92; &#x93; &#x94; &#x99; &#x9C; &#x9F;</p>
+<p>Invalid: &#xD800; &#xDFFF; &#x110000; &#99999999999; &#xFFFE; &#xFFFF; &#x1FFFF; &#x10FFFF; &#x0B; &#x0D; &#x7F;</p>
+<p>In attributes:
+<a href="?a=1&copy=2&amp;b=3&not=4&notin=5&lang=en&para=6">link</a>
+<a href="?x=1&copy;y=2&amp">link</a>
+<a title=&amp;&copy&notin;>unquoted</a>
+<a title='&lt;b&gt; &#x27; &#39;'>single</a>
+<a data-x="&nbsp&nbsp;&#160;">nbsp</a>
+<img alt="&ampoops; &amp=x &copy=y">
+</p>
+<textarea>&lt;textarea&gt; &amp; &copy &notin; &#x26;</textarea>
+<pre>&lt;pre&gt; &amp;amp; &#x9;tab</pre>
+<script>var s = "&amp; &lt; not decoded";</script>
+<style>p::after { content: "&amp;" }</style>
+<svg><text>&amp; &copy; &#x2603;</text><desc title="&lt;&gt;">&quot;</desc></svg>
+<math><mi>&alpha;</mi><mo>&InvisibleTimes;</mo><mi>&beta;</mi><mo>&le;</mo><mn>&#x221E;</mn></math>

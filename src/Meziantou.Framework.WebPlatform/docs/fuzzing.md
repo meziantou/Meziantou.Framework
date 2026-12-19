@@ -90,24 +90,37 @@ shadow roots; for a document, its children, as `outerHTML` without the closing t
 parsed from the serializations (the round trip: `innerHTML` in the same context, or `DOMParser` for a document).
 
 The inputs are all the tree construction tests of WPT (whatever their context and scripting), the seeds of the
-`webplatform-html` fuzzing target, the reproductions of the known differences (see below), the real-world pages of
-`tools/Meziantou.Framework.WebPlatform.ChromiumDiff/pages.txt` (`--pages`, only parsed as documents), any directory of files (`--corpus`, e.g. the
-corpus of the `webplatform-html` fuzzing target), and generated inputs (`--generate <count> --seed <n>`). `InputGenerator`
-generates random markup around the areas that the tree construction tests cover least: foreign content (the integration
-points, the breakout tags, the adjusted names, CDATA sections), the template insertion modes, the adoption agency
-algorithm and the reconstruction of the active formatting elements, the tables, `select`, `noscript`, the raw text
-elements, and the texts and attribute values that the serialization escapes. The same seed gives the same inputs.
+`webplatform-html` fuzzing target, the documents of `tools/Meziantou.Framework.WebPlatform.ChromiumDiff/parse-corpus`, the
+reproductions of the known differences (see below), the real-world pages of
+`tools/Meziantou.Framework.WebPlatform.ChromiumDiff/pages.txt` and `parse-pages.txt` (`--pages`, only parsed as documents;
+the pages of `parse-pages.txt` are not laid out by `--layout` and `--render`), any directory of files (`--corpus`, e.g. the
+corpus of the `webplatform-html` fuzzing target), and generated inputs (`--generate <count> --seed <n>`).
+
+The documents of `parse-corpus` are modelled on the markup that applications and sites produce, where the tree
+construction tests have minimal inputs: email newsletters with conditional comments, exports of Word with Office
+namespaces, legacy and quirks-mode pages, the doctypes that select each mode, pages of content management systems with
+misnested tags, the server-side rendering of frameworks, inline SVG and MathML, forms and customizable `select`,
+templates and declarative shadow roots, scripts and styles, character references, attributes, comments and whitespace.
+Like the tests, they are also parsed as fragments in every context.
+
+`InputGenerator` generates random markup around the areas that the tree construction tests cover least: foreign content
+(the integration points, the breakout tags, the adjusted names, CDATA sections), the template insertion modes, the
+adoption agency algorithm and the reconstruction of the active formatting elements, the tables, `select`, `noscript`, the
+raw text elements, the conditional comments and prefixed names of Office documents, the legacy doctypes, and the texts and
+attribute values that the serialization escapes. The same seed gives the same inputs.
 
 A difference fails the comparison, except the deviations listed with their reason in
 `tools/Meziantou.Framework.WebPlatform.ChromiumDiff/known-differences.json`. Each entry gives the comparisons it explains (`differences`: an input
 id, optionally followed by a mode and a check, e.g. `tests7.dat#17 fragment(select)`), minimal inputs that reproduce the
 deviation (`reproductions`, with the prefix of the modes in which they differ), and regular expressions that match the
 minimized inputs that have the deviation (`patterns`). A listed comparison or reproduction that is now the same also fails,
-so the list stays accurate. The CI compares the tree construction tests, the seeds and the reproductions.
+so the list stays accurate. The CI compares the tree construction tests, the seeds, the documents of `parse-corpus` and
+the reproductions.
 
 `--minimize` reduces the input of each unexpected difference (delta debugging over the tags and the texts, then over the
-characters), and a difference whose minimized input is a reproduction or matches a pattern of a known difference is known.
-This makes the comparison of generated inputs reproducible: `--generate 3000 --seed 1 --minimize` has no unexpected
+characters), and a difference whose minimized input is a reproduction or matches a pattern of a known difference is known
+(the report lists it with the known difference, so that its comparison can be added to the `differences` of the entry).
+This makes the comparison of generated inputs reproducible: `--generate 20000 --seed 7 --minimize` has no unexpected
 difference. `--browser firefox` or `--browser webkit` compares with another browser (`known-differences.json` lists the
 deviations of Chromium) to triage a difference: a deviation of Chromium only is usually the same in Firefox as in the
 library.

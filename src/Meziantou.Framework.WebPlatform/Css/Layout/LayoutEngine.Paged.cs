@@ -63,6 +63,9 @@ internal sealed partial class LayoutEngine
         /// of that page cannot be laid out again in its page area (see <see cref="FindCarriedEnd"/>), or null.
         /// </summary>
         public CarriedContent? Carried { get; init; }
+
+        /// <summary>The floats printed in the pages before the segment, which precede its content (see <see cref="GetFinishedFloats"/>), or null.</summary>
+        public HashSet<ContainerBox>? FinishedFloats { get; init; }
     }
 
     /// <summary>
@@ -239,6 +242,7 @@ internal sealed partial class LayoutEngine
             var outerRowResumes = context.RowResumes;
             var outerAnchorPushes = context.AnchorPushes;
             var outerResumedItems = context.ResumedRowItems;
+            var outerFinishedFloats = context.FinishedFloats;
             context.FloatPushes = floatPushes;
             context.GridLanesBreaks = lanesBreaks;
             context.StripRelayout = stripRelayout;
@@ -246,6 +250,7 @@ internal sealed partial class LayoutEngine
             context.RowResumes = segment is null ? null : GetRowResumes(segment.Anchor);
             context.AnchorPushes = anchorPushes;
             context.ResumedRowItems = rowAnchor is null ? null : GetResumedRowItems(rowAnchor);
+            context.FinishedFloats = segment?.FinishedFloats;
             context.StripLayoutCount++;
             stripRelayout.BeginLayout();
             BoxFragment initialContainingBlock;
@@ -263,6 +268,7 @@ internal sealed partial class LayoutEngine
                 context.RowResumes = outerRowResumes;
                 context.AnchorPushes = outerAnchorPushes;
                 context.ResumedRowItems = outerResumedItems;
+                context.FinishedFloats = outerFinishedFloats;
             }
 
             icbSize = initialContainingBlock.Size;
@@ -852,6 +858,19 @@ internal sealed partial class LayoutEngine
                         break;
                     }
 
+                    // (a float that precedes the anchor and continues in the page, pushed to it or broken by its break, would be placed
+                    // again in the strip of the next segment, before the anchor: as a break whose anchor is not the content of its
+                    // page, the page may be split after that content, see FindPageSplit)
+                    if (HasFloatBeforeAnchor(placedFragments[index], candidate.Box))
+                    {
+                        if ((unresolvedBreaks ??= []).Add(breakPosition))
+                        {
+                            unresolvedIndex = Math.Min(unresolvedIndex, index);
+                        }
+
+                        continue;
+                    }
+
                     if (candidate.IsInRows)
                     {
                         if (ResolveAnchorOfPage(candidate, placedFragments[index - 1], placedFragments[index], writingDirection) is not { } resolved)
@@ -900,6 +919,11 @@ internal sealed partial class LayoutEngine
             {
                 pass--;
                 continue;
+            }
+
+            if (next is not null)
+            {
+                next = next with { FinishedFloats = GetFinishedFloats(placedFragments, baseIndex, nextIndex, next.Anchor.Box, segment?.FinishedFloats) };
             }
 
             // The fragments of a content page (by its index in the fragmentainers): the fragments of the strip, the absolutely
@@ -1024,6 +1048,111 @@ internal sealed partial class LayoutEngine
     {
         return !CrossesParallelFlow(flow, position)
             && FindSegmentAnchor(children, stripSize, writingDirection, position) is { SliceOffset: null, IsInRows: false, IsInColumns: false, Items: null, Container: null };
+    }
+
+    /// <summary>
+    /// Returns the floats that precede the box that starts a segment in the tree order (other than its ancestors) and that are
+    /// printed in the pages before it, none of them in its pages, with the ones of the previous segments: as in Blink, where the
+    /// content after a break continues from the break, the strip of the segment does not place them (it would print them again,
+    /// and place the content after the break beside them, see <see cref="LayoutContext.FinishedFloats"/>).
+    /// </summary>
+    /// <param name="placedFragments">The fragments of the pages of the strip, by index of fragmentainer.</param>
+    /// <param name="baseIndex">The index of the fragmentainer of the first page of the strip (the content before it is printed by the previous segments).</param>
+    /// <param name="nextIndex">The index of the fragmentainer of the first page of the segment.</param>
+    /// <param name="anchor">The box that starts the segment.</param>
+    /// <param name="previous">The floats of the previous segments, which the strip did not place.</param>
+    private static HashSet<ContainerBox>? GetFinishedFloats(List<FragmentSlicer.PlacedFragment>[] placedFragments, int baseIndex, int nextIndex, ContainerBox anchor, HashSet<ContainerBox>? previous)
+    {
+        var ancestors = new HashSet<ContainerBox>();
+        for (var box = anchor.Parent; box is not null; box = box.Parent)
+        {
+            ancestors.Add(box);
+        }
+
+        HashSet<ContainerBox>? result = previous is null ? null : [.. previous];
+        for (var index = baseIndex; index < nextIndex && index < placedFragments.Length; index++)
+        {
+            foreach (var (fragment, _) in placedFragments[index])
+            {
+                Visit(fragment, add: true);
+            }
+        }
+
+        // (not a float that continues in the pages of the segment)
+        for (var index = Math.Max(0, nextIndex); index < placedFragments.Length && result is { Count: > 0 }; index++)
+        {
+            foreach (var (fragment, _) in placedFragments[index])
+            {
+                Visit(fragment, add: false);
+            }
+        }
+
+        return result is { Count: > 0 } ? result : null;
+
+        void Visit(Fragment fragment, bool add)
+        {
+            // (the fragments are visited with a stack instead of a recursion: the tree may be deeper than the stack allows)
+            var pending = new Stack<Fragment>();
+            pending.Push(fragment);
+            while (pending.TryPop(out var current))
+            {
+                if (current is not BoxFragment box)
+                    continue;
+
+                if (box.Box is { IsOutOfFlow: true, Style.Layout.IsFloating: true } floatBox && !ancestors.Contains(floatBox))
+                {
+                    if (!add)
+                    {
+                        result?.Remove(floatBox);
+                    }
+                    else if (IsBeforeInTreeOrder(floatBox, anchor))
+                    {
+                        (result ??= []).Add(floatBox);
+                    }
+                }
+
+                foreach (var child in box.ChildrenSpan)
+                {
+                    pending.Push(child);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the fragments of a page have a float that precedes a box in the tree order (other than its ancestors): a
+    /// float of the previous page that continues in it, or that is pushed to it (see <see cref="FloatPusher"/>).
+    /// </summary>
+    private static bool HasFloatBeforeAnchor(List<FragmentSlicer.PlacedFragment> page, ContainerBox anchor)
+    {
+        var ancestors = new HashSet<ContainerBox>();
+        for (var box = anchor.Parent; box is not null; box = box.Parent)
+        {
+            ancestors.Add(box);
+        }
+
+        // (the fragments are visited with a stack instead of a recursion: the tree may be deeper than the stack allows)
+        var pending = new Stack<Fragment>();
+        foreach (var (fragment, _) in page)
+        {
+            pending.Push(fragment);
+        }
+
+        while (pending.TryPop(out var current))
+        {
+            if (current is not BoxFragment box)
+                continue;
+
+            if (box.Box is { IsOutOfFlow: true, Style.Layout.IsFloating: true } floatBox && !ancestors.Contains(floatBox) && IsBeforeInTreeOrder(floatBox, anchor))
+                return true;
+
+            foreach (var child in box.ChildrenSpan)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

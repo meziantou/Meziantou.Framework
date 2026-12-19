@@ -8,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
 /// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
-/// borders, a repeated header), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
+/// borders, a repeated header and footer), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
 /// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
@@ -38,6 +38,11 @@ public static partial class WebPlatformFuzzTargets
         if ((options & 0x80) != 0)
         {
             html.Append("<thead><tr style='height: 15px'><td></td></tr></thead>");
+        }
+
+        if ((options & 0x40) != 0)
+        {
+            html.Append("<tfoot><tr style='height: 15px'><td></td></tr></tfoot>");
         }
 
         // (the rows that the cells of each column still span)
@@ -111,6 +116,14 @@ public static partial class WebPlatformFuzzTargets
 
         // Short cells beside a cell of 12 words, with a repeated header
         yield return ("paged-tables-aligned-cells", [20, 0x81, .. Enumerable.Repeat<byte[]>([0, 0x40, 0, 0x10, 0, 0x08, 3], 12).SelectMany(row => row)]);
+
+        // Rows that avoid breaks inside them, whose first cell spans 3 rows and is aligned at the top: the pages break between the
+        // groups of rows (a break between the rows that the cell spans breaks it)
+        yield return ("paged-tables-avoid-rowspan", [100, 0x01, .. Enumerable.Range(0, 30).SelectMany(row => row % 3 == 0 ? new byte[] { 2, 5 | (1 << 3) | (1 << 5), 0, 0, 0, 0, 0 } : [2, 0, 0, 0, 0])]);
+
+        // Cells that span 8 rows beside rows of one word, with a repeated header and footer: the footer follows the last row of
+        // each page
+        yield return ("paged-tables-rowspan-footer", [90, 0xC1, .. Enumerable.Range(0, 30).SelectMany(row => row % 8 == 0 ? new byte[] { 0, 6 | (1 << 5), 0, 0, 0, 0, 0 } : [0, 0, 0, 0, 0])]);
 
         // Rows without a cell of their own: all the cells span the next rows
         yield return ("paged-tables-empty-rows", [70, 1, .. Enumerable.Repeat<byte[]>([1, 0, 3, 0, 0, 0, 0, 0, 0x15, 0, 0x0D, 2, 5, 0, 0, 0], 6).SelectMany(row => row)]);

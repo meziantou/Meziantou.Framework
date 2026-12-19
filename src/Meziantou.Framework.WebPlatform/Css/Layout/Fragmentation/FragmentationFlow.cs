@@ -673,6 +673,29 @@ internal sealed class FragmentationFlow
         return Math.Abs(max - blockSize) < Epsilon || Math.Abs(max - (blockSize - edges.BlockStart - edges.BlockEnd)) < Epsilon;
     }
 
+    /// <summary>
+    /// Returns the end of the range of a box with <c>break-inside: avoid</c> in which the breaks are avoided: the block-end edge
+    /// of the box, or for a table row, of its cells that span the next rows (a break between these rows breaks the cells of the
+    /// row, as in Blink).
+    /// </summary>
+    private double GetAvoidedEnd(BoxFragment box, double top, double bottom)
+    {
+        if (box.Box.Display.Internal != DisplayInternal.TableRow)
+            return bottom;
+
+        var end = bottom;
+        var children = box.ChildrenSpan;
+        for (var i = 0; i < box.InFlowChildCount && i < children.Length; i++)
+        {
+            if (children[i] is BoxFragment { Box.IsOutOfFlow: false } cell)
+            {
+                end = Math.Max(end, GetBlockRange(cell, box.Size, box.WritingDirection, top).Bottom);
+            }
+        }
+
+        return end;
+    }
+
     /// <summary>Returns whether a position is inside a box of the flow with <c>break-inside: avoid</c>.</summary>
     /// <param name="position">The position.</param>
     /// <param name="fragmentainerStart">The position of the flow at the block-start edge of the fragmentainer of the break.</param>
@@ -2101,7 +2124,7 @@ internal sealed class FragmentationFlow
             childContext = childContext with { Avoid = true, AvoidDepth = context.AvoidDepth + (box.Box.Kind == ContainerBoxKind.TableGrid && box.Parent is BoxFragment { Box.Kind: ContainerBoxKind.TableWrapper } ? 0 : 1) };
             if (!context.Avoid && bottom - top > Epsilon)
             {
-                (_avoidedBoxes ??= []).Add((top, bottom, !isInFlow && _root._pushedFloats is { } pushedFloats && pushedFloats.TryGetValue(box.Box, out var floatPush) && !floatPush.IsDeferred ? box : null, !isInFlow && layout.IsFloating));
+                (_avoidedBoxes ??= []).Add((top, GetAvoidedEnd(box, top, bottom), !isInFlow && _root._pushedFloats is { } pushedFloats && pushedFloats.TryGetValue(box.Box, out var floatPush) && !floatPush.IsDeferred ? box : null, !isInFlow && layout.IsFloating));
             }
         }
 

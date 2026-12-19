@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Training timetable</title>
+<style>
+  /* A training timetable whose room cells span the three sessions of a block, with rows that avoid breaks inside them: a break between the rows that a cell spans breaks the cell, so each block stays on one page. Then a lab rota whose week cells span twelve rows across the page breaks: the repeated footer follows the last row of each page. */
+  @page { size: 500px 380px; margin: 20px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 6px }
+  h2 { font-size: 14px; line-height: 20px; margin: 12px 0 6px }
+  p { margin: 0 0 6px }
+  table { border-collapse: collapse; width: 100% }
+  th, td { border: 1px solid #888; padding: 0 4px; text-align: left; vertical-align: top }
+  thead th { background: #dde }
+  tfoot td { font-size: 10px; line-height: 14px; background: #eee }
+  .blocks tr { break-inside: avoid }
+</style>
+</head>
+<body>
+<h1>Spring training programme</h1>
+<p>Each block of three sessions takes place in one room. Please arrive ten minutes before the first session of a block.</p>
+<table class="blocks">
+  <thead><tr><th>Room</th><th>Time</th><th>Session</th></tr></thead>
+  <tbody id="blocks"></tbody>
+</table>
+<h2>Lab rota</h2>
+<p>The labs are open every weekday. The person on duty opens the lab and checks the equipment at the end of the day.</p>
+<table>
+  <thead><tr><th>Week</th><th>Day</th><th>On duty</th></tr></thead>
+  <tfoot><tr><td colspan="3">Swap a duty with a colleague and tell the lab manager.</td></tr></tfoot>
+  <tbody id="rota"></tbody>
+</table>
+<script>
+  const sessions = ['Welcome and goals', 'Reading the requirements', 'Writing the test plan', 'Pairing on a feature', 'Reviewing the code',
+    'Measuring the performance', 'Securing the inputs', 'Logging and tracing', 'Packaging a release', 'Writing the documentation',
+    'Supporting the users', 'Planning the next steps', 'Monitoring the services', 'Handling the incidents', 'Migrating the data',
+    'Automating the builds', 'Designing the interfaces', 'Reviewing the architecture', 'Pricing the features', 'Training the support team',
+    'Closing the programme', 'Answering the questions', 'Collecting the feedback', 'Celebrating the results', 'Estimating the work',
+    'Splitting the stories', 'Running the retrospective', 'Mentoring the newcomers', 'Profiling the memory', 'Caching the results',
+    'Indexing the database', 'Versioning the APIs', 'Testing the accessibility', 'Translating the interface', 'Auditing the dependencies',
+    'Writing the release notes'];
+  const rooms = ['Lovelace', 'Hopper', 'Turing', 'Shannon', 'Babbage', 'Dijkstra', 'Knuth', 'Liskov', 'Hamilton', 'Ritchie', 'Wirth', 'Perlman'];
+  const weekdays = ['Monday', 'Tuesday', 'Wednesday'];
+  const blocks = [];
+  for (let i = 0; i < sessions.length; i++) {
+    const room = i % 3 === 0 ? `<td rowspan="3">${rooms[i / 3]}</td>` : '';
+    blocks.push(`<tr>${room}<td>${weekdays[Math.floor(i / 12)]} ${9 + Math.floor((i % 12) / 3) * 2}:${(i % 3) * 2}0</td><td>${sessions[i]}</td></tr>`);
+  }
+  document.getElementById('blocks').innerHTML = blocks.join('');
+
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const people = ['Ada', 'Grace', 'Alan', 'Claude', 'Edsger', 'Barbara', 'Donald', 'Frances', 'John', 'Margaret', 'Niklaus', 'Radia'];
+  const rota = [];
+  for (let i = 0; i < 36; i++) {
+    const week = i % 12 === 0 ? `<td rowspan="12">Week ${i / 12 + 1}</td>` : '';
+    rota.push(`<tr>${week}<td>${days[Math.floor(i / 2) % 6]} ${i % 2 === 0 ? 'morning' : 'afternoon'}</td><td>${people[(i * 5) % 12]}</td></tr>`);
+  }
+  document.getElementById('rota').innerHTML = rota.join('');
+</script>
+</body>
+</html>

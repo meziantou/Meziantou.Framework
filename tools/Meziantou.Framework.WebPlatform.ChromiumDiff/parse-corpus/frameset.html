@@ -1,0 +1,17 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Frameset//EN" "http://www.w3.org/TR/html4/frameset.dtd">
+<html>
+<head><title>Documentation (frames)</title></head>
+ <!-- frameset after head -->
+<frameset cols="20%,80%" border=1>
+  <frame src=nav.html name=nav>
+  <frameset rows="*,40">
+    <frame src=main.html name=main scrolling=auto>
+    <frame src=footer.html noresize>
+  </frameset>
+  <noframes><body><p>Your browser does not support <b>frames</b>. <a href=nav.html>Navigation</a></p></body></noframes>
+  text ignored
+  <div>ignored</div>
+</frameset>
+<noframes>after frameset</noframes>
+</html>
+ <!-- after -->

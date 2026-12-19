@@ -486,6 +486,7 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<polygon points=\"0 0\"/>", null)]
     [InlineData("<circle r=\"10\"/>", null)]
     [InlineData("<rect x=\"249984853913\" width=\"4\" height=\"4\"/>", null)]
+    [InlineData("<rect x=\"999999986.87654321\" width=\"33.12345679\" height=\"4\"/>", null)]
     // The document depends on the type of the element or on its attributes
     [InlineData("<style>rect{fill:red}</style><rect width=\"10\" height=\"10\"/>", null)]
     [InlineData("<style>path{fill:red}</style><rect width=\"10\" height=\"10\"/>", null)]

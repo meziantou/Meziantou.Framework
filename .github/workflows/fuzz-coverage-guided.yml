@@ -96,6 +96,7 @@ on:
           - type-converter
           - unicode-dictionaries
           - unicode
+          - unicode-hyphenation
           - uri
           - vector-graphics
           - versioning

@@ -13,4 +13,11 @@ public sealed record PdfTextStyle
 
     /// <summary>Gets the color of the text, or <see langword="null"/> for the color of the paragraph.</summary>
     public PdfColor? Color { get; init; }
+
+    /// <summary>
+    /// Gets the fonts of the characters the font does not have, in order of preference, such as a color font for the
+    /// emojis, or <see langword="null"/> for those of the paragraph. Each grapheme cluster is shown with the first font
+    /// that has its glyphs.
+    /// </summary>
+    public IReadOnlyList<PdfFont>? FallbackFonts { get; init; }
 }

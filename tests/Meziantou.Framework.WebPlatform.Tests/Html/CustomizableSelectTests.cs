@@ -356,6 +356,28 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void SelectedContentInAnchorWhoseCloneContainsAnAnchor_IsClosedByTheParsingOfItsSerialization()
+    {
+        // The option contains an a element, so its clone in the selectedcontent of the a element does too. When the serialization
+        // is parsed, the start tag of the cloned a element runs the adoption agency algorithm, which closes the elements up to the
+        // outer a element, the selectedcontent included: the next cloned option is an option of the select, so each round trip
+        // adds an option to the select
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><select multiple><a><selectedcontent></selectedcontent></a><option><a>x</a></option><option>y</option></select>");
+        Assert.Equal("<option><a>x</a></option><option>y</option>", document.QuerySelector("selectedcontent")!.InnerHtml);
+
+        var html = document.ToHtml();
+        for (var i = 1; i <= 4; i++)
+        {
+            document = HtmlDocumentParser.ParseDocument(html);
+            var select = (HtmlSelectElement)document.QuerySelector("select")!;
+            Assert.Equal((uint)(i + 2), select.Options.Length);
+            Assert.Equal((uint)(i + 2), document.QuerySelector("selectedcontent")!.ChildElementCount);
+            Assert.Equal((uint)i, document.QuerySelectorAll("select > a:not(:has(selectedcontent))").Length);
+            html = document.ToHtml();
+        }
+    }
+
+    [Fact]
     public void SelectedContentOfSelectNestedInSelect_IsEnabledByTheParsingOfItsSerialization()
     {
         // The start tag of a select in a table is foster parented into the outer select, so the inner select (in a cell of the

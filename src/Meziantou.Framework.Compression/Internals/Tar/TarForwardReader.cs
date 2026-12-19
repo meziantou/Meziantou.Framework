@@ -9,6 +9,10 @@ internal sealed class TarForwardReader : ArchiveReader
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly TarReader _reader;
+#if !NET11_0_OR_GREATER
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "A view of _stream, which holds no resource of its own")]
+    private readonly TarHeaderCheckingStream _headerChecker;
+#endif
     private TarEntry? _current;
     private int _generation;
 
@@ -17,7 +21,14 @@ internal sealed class TarForwardReader : ArchiveReader
         _stream = stream;
         _leaveOpen = leaveOpen;
         CompressionFormat = compressionFormat;
+#if NET11_0_OR_GREATER
         _reader = new TarReader(stream, leaveOpen: true);
+#else
+        // The reader of .NET 10 allocates the content of a metadata entry before reading it, whatever its size. The headers
+        // are checked while the reader reads them: the content of the entries is read between two of them.
+        _headerChecker = new TarHeaderCheckingStream(stream) { IsReadingHeaders = false };
+        _reader = new TarReader(_headerChecker, leaveOpen: true);
+#endif
     }
 
     public override ArchiveFormat Format => ArchiveFormat.Tar;
@@ -31,7 +42,26 @@ internal sealed class TarForwardReader : ArchiveReader
             _generation++;
             try
             {
+#if NET11_0_OR_GREATER
                 _current = _reader.GetNextEntry(copyData: false);
+#else
+                // On a stream that is not seekable, the reader skips the rest of the content of the previous entry by reading
+                // it, by blocks that can be one record: the content is skipped before the headers are checked
+                if (!_stream.CanSeek && _current?.DataStream is { } data)
+                {
+                    data.CopyTo(Stream.Null);
+                }
+
+                _headerChecker.IsReadingHeaders = true;
+                try
+                {
+                    _current = _reader.GetNextEntry(copyData: false);
+                }
+                finally
+                {
+                    _headerChecker.IsReadingHeaders = false;
+                }
+#endif
             }
             catch (FormatException ex)
             {
@@ -77,7 +107,24 @@ internal sealed class TarForwardReader : ArchiveReader
             _generation++;
             try
             {
+#if NET11_0_OR_GREATER
                 _current = await _reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false);
+#else
+                if (!_stream.CanSeek && _current?.DataStream is { } data)
+                {
+                    await data.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+                }
+
+                _headerChecker.IsReadingHeaders = true;
+                try
+                {
+                    _current = await _reader.GetNextEntryAsync(copyData: false, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _headerChecker.IsReadingHeaders = false;
+                }
+#endif
             }
             catch (FormatException ex)
             {

@@ -519,6 +519,10 @@ public static partial class PdfFuzzTargets
         catch (PdfException)
         {
         }
+        catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
+        {
+            // The file uses the highest object numbers: no appearance stream can be added
+        }
     }
 
     /// <summary>
@@ -1207,6 +1211,10 @@ public static partial class PdfFuzzTargets
         catch (PdfException)
         {
         }
+        catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
+        {
+            // The file uses the highest object numbers: the repaired page tree cannot add a node
+        }
     }
 
     /// <summary>
@@ -1238,6 +1246,10 @@ public static partial class PdfFuzzTargets
         }
         catch (PdfException)
         {
+        }
+        catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
+        {
+            // The file uses the highest object numbers: no object can be added
         }
     }
 

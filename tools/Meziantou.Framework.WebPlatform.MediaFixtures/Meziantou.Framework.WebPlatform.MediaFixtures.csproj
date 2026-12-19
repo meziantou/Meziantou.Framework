@@ -15,6 +15,6 @@
 
   <ItemGroup>
     <!-- The FFmpeg version (and its encoders: libx264, libx265, libvpx, libaom, LAME, libvorbis, libopus) pins the bytes of the fixtures -->
-    <PackageReference Include="Meziantou.Prebuilt" Version="3.21.0" />
+    <PackageReference Include="Meziantou.Prebuilt" Version="3.22.0" />
   </ItemGroup>
 </Project>

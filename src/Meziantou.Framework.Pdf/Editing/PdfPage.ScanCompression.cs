@@ -8,6 +8,8 @@ public sealed partial class PdfPage
     // A smaller image is not a scanned page
     private const int MinScanPixels = 100 * 100;
 
+    private static readonly PdfName SMaskInData = PdfName.Create("SMaskInData");
+
     /// <summary>
     /// Compresses the scanned pages of the page as mixed raster content (MRC): each image that covers most of the page is
     /// replaced by a mask of its text at its resolution, compressed without loss (CCITT Group 4), and two images at a low
@@ -70,7 +72,8 @@ public sealed partial class PdfPage
     private static bool IsScan(PdfImageOccurrence occurrence, PdfRectangle crop, double minCoverage)
     {
         var dictionary = occurrence.Dictionary;
-        if (occurrence.IsInline || occurrence.Width * (long)occurrence.Height < MinScanPixels || dictionary.GetBoolean(PdfNames.ImageMask) || dictionary[PdfNames.SMask] is not null || dictionary[PdfNames.Mask] is not null)
+        // An image with a mask, or a JPEG 2000 image with its own transparency (/SMaskInData), is not opaque: the layers are opaque
+        if (occurrence.IsInline || occurrence.Width * (long)occurrence.Height < MinScanPixels || dictionary.GetBoolean(PdfNames.ImageMask) || dictionary[PdfNames.SMask] is not null || dictionary[PdfNames.Mask] is not null || dictionary.GetInteger(SMaskInData, 0) != 0)
             return false;
 
         var filters = occurrence.Filters;

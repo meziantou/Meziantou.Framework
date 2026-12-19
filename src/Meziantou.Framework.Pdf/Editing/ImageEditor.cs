@@ -14,6 +14,10 @@ internal sealed class ImageEditor : ContentEditor
     private readonly PdfImageFit _fit;
     private readonly Dictionary<EditRun, PdfName[]> _names = new(ReferenceEqualityComparer.Instance);
 
+    // The placements of the image of the occurrence found in its operator, to find the occurrence among them
+    private int _placementOperation = -1;
+    private int _placementCount;
+
     /// <summary>Replaces (or removes, without <paramref name="replacement"/>) one occurrence.</summary>
     public ImageEditor(PdfImageOccurrence occurrence, PdfImage? replacement, PdfImageFit fit)
         : base(occurrence.Page.Document)
@@ -91,13 +95,28 @@ internal sealed class ImageEditor : ContentEditor
         if (_stream is not null)
             return ReferenceEquals(image.Stream, _stream);
 
+        // The occurrence is the placement of its image in its operator of the page with its rank (the same image painted
+        // twice at the same place, with different clips, is two occurrences)
         var occurrence = _occurrence!;
-        if (occurrence.IsInline != image.IsInline || !SameMatrix(occurrence.Matrix, image.Ctm))
+        if (occurrence.IsInline != image.IsInline || !occurrence.IsSameImage(image.Stream, image.InlineData.Span))
             return false;
 
-        return image.IsInline
-            ? occurrence.EncodedData.Span.SequenceEqual(image.InlineData.Span)
-            : ReferenceEquals(occurrence.Stream, image.Stream) && image.Name?.Value == occurrence.Name;
+        if (occurrence.OperationIndex >= 0)
+        {
+            if (PageOperation != occurrence.OperationIndex)
+                return false;
+
+            if (_placementOperation != PageOperation)
+            {
+                _placementOperation = PageOperation;
+                _placementCount = 0;
+            }
+
+            if (_placementCount++ != occurrence.Ordinal)
+                return false;
+        }
+
+        return SameMatrix(occurrence.Matrix, image.Ctm) && (image.IsInline || image.Name?.Value == occurrence.Name);
     }
 
     private static bool SameMatrix(PdfMatrix left, PdfMatrix right)

@@ -52,7 +52,12 @@ public static partial class PdfFuzzTargets
         if (needle is null || data.IndexOf("ActualText"u8) >= 0)
             return;
 
-        var replacement = ReplacementLetters.First(letter => !needle.Contains(letter, StringComparison.Ordinal)).ToString();
+        // A word that has all the letters is not replaced: the replacement must not be found where the word was
+        var letter = ReplacementLetters.FirstOrDefault(candidate => !needle.Contains(candidate, StringComparison.Ordinal));
+        if (letter == default)
+            return;
+
+        var replacement = letter.ToString();
         try
         {
             var before = new int[document.Pages.Count];

@@ -17,12 +17,18 @@ internal abstract class ContentEditor
 {
     private const int MaxFormDepth = 16;
 
+    private static readonly PdfName SoftMaskGroup = PdfName.Create("G");
+
     // The work of a page, as for the text extraction: four bytes of content, an operator or a glyph
     private const long MaxOperations = 200_000_000;
 
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<PdfStream> _editedInPlace = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PdfStream, InPlaceEdit> _editedInPlace = new(ReferenceEqualityComparer.Instance);
     private long _operations;
+    private int _pageOperation = -1;
+
+    /// <summary>Gets the index of the operator of the content of the page being run: the <c>Do</c> of the form that paints the current content (as <see cref="PdfImageOccurrence.OperationIndex"/> and <see cref="PdfTextGlyph.OperationIndex"/>), or -1 outside a page.</summary>
+    protected int PageOperation => _pageOperation;
 
     protected ContentEditor(PdfDocument document)
     {
@@ -44,6 +50,7 @@ internal abstract class ContentEditor
         // The fonts a document that is being built embeds are written when it is saved: their widths are needed now
         Document.WriteEmbeddedFonts();
         CurrentPage = page;
+        _pageOperation = -1;
         try
         {
             var run = new EditRun(this, page.Resources, new EditState { Ctm = PdfMatrix.Identity }, depth: 0);
@@ -65,10 +72,30 @@ internal abstract class ContentEditor
     /// <param name="resources">The resources of the content: its own, or those it inherits.</param>
     /// <param name="matrix">The transformation matrix at the start of the content.</param>
     /// <returns>Whether the content changed.</returns>
-    public bool EditStream(PdfStream stream, PdfDictionary? resources, PdfMatrix matrix)
+    public bool EditStream(PdfStream stream, PdfDictionary? resources, PdfMatrix matrix) => EditStream(stream, resources, new EditState { Ctm = matrix }, depth: 1, out _);
+
+    /// <summary>Edits a form in place, with the state of the content that paints it.</summary>
+    /// <param name="stream">The form.</param>
+    /// <param name="resources">The resources of the form: its own, or those it inherits.</param>
+    /// <param name="state">The state the form starts with.</param>
+    /// <param name="depth">The depth of the form in the forms that paint it.</param>
+    /// <param name="original">
+    /// The content of the form before it was edited, when the form was already edited in place with inherited color spaces
+    /// that this painting changes: the caller edits a copy of it. Otherwise <see langword="null"/>.
+    /// </param>
+    /// <returns>Whether the content changed.</returns>
+    private bool EditStream(PdfStream stream, PdfDictionary? resources, EditState state, int depth, out byte[]? original)
     {
-        if (!_editedInPlace.Add(stream))
+        original = null;
+        if (_editedInPlace.TryGetValue(stream, out var edit))
+        {
+            if (edit.UsesInheritedState && (!IsSameColorSpace(edit.State.FillColorSpace, state.FillColorSpace) || !IsSameColorSpace(edit.State.StrokeColorSpace, state.StrokeColorSpace)))
+            {
+                original = edit.Original;
+            }
+
             return false;
+        }
 
         byte[] data;
         try
@@ -83,8 +110,9 @@ internal abstract class ContentEditor
         _activeForms.Add(stream);
         try
         {
-            var run = new EditRun(this, resources, new EditState { Ctm = matrix }, depth: 1);
+            var run = new EditRun(this, resources, state, depth);
             run.Execute(data);
+            _editedInPlace.Add(stream, new InPlaceEdit(data, state, run.UsesInheritedState));
             if (!run.Changed)
                 return false;
 
@@ -98,6 +126,9 @@ internal abstract class ContentEditor
             _activeForms.Remove(stream);
         }
     }
+
+    private static bool IsSameColorSpace(PdfObject a, PdfObject b)
+        => ReferenceEquals(a, b) || (a is PdfName nameA && b is PdfName nameB && nameA == nameB) || ReferenceEquals(PdfReference.ResolveIfReference(a), PdfReference.ResolveIfReference(b));
 
     /// <summary>Gets the resources of a stream that can be changed: its own, created when it shares those of the content that paints it.</summary>
     private static PdfDictionary GetOwnResources(PdfStream stream, PdfDictionary? inherited)
@@ -148,6 +179,9 @@ internal abstract class ContentEditor
         ? new PdfMatrix(array.GetNumber(0), array.GetNumber(1), array.GetNumber(2), array.GetNumber(3), array.GetNumber(4), array.GetNumber(5))
         : PdfMatrix.Identity;
 
+    /// <summary>A form edited in place: its content before the edit, the state it started with, and whether the edit depends on the color spaces it inherits.</summary>
+    private sealed record InPlaceEdit(byte[] Original, EditState State, bool UsesInheritedState);
+
     /// <summary>The graphics and text states the editor follows.</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct EditState()
@@ -183,6 +217,15 @@ internal abstract class ContentEditor
 
         /// <summary>Gets or sets the color space of the stroking operators.</summary>
         public PdfObject StrokeColorSpace { get; set; } = PdfNames.DeviceGray;
+
+        /// <summary>Gets or sets a value indicating whether the nonstroking color space is that of the content that paints the form: the form has not set it.</summary>
+        public bool FillColorSpaceInherited { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the stroking color space is that of the content that paints the form.</summary>
+        public bool StrokeColorSpaceInherited { get; set; }
+
+        /// <summary>Gets the state a form starts with: this state, whose color spaces the form inherits (8.10.1).</summary>
+        public readonly EditState ForForm(PdfMatrix matrix) => this with { Ctm = matrix, FillColorSpaceInherited = true, StrokeColorSpaceInherited = true };
     }
 
     /// <summary>A glyph a text operator shows.</summary>
@@ -251,6 +294,10 @@ internal abstract class ContentEditor
         private readonly int _depth;
         private readonly List<ContentOp> _ops = [];
         private readonly Stack<EditState> _states = new();
+
+        // The marked-content sequences that are open, and whether each has a replacement text (14.9.4)
+        private readonly Stack<bool> _markedContent = new();
+        private int _replacementTextDepth;
         private readonly List<(PdfName Category, PdfName Name, PdfObject Value)> _added = [];
         private readonly HashSet<(PdfName Category, PdfName Name)> _replaced = [];
         private EditState _state;
@@ -270,6 +317,15 @@ internal abstract class ContentEditor
 
         public bool Changed { get; private set; }
 
+        /// <summary>Gets a value indicating whether the content is in a marked-content sequence with a replacement text (<c>/ActualText</c>), in this content or in the content that paints it.</summary>
+        public bool InReplacementText => _replacementTextDepth > 0 || InheritsReplacementText;
+
+        /// <summary>Gets or sets a value indicating whether the content that paints this form is in a sequence with a replacement text.</summary>
+        public bool InheritsReplacementText { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether an edit depends on the color spaces the content inherits from the content that paints it.</summary>
+        public bool UsesInheritedState { get; set; }
+
         public void MarkChanged() => Changed = true;
 
         public void Execute(ReadOnlyMemory<byte> content)
@@ -280,6 +336,11 @@ internal abstract class ContentEditor
             while (reader.TryRead(operands, out var name))
             {
                 _owner.Charge(1);
+                if (_depth == 0)
+                {
+                    _owner._pageOperation++;
+                }
+
                 Process(name, operands);
             }
         }
@@ -325,6 +386,22 @@ internal abstract class ContentEditor
         {
             switch (name)
             {
+                case "BMC" or "BDC":
+                    var hasReplacementText = name == "BDC" && operands.Count >= 2 && GetProperties(operands[^1])?.ContainsKey(PdfNames.ActualText) == true;
+                    _markedContent.Push(hasReplacementText);
+                    if (hasReplacementText)
+                    {
+                        _replacementTextDepth++;
+                    }
+
+                    break;
+                case "EMC" when _markedContent.TryPop(out var hadReplacementText):
+                    if (hadReplacementText)
+                    {
+                        _replacementTextDepth--;
+                    }
+
+                    break;
                 case "q":
                     _states.Push(_state);
                     break;
@@ -385,27 +462,35 @@ internal abstract class ContentEditor
                     break;
                 case "cs" when operands.Count >= 1:
                     _state.FillColorSpace = operands[^1];
+                    _state.FillColorSpaceInherited = false;
                     break;
                 case "CS" when operands.Count >= 1:
                     _state.StrokeColorSpace = operands[^1];
+                    _state.StrokeColorSpaceInherited = false;
                     break;
                 case "g":
                     _state.FillColorSpace = PdfNames.DeviceGray;
+                    _state.FillColorSpaceInherited = false;
                     break;
                 case "G":
                     _state.StrokeColorSpace = PdfNames.DeviceGray;
+                    _state.StrokeColorSpaceInherited = false;
                     break;
                 case "rg":
                     _state.FillColorSpace = PdfNames.DeviceRGB;
+                    _state.FillColorSpaceInherited = false;
                     break;
                 case "RG":
                     _state.StrokeColorSpace = PdfNames.DeviceRGB;
+                    _state.StrokeColorSpaceInherited = false;
                     break;
                 case "k":
                     _state.FillColorSpace = PdfNames.DeviceCMYK;
+                    _state.FillColorSpaceInherited = false;
                     break;
                 case "K":
                     _state.StrokeColorSpace = PdfNames.DeviceCMYK;
+                    _state.StrokeColorSpaceInherited = false;
                     break;
                 case "Tj" or "'" when operands.Count >= 1 && operands[^1] is PdfString:
                 case "\"" when operands.Count >= 3 && operands[^1] is PdfString:
@@ -603,26 +688,33 @@ internal abstract class ContentEditor
 
             var ownResources = form.Dictionary.Get<PdfDictionary>(PdfNames.Resources);
             var formResources = ownResources ?? Resources;
+            byte[]? data = null;
             if (_owner.EditsFormsInPlace)
             {
-                if (_owner.EditStream(form, formResources, matrix))
+                if (_owner.EditStream(form, formResources, _state.ForForm(matrix), _depth + 1, out data))
                 {
                     Changed = true;
                 }
 
-                _ops.Add(new ContentOp("Do", operands));
-                return;
+                // A form edited in place with other inherited color spaces is edited again, in a copy, from its original content
+                if (data is null)
+                {
+                    _ops.Add(new ContentOp("Do", operands));
+                    return;
+                }
             }
 
-            byte[] data;
-            try
+            if (data is null)
             {
-                data = form.GetDecodedData();
-            }
-            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
-            {
-                _ops.Add(new ContentOp("Do", operands));
-                return;
+                try
+                {
+                    data = form.GetDecodedData();
+                }
+                catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
+                {
+                    _ops.Add(new ContentOp("Do", operands));
+                    return;
+                }
             }
 
             RedactedContent? content = null;
@@ -630,7 +722,7 @@ internal abstract class ContentEditor
             try
             {
                 // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
-                var run = new EditRun(_owner, formResources, _state with { Ctm = matrix }, _depth + 1);
+                var run = new EditRun(_owner, formResources, _state.ForForm(matrix), _depth + 1) { InheritsReplacementText = InReplacementText };
                 run.Execute(data);
                 if (run.Changed)
                 {
@@ -670,6 +762,14 @@ internal abstract class ContentEditor
             Changed = true;
         }
 
+        /// <summary>Gets the properties of a marked-content sequence: inline, or a name of the resources.</summary>
+        private PdfDictionary? GetProperties(PdfObject value) => PdfReference.ResolveIfReference(value) switch
+        {
+            PdfDictionary dictionary => dictionary,
+            PdfName name => Resources?.Get<PdfDictionary>(PdfNames.Properties)?.GetResolved(name) as PdfDictionary,
+            _ => null,
+        };
+
         public RedactedContent Build()
         {
             var writer = new PdfByteWriter(4096);
@@ -684,13 +784,35 @@ internal abstract class ContentEditor
                 }
             }
 
-            // A resource the content stops using is removed only when nothing else of the content can use it: a form or a
-            // Type 3 glyph without resources of its own uses those of the content
+            // A resource the content stops using is removed only when nothing else of the content can use it: a form, the
+            // glyphs of a Type 3 font or the group of a soft mask without resources of their own use those of the content
             if (Resources?.Get<PdfDictionary>(PdfNames.XObject) is { } xobjects)
             {
                 foreach (var (_, value) in xobjects)
                 {
                     if (PdfReference.ResolveIfReference(value) is PdfStream { } stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Form && stream.Dictionary.Get<PdfDictionary>(PdfNames.Resources) is null)
+                    {
+                        unknownUse = true;
+                    }
+                }
+            }
+
+            if (Resources?.Get<PdfDictionary>(PdfNames.Font) is { } fonts)
+            {
+                foreach (var (_, value) in fonts)
+                {
+                    if (PdfReference.ResolveIfReference(value) is PdfDictionary font && font.GetName(PdfNames.Subtype) == PdfNames.Type3 && font.Get<PdfDictionary>(PdfNames.Resources) is null)
+                    {
+                        unknownUse = true;
+                    }
+                }
+            }
+
+            if (Resources?.Get<PdfDictionary>(PdfNames.ExtGState) is { } states)
+            {
+                foreach (var (_, value) in states)
+                {
+                    if (PdfReference.ResolveIfReference(value) is PdfDictionary state && state.GetResolved(PdfNames.SMask) is PdfDictionary softMask && softMask.GetResolved(SoftMaskGroup) is PdfStream group && group.Dictionary.Get<PdfDictionary>(PdfNames.Resources) is null)
                     {
                         unknownUse = true;
                     }

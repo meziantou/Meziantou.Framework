@@ -202,7 +202,15 @@ internal static class PdfImageDecoder
             return null;
         }
 
-        if (DecodeMaskSamples(softMask!, cache, image.Width, image.Height, stencil: false) is not { } alpha)
+        return RemoveMatte(image, softMask!, color, cache);
+    }
+
+    /// <summary>Removes a matte color, in sRGB, from the colors of an image; returns the alpha of the soft mask.</summary>
+    private static byte[]? RemoveMatte(Image<Rgba32> image, PdfStream softMask, RgbColor color, RenderCache cache)
+    {
+        // The colors are computed at the resolution of the mask, as the alpha
+        ScaleToMask(image, softMask, cache);
+        if (DecodeMaskSamples(softMask, cache, image.Width, image.Height, stencil: false) is not { } alpha)
             return null;
 
         var (r, g, b) = (color.R * 255, color.G * 255, color.B * 255);
@@ -298,7 +306,10 @@ internal static class PdfImageDecoder
         // The matte color of the soft mask: the samples were mixed with it, c' = m + alpha (c - m), and are restored
         // before they are converted (11.6.5.3)
         var matte = GetMatte(dictionary, out var softMask);
-        var alpha = matte is not null && matte.Length == components ? DecodeMaskSamples(softMask!, cache, width, height, stencil: false) : null;
+
+        // A soft mask of a higher resolution keeps it: the matte is removed from the colors scaled to the mask
+        var matteAtMaskSize = matte is not null && (softMask!.Dictionary.GetInteger(PdfNames.Width, 0) > width || softMask.Dictionary.GetInteger(PdfNames.Height, 0) > height);
+        var alpha = matte is not null && matte.Length == components && !matteAtMaskSize ? DecodeMaskSamples(softMask!, cache, width, height, stencil: false) : null;
         Image<Rgba32> image;
         try
         {
@@ -396,7 +407,7 @@ internal static class PdfImageDecoder
                 }
             });
 
-            ApplyMasks(image, dictionary, cache, alpha);
+            ApplyMasks(image, dictionary, cache, matteAtMaskSize && matte!.Length == components ? RemoveMatte(image, softMask!, colorSpace.ToRgb(matte), cache) : alpha);
         }
         catch
         {
@@ -537,6 +548,23 @@ internal static class PdfImageDecoder
         return CmykConversionOptions.Default;
     }
 
+    /// <summary>
+    /// Scales an image to its mask when the mask has a higher resolution (8.9.6.3): the mask keeps its resolution. Mixed
+    /// raster content paints the colors of the text at a low resolution through a sharp mask of the text.
+    /// </summary>
+    private static void ScaleToMask(Image<Rgba32> image, PdfStream mask, RenderCache cache)
+    {
+        var maskWidth = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
+        var maskHeight = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
+        var width = Math.Max(image.Width, maskWidth);
+        var height = Math.Max(image.Height, maskHeight);
+        if ((width != image.Width || height != image.Height) && (long)width * height <= MaxPixels)
+        {
+            cache.Charge((long)width * height / 1024);
+            image.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
+        }
+    }
+
     /// <summary>Applies the soft mask or the explicit mask of an image (8.9.6) to the alpha of its pixels; the alpha of the soft mask when it was decoded already.</summary>
     private static void ApplyMasks(Image<Rgba32> image, PdfDictionary dictionary, RenderCache cache, byte[]? softMaskAlpha)
     {
@@ -558,18 +586,7 @@ internal static class PdfImageDecoder
             if (mask is null)
                 return;
 
-            // A mask of a higher resolution than its image keeps its resolution (8.9.6.3): the image is scaled to it. Mixed
-            // raster content paints the colors of the text at a low resolution through a sharp mask of the text.
-            var maskWidth = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Width, 0), 0, int.MaxValue);
-            var maskHeight = (int)Math.Clamp(mask.Dictionary.GetInteger(PdfNames.Height, 0), 0, int.MaxValue);
-            var width = Math.Max(image.Width, maskWidth);
-            var height = Math.Max(image.Height, maskHeight);
-            if ((width != image.Width || height != image.Height) && (long)width * height <= MaxPixels)
-            {
-                cache.Charge((long)width * height / 1024);
-                image.Resize(new ResizeOptions(width, height) { Mode = ResizeMode.Stretch });
-            }
-
+            ScaleToMask(image, mask, cache);
             alpha = DecodeMaskSamples(mask, cache, image.Width, image.Height, stencil);
         }
 

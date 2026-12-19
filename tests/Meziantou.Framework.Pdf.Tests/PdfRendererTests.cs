@@ -2704,6 +2704,25 @@ public sealed class PdfRendererTests
         AssertColor(Pixel(image, 75, 25), 255, 0, 0);
     }
 
+    [Fact]
+    public void SoftMaskWithAMatteOfAHigherResolutionThanItsImage_KeepsItsResolution()
+    {
+        // A red image of one pixel painted through a 2 x 2 soft mask with a matte color (11.6.5.3)
+        var image = RenderHandWritten(
+            "q 100 0 0 100 0 0 cm /Im1 Do Q",
+            "<< /XObject << /Im1 5 0 R >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("ÿ\u0000\u0000", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R"),
+                HandWrittenPdf.Stream("ÿ\u0000\u0000ÿ", " /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Matte [0 0 0]"),
+            ]);
+
+        AssertColor(Pixel(image, 25, 75), 255, 0, 0);
+        AssertColor(Pixel(image, 75, 75), 255, 255, 255);
+        AssertColor(Pixel(image, 25, 25), 255, 255, 255);
+        AssertColor(Pixel(image, 75, 25), 255, 0, 0);
+    }
+
     private static Image<Rgba32> Render(PdfDocument document) => PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new PdfRenderOptions { UseSystemFonts = false });
 
     /// <summary>Gets a Type 3 font whose glyph of A is a square of the glyph space, its procedure being the object <paramref name="procedure"/>.</summary>

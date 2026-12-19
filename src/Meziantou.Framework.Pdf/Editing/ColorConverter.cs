@@ -42,6 +42,10 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     private static readonly PdfName BackgroundColor = PdfName.Create("BG");
     private static readonly PdfName InteriorColor = PdfName.Create("IC");
     private static readonly PdfName Color = PdfName.Create("C");
+    private static readonly PdfName CharProcs = PdfName.Create("CharProcs");
+    private static readonly PdfName DefaultAppearance = PdfName.Create("DA");
+    private static readonly PdfName SoftMaskGroup = PdfName.Create("G");
+    private const int MaxSpaceDepth = 8;
 
     // The entries of an image dictionary that describe its samples: the converted image has its own
     private static readonly HashSet<PdfName> SampleEntries =
@@ -59,6 +63,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     private readonly HashSet<PdfDictionary> _shadings = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfDictionary> _groups = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _keptColorSet = new(StringComparer.Ordinal);
+    private readonly Dictionary<EditRun, PdfName> _patternSpaceNames = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _keptColors = [];
 
     public ColorConverter(PdfDocument document, PdfDeviceColorSpace target, PdfColorConversionOptions options)
@@ -138,7 +143,10 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             }
         }
 
-        // The content streams the pages do not paint directly: the patterns, the glyphs of the Type 3 fonts and the appearances
+        // The glyphs of the Type 3 fonts use the resources of their font, or those of the content that shows them (9.6.4)
+        ConformanceWriter.ForEachResources(Document, ConvertType3Fonts);
+
+        // The content streams the pages do not paint directly: the patterns and the appearances
         foreach (var stream in ConformanceWriter.GetContentStreams(Document))
         {
             if (EditStream(stream, stream.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary, PdfMatrix.Identity))
@@ -150,6 +158,53 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
         }
 
         ConformanceWriter.ForEachResources(Document, ConvertResources);
+        if (Document.Catalog.GetResolved(PdfNames.AcroForm) is PdfDictionary form)
+        {
+            CheckDefaultAppearance(form);
+        }
+    }
+
+    private void ConvertType3Fonts(PdfDictionary resources)
+    {
+        if (resources.GetResolved(PdfNames.Font) is not PdfDictionary fonts)
+            return;
+
+        foreach (var (_, value) in fonts)
+        {
+            if (PdfReference.ResolveIfReference(value) is not PdfDictionary font || font.GetName(PdfNames.Subtype) != PdfNames.Type3 || font.GetResolved(CharProcs) is not PdfDictionary procedures)
+                continue;
+
+            var fontResources = font.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources;
+            foreach (var (_, procedure) in procedures)
+            {
+                if (PdfReference.ResolveIfReference(procedure) is PdfStream stream && EditStream(stream, fontResources, PdfMatrix.Identity))
+                {
+                    ContentStreamCount++;
+                }
+            }
+        }
+    }
+
+    /// <summary>Reports the colors of a default appearance string (12.7.4.3), which the conversion keeps, when they are not in the target.</summary>
+    private void CheckDefaultAppearance(PdfDictionary dictionary)
+    {
+        if (dictionary.GetResolved(DefaultAppearance) is not PdfString value)
+            return;
+
+        var target = _target switch
+        {
+            PdfDeviceColorSpace.Gray => "g",
+            PdfDeviceColorSpace.Rgb => "rg",
+            _ => "k",
+        };
+        foreach (var token in value.ToText().Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token is "g" or "rg" or "k" && token != target)
+            {
+                Keep("Kept the colors of the default appearances (/DA) of the form fields");
+                return;
+            }
+        }
     }
 
     protected override bool OnOperator(EditRun run, string name, List<PdfObject> operands)
@@ -202,7 +257,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
         if (decoded is null)
             return false;
 
-        var (samples, alpha) = ConvertPixels(decoded.Image);
+        var (samples, alpha) = ConvertPixels(decoded.Image, IsDeviceGray(image.Dictionary.GetResolved(PdfNames.ColorSpace) ?? PdfNull.Instance));
         if (alpha is not null)
         {
             // An inline image has no soft mask: the transparency of its color key mask would be lost
@@ -235,16 +290,14 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
     private bool ConvertDeviceColor(EditRun run, bool stroke, PdfDeviceColorSpace source, List<PdfObject> operands)
     {
-        if (source == _target)
-            return false;
-
-        var space = source switch
+        var deviceName = source switch
         {
-            PdfDeviceColorSpace.Gray => RenderColorSpace.Gray,
-            PdfDeviceColorSpace.Rgb => RenderColorSpace.Rgb,
-            _ => RenderColorSpace.Cmyk,
+            PdfDeviceColorSpace.Gray => PdfNames.DeviceGray,
+            PdfDeviceColorSpace.Rgb => PdfNames.DeviceRGB,
+            _ => PdfNames.DeviceCMYK,
         };
-        if (!TryReadNumbers(operands, space.ComponentCount, out var components))
+        var (kind, space, _, _) = GetSpace(deviceName, run.Resources);
+        if (kind != SpaceKind.Convert || !TryReadNumbers(operands, space!.ComponentCount, out var components))
             return false;
 
         EmitColor(run, stroke, ConvertColor(space, components, source == PdfDeviceColorSpace.Gray));
@@ -262,8 +315,15 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
                 EmitColor(run, stroke, ConvertColor(space!, space!.GetInitialColor(), IsDeviceGray(value)));
                 return true;
             case SpaceKind.Pattern when baseKind == SpaceKind.Convert:
-                // An uncolored tiling pattern: its color is given in the base color space, converted to the target
-                run.Emit(name, new PdfArray { Pattern, TargetName });
+                // An uncolored tiling pattern: its color is given in the base color space, converted to the target. The
+                // operators take the name of a color space of the resources (8.6.8)
+                if (!_patternSpaceNames.TryGetValue(run, out var patternSpace))
+                {
+                    patternSpace = run.AddResource(PdfNames.ColorSpace, new PdfArray { Pattern, TargetName });
+                    _patternSpaceNames.Add(run, patternSpace);
+                }
+
+                run.Emit(name, patternSpace);
                 return true;
             default:
                 return false;
@@ -274,6 +334,10 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     {
         var stroke = name is "SC" or "SCN";
         var value = stroke ? run.State.StrokeColorSpace : run.State.FillColorSpace;
+        if (stroke ? run.State.StrokeColorSpaceInherited : run.State.FillColorSpaceInherited)
+        {
+            run.UsesInheritedState = true;
+        }
         var (kind, space, baseKind, baseSpace) = GetSpace(value, run.Resources);
         if (kind == SpaceKind.Convert)
         {
@@ -382,7 +446,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     }
 
     /// <summary>Converts the pixels of a decoded image to 8-bit samples of the target, with the alpha when some pixels are not opaque.</summary>
-    private (byte[] Samples, byte[]? Alpha) ConvertPixels(Image<Rgba32> image)
+    private (byte[] Samples, byte[]? Alpha) ConvertPixels(Image<Rgba32> image, bool deviceGray)
     {
         var count = image.Width * image.Height;
         var rgb = new byte[count * 3];
@@ -412,6 +476,17 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             return (rgb, alpha);
 
         var samples = new byte[count * TargetComponents];
+
+        // The grays of a DeviceGray image become the black ink alone, as the gray colors of the content
+        if (_target == PdfDeviceColorSpace.Cmyk && _options.PreserveBlack && deviceGray)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                samples[(4 * i) + 3] = (byte)(255 - rgb[3 * i]);
+            }
+
+            return (samples, alpha);
+        }
         if (_cmyk is null)
         {
             _transform!.Convert(rgb, samples);
@@ -467,23 +542,30 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     /// <summary>Gets what becomes of the colors of a color space: its kind, the color space to read its colors, and the base of a pattern color space.</summary>
     private SpaceInfo GetSpace(PdfObject value, PdfDictionary? resources, int depth = 0)
     {
+        // A color space can refer to itself, by a name of the resources or by the base of an array
+        if (depth > MaxSpaceDepth)
+        {
+            Keep("Kept the colors of a color space nested too deeply");
+            return new SpaceInfo(SpaceKind.Keep, null);
+        }
+
         var resolved = PdfReference.ResolveIfReference(value);
         if (resolved is PdfName name)
         {
             switch (name.Value)
             {
                 case "DeviceGray" or "G":
-                    return new SpaceInfo(_target == PdfDeviceColorSpace.Gray ? SpaceKind.Target : SpaceKind.Convert, RenderColorSpace.Gray);
+                    return GetDeviceSpace(PdfDeviceColorSpace.Gray, RenderColorSpace.Gray, resources);
                 case "DeviceRGB" or "RGB":
-                    return new SpaceInfo(_target == PdfDeviceColorSpace.Rgb ? SpaceKind.Target : SpaceKind.Convert, RenderColorSpace.Rgb);
+                    return GetDeviceSpace(PdfDeviceColorSpace.Rgb, RenderColorSpace.Rgb, resources);
                 case "DeviceCMYK" or "CMYK":
-                    return new SpaceInfo(_target == PdfDeviceColorSpace.Cmyk ? SpaceKind.Target : SpaceKind.Convert, RenderColorSpace.Cmyk);
+                    return GetDeviceSpace(PdfDeviceColorSpace.Cmyk, RenderColorSpace.Cmyk, resources);
                 case "Pattern":
                     return new SpaceInfo(SpaceKind.Pattern, null);
             }
 
             // A named color space of the resources
-            if (depth > 0 || resources?.Get<PdfDictionary>(PdfNames.ColorSpace)?[name] is not { } named)
+            if (resources?.Get<PdfDictionary>(PdfNames.ColorSpace)?[name] is not { } named)
             {
                 Keep("Kept the colors of the color space /" + name.Value + ", which the resources do not define");
                 return new SpaceInfo(SpaceKind.Keep, null);
@@ -530,6 +612,27 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets what becomes of the colors of a device color space: a default color space of the resources replaces it (8.6.5.6),
+    /// and its colors are converted even in the target, whose default color space the conversion removes.
+    /// </summary>
+    private SpaceInfo GetDeviceSpace(PdfDeviceColorSpace family, RenderColorSpace device, PdfDictionary? resources)
+    {
+        try
+        {
+            var space = RenderColorSpace.ResolveDevice(device, resources, _cache);
+            if (!ReferenceEquals(space, device))
+                return new SpaceInfo(SpaceKind.Convert, space);
+        }
+        catch (PdfResourceLimitException)
+        {
+            Keep("Kept the colors of a default color space that cannot be read");
+            return new SpaceInfo(SpaceKind.Keep, null);
+        }
+
+        return new SpaceInfo(_target == family ? SpaceKind.Target : SpaceKind.Convert, device);
+    }
+
     private void Keep(string description)
     {
         if (_keptColorSet.Add(description))
@@ -540,6 +643,28 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
     private void ConvertResources(PdfDictionary resources)
     {
+        // The colors of the target the conversion writes are not replaced by a default color space
+        if (resources.GetResolved(PdfNames.ColorSpace) is PdfDictionary colorSpaces)
+        {
+            colorSpaces.Remove(PdfName.Create(_target switch
+            {
+                PdfDeviceColorSpace.Gray => "DefaultGray",
+                PdfDeviceColorSpace.Rgb => "DefaultRGB",
+                _ => "DefaultCMYK",
+            }));
+        }
+
+        if (resources.GetResolved(PdfNames.ExtGState) is PdfDictionary states)
+        {
+            foreach (var (_, value) in states)
+            {
+                if (PdfReference.ResolveIfReference(value) is PdfDictionary state && state.GetResolved(PdfNames.SMask) is PdfDictionary softMask && softMask.ContainsKey(SoftMaskGroup))
+                {
+                    Keep("Kept the colors of the soft masks of the graphics states");
+                }
+            }
+        }
+
         if (resources.GetResolved(PdfNames.XObject) is PdfDictionary xobjects)
         {
             foreach (var (_, value) in xobjects)
@@ -655,7 +780,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
             return;
         }
 
-        var (samples, alpha) = ConvertPixels(decoded.Image);
+        var (samples, alpha) = ConvertPixels(decoded.Image, IsDeviceGray(dictionary.GetResolved(PdfNames.ColorSpace) ?? PdfNull.Instance));
         var softMaskImage = alpha is not null && smask is null ? new PdfImage(decoded.Width, decoded.Height, PdfDeviceColorSpace.Gray, 8, alpha, filter: null, iccProfile: null, softMask: null) : null;
         PdfImage image;
         if (softMaskImage is null && filters.Count > 0 && filters[^1] == PdfNames.DCTDecode)
@@ -714,13 +839,20 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
         try
         {
             var function = RenderFunction.Read(functionObject, _cache);
+            var inputs = type == 1 ? 2 : 1;
+            if (function.InputCount != inputs)
+            {
+                Keep("Kept a shading whose function does not take the inputs of its type");
+                return;
+            }
+
             if (function.OutputCount < space!.ComponentCount)
             {
                 Keep("Kept a shading whose function does not give the colors of its color space");
                 return;
             }
 
-            sampled = CreateSampledFunction(function, space, type == 1 ? 2 : 1);
+            sampled = CreateSampledFunction(function, space, inputs);
         }
         catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException or PdfResourceLimitException)
         {
@@ -792,6 +924,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     /// <summary>Converts the colors of an annotation: given by the number of their components, gray, RGB or CMYK (12.5.2).</summary>
     private bool ConvertAnnotation(PdfDictionary annotation)
     {
+        CheckDefaultAppearance(annotation);
         var changed = ConvertColorArray(annotation, Color);
         changed |= ConvertColorArray(annotation, InteriorColor);
         if (annotation.GetResolved(AppearanceCharacteristics) is PdfDictionary characteristics)

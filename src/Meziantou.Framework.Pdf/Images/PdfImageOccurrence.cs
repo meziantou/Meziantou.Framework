@@ -178,6 +178,13 @@ public sealed class PdfImageOccurrence
     /// <summary>Gets the index of the operator of the content of the page that paints the image: its <c>Do</c> or <c>BI</c>, or the <c>Do</c> of the form that contains it.</summary>
     internal int OperationIndex { get; private set; } = -1;
 
+    /// <summary>Gets the number of placements of the same image before this one in the same operator of the page (<see cref="OperationIndex"/>): a form can paint an image several times.</summary>
+    internal int Ordinal { get; set; }
+
+    /// <summary>Gets a value indicating whether two placements paint the same image: the same image XObject, or an inline image with the same data.</summary>
+    internal bool IsSameImage(PdfStream? stream, ReadOnlySpan<byte> inlineData)
+        => _stream is not null ? ReferenceEquals(_stream, stream) : stream is null && EncodedData.Span.SequenceEqual(inlineData);
+
     internal PdfImageOccurrence WithOperation(int operation)
     {
         OperationIndex = operation;

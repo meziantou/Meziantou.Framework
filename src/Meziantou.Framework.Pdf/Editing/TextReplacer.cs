@@ -58,6 +58,11 @@ internal sealed class TextReplacer : ContentEditor
         _probing = false;
         foreach (var edit in _edits)
         {
+            Array.Clear(edit.Claimed);
+        }
+
+        foreach (var edit in _edits)
+        {
             if (edit.Failure is null && edit.Found.Any(found => !found))
             {
                 edit.Failure = PdfTextReplaceFailureKind.GlyphsNotFound;
@@ -88,11 +93,16 @@ internal sealed class TextReplacer : ContentEditor
 
     private static (long X, long Y) GetKey(double x, double y) => ((long)Math.Round(x / OriginTolerance, MidpointRounding.AwayFromZero), (long)Math.Round(y / OriginTolerance, MidpointRounding.AwayFromZero));
 
-    /// <summary>Finds the glyph of a match at an origin, if any.</summary>
-    private (MatchEdit Edit, int Index)? FindTarget(PdfPoint origin, double fontSize)
+    /// <summary>
+    /// Finds the glyph of a match a glyph of the content is: at the same origin, with the same size and the same text, and
+    /// not yet found in this pass (the same text painted twice at the same place is two glyphs).
+    /// </summary>
+    private (MatchEdit Edit, int Index)? FindTarget(PdfPoint origin, double fontSize, string? text)
     {
         if (!double.IsFinite(origin.X) || !double.IsFinite(origin.Y))
             return null;
+
+        text = ExpandLigatures(text);
 
         var (keyX, keyY) = GetKey(origin.X, origin.Y);
         for (var dx = -1; dx <= 1; dx++)
@@ -105,13 +115,45 @@ internal sealed class TextReplacer : ContentEditor
                 foreach (var target in list)
                 {
                     var glyph = target.Edit.Match.Glyphs[target.Index];
+                    // The glyph of the match is shown by the same operator of the page: the Do of a form for its text
+                    if (target.Edit.Claimed[target.Index] || (glyph.OperationIndex >= 0 && glyph.OperationIndex != PageOperation) || !string.Equals(ExpandLigatures(glyph.Text), text, StringComparison.Ordinal))
+                        continue;
+
                     if (Math.Abs(glyph.Origin.X - origin.X) <= OriginTolerance && Math.Abs(glyph.Origin.Y - origin.Y) <= OriginTolerance && Math.Abs(glyph.FontSize - fontSize) <= Math.Max(0.01, fontSize * 0.001))
+                    {
+                        target.Edit.Claimed[target.Index] = true;
                         return target;
+                    }
                 }
             }
         }
 
         return null;
+    }
+
+    /// <summary>Replaces the Latin ligatures of the Alphabetic Presentation Forms block by their letters, as the text extraction can.</summary>
+    private static string? ExpandLigatures(string? text)
+    {
+        if (text is null || text.AsSpan().IndexOfAnyInRange('ﬀ', 'ﬆ') < 0)
+            return text;
+
+        var builder = new System.Text.StringBuilder(text.Length + 4);
+        foreach (var c in text)
+        {
+            builder.Append(c switch
+            {
+                'ﬀ' => "ff",
+                'ﬁ' => "fi",
+                'ﬂ' => "fl",
+                'ﬃ' => "ffi",
+                'ﬄ' => "ffl",
+                'ﬅ' => "ſt",
+                'ﬆ' => "st",
+                _ => null,
+            } ?? c.ToString());
+        }
+
+        return builder.ToString();
     }
 
     protected override bool OnShowText(EditRun run, TextShow show)
@@ -128,13 +170,18 @@ internal sealed class TextReplacer : ContentEditor
         for (var i = 0; i < show.Glyphs.Count; i++)
         {
             Charge(1);
-            if (FindTarget(show.Glyphs[i].Origin, fontSize) is not { } target || target.Edit.Failure is not null)
+            if (FindTarget(show.Glyphs[i].Origin, fontSize, font.GetText(show.Glyphs[i].Code)) is not { } target || target.Edit.Failure is not null)
                 continue;
 
             if (_probing)
             {
                 target.Edit.Found[target.Index] = true;
-                if (font.IsVertical)
+                if (run.InReplacementText)
+                {
+                    // The text of a sequence with a replacement text is its /ActualText, which the glyphs do not change
+                    target.Edit.Failure = PdfTextReplaceFailureKind.GlyphsNotFound;
+                }
+                else if (font.IsVertical)
                 {
                     target.Edit.Failure = PdfTextReplaceFailureKind.VerticalText;
                 }
@@ -235,6 +282,7 @@ internal sealed class TextReplacer : ContentEditor
         }
 
         var glyphIndex = 0;
+        var moved = 0d;
         var itemCount = show.Operands[^1] is PdfArray array ? array.Count : 1;
         for (var item = 0; item < itemCount; item++)
         {
@@ -290,6 +338,10 @@ internal sealed class TextReplacer : ContentEditor
                         // The replacement and the removed glyph together move as far as the glyph did
                         Move(glyph.AdvanceX - replacementWidth);
                     }
+                    else
+                    {
+                        moved += glyph.AdvanceX - replacementWidth;
+                    }
                 }
 
                 glyphIndex++;
@@ -301,6 +353,8 @@ internal sealed class TextReplacer : ContentEditor
             }
         }
 
+        // The glyphs that follow in the operator moved: the text that follows the operator starts where it did
+        Move(moved);
         Flush();
     }
 
@@ -354,10 +408,11 @@ internal sealed class TextReplacer : ContentEditor
 
         if (edit.UsesFallback)
         {
-            // The character spacing applies to each glyph; the word spacing is left out, as it applies to the single-byte
-            // spaces only, which an embedded font does not have
+            // The character spacing applies to each glyph, the word spacing to the single-byte code 32 (9.3.3): the spaces of
+            // a standard font, whose codes are single bytes; an embedded font is written with two-byte codes
             var glyphs = edit.Replacement.Count(character => !char.IsLowSurrogate(character));
-            return (_options.FallbackFont!.GetTextWidth(edit.Replacement, state.FontSize) + (state.CharacterSpacing * glyphs)) * state.HorizontalScaling;
+            var spaces = _options.FallbackFont is Fonts.StandardPdfFont ? codes.Count(code => code == 32) : 0;
+            return (_options.FallbackFont!.GetTextWidth(edit.Replacement, state.FontSize) + (state.CharacterSpacing * glyphs) + (state.WordSpacing * spaces)) * state.HorizontalScaling;
         }
 
         var width = 0d;
@@ -381,6 +436,9 @@ internal sealed class TextReplacer : ContentEditor
         public string Replacement { get; } = replacement;
 
         public bool[] Found { get; } = new bool[match.Glyphs.Count];
+
+        /// <summary>Gets which glyphs a glyph of the content was found for in the current pass.</summary>
+        public bool[] Claimed { get; } = new bool[match.Glyphs.Count];
 
         public PdfTextReplaceFailureKind? Failure { get; set; }
 

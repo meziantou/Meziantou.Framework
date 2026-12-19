@@ -130,6 +130,25 @@ internal sealed class CMap
         return (value, Math.Max(1, shortest));
     }
 
+    /// <summary>Enumerates the codes a ToUnicode CMap maps to a text: its single codes and the codes of its ranges, in the order of the CMap.</summary>
+    /// <param name="maxCount">The most codes to enumerate.</param>
+    public IEnumerable<(uint Code, int Length)> EnumerateUnicodeCodes(int maxCount)
+    {
+        var count = 0;
+        foreach (var (length, low, high, _, _) in _unicode.Entries)
+        {
+            for (var code = low; ; code++)
+            {
+                if (count++ >= maxCount)
+                    yield break;
+
+                yield return (code, length);
+                if (code == high)
+                    break;
+            }
+        }
+    }
+
     /// <summary>Gets the text of a code of a ToUnicode CMap, or <see langword="null"/>.</summary>
     public string? GetUnicode(uint code, int length)
     {

@@ -116,6 +116,9 @@ public sealed class PdfImageOccurrence
     /// <summary>Gets the limits of the decoding of the data.</summary>
     internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
 
+    /// <summary>Gets the stream of the image XObject, or <see langword="null"/> for an inline image.</summary>
+    internal PdfStream? Stream => _stream;
+
     internal static PdfImageOccurrence FromXObject(PdfPage page, PdfMatrix matrix, PdfStream stream, string name, PdfReference? reference, PdfDictionary? resources)
     {
         return new PdfImageOccurrence(page, matrix, stream.Dictionary, stream.EncodedData, resources, stream, inlineDictionary: null)

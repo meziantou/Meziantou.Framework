@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.TestHarness;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -2609,5 +2610,273 @@ public sealed class PdfPageTests
                 Assert.Equal(x < 50 ? 255 : before.Frames[0][x, 50].G, after.Frames[0][x, 50].G);
             }
         }
+    }
+
+    [Fact]
+    public void Example_ReplaceText()
+    {
+        var document = new PdfDocument();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Status: Draft", font, 12, 72, 720);
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("This Draft is confidential", font, 12, 72, 720);
+
+        #region Pdf_ReplaceText
+        // Shows another text in place of every occurrence, in the same font and size
+        var result = document.ReplaceText("Draft", "Final");
+        var edited = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal(2, result.ReplacedCount);
+        Assert.Equal("Status: Final", edited.Pages[0].ExtractText());
+        #endregion
+
+        Assert.Empty(result.SkippedMatches);
+        Assert.Equal("This Final is confidential", edited.Pages[1].ExtractText());
+    }
+
+    [Fact]
+    public void Example_ReplaceTextGroups()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Total: 120 EUR", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 720);
+
+        #region Pdf_ReplaceTextGroups
+        // The replacement refers to the groups of the regular expression
+        var pattern = new Regex(@"(?<amount>[0-9]+) EUR", RegexOptions.None, TimeSpan.FromSeconds(1));
+        document.ReplaceText(pattern, "${amount} USD");
+        #endregion
+
+        Assert.Equal("Total: 120 USD", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ReplaceText_KeepsTheFollowingGlyphsInPlace()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hello world) Tj ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        var result = document.Pages[0].ReplaceText("Hello", "Hi");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hi world", Regex.Replace(read.ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+        Assert.Equal(10, FindGlyph(read, "H").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_MoveFollowingText()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hello world) Tj ET");
+        var page = document.Pages[0];
+        var w = FindGlyph(page, "w").Origin;
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var difference = font.GetTextWidth("Hello", 10) - font.GetTextWidth("Hi", 10);
+
+        page.ReplaceText("Hello", "Hi", options: new PdfTextReplaceOptions { Fit = PdfTextReplacementFit.MoveFollowingText });
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hi world", read.ExtractText());
+        Assert.Equal(w.X - difference, FindGlyph(read, "w").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_CompressAWiderReplacement()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hi world) Tj ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        document.Pages[0].ReplaceText("Hi", "Hey", options: new PdfTextReplaceOptions { Fit = PdfTextReplacementFit.Compress });
+
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Hey world", read.ExtractText());
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+        var glyphs = read.ExtractTextLayout().Lines[0].Glyphs;
+        Assert.True(glyphs.First(glyph => glyph.Text == "y").End.X <= w.X - 2.7 + 0.001);
+        Assert.Contains(" Tz", Encoding.ASCII.GetString(read.GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReplaceText_AMatchSpanningSeveralOperators()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Hel) Tj [(lo) -250 (world)] TJ ET");
+        var w = FindGlyph(document.Pages[0], "w").Origin;
+
+        var result = document.Pages[0].ReplaceText("Hello", "Bye");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Bye world", Regex.Replace(read.ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(w.X, FindGlyph(read, "w").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void DeleteText_KeepsTheOtherGlyphs()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Code: secret 42) Tj ET");
+        var digit = FindGlyph(document.Pages[0], "4").Origin;
+
+        var result = document.DeleteText("secret ");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("secret", read.ExtractText(), StringComparison.Ordinal);
+        Assert.Equal(digit.X, FindGlyph(read, "4").Origin.X, 0.001);
+    }
+
+    [Fact]
+    public void ReplaceText_InAFormPaintedByTwoPages_ChangesOnlyThePage()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /X1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /X1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("/X1 Do"))
+            .Add(6, HandWrittenPdf.Stream("BT /F1 10 Tf 10 100 Td (Header text) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources << /Font << /F1 7 0 R >> >>"))
+            .Add(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        var result = document.Pages[0].ReplaceText("Header", "Footer");
+
+        Assert.Equal(1, result.ReplacedCount);
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal("Footer text", read.Pages[0].ExtractText());
+        Assert.Equal("Header text", read.Pages[1].ExtractText());
+    }
+
+    [Fact]
+    public void ReplaceText_ASubsetFontWithoutTheGlyphs_UsesTheFallbackFont()
+    {
+        var builder = new PdfDocument();
+        builder.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("Hello world", PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), 12, 72, 720);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        // The subset has the glyphs of "Hello world" only
+        var low = document.Pages[0].ReplaceText("world", "low");
+        Assert.Equal(1, low.ReplacedCount);
+        Assert.Equal("Hello low", Regex.Replace(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+
+        var skipped = document.Pages[0].ReplaceText("Hello", "Bye");
+        Assert.Equal(PdfTextReplaceFailureKind.CannotEncode, Assert.Single(skipped.SkippedMatches).Reason);
+
+        var replaced = document.Pages[0].ReplaceText("Hello", "Bye", options: new PdfTextReplaceOptions { FallbackFont = PdfFont.GetStandardFont(PdfStandardFont.Helvetica) });
+        Assert.Equal(1, replaced.ReplacedCount);
+        Assert.Equal("Bye low", Regex.Replace(PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), " +", " ", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void ReplaceText_TheDocumentCanBeSavedIncrementally()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (Version 1) Tj ET");
+
+        document.ReplaceText("1", "2");
+
+        using var stream = new MemoryStream();
+        document.SaveIncremental(stream);
+        Assert.Equal("Version 2", PdfDocument.Open(stream.ToArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void Example_ReplaceImage()
+    {
+        using var red = new Image<Rgba32>(4, 2, new Rgba32(255, 0, 0, 255));
+        var builder = new PdfDocument();
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(PdfImage.FromImage(red), 10, 20, 100, 50);
+        var document = PdfDocument.Open(builder.ToByteArray());
+        using var blue = new Image<Rgba32>(10, 10, new Rgba32(0, 0, 255, 255));
+
+        #region Pdf_ReplaceImage
+        // Shows another image at the place of the first image of the page; Fit keeps its proportions
+        var page = document.Pages[0];
+        var logo = page.GetImages()[0];
+        page.ReplaceImage(logo, PdfImage.FromImage(blue), PdfImageFit.Fit);
+        #endregion
+
+        var image = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages());
+        Assert.Equal(10, image.Width);
+        Assert.Equal(35, image.Bounds.Left, 0.001);
+        Assert.Equal(85, image.Bounds.Right, 0.001);
+        Assert.Equal(20, image.Bounds.Bottom, 0.001);
+        Assert.Equal(70, image.Bounds.Top, 0.001);
+    }
+
+    [Theory]
+    [InlineData(PdfImageFit.Stretch, 10, 110, 20, 70)]
+    [InlineData(PdfImageFit.Fill, 10, 110, -5, 95)]
+    public void ReplaceImage_Fit(PdfImageFit fit, double left, double right, double bottom, double top)
+    {
+        using var red = new Image<Rgba32>(4, 2, new Rgba32(255, 0, 0, 255));
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A5);
+        page.CreateContentBuilder().DrawImage(PdfImage.FromImage(red), 10, 20, 100, 50);
+        using var blue = new Image<Rgba32>(10, 10, new Rgba32(0, 0, 255, 255));
+
+        Assert.True(page.ReplaceImage(page.GetImages()[0], PdfImage.FromImage(blue), fit));
+
+        var bounds = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Bounds;
+        Assert.Equal(new PdfRectangle(left, bottom, right, top), new PdfRectangle(Math.Round(bounds.Left, 3), Math.Round(bounds.Bottom, 3), Math.Round(bounds.Right, 3), Math.Round(bounds.Top, 3)));
+    }
+
+    [Fact]
+    public void RemoveImage_AnInlineImageAndAnImageOfAForm()
+    {
+        using var pixels = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var pdfImage = PdfImage.FromImage(pixels);
+        var builder = new PdfDocument();
+        var content = builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(pdfImage, 10, 20, 100, 50);
+        var logo = builder.CreateForm(new PdfRectangle(0, 0, 10, 10));
+        logo.CreateContentBuilder().DrawImage(pdfImage, 0, 0, 10, 10);
+        content.Translate(200, 300).DrawForm(logo);
+        content.AppendRawContent("q 5 0 0 5 300 300 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 80> EI Q"u8);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawForm(logo);
+        var document = PdfDocument.Open(builder.ToByteArray());
+        var page = document.Pages[0];
+        var images = page.GetImages();
+        Assert.HasCount(3, images);
+
+        Assert.True(page.RemoveImage(images.Single(image => image.IsInline)));
+        Assert.True(page.RemoveImage(page.GetImages().Single(image => image.Bounds.Left > 100)));
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(10, Assert.Single(read.Pages[0].GetImages()).Bounds.Left, 0.001);
+
+        // The form keeps its image on the other page
+        Assert.Single(read.Pages[1].GetImages());
+    }
+
+    [Fact]
+    public void ReplaceImage_AnOccurrenceOfAnotherPage_Throws()
+    {
+        using var pixels = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 10, 20, 100, 50);
+        var other = document.Pages.Add(PdfSize.A5);
+
+        Assert.Throws<ArgumentException>(() => other.RemoveImage(document.Pages[0].GetImages()[0]));
+    }
+
+    [Fact]
+    public void Example_ReplaceAndRemoveImageEverywhere()
+    {
+        using var red = new Image<Rgba32>(2, 2, new Rgba32(255, 0, 0, 255));
+        using var blue = new Image<Rgba32>(3, 3, new Rgba32(0, 0, 255, 255));
+        var builder = new PdfDocument();
+        var image = PdfImage.FromImage(red);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(image, 10, 20, 100, 50);
+        builder.Pages.Add(PdfSize.A5).CreateContentBuilder().DrawImage(image, 10, 20, 100, 50);
+        var document = PdfDocument.Open(builder.ToByteArray());
+
+        #region Pdf_ReplaceImageEverywhere
+        // Every page that paints the image shows the new one
+        var reference = document.Pages[0].GetImages()[0].Reference!;
+        document.ReplaceImage(reference, PdfImage.FromImage(blue));
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.All(read.Pages, page => Assert.Equal(3, Assert.Single(page.GetImages()).Width));
+
+        Assert.Equal(2, document.RemoveImage(reference));
+        read = PdfDocument.Open(document.ToByteArray());
+        Assert.All(read.Pages, page => Assert.Empty(page.GetImages()));
     }
 }

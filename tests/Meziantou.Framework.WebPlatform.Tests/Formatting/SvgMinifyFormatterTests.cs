@@ -203,6 +203,8 @@ public sealed class SvgMinifyFormatterTests
     // The center of an arc that is almost half an ellipse would move by more than one unit: the arc needs more digits
     [InlineData("M 0 0 A 100.004 100.004 0 0 1 199.996 0", 2, "M0 0A100.004 100.004 0 0 1 199.996 0")]
     [InlineData("M 0 0 A 100.5 100.5 0 0 1 200 0", 0, "M0 0A100.5 100.5 0 0 1 200 0")]
+    // A thin half ellipse: its radii are scaled up in proportion to the distance between its ends, which the rounding keeps
+    [InlineData("M 99.256 4 A 083E-10 004 0 0 1 99.996 4", 2, "M99.26 4A83e-10 4 0 0 1 100 4")]
     // Only the ends of this arc have more digits
     [InlineData("M 0.123456 0 L 1.123456 0 V 5 H 0 V 0 A 100.004 100.004 0 0 1 199.996 0 L 200.123456 10.123456", 2, "M.12 0h1V5H0V0A100.004 100.004 0 0 1 199.996 0l.124 10.12")]
     // An arc whose radius is zero is a line

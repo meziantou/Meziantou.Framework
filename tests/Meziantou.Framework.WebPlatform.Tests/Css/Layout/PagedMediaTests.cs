@@ -949,6 +949,27 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("body { display: flex; flex-direction: column }", false)]
+    [InlineData("body { display: flex; flex-direction: column; min-height: 100vh }", false)]
+    [InlineData("", true)]
+    [InlineData("body { display: flex; flex-direction: column }", true)]
+    [InlineData("body { display: flex; flex-direction: column; min-height: 100vh }", true)]
+    public void Pages_ParagraphAfterAnEmptyBlockAtTheEndOfAPageIsLaidOutInTheWidthOfItsPage(string style, bool forcedBreak)
+    {
+        // The right pages are 284px wide, the left ones 344px: the empty paragraph in the nested blocks is placed after its margin,
+        // which crosses the end of the page (in a column flex container, the item contains it), the paragraph after it starts the
+        // next page (https://github.com/meziantou/Meziantou.Framework/issues/6682)
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 50px } @page :left { margin: 0 20px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            {{(forcedBreak ? "<p>x</p>" : "")}}<p style='height: 275px{{(forcedBreak ? "; break-before: page" : "")}}'></p><div><div><p></p></div></div><div><p id=b>b<br>c</p></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(forcedBreak ? 2 : 1, forcedBreak ? 284d : 344d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("html, body { height: 100% }")]
     public void Pages_ContentAfterAForcedBreakAtTheStartOfAPageThatFitsInItIsNotBroken(string style)

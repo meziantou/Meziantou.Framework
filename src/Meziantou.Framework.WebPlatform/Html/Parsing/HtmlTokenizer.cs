@@ -476,8 +476,12 @@ internal sealed class HtmlTokenizer
     // Token emitted by the state machine, waiting for the character run to be returned first
     private HtmlTagToken? _pendingTag;
 
-    /// <summary>A tag token released by the tree builder, reused for the next tag.</summary>
+    /// <summary>
+    /// The tag tokens released by the tree builder, reused for the next tags. There are two: the token of a formatting element
+    /// (e.g. &lt;a&gt;) is released while its end tag is processed, and the end tag token is released next.
+    /// </summary>
     private HtmlTagToken? _freeTag;
+    private HtmlTagToken? _freeTag2;
     private string _pendingComment = "";
     private string? _pendingDoctypeName;
     private string? _pendingDoctypePublicId;
@@ -801,9 +805,17 @@ internal sealed class HtmlTokenizer
             _pendingTokenType = HtmlTokenType.StartTag;
         }
 
-        if (_freeTag is { } tag)
+        if ((_freeTag ?? _freeTag2) is { } tag)
         {
-            _freeTag = null;
+            if (_freeTag is not null)
+            {
+                _freeTag = null;
+            }
+            else
+            {
+                _freeTag2 = null;
+            }
+
             tag.Name = name;
             tag.TagId = tagId;
             tag.SetAttributes(attributes);
@@ -823,7 +835,21 @@ internal sealed class HtmlTokenizer
     /// Called by the tree builder when it processed a tag token it does not keep: the token is reused for the next tag. A
     /// token is not released while it is processed, so a nested parse (e.g. document.write() from a script) uses other tokens.
     /// </summary>
-    public void ReleaseTag(HtmlTagToken tag) => _freeTag = tag;
+    public void ReleaseTag(HtmlTagToken tag)
+    {
+        // A token is only reused once: a token released twice would be the token of two tags
+        if (ReferenceEquals(tag, _freeTag) || ReferenceEquals(tag, _freeTag2))
+            return;
+
+        if (_freeTag is null)
+        {
+            _freeTag = tag;
+        }
+        else
+        {
+            _freeTag2 = tag;
+        }
+    }
 
     private void CreateTagToken(bool isEndTag)
     {

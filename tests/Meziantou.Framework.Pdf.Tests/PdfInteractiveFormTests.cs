@@ -264,6 +264,54 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Fact]
+    public void Example_RemoveField()
+    {
+        var document = PdfDocument.Open(CreateForm());
+        var annotationCount = document.Pages[0].Annotations.Count;
+
+        #region Pdf_RemoveField
+        // The field is removed from the form with its descendants, and their widgets from the pages
+        var field = document.Form.FindField("address")!;
+        document.Form.RemoveField(field);
+        #endregion
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Null(read.Form.FindField("address"));
+        Assert.Null(read.Form.FindField("address.city"));
+        Assert.Equal(["name", "agree", "size", "country", "colors", "id", "signature", "other"], read.Form.GetFields().Select(item => item.FullName));
+        Assert.HasCount(annotationCount - 1, read.Pages[0].Annotations);
+
+        // A radio button group: both widgets are removed
+        read.Form.RemoveField(read.Form.FindField("size")!);
+        Assert.HasCount(annotationCount - 3, read.Pages[0].Annotations);
+
+        // A signed signature field: the signature flags are recomputed
+        read.Form.Dictionary![PdfName.Create("SigFlags")] = PdfInteger.Get(3);
+        read.Form.RemoveField(read.Form.FindField("signature")!);
+        Assert.Null(read.Form.Dictionary[PdfName.Create("SigFlags")]);
+
+        // A field of another form
+        Assert.Throws<ArgumentException>(() => document.Form.RemoveField(read.Form.FindField("name")!));
+    }
+
+    [Fact]
+    public void ARemovedFieldLeavesTheCalculationOrder()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var a = document.Form.AddTextField(page, "a", new PdfRectangle(10, 10, 100, 30));
+        var b = document.Form.AddTextField(page, "b", new PdfRectangle(10, 40, 100, 60));
+        document.Form.Dictionary![PdfName.Create("CO")] = new PdfArray(a.Reference!, b.Reference!);
+
+        document.Form.RemoveField(a);
+        Assert.Equal(["b"], document.Form.CalculationOrder.Select(field => field.FullName));
+
+        document.Form.RemoveField(b);
+        Assert.Null(document.Form.Dictionary[PdfName.Create("CO")]);
+        Assert.Empty(document.Form.Fields);
+        Assert.Empty(page.Annotations);
+    }
+    [Fact]
     public void AFormWithoutSignatureIsRemovedWhenFlattened()
     {
         var document = new PdfDocument();

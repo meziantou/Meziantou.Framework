@@ -1,0 +1,86 @@
+---
+title: Trusted lists
+description: Check that the signer of a document is certified by a trust service of the EU trusted lists (ETSI TS 119 612), and whether the service is qualified.
+---
+
+The member states of the European Union publish the trust services they supervise in trusted lists (ETSI TS 119 612),
+and the European Commission publishes the list of these lists (LOTL). A certificate issued by a qualified certificate
+authority of a trusted list supports a qualified electronic signature or seal. `Meziantou.Framework.Pdf` reads the
+signatures; `Meziantou.Framework.Pdf.TrustedLists` reads the trusted lists and checks their XAdES signatures:
+
+```shell
+dotnet add package Meziantou.Framework.Pdf.TrustedLists
+```
+
+The types are in the [Meziantou.Framework.Pdf.TrustedLists](cref:Meziantou.Framework.Pdf.TrustedLists) namespace.
+
+## Verify a signature with a trusted list
+
+A trusted list is an [IPdfTrustServiceProvider](cref:Meziantou.Framework.Pdf.Signing.IPdfTrustServiceProvider): add it to
+[TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders), and [PdfSignatureVerifier](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier) builds the chain of the signer to the
+certificates of its services:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.TrustedLists.Tests/PdfTrustedListTests.cs;region=PdfTrustedLists_Verify;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The list of a territory, its signature checked with a certificate the list of trusted lists gives for it
+var trustedList = PdfTrustedLists.OpenSigned(listFile, [listSignerCertificate]);
+
+// The services of the list are trust anchors: the chain of the signer is built to the authority that issued it
+var verificationOptions = new PdfSignatureVerificationOptions();
+verificationOptions.TrustServiceProviders.Add(trustedList);
+var signature = PdfSignatureVerifier.Verify(signedFile, options: null, verificationOptions).Single();
+var isQualified = signature.IsValid && signature.IsTrusted == true && signature.TrustService?.IsQualified == true;
+```
+<!-- endref -->
+
+- [OpenSigned](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedLists.OpenSigned) checks the XAdES signature of the list with the certificates given, and throws
+  `CryptographicException` when the list is not signed by one of them. [PdfTrustedList.Load](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList.Load) reads a list without checking
+  its signature, for a list the application checked before.
+- The service of a certificate is the one that has the certificate of its issuer, or of an issuer of the chain the
+  signature embeds. [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService) gives its type, its status at the validation time of the signature (from the
+  history of the service), its name, its provider and its territory. The certificates of a service that is granted at
+  that time are trust anchors: a service that was withdrawn before the signature is not trusted.
+- [IsQualified](cref:Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus.IsQualified) is `true` for a granted qualified certificate authority (`CA/QC`) whose qualifiers
+  (`Qualifications` extensions, matched on the key usage and the policies of the certificate) do not mark the
+  certificate as not qualified or as a certificate for seals or website authentication, and for a qualified time stamp
+  authority (`TSA/QTST`). [Qualifiers](cref:Meziantou.Framework.Pdf.Signing.PdfTrustServiceStatus.Qualifiers) gives the qualifiers that apply.
+
+## Download the EU trusted lists
+
+[OpenEuAsync](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedLists.OpenEuAsync) downloads the list of trusted lists, checks its signature with pinned certificates, then
+downloads the list of each member state and checks it with the certificates the list of trusted lists gives for it:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.TrustedLists.Tests/PdfTrustedListTests.cs;region=PdfTrustedLists_OpenEu;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The certificates that sign the list of trusted lists are published in the Official Journal of the European Union
+var options = new PdfTrustedListOptions { ListOfTrustedListsUri = new Uri("https://lists.example.com/eu-lotl.xml") };
+options.ListOfTrustedListsSigningCertificateDigests.Add(pinnedDigest);
+var trustedLists = await PdfTrustedLists.OpenEuAsync(httpClient, options, XunitCancellationToken);
+
+// The lists are checked once, then saved: the application reads them back while they are up to date
+using var cache = new MemoryStream();
+trustedLists.Save(cache);
+cache.Position = 0;
+var cached = PdfTrustedListSet.Load(cache);
+```
+<!-- endref -->
+
+- Pin the certificates that sign the list of trusted lists: [ListOfTrustedListsSigningCertificates](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.ListOfTrustedListsSigningCertificates), or their SHA-256
+  digests in [ListOfTrustedListsSigningCertificateDigests](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.ListOfTrustedListsSigningCertificateDigests) (hexadecimal, colons and spaces ignored). The European
+  Commission publishes them in the Official Journal of the European Union, and they change: the library does not
+  include them, and [OpenEuAsync](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedLists.OpenEuAsync) throws `ArgumentException` without them.
+- The list of a member state that cannot be downloaded or whose signature is not valid is not trusted, and is reported in
+  [Failures](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Failures); the other lists are read. [Territories](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.Territories) restricts the lists to download.
+- [PdfTrustedListSet](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet) is a trust service provider for all the lists. [Save](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Save) and
+  [Load](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListSet.Load) keep the lists that were checked, so that they are not downloaded for each verification: download
+  them again before [NextUpdate](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedList.NextUpdate).
+
+## Check the signature of a list
+
+The signature of a list must be an enveloped XAdES signature of the whole list: one `ds:Signature` element, child of the
+root, with a reference to the document (enveloped signature and canonicalization transforms only) and a reference to its
+signed properties, whose signing certificate is the certificate of the signature. A list with another signature, two
+signatures, a reference to another element or duplicate identifiers is refused. The lists are read without DTD and
+without external entities, up to [MaxListSize](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedListOptions.MaxListSize).
+
+The signature check uses `SignedXml`, which is not compatible with trimming and native AOT.

@@ -295,7 +295,7 @@ internal static class CmsSignature
 
     internal static Oid GetOid(HashAlgorithmName algorithm) => new(GetOidValue(algorithm));
 
-    private static string GetOidValue(HashAlgorithmName algorithm) => algorithm.Name switch
+    public static string GetOidValue(HashAlgorithmName algorithm) => algorithm.Name switch
     {
         "SHA256" => Sha256Oid,
         "SHA384" => Sha384Oid,
@@ -602,7 +602,7 @@ internal static class CmsSignature
         _ => 32,
     };
 
-    private static byte[] EncodePssParameters(HashAlgorithmName hashAlgorithm)
+    public static byte[] EncodePssParameters(HashAlgorithmName hashAlgorithm)
     {
         var hash = GetOidValue(hashAlgorithm);
         var writer = new AsnWriter(AsnEncodingRules.DER);

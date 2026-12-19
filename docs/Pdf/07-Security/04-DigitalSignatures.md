@@ -1,6 +1,6 @@
 ---
 title: Digital signatures
-description: Sign a document with a certificate or a key outside the process (PAdES B-B to B-LTA), certify it or lock fields, show the signature, and verify the signatures, their trust and the changes made after them.
+description: Sign a document with a certificate, a key outside the process or a remote signing service (PAdES B-B to B-LTA), certify it or lock fields, show the signature, verify the signatures, their trust and the changes made after them, and remove them.
 ---
 
 A signature proves that the signed bytes of a document did not change since it was signed, and binds them to the
@@ -134,6 +134,48 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 - The library checks the signature value with the public key of the certificate before it writes it, and throws a
   `CryptographicException` when it is not valid (a wrong key, padding or digest), instead of writing an invalid signature.
 - `Sign` calls the external signer synchronously: use `SignAsync` when it does I/O.
+
+### Sign with a remote signing service (CSC)
+
+[PdfCscSigner](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner) is an external signer for the remote signing services that implement the API v2 of the
+Cloud Signature Consortium (CSC): the service holds the key of a credential and signs the digests the library gives it.
+[CreateAsync](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.CreateAsync) reads the certificates of the credential (`credentials/info`), and each signature authorizes the
+credential (`credentials/authorize`) then signs the digest (`signatures/signHash`):
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Csc;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A credential of a remote signing service (Cloud Signature Consortium API v2): the service holds the key
+var authorization = new PdfCscAuthorization
+{
+    AccessToken = "access-token", // the OAuth 2.0 access token the application got from the service
+    AuthorizationDataProvider = (request, cancellationToken) =>
+    {
+        // The credential asks for the authorization factors of the user, such as a PIN and a one-time password
+        IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => AskUser(item.Id), StringComparer.Ordinal);
+        return ValueTask.FromResult(values);
+    },
+};
+var signer = await PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), "credential-1", authorization, XunitCancellationToken);
+
+var options = new PdfSignatureOptions(signer.Certificate, signer) { Reason = "I approve this contract" };
+options.Certificates.AddRange(signer.Chain);
+var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken);
+```
+<!-- endref -->
+
+- [PdfCscAuthorization](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization) gives the OAuth 2.0 access token of the service
+  ([AccessToken](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessToken), or [AccessTokenProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessTokenProvider) to get a fresh one for each request). The application gets
+  the token: the library does not run the OAuth flows.
+- A credential with the `explicit` authorization mode asks for authorization factors, such as a PIN or a one-time
+  password: [AuthorizationObjects](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationObjects) and [AuthorizationExpression](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationExpression) describe them, and
+  [AuthorizationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AuthorizationDataProvider) returns their values for the digest to sign. A credential in the `implicit` mode is authorized
+  without them.
+- [SignatureActivationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.SignatureActivationDataProvider) gives the signature activation data (SAD) the application got itself, for
+  instance with an OAuth 2.0 flow for the `credential` scope: the credential is then not authorized again. A credential
+  in the `oauth2code` mode is authorized by the access token.
+- The signature algorithm is RSA (PKCS #1 v1.5 or PSS, from [RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding)) or ECDSA, from the key of the
+  certificate. A service error throws an `HttpRequestException` with the error the service returns, and an
+  `InvalidOperationException` when the key of the credential is disabled.
 
 ### Sign in two steps
 
@@ -396,6 +438,7 @@ var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.Re
 | [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) | Empty | The trusted root certificates |
 | [TrustMode](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustMode) | `CustomRootTrust` | `CustomRootTrust` trusts the roots of [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) only, `System` the roots of the system |
 | [ExtraCertificates](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.ExtraCertificates) | Empty | Intermediate certificates the document does not embed |
+| [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders) | Empty | The trust services, such as the [EU trusted lists](06-TrustedLists.md), whose certificates are trust anchors |
 | [CheckRevocationOnline](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.CheckRevocationOnline) | `false` | Checks online, with the system, the revocation of the certificates the data of the document does not cover, and downloads the missing certificates |
 | [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) | Now | The time the signatures without a trusted time stamp are checked at |
 
@@ -416,3 +459,34 @@ var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.Re
   signature itself: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) too, and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires
   evidence of the revocation status.
 - [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) does not depend on the trust: it means the same with and without verification options.
+- With [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders), the first provider that knows a service for the certificate of the signer gives
+  [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService): its status at the validation time, and whether it is qualified. The certificates of a
+  service that is granted are trust anchors of the chain, as [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots). See [Trusted lists](06-TrustedLists.md).
+
+## Remove signatures
+
+[PdfDocument.RemoveSignatures](cref:Meziantou.Framework.Pdf.PdfDocument.RemoveSignatures) removes the signatures of a document, for instance to edit a signed draft and sign it
+again:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_RemoveSignatures;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = PdfDocument.Open(signedFile);
+var result = document.RemoveSignatures();
+
+// A full save: an incremental save would keep the signed revision in the file
+var unsigned = document.ToByteArray();
+```
+<!-- endref -->
+
+- The signature fields stay in the form, unsigned, with an empty appearance: they can be signed again.
+  [RemoveFields](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveFields) removes them and their widgets instead.
+- The document time stamps are removed with their fields, unless [IncludeDocumentTimestamps](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.IncludeDocumentTimestamps) is `false`.
+- The certification of the document (the `DocMDP` and `UR3` entries of the permissions of the catalog) is removed, and
+  the signature flags of the form are computed again.
+- The document security store (the validation data of the signatures) is removed when no signature is left, unless
+  [RemoveValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveValidationData) is `false`.
+- [PdfSignatureRemovalResult](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalResult) gives the fields that were cleared and removed. Save the document in full
+  ([Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) or `ToByteArray`): an incremental save appends the changes, and the signed revision stays in the file.
+
+[PdfSignatureField.ClearSignature](cref:Meziantou.Framework.Pdf.PdfSignatureField.ClearSignature) removes the signature of one field, and keeps its lock (`/Lock`) and its
+seed values (`/SV`), which apply to the next signature.

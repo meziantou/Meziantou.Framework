@@ -174,4 +174,22 @@ document.Form.Flatten();
   fields these contain. The form is removed when no field is left.
 - The fields removed leave the calculation order of the form and the structure tree.
 
+## Remove a field
+
+[RemoveField](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.RemoveField) removes a field, its descendants and their widgets from the form and from the pages:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfInteractiveFormTests.cs;region=Pdf_RemoveField;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The field is removed from the form with its descendants, and their widgets from the pages
+var field = document.Form.FindField("address")!;
+document.Form.RemoveField(field);
+```
+<!-- endref -->
+
+- The field leaves the fields of its parent, or of the form, and the calculation order. The signature flags of the form
+  are computed again.
+- Removing a signed signature field removes its signature, and the certification it gives: save the document in full,
+  as an incremental save keeps the signed revision. To remove the signatures and keep the fields, see
+  [Remove signatures](../07-Security/04-DigitalSignatures.md#remove-signatures).
+
 To run the calculation and format scripts of a form, see [Form scripts](10-FormScripts.md).

@@ -501,6 +501,7 @@
     <Project Path="src/Meziantou.Framework.OpenTelemetryCollector.InMemory/Meziantou.Framework.OpenTelemetryCollector.InMemory.csproj" />
     <Project Path="src/Meziantou.Framework.OpenTelemetryCollector/Meziantou.Framework.OpenTelemetryCollector.csproj" />
     <Project Path="src/Meziantou.Framework.Pdf.JavaScript/Meziantou.Framework.Pdf.JavaScript.csproj" />
+    <Project Path="src/Meziantou.Framework.Pdf.TrustedLists/Meziantou.Framework.Pdf.TrustedLists.csproj" />
     <Project Path="src/Meziantou.Framework.Pdf.VectorGraphics/Meziantou.Framework.Pdf.VectorGraphics.csproj" />
     <Project Path="src/Meziantou.Framework.Pdf/Meziantou.Framework.Pdf.csproj" />
     <Project Path="src/Meziantou.Framework.PooledMemoryStream/Meziantou.Framework.PooledMemoryStream.csproj" />
@@ -736,6 +737,7 @@
     <Project Path="tests/Meziantou.Framework.Pdf.JavaScript.Tests/Meziantou.Framework.Pdf.JavaScript.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Pdf.TestHarness/Meziantou.Framework.Pdf.TestHarness.csproj" />
     <Project Path="tests/Meziantou.Framework.Pdf.Tests/Meziantou.Framework.Pdf.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.Pdf.TrustedLists.Tests/Meziantou.Framework.Pdf.TrustedLists.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Pdf.VectorGraphics.Tests/Meziantou.Framework.Pdf.VectorGraphics.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.PooledMemoryStream.Tests/Meziantou.Framework.PooledMemoryStream.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.ProcessWrapper.Tests/Meziantou.Framework.ProcessWrapper.Tests.csproj" />
@@ -904,6 +906,7 @@
     <Project Path="fuzz/Meziantou.Framework.Ntp.Fuzz/Meziantou.Framework.Ntp.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz/Meziantou.Framework.Pdf.TrustedLists.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.PooledMemoryStream.Fuzz/Meziantou.Framework.PooledMemoryStream.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.ProcessWrapper.Fuzz/Meziantou.Framework.ProcessWrapper.Fuzz.csproj" />

@@ -348,6 +348,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.ObjectMethodExecutor\Meziantou.Framework.ObjectMethodExecutor.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf\Meziantou.Framework.Pdf.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.JavaScript\Meziantou.Framework.Pdf.JavaScript.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.TrustedLists\Meziantou.Framework.Pdf.TrustedLists.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.VectorGraphics\Meziantou.Framework.Pdf.VectorGraphics.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.PooledMemoryStream\Meziantou.Framework.PooledMemoryStream.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.ProcessWrapper\Meziantou.Framework.ProcessWrapper.csproj" />
@@ -729,6 +730,7 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.ObjectMethodExecutor" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf.JavaScript" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Pdf.TrustedLists" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Pdf.VectorGraphics" />
     <TrimmerRootAssembly Include="Meziantou.Framework.PooledMemoryStream" />
     <TrimmerRootAssembly Include="Meziantou.Framework.ProcessWrapper" />

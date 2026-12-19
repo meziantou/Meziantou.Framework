@@ -3,3 +3,4 @@ description: A fully managed .NET library to create, read, modify, render and si
 packageIds:
 - Meziantou.Framework.Pdf
 - Meziantou.Framework.Pdf.JavaScript
+- Meziantou.Framework.Pdf.TrustedLists

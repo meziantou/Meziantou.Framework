@@ -644,7 +644,9 @@ internal sealed partial class ShaderCompiler
                 // rules of WGSL do not produce, is still locked: an interlocked operation needs an aligned address)
                 if (BitConverter.IsLittleEndian && address >= 0 && (address & 3) == 0)
                 {
-                    // GetAddress checked that the 4 bytes are in the range of the root
+                    // GetAddress checked that the 4 bytes are in the range of the root. The 64-bit atomicStoreMin/Max, which
+                    // locks the root, never accesses these bytes: WGSL accepts an atomic<vec2u> only in these functions, a
+                    // bufferView cannot contain an atomic, and the writable bindings of a dispatch cannot overlap
                     unsafe
                     {
                         RunInterlocked(ref Unsafe.As<byte, uint>(ref root.Data[address]), lane, lanes, writable, operation, values, comparands, result);

@@ -825,16 +825,14 @@ public sealed class FetchTests : IDisposable
             </script>
             """);
 
-        await WaitUntilAsync(() => document.Title == "opaque" && body.ChunksRead >= 256, () => document.Title + ":" + body.ChunksRead);
-        for (var i = 0; i < 20; i++)
-        {
-            _contexts.EventLoop.RunUntilIdle();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
+        // Each chunk is given to Fetch.js from a task, and the read of a chunk is an operation of the event loop: the event
+        // loop is idle once the reading pauses (polling the event loop would wait for a timer tick at each chunk)
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("opaque", document.Title);
         Assert.InRange(body.ChunksRead, 256, 257);
 
         TestScriptEngines.Evaluate(_engine, document.DefaultView!, "store()");
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => document.Title != "opaque", () => document.Title + ":" + body.ChunksRead);
         Assert.Equal("stored", document.Title);
         Assert.Equal(512, body.ChunksRead);

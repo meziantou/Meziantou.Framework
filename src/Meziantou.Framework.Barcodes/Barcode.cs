@@ -281,7 +281,7 @@ public sealed class Barcode
     /// shorter still for a GTIN of a variable measure trade item (starting with 9) followed by its weight
     /// (<c>310n</c>, <c>320n</c>) and a date (<c>11</c>, <c>13</c>, <c>15</c>, <c>17</c>), or by its price (<c>392n</c>, <c>393n</c>).
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="elements"/> is empty, contains <see langword="null"/>, or does not fit in a symbol.</exception>
+    /// <exception cref="ArgumentException"><paramref name="elements"/> is empty, contains <see langword="null"/> or data with a <c>#</c> (which only the application identifier <c>8010</c> allows), or does not fit in a symbol.</exception>
     public static Barcode CreateGs1DataBarExpanded(params ReadOnlySpan<Gs1Element> elements)
     {
         if (elements.IsEmpty)
@@ -300,7 +300,7 @@ public sealed class Barcode
     /// <param name="elements">The element strings, in the order they are encoded.</param>
     /// <returns>A new stacked <see cref="Barcode"/> instance: rows 34 modules high, separated by 3 rows of separator patterns.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="segmentsPerRow"/> is not an even number from 2 to 20.</exception>
-    /// <exception cref="ArgumentException"><paramref name="elements"/> is empty, contains <see langword="null"/>, or does not fit in a symbol.</exception>
+    /// <exception cref="ArgumentException"><paramref name="elements"/> is empty, contains <see langword="null"/> or data with a <c>#</c> (which only the application identifier <c>8010</c> allows), or does not fit in a symbol.</exception>
     public static Barcode CreateGs1DataBarExpandedStacked(int segmentsPerRow, params ReadOnlySpan<Gs1Element> elements)
     {
         if (segmentsPerRow is < 2 or > 20 || segmentsPerRow % 2 != 0)

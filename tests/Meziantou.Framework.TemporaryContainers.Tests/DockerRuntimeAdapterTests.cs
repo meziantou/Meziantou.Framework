@@ -548,6 +548,36 @@ public sealed class DockerRuntimeAdapterTests
     }
 
     [Theory]
+    [InlineData("tcp://[::1:1:4:4:1:4:1:/1]:80")]
+    [InlineData("tcp://[::1/64]")]
+    [InlineData("tcp://[2001:db8::1][2001:db8::1]")]
+    [InlineData("tcp://[2001:db8::1]x:2375")]
+    [InlineData("http://[::1/64]:2375")]
+    [InlineData("https://[2001:db8::1][2001:db8::1]")]
+    public void TryParseDockerHost_RejectsAnIPv6AddressThatIsNotClosedBeforeThePort(string dockerHost)
+    {
+        // The docker CLI (Go's url.Parse) rejects them, while Uri accepts them on .NET 10, and can throw when it reads their host
+        Assert.False(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out _));
+        Assert.False(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out _, isContextHost: true));
+    }
+
+    [Theory]
+    [InlineData("tcp://\u202E:80")]
+    [InlineData("tcp://docker\u200E.example.com:2375")]
+    [InlineData("http://\u202Adocker.example.com:2375")]
+    [InlineData("tcp://:116535:@[::85]@80")]
+    [InlineData("tcp://user@name@docker.example.com:2375")]
+    [InlineData("tcp://us[er@docker.example.com:2375")]
+    [InlineData("https://us er@docker.example.com:2376")]
+    public void TryParseDockerHost_RejectsAnAddressThatTheDockerCliReadsDifferently(string dockerHost)
+    {
+        // Uri removes the bidirectional control characters, which the docker CLI keeps in a host that never resolves.
+        // Uri ends the user information at the first '@', and the docker CLI at the last one, which it then validates.
+        Assert.False(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out _));
+        Assert.False(DockerApiTransport.TryParseDockerHost(dockerHost, tls: null, out _, isContextHost: true));
+    }
+
+    [Theory]
     [InlineData("tcp://10.0.0.1:2375", "10.0.0.1")]
     [InlineData("tcp://docker.example.com:2376", "docker.example.com")]
     [InlineData("ssh://user@docker.example.com", "docker.example.com")]

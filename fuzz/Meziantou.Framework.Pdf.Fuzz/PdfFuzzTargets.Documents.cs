@@ -214,13 +214,23 @@ public static partial class PdfFuzzTargets
             return;
 
         var changed = PdfDocument.Open(file, ReadOptions);
-        var annotation = changed.Objects.Add(new PdfDictionary
+        PdfReference annotation;
+        try
         {
-            [PdfNames.Type] = PdfNames.Annot,
-            [PdfNames.Subtype] = PdfName.Create("Square"),
-            [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 100, 100),
-        });
-        changed.Catalog[PdfName.Create("DSS")] = changed.Objects.Add(new PdfDictionary { [PdfName.Create("Certs")] = new PdfArray(annotation), [PdfName.Create("Foo")] = annotation });
+            annotation = changed.Objects.Add(new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.Annot,
+                [PdfNames.Subtype] = PdfName.Create("Square"),
+                [PdfNames.Rect] = PdfArray.FromNumbers(0, 0, 100, 100),
+            });
+            changed.Catalog[PdfName.Create("DSS")] = changed.Objects.Add(new PdfDictionary { [PdfName.Create("Certs")] = new PdfArray(annotation), [PdfName.Create("Foo")] = annotation });
+        }
+        catch (InvalidOperationException ex) when (IsObjectNumberExhausted(ex))
+        {
+            // The file uses the highest object numbers: no object can be added
+            return;
+        }
+
         var page = changed.Pages[0].Dictionary;
         if (page.GetResolved(PdfNames.Annots) is PdfArray annotations)
         {

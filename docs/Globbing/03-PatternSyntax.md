@@ -189,7 +189,8 @@ Assert.Equal(@"\#notes.txt", Glob.Escape("#notes.txt", GlobDialect.Git));
 - Each dialect has its own rules: a `\` before the character, or `%XX` for MSBuild, which also escapes the characters
   that have a meaning in a project file (`;`, `$`, `@`, `'`, `(` and `)`). The Git dialect also escapes a leading `#`
   and a trailing space, so the result can be written in a `.gitignore` file.
-- A path separator stays a separator: `/`, and `\` on Windows. The text `src/file*.cs` gives the pattern `src/file\*.cs`.
+- A path separator stays a separator: `/`, and `\` on Windows except in the CODEOWNERS dialects. The text
+  `src/file*.cs` gives the pattern `src/file\*.cs`.
 - A Git pattern without a `/` matches the name at any depth. Prepend a `/` to the result to anchor it to the root.
 
 ## `.` and `..`

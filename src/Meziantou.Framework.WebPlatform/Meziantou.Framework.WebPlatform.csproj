@@ -36,6 +36,10 @@
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.PdfRendering.Tests" />
     <!-- The DevTools protocol server reads the session history and sets the files of the file inputs -->
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.DevTools" />
+    <!-- The tests of the codecs of the operating system play the media fixtures with the internal media resources -->
+    <!-- The FLAC decoder decodes the FLAC chunks of the operating system codecs -->
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs" />
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.SystemCodecs.Tests" />
     <!-- The HTML sanitizer copies the attributes it keeps in one pass -->
     <InternalsVisibleTo Include="Meziantou.Framework.HtmlSanitizer" />
   </ItemGroup>

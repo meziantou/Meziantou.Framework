@@ -165,6 +165,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.Imaging'">https://framework.meziantou.net/webplatform/rendering/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.JavaScript'">https://framework.meziantou.net/webplatform/scripting/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.PdfRendering'">https://framework.meziantou.net/webplatform/rendering/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.SystemCodecs'">https://framework.meziantou.net/webplatform/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.Wasm'">https://framework.meziantou.net/webplatform/scripting/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebTransport'">https://framework.meziantou.net/quic-and-webtransport/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Win32.AccessToken'">https://framework.meziantou.net/win32/</PackageProjectUrl>

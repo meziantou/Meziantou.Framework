@@ -777,8 +777,10 @@ internal sealed partial class FunctionCompiler
             Patch(control, target);
 
             // The end can follow code that the validator knows unreachable (after a branch to the function): the results
-            // are on the stack of the function
+            // are on the stack of the function, which has their slots even when no instruction pushed them (fuzz regression:
+            // the body of a function that returns a value is only unreachable)
             _instructionHeight = control.Height + control.Results.Length;
+            _maxHeight = Math.Max(_maxHeight, _instructionHeight);
             Emit(Op.End, i1: control.Results.Length);
             return;
         }

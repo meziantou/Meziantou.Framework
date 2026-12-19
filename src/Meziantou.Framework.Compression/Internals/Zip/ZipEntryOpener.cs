@@ -76,7 +76,8 @@ internal static class ZipEntryOpener
                 return onEnd?.Invoke();
             };
 
-            return new ZipEntryStream(decoder, uncompressedSize, info.ExpectedCrc, info.Encryption is ZipEncryption.ZipCrypto, end, isValid);
+            var verifyEnd = (ZipCompressionMethod)info.Method is ZipCompressionMethod.Deflate or ZipCompressionMethod.Deflate64;
+            return new ZipEntryStream(decoder, uncompressedSize, info.ExpectedCrc, info.Encryption is ZipEncryption.ZipCrypto, verifyEnd, end, isValid);
         }
         catch
         {

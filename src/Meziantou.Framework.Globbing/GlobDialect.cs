@@ -50,7 +50,8 @@ public enum GlobDialect
     ///     that matches a directory also matches every path below it, except a pattern whose last segment is
     ///     <c>*</c>, such as <c>docs/*</c>, which only matches the names directly in the directory. GitHub does not
     ///     support bracket expressions or negations, so <c>[</c>, <c>]</c> and a leading <c>!</c> are ordinary
-    ///     characters. Wildcards match a leading dot.
+    ///     characters. Wildcards match a leading dot. Only a <c>/</c> separates the segments of a path, on every OS:
+    ///     a <c>\</c> is an ordinary character, as in the paths of a git repository.
     /// </summary>
     GitHubCodeOwners = 5,
 
@@ -62,7 +63,8 @@ public enum GlobDialect
     ///     <c>**</c> only matches any number of directories when a <c>/</c> follows it; otherwise it is a <c>*</c>.
     ///     Bracket expressions accept <c>!</c> and <c>^</c> as a negation and escapes, but no character classes.
     ///     Wildcards match a leading dot. A leading <c>!</c> is an ordinary character: GitLab reads it as an
-    ///     exclusion of the CODEOWNERS file, not as a part of the pattern.
+    ///     exclusion of the CODEOWNERS file, not as a part of the pattern. Only a <c>/</c> separates the segments of
+    ///     a path, on every OS: a <c>\</c> is an ordinary character, as in the paths of a git repository.
     /// </summary>
     GitLabCodeOwners = 6,
 }

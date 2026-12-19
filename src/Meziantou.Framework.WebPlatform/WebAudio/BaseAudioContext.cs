@@ -219,7 +219,7 @@ public abstract class BaseAudioContext : EventTarget
     [IdlMember("createWaveShaper", "https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createwaveshaper")]
     public WaveShaperNode CreateWaveShaper() => new(this);
 
-    /// <summary>Decodes an audio file (WAV or FLAC) for the scripts, and detaches its <c>ArrayBuffer</c>: use <see cref="DecodeAudioData(ReadOnlyMemory{byte})"/> in .NET code.</summary>
+    /// <summary>Decodes an audio file (WAV, FLAC, or a format of <see cref="BrowsingContextOptions.MediaCodecs"/>) for the scripts, and detaches its <c>ArrayBuffer</c>: use <see cref="DecodeAudioData(ReadOnlyMemory{byte})"/> in .NET code.</summary>
     /// <seealso href="https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-decodeaudiodata"/>
     [IdlMember("decodeAudioData", "https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-decodeaudiodata")]
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -242,7 +242,9 @@ public abstract class BaseAudioContext : EventTarget
 
     /// <summary>
     /// Decodes an audio file to an <see cref="AudioBuffer"/> at the sample rate of the context: WAV (integer PCM of 8 to 32
-    /// bits, floats, A-law and µ-law) or FLAC.
+    /// bits, floats, A-law and µ-law) or FLAC; and, when the browsing context has codecs
+    /// (<see cref="BrowsingContextOptions.MediaCodecs"/>), the files whose container the library demuxes (MP3, ADTS, MP4,
+    /// WebM, Ogg) and whose codec the codecs decode.
     /// </summary>
     /// <returns>A task completed with the buffer, or failed with a <see cref="DomException"/>: an <c>EncodingError</c> when the file cannot be decoded, an <c>InvalidStateError</c> when the document is not fully active.</returns>
     /// <seealso href="https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-decodeaudiodata"/>
@@ -274,7 +276,7 @@ public abstract class BaseAudioContext : EventTarget
             AudioBuffer buffer;
             try
             {
-                var decoded = AudioDecoder.Decode(data.Span, SampleRate);
+                var decoded = AudioDecoder.Decode(data, SampleRate, RelevantGlobal?.Options.MediaCodecs);
                 buffer = new AudioBuffer(decoded.Channels, decoded.SampleRate);
             }
             catch (InvalidDataException ex)

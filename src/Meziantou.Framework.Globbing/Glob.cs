@@ -114,6 +114,9 @@ public sealed partial class Glob : IGlobEvaluatable
     private readonly bool[] _matchLeadingDot;
     private readonly bool _pathSeparatorAware;
 
+    // The paths of a git repository are only separated by a '/', on every OS
+    private readonly bool _slashSeparatorOnly;
+
     // The ordinal of each '**' among the '**' of the pattern, which indexes the memo of the matcher
     private readonly int[] _recursiveMatchAllOrdinals;
     private readonly int _recursiveMatchAllCount;
@@ -143,6 +146,7 @@ public sealed partial class Glob : IGlobEvaluatable
         _pathSeparatorAware = pathSeparatorAware;
         _matchType = matchType;
         _dialect = dialect;
+        _slashSeparatorOnly = PathReader.UsesSlashSeparatorOnly(dialect);
         Mode = mode;
 
         _segmentAnchors = new SegmentAnchor?[segments.Length];
@@ -172,6 +176,7 @@ public sealed partial class Glob : IGlobEvaluatable
         _alternatives = alternatives;
         _pattern = pattern;
         _dialect = dialect;
+        _slashSeparatorOnly = PathReader.UsesSlashSeparatorOnly(dialect);
         _segments = [];
         _matchLeadingDot = [];
         _pathSeparatorAware = true;
@@ -512,7 +517,7 @@ public sealed partial class Glob : IGlobEvaluatable
             }
         }
 
-        return IsMatchCore(new PathReader(directory, filename, itemType, _pathSeparatorAware));
+        return IsMatchCore(new PathReader(directory, filename, itemType, _pathSeparatorAware, _slashSeparatorOnly));
     }
 
     private bool IsMatchCore(PathReader pathReader)
@@ -700,7 +705,7 @@ public sealed partial class Glob : IGlobEvaluatable
         if (!_pathSeparatorAware)
             return true;
 
-        return IsPartialMatchCore(new PathReader(folderPath, filename, itemType: null), _segments, _matchLeadingDot);
+        return IsPartialMatchCore(new PathReader(folderPath, filename, itemType: null, slashSeparatorOnly: _slashSeparatorOnly), _segments, _matchLeadingDot);
     }
 
     private static bool IsPartialMatchCore(PathReader pathReader, ReadOnlySpan<Segment> patternSegments, ReadOnlySpan<bool> matchLeadingDot)

@@ -82,9 +82,11 @@ internal static class MermaidWriterHelpers
         }
     }
 
+    /// <summary>Checks that the value stays on its line. As in Mermaid, the value ends at the line feed only (a carriage return reads as one):
+    /// the other Unicode line breaks, such as U+2028, are part of the value.</summary>
     private static string SingleLine(string value, string name)
     {
-        if (value.AsSpan().IndexOfAny('\r', '\n') >= 0 || value.AsSpan().IndexOfAny('\u2028', '\u2029', '\u0085') >= 0)
+        if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
             throw new ArgumentException($"The {name} cannot contain a line break in Mermaid.", name);
 
         return value.Trim();

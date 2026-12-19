@@ -558,6 +558,7 @@
     <Project Path="src/Meziantou.Framework.WebPlatform.Imaging/Meziantou.Framework.WebPlatform.Imaging.csproj" />
     <Project Path="src/Meziantou.Framework.WebPlatform.JavaScript/Meziantou.Framework.WebPlatform.JavaScript.csproj" />
     <Project Path="src/Meziantou.Framework.WebPlatform.PdfRendering/Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
+    <Project Path="src/Meziantou.Framework.WebPlatform.SystemCodecs/Meziantou.Framework.WebPlatform.SystemCodecs.csproj" />
     <Project Path="src/Meziantou.Framework.WebPlatform.Wasm/Meziantou.Framework.WebPlatform.Wasm.csproj" />
     <Project Path="src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj" />
     <Project Path="src/Meziantou.Framework.WebTransport/Meziantou.Framework.WebTransport.csproj" />
@@ -792,6 +793,7 @@
     <Project Path="tests/Meziantou.Framework.WebPlatform.DevTools.Tests/Meziantou.Framework.WebPlatform.DevTools.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.WebPlatform.Imaging.Tests/Meziantou.Framework.WebPlatform.Imaging.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.WebPlatform.PdfRendering.Tests/Meziantou.Framework.WebPlatform.PdfRendering.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.WebPlatform.SystemCodecs.Tests/Meziantou.Framework.WebPlatform.SystemCodecs.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.WebPlatform.Tests/Meziantou.Framework.WebPlatform.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.WebPlatform.Wpt/Meziantou.Framework.WebPlatform.Wpt.csproj" />
     <Project Path="tests/Meziantou.Framework.WebTransport.Tests/Meziantou.Framework.WebTransport.Tests.csproj" />
@@ -835,6 +837,7 @@
     <Project Path="tools/Meziantou.Framework.Uri.UrlTestData.Generator/Meziantou.Framework.Uri.UrlTestData.Generator.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.Analyzers/Meziantou.Framework.WebPlatform.Analyzers.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.ChromiumDiff/Meziantou.Framework.WebPlatform.ChromiumDiff.csproj" />
+    <Project Path="tools/Meziantou.Framework.WebPlatform.MediaFixtures/Meziantou.Framework.WebPlatform.MediaFixtures.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.SpecGen/Meziantou.Framework.WebPlatform.SpecGen.csproj" />
     <Project Path="tools/Meziantou.Framework.WebPlatform.SpecUpdate/Meziantou.Framework.WebPlatform.SpecUpdate.csproj" />
     <Project Path="tools/Meziantou.Framework.Yaml.TestSuite.Generator/Meziantou.Framework.Yaml.TestSuite.Generator.csproj" />
@@ -931,6 +934,7 @@
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.DevTools.Fuzz/Meziantou.Framework.WebPlatform.DevTools.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.Fuzz/Meziantou.Framework.WebPlatform.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz/Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz/Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.WebTransport.Fuzz/Meziantou.Framework.WebTransport.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz/Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Yaml.Fuzz/Meziantou.Framework.Yaml.Fuzz.csproj" />

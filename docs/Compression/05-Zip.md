@@ -38,7 +38,13 @@ Assert.Equal("Hello, world!", reader.ReadToEnd());
 
 - Methods: Stored, Deflate, Deflate64, BZip2, LZMA, PPMd, XZ, Zstandard, Shrink, Reduce and Implode. The method of an
   entry is [CompressionMethod](cref:Meziantou.Framework.Compression.ZipArchiveEntry.CompressionMethod).
-- Zip64 archives, and the archives that follow an executable (self-extracting archives).
+- Zip64 archives, and the archives that follow an executable (self-extracting archives). The zip64 records are read
+  when the archive has them. When the bytes before the end of central directory record only look like a zip64 locator
+  (the last name or comment of the central directory contains its signature), the archive is read from the end record,
+  as long as none of its values needs the zip64 record.
+- The stream of an entry throws an [InvalidDataException](cref:System.IO.InvalidDataException) when the content does
+  not have the length or the CRC-32 of the archive. The Deflate and Deflate64 data must also end with the content:
+  data that go on after the length of the entry are an error, whatever the stream they are read from.
 - [ZipFile.OpenRead](cref:Meziantou.Framework.Compression.ZipFile.OpenRead) finds the volumes of a split archive:
   `name.z01`, `name.z02`, ..., `name.zip` (Info-ZIP, WinZip), or `name.zip.001`, `name.zip.002`, ... (7-Zip).
 - The names are UTF-8 when the archive says so, or decoded with

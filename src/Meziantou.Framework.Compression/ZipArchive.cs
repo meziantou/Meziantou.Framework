@@ -758,13 +758,22 @@ public sealed class ZipArchive : Archive
             {
                 var zip64Disk = BinaryPrimitives.ReadUInt32LittleEndian(locator.AsSpan(4));
                 var zip64Offset = BinaryPrimitives.ReadUInt64LittleEndian(locator.AsSpan(8));
-                var record = FindZip64EndOfCentralDirectory(zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, diskNumber, out var recordPosition);
-                diskNumber = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(16));
-                centralDirectoryDisk = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(20));
-                entryCount = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(32)));
-                centralDirectorySize = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(40)));
-                centralDirectoryOffset = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(48)));
-                centralDirectoryEnd = recordPosition;
+                if (TryFindZip64EndOfCentralDirectory(zip64Disk, zip64Offset, eocdPosition - Zip64LocatorLength, diskNumber, out var record, out var recordPosition))
+                {
+                    diskNumber = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(16));
+                    centralDirectoryDisk = BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(20));
+                    entryCount = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(32)));
+                    centralDirectorySize = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(40)));
+                    centralDirectoryOffset = ToInt64(BinaryPrimitives.ReadUInt64LittleEndian(record.AsSpan(48)));
+                    centralDirectoryEnd = recordPosition;
+                }
+                else if (NeedsZip64EndOfCentralDirectory(eocd))
+                {
+                    throw new InvalidDataException("The zip64 end of central directory record of the zip archive is not found.");
+                }
+
+                // Otherwise, the signature is in the last bytes of the central directory (a name, an extra field or a
+                // comment), not in a locator: the end of central directory record has every value
             }
         }
 
@@ -837,7 +846,19 @@ public sealed class ZipArchive : Archive
         return fallback ?? throw new InvalidDataException("The stream is not a zip archive: the end of central directory record is not found.");
     }
 
-    private byte[] FindZip64EndOfCentralDirectory(uint disk, ulong offset, long locatorPosition, uint lastDisk, out long position)
+    /// <summary>Gets a value indicating whether a value of the end of central directory record is in the zip64 record (APPNOTE 4.4.1.4).</summary>
+    private static bool NeedsZip64EndOfCentralDirectory(ReadOnlySpan<byte> eocd)
+    {
+        for (var i = 4; i < 12; i += 2)
+        {
+            if (BinaryPrimitives.ReadUInt16LittleEndian(eocd[i..]) is ushort.MaxValue)
+                return true;
+        }
+
+        return BinaryPrimitives.ReadUInt32LittleEndian(eocd[12..]) is uint.MaxValue || BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]) is uint.MaxValue;
+    }
+
+    private bool TryFindZip64EndOfCentralDirectory(uint disk, ulong offset, long locatorPosition, uint lastDisk, [NotNullWhen(true)] out byte[]? record, out long position)
     {
         // At the offset of the locator; otherwise right before the locator (data prepended to the archive)
         var multiVolume = lastDisk > 0 && _volumes is not null;
@@ -846,11 +867,11 @@ public sealed class ZipArchive : Archive
             var candidate = (multiVolume ? _volumes!.GetVolumeStart((int)disk) : 0) + (long)offset;
             if (candidate >= 0 && candidate <= locatorPosition - Zip64EndOfCentralDirectoryLength)
             {
-                var record = ReadAt(candidate, Zip64EndOfCentralDirectoryLength);
+                record = ReadAt(candidate, Zip64EndOfCentralDirectoryLength);
                 if (BinaryPrimitives.ReadUInt32LittleEndian(record) == Zip64EndOfCentralDirectorySignature)
                 {
                     position = candidate;
-                    return record;
+                    return true;
                 }
             }
         }
@@ -858,12 +879,14 @@ public sealed class ZipArchive : Archive
         if (locatorPosition >= Zip64EndOfCentralDirectoryLength)
         {
             position = locatorPosition - Zip64EndOfCentralDirectoryLength;
-            var record = ReadAt(position, Zip64EndOfCentralDirectoryLength);
+            record = ReadAt(position, Zip64EndOfCentralDirectoryLength);
             if (BinaryPrimitives.ReadUInt32LittleEndian(record) == Zip64EndOfCentralDirectorySignature)
-                return record;
+                return true;
         }
 
-        throw new InvalidDataException("The zip64 end of central directory record of the zip archive is not found.");
+        record = null;
+        position = 0;
+        return false;
     }
 
     private bool CheckVolumes(uint lastDisk)

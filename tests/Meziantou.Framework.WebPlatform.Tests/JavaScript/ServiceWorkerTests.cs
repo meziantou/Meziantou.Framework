@@ -1778,6 +1778,7 @@ public sealed class ServiceWorkerTests : IDisposable
 
     [Theory]
     [InlineData("'a=b'", "InvalidCharacterError")]
+    [InlineData("'_gA%'", "InvalidCharacterError")]
     [InlineData("'\u00e9'", "InvalidCharacterError")]
     [InlineData("''", "InvalidAccessError")]
     [InlineData("'BAAA'", "InvalidAccessError")]

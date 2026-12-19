@@ -125,6 +125,22 @@ public sealed class InputTests
         Assert.Equal(value, parsed);
     }
 
+    [Theory]
+    [InlineData("\\\\\u202E")]
+    [InlineData("\\\\\u200E\u200F")]
+    [InlineData("\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\u202E")]
+    public void InputUrlAcceptsHostsMadeOfBidiControlCharactersAsUriDoes(string value)
+    {
+        var accepted = TryParse<InputUrl<Uri>, Uri>(value, out _);
+#if NET11_0_OR_GREATER
+        Assert.Equal(Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out _), accepted);
+#else
+        Assert.False(accepted);
+#endif
+        Assert.True(TryParse<InputUrl<string>, string>(value, out var parsed));
+        Assert.Equal(value, parsed);
+    }
+
     // TryParseValueFromString is protected, so reach it the way the framework does
     private static bool TryParse<TComponent, TValue>(string value, out TValue? result)
         where TComponent : IDisposable, new()

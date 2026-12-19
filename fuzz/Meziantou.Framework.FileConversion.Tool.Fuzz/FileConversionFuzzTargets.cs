@@ -437,7 +437,9 @@ public static class FileConversionFuzzTargets
         var format = Converter.DetectFormat(stream, "input.bin");
         if (format is { Kind: FileFormatKind.Image })
         {
-            FuzzAssert.Equal(format.ImageFormat, Image.DetectFormat(data), "The detected format is not the image format of the content");
+            // A TIFF file is a DNG file when its first directory has a DNGVersion tag: the converter looks for it in the first
+            // bytes of the file only (fuzz regression: the tag past the first 68 bytes)
+            FuzzAssert.Equal(format.ImageFormat, Image.DetectFormat(data[..Math.Min(data.Length, Converter.TiffDetectionLength)]), "The detected format is not the image format of the content");
         }
 
         if (format is { Kind: FileFormatKind.Archive })

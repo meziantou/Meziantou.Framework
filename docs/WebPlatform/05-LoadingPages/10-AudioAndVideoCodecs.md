@@ -8,7 +8,9 @@ The pages decode and encode audio and video with [WebCodecs](https://w3c.github.
 APIs: the states of the codecs, their queues and `dequeue` events, `flush()`, `reset()` and `close()`, the validation and
 the cloning of the configurations, the frames, the audio data and the chunks. It has no codec of its own: the codecs come
 from a [MediaCodecBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaCodecBackend) that your application sets in
-[BrowsingContextOptions.MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs):
+[BrowsingContextOptions.MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs). The
+`Meziantou.Framework.WebPlatform.SystemCodecs` package provides the decoders of the operating system (see
+[Operating system codecs](14-OperatingSystemCodecs.md)); you can also write your own backend:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebCodecsTests.cs;region=WebPlatform_MediaCodecs;format=md-fenced-code-block;dedent=true -->
 ```csharp

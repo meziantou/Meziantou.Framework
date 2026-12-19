@@ -219,6 +219,10 @@ the weight, the price or the expiry date of fresh food:
 | GS1 DataBar Expanded | Up to 543 wide | Up to 74 digits or 41 letters of element strings |
 | GS1 DataBar Expanded Stacked | 2 to 20 segments per row | GS1 DataBar Expanded in rows, for narrow spaces |
 
+GS1 DataBar Expanded encodes the characters of the GS1 character set 82, but not the `#` that the component/part
+identifier `8010` allows: an element whose data contains `#` throws an `ArgumentException`. Use GS1-128 or a 2D symbol
+for it.
+
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/BarCodeAdditionalTypesTests.cs;region=Barcode_Gs1DataBar;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // A GTIN of 13 digits (the check digit is added) or 14 digits

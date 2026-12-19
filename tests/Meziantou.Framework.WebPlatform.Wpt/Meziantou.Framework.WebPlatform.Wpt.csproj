@@ -27,6 +27,12 @@
       JavaScript engine compiles), so the hot methods ran their tier-0 code for a long time
     -->
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+    <!--
+      The tests allocate many arrays and strings of a few hundred kilobytes (images, buffers, scripts) that die young: in
+      the large object heap (85 KB and more), only a full collection frees them, and they triggered most of the full
+      collections of the runs. In the small object heap up to 2 MB, a run was 6% faster.
+    -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="2097152" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />

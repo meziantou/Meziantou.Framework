@@ -256,6 +256,9 @@ internal static class TypedArrayBuiltins
                 case JsArrayBuffer buffer:
                     InitializeFromArrayBuffer(typedArray, buffer, Arg(arguments, 1), Arg(arguments, 2));
                     break;
+                case JsArray array when IteratorOperations.IsPackedArrayIteration(firstArgument, out _):
+                    InitializeFromPackedArray(realm, typedArray, array);
+                    break;
                 default:
                     var usingIterator = JsOperations.GetMethod(firstArgument, new PropertyKey(WellKnownSymbols.Iterator));
                     if (usingIterator is not null)
@@ -286,6 +289,33 @@ internal static class TypedArrayBuiltins
 
         var elementLength = JsOperations.ToIndex(firstArgument);
         return AllocateTypedArray(realm, type, newTarget, elementLength);
+    }
+
+    /// <summary>
+    /// InitializeTypedArrayFromList(O, IteratorToList(GetIteratorFromMethod(array, %Array.prototype.values%))) for an array
+    /// whose iteration is not observable and that has no hole (<see cref="IteratorOperations.IsPackedArrayIteration"/>): the
+    /// values of the iteration are the elements, read at once without an iterator nor a list that grows.
+    /// </summary>
+    private static void InitializeFromPackedArray(JsRealm realm, JsTypedArray typedArray, JsArray array)
+    {
+        var length = (int)array.Length;
+
+        // The elements are read before they are converted: a conversion (valueOf) can change the array
+        var values = System.Buffers.ArrayPool<JsValue>.Shared.Rent(length);
+        try
+        {
+            array.CopyPackedDenseElements(values.AsSpan(0, length));
+            AllocateTypedArrayBuffer(realm, typedArray, length);
+            for (var k = 0; k < length; k++)
+            {
+                typedArray.SetElementFromValue(k, values[k]);
+            }
+        }
+        finally
+        {
+            values.AsSpan(0, length).Clear();
+            System.Buffers.ArrayPool<JsValue>.Shared.Return(values);
+        }
     }
 
     /// <summary>InitializeTypedArrayFromTypedArray(O, srcArray)</summary>

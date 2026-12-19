@@ -72,6 +72,11 @@ internal sealed class LocalFileDocumentLoader(FullPath root, FullPath documentPa
                 continue;
             }
 
+            // Windows removes the dots and spaces that end a name: such a segment names another file ("a." is "a"), or
+            // the folder itself ("...."), and the path would not stay the same once normalized (fuzz regression)
+            if (OperatingSystem.IsWindows() && segment[^1] is '.' or ' ')
+                return false;
+
             segments.Add(segment);
         }
 

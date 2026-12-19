@@ -59,9 +59,15 @@ public static partial class TemporaryContainersFuzzTargets
         // The docker CLI completes a missing port with 2375, with or without TLS: the default port of the scheme only comes from the address itself
         FuzzAssert.True(!uri.IsDefaultPort || WritesPort(dockerHost, uri.Port), $"{FuzzText.Escape(dockerHost)} connects to the default port of the scheme: {uri}");
 
-        // The completed address is complete: it reads back the same
+        // The completed address is complete: it reads back the same. Uri maps a host that is not ASCII (IDNA), which can give a host that it does not
+        // read as written: the Greek question mark is ';'
         var hostAndPort = uri.GetComponents(UriComponents.HostAndPort, UriFormat.UriEscaped);
-        FuzzAssert.True(DockerApiTransport.TryParseDockerHost(TcpScheme + hostAndPort, tls, out var completed), $"The completion {hostAndPort} of {FuzzText.Escape(dockerHost)} is not supported");
+        if (!DockerApiTransport.TryParseDockerHost(TcpScheme + hostAndPort, tls, out var completed))
+        {
+            FuzzAssert.False(Ascii.IsValid(dockerHost), $"The completion {hostAndPort} of {FuzzText.Escape(dockerHost)} is not supported");
+            return;
+        }
+
         FuzzAssert.True(completed.BaseAddress.Host == uri.Host && completed.BaseAddress.Port == uri.Port, $"The completion {hostAndPort} of {FuzzText.Escape(dockerHost)} reads as {completed.BaseAddress}");
     }
 

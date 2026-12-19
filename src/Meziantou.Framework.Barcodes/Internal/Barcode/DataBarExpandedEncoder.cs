@@ -57,6 +57,11 @@ internal static class DataBarExpandedEncoder
             if (element is null)
                 throw new ArgumentException("The elements cannot contain null.", nameof(elements));
 
+            // ISO/IEC 24724, section 7.2.5.5.3: the ISO/IEC 646 encodation has no '#', the character that the GS1 AI encodable
+            // character set 39 of the component/part identifier (8010) adds to the character set 82
+            if (element.Value.Contains('#', StringComparison.Ordinal))
+                throw new ArgumentException($"The data of the application identifier ({element.ApplicationIdentifier}) contains '#', which GS1 DataBar Expanded cannot encode.", nameof(elements));
+
             text.Append(element.ToString());
         }
 

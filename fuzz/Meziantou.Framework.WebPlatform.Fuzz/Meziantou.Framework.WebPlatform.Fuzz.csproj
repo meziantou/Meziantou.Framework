@@ -13,6 +13,8 @@
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.flac" LogicalName="Seeds/audio/%(Filename)%(Extension)" Link="Seeds\audio\%(Filename)%(Extension)" />
     <!-- The media files of the MediaTags tests are the seeds of the media container targets -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\empty.flac;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.mp3;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.ogg;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.opus;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.m4a;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\basic.mov;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\video_only.mp4;..\..\tests\Meziantou.Framework.MediaTags.Tests\TestFiles\tv_show.m4v" LogicalName="Seeds/media/%(Filename)%(Extension)" Link="Seeds\media\%(Filename)%(Extension)" />
+    <!-- The fixtures of the demuxer tests (one small file per codec) are the seeds of the demuxer targets -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp4;..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.webm;..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.m4a;..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.mp3;..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.ogg;..\..\tests\Meziantou.Framework.WebPlatform.Tests\MediaContainers\Fixtures\*.flac" LogicalName="Seeds/media-demuxer/%(Filename)%(Extension)" Link="Seeds\media-demuxer\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

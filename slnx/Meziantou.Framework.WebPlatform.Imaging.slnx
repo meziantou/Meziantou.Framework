@@ -23,6 +23,7 @@
     <Project Path="../src/Meziantou.Framework.WebPlatform.Imaging/Meziantou.Framework.WebPlatform.Imaging.csproj" />
     <Project Path="../src/Meziantou.Framework.WebPlatform.JavaScript/Meziantou.Framework.WebPlatform.JavaScript.csproj" />
     <Project Path="../src/Meziantou.Framework.WebPlatform.PdfRendering/Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
+    <Project Path="../src/Meziantou.Framework.WebPlatform.SystemCodecs/Meziantou.Framework.WebPlatform.SystemCodecs.csproj" />
     <Project Path="../src/Meziantou.Framework.WebPlatform.Wasm/Meziantou.Framework.WebPlatform.Wasm.csproj" />
     <Project Path="../src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj" />
     <Project Path="../src/Meziantou.Framework.WebTransport/Meziantou.Framework.WebTransport.csproj" />
@@ -31,6 +32,7 @@
     <Project Path="../tests/Meziantou.Framework.Pdf.TestHarness/Meziantou.Framework.Pdf.TestHarness.csproj" />
     <Project Path="../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/Meziantou.Framework.WebPlatform.Imaging.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.WebPlatform.PdfRendering.Tests/Meziantou.Framework.WebPlatform.PdfRendering.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.WebPlatform.SystemCodecs.Tests/Meziantou.Framework.WebPlatform.SystemCodecs.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.WebPlatform.Wpt/Meziantou.Framework.WebPlatform.Wpt.csproj" />
   </Folder>
   <Folder Name="/tools/">

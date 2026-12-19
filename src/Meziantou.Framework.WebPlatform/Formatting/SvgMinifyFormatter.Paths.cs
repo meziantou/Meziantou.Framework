@@ -164,8 +164,24 @@ public sealed partial class SvgMinifyFormatter
                     (unit.IsEmpty || unit.Equals("px", StringComparison.OrdinalIgnoreCase)) && number.FitsInFloat && number.IsArithmeticSafe ? number : null;
             }
 
+            // The renderers read the coordinates of the path in single precision: the opposite side must not be at the same
+            // float, whether the path writes it as a relative coordinate (e.g. a side of 4 at x="249984853913") or as an
+            // absolute one when it is shorter (e.g. H1000000020 for a side of 33.12345679 at x="999999986.87654321")
             bool AreDistinctSides(SvgDecimal start, SvgDecimal size)
-                => size.Sign > 0 && (GetPathPrecision(element) is not { } precision || start.Round(precision) != (start + size).Round(precision));
+            {
+                if (size.Sign <= 0)
+                    return false;
+
+                var end = start + size;
+                if (GetPathPrecision(element) is { } precision)
+                {
+                    start = start.Round(precision);
+                    end = end.Round(precision);
+                }
+
+                var floatStart = (float)start.ToDouble();
+                return start != end && floatStart + (float)(end - start).ToDouble() != floatStart && (float)end.ToDouble() != floatStart;
+            }
         }
 
         /// <summary>

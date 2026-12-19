@@ -427,6 +427,73 @@ public class GlobTests
         Assert.Equal(expected, glob.IsMatch(path.AsSpan(), [], PathItemType.File));
     }
 
+    // The paths of a git repository are only separated by a '/': a '\' is an ordinary character, on Windows too
+    [Theory]
+    [InlineData(GlobDialect.GitHubCodeOwners, "docs/*", @"docs/a\b.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "docs/a/*", @"docs/a\b.md", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "/a", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "/a/", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "b.md", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "**/b.md", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "/*", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "*.md", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "a?b.md", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "*x.md", @"a\bx.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, @"a\\b.md", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitHubCodeOwners, @"/a\\b/", @"a\b/c.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/docs/*", @"docs/a\b.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/docs/a/", @"docs/a\b.md", false)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/a/", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "b.md", @"a\b.md", false)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "docs/*.md", @"src\docs/a.md", false)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/*", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "a?b.md", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "*x.md", @"a\bx.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, @"a[\\]b.md", @"a\b.md", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, @"a\\b.md", @"a\b.md", true)]
+    public void CodeOwnersDialectsReadBackslashAsAnOrdinaryCharacter(GlobDialect dialect, string pattern, string path, bool expected)
+    {
+        var glob = Glob.Parse(pattern, dialect);
+        Assert.Equal(expected, glob.IsMatch(path.AsSpan(), [], PathItemType.File));
+
+        var separatorIndex = path.LastIndexOf('/', StringComparison.Ordinal);
+        if (separatorIndex >= 0)
+        {
+            Assert.Equal(expected, glob.IsMatch(path.AsSpan(0, separatorIndex), path.AsSpan(separatorIndex + 1), PathItemType.File));
+        }
+        else
+        {
+            Assert.Equal(expected, glob.IsMatch([], path.AsSpan(), PathItemType.File));
+        }
+
+        // The written pattern matches the same paths
+        Assert.Equal(expected, Glob.Parse(glob.ToString(), dialect).IsMatch(path.AsSpan(), [], PathItemType.File));
+    }
+
+    [Theory]
+    [InlineData(GlobDialect.GitHubCodeOwners)]
+    [InlineData(GlobDialect.GitLabCodeOwners)]
+    public void CodeOwnersDialectsEscapeBackslashAsAnOrdinaryCharacter(GlobDialect dialect)
+    {
+        var pattern = Glob.Escape(@"docs/a\b*.md", dialect);
+        Assert.Equal(@"docs/a\\b\*.md", pattern);
+
+        var glob = Glob.Parse("/" + pattern, dialect);
+        Assert.True(glob.IsMatch(@"docs/a\b*.md"));
+        Assert.False(glob.IsMatch(@"docs/a/b*.md"));
+    }
+
+    [Theory]
+    [InlineData(GlobDialect.GitHubCodeOwners, "/a/b/*", @"a\b", false)]
+    [InlineData(GlobDialect.GitHubCodeOwners, "/a/b/*", "a/b", true)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/a/b/*", @"a\b", false)]
+    [InlineData(GlobDialect.GitLabCodeOwners, "/a/b/*", "a/b", true)]
+    public void CodeOwnersDialectsPartialMatchReadsBackslashAsAnOrdinaryCharacter(GlobDialect dialect, string pattern, string directory, bool expected)
+    {
+        var glob = Glob.Parse(pattern, dialect);
+        Assert.Equal(expected, glob.IsPartialMatch(directory.AsSpan(), []));
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("a//b")]

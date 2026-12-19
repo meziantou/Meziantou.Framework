@@ -16,7 +16,12 @@ internal sealed class TarRandomAccessArchive : Archive
         CompressionFormat = compressionFormat;
         try
         {
+#if NET11_0_OR_GREATER
             using var reader = new TarReader(stream, leaveOpen: true);
+#else
+            // The reader of .NET 10 allocates the content of a metadata entry before reading it, whatever its size
+            using var reader = new TarReader(new TarHeaderCheckingStream(stream), leaveOpen: true);
+#endif
             while (true)
             {
                 TarEntry? entry;

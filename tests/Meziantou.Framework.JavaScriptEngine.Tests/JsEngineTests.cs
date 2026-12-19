@@ -223,6 +223,61 @@ public sealed class JsEngineTests
         Assert.Equal(expected, realm.Execute(script).AsString());
     }
 
+    // The concatenations of long strings are ropes: appended, prepended and nested parts are flattened in order, and an
+    // element read flattens a rope in a buffer that the next concatenation extends (only its new characters are copied)
+    [Fact]
+    public void RopeFlattening()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var part = string.Concat(Enumerable.Repeat("abcdefghij", 7));
+
+        var appended = new StringBuilder();
+        var prepended = "";
+        for (var i = 0; i < 200; i++)
+        {
+            appended.Append(part).Append(i.ToString(CultureInfo.InvariantCulture));
+            prepended = i.ToString(CultureInfo.InvariantCulture) + part + prepended;
+        }
+
+        Assert.Equal(appended.ToString(), realm.Execute("var s = ''; for (var i = 0; i < 200; i++) s += 'abcdefghij'.repeat(7) + i; s").AsString());
+        Assert.Equal(prepended, realm.Execute("var s = ''; for (var i = 0; i < 200; i++) s = i + 'abcdefghij'.repeat(7) + s; s").AsString());
+
+        static string Nested(int depth) => depth == 0 ? new string('x', 70) + "0" : Nested(depth - 1) + "-" + Nested(depth - 1) + depth.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(Nested(8), realm.Execute("function f(d) { return d === 0 ? 'x'.repeat(70) + d : f(d - 1) + '-' + f(d - 1) + d; } f(8)").AsString());
+
+        var read = new string('a', 100);
+        var lastCharacters = new StringBuilder();
+        for (var i = 0; i < 50; i++)
+        {
+            read = read + new string('b', 70) + new string('c', 70) + i.ToString(CultureInfo.InvariantCulture);
+            lastCharacters.Append(read[^1]);
+        }
+
+        Assert.Equal(read + lastCharacters, realm.Execute("var s = 'a'.repeat(100); var r = []; for (var i = 0; i < 50; i++) { s = (s + 'b'.repeat(70)) + ('c'.repeat(70) + i); r.push(s[s.length - 1]); } s + r.join('')").AsString());
+
+        var u = new string('x', 100) + new string('y', 100) + new string('z', 100);
+        Assert.Equal(new string('w', 100) + u + u + new string('v', 100), realm.Execute("var s = 'x'.repeat(100); var t = s + 'y'.repeat(100); t[0]; var u = t + 'z'.repeat(100); u[1]; ('w'.repeat(100) + u) + (u + 'v'.repeat(100))").AsString());
+    }
+
+    // An array argument is iterated before its values are converted: a conversion that changes the array does not change the
+    // values, and an array whose iteration is observable is iterated (expected values from V8)
+    [Theory]
+    [InlineData("new Uint8Array([1, 2.7, -1, '3', 256]).join()", "1,2,255,3,0")]
+    [InlineData("String(new Float32Array([]).length)", "0")]
+    [InlineData("var a = [1, { valueOf() { a[2] = 9; a.push(4); return 2; } }, 3]; new Int8Array(a).join() + '|' + a.join()", "1,2,3|1,[object Object],9,4")]
+    [InlineData("var a = [1, , 3]; Array.prototype[1] = 7; var r = new Uint8Array(a).join(); delete Array.prototype[1]; r", "1,7,3")]
+    [InlineData("var a = [1, 2, 3]; a[Symbol.iterator] = function* () { yield 5; }; new Uint8Array(a).join()", "5")]
+    [InlineData("var i = Array.prototype[Symbol.iterator]; Array.prototype[Symbol.iterator] = function* () { yield 6; yield 7; }; var r = new Uint8Array([1]).join(); Array.prototype[Symbol.iterator] = i; r", "6,7")]
+    [InlineData("new BigInt64Array([1n, -2n]).join()", "1,-2")]
+    [InlineData("try { new BigInt64Array([1]); 'no error' } catch (e) { e.constructor.name }", "TypeError")]
+    public void TypedArrayConstructorFromArray(string script, string expected)
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal(expected, realm.Execute(script).AsString());
+    }
+
     // A global replace or match with the intrinsic exec leaves the state of the steps of the specification (expected values from V8)
     [Theory]
     [InlineData("var r = /(a)(b)?/g; var s = 'xaxabx'.replace(r, '[$1$2]'); [s, r.lastIndex, RegExp.lastMatch, RegExp.$1, RegExp.$2, RegExp.leftContext, RegExp.rightContext].join('|')", "x[a]x[ab]x|0|ab|a|b|xax|x")]

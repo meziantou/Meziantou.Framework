@@ -57,7 +57,8 @@ external style sheet or a style sheet that uses `attr()`.
 A `metadata` element or an editor element that contains a `style`, `script` or animation element is kept: a style
 sheet applies wherever it is in the document, and an animation can target another element. It is also kept when removing
 it could change the element that a reference finds: it contains an element with an `id`, such as a gradient, or it has the
-same `id` as another element.
+same `id` as another element. The document element is always kept, even when it is in the namespace of an editor, so
+that the output is still a well-formed document.
 
 Removing an element changes the position of its siblings, and removing the whitespace of an element without element
 children makes it match `:empty`. So when a style sheet has a selector that depends on the siblings or the children of

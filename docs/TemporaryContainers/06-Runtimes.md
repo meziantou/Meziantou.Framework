@@ -75,6 +75,9 @@ The Docker Engine API runtime finds the daemon the way the docker CLI does, and 
 1. `DOCKER_HOST`: `unix://`, `npipe://`, `tcp://`, `http://` or `https://`. As with the docker CLI, a `tcp://` address
    without a port uses port 2375, with or without TLS, and an address without a host uses `localhost`:
    `tcp://docker.example.com` is `tcp://docker.example.com:2375`, and `tcp://:2376` is `tcp://localhost:2376`.
+   An IPv6 address is written between brackets, followed only by the port: the runtime rejects the addresses that the
+   docker CLI rejects, such as `tcp://[::1/64]` or a user name with `[`. It also rejects an address that contains a
+   bidirectional control character, whose host would not resolve, and a user name with `@`.
 2. The docker context named by `DOCKER_CONTEXT`.
 3. The current context of `config.json` (`currentContext`, set by `docker context use`). The configuration directory is
    `DOCKER_CONFIG`, `~/.docker` by default. A context reached over TCP uses the TLS certificates stored with it, and

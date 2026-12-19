@@ -216,6 +216,9 @@ internal static class WptPipes
         return compressed.Length;
     }
 
+    /// <summary>Gets whether the pipes have a <c>trickle()</c> pipe (<see cref="GetTrickleChunks"/> returns chunks).</summary>
+    public static bool HasTrickle(List<WptPipe> pipes) => pipes.Exists(pipe => pipe is { Name: "trickle", Arguments: [_, ..] });
+
     /// <summary>
     /// The parts of a body sent by the first <c>trickle()</c> pipe (https://web-platform-tests.org/writing-tests/server-pipes.html#trickle),
     /// as wptserve sends them, or null when there is none: the bytes sent with the headers, then the chunks sent after

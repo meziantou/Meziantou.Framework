@@ -36,19 +36,19 @@
   "references": [
     {
       "id": "Microsoft.AspNetCore.App.Ref",
-      "version": "10.0.14"
+      "version": "11.0.0"
     },
     {
       "id": "Microsoft.CodeAnalysis.Common",
-      "version": "5.9.0"
+      "version": "5.12.0"
     },
     {
       "id": "Microsoft.CodeAnalysis.CSharp",
-      "version": "5.9.0"
+      "version": "5.12.0"
     },
     {
       "id": "Microsoft.NETCore.App.Ref",
-      "version": "10.0.14"
+      "version": "11.0.0"
     }
   ],
   "diagnostics": {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
@@ -637,6 +638,23 @@ internal sealed partial class ShaderCompiler
                 var offset = pointers[lanes + lane];
                 var address = offset == uint.MaxValue ? -1 : root.GetAddress(lane, offset, 4);
                 var writable = address >= 0 && root.IsWritable && !(root.LaneStride == 0 && ShaderMask.Contains(execution.Helpers, lane));
+
+                // An aligned atomic is updated with an interlocked operation: the workgroups run in parallel, and a lock taken
+                // for each lane serialized the workgroups that update the same buffer (an unaligned one, which the layout
+                // rules of WGSL do not produce, is still locked: an interlocked operation needs an aligned address)
+                if (BitConverter.IsLittleEndian && address >= 0 && (address & 3) == 0)
+                {
+                    // GetAddress checked that the 4 bytes are in the range of the root. The 64-bit atomicStoreMin/Max, which
+                    // locks the root, never accesses these bytes: WGSL accepts an atomic<vec2u> only in these functions, a
+                    // bufferView cannot contain an atomic, and the writable bindings of a dispatch cannot overlap
+                    unsafe
+                    {
+                        RunInterlocked(ref Unsafe.As<byte, uint>(ref root.Data[address]), lane, lanes, writable, operation, values, comparands, result);
+                    }
+
+                    continue;
+                }
+
                 lock (root)
                 {
                     var current = address >= 0 ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(root.Data.AsSpan(address)) : 0u;
@@ -667,5 +685,43 @@ internal sealed partial class ShaderCompiler
                 }
             }
         });
+    }
+
+    /// <summary>An atomic function on an aligned 32-bit value, as the locked steps of <see cref="CompileAtomic"/>.</summary>
+    private static void RunInterlocked(ref uint cell, int lane, int lanes, bool writable, Func<uint, uint, uint>? operation, uint[]? values, uint[]? comparands, uint[] result)
+    {
+        if (operation is not null)
+        {
+            var current = Volatile.Read(ref cell);
+            if (writable)
+            {
+                while (true)
+                {
+                    var next = operation(current, values![lane]);
+                    if (next == current)
+                        break;
+
+                    var original = Interlocked.CompareExchange(ref cell, next, current);
+                    if (original == current)
+                        break;
+
+                    current = original;
+                }
+            }
+
+            result[lane] = current;
+        }
+        else if (comparands is not null)
+        {
+            // atomicCompareExchangeWeak(p, cmp, value): { old_value, exchanged }
+            var expected = values![lane];
+            var current = writable ? Interlocked.CompareExchange(ref cell, comparands[lane], expected) : Volatile.Read(ref cell);
+            result[lane] = current;
+            result[lanes + lane] = current == expected && writable ? 1u : 0u;
+        }
+        else
+        {
+            result[lane] = Volatile.Read(ref cell);
+        }
     }
 }

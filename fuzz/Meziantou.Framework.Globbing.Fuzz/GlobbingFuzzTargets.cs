@@ -88,7 +88,8 @@ public static class GlobbingFuzzTargets
                 FuzzAssert.True(isMatch, $"{FuzzAssert.Format(path)} matches without {nameof(GlobOptions.MatchLeadingDot)}, but not with it");
             }
 
-            if (!pathSeparatorAware || !IsSimpleRelativePath(path))
+            // The CODEOWNERS dialects match the paths of a git repository, where a '\' is an ordinary character, on every OS
+            if (!pathSeparatorAware || !IsSimpleRelativePath(path, allowBackslash: dialect is GlobDialect.GitHubCodeOwners or GlobDialect.GitLabCodeOwners))
                 continue;
 
             FuzzAssert.Equal(isMatch, glob.IsMatch(path.AsSpan(), [], PathItemType.File), $"The item type File changes the match of {FuzzAssert.Format(path)}");
@@ -450,9 +451,10 @@ public static class GlobbingFuzzTargets
     private static int CountWildcards(string pattern) => pattern.Count(c => c is '*');
 
     // A path the file system enumeration can produce: relative, without empty, '.' or '..' segments, and without '\'
-    private static bool IsSimpleRelativePath(string path)
+    // unless the dialect reads it as an ordinary character
+    private static bool IsSimpleRelativePath(string path, bool allowBackslash = false)
     {
-        if (path.Length == 0 || path.Contains('\\', StringComparison.Ordinal))
+        if (path.Length == 0 || (!allowBackslash && path.Contains('\\', StringComparison.Ordinal)))
             return false;
 
         foreach (var segment in path.Split('/'))
@@ -539,6 +541,15 @@ public static class GlobbingFuzzTargets
         {
             yield return CreateSeed("github-codeowners " + pattern, GlobDialect.GitHubCodeOwners, GlobOptions.None, pattern, gitHubPaths);
             yield return CreateSeed("github-codeowners ignore-case " + pattern, GlobDialect.GitHubCodeOwners, GlobOptions.IgnoreCase, pattern, gitHubPaths);
+        }
+
+        // A '\' is an ordinary character of the paths of a git repository, on every OS
+        string[] backslashPatterns = ["docs/*", "/a/", "*x.md", "a?b.md", "a\\\\b.md", "/a\\\\b/"];
+        string[] backslashPaths = ["docs/a\\b.md", "a\\b.md", "a\\bx.md", "a\\b/c.md", "a/b.md"];
+        foreach (var pattern in backslashPatterns)
+        {
+            yield return CreateSeed("github-codeowners backslash " + pattern, GlobDialect.GitHubCodeOwners, GlobOptions.None, pattern, backslashPaths);
+            yield return CreateSeed("gitlab-codeowners backslash " + pattern, GlobDialect.GitLabCodeOwners, GlobOptions.None, pattern, backslashPaths);
         }
     }
 

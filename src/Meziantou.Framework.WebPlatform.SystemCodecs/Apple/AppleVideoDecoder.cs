@@ -1,0 +1,534 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Meziantou.Framework.WebPlatform.Media;
+using Meziantou.Framework.WebPlatform.SystemCodecs.Internals;
+using Meziantou.Framework.WebPlatform.WebCodecs;
+using static Meziantou.Framework.WebPlatform.SystemCodecs.Apple.AppleInterop;
+
+namespace Meziantou.Framework.WebPlatform.SystemCodecs.Apple;
+
+/// <summary>
+/// A video decoder of VideoToolbox (<c>VTDecompressionSession</c>): AVC, HEVC, VP9 and AV1. The session is created on the
+/// first key frame, and created again when the parameter sets of an Annex B stream change. VideoToolbox outputs the frames
+/// in decoding order: <see cref="FrameReorderQueue"/> sorts them by timestamp.
+/// </summary>
+[SupportedOSPlatform("macos")]
+internal sealed class AppleVideoDecoder : MediaVideoDecoder
+{
+    private readonly Constants _symbols;
+    private readonly MediaCodecString _codec;
+    private readonly VideoDecoderConfig _config;
+    private readonly SystemMediaCodecOptions _options;
+    private readonly ParameterSets? _configuredParameterSets;
+    private readonly byte[]? _description;
+    private readonly FrameReorderQueue _reorderQueue;
+    private readonly List<VideoFrame> _decodedFrames = [];
+    private GCHandle _handle;
+    private ParameterSets? _parameterSets;
+    private nint _formatDescription;
+    private nint _session;
+    private Exception? _callbackException;
+
+    public AppleVideoDecoder(Constants symbols, MediaCodecString codec, VideoDecoderConfig config, byte[]? description, SystemMediaCodecOptions options)
+    {
+        _symbols = symbols;
+        _codec = codec;
+        _config = config;
+        _options = options;
+        _description = description;
+        _reorderQueue = new FrameReorderQueue(codec.Codec is MediaCodec.Avc or MediaCodec.Hevc);
+        if (description is not null)
+        {
+            _configuredParameterSets = codec.Codec switch
+            {
+                MediaCodec.Avc => ParameterSets.ParseAvcDecoderConfigurationRecord(description),
+                MediaCodec.Hevc => ParameterSets.ParseHevcDecoderConfigurationRecord(description),
+                _ => null,
+            };
+        }
+
+        _handle = GCHandle.Alloc(this, GCHandleType.Weak);
+    }
+
+    /// <summary>
+    /// Returns whether VideoToolbox creates a session for a codec that it may decode in hardware only (VP9, AV1): a virtual
+    /// machine can report the hardware decoder without giving it (kVTCouldNotFindVideoDecoderErr).
+    /// </summary>
+    public static bool CanCreateSession(Constants symbols, MediaCodecString codec, SystemMediaCodecOptions options)
+    {
+        var config = new VideoDecoderConfig { Codec = codec.Value, CodedWidth = 64, CodedHeight = 64 };
+        using var decoder = new AppleVideoDecoder(symbols, codec, config, description: null, options);
+        try
+        {
+            if (codec.Codec == MediaCodec.Vp9)
+            {
+                decoder.CreateVideoFormatDescription(KCMVideoCodecTypeVp9, "vpcC", VideoBitstreams.CreateVpcC(codec), size: null);
+            }
+            else
+            {
+                decoder.CreateVideoFormatDescription(KCMVideoCodecTypeAv1, "av1C", VideoBitstreams.CreateAv1C(codec, []), size: null);
+            }
+
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    public override IReadOnlyList<VideoFrame> Decode(EncodedVideoChunk chunk)
+    {
+        var sample = PrepareSample(chunk);
+        if (sample is null)
+            return [];
+
+        unsafe
+        {
+            nint blockBuffer = 0;
+            nint sampleBuffer = 0;
+            try
+            {
+                Check(CMBlockBufferCreateWithMemoryBlock(0, null, (nuint)sample.Length, 0, null, 0, (nuint)sample.Length, KCMBlockBufferAssureMemoryNowFlag, &blockBuffer), "CMBlockBufferCreateWithMemoryBlock");
+                fixed (byte* pointer = sample)
+                {
+                    Check(CMBlockBufferReplaceDataBytes(pointer, blockBuffer, 0, (nuint)sample.Length), "CMBlockBufferReplaceDataBytes");
+                }
+
+                var timing = new CMSampleTimingInfo
+                {
+                    PresentationTimeStamp = CMTime.FromMicroseconds(chunk.Timestamp),
+                    Duration = chunk.Duration is { } duration ? CMTime.FromMicroseconds((long)duration) : default,
+                    DecodeTimeStamp = default,
+                };
+                var size = (nuint)sample.Length;
+                Check(CMSampleBufferCreateReady(0, blockBuffer, _formatDescription, 1, 1, &timing, 1, &size, &sampleBuffer), "CMSampleBufferCreateReady");
+
+                uint infoFlags;
+                var status = VTDecompressionSessionDecodeFrame(_session, sampleBuffer, 0, null, &infoFlags);
+                _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
+                if (status != 0)
+                    throw new InvalidDataException($"VideoToolbox cannot decode the chunk ({FourCharCode(status)})");
+            }
+            finally
+            {
+                if (sampleBuffer != 0)
+                {
+                    CFRelease(sampleBuffer);
+                }
+
+                if (blockBuffer != 0)
+                {
+                    CFRelease(blockBuffer);
+                }
+            }
+        }
+
+        return TakeFrames(chunk.Type == EncodedVideoChunkType.Key, flush: false);
+    }
+
+    public override IReadOnlyList<VideoFrame> Flush()
+    {
+        unsafe
+        {
+            if (_session != 0)
+            {
+                _ = VTDecompressionSessionFinishDelayedFrames(_session);
+                _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
+            }
+
+            return TakeFrames(isKeyFrame: false, flush: true);
+        }
+    }
+
+    public override void Reset()
+    {
+        unsafe
+        {
+            if (_session != 0)
+            {
+                _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
+            }
+
+            _decodedFrames.Clear();
+            _reorderQueue.Clear();
+            _callbackException = null;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        unsafe
+        {
+            DestroySession();
+            if (_handle.IsAllocated)
+            {
+                _handle.Free();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private List<VideoFrame> TakeFrames(bool isKeyFrame, bool flush)
+    {
+        if (_callbackException is { } exception)
+        {
+            _callbackException = null;
+            _decodedFrames.Clear();
+            throw new InvalidDataException("VideoToolbox cannot decode the chunk", exception);
+        }
+
+        var result = _reorderQueue.Push(_decodedFrames, isKeyFrame, flush);
+        _decodedFrames.Clear();
+        return result;
+    }
+
+    /// <summary>Gets the bytes of the sample buffer of a chunk, and creates the session if needed.</summary>
+    private byte[]? PrepareSample(EncodedVideoChunk chunk)
+    {
+        var data = chunk.Data;
+        switch (_codec.Codec)
+        {
+            case MediaCodec.Avc or MediaCodec.Hevc:
+                var isHevc = _codec.Codec == MediaCodec.Hevc;
+                var units = _configuredParameterSets is { } configured ? NalUnits.SplitLengthPrefixed(data, configured.LengthSize) : NalUnits.SplitAnnexB(data);
+                var parameterSets = _configuredParameterSets ?? MergeParameterSets(isHevc, ParameterSets.FromUnits(isHevc, units));
+                if (parameterSets is null || !parameterSets.HasRequiredUnits)
+                {
+                    if (_session == 0)
+                        throw new InvalidDataException("The stream has no parameter sets before the first frame");
+
+                    parameterSets = _parameterSets!;
+                }
+
+                if (_session == 0 || !ReferenceEquals(parameterSets, _parameterSets))
+                {
+                    CreateFormatDescription(parameterSets);
+                }
+
+                // The parameter sets are in the format description: the sample has the units of the picture, with 4-byte lengths
+                units.RemoveAll(unit => parameterSets.IsParameterSet(unit.Span));
+                return units.Count == 0 ? null : NalUnits.ToLengthPrefixed(units);
+
+            case MediaCodec.Vp9:
+                if (_session == 0)
+                {
+                    var size = VideoBitstreams.ReadVp9KeyFrameSize(data.Span);
+                    CreateVideoFormatDescription(KCMVideoCodecTypeVp9, "vpcC", _description ?? VideoBitstreams.CreateVpcC(_codec), size);
+                }
+
+                return data.ToArray();
+
+            case MediaCodec.Av1:
+                if (_session == 0)
+                {
+                    var description = _description;
+                    if (description is null)
+                    {
+                        var sequenceHeader = VideoBitstreams.FindAv1SequenceHeader(data.Span);
+                        if (sequenceHeader.IsEmpty)
+                            throw new InvalidDataException("The first chunk has no sequence header");
+
+                        description = VideoBitstreams.CreateAv1C(_codec, sequenceHeader);
+                    }
+
+                    CreateVideoFormatDescription(KCMVideoCodecTypeAv1, "av1C", description, size: null);
+                }
+
+                return data.ToArray();
+
+            default:
+                throw new NotSupportedException($"The codec '{_codec}' is not supported");
+        }
+    }
+
+    /// <summary>Gets the parameter sets of an Annex B stream: the current ones, unless the access unit has new ones.</summary>
+    private ParameterSets? MergeParameterSets(bool isHevc, ParameterSets? units)
+    {
+        if (units is null)
+            return _parameterSets;
+
+        if (_parameterSets is not null && units.SequenceEqual(_parameterSets))
+            return _parameterSets;
+
+        if (!units.HasRequiredUnits && _parameterSets is not null)
+        {
+            // Some parameter sets were repeated: replace the ones of the same type
+            var merged = new List<byte[]>(_parameterSets.Units);
+            foreach (var unit in units.Units)
+            {
+                var type = isHevc ? NalUnits.GetHevcType(unit) : NalUnits.GetAvcType(unit);
+                merged.RemoveAll(existing => (isHevc ? NalUnits.GetHevcType(existing) : NalUnits.GetAvcType(existing)) == type);
+                merged.Add(unit);
+            }
+
+            merged.Sort((left, right) => (isHevc ? NalUnits.GetHevcType(left) : NalUnits.GetAvcType(left)).CompareTo(isHevc ? NalUnits.GetHevcType(right) : NalUnits.GetAvcType(right)));
+            var result = new ParameterSets(isHevc, 4, merged);
+            return result.SequenceEqual(_parameterSets) ? _parameterSets : result;
+        }
+
+        return units;
+    }
+
+    private void CreateFormatDescription(ParameterSets parameterSets)
+    {
+        unsafe
+        {
+            var count = parameterSets.Units.Count;
+            var handles = new GCHandle[count];
+            var pointers = stackalloc byte*[count];
+            var sizes = stackalloc nuint[count];
+            nint formatDescription = 0;
+            try
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    handles[i] = GCHandle.Alloc(parameterSets.Units[i], GCHandleType.Pinned);
+                    pointers[i] = (byte*)handles[i].AddrOfPinnedObject();
+                    sizes[i] = (nuint)parameterSets.Units[i].Length;
+                }
+
+                var status = parameterSets.IsHevc
+                    ? CMVideoFormatDescriptionCreateFromHEVCParameterSets(0, (nuint)count, pointers, sizes, 4, 0, &formatDescription)
+                    : CMVideoFormatDescriptionCreateFromH264ParameterSets(0, (nuint)count, pointers, sizes, 4, &formatDescription);
+                if (status != 0)
+                    throw new InvalidDataException($"The parameter sets are invalid ({FourCharCode(status)})");
+            }
+            finally
+            {
+                foreach (var handle in handles)
+                {
+                    if (handle.IsAllocated)
+                    {
+                        handle.Free();
+                    }
+                }
+            }
+
+            _parameterSets = parameterSets;
+            ReplaceFormatDescription(formatDescription);
+        }
+    }
+
+    private void CreateVideoFormatDescription(uint codecType, string atomName, byte[] atom, (int Width, int Height)? size)
+    {
+        unsafe
+        {
+            var width = (int?)_config.CodedWidth ?? size?.Width ?? 0;
+            var height = (int?)_config.CodedHeight ?? size?.Height ?? 0;
+            var extensions = CreateMutableDictionary(_symbols);
+            var atoms = CreateMutableDictionary(_symbols);
+            var atomKey = CreateString(atomName);
+            try
+            {
+                SetAndRelease(atoms, atomKey, CreateData(atom));
+                CFDictionarySetValue(extensions, _symbols.SampleDescriptionExtensionAtoms, atoms);
+                nint formatDescription;
+                unsafe
+                {
+                    var status = CMVideoFormatDescriptionCreate(0, codecType, width, height, extensions, &formatDescription);
+                    if (status != 0)
+                        throw new InvalidDataException($"The configuration is invalid ({FourCharCode(status)})");
+                }
+
+                ReplaceFormatDescription(formatDescription);
+            }
+            finally
+            {
+                CFRelease(atomKey);
+                CFRelease(atoms);
+                CFRelease(extensions);
+            }
+        }
+    }
+
+    private void ReplaceFormatDescription(nint formatDescription)
+    {
+        unsafe
+        {
+            if (_session != 0 && VTDecompressionSessionCanAcceptFormatDescription(_session, formatDescription) != 0)
+            {
+                CFRelease(_formatDescription);
+                _formatDescription = formatDescription;
+                return;
+            }
+
+            // A new session: the frames of the previous one are output first
+            if (_session != 0)
+            {
+                _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
+            }
+
+            DestroySession();
+            _formatDescription = formatDescription;
+            CreateSession();
+        }
+    }
+
+    private void CreateSession()
+    {
+        unsafe
+        {
+            var destination = CreateMutableDictionary(_symbols);
+            var specification = CreateMutableDictionary(_symbols);
+            try
+            {
+                var pixelFormat = _options.VideoPixelFormat == VideoPixelFormat.BGRA ? KCVPixelFormatType32Bgra : KCVPixelFormatType420YpCbCr8BiPlanarVideoRange;
+                SetAndRelease(destination, _symbols.PixelFormatTypeKey, CreateNumber((int)pixelFormat));
+                var preferSoftware = _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
+                if (preferSoftware && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc)
+                {
+                    CFDictionarySetValue(specification, _symbols.EnableHardwareAcceleratedVideoDecoder, _symbols.BooleanFalse);
+                }
+
+                unsafe
+                {
+                    var callback = new VTDecompressionOutputCallbackRecord
+                    {
+                        DecompressionOutputCallback = &OnFrameDecoded,
+                        DecompressionOutputRefCon = GCHandle.ToIntPtr(_handle),
+                    };
+                    nint session;
+                    var status = VTDecompressionSessionCreate(0, _formatDescription, specification, destination, &callback, &session);
+                    if (status != 0)
+                        throw new InvalidDataException($"VideoToolbox cannot decode the stream ({FourCharCode(status)})");
+
+                    _session = session;
+                }
+            }
+            finally
+            {
+                CFRelease(specification);
+                CFRelease(destination);
+            }
+        }
+    }
+
+    private void DestroySession()
+    {
+        unsafe
+        {
+            if (_session != 0)
+            {
+                VTDecompressionSessionInvalidate(_session);
+                CFRelease(_session);
+                _session = 0;
+            }
+
+            if (_formatDescription != 0)
+            {
+                CFRelease(_formatDescription);
+                _formatDescription = 0;
+            }
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnFrameDecoded(nint refCon, nint sourceFrameRefCon, int status, uint infoFlags, nint imageBuffer, CMTime presentationTimeStamp, CMTime presentationDuration)
+    {
+        unsafe
+        {
+            if (GCHandle.FromIntPtr(refCon).Target is not AppleVideoDecoder decoder)
+                return;
+
+            try
+            {
+                const uint FrameDropped = 2;
+                if (status != 0)
+                {
+                    decoder._callbackException ??= new InvalidDataException($"VideoToolbox cannot decode a frame ({FourCharCode(status)})");
+                    return;
+                }
+
+                if (imageBuffer == 0 || (infoFlags & FrameDropped) != 0)
+                    return;
+
+                var frame = decoder.CopyFrame(imageBuffer, presentationTimeStamp.ToMicroseconds() ?? 0, presentationDuration.ToMicroseconds() is > 0 and var duration ? (ulong)duration : null);
+                decoder._decodedFrames.Add(frame);
+            }
+            catch (Exception exception)
+            {
+                decoder._callbackException ??= exception;
+            }
+        }
+    }
+
+    private VideoFrame CopyFrame(nint pixelBuffer, long timestamp, ulong? duration)
+    {
+        unsafe
+        {
+            if (CVPixelBufferLockBaseAddress(pixelBuffer, KCVPixelBufferLockReadOnly) != 0)
+                throw new InvalidDataException("The pixels of the decoded frame cannot be read");
+
+            try
+            {
+                var width = (int)CVPixelBufferGetWidth(pixelBuffer);
+                var height = (int)CVPixelBufferGetHeight(pixelBuffer);
+                var format = CVPixelBufferGetPixelFormatType(pixelBuffer);
+                unsafe
+                {
+                    if (format == KCVPixelFormatType32Bgra)
+                        return DecodedOutputs.CreateBgra((byte*)CVPixelBufferGetBaseAddress(pixelBuffer), (nint)CVPixelBufferGetBytesPerRow(pixelBuffer), width, height, timestamp, duration);
+
+                    if (format is KCVPixelFormatType420YpCbCr8BiPlanarVideoRange or KCVPixelFormatType420YpCbCr8BiPlanarFullRange)
+                    {
+                        return DecodedOutputs.CreateNv12(
+                            (byte*)CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 0), (nint)CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0),
+                            (byte*)CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1), (nint)CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1),
+                            width, height, timestamp, duration,
+                            GetColorSpace(pixelBuffer, fullRange: format == KCVPixelFormatType420YpCbCr8BiPlanarFullRange));
+                    }
+                }
+
+                throw new InvalidDataException($"The format of the decoded frame is not supported ({FourCharCode((int)format)})");
+            }
+            finally
+            {
+                _ = CVPixelBufferUnlockBaseAddress(pixelBuffer, KCVPixelBufferLockReadOnly);
+            }
+        }
+    }
+
+    private VideoColorSpaceInit GetColorSpace(nint pixelBuffer, bool fullRange)
+    {
+        var configured = _config.ColorSpace;
+        var matrix = configured?.Matrix ?? VideoMatrixCoefficients.Bt709;
+        unsafe
+        {
+            uint mode;
+            var value = CVBufferCopyAttachment(pixelBuffer, _symbols.YCbCrMatrixKey, &mode);
+            if (value != 0)
+            {
+                if (CFEqual(value, _symbols.YCbCrMatrixItuR6014) != 0)
+                {
+                    matrix = VideoMatrixCoefficients.Smpte170m;
+                }
+                else if (CFEqual(value, _symbols.YCbCrMatrixItuR2020) != 0)
+                {
+                    matrix = VideoMatrixCoefficients.Bt2020Ncl;
+                }
+                else if (CFEqual(value, _symbols.YCbCrMatrixItuR7092) != 0)
+                {
+                    matrix = VideoMatrixCoefficients.Bt709;
+                }
+
+                CFRelease(value);
+            }
+        }
+
+        return new VideoColorSpaceInit
+        {
+            Primaries = configured?.Primaries ?? VideoColorPrimaries.Bt709,
+            Transfer = configured?.Transfer ?? VideoTransferCharacteristics.Bt709,
+            Matrix = matrix,
+            FullRange = fullRange,
+        };
+    }
+
+    private static void Check(int status, string function)
+    {
+        if (status != 0)
+            throw new InvalidOperationException($"{function} failed ({FourCharCode(status)})");
+    }
+}

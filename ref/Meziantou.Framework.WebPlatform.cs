@@ -20937,6 +20937,15 @@ namespace Meziantou.Framework.WebPlatform.Media
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Media.MediaCaptureDevice> Devices { get => throw null; }
     }
 
+    public sealed class DecodingMediaBackend : Meziantou.Framework.WebPlatform.Media.MediaBackend
+    {
+        public Meziantou.Framework.WebPlatform.Media.MediaCodecBackend Codecs { get => throw null; }
+        public DecodingMediaBackend(Meziantou.Framework.WebPlatform.Media.MediaCodecBackend codecs) { }
+        public override Meziantou.Framework.WebPlatform.Media.MediaTypeSupport CanPlayType(string mimeType, System.Collections.Generic.IReadOnlyList<string> codecs) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaPlayer? CreatePlayer(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
+        public override Meziantou.Framework.WebPlatform.Media.MediaResourceMatch Match(Meziantou.Framework.WebPlatform.Media.MediaResource resource) => throw null;
+    }
+
     public sealed class DisplayCaptureRequest
     {
         public bool Audio { get => throw null; }

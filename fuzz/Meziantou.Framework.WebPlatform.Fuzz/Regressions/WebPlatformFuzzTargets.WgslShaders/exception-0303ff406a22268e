@@ -1,0 +1,17 @@
+override d: i32 = 0;
+const wrapped = 2147483647i + 1i;
+const shifted = -1 >> 64u;
+const zero = vec2();
+@group(0) @binding(0) var<storage, read_write> output: array<i32, 4>;
+
+fn divide(x: i32) -> i32 {
+  return 1 / d + x % 3;
+}
+
+@compute @workgroup_size(1)
+fn main() {
+  var v = output[0];
+  v /= 2;
+  v <<= 1u;
+  output[1] = divide(v) + zero.x;
+}

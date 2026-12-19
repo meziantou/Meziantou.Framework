@@ -257,8 +257,9 @@ public static partial class WebPlatformFuzzTargets
             foreach (var name in expectedElement.GetAttributeNames())
             {
                 // The style sheets are not written again: an identifier that they use is kept. The attributes of the editors are
-                // removed. xlink:href is not a reference on the HTML elements, such as the content of a title in an HTML document.
-                if (name is "id" || (name.Contains(':', StringComparison.Ordinal) && (name is not "xlink:href" || expectedElement.NamespaceUri != Namespaces.Svg)))
+                // removed. xlink:href is not a reference on the HTML elements, such as the content of a title in an HTML document. The
+                // value of a namespace declaration (xmlns) is a URI, not a reference.
+                if (name is "id" or "xmlns" || (name.Contains(':', StringComparison.Ordinal) && (name is not "xlink:href" || expectedElement.NamespaceUri != Namespaces.Svg)))
                     continue;
 
                 var message = $"The attribute {name} of {FuzzAssert.Format(input)} references another element: {FuzzAssert.Format(minified)}";
@@ -293,7 +294,7 @@ public static partial class WebPlatformFuzzTargets
 
         static bool IsRemovable(Element element) => element.NamespaceUri == Namespaces.Svg
             ? element.LocalName == "metadata" || element.LocalName.Contains(':', StringComparison.Ordinal)
-            : element.NamespaceUri is "http://www.inkscape.org/namespaces/inkscape" or "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd";
+            : element.NamespaceUri is { } ns && SvgMinifyFormatter.EditorNamespaces.Contains(ns);
 
         static IEnumerable<string> GetReferences(Element element, string name, string value)
         {
@@ -301,10 +302,12 @@ public static partial class WebPlatformFuzzTargets
             if (name is "href" or "xlink:href")
                 return GetFragment(text);
 
-            if (name is "begin" or "end")
+            // The timing and the values of the other elements (an unknown element, for example) have no effect
+            var isAnimation = element.NamespaceUri == Namespaces.Svg && element.LocalName is "animate" or "set" or "animateColor" or "animateMotion" or "animateTransform" or "discard";
+            if (name is "begin" or "end" && isAnimation)
                 return value.Split(';').Where(item => !item.Contains('\\', StringComparison.Ordinal) && item.Contains('.', StringComparison.Ordinal)).Select(item => item[..item.IndexOf('.', StringComparison.Ordinal)].Trim(' ', '\t', '\n', '\f', '\r'));
 
-            if (name is "values" or "to" or "from" or "by" && element.GetAttribute("attributeName")?.Trim() is "href" or "xlink:href")
+            if (name is "values" or "to" or "from" or "by" && isAnimation && element.GetAttribute("attributeName")?.Trim() is "href" or "xlink:href")
                 return value.Split(';').SelectMany(item => GetFragment(item.Trim(' ', '\t', '\n', '\f', '\r')));
 
             if (name is "aria-labelledby" or "aria-describedby")

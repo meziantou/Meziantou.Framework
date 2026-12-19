@@ -37,9 +37,9 @@ namespace Meziantou.Framework.Geo;
 /// <para>
 /// The writer writes a KML 2.2 <c>Document</c>, named after <see cref="GeoFeatureCollection.Name"/>, with a
 /// <c>Placemark</c> per feature. Its <c>id</c> is <see cref="GeoFeature.Id"/> when it is a valid XML identifier (an
-/// NCName, so not a number); otherwise, the identifier is not written. The <c>name</c> and <c>description</c> come from
-/// the string properties named by <see cref="KmlWriterOptions"/>, and the other properties go in <c>ExtendedData</c>
-/// as <c>Data</c> items with their text, independent of the culture (the <see langword="null"/> values are skipped).
+/// NCName, so not a number); otherwise, the identifier is not written. The <c>name</c> and <c>description</c> are the text
+/// of the properties named by <see cref="KmlWriterOptions"/>, whatever their type, and the other properties go in
+/// <c>ExtendedData</c> as <c>Data</c> items with their text, independent of the culture (the <see langword="null"/> values are skipped).
 /// The multi-geometries and the collections become <c>MultiGeometry</c> elements, the rings of the polygons are closed,
 /// and a geometry with altitudes gets the <c>absolute</c> altitude mode. A <see cref="GeoLineString"/> whose positions
 /// all have a time is a <c>gx:Track</c>, and a <see cref="GeoMultiLineString"/> of such lines a <c>gx:MultiTrack</c>,
@@ -571,26 +571,25 @@ public static class Kml
             writer.WriteAttributeString("id", feature.Id);
         }
 
-        var nameProperty = GetStringProperty(feature, options.NameProperty);
-        var descriptionProperty = GetStringProperty(feature, options.DescriptionProperty);
-        if (nameProperty is not null)
+        var (nameProperty, nameText) = GetTextProperty(feature, options.NameProperty);
+        var (descriptionProperty, descriptionText) = GetTextProperty(feature, options.DescriptionProperty);
+        if (nameText is not null)
         {
-            writer.WriteElementString("name", Namespace, (string)feature.Properties[nameProperty]!);
+            writer.WriteElementString("name", Namespace, nameText);
         }
 
-        if (descriptionProperty is not null)
+        if (descriptionText is not null)
         {
-            var description = (string)feature.Properties[descriptionProperty]!;
             writer.WriteStartElement("description", Namespace);
 
             // HTML is easier to read in a CDATA section, as Google Earth writes it
-            if (description.Contains('<', StringComparison.Ordinal) && !description.Contains("]]>", StringComparison.Ordinal))
+            if (descriptionText.Contains('<', StringComparison.Ordinal) && !descriptionText.Contains("]]>", StringComparison.Ordinal))
             {
-                writer.WriteCData(description);
+                writer.WriteCData(descriptionText);
             }
             else
             {
-                writer.WriteString(description);
+                writer.WriteString(descriptionText);
             }
 
             writer.WriteEndElement();
@@ -623,7 +622,8 @@ public static class Kml
         writer.WriteEndElement();
     }
 
-    private static string? GetStringProperty(GeoFeature feature, string? name) => name is not null && feature.Properties.TryGetValue(name, out var value) && value is string ? name : null;
+    // The property becomes an element when it has a text: as the data items, the element is read back as a string
+    private static (string? Property, string? Text) GetTextProperty(GeoFeature feature, string? name) => name is not null && feature.Properties.TryGetValue(name, out var value) && GeoPropertyValue.ToText(value) is { } text ? (name, text) : (null, null);
 
     private static bool IsNCName(string value)
     {

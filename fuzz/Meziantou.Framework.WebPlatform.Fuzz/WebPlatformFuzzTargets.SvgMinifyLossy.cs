@@ -382,11 +382,26 @@ public static partial class WebPlatformFuzzTargets
             // The error of the single-precision numbers is multiplied for the arcs that are almost half an ellipse
             if (expectedType == 'A' && error < unit / 1000 && TryCreateArc(expectedCurrent, expectedValues, expectedEnd, out var expectedArc) && TryCreateArc(actualCurrent, actualValues, actualEnd, out var actualArc))
             {
+                var maxRadius = Math.Max(expectedArc.RadiusX, expectedArc.RadiusY);
+                var tolerance = (6 * unit) + Math.Sqrt(error * Math.Max(1, maxRadius));
+                if (expectedArc.RadiusX > Math.Abs(expectedValues[0]))
+                {
+                    // The radii that are too small are scaled up by sqrt(lambda), computed from the half distance between the ends
+                    // (x1, y1) in the axes of the ellipse: its relative error, (|x1| / rx² + |y1| / ry²) / lambda times the error
+                    // of the ends, is the one of the radii, and of the points far from the ends (a thin half ellipse)
+                    var (rx, ry) = (Math.Abs(expectedValues[0]), Math.Abs(expectedValues[1]));
+                    var (dx, dy) = ((expectedCurrent.X - expectedEnd.X) / 2, (expectedCurrent.Y - expectedEnd.Y) / 2);
+                    var x1 = Math.Abs((expectedArc.Cos * dx) + (expectedArc.Sin * dy));
+                    var y1 = Math.Abs((-expectedArc.Sin * dx) + (expectedArc.Cos * dy));
+                    var lambda = (x1 * x1 / (rx * rx)) + (y1 * y1 / (ry * ry));
+                    tolerance += 4 * error * maxRadius * ((x1 / (rx * rx)) + (y1 / (ry * ry))) / lambda;
+                }
+
                 for (var k = 0; k <= 10; k++)
                 {
                     var expectedPoint = expectedArc.PointAt(expectedArc.StartAngle + (expectedArc.SweepAngle * k / 10));
                     var actualPoint = actualArc.PointAt(actualArc.StartAngle + (actualArc.SweepAngle * k / 10));
-                    FuzzAssert.True((expectedPoint - actualPoint).Length <= (6 * unit) + Math.Sqrt(error * Math.Max(1, Math.Max(expectedArc.RadiusX, expectedArc.RadiusY))), message);
+                    FuzzAssert.True((expectedPoint - actualPoint).Length <= tolerance, message);
                 }
             }
 

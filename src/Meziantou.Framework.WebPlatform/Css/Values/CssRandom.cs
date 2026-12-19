@@ -153,10 +153,17 @@ internal static class CssRandom
     };
 
     /// <summary>
+    /// The prefix of the property of the &lt;random-ua-ident&gt; of the random() functions evaluated during the substitution
+    /// (ua-early-&lt;property&gt;-&lt;index&gt;): they never share their value with the random() functions of the substituted value,
+    /// whose indexes restart from 1 (https://drafts.csswg.org/css-values-5/#random-caching-key, https://github.com/w3c/csswg-drafts/issues/13662).
+    /// </summary>
+    private const string EarlyPrefix = "early-";
+
+    /// <summary>
     /// Assigns the caching keys of the random() functions of the conditions of the if() functions of a declared value
-    /// (they are evaluated in the property, https://github.com/w3c/csswg-drafts/issues/13662),
-    /// whose index is their position among all the random() functions of the value. The other random() functions are left as
-    /// they are: they are evaluated where they are substituted. Returns the text unchanged when there is no such random() function.
+    /// (they are evaluated during the substitution, https://github.com/w3c/csswg-drafts/issues/13662): ua-early-&lt;property&gt;,
+    /// with their own indexes, in the order of the value, across all the if() functions. The other random() functions are left
+    /// as they are: they are evaluated after the substitution. Returns the text unchanged when there is no such random() function.
     /// </summary>
     public static string AssignIfConditionCachingKeys(string property, string text)
     {
@@ -166,7 +173,7 @@ internal static class CssRandom
         var values = CssParser.ParseListOfComponentValues(text, out var source);
         var splices = new List<(int Start, int End, string Text)>();
         var index = 0;
-        Assign(property, values, invocation: null, ref index, AssignMode.Count, splices);
+        Assign(property, values, invocation: null, ref index, AssignMode.Search, splices);
         if (splices.Count == 0)
             return text;
 
@@ -203,8 +210,8 @@ internal static class CssRandom
         /// <summary>The random() functions are rewritten with their caching keys.</summary>
         Rewrite,
 
-        /// <summary>The random() functions are counted; the ones of the conditions of the if() functions are spliced.</summary>
-        Count,
+        /// <summary>The random() functions are left as they are; the ones of the conditions of the if() functions are spliced.</summary>
+        Search,
 
         /// <summary>The random() functions are spliced (in an if() condition).</summary>
         Splice,
@@ -212,8 +219,8 @@ internal static class CssRandom
 
     /// <summary>
     /// Assigns the caching keys of the random() functions of the values (<see cref="AssignMode.Rewrite"/>), or of the conditions
-    /// of their if() functions only, the rewritten functions being added to <paramref name="splices"/>; all the random()
-    /// functions are counted.
+    /// of their if() functions only (<see cref="AssignMode.Search"/>), the rewritten functions being added to <paramref name="splices"/>;
+    /// <paramref name="index"/> counts the rewritten random() functions.
     /// </summary>
     private static List<CssComponentValue> Assign(string property, List<CssComponentValue> values, string? invocation, ref int index, AssignMode mode, List<(int Start, int End, string Text)>? splices)
     {
@@ -224,18 +231,18 @@ internal static class CssRandom
             {
                 case CssFunction function when mode == AssignMode.Splice && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "random"):
                 {
-                    var keyed = Assign(property, [function], invocation, ref index, AssignMode.Rewrite, splices: null);
+                    // Evaluated during the substitution: its <random-ua-ident> is ua-early-<property>[-<index>]
+                    var keyed = Assign(EarlyPrefix + property, [function], invocation, ref index, AssignMode.Rewrite, splices: null);
                     splices!.Add((function.Start, function.End, CssSerializer.SerializeValue(keyed, property: null)));
                     result.Add(function);
                     break;
                 }
 
-                case CssFunction function when mode == AssignMode.Count && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "random"):
-                    // The random() functions of the arguments are counted too. The if() functions of the arguments are substituted
-                    // in the property too: the random() functions of their conditions are spliced
+                case CssFunction function when mode == AssignMode.Search && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "random"):
+                    // The random() function is evaluated after the substitution, but the if() functions of its arguments are
+                    // substituted in the property too: the random() functions of their conditions are spliced
                     // (https://github.com/meziantou/Meziantou.Framework/issues/6678)
-                    index++;
-                    Assign(property, function.Value, invocation, ref index, AssignMode.Count, splices);
+                    Assign(property, function.Value, invocation, ref index, AssignMode.Search, splices);
                     result.Add(function);
                     break;
 
@@ -284,7 +291,7 @@ internal static class CssRandom
                     break;
                 }
 
-                case CssFunction function when mode == AssignMode.Count && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "if"):
+                case CssFunction function when mode == AssignMode.Search && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "if"):
                 {
                     // if( [ <if-condition> : <declaration-value>? ; ]* ): the random() functions of the conditions are spliced
                     var inCondition = true;
@@ -300,7 +307,7 @@ internal static class CssRandom
                         }
                         else
                         {
-                            Assign(property, [item], invocation, ref index, inCondition ? AssignMode.Splice : AssignMode.Count, splices);
+                            Assign(property, [item], invocation, ref index, inCondition ? AssignMode.Splice : AssignMode.Search, splices);
                         }
                     }
 

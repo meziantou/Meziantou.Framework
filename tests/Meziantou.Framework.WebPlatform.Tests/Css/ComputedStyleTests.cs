@@ -1082,6 +1082,26 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal(expected, GetStyle(document, "#target").GetPropertyValue("--x"));
     }
 
+    // The random() functions of an if() condition are evaluated during the substitution (ua-early-<property>-<index>): they do
+    // not share their value with the random() functions of the substituted branch, whose indexes restart from 1
+    [Theory]
+    [InlineData("random(0, 1)")]
+    [InlineData("random(property-scoped, 0, 1)")]
+    public void IfConditions_RandomIndependentOfBranch(string random)
+    {
+        var html = "<style>@property --n { syntax: '<number>'; inherits: false; initial-value: 0 } #target { --n: if(style(" + random + " < 0.5): " + random + "; else: 2) }</style><div id=target></div>";
+        var values = new List<double>();
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var document = _contexts.Create(new BrowsingContextOptions { Random = new Random(seed) }).Navigate(_ => html);
+            values.Add(double.Parse(GetStyle(document, "#target").GetPropertyValue("--n"), CultureInfo.InvariantCulture));
+        }
+
+        Assert.Contains(values, value => value < 0.5);
+        Assert.Contains(values, value => value is >= 0.5 and < 1);
+        Assert.Contains(2, values);
+    }
+
     [Fact]
     public void Random_UsesGeneratorOfBrowsingContext()
     {

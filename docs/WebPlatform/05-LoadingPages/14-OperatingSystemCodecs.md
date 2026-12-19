@@ -96,8 +96,8 @@ frames are decoded:
 - A decoder configured with `hardwareAcceleration: "prefer-hardware"` is not supported on Windows and Linux.
 - On macOS, when the hardware decoder of H.264 or HEVC fails on a frame (a virtual machine can give a hardware decoder
   that fails on valid streams), the decoder switches to the software decoder of VideoToolbox: it decodes the frames from
-  the last key frame again, and outputs the ones the hardware decoder did not give. A decoder configured with
-  `hardwareAcceleration: "prefer-hardware"` reports the error instead.
+  the last key frame again (up to 32 MiB of compressed frames), and outputs the ones the hardware decoder did not give. A
+  decoder configured with `hardwareAcceleration: "prefer-hardware"` reports the error instead.
 - The Media Source Extensions do not decode: a `video` element attached to a `MediaSource` paints its poster frame.
 - The codecs run synchronously, in the tasks of the event loop: a long video takes as long to decode as the operating
   system needs.

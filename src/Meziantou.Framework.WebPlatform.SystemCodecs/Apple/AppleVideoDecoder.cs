@@ -16,7 +16,8 @@ namespace Meziantou.Framework.WebPlatform.SystemCodecs.Apple;
 /// A hardware decoder can fail on a valid stream (the paravirtualized decoder of a virtual machine, a decoder that the
 /// system takes back): when the hardware decoder of AVC or HEVC reports an error, the session is created again with the
 /// software decoder, which decodes the samples from the last key frame again, as browsers fall back to software decoding.
-/// The frames that the hardware decoder already output are not output twice.
+/// The frames that the hardware decoder already output are not output twice. A group of pictures of more than 32 MiB is
+/// not kept: an error of the hardware decoder in it fails the chunk.
 /// </remarks>
 [SupportedOSPlatform("macos")]
 internal sealed class AppleVideoDecoder : MediaVideoDecoder
@@ -30,10 +31,15 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private readonly FrameReorderQueue _reorderQueue;
     private readonly List<VideoFrame> _decodedFrames = [];
 
-    // The samples since the last key frame, and the timestamps of their frames that were output: what the software decoder
-    // decodes again when the hardware decoder fails
+    // The samples since the last key frame are kept up to this size: a longer group of pictures is not decoded again
+    private const int MaxSamplesSinceKeyFrameSize = 32 * 1024 * 1024;
+
+    // The samples since the last key frame, and the indexes in the list of the ones whose frame was output: what the
+    // software decoder decodes again when the hardware decoder fails. The index of a sample is its sourceFrameRefCon
     private readonly List<(byte[] Sample, CMSampleTimingInfo Timing)> _samplesSinceKeyFrame = [];
-    private readonly HashSet<long> _outputTimestamps = [];
+    private readonly HashSet<nint> _outputSamples = [];
+    private long _samplesSinceKeyFrameSize;
+    private bool _samplesSinceKeyFrameTruncated;
     private bool _hardwareDecoderFailed;
     private bool _redecoding;
     private GCHandle _handle;
@@ -105,6 +111,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         };
 
         var canFallBack = CanFallBackToSoftware;
+        nint sampleIndex = -1;
         if (canFallBack)
         {
             if (isKeyFrame)
@@ -112,10 +119,22 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 ClearSamplesSinceKeyFrame();
             }
 
-            _samplesSinceKeyFrame.Add((sample, timing));
+            if (!_samplesSinceKeyFrameTruncated && _samplesSinceKeyFrameSize + sample.Length <= MaxSamplesSinceKeyFrameSize)
+            {
+                sampleIndex = _samplesSinceKeyFrame.Count;
+                _samplesSinceKeyFrame.Add((sample, timing));
+                _samplesSinceKeyFrameSize += sample.Length;
+            }
+            else
+            {
+                // The group of pictures is too long to be decoded again: an error of the hardware decoder fails the chunk
+                ClearSamplesSinceKeyFrame();
+                _samplesSinceKeyFrameTruncated = true;
+                canFallBack = false;
+            }
         }
 
-        var status = DecodeSample(sample, timing);
+        var status = DecodeSample(sample, timing, sampleIndex);
         if (canFallBack && (status != 0 || _callbackException is not null))
         {
             status = FallBackToSoftware();
@@ -133,8 +152,11 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private bool PreferSoftware => _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
 
     /// <summary>Decodes a sample and waits for its frames.</summary>
+    /// <param name="sample">The bytes of the sample.</param>
+    /// <param name="timing">The timestamps of the sample.</param>
+    /// <param name="sampleIndex">The index of the sample in <see cref="_samplesSinceKeyFrame"/>, or -1.</param>
     /// <returns>The status of <c>VTDecompressionSessionDecodeFrame</c>; the errors of the frames are in <see cref="_callbackException"/>.</returns>
-    private int DecodeSample(byte[] sample, CMSampleTimingInfo timing)
+    private int DecodeSample(byte[] sample, CMSampleTimingInfo timing, nint sampleIndex)
     {
         unsafe
         {
@@ -152,7 +174,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 Check(CMSampleBufferCreateReady(0, blockBuffer, _formatDescription, 1, 1, &timing, 1, &size, &sampleBuffer), "CMSampleBufferCreateReady");
 
                 uint infoFlags;
-                var status = VTDecompressionSessionDecodeFrame(_session, sampleBuffer, 0, null, &infoFlags);
+                var status = VTDecompressionSessionDecodeFrame(_session, sampleBuffer, 0, (void*)sampleIndex, &infoFlags);
                 _ = VTDecompressionSessionWaitForAsynchronousFrames(_session);
                 return status;
             }
@@ -186,9 +208,10 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         _redecoding = true;
         try
         {
-            foreach (var (sample, timing) in _samplesSinceKeyFrame)
+            for (var i = 0; i < _samplesSinceKeyFrame.Count; i++)
             {
-                var status = DecodeSample(sample, timing);
+                var (sample, timing) = _samplesSinceKeyFrame[i];
+                var status = DecodeSample(sample, timing, i);
                 if (status != 0 || _callbackException is not null)
                     return status;
             }
@@ -205,7 +228,9 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     private void ClearSamplesSinceKeyFrame()
     {
         _samplesSinceKeyFrame.Clear();
-        _outputTimestamps.Clear();
+        _outputSamples.Clear();
+        _samplesSinceKeyFrameSize = 0;
+        _samplesSinceKeyFrameTruncated = false;
     }
 
     public override IReadOnlyList<VideoFrame> Flush()
@@ -535,20 +560,16 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 if (imageBuffer == 0 || (infoFlags & FrameDropped) != 0)
                     return;
 
-                var timestamp = presentationTimeStamp.ToMicroseconds() ?? 0;
-                if (decoder._redecoding)
-                {
-                    // The hardware decoder already output this frame before its error
-                    if (decoder._outputTimestamps.Contains(timestamp))
-                        return;
-                }
-                else if (decoder.CanFallBackToSoftware)
-                {
-                    decoder._outputTimestamps.Add(timestamp);
-                }
+                // The hardware decoder already output the frame of this sample before its error
+                if (decoder._redecoding && decoder._outputSamples.Contains(sourceFrameRefCon))
+                    return;
 
-                var frame = decoder.CopyFrame(imageBuffer, timestamp, presentationDuration.ToMicroseconds() is > 0 and var duration ? (ulong)duration : null);
+                var frame = decoder.CopyFrame(imageBuffer, presentationTimeStamp.ToMicroseconds() ?? 0, presentationDuration.ToMicroseconds() is > 0 and var duration ? (ulong)duration : null);
                 decoder._decodedFrames.Add(frame);
+                if (sourceFrameRefCon >= 0)
+                {
+                    decoder._outputSamples.Add(sourceFrameRefCon);
+                }
             }
             catch (Exception exception)
             {

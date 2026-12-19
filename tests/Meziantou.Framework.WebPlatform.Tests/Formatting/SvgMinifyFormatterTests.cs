@@ -583,6 +583,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<g><animate id=\"first\" attributeName=\"x\" begin=\"0s;last.end+1.5s\"/><animate id=\"last\" attributeName=\"x\" begin=\"1.5s; first.end ;click\"/></g>", "<g><animate id=\"a\" attributeName=\"x\" begin=\"0s;b.end+1.5s\"/><animate id=\"b\" attributeName=\"x\" begin=\"1.5s;a.end ;click\"/></g>")]
     [InlineData("<g id=\"first\"/><g id=\"second\"/><use><animate attributeName=\"href\" values=\"#first;#second\"/></use>", "<g id=\"a\"/><g id=\"b\"/><use><animate attributeName=\"href\" values=\"#a;#b\"/></use>")]
     [InlineData("<linearGradient id=\"first\"/><linearGradient id=\"second\"/><g fill=\"red\"><animate attributeName=\"fill\" values=\"red;url(#first);url(#second)\"/></g>", "<linearGradient id=\"a\"/><linearGradient id=\"b\"/><g fill=\"red\"><animate attributeName=\"fill\" values=\"red;url(#a);url(#b)\"/></g>")]
+    // The attributes of the HTML elements that reference identifiers are unknown attributes on the SVG elements
+    [InlineData("<linearGradient id=\"first\"/><g form=\"fill:url(#first)\" for=\"first\"/>", "<linearGradient id=\"a\"/><g form=\"fill:url(#a)\" for=\"first\"/>")]
     // The colors are not references
     [InlineData("<g id=\"abc\"/><g fill=\"#abc\"><animate attributeName=\"fill\" values=\"#abc;#def\"/></g>", "<g fill=\"#abc\"><animate attributeName=\"fill\" values=\"#abc;#def\"/></g>")]
     // The elements that have the same identifier

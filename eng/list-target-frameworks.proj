@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Writes the target frameworks of the projects listed in ProjectList (one full path per line) to OutputFile, one line
+    per project ("net11.0;net10.0"). The compute_test_matrix job of ci.yml uses it to create a run_analyzers job for
+    each target framework.
+  -->
+  <Target Name="Build">
+    <Error Condition="'$(ProjectList)' == '' OR '$(OutputFile)' == ''" Text="Set the ProjectList and OutputFile properties." />
+    <ReadLinesFromFile File="$(ProjectList)">
+      <Output TaskParameter="Lines" ItemName="_Project" />
+    </ReadLinesFromFile>
+    <MSBuild Projects="@(_Project)" Targets="GetTargetFrameworks" BuildInParallel="true" SkipNonexistentTargets="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProjectTargetFrameworks" />
+    </MSBuild>
+    <WriteLinesToFile File="$(OutputFile)" Lines="@(_ProjectTargetFrameworks->'%(TargetFrameworks)')" Overwrite="true" />
+  </Target>
+</Project>

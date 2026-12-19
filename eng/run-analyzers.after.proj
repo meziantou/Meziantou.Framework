@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Imported by eng/delta.proj, the traversal project of each run_analyzers job of ci.yml (see its deltabuild steps). A
+    job compiles the projects for one target framework, AnalyzersTargetFramework.
+
+    delta.proj lists the projects that target several frameworks, this one among them: the job builds their inner build
+    for it, as their outer build would, and MSBuild shares it with the projects that reference them for that framework.
+    The static graph (-graph) does not allow a traversal to reference inner builds, and a TargetFrameworks property
+    limited to one framework would change the restore and the framework that the other projects get when they
+    reference these ones.
+
+    delta-single-target.proj lists the projects whose only target is this framework. They are built as they are: a
+    global TargetFramework property would be set before the project files set it, which changes the conditions that
+    read it in Directory.Build.props.
+  -->
+  <ItemGroup Condition="'$(AnalyzersTargetFramework)' != ''">
+    <ProjectReference Update="@(ProjectReference)" AdditionalProperties="TargetFramework=$(AnalyzersTargetFramework)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)delta-single-target.proj" Condition="Exists('$(MSBuildThisFileDirectory)delta-single-target.proj')" />
+  </ItemGroup>
+</Project>

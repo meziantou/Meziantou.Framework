@@ -75,10 +75,17 @@ jobs:
       - name: Validate generated files and test project TFMs
         run: dotnet run ./eng/update-all.cs
 
+  # One job for each target framework of the affected projects (compute_test_matrix): building all the projects for
+  # all their target frameworks in one job ran the 16 GB runner out of memory, and took about 47 minutes.
   run_analyzers:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && needs.compute_test_matrix.outputs.has-analyzer-projects == 'true'
+    needs: compute_test_matrix
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJson(needs.compute_test_matrix.outputs.analyzer-frameworks) }}
     env:
       # This job only compiles the .NET code, so the npm packages of the projects are not needed
       EnableDefaultNpmPackageFile: false
@@ -103,8 +110,11 @@ jobs:
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
 
-      - name: Generate delta build file
-        id: build-project
+      # The affected projects that target the framework of this job, in two traversal projects: the ones that target
+      # several frameworks, which the job builds for this one only, and the ones that only target it
+      # (eng/run-analyzers.after.proj). The other projects are only built as their references.
+      - name: Generate delta build file for the projects with several target frameworks
+        id: multi-target-project
         uses: $/.github/actions/deltabuild
         with:
           input-project: eng/build.proj
@@ -113,42 +123,70 @@ jobs:
           # They compile everywhere, and this is the only job that reports the IDExxxx
           # diagnostics for them.
           properties: SkipUnsupportedPlatforms=false
-          base-commit: ${{ github.event.pull_request.base.sha }}
-          run-generate: ${{ case(github.event_name == 'pull_request', 'true', 'false') }}
+          where: "'$(TargetFrameworks)' != '' AND $([System.String]::Copy(';$(TargetFrameworks);').Replace(' ', '').Contains(';${{ matrix.framework }};'))"
+          traversal-after-import: run-analyzers.after.proj
+          base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+          run-generate: "true"
           full-rebuild-triggers: |
             .github/workflows/ci.yml
             eng/**/*.proj
+
+      - name: Generate delta build file for the projects with a single target framework
+        id: single-target-project
+        uses: $/.github/actions/deltabuild
+        with:
+          input-project: eng/build.proj
+          output-project: eng/delta-single-target.proj
+          properties: SkipUnsupportedPlatforms=false
+          where: "'$(TargetFrameworks)' == '' AND '$(TargetFramework)' == '${{ matrix.framework }}'"
+          base-commit: ${{ needs.compute_test_matrix.outputs.base-commit }}
+          run-generate: "true"
+          full-rebuild-triggers: |
+            .github/workflows/ci.yml
+            eng/**/*.proj
+
+      # eng/delta.proj references eng/delta-single-target.proj, which can also exist alone
+      - name: Select the project to build
+        id: build-project
+        env:
+          HAS_MULTI_TARGET_PROJECTS: ${{ steps.multi-target-project.outputs.has-project }}
+          HAS_SINGLE_TARGET_PROJECTS: ${{ steps.single-target-project.outputs.has-project }}
+        run: |
+          $project = $(if ($env:HAS_MULTI_TARGET_PROJECTS -eq "true") { "eng/delta.proj" } elseif ($env:HAS_SINGLE_TARGET_PROJECTS -eq "true") { "eng/delta-single-target.proj" } else { "" })
+          Write-Host "Project: $project"
+          "project=$project" >> $env:GITHUB_OUTPUT
+          "has-project=$(($project -ne '').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       # Generating the public API of a project runs this tool, and a delta build does not
       # necessarily contain it
       - run: dotnet build src/Meziantou.Framework.PublicApiGenerator.Tool/Meziantou.Framework.PublicApiGenerator.Tool.csproj -mt --configuration Release /p:IsOfficialBuild=true /bl:build.publicapi.binlog
         if: steps.build-project.outputs.has-project == 'true'
 
-      # The compilations of WebPlatform are the biggest of the repository. In the build of all the projects, the four of
-      # them (net10.0 and net11.0, with and without WebPlatformIdlMetadata) started at the same time, next to the other
-      # projects, and the runner ran out of memory. This step compiles them one at a time, with the same properties as the
-      # next step, which then finds them up to date. Their references still build in parallel.
+      # Without AnalyzersTargetFramework, so that the projects are restored for all their target frameworks: a project
+      # can reference another one for a framework that is not the one of this job (netstandard2.0 for the analyzers).
+      - name: Restore
+        if: steps.build-project.outputs.has-project == 'true'
+        run: dotnet restore ${{ steps.build-project.outputs.project }} /p:Configuration=Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /bl:build.restore.binlog
+
+      # The compilations of WebPlatform are the biggest of the repository. In the build of all the projects, the analyzed
+      # one and the one with WebPlatformIdlMetadata started at the same time, next to the other projects, and the runner
+      # ran out of memory. This step compiles them one at a time, with the same properties as the next step, which then
+      # finds them up to date. Their references still build in parallel.
       - name: Build WebPlatform
         if: steps.build-project.outputs.has-project == 'true'
         env:
-          PROJECT: ${{ steps.build-project.outputs.project }}
+          FRAMEWORK: ${{ matrix.framework }}
         run: |
           $project = "src/Meziantou.Framework.WebPlatform/Meziantou.Framework.WebPlatform.csproj"
-          if ($env:PROJECT -ne "eng/build.proj" -and -not (Select-String -LiteralPath $env:PROJECT -Pattern $project -SimpleMatch -Quiet)) {
-            Write-Host "The delta build does not contain WebPlatform."
+          if (-not (Test-Path -LiteralPath eng/delta.proj) -or -not (Select-String -LiteralPath eng/delta.proj -Pattern $project -SimpleMatch -Quiet)) {
+            Write-Host "The delta build does not contain WebPlatform for $env:FRAMEWORK."
             exit 0
           }
 
-          $arguments = @("-mt", "--configuration", "Release", "/p:IsOfficialBuild=true", "/p:SkipUnsupportedPlatforms=false")
-          # The analyzed compilations are built one target framework at a time
-          $frameworks = dotnet msbuild $project /p:Configuration=Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false -getProperty:TargetFrameworks
-          if ($LASTEXITCODE -ne 0 -or -not $frameworks) { throw "Failed to read the target frameworks of $project" }
-          foreach ($framework in $frameworks.Split(";", [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries)) {
-            dotnet build $project @arguments --framework $framework /bl:build.webplatform.$framework.binlog
-            if ($LASTEXITCODE -ne 0) { throw "Failed to build $project for $framework" }
-          }
+          $arguments = @("--no-restore", "-mt", "--configuration", "Release", "--framework", $env:FRAMEWORK, "/p:IsOfficialBuild=true", "/p:SkipUnsupportedPlatforms=false", "/p:AnalyzersTargetFramework=$env:FRAMEWORK")
+          dotnet build $project @arguments /bl:build.webplatform.binlog
+          if ($LASTEXITCODE -ne 0) { throw "Failed to build $project" }
 
-          # Without the analyzers, the compilations of this variant need less than half the memory: they build together
           dotnet build $project @arguments /p:WebPlatformIdlMetadata=true /bl:build.webplatform.idlmetadata.binlog
           if ($LASTEXITCODE -ne 0) { throw "Failed to build $project with WebPlatformIdlMetadata" }
 
@@ -157,14 +195,14 @@ jobs:
 
       # Analyzers are disabled when building the tests (RunAnalyzers=false) and the IDExxxx
       # diagnostics are only reported in Release with IsOfficialBuild.
-      # -graph schedules each project once its references are built. Without it, a project that
-      # waits for a reference stays on its node, so the long compilations queue on a few nodes
-      # while the others are idle.
+      # AnalyzersTargetFramework makes the traversal build the projects for the framework of this job only
+      # (eng/run-analyzers.after.proj). The static graph (-graph) does not allow a traversal to reference inner builds:
+      # MSBuild schedules the projects as they are requested.
       # -mt (MSBuild multithreaded mode) runs the projects as threads of one process. The tasks that do not support it
       # run in a task host, which only makes them slower. The other dotnet build/test/pack/publish commands use it too.
       - name: Build all projects
         if: steps.build-project.outputs.has-project == 'true'
-        run: dotnet build ${{ steps.build-project.outputs.project }} -graph -mt --configuration Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /bl:build.binlog
+        run: dotnet build ${{ steps.build-project.outputs.project }} --no-restore -mt --configuration Release /p:IsOfficialBuild=true /p:SkipUnsupportedPlatforms=false /p:AnalyzersTargetFramework=${{ matrix.framework }} /bl:build.binlog
 
       - name: Skip build
         if: steps.build-project.outputs.has-project != 'true'
@@ -177,7 +215,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: binlog-analyzers
+          name: binlog-analyzers-${{ matrix.framework }}
           if-no-files-found: ${{ case(steps.build-project.outputs.has-project == 'true', 'error', 'warn') }}
           retention-days: 3
           path: '**/*.binlog'
@@ -194,6 +232,8 @@ jobs:
       has-trimmable-projects: ${{ steps.compute-trimmable-projects.outputs.has-projects }}
       has-trimmable-wpf-projects: ${{ steps.compute-trimmable-projects.outputs.has-wpf-projects }}
       base-commit: ${{ steps.base-commit.outputs.base-commit }}
+      analyzer-frameworks: ${{ steps.compute-analyzer-frameworks.outputs.frameworks }}
+      has-analyzer-projects: ${{ steps.compute-analyzer-frameworks.outputs.has-projects }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -296,6 +336,53 @@ jobs:
             eng/Trimmable.targets
             eng/Trimmable/**
             eng/Trimmable.Wpf/**
+
+      - name: List affected projects for the analyzers
+        uses: $/.github/actions/deltabuild
+        with:
+          input-project: eng/build.proj
+          properties: SkipUnsupportedPlatforms=false
+          output-project: affected-analyzer-projects.json
+          base-commit: ${{ steps.base-commit.outputs.base-commit }}
+          run-generate: "true"
+          full-rebuild-triggers: |
+            .github/workflows/ci.yml
+            eng/**/*.proj
+
+      # The run_analyzers jobs: one for each target framework of the affected projects
+      - name: Compute analyzer target frameworks
+        id: compute-analyzer-frameworks
+        run: |
+          $projects = @()
+          if (Test-Path -LiteralPath "affected-analyzer-projects.json") {
+            $projects = @(
+              Get-Content -Raw -LiteralPath "affected-analyzer-projects.json"
+              | ConvertFrom-Json
+              | ForEach-Object { [System.IO.Path]::GetFullPath($_.Replace('\', '/'), $PWD.Path) }
+            )
+          }
+
+          Write-Host "Affected projects: $($projects.Count)"
+          $frameworks = @()
+          if ($projects.Count -gt 0) {
+            $projectList = Join-Path $env:RUNNER_TEMP "analyzer-projects.txt"
+            $frameworkList = Join-Path $env:RUNNER_TEMP "analyzer-frameworks.txt"
+            Set-Content -LiteralPath $projectList -Value $projects
+            dotnet msbuild eng/list-target-frameworks.proj -nologo -verbosity:quiet /p:Configuration=Release /p:SkipUnsupportedPlatforms=false "/p:ProjectList=$projectList" "/p:OutputFile=$frameworkList"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to list the target frameworks of the affected projects" }
+
+            $frameworks = @(
+              Get-Content -LiteralPath $frameworkList
+              | ForEach-Object { $_.Split(';', [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries) }
+              | Sort-Object -Unique
+            )
+          }
+
+          # -InputObject does not unroll the array, so the result is a JSON array for 0, 1 or more frameworks
+          $json = ConvertTo-Json -InputObject @($frameworks) -Compress
+          Write-Host "Target frameworks: $json"
+          "frameworks=$json" >> $env:GITHUB_OUTPUT
+          "has-projects=$(($frameworks.Count -gt 0).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Compute test matrix
         id: compute-matrix
@@ -880,7 +967,9 @@ jobs:
             sudo apt-get install -y --no-install-recommends libmsquic
           fi
 
-      # -graph: see the "Build all projects" step of the run_analyzers job
+      # -graph schedules each project once its references are built. Without it, a project that
+      # waits for a reference stays on its node, so the long compilations queue on a few nodes
+      # while the others are idle.
       - name: Build
         if: steps.build-project.outputs.has-project == 'true'
         run: dotnet build ${{ steps.build-project.outputs.project }} -graph -mt --configuration ${{ matrix.configuration }} /bl ${{ env.FRAMEWORK_ARGUMENTS }} ${{ env.ADDITIONAL_ARGUMENTS }}

@@ -2035,6 +2035,23 @@ public sealed class PagedMediaTests : IDisposable
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }
 
+    [Fact]
+    public void Pages_BoxAfterTheEmptyRestThatTheBreakOfAPageOfAnotherInlineSizeCrossesIsNotSkippedWhenTheContentBeforeItOverflows()
+    {
+        // As above, with a box of a fixed height: in the 200px wide page area of the second page, its content (13 lines)
+        // overflows the box (120px) into the box after it. The second page starts at the box after it, not after that content
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } @page :first { size: 400px 100px }</style>
+            <div id=a style='height: 120px'>{{Words(52)}}</div><div id=b>{{Words(4)}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(1, new PhysicalRect(0, 0, 200, 10))], GetPageRects(pages, document.GetElementById("b")!));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
     [Theory]
     [InlineData("<div style='display: grid'><div id=b style='display: grid'><div>{0}</div></div></div>")]
     [InlineData("<div style='display: grid'><div id=b style='display: flex'><div>{0}</div></div></div>")]

@@ -1352,8 +1352,9 @@ internal sealed partial class LayoutEngine
                 return FindBoxFragment(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (_, top) ? top + anchor.Offset : null;
 
             // (a break that crosses the empty rest of the boxes before the anchor box: their content may end later in another
-            // inline size, and it is in the previous page, so the content starts after it)
-            return FindBoxAfterContent(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (anchorTop, precedingEnd) ? Math.Max(precedingEnd, anchorTop + anchor.Offset) : null;
+            // inline size, and it is in the previous page, so the content starts after it, but not after the start of the anchor
+            // box: the content that overflows a box of a fixed size into the anchor box does not hide the anchor box)
+            return FindBoxAfterContent(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (anchorTop, precedingEnd) ? Math.Max(Math.Min(precedingEnd, anchorTop), anchorTop + anchor.Offset) : null;
         }
 
         if (FindBoxFragment(children, parentSize, writingDirection, anchor.Container, parentTop: 0) is not var (container, containerTop))

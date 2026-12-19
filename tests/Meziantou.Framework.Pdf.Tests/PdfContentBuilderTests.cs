@@ -1053,6 +1053,29 @@ public sealed class PdfContentBuilderTests
         Assert.Contains("hy", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Example_TextBoxDictionaryHyphenation()
+    {
+        var document = new PdfDocument();
+        var builder = document.Pages.Add(PdfSize.A5).CreateContentBuilder();
+        var font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman);
+
+        #region Pdf_TextBoxDictionaryHyphenation
+        // The dictionary of the language, bundled in Meziantou.Framework.Unicode.Hyphenation
+        var options = new PdfTextBoxOptions
+        {
+            Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),
+        };
+
+        builder.DrawTextBox("The documentation of internationalization", font, 12, new PdfRectangle(50, 400, 140, 550), options);
+        #endregion
+
+        var text = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText();
+        Assert.Contains("-\n", text, StringComparison.Ordinal);
+        Assert.Null(PdfDictionaryHyphenator.FromLanguage("ja"));
+        Assert.Equal("de-1996", PdfDictionaryHyphenator.FromLanguage("de")!.Dictionary.Locale);
+    }
+
     private sealed class EveryLetterHyphenator : IPdfHyphenator
     {
         public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)

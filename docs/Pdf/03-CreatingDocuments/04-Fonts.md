@@ -1,6 +1,6 @@
 ---
 title: Fonts
-description: Embed TrueType and OpenType fonts to show text in any language, with ligatures, kerning and complex scripts, and keep the text extractable.
+description: Embed TrueType and OpenType fonts to show text in any language, with ligatures, kerning, complex scripts and color emojis, and keep the text extractable.
 ---
 
 An embedded font shows any text it has the glyphs of, in any script. Load the font file once with [PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load), and use
@@ -67,13 +67,51 @@ Showing a character a font has no glyph for throws `ArgumentException`. The [PDF
 and [PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md) documents must embed their fonts: the standard
 fonts cannot be used.
 
+## Color and emoji fonts
+
+The glyphs a font draws with its own colors are embedded with their colors: the layers and the gradients of the
+`COLR` table (versions 0 and 1), and the images of the `sbix` and `CBDT` tables. A font without outlines, which has only
+bitmaps, is embedded too. [HasColorGlyphs](cref:Meziantou.Framework.Pdf.PdfFont.HasColorGlyphs) tells whether a font has such glyphs.
+
+An emoji font rarely has the letters of a text. Give it as a fallback font: each grapheme cluster is shown with the first
+font that has its glyphs, and the font changes in the middle of the text:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFontTests.cs;region=PdfFont_FallbackFonts;format=md-fenced-code-block;dedent=true -->
+```csharp
+var text = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+var emoji = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+
+// The emoji is shown with the color font, the rest of the text with Noto Sans
+page.CreateContentBuilder()
+    .BeginText()
+    .MoveTextPosition(10, 40)
+    .ShowText("Office \U0001F600 AVATAR", text, 20, [emoji])
+    .EndText();
+```
+<!-- endref -->
+
+- A grapheme cluster with a variation selector, such as an emoji followed by U+FE0F, is shown with the first font that
+  has the variation sequence in its `cmap` table (format 14), then with the first font that has its characters. A
+  variation selector the font has no glyph for is not shown.
+- The color glyphs are Type 3 glyphs, the other glyphs of the font stay in its embedded subset: a text mixes both.
+  The text is still extracted, searched and copied.
+- The parts of a glyph that have the color of the text (the foreground of `COLR`) take the fill color of the text.
+- The layers of a glyph are transparency groups, composed with the blend modes of PDF; the other composition modes
+  are made of soft masks. A gradient that a PDF shading cannot draw as the font does (a sweep, a gradient that repeats
+  or reflects) is sampled on a grid, and a gradient whose stops have different opacities gets a soft mask. Between
+  such stops, the colors are interpolated multiplied by their opacity, as the fonts are rendered.
+- [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) with fallback fonts measures the text as it is shown. The text style of a flow document has fallback
+  fonts too: see [Flow documents](10-FlowDocuments.md#fonts-and-emojis).
+- Set [ColorGlyphs](cref:Meziantou.Framework.Pdf.PdfFontOptions.ColorGlyphs) to [PdfColorGlyphs.Monochrome](cref:Meziantou.Framework.Pdf.PdfColorGlyphs.Monochrome) to draw every glyph as its outline, in the color of the
+  text. The glyphs of the `SVG ` table are always drawn as their outlines.
+
 ## Fonts that cannot be embedded
 
 [PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load) throws:
 
 - [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when the file is not a valid font;
-- [UnsupportedPdfFeatureException](cref:Meziantou.Framework.Pdf.UnsupportedPdfFeatureException) when its outlines cannot be embedded (bitmap fonts) or when its license
-  does not allow embedding. Set [IgnoreEmbeddingRestrictions](cref:Meziantou.Framework.Pdf.PdfFontOptions.IgnoreEmbeddingRestrictions) to embed such a font when you have the right to;
+- [UnsupportedPdfFeatureException](cref:Meziantou.Framework.Pdf.UnsupportedPdfFeatureException) when it has neither outlines nor bitmaps, or when its license does not allow
+  embedding. Set [IgnoreEmbeddingRestrictions](cref:Meziantou.Framework.Pdf.PdfFontOptions.IgnoreEmbeddingRestrictions) to embed such a font when you have the right to;
 - `ArgumentOutOfRangeException` when `faceIndex` is not a font of the file.
 
 ## Variable fonts

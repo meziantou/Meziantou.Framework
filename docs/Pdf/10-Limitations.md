@@ -11,12 +11,17 @@ description: What the library does not do, so that you can plan around it.
   algorithm to the lines.
 - The cells of a table of the content builder ([PdfTable](cref:Meziantou.Framework.Pdf.PdfTable)) hold text: no image, nested table or cell that spans
   several rows; the tables of a flow document have them. The justified lines stretch the spaces only.
-- A flow document ([PdfFlowDocument](cref:Meziantou.Framework.Pdf.PdfFlowDocument)) does not hyphenate, nor break with a dictionary. It reorders the
+- A flow document ([PdfFlowDocument](cref:Meziantou.Framework.Pdf.PdfFlowDocument)) hyphenates only the words that do not fit at the end of a line, and does not
+  break the languages written without spaces with a dictionary. A drawing does not break across pages. It reorders the
   runs of a right-to-left paragraph, not the characters of different directions inside a run of a standard font. A
   table row taller than a page goes beyond the bottom margin. It has no form fields.
 - The standard 14 fonts show the characters of `WinAnsiEncoding` (Symbol and ZapfDingbats their own); other characters
   need an embedded font.
-- The bitmap fonts are not embedded. A variable font is embedded as static fonts, one per instance used, and CFF2 outlines as
+- The glyphs of the `SVG ` table of a font are drawn as their outlines. In the other color glyphs, the parts that have
+  the color of the text take it only in solid colors: in a gradient, they are black. The `plus` composition mode of
+  `COLR` is drawn as `source over`, and the translucent overlap of the two layers of the `source atop`,
+  `destination atop` and `xor` modes is fainter than it should be (PDF has no additive composition). The grayscale
+  bitmaps of a font without outlines are drawn in black. A variable font is embedded as static fonts, one per instance used, and CFF2 outlines as
   CFF: see [Variable fonts](03-CreatingDocuments/04-Fonts.md#variable-fonts).
 - The appearances the API writes for the values of form fields use the font of their default appearance when the form
   knows it, otherwise the standard 14 fonts: the fields of a saved document that use an embedded font need the font

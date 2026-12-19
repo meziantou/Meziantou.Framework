@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using Meziantou.Framework.Fonts;
+using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -956,6 +957,219 @@ public sealed class PdfFontTests
         Assert.HasCount(length, page.GetContentData());
     }
 
+
+    [Theory]
+    [InlineData("color-fonts/twemoji_smiley-glyf_colr_1.ttf")]
+    [InlineData("color-fonts/twemoji_smiley-cff2_colr_1.otf")]
+    [InlineData("color-fonts/twemoji_smiley-sbix.ttf")]
+    [InlineData("noto-color-emoji/Noto-COLRv1.subset.ttf")]
+    public void ColorGlyphsAreDrawnWithTheirColors(string path)
+    {
+        const string Smiley = "\U0001F601";
+        var font = PdfFont.Load(RepositoryPaths.Fonts / path);
+        Assert.True(font.HasColorGlyphs);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        page.CreateContentBuilder().DrawText(path.Contains("Noto", StringComparison.Ordinal) ? "\U0001F600" : Smiley, font, 64, 18, 30);
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(path.Contains("Noto", StringComparison.Ordinal) ? "\U0001F600" : Smiley, reopened.ExtractText());
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.Contains(fonts.Keys, key => fonts.Get<PdfDictionary>(key)!.GetName(PdfNames.Subtype)!.Value == "Type3");
+        Assert.True(CountColoredPixels(reopened) > 500);
+    }
+
+    [Fact]
+    public void ColorGlyphsCanBeDrawnAsOutlines()
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "color-fonts/twemoji_smiley-glyf_colr_1.ttf", 0, new PdfFontOptions { ColorGlyphs = PdfColorGlyphs.Monochrome });
+        Assert.False(font.HasColorGlyphs);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        page.CreateContentBuilder().DrawText("\U0001F601", font, 64, 18, 30);
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.Equal("Type0", fonts.Get<PdfDictionary>(Assert.Single(fonts.Keys))!.GetName(PdfNames.Subtype)!.Value);
+        Assert.Equal(0, CountColoredPixels(reopened));
+    }
+
+    [Fact]
+    public void ColorGlyphsAndOutlinesAreMixedInARun()
+    {
+        // A and B are PNG images of the CBDT table, C is an outline
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "synthetic/color-bitmaps.ttf");
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(200, 60));
+        page.CreateContentBuilder().DrawText("CABC", font, 40, 10, 15);
+
+        var bytes = document.ToByteArray();
+        var reopened = PdfDocument.Open(bytes).Pages[0];
+        Assert.Equal("CABC", reopened.ExtractText());
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.Equal(["Type0", "Type3"], fonts.Keys.Select(key => fonts.Get<PdfDictionary>(key)!.GetName(PdfNames.Subtype)!.Value).Order(StringComparer.Ordinal));
+        Assert.Equal(font.GetTextWidth("CABC", 40), reopened.ExtractTextLayout().Lines.Single().Bounds.Width, 0.5);
+        Assert.True(CountColoredPixels(reopened) > 100);
+    }
+
+    [Fact]
+    public void BitmapOnlyFontsAreDrawnWithTheirImages()
+    {
+        // The font without its outlines: every glyph is a Type 3 glyph
+        var data = File.ReadAllBytes(RepositoryPaths.Fonts / "synthetic/color-bitmaps.ttf");
+        var tableCount = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(4));
+        for (var record = 12; record < 12 + (tableCount * 16); record += 16)
+        {
+            if (data.AsSpan(record, 4).SequenceEqual("glyf"u8) || data.AsSpan(record, 4).SequenceEqual("loca"u8))
+            {
+                data[record + 3] = (byte)'X';
+            }
+        }
+
+        var font = PdfFont.Load(data);
+        Assert.True(font.HasColorGlyphs);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(200, 60));
+        page.CreateContentBuilder().DrawText("AB A", font, 40, 10, 15);
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("AB A", reopened.ExtractText());
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.Equal("Type3", fonts.Get<PdfDictionary>(Assert.Single(fonts.Keys))!.GetName(PdfNames.Subtype)!.Value);
+        Assert.True(CountColoredPixels(reopened) > 100);
+    }
+
+    [Fact]
+    public void ColorGlyphsOfManyPaintsAreDrawn()
+    {
+        // The glyphs of the test font of the COLR table: gradients, transformations, clips and compositions
+        var face = LoadFace("color-fonts/test_glyphs-glyf_colr_1.ttf");
+        var text = string.Concat(Enumerable.Range(0xF0000, 0x1000).Where(c => face.MapCodePoint(c) != 0).Select(char.ConvertFromUtf32));
+        var font = PdfFont.FromFace(face);
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(2000, 200));
+        var builder = page.CreateContentBuilder().BeginText().SetFont(font, 8).MoveTextPosition(5, 100);
+        foreach (var chunk in text.Chunk(100))
+        {
+            builder.ShowText(new string(chunk)).MoveTextPosition(0, -10);
+        }
+
+        builder.EndText();
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(text.EnumerateRunes().Count(), reopened.ExtractText().EnumerateRunes().Count(rune => rune.Value >= 0xF0000));
+        var fonts = reopened.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        Assert.NotEmpty(fonts.Keys);
+        Assert.True(CountColoredPixels(reopened) > 1000);
+    }
+
+    [Fact]
+    public void FallbackFonts()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 100));
+
+        #region PdfFont_FallbackFonts
+        var text = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var emoji = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+
+        // The emoji is shown with the color font, the rest of the text with Noto Sans
+        page.CreateContentBuilder()
+            .BeginText()
+            .MoveTextPosition(10, 40)
+            .ShowText("Office \U0001F600 AVATAR", text, 20, [emoji])
+            .EndText();
+        #endregion
+
+        var reopened = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal("Office \U0001F600 AVATAR", reopened.ExtractText());
+        Assert.Equal(text.GetTextWidth("Office ", 20) + emoji.GetTextWidth("\U0001F600", 20) + text.GetTextWidth(" AVATAR", 20), text.GetTextWidth("Office \U0001F600 AVATAR", 20, [emoji]), 6);
+        Assert.Throws<ArgumentException>(() => page.CreateContentBuilder().BeginText().ShowText("\u0E01", text, 20, [emoji]));
+        Assert.True(CountColoredPixels(reopened) > 100);
+    }
+
+    [Fact]
+    public void FallbackFontsHandleVariationSequencesOfTheCmapTable()
+    {
+        var text = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var emoji = PdfFont.Load(RepositoryPaths.Fonts / "noto-color-emoji/Noto-COLRv1.subset.ttf");
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 100));
+
+        // The emoji font has no glyph for U+FE0F: it maps the sequences in the format 14 of its cmap table
+        page.CreateContentBuilder()
+            .BeginText()
+            .MoveTextPosition(10, 40)
+            .ShowText("I \u2764\uFE0F #\uFE0F 1", text, 20, [emoji])
+            .EndText();
+
+        // "#" followed by U+FE0F is the emoji of the color font, although the text font has "#"
+        Assert.Equal(text.GetTextWidth("a", 20) + emoji.GetTextWidth("#\uFE0F", 20), text.GetTextWidth("a#\uFE0F", 20, [emoji]), 6);
+        Assert.Equal(text.GetTextWidth("a#", 20), text.GetTextWidth("a#", 20, [emoji]), 6);
+        Assert.Equal(text.GetTextWidth("I \u2764", 20, [emoji]), text.GetTextWidth("I \u2764\uFE0F", 20, [emoji]), 6);
+        Assert.True(CountColoredPixels(PdfDocument.Open(document.ToByteArray()).Pages[0]) > 50);
+    }
+
+    [Fact]
+    public void GradientsBetweenStopsOfDifferentOpacitiesInterpolateTheColorsMultipliedByTheirOpacity()
+    {
+        // From a transparent red to an opaque green: midway, the color is green at half opacity, not a mix of red and green
+        var builder = FontSamples.ColorPaints(('D', new FontColorPaint.Glyph(3, new FontColorPaint.Linear(new FontColorLine(0, (0, 0, 0), (1, 1, 1)), 128, 0, 896, 0, 128, 768))));
+        var font = PdfFont.Load(builder.Build());
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(120, 100));
+
+        // 1024 units per em at 102.4 points: a unit is a tenth of a point, the glyph covers (22.8, 10)-(99.6, 86.8)
+        page.CreateContentBuilder().DrawText("D", font, 102.4, 10, 10);
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        var middle = image.Frames[0][61, 52];
+        Assert.InRange(middle.R, 100, 160);
+        Assert.InRange(middle.G, 230, 255);
+        Assert.InRange(middle.B, 100, 160);
+    }
+
+    [Theory]
+    [InlineData(9, 0xFFFFFF, 0xFF0000)] // Source atop: the source inside the backdrop
+    [InlineData(10, 0xFF0000, 0x00FF00)] // Destination atop: the backdrop inside the source, and the rest of the source
+    [InlineData(11, 0xFF0000, 0xFFFFFF)] // Xor: the parts where only one of them is
+    public void OpaqueLayersAreComposed(int mode, int ring, int center)
+    {
+        // The source is the red outer rectangle (128, 0)-(896, 768), the backdrop the green inner one (384, 256)-(640, 512)
+        var paint = new FontColorPaint.Composite(new FontColorPaint.Glyph(3, new FontColorPaint.Solid(0)), mode, new FontColorPaint.Glyph(5, new FontColorPaint.Solid(1)));
+        var font = PdfFont.Load(FontSamples.ColorPaints(('D', paint)).Build());
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(120, 100)).CreateContentBuilder().DrawText("D", font, 102.4, 10, 10);
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].Render(new PdfRenderOptions { Dpi = 72 });
+        foreach (var (x, y, color) in new[] { (30, 20, ring), (61, 52, center) })
+        {
+            var pixel = image.Frames[0][x, y];
+            Assert.InRange(pixel.R, Math.Max(0, (color >> 16) - 10), Math.Min(255, (color >> 16) + 10));
+            Assert.InRange(pixel.G, Math.Max(0, ((color >> 8) & 0xFF) - 10), Math.Min(255, ((color >> 8) & 0xFF) + 10));
+            Assert.InRange(pixel.B, Math.Max(0, (color & 0xFF) - 10), Math.Min(255, (color & 0xFF) + 10));
+        }
+    }
+
+    private static int CountColoredPixels(PdfPage page)
+    {
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72 });
+        var frame = image.Frames[0];
+        var count = 0;
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                var pixel = frame[x, y];
+                if (Math.Abs(pixel.R - pixel.G) > 40 || Math.Abs(pixel.G - pixel.B) > 40 || Math.Abs(pixel.R - pixel.B) > 40)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
     private static FontFace LoadFace(string path) => FontLoader.Load(File.ReadAllBytes(RepositoryPaths.Fonts / path), new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024))[0];
 
     [Fact]

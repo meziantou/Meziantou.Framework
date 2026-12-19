@@ -33,6 +33,13 @@ public abstract class PdfFont
     /// <summary>Gets the height of the flat capital letters, in glyph space units.</summary>
     public abstract double CapHeight { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the font draws glyphs with their own colors: the glyphs of its color tables
+    /// (<c>COLR</c>, <c>sbix</c>, <c>CBDT</c>), or the bitmaps of a font without outlines. These glyphs are embedded as
+    /// Type 3 glyphs (ISO 32000-2, 9.6.4), mixed with the outlines of the other glyphs of a text.
+    /// </summary>
+    public virtual bool HasColorGlyphs => false;
+
     /// <summary>Gets a standard font (ISO 32000-2, 9.6.2.2).</summary>
     /// <param name="font">The font.</param>
     /// <returns>The font.</returns>
@@ -134,6 +141,28 @@ public abstract class PdfFont
         return ScaleWidth(GetTextWidthInGlyphUnits(text), fontSize);
     }
 
+    /// <summary>
+    /// Gets the width of a text shown with the font and fallback fonts (<see cref="PdfContentBuilder.ShowText(string, PdfFont, double, IReadOnlyList{PdfFont})"/>),
+    /// in user space units: each grapheme cluster is measured with the first font that has its glyphs.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="fontSize">The font size.</param>
+    /// <param name="fallbackFonts">The fonts of the characters this font does not have, in order of preference.</param>
+    /// <returns>The width.</returns>
+    /// <exception cref="ArgumentException">A character of the text has no glyph in any of the fonts.</exception>
+    public double GetTextWidth(string text, double fontSize, IReadOnlyList<PdfFont> fallbackFonts)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(fallbackFonts);
+        var width = 0d;
+        foreach (var (start, length, font) in FontFallback.Split(text, this, fallbackFonts))
+        {
+            width += font.GetTextWidth(text.Substring(start, length), fontSize);
+        }
+
+        return width;
+    }
+
     private protected abstract double GetTextWidthInGlyphUnits(string text);
 
     /// <summary>
@@ -143,6 +172,9 @@ public abstract class PdfFont
     /// </summary>
     internal virtual bool HasCharacterWidths => false;
 
+    /// <summary>Gets a value indicating whether the font has a glyph for each variation sequence of a text (a character followed by a variation selector), in the format 14 of its <c>cmap</c> table.</summary>
+    internal virtual bool HasVariationSequences(string text) => false;
+
     /// <summary>Gets the width of a character in glyph space units, when the font has a glyph for it.</summary>
     /// <remarks>Only when <see cref="HasCharacterWidths"/> is <see langword="true"/>. A surrogate has no width.</remarks>
     internal virtual bool TryGetCharacterWidth(char character, out int width)
@@ -151,7 +183,7 @@ public abstract class PdfFont
         return false;
     }
 
-    /// <summary>Scales a width in glyph space units to a font size, as <see cref="GetTextWidth"/> does.</summary>
+    /// <summary>Scales a width in glyph space units to a font size, as <see cref="GetTextWidth(string, double)"/> does.</summary>
     internal static double ScaleWidth(double glyphUnits, double fontSize) => glyphUnits * fontSize / 1000;
 
     /// <summary>Encodes a text into the bytes of a string of a content stream.</summary>

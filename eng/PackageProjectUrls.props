@@ -150,6 +150,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.UndoRedo'">https://framework.meziantou.net/undoredo/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode.Dictionaries'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unicode.Hyphenation'">https://framework.meziantou.net/unicode/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Unix.ControlGroups'">https://framework.meziantou.net/unix-control-groups/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Uri'">https://framework.meziantou.net/uri/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.ValueStopwatch'">https://framework.meziantou.net/valuestopwatch/</PackageProjectUrl>

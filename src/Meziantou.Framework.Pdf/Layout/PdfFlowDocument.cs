@@ -60,6 +60,9 @@ public sealed class PdfFlowDocument : PdfFlowContainer
     /// <inheritdoc cref="PdfFlowContainer.Image(PdfImage, string, double?)"/>
     public new PdfFlowDocument Image(PdfImage image, string alternateDescription, double? width = null) => (PdfFlowDocument)base.Image(image, alternateDescription, width);
 
+    /// <inheritdoc cref="PdfFlowContainer.Drawing(double, double, Action{PdfFlowDrawingContext}, string?)"/>
+    public new PdfFlowDocument Drawing(double width, double height, Action<PdfFlowDrawingContext> draw, string? alternateDescription = null) => (PdfFlowDocument)base.Drawing(width, height, draw, alternateDescription);
+
     /// <inheritdoc cref="PdfFlowContainer.Table(Action{PdfFlowTableBuilder})"/>
     public new PdfFlowDocument Table(Action<PdfFlowTableBuilder> build) => (PdfFlowDocument)base.Table(build);
 

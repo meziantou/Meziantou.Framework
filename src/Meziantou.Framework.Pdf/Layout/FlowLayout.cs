@@ -23,6 +23,7 @@ internal sealed class FlowLayout
 
     private readonly PdfFlowOptions _options;
     private readonly IReadOnlyList<PlacedHeading> _previousHeadings;
+    private IPdfHyphenator? _defaultHyphenator;
 
     private FlowLayout(PdfFlowOptions options, IReadOnlyList<PlacedHeading> previousHeadings)
     {
@@ -59,6 +60,9 @@ internal sealed class FlowLayout
         return layout.Write();
     }
 
+    // The hyphenator of the paragraphs: the one of the options, or the dictionary of the language of the document
+    private IPdfHyphenator? DefaultHyphenator => _defaultHyphenator ??= _options.Hyphenator ?? PdfDictionaryHyphenator.FromLanguage(_options.Language);
+
     private PdfFont HeadingFont => _options.HeadingFont ?? (_options.Font is var font && font.PostScriptName == "Helvetica" ? PdfFont.GetStandardFont(PdfStandardFont.HelveticaBold) : _options.Font);
 
     private void LayoutBlocks(FlowArea area, List<FlowBlock> blocks, StructNode parent, int depth)
@@ -79,6 +83,9 @@ internal sealed class FlowLayout
                     break;
                 case ImageBlock image:
                     LayoutImage(area, image, parent);
+                    break;
+                case DrawingBlock drawing:
+                    LayoutDrawing(area, drawing, parent);
                     break;
                 case TableBlock table:
                     LayoutTable(area, table, parent, depth);
@@ -121,6 +128,39 @@ internal sealed class FlowLayout
         }
     }
 
+    /// <summary>
+    /// Splits the runs whose font does not have every character into runs of one font: each grapheme cluster has the first
+    /// of the font and the fallback fonts of its style that has its glyphs.
+    /// </summary>
+    private FlowRun[] ApplyFallbackFonts(FlowRun[] runs, PdfParagraphStyle? style, int headingLevel)
+    {
+        List<FlowRun>? result = null;
+        for (var i = 0; i < runs.Length; i++)
+        {
+            var run = runs[i];
+            var fallbackFonts = run.Style?.FallbackFonts ?? style?.TextStyle?.FallbackFonts ?? _options.FallbackFonts;
+            if (fallbackFonts is { Count: > 0 })
+            {
+                var font = Resolve(run, style, headingLevel).Font;
+                var parts = FontFallback.Split(run.Text, font, fallbackFonts);
+                if (parts.Count > 1 || (parts.Count == 1 && !ReferenceEquals(parts[0].Font, font)))
+                {
+                    result ??= [.. runs.AsSpan(0, i)];
+                    foreach (var (start, length, partFont) in parts)
+                    {
+                        result.Add(run with { Text = run.Text.Substring(start, length), Style = (run.Style ?? new PdfTextStyle()) with { Font = partFont } });
+                    }
+
+                    continue;
+                }
+            }
+
+            result?.Add(run);
+        }
+
+        return result is null ? runs : [.. result];
+    }
+
     private (PdfFont Font, double Size, PdfColor Color) Resolve(FlowRun run, PdfParagraphStyle? style, int headingLevel)
     {
         var baseStyle = style?.TextStyle;
@@ -139,7 +179,8 @@ internal sealed class FlowLayout
         var spaceBefore = style?.SpaceBefore ?? (level > 0 ? size * 0.6 : 0);
         var spaceAfter = style?.SpaceAfter ?? (level > 0 ? size * 0.3 : _options.ParagraphSpacing);
         var indent = Math.Clamp(style?.Indent ?? 0, 0, area.Width * 0.9);
-        var lines = FlowText.Break(paragraph.Runs, run => Resolve(run, style, level), area.Width - indent, _options.LineHeight);
+        var hyphenator = level == 0 && (style?.Hyphenate ?? _options.Hyphenate) ? style?.Hyphenator ?? DefaultHyphenator : null;
+        var lines = FlowText.Break(ApplyFallbackFonts(paragraph.Runs, style, level), run => Resolve(run, style, level), area.Width - indent, _options.LineHeight, hyphenator);
         if (!area.AtTop)
         {
             area.Y -= spaceBefore;
@@ -255,7 +296,7 @@ internal sealed class FlowLayout
             var top = area.Y;
             var labelNode = item.Add("Lbl");
             var body = item.Add("LBody");
-            var line = FlowText.Break([new FlowRun(label, null, null)], run => Resolve(run, null, 0), labelWidth, _options.LineHeight)[0];
+            var line = FlowText.Break(ApplyFallbackFonts([new FlowRun(label, null, null)], null, 0), run => Resolve(run, null, 0), labelWidth, _options.LineHeight)[0];
 
             // The body is laid out in the space after the label, also in the columns it continues in
             var labelLeft = area.Left;
@@ -355,6 +396,38 @@ internal sealed class FlowLayout
         area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
     }
 
+    private void LayoutDrawing(FlowArea area, DrawingBlock block, StructNode parent)
+    {
+        // The drawing is scaled down to the width of the column, and to the height of a page
+        var scale = Math.Min(1, area.Width / block.Width);
+        if (block.Height * scale > area.FullHeight)
+        {
+            scale = area.FullHeight / block.Height;
+        }
+
+        area.EnsureSpace(block.Height * scale);
+
+        // At the top of a column that starts below other blocks (columns after a paragraph), the drawing is scaled down to
+        // the rest of the column
+        if (block.Height * scale > area.Available && area.Available > 0)
+        {
+            scale = area.Available / block.Height;
+        }
+
+        var width = block.Width * scale;
+        var height = block.Height * scale;
+        StructNode? node = null;
+        if (block.AlternateDescription is { } alternateDescription)
+        {
+            node = parent.Add("Figure");
+            node.AlternateDescription = alternateDescription;
+        }
+
+        area.Add(new DrawingCommand(node, new PdfRectangle(area.Left, area.Y - height, area.Left + width, area.Y), scale, block.Draw));
+        area.Advance(height);
+        area.Y -= Math.Min(_options.ParagraphSpacing, Math.Max(0, area.Available));
+    }
+
     private void LayoutTableOfContents(FlowArea area, TableOfContentsBlock block, StructNode parent)
     {
         var node = parent.Add("TOC");
@@ -371,7 +444,7 @@ internal sealed class FlowLayout
             var link = entry.Add("Link");
             var indent = (heading.Level - 1) * _options.FontSize * 1.5;
             var number = (heading.PageIndex + 1).ToString(CultureInfo.InvariantCulture);
-            var lines = FlowText.Break([new FlowRun(heading.Text, null, null)], run => Resolve(run, null, 0), Math.Max(1, area.Width - indent - PageNumberWidth), _options.LineHeight);
+            var lines = FlowText.Break(ApplyFallbackFonts([new FlowRun(heading.Text, null, null)], null, 0), run => Resolve(run, null, 0), Math.Max(1, area.Width - indent - PageNumberWidth), _options.LineHeight);
             for (var j = 0; j < lines.Count; j++)
             {
                 var line = lines[j];
@@ -895,6 +968,13 @@ internal sealed class FlowLayout
                         figure.SetAttribute("Layout", "BBox", image.Rectangle.ToArray());
                     }
 
+                    break;
+                case DrawingCommand drawing:
+                    var drawingElement = tagged ? command.Node?.Element : null;
+                    builder.SaveGraphicsState();
+                    drawing.Draw(new PdfFlowDrawingContext(page, builder, drawing.Rectangle, drawing.Scale, drawingElement));
+                    builder.RestoreGraphicsState();
+                    drawingElement?.SetAttribute("Layout", "BBox", drawing.Rectangle.ToArray());
                     break;
             }
 

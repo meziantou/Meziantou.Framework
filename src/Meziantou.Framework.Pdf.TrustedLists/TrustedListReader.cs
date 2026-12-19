@@ -166,7 +166,7 @@ internal static class TrustedListReader
         {
             if (criterion.Name == Qualifications + "KeyUsage")
             {
-                var usages = CertificateHelpers.GetKeyUsages(certificate) ?? X509KeyUsageFlags.None;
+                var usages = certificate.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault()?.KeyUsages ?? X509KeyUsageFlags.None;
                 var bits = criterion.Elements(Qualifications + "KeyUsageBit").Select(bit => (Flag: GetKeyUsage((string?)bit.Attribute("name")), Expected: string.Equals(bit.Value.Trim(), "true", StringComparison.Ordinal))).ToList();
                 results.Add(bits.Exists(bit => bit.Flag is null) ? null : bits.TrueForAll(bit => usages.HasFlag(bit.Flag!.Value) == bit.Expected));
             }

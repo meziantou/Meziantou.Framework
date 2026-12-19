@@ -106,7 +106,7 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
             {
                 foreach (var identity in service.AllCertificates)
                 {
-                    if (identity.RawData.AsSpan().SequenceEqual(current.RawData) || CertificateHelpers.IsIssuedBy(current, identity))
+                    if (identity.RawData.AsSpan().SequenceEqual(current.RawData) || X509Signature.IsIssuedBy(current, identity))
                     {
                         if (service.GetStatus(certificate, time, identity) is { } status)
                             return status;
@@ -118,7 +118,7 @@ public sealed class PdfTrustedList : IPdfTrustServiceProvider
             if (current.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData))
                 return null;
 
-            var issuer = otherCertificates.FirstOrDefault(item => !item.RawData.AsSpan().SequenceEqual(current.RawData) && CertificateHelpers.IsIssuedBy(current, item));
+            var issuer = otherCertificates.FirstOrDefault(item => !item.RawData.AsSpan().SequenceEqual(current.RawData) && X509Signature.IsIssuedBy(current, item));
             if (issuer is null)
                 return null;
 

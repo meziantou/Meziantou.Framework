@@ -254,7 +254,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
 
         foreach (var crl in evidence.CertificateRevocationLists)
         {
-            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || !CmsSignature.VerifySignature(crl.SignatureAlgorithm, crl.SignatureParameters, issuer, crl.SignedData.Span, crl.Signature))
+            if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || !X509Signature.Verify(crl.SignatureAlgorithm, crl.SignatureParameters, issuer, crl.SignedData.Span, crl.Signature))
                 continue;
 
             var entry = crl.RevokedCertificates.Find(item => item.SerialNumber.AsSpan().SequenceEqual(serialNumber));
@@ -294,7 +294,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             var identifiesResponder = ocsp.ResponderName is { } name
                 ? name.AsSpan().SequenceEqual(candidate.SubjectName.RawData)
                 : ocsp.ResponderKeyHash.AsSpan().SequenceEqual(RevocationReader.GetKeyHash(candidate));
-            if (!identifiesResponder || !CmsSignature.VerifySignature(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature))
+            if (!identifiesResponder || !X509Signature.Verify(ocsp.SignatureAlgorithm, ocsp.SignatureParameters, candidate, ocsp.SignedData.Span, ocsp.Signature))
                 continue;
 
             if (candidate.SubjectName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData) && candidate.PublicKey.EncodedKeyValue.RawData.AsSpan().SequenceEqual(issuer.PublicKey.EncodedKeyValue.RawData))
@@ -303,7 +303,7 @@ internal sealed class SignatureTrustEvaluator : IDisposable
             if (candidate.IssuerName.RawData.AsSpan().SequenceEqual(issuer.SubjectName.RawData)
                 && HasOcspSigningUsage(candidate)
                 && candidate.NotBefore.ToUniversalTime() <= ocsp.ProducedAt.UtcDateTime && ocsp.ProducedAt.UtcDateTime <= candidate.NotAfter.ToUniversalTime()
-                && IsSignedBy(candidate, issuer))
+                && X509Signature.IsSignedBy(candidate, issuer))
             {
                 return true;
             }
@@ -327,23 +327,6 @@ internal sealed class SignatureTrustEvaluator : IDisposable
         }
 
         return false;
-    }
-
-    /// <summary>Whether the signature of a certificate is valid for the key of another (RFC 5280, 4.1).</summary>
-    private static bool IsSignedBy(X509Certificate2 certificate, X509Certificate2 issuer)
-    {
-        try
-        {
-            var reader = new AsnReader(certificate.RawData, AsnEncodingRules.DER).ReadSequence();
-            var signed = reader.ReadEncodedValue();
-            var (algorithm, parameters) = RevocationReader.ReadAlgorithm(reader);
-            var signature = RevocationReader.ReadSignature(reader);
-            return CmsSignature.VerifySignature(algorithm, parameters, issuer, signed.Span, signature);
-        }
-        catch (AsnContentException)
-        {
-            return false;
-        }
     }
 
     private static bool IsSelfIssued(X509Certificate2 certificate) => certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);

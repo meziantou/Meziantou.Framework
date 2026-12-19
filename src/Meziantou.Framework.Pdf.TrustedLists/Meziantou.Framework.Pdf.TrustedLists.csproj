@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The check of the signature of a certificate by its issuer, shared with Meziantou.Framework.Pdf without exposing it: the two packages can be installed at different versions -->
+    <Compile Include="../Meziantou.Framework.Pdf/Signing/X509Signature.cs" Link="X509Signature.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.Pdf.TrustedLists.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.Pdf.TrustedLists.Fuzz" />
   </ItemGroup>

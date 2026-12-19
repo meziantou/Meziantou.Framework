@@ -25,13 +25,7 @@ internal static class CmsSignature
     public const string SigningCertificateV2Oid = "1.2.840.113549.1.9.16.2.47";
     public const string SignatureTimeStampTokenOid = "1.2.840.113549.1.9.16.2.14";
 
-    private const string Sha1Oid = "1.3.14.3.2.26";
-    private const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
-    private const string Sha384Oid = "2.16.840.1.101.3.4.2.2";
-    private const string Sha512Oid = "2.16.840.1.101.3.4.2.3";
     private const string RsaEncryptionOid = "1.2.840.113549.1.1.1";
-    private const string Mgf1Oid = "1.2.840.113549.1.1.8";
-    private const string RsaPssOid = "1.2.840.113549.1.1.10";
     private const string EcPublicKeyOid = "1.2.840.10045.2.1";
 
     /// <summary>
@@ -238,7 +232,7 @@ internal static class CmsSignature
         }, parameters: null),
 
         // RSASSA-PSS: MGF1 with the same hash, and a salt of the length of the hash (RFC 4055, 3.1)
-        PdfSignatureAlgorithm.RsaPss => EncodeAlgorithm(RsaPssOid, EncodePssParameters(hashAlgorithm)),
+        PdfSignatureAlgorithm.RsaPss => EncodeAlgorithm(X509Signature.RsaPssOid, EncodePssParameters(hashAlgorithm)),
 
         // sha256WithRSAEncryption and the others, with NULL parameters (RFC 4055, 5)
         _ => EncodeAlgorithm(hashAlgorithm.Name switch
@@ -297,20 +291,10 @@ internal static class CmsSignature
 
     public static string GetOidValue(HashAlgorithmName algorithm) => algorithm.Name switch
     {
-        "SHA256" => Sha256Oid,
-        "SHA384" => Sha384Oid,
-        "SHA512" => Sha512Oid,
+        "SHA256" => X509Signature.Sha256Oid,
+        "SHA384" => X509Signature.Sha384Oid,
+        "SHA512" => X509Signature.Sha512Oid,
         _ => throw new ArgumentException($"The digest algorithm '{algorithm.Name}' is not supported: use SHA-256, SHA-384 or SHA-512", nameof(algorithm)),
-    };
-
-    /// <summary>Gets the hash algorithm of an object identifier, or <see langword="null"/> when it is not supported.</summary>
-    public static HashAlgorithmName? GetHashAlgorithm(string? oid) => oid switch
-    {
-        Sha1Oid => HashAlgorithmName.SHA1,
-        Sha256Oid => HashAlgorithmName.SHA256,
-        Sha384Oid => HashAlgorithmName.SHA384,
-        Sha512Oid => HashAlgorithmName.SHA512,
-        _ => null,
     };
 
     /// <summary>The digest of the bytes of a file but those of a gap, computed without copying them.</summary>
@@ -326,47 +310,12 @@ internal static class CmsSignature
     }
 
     /// <summary>
-    /// Checks the signature of an X.509 structure (a certificate, a revocation list, an OCSP response) with the public key
-    /// of a certificate: the algorithms of RFC 3279, RFC 4055 and RFC 5758. <see langword="false"/> for another algorithm.
-    /// </summary>
-    public static bool VerifySignature(string algorithm, ReadOnlyMemory<byte>? parameters, X509Certificate2 signer, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
-    {
-        var hash = algorithm switch
-        {
-            "1.2.840.113549.1.1.5" or "1.2.840.10045.4.1" => HashAlgorithmName.SHA1,
-            "1.2.840.113549.1.1.11" or "1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,
-            "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
-            "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,
-            RsaPssOid => ReadPssHashAlgorithm(parameters),
-            _ => (HashAlgorithmName?)null,
-        };
-        if (hash is not { } hashAlgorithm)
-            return false;
-
-        try
-        {
-            if (algorithm.StartsWith("1.2.840.10045.", StringComparison.Ordinal))
-            {
-                using var ecdsa = signer.GetECDsaPublicKey();
-                return ecdsa?.VerifyData(data, signature, hashAlgorithm, DSASignatureFormat.Rfc3279DerSequence) ?? false;
-            }
-
-            using var rsa = signer.GetRSAPublicKey();
-            return rsa?.VerifyData(data, signature, hashAlgorithm, algorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1) ?? false;
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Checks the signature of the signed attributes with the public key of a certificate: <see langword="null"/> when the
     /// algorithm is not one of those checked here, so that the caller checks it with <see cref="SignedCms"/>.
     /// </summary>
     public static bool? VerifySignedAttributes(CmsSignerData signer, X509Certificate2 certificate)
     {
-        if (signer.SignedAttributes is null || GetHashAlgorithm(signer.DigestAlgorithm) is not { } digest)
+        if (signer.SignedAttributes is null || X509Signature.GetHashAlgorithm(signer.DigestAlgorithm) is not { } digest)
             return null;
 
         var hash = signer.SignatureAlgorithm switch
@@ -376,7 +325,7 @@ internal static class CmsSignature
             "1.2.840.113549.1.1.11" or "1.2.840.10045.4.3.2" => HashAlgorithmName.SHA256,
             "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
             "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,
-            RsaPssOid => ReadPssHashAlgorithm(signer.SignatureParameters),
+            X509Signature.RsaPssOid => X509Signature.ReadPssHashAlgorithm(signer.SignatureParameters),
             _ => (HashAlgorithmName?)null,
         };
         if (hash is not { } hashAlgorithm)
@@ -399,7 +348,7 @@ internal static class CmsSignature
                 default:
                     using (var rsa = certificate.GetRSAPublicKey())
                     {
-                        var padding = signer.SignatureAlgorithm == RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
+                        var padding = signer.SignatureAlgorithm == X509Signature.RsaPssOid ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1;
                         return rsa?.VerifyData(signer.SignedAttributes, signer.Signature, hashAlgorithm, padding) ?? false;
                     }
             }
@@ -495,7 +444,7 @@ internal static class CmsSignature
             var algorithm = isVersion2 ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA1;
             if (isVersion2 && id.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
             {
-                if (GetHashAlgorithm(id.ReadSequence().ReadObjectIdentifier()) is not { } named)
+                if (X509Signature.GetHashAlgorithm(id.ReadSequence().ReadObjectIdentifier()) is not { } named)
                     return false;
 
                 algorithm = named;
@@ -544,64 +493,6 @@ internal static class CmsSignature
         }
     }
 
-    private static HashAlgorithmName? ReadPssHashAlgorithm(ReadOnlyMemory<byte>? parameters)
-    {
-        if (parameters is not { } value)
-            return null;
-
-        try
-        {
-            // RSASSA-PSS-params (RFC 4055, 3.1): the defaults are SHA-1, MGF1 with SHA-1, a salt of 20 bytes, trailer 1
-            var reader = new AsnReader(value, AsnEncodingRules.BER).ReadSequence();
-            var hash = Sha1Oid;
-            var mask = Sha1Oid;
-            var saltLength = 20;
-            if (reader.HasData && reader.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
-            {
-                hash = reader.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadSequence().ReadObjectIdentifier();
-            }
-
-            if (reader.HasData && reader.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 1)))
-            {
-                var generator = reader.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 1)).ReadSequence();
-                if (generator.ReadObjectIdentifier() != Mgf1Oid)
-                    return null;
-
-                mask = generator.ReadSequence().ReadObjectIdentifier();
-            }
-
-            if (reader.HasData && reader.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 2)))
-            {
-                if (!reader.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 2)).TryReadInt32(out saltLength))
-                    return null;
-            }
-
-            if (reader.HasData && reader.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 3)))
-            {
-                if (!reader.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 3)).TryReadInt32(out var trailer) || trailer != 1)
-                    return null;
-            }
-
-            // RSASignaturePadding.Pss uses MGF1 with the same hash, and a salt of the length of the hash
-            if (mask != hash || GetHashAlgorithm(hash) is not { } algorithm || saltLength != GetHashLength(algorithm))
-                return null;
-
-            return algorithm;
-        }
-        catch (AsnContentException)
-        {
-            return null;
-        }
-    }
-
-    private static int GetHashLength(HashAlgorithmName algorithm) => algorithm.Name switch
-    {
-        "SHA1" => 20,
-        "SHA384" => 48,
-        "SHA512" => 64,
-        _ => 32,
-    };
-
     public static byte[] EncodePssParameters(HashAlgorithmName hashAlgorithm)
     {
         var hash = GetOidValue(hashAlgorithm);
@@ -617,14 +508,14 @@ internal static class CmsSignature
             {
                 using (writer.PushSequence())
                 {
-                    writer.WriteObjectIdentifier(Mgf1Oid);
+                    writer.WriteObjectIdentifier(X509Signature.Mgf1Oid);
                     WriteAlgorithm(writer, hash, parameters: null);
                 }
             }
 
             using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 2)))
             {
-                writer.WriteInteger(GetHashLength(hashAlgorithm));
+                writer.WriteInteger(X509Signature.GetHashLength(hashAlgorithm));
             }
         }
 

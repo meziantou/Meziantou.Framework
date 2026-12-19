@@ -268,17 +268,20 @@ internal static class ExifTiff
 
         var stripOffsets = ExifStructure.Find(ifd, StripOffsetsTag);
         var stripCounts = ExifStructure.Find(ifd, StripByteCountsTag);
-        if (stripOffsets is not { } offsetsEntry || stripCounts is not { } countsEntry || offsetsEntry.Count != countsEntry.Count)
+        // The strips are BYTE, SHORT or LONG values: their count is then bounded by the data, which holds them. An entry of
+        // another type has no value to read, whatever its count (up to 4 billion)
+        if (stripOffsets is not { Type: 1 or TypeShort or TypeLong } offsetsEntry || stripCounts is not { Type: 1 or TypeShort or TypeLong } countsEntry || offsetsEntry.Count != countsEntry.Count)
             return;
 
         var first = ulong.MaxValue;
         ulong end = 0;
-        for (var i = 0; i < offsetsEntry.Count; i++)
+        var stripCount = (int)offsetsEntry.Count;
+        for (var i = 0; i < stripCount; i++)
         {
             if (!structure.TryReadUnsigned(data, offsetsEntry, out var stripStart, i) || !structure.TryReadUnsigned(data, countsEntry, out var stripSize, i))
                 continue;
 
-            if (offsetsEntry.Count <= MaxStripRanges)
+            if (stripCount <= MaxStripRanges)
             {
                 AddRange(ranges, stripStart, stripSize, length);
             }

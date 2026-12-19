@@ -217,6 +217,26 @@ public sealed class ExifTiffTests
     }
 
     [Fact]
+    public void StripsOfAnUnknownTypeAreIgnored()
+    {
+        // IFD1 has StripOffsets and StripByteCounts of unknown types (0xFFFB, 0x0901), so without values, and a count of
+        // 0x88000200, beyond int.MaxValue. IFD 0, at 40, has no entry and links to IFD 1 at 17: it overlaps the end of IFD 1.
+        byte[] source =
+        [
+            .. "II*\0"u8, 40, 0, 0, 0,
+            0x02, 0x00, 0x0F, 0x01, 0x02, 0x49, 0x49, 0x2A, 0x00,
+            2, 0,
+            0x17, 0x01, 0x01, 0x09, 0x00, 0x02, 0x00, 0x88, 0x00, 0x08, 0x00, 0x00,
+            0x11, 0x01, 0xFB, 0xFF, 0x00, 0x02, 0x00, 0x88, 0x14, 0x00, 0x00, 0x11,
+            0, 0, 0, 0,
+        ];
+        Assert.True(ExifTiff.HasThumbnail(source));
+
+        var result = ExifTiff.Rewrite(source, orientation: null, pixelSize: null, removeThumbnail: true);
+        Assert.False(ExifTiff.HasThumbnail(result));
+    }
+
+    [Fact]
     public void StripThumbnailIsZeroedEvenWhenNotAtTheEnd()
     {
         var source = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Short(0x0112, 1)).StripThumbnail("STRIP-ONE"u8.ToArray(), "STRIP-TWO"u8.ToArray()).Trailer("KEEP-ME"u8.ToArray()).Build();

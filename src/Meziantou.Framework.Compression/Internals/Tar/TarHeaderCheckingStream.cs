@@ -9,9 +9,10 @@ namespace Meziantou.Framework.Compression.Internals.Tar;
 /// reporting that the archive is truncated (fuzz regression).
 /// </summary>
 /// <remarks>
-/// <see cref="System.Formats.Tar.TarReader"/> reads a header with a read of one record (512 bytes). Only the headers are read by
-/// records while the entries are listed: the content of an entry is read through this view only to locate it (one byte), and
-/// the content of a metadata entry is read with a read of its size.
+/// <see cref="System.Formats.Tar.TarReader"/> reads a header with a read of one record (512 bytes). While the entries are listed,
+/// the content of an entry is read through this view only to locate it (one byte), and the content of a metadata entry is read
+/// right after its header: a read that starts in the content of a metadata entry is not a header, even when it is one record
+/// (a long name of 511 characters and its NUL terminator).
 /// </remarks>
 internal sealed class TarHeaderCheckingStream : Stream
 {
@@ -22,6 +23,9 @@ internal sealed class TarHeaderCheckingStream : Stream
 
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The view does not own the stream")]
     private readonly Stream _inner;
+
+    // The end of the content of the last metadata entry whose header was checked
+    private long _metadataContentEnd = -1;
 
     public TarHeaderCheckingStream(Stream inner)
     {
@@ -44,10 +48,11 @@ internal sealed class TarHeaderCheckingStream : Stream
 
     public override int Read(Span<byte> buffer)
     {
+        var start = _inner.Position;
         var read = _inner.Read(buffer);
-        if (buffer.Length is RecordSize && read is RecordSize)
+        if (buffer.Length is RecordSize && read is RecordSize && start >= _metadataContentEnd)
         {
-            CheckHeader(buffer, _inner.Length - _inner.Position);
+            CheckHeader(buffer, start + RecordSize);
         }
 
         return read;
@@ -100,13 +105,20 @@ internal sealed class TarHeaderCheckingStream : Stream
     /// Rejects the header of an entry whose content <see cref="System.Formats.Tar.TarReader"/> reads in memory (the extended
     /// attributes of PAX, and the long names and link targets of GNU) when the content is larger than the rest of the stream.
     /// </summary>
-    private static void CheckHeader(ReadOnlySpan<byte> header, long remaining)
+    /// <param name="header">The record that was read.</param>
+    /// <param name="contentStart">The position after the record: the start of the content of the entry.</param>
+    private void CheckHeader(ReadOnlySpan<byte> header, long contentStart)
     {
         if (header[TypeFlagOffset] is not ((byte)'x' or (byte)'g' or (byte)'L' or (byte)'K'))
             return;
 
-        if (TryParseSize(header.Slice(SizeOffset, SizeLength), out var size) && size > (ulong)remaining)
+        if (!TryParseSize(header.Slice(SizeOffset, SizeLength), out var size))
+            return;
+
+        if (size > (ulong)(_inner.Length - contentStart))
             throw new InvalidDataException("The tar archive is truncated.");
+
+        _metadataContentEnd = contentStart + (long)size;
     }
 
     /// <summary>

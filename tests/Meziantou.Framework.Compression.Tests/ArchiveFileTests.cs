@@ -346,6 +346,30 @@ public sealed class ArchiveFileTests
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 64 * 1024 * 1024);
     }
 
+    [Fact]
+    public void Tar_LongNameWhoseContentLooksLikeAHeader()
+    {
+        // The GNU long name entry holds the name and its NUL terminator: 512 bytes, a block that a header check could read as
+        // an extended attributes header whose size (32 KB) is larger than the archive
+        var name = new char[511];
+        name.AsSpan().Fill('a');
+        "000000100000".CopyTo(name.AsSpan(124));
+        name[156] = 'x';
+        var fullName = new string(name);
+
+        using var tar = new MemoryStream();
+        using (var writer = new System.Formats.Tar.TarWriter(tar, System.Formats.Tar.TarEntryFormat.Gnu, leaveOpen: true))
+        {
+            writer.WriteEntry(new System.Formats.Tar.GnuTarEntry(System.Formats.Tar.TarEntryType.RegularFile, fullName) { DataStream = new MemoryStream("A"u8.ToArray()) });
+        }
+
+        Assert.True(tar.Length < 32768);
+        tar.Position = 0;
+        using var archive = ArchiveFile.Open(tar);
+        var entry = Assert.Single(archive.Entries);
+        Assert.Equal(fullName, entry.FullName);
+    }
+
     [Theory]
     [InlineData("17948023876270295701")]
     [InlineData("-17948023876270295701")]

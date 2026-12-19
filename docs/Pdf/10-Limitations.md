@@ -87,6 +87,18 @@ description: What the library does not do, so that you can plan around it.
 - A key outside the process ([Sign with a key outside the process](07-Security/04-DigitalSignatures.md#sign-with-a-key-outside-the-process))
   signs with RSA and the PKCS #1 v1.5 or PSS padding (a salt of the length of the digest), or with ECDSA. DSA and EdDSA
   keys are not supported, here or with a private key.
+- The remote signer ([Sign with a remote signing service](07-Security/04-DigitalSignatures.md#sign-with-a-remote-signing-service-csc))
+  implements the API v2 of the Cloud Signature Consortium for one digest per request: the application gets the OAuth 2.0
+  access token, and the signature activation data of the `oauth2code` mode, itself. The asynchronous operations of the
+  API and the `signatures/signDoc` operation are not used.
+- The trusted lists ([Trusted lists](07-Security/06-TrustedLists.md)) are read for their trust
+  services: the qualification of a certificate is computed from the type, the status and the qualifiers of its service,
+  not from the QC statements of the certificate. The services of the lists are trust anchors of the time stamp
+  authorities too, but the service of a time stamp is not reported. A criterion of a qualification the library does
+  not evaluate (other than key usages and policies) withholds the qualification. The certificates that sign the list of
+  trusted lists are not included: the application pins them. The lists in PDF are not read.
+- Removing the signatures ([Remove signatures](07-Security/04-DigitalSignatures.md#remove-signatures)) keeps the
+  read-only flags that the viewers set on the fields a signature locked, and the revisions of the file until it is saved in full.
 - The writer encrypts the embedded files with the method of the other streams.
 - A linearized file cannot be encrypted, has no object streams, and its objects are serialized twice above 64 MB. It has no
   thumbnail hint table: the thumbnails of the pages, if any, are counted with the objects of their pages.

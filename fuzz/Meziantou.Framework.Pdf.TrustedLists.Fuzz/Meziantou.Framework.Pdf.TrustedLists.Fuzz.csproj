@@ -1,0 +1,17 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Pdf.TrustedLists. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The trusted lists of the unit tests, signed with XAdES -->
+    <Compile Include="..\..\tests\Meziantou.Framework.Pdf.TrustedLists.Tests\TestTrustedListBuilder.cs" Link="TestTrustedListBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Pdf.TrustedLists\Meziantou.Framework.Pdf.TrustedLists.csproj" />
+  </ItemGroup>
+</Project>

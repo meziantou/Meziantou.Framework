@@ -89,20 +89,7 @@ public sealed partial class PdfInteractiveForm
             if (Dictionary?.GetResolved(CalculationOrderName) is not PdfArray order)
                 return [];
 
-            // The fields of the hierarchy, by their dictionary
-            var fields = new Dictionary<PdfDictionary, PdfFormField>(ReferenceEqualityComparer.Instance);
-            var pending = new Stack<(PdfFormField Field, int Depth)>(Fields.Select(item => (item, 0)));
-            while (pending.TryPop(out var item) && fields.Count < MaxFields)
-            {
-                if (!fields.TryAdd(item.Field.Dictionary, item.Field) || item.Depth >= MaxDepth)
-                    continue;
-
-                foreach (var child in item.Field.Children)
-                {
-                    pending.Push((child, item.Depth + 1));
-                }
-            }
-
+            var fields = GetFieldsByDictionary();
             var result = new List<PdfFormField>();
             for (var i = 0; i < order.Count; i++)
             {

@@ -112,6 +112,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.OpenTelemetryCollector.InMemory'">https://framework.meziantou.net/opentelemetrycollector/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.JavaScript'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.TrustedLists'">https://framework.meziantou.net/pdf/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Pdf.VectorGraphics'">https://framework.meziantou.net/vector-graphics/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.PooledMemoryStream'">https://framework.meziantou.net/pooledmemorystream/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.ProcessWrapper'">https://framework.meziantou.net/processwrapper/</PackageProjectUrl>

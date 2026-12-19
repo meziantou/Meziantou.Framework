@@ -11,6 +11,9 @@ description: Protect documents with passwords and permissions, sign them so that
 | Embed an encrypted document in a document that every reader opens | [PdfDocument.SetEncryptedPayload](cref:Meziantou.Framework.Pdf.PdfDocument.SetEncryptedPayload) | [Unencrypted wrapper documents](03-UnencryptedWrappers.md) |
 | Prove who approved a document, and that it did not change since | [PdfSigner](cref:Meziantou.Framework.Pdf.Signing.PdfSigner) | [Digital signatures](04-DigitalSignatures.md) |
 | Check the signatures of a document | [PdfSignatureVerifier](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier) | [Digital signatures](04-DigitalSignatures.md) |
+| Sign with a remote signing service (Cloud Signature Consortium API) | [PdfCscSigner](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner) | [Digital signatures](04-DigitalSignatures.md#sign-with-a-remote-signing-service-csc) |
+| Check that a signer is certified by a trust service of the EU trusted lists | [PdfTrustedLists](cref:Meziantou.Framework.Pdf.TrustedLists.PdfTrustedLists) | [Trusted lists](06-TrustedLists.md) |
+| Remove the signatures of a document | [PdfDocument.RemoveSignatures](cref:Meziantou.Framework.Pdf.PdfDocument.RemoveSignatures) | [Remove signatures](04-DigitalSignatures.md#remove-signatures) |
 | Remove sensitive text, graphics and images from areas of a page | [PdfPage.Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact) | [Redaction](05-Redaction.md) |
 | Remove every occurrence of a text or of a regular expression from a document | [PdfDocument.RedactText](cref:Meziantou.Framework.Pdf.PdfDocument.RedactText) | [Redact text](05-Redaction.md#redact-text) |
 
@@ -23,5 +26,6 @@ decide to trust.
 
 - [Encryption](02-Encryption.md): passwords or certificates, algorithms and permissions, and how to remove or change them.
 - [Unencrypted wrapper documents](03-UnencryptedWrappers.md): an encrypted document embedded in a document that is not encrypted.
-- [Digital signatures](04-DigitalSignatures.md): PAdES signatures and time stamps, and their verification.
+- [Digital signatures](04-DigitalSignatures.md): PAdES signatures and time stamps, remote signing services, their verification and their removal.
 - [Redaction](05-Redaction.md): remove what a page shows in areas, or the occurrences of a text, so that the saved file does not contain it.
+- [Trusted lists](06-TrustedLists.md): the trust services of the EU trusted lists, and whether a signer is qualified.

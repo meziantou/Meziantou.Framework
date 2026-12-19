@@ -252,7 +252,10 @@ Bidirectional Algorithm (UAX #9):
 - The glyphs are joined into lines by their positions. A gap between two glyphs of a line becomes a space, and a new
   line becomes a line break, even when the document draws each word separately. A line that has right-to-left text is
   put in the order of the text ([Right-to-left text](#right-to-left-text)).
-- A replacement text (`/ActualText`) replaces the glyphs it covers, such as a ligature or a right-to-left run.
+- A replacement text (`/ActualText`) replaces the glyphs it covers, such as a ligature or a right-to-left run. Its box
+  goes from the start of its first glyph to where its glyphs end: the `TJ` adjustments that move the pen back over a glyph
+  shorten that glyph, so a glyph whose advance is cancelled, such as the glyph a font shapes for a variation
+  selector, does not widen it.
 - The text of the forms the page paints is included.
 
 ## Limits

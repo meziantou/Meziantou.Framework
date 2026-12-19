@@ -467,6 +467,55 @@ public sealed class PdfTextExtractionTests
         Assert.Equal(new PdfRectangle(100, 698, 112, 708), Round(glyph.Bounds));
     }
 
+    [Theory]
+    [InlineData("[(ab) 600] TJ", 106)]
+    [InlineData("[(ab) 900] TJ", 106)]
+    [InlineData("[(ab) 300] TJ", 109)]
+    [InlineData("[(ab) -300] TJ", 112)]
+    [InlineData("[(a) 600 (b)] TJ", 106)]
+    [InlineData("[(ab) 300 300] TJ", 106)]
+    [InlineData("[(ab) 300 () 300] TJ", 106)]
+    [InlineData("[(ab) -300 300] TJ", 112)]
+    [InlineData("[(ab) 600 -300] TJ", 109)]
+    [InlineData("(ab) Tj 20 0 Td [() 300] TJ", 112)]
+    public void LayoutOfReplacementTextEndsWhereTheAdjustmentsMoveTheLastGlyph(string operators, double end)
+    {
+        // A glyph whose advance a TJ adjustment cancels (a variation selector shaped with a glyph of zero advance) does not
+        // widen the replacement text; an adjustment that moves the next glyph away is a gap, not part of the glyph
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 10 Tf 100 700 Td /Span << /ActualText (xy) >> BDC " + operators + " EMC ET"));
+
+        var layout = PdfDocument.Open(file.ToArray()).Pages[0].ExtractTextLayout();
+
+        var glyph = layout.Lines.Single().Glyphs.Single();
+        Assert.Equal("xy", glyph.Text);
+        Assert.Equal(new PdfRectangle(100, 698, end, 708), Round(glyph.Bounds));
+        Assert.Equal(end, glyph.End.X, 6);
+    }
+
+    [Fact]
+    public void LayoutOfReplacementTextKeepsItsTextWhenShorteningNearTheLargestCoordinates()
+    {
+        // The end of the glyph is 1.6e308 and the shortened end 1.3e308: computing it from the end must not go through infinity
+        var large = "1" + new string('0', 308);
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 1 Tf " + large + " 0 0 1 " + large + " 0 Tm /Span << /ActualText (xy) >> BDC [(a) 300] TJ EMC ET"));
+
+        var layout = PdfDocument.Open(file.ToArray()).Pages[0].ExtractTextLayout();
+
+        var glyph = layout.Lines.Single().Glyphs.Single();
+        Assert.Equal("xy", glyph.Text);
+        Assert.Equal(1.3e308, glyph.End.X, 1e294);
+    }
+
     [Fact]
     public void ContentOrderHasOneBlock()
     {

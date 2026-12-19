@@ -148,8 +148,8 @@ A damaged content is drawn as viewers draw it: an operator whose operands or res
 font, an image or a shading that cannot be read is not drawn. The rest of the page is drawn.
 
 The work of a page is bounded: [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations) limits the operators, glyphs and pixels it processes (a content can paint
-forms and patterns many times), and the images, the shadings, the nesting of forms and the clips have limits of their
-own. A page beyond a limit, or too large at the resolution, throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). For the files of
+forms and patterns many times) and the work of combining deeply nested clipping paths. The images, the shadings, the
+nesting of forms and the clips have limits of their own. A page beyond a limit, or too large at the resolution, throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). For the files of
 untrusted users, also bound the read: see [Errors and limits](../05-ReadingAndModifying/06-ErrorsAndLimits.md).
 
 ## In this section

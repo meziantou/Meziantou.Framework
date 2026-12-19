@@ -1064,6 +1064,31 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void ClipsBeyondTheDepthLimitChargeTheirIntersectionToThePage()
+    {
+        // Sixteen nested clips, then text objects that clip with glyphs stacked on each other: each one is intersected with
+        // the innermost clip, which collects their segments. The work of the intersections counts in the operations of the page
+        var content = string.Concat(Enumerable.Repeat("0 0 100 100 re W n ", 16)) +
+            string.Concat(Enumerable.Repeat("BT /F1 40 Tf 7 Tr -20 Tc 10 40 Td (ABCDEFGHIJKLMNOPQRSTUVWXYZ) Tj ET ", 8)) +
+            "1 0 0 rg 0 0 100 100 re f";
+        var document = OpenHandWritten(content, "<< /Font << /F1 5 0 R >> >>", objects: ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false });
+        Assert.Throws<PdfResourceLimitException>(() => PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { UseSystemFonts = false, MaxOperations = 20_000 }));
+    }
+
+    [Fact]
+    public void LineWidthsBeyondTheCoordinatesOfTheCanvasAreDrawnAsWideAsTheyGo()
+    {
+        // The width of the line is beyond 2^24: the line covers the page, above and below the segment
+        using var image = RenderHandWritten("1 0 0 RG 525162414815.5 w 40 50 m 60 50 l S");
+
+        AssertColor(Pixel(image, 50, 5), 255, 0, 0);
+        AssertColor(Pixel(image, 50, 95), 255, 0, 0);
+        AssertColor(Pixel(image, 10, 50), 255, 255, 255);
+    }
+
+    [Fact]
     public void AnnotationOpacityAppliesToTheAppearanceAsAGroup()
     {
         // /CA 0.5: the red of the appearance is half transparent, where its two rectangles overlap too

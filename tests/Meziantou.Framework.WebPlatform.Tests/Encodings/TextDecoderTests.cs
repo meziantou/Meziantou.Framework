@@ -191,7 +191,7 @@ public sealed class TextDecoderTests
         Assert.Equal("A", decoder.Decode(bomAndText, stream));
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // A test that runs in parallel can evict the string from the cache
     public void Decode_LargeUtf8_SameInputReturnsTheSameString()
     {
         var bytes = CreateLargeUtf8Input();

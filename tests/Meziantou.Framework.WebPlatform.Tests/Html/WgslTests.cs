@@ -906,7 +906,7 @@ public sealed class WgslTests
         Assert.Equal([5u, 1u, 7u, 2u], Enumerable.Range(0, 4).Select(i => BitConverter.ToUInt32(data, i * 4)));
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // A test that runs in parallel can evict the module from the cache
     public void Compile_SameSourceAndOptionsReturnTheSameModule()
     {
         // The comment makes the source unique: the other tests do not compile it
@@ -917,7 +917,7 @@ public sealed class WgslTests
         Assert.Same(first, CompileOk(new string(source.AsSpan())));
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // A test that runs in parallel can evict the module from the cache
     public void Compile_OtherOptionsCompileTheSourceAgain()
     {
         var source = $"// {Guid.NewGuid()}\nenable f16;\nconst a: f16 = 1.5h;";
@@ -928,7 +928,7 @@ public sealed class WgslTests
         Assert.NotSame(withF16, Compile(source, new WgslCompileOptions { AllowedExtensions = new(StringComparer.Ordinal) { "f16" }, LanguageFeatures = new(StringComparer.Ordinal) }));
     }
 
-    [Fact]
+    [Fact(DisableParallelization = true)] // A test that runs in parallel can evict the module from the cache
     public void Compile_FailedModuleIsReturnedAgain()
     {
         var source = $"// {Guid.NewGuid()}\nconst a: i32 = 1.5;";

@@ -67,14 +67,14 @@ To hyphenate the paragraphs drawn on images, give the hyphenator to the text sty
 
 ## Use the bundled dictionaries
 
-The `Meziantou.Framework.Hyphenation` package comes with the hyphenation dictionaries of 46 languages, compiled from the
+The `Meziantou.Framework.Unicode.Hyphenation` package comes with the hyphenation dictionaries of 46 languages, compiled from the
 patterns of the [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project: no pattern file to find, read or parse.
 
 ```shell
-dotnet add package Meziantou.Framework.Hyphenation
+dotnet add package Meziantou.Framework.Unicode.Hyphenation
 ```
 
-<!-- ref:../../tests/Meziantou.Framework.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // The dictionary of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
 var dictionary = HyphenationDictionary.Get("en")!;
@@ -89,7 +89,7 @@ Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
 of Chrome: `en` and `en-US` are American English, `en-AU` is British English, `de-DE` is the German of the 1996
 orthography, `pt-BR` is Portuguese. It returns `null` for a language without a dictionary:
 
-<!-- ref:../../tests/Meziantou.Framework.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
 ```csharp
 if (HyphenationDictionary.TryGet("fr-CA", out var dictionary))
 {

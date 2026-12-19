@@ -68,7 +68,7 @@
     <!-- The properties of the code points, the normalization, the case mappings and IDNA (independent of the OS and ICU) -->
     <ProjectReference Include="..\Meziantou.Framework.Unicode\Meziantou.Framework.Unicode.csproj" />
     <!-- The hyphenation dictionaries of hyphens: auto -->
-    <ProjectReference Include="..\Meziantou.Framework.Hyphenation\Meziantou.Framework.Hyphenation.csproj" />
+    <ProjectReference Include="..\Meziantou.Framework.Unicode.Hyphenation\Meziantou.Framework.Unicode.Hyphenation.csproj" />
     <!-- The word lists and the dictionary break engines of ICU (the lexical word breaking of the Southeast Asian scripts) -->
     <ProjectReference Include="..\Meziantou.Framework.Unicode.Dictionaries\Meziantou.Framework.Unicode.Dictionaries.csproj" />
     <!-- The WebTransport sessions of HttpDocumentLoader (HTTP/3 over MsQuic) -->

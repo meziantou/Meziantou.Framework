@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.Pdf;
 
 /// <summary>
-/// Hyphenates the words with a hyphenation dictionary of <c>Meziantou.Framework.Hyphenation</c>: the patterns of 46
+/// Hyphenates the words with a hyphenation dictionary of <c>Meziantou.Framework.Unicode.Hyphenation</c>: the patterns of 46
 /// languages, compiled from hyph-utf8.
 /// </summary>
 /// <remarks>

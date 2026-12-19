@@ -6430,7 +6430,7 @@ The word boundaries (see [Word boundaries](#word-boundaries)) are only used by t
 
 ### Hyphenation
 
-`HyphenationDictionary` (the `Meziantou.Framework.Hyphenation` package) and `HyphenationOpportunities` (`Unicode/`) are the automatic hyphenation of `hyphens: auto`
+`HyphenationDictionary` (the `Meziantou.Framework.Unicode.Hyphenation` package) and `HyphenationOpportunities` (`Unicode/`) are the automatic hyphenation of `hyphens: auto`
 ([CSS Text 4 §5.4](https://drafts.csswg.org/css-text-4/#hyphenation)): [Liang's algorithm](https://tug.org/docs/liang/) with the
 patterns and the exceptions of [hyph-utf8](https://github.com/hyphenation/tex-hyphen) (the source of the dictionaries of Chrome
 on Android, Linux and ChromeOS and of Firefox), as Chrome does (`hyphenation.cc`, `hyphenation_minikin.cc` and the port of the
@@ -6439,8 +6439,8 @@ hyphenator of Android `hyphenator_aosp.cc`):
 - **Dictionaries**: `tools/Meziantou.Framework.WebPlatform.SpecGen` (`HyphenationGenerator`) compiles the patterns of `tests/Meziantou.Framework.WebPlatform.SpecData/hyphenation` (the `hyphenation`
   source) into a packed trie per language (the letters are numbered, the nodes are in breadth-first order so that the children
   of a node are consecutive; the exceptions are whole-word patterns whose values override the patterns), compressed with
-  Brotli: the embedded resources `Data/*.hyph` of `src/Meziantou.Framework.Hyphenation` (about 470 KB for 46 dictionaries, see the
-  [README](../../Meziantou.Framework.Hyphenation/Data/README.md) for the languages and their licenses). A
+  Brotli: the embedded resources `Data/*.hyph` of `src/Meziantou.Framework.Unicode.Hyphenation` (about 470 KB for 46 dictionaries, see the
+  [README](../../Meziantou.Framework.Unicode.Hyphenation/Data/README.md) for the languages and their licenses). A
   dictionary is loaded on first use (`HyphenationDictionary.Get`, at most about 1 ms) and is immutable.
 - **Language** (`HyphenationDictionary.Get`): the content language of the text (`HtmlElementStates.GetLanguage` of the element of the text),
   matched case-insensitively with the fallbacks of Chrome (`HyphenationMinikin::MapLocale`, from CLDR): the locale and its

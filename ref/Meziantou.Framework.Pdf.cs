@@ -3,9 +3,9 @@
 // Assembly References:
 //   Meziantou.Framework.Fonts
 //   Meziantou.Framework.Hashing
-//   Meziantou.Framework.Hyphenation
 //   Meziantou.Framework.Imaging
 //   Meziantou.Framework.Unicode
+//   Meziantou.Framework.Unicode.Hyphenation
 //   System.Formats.Asn1 (net10.0)
 //   System.IO.Hashing
 //   System.Security.Cryptography.Pkcs

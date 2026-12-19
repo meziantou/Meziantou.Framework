@@ -62,7 +62,7 @@ DEALINGS IN THE SOFTWARE.
 - License: Unicode License V3 (<https://www.unicode.org/license.txt>)
 - Used for: the license of the Unicode data of the [Unicode CLDR](#unicode-cldr) and [ICU](#icu) sections. The properties of
   the code points, the normalization, the case mappings and IDNA come from the `Meziantou.Framework.Unicode` package, and
-  the hyphenation dictionaries (`hyphens: auto`) from the `Meziantou.Framework.Hyphenation` package, which have their own
+  the hyphenation dictionaries (`hyphens: auto`) from the `Meziantou.Framework.Unicode.Hyphenation` package, which have their own
   notices.
 
 ```

@@ -469,7 +469,6 @@
     <Project Path="src/Meziantou.Framework.HttpClientMock/Meziantou.Framework.HttpClientMock.csproj" />
     <Project Path="src/Meziantou.Framework.HumanReadableSerializer.Html/Meziantou.Framework.HumanReadableSerializer.Html.csproj" />
     <Project Path="src/Meziantou.Framework.HumanReadableSerializer/Meziantou.Framework.HumanReadableSerializer.csproj" />
-    <Project Path="src/Meziantou.Framework.Hyphenation/Meziantou.Framework.Hyphenation.csproj" />
     <Project Path="src/Meziantou.Framework.Iconify.SourceGenerator/Meziantou.Framework.Iconify.SourceGenerator.csproj" />
     <Project Path="src/Meziantou.Framework.Iconify/Meziantou.Framework.Iconify.csproj" />
     <Project Path="src/Meziantou.Framework.Imaging.Barcodes/Meziantou.Framework.Imaging.Barcodes.csproj" />
@@ -544,6 +543,7 @@
     <Project Path="src/Meziantou.Framework.TypeConverter/Meziantou.Framework.TypeConverter.csproj" />
     <Project Path="src/Meziantou.Framework.UndoRedo/Meziantou.Framework.UndoRedo.csproj" />
     <Project Path="src/Meziantou.Framework.Unicode.Dictionaries/Meziantou.Framework.Unicode.Dictionaries.csproj" />
+    <Project Path="src/Meziantou.Framework.Unicode.Hyphenation/Meziantou.Framework.Unicode.Hyphenation.csproj" />
     <Project Path="src/Meziantou.Framework.Unicode/Meziantou.Framework.Unicode.csproj" />
     <Project Path="src/Meziantou.Framework.Unix.ControlGroups/Meziantou.Framework.Unix.ControlGroups.csproj" Id="4918958a-08ce-42b0-8c93-b1a84fc48573" />
     <Project Path="src/Meziantou.Framework.Uri/Meziantou.Framework.Uri.csproj" />
@@ -667,7 +667,6 @@
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.FSharp.Tests/Meziantou.Framework.HumanReadableSerializer.FSharp.Tests.fsproj" />
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.Html.Tests/Meziantou.Framework.HumanReadableSerializer.Html.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.HumanReadableSerializer.Tests/Meziantou.Framework.HumanReadableSerializer.Tests.csproj" />
-    <Project Path="tests/Meziantou.Framework.Hyphenation.Tests/Meziantou.Framework.Hyphenation.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Iconify.AotTests/Meziantou.Framework.Iconify.AotTests.csproj" />
     <Project Path="tests/Meziantou.Framework.Iconify.Tests/Meziantou.Framework.Iconify.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Imaging.AotSmoke/Meziantou.Framework.Imaging.AotSmoke.csproj" />
@@ -781,6 +780,7 @@
     <Project Path="tests/Meziantou.Framework.TypeConverter.Tests/Meziantou.Framework.TypeConverter.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.UndoRedo.Tests/Meziantou.Framework.UndoRedo.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Unicode.Dictionaries.Tests/Meziantou.Framework.Unicode.Dictionaries.Tests.csproj" />
+    <Project Path="tests/Meziantou.Framework.Unicode.Hyphenation.Tests/Meziantou.Framework.Unicode.Hyphenation.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Unicode.Tests/Meziantou.Framework.Unicode.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Unix.ControlGroups.Tests/Meziantou.Framework.Unix.ControlGroups.Tests.csproj" />
     <Project Path="tests/Meziantou.Framework.Uri.Tests/Meziantou.Framework.Uri.Tests.csproj" />
@@ -895,7 +895,6 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
-    <Project Path="fuzz/Meziantou.Framework.Hyphenation.Fuzz/Meziantou.Framework.Hyphenation.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz/Meziantou.Framework.Imaging.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz/Meziantou.Framework.JavaScriptEngine.Fuzz.csproj" />
@@ -929,6 +928,7 @@
     <Project Path="fuzz/Meziantou.Framework.TypeConverter.Fuzz/Meziantou.Framework.TypeConverter.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz/Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Unicode.Fuzz/Meziantou.Framework.Unicode.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz/Meziantou.Framework.Unicode.Hyphenation.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Uri.Fuzz/Meziantou.Framework.Uri.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.VectorGraphics.Fuzz/Meziantou.Framework.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Versioning.Fuzz/Meziantou.Framework.Versioning.Fuzz.csproj" />

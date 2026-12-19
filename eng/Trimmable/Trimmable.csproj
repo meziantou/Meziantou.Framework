@@ -322,7 +322,6 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.Http.Recording\Meziantou.Framework.Http.Recording.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Http.ServerSideRequestForgery\Meziantou.Framework.Http.ServerSideRequestForgery.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.HttpArchive\Meziantou.Framework.HttpArchive.csproj" />
-    <ProjectReference Include="..\..\src\Meziantou.Framework.Hyphenation\Meziantou.Framework.Hyphenation.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Iconify\Meziantou.Framework.Iconify.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Imaging\Meziantou.Framework.Imaging.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Imaging.Barcodes\Meziantou.Framework.Imaging.Barcodes.csproj" />
@@ -372,6 +371,7 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.UndoRedo\Meziantou.Framework.UndoRedo.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Unicode\Meziantou.Framework.Unicode.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Unicode.Dictionaries\Meziantou.Framework.Unicode.Dictionaries.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Unicode.Hyphenation\Meziantou.Framework.Unicode.Hyphenation.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Unix.ControlGroups\Meziantou.Framework.Unix.ControlGroups.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Uri\Meziantou.Framework.Uri.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.ValueStopwatch\Meziantou.Framework.ValueStopwatch.csproj" />
@@ -704,7 +704,6 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.Http.Recording" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Http.ServerSideRequestForgery" />
     <TrimmerRootAssembly Include="Meziantou.Framework.HttpArchive" />
-    <TrimmerRootAssembly Include="Meziantou.Framework.Hyphenation" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Iconify" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Imaging" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Imaging.Barcodes" />
@@ -754,6 +753,7 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.UndoRedo" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Unicode" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Unicode.Dictionaries" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Unicode.Hyphenation" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Unix.ControlGroups" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Uri" />
     <TrimmerRootAssembly Include="Meziantou.Framework.ValueStopwatch" />

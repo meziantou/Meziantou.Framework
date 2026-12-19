@@ -1,0 +1,14 @@
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Unicode.Hyphenation. See fuzz/README.md. -->
+  <PropertyGroup>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <!-- A namespace Meziantou.Framework.Unicode would hide the Unicode class of Meziantou.Framework.Unicode -->
+    <RootNamespace>Meziantou.Framework.UnicodeHyphenationFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Unicode.Hyphenation\Meziantou.Framework.Unicode.Hyphenation.csproj" />
+  </ItemGroup>
+</Project>

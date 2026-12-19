@@ -7,7 +7,7 @@ namespace Meziantou.Framework.WebPlatform.Unicode;
 
 /// <summary>
 /// The automatic hyphenation opportunities of the words of a text (https://drafts.csswg.org/css-text-4/#hyphenation), found
-/// with the dictionaries of <c>Meziantou.Framework.Hyphenation</c> and the limits of Chrome (<c>third_party/blink/renderer/platform/text/hyphenation.cc</c>):
+/// with the dictionaries of <c>Meziantou.Framework.Unicode.Hyphenation</c> and the limits of Chrome (<c>third_party/blink/renderer/platform/text/hyphenation.cc</c>):
 /// the punctuation around a word, the limits of <c>hyphenate-limit-chars: auto</c> (5 characters in the word, 2 before and
 /// 2 after the hyphen), and the capitalized words, which are not hyphenated in English.
 /// </summary>

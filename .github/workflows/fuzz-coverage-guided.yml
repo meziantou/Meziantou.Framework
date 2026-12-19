@@ -63,7 +63,6 @@ on:
           - htpasswd
           - http-recording
           - human-readable-serializer
-          - hyphenation
           - imaging
           - imaging-vector-graphics
           - javascript-engine
@@ -97,6 +96,7 @@ on:
           - type-converter
           - unicode-dictionaries
           - unicode
+          - unicode-hyphenation
           - uri
           - vector-graphics
           - versioning

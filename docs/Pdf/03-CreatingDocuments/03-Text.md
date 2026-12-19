@@ -109,13 +109,13 @@ builder.DrawTextBox("A narrow column needs hyphenation", font, 12, new PdfRectan
 - Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words.
 - The hyphen is the hyphen-minus (`-`): a font without it is not hyphenated.
 
-The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Hyphenation`, compiled from the
+The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the
 patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without
 pattern files:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxDictionaryHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp
-// The dictionary of the language, bundled in Meziantou.Framework.Hyphenation
+// The dictionary of the language, bundled in Meziantou.Framework.Unicode.Hyphenation
 var options = new PdfTextBoxOptions
 {
     Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),

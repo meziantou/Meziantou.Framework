@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Meziantou.Framework.Hyphenation/Meziantou.Framework.Hyphenation.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Unicode.Hyphenation/Meziantou.Framework.Unicode.Hyphenation.csproj" />
   </ItemGroup>
 
 </Project>

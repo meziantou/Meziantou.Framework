@@ -3,10 +3,10 @@
 // Assembly References:
 //   Meziantou.Framework.Fonts
 //   Meziantou.Framework.Hashing
-//   Meziantou.Framework.Hyphenation
 //   Meziantou.Framework.MsQuic
 //   Meziantou.Framework.Unicode
 //   Meziantou.Framework.Unicode.Dictionaries
+//   Meziantou.Framework.Unicode.Hyphenation
 //   Meziantou.Framework.WebTransport
 //   System.IO.Hashing
 #nullable enable

@@ -154,7 +154,7 @@ public sealed class HyphenationDictionaryTests
 
         static byte[] ReadResource(string name)
         {
-            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Hyphenation." + name + ".hyph")!;
+            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Unicode.Hyphenation." + name + ".hyph")!;
             using var output = new MemoryStream();
             stream.CopyTo(output);
             return output.ToArray();

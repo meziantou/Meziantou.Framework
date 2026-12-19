@@ -1061,7 +1061,7 @@ public sealed class PdfContentBuilderTests
         var font = PdfFont.GetStandardFont(PdfStandardFont.TimesRoman);
 
         #region Pdf_TextBoxDictionaryHyphenation
-        // The dictionary of the language, bundled in Meziantou.Framework.Hyphenation
+        // The dictionary of the language, bundled in Meziantou.Framework.Unicode.Hyphenation
         var options = new PdfTextBoxOptions
         {
             Hyphenator = PdfDictionaryHyphenator.FromLanguage("en-US"),

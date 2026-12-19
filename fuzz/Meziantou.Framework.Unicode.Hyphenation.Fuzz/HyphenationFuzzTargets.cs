@@ -1,6 +1,6 @@
 using Meziantou.Framework.Fuzzing;
 
-namespace Meziantou.Framework.HyphenationFuzz;
+namespace Meziantou.Framework.UnicodeHyphenationFuzz;
 
 /// <summary>
 /// The targets of the hyphenation dictionaries: the reader of the data of a dictionary (the <c>Data/*.hyph</c> resources),
@@ -88,7 +88,7 @@ public static class HyphenationFuzzTargets
         (string Resource, byte Variant)[] seeds = [("as", 0), ("hi", 0), ("eu", 0), ("pt", 0), ("la", 0), ("el", 0), ("tk", 0), ("nb", 1)];
         foreach (var (resource, variant) in seeds)
         {
-            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Hyphenation." + resource + ".hyph")!;
+            using var stream = typeof(HyphenationDictionary).Assembly.GetManifestResourceStream("Meziantou.Framework.Unicode.Hyphenation." + resource + ".hyph")!;
             using var output = new MemoryStream();
             output.WriteByte(variant);
             stream.CopyTo(output);

@@ -29,7 +29,7 @@ namespace Meziantou.Framework;
 /// </remarks>
 public sealed partial class HyphenationDictionary
 {
-    private const string ResourcePrefix = "Meziantou.Framework.Hyphenation.";
+    private const string ResourcePrefix = "Meziantou.Framework.Unicode.Hyphenation.";
     private const byte FormatVersion = 3;
     private const int HeaderLength = 16;
 

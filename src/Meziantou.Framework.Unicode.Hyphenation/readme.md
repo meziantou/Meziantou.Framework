@@ -1,11 +1,11 @@
-# Meziantou.Framework.Hyphenation
+# Meziantou.Framework.Unicode.Hyphenation
 
 This package provides the hyphenation dictionaries of 46 languages, compiled from the patterns of the
 [hyph-utf8](https://ctan.org/pkg/hyph-utf8) project, and finds where a word can be hyphenated with the pattern algorithm
 of Franklin Liang. The dictionaries are read in place from the package: a dictionary is loaded the first time it is
 used, then shared by the threads. The types are in the `Meziantou.Framework` namespace.
 
-<!-- ref:../../tests/Meziantou.Framework.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_Hyphenate;format=md-fenced-code-block;dedent=true -->
 ```csharp
 // The dictionary of a language: "en" is American English, "de-DE" is the German of the 1996 orthography
 var dictionary = HyphenationDictionary.Get("en")!;
@@ -20,7 +20,7 @@ Assert.Equal<int>([2, 6], positions[..count]); // hy-phen-ation
 (`en-AU` is British English, `de-DE` the German of the 1996 orthography, `pt-BR` Portuguese). It returns `null` for a
 language without a dictionary:
 
-<!-- ref:../../tests/Meziantou.Framework.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Unicode.Hyphenation.Tests/HyphenationDictionaryTests.cs;region=HyphenationDictionary_TryGet;format=md-fenced-code-block;dedent=true -->
 ```csharp
 if (HyphenationDictionary.TryGet("fr-CA", out var dictionary))
 {

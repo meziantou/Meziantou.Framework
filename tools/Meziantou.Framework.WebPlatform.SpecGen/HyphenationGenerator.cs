@@ -5,7 +5,7 @@ namespace SpecGen;
 
 /// <summary>
 /// Compiles the hyphenation patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen, the source of the dictionaries
-/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionary</c> (<c>Meziantou.Framework.Hyphenation</c>), the automatic
+/// of Chrome on Android, Linux and ChromeOS and of Firefox) into the dictionaries of <c>HyphenationDictionary</c> (<c>Meziantou.Framework.Unicode.Hyphenation</c>), the automatic
 /// hyphenation of <c>hyphens: auto</c> (https://drafts.csswg.org/css-text-4/#hyphenation).
 /// </summary>
 /// <remarks>
@@ -57,7 +57,7 @@ internal static class HyphenationGenerator
     {
         var patternsDirectory = context.SpecData("hyphenation", "hyph-utf8", "tex", "generic", "hyph-utf8", "patterns");
         var lowercaseMappings = LoadLowercaseMappings(context.SpecData("unicode", "UnicodeData.txt"));
-        var projectDirectory = Path.Combine(context.Root, "src", "Meziantou.Framework.Hyphenation");
+        var projectDirectory = Path.Combine(context.Root, "src", "Meziantou.Framework.Unicode.Hyphenation");
         var outputDirectory = Path.Combine(projectDirectory, "Data");
 
         // The dictionaries whose trie is identical (e.g. nb and nn) share their resource, and the ones whose values are

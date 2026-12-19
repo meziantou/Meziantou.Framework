@@ -377,7 +377,7 @@ public sealed class PdfFormData
     }
 
     /// <summary>Replaces the characters XML 1.0 cannot hold with U+FFFD.</summary>
-    private static string ToXmlText(string value)
+    internal static string ToXmlText(string value)
     {
         StringBuilder? builder = null;
         for (var i = 0; i < value.Length; i++)

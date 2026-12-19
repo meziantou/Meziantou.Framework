@@ -17,6 +17,13 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # On another branch, the rebase would replay the commits of the branch that main does not have, and push them to main
+    - name: Check the branch
+      shell: pwsh
+      run: |
+        if ($env:GITHUB_REF -ne 'refs/heads/main') {
+          throw "The workflow runs on $env:GITHUB_REF: only a run on main can push to main"
+        }
     - name: Create a token of the GitHub App
       id: app-token
       uses: actions/create-github-app-token@v3.5.0

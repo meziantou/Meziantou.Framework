@@ -52,7 +52,7 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
             var remaining = _expectedLength - _length;
             if (remaining <= 0)
             {
-                Complete();
+                CompleteAtExpectedLength();
                 return 0;
             }
 
@@ -76,19 +76,25 @@ internal sealed class ZipEntryStream : ReadOnlyStreamBase
         _length += read;
         if (_expectedLength >= 0 && _length == _expectedLength)
         {
-            if (_verifyEnd)
-            {
-                // The data must end with the content. Otherwise, whether the decoder reports an error in the data after the
-                // content depends on how much input it has buffered, so that the readers would not fail alike.
-                Span<byte> extra = stackalloc byte[1];
-                if (_inner.Read(extra) > 0)
-                    throw Fail($"The content of the zip entry is longer than {_expectedLength} bytes.");
-            }
-
-            Complete();
+            CompleteAtExpectedLength();
         }
 
         return read;
+    }
+
+    /// <summary>Completes the content when it has its expected length (an empty entry included).</summary>
+    private void CompleteAtExpectedLength()
+    {
+        if (_verifyEnd)
+        {
+            // The data must end with the content. Otherwise, whether the decoder reports an error in the data after the
+            // content depends on how much input it has buffered, so that the readers would not fail alike.
+            Span<byte> extra = stackalloc byte[1];
+            if (_inner.Read(extra) > 0)
+                throw Fail($"The content of the zip entry is longer than {_expectedLength} bytes.");
+        }
+
+        Complete();
     }
 
     private void Complete()

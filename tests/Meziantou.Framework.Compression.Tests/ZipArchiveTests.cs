@@ -284,11 +284,13 @@ public sealed class ZipArchiveTests
         Assert.Contains("3000", exception.Message);
     }
 
-    [Fact]
-    public void DeflateDataLongerThanUncompressedSize()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void DeflateDataLongerThanUncompressedSize(int length)
     {
-        // The length and the CRC-32 of the archive are those of the first 100 bytes of the deflate data: both readers report
-        // the bytes that follow, whatever the size of their reads
+        // The length and the CRC-32 of the archive are those of the first bytes of the deflate data (none for an empty
+        // entry): both readers report the bytes that follow, whatever the size of their reads
         var data = ZipTestData.ReadBytes("deflate.zip");
         byte[] content;
         using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))
@@ -296,12 +298,12 @@ public sealed class ZipArchiveTests
             content = ZipTestData.ReadAll(archive.GetEntry("lorem.txt")!.Open());
         }
 
-        Assert.HasCountGreaterThan(100, content);
-        var crc = System.IO.Hashing.Crc32.HashToUInt32(content.AsSpan(0, 100));
+        Assert.HasCountGreaterThan(length, content);
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(content.AsSpan(0, length));
         PatchEntry(data, "lorem.txt", (header, isCentral) =>
         {
             BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(isCentral ? 16 : 14), crc);
-            BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(isCentral ? 24 : 22), 100);
+            BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(isCentral ? 24 : 22), (uint)length);
         });
 
         using (var archive = new ZipArchive(new MemoryStream(data, writable: false)))

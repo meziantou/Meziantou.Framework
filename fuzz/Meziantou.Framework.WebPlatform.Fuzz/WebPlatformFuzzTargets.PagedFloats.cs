@@ -11,7 +11,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// left pages, which give them another inline size than the right pages, to the height of the pages, and to blocks of a float
 /// (its side, its inline size, its block size, whether it avoids breaks inside it) followed by a paragraph and its margin. The
 /// content of a page of another inline size is laid out again in its page area, from the break: each word of the paragraphs is
-/// laid out once, and each float is printed whole at most once (a float printed in a page before the break is not printed again
+/// laid out once, and each float is printed, whole at most once (a float printed in a page before the break is not printed again
 /// after it; a float broken by a break has shorter fragments).
 /// </summary>
 public static partial class WebPlatformFuzzTargets
@@ -54,6 +54,7 @@ public static partial class WebPlatformFuzzTargets
 
         // (the fragments of each float as tall as it: a float broken by a page break has shorter fragments)
         var wholeFragments = new int[blockCount];
+        var fragments = new int[blockCount];
         var laidOutWords = 0;
         foreach (var page in pages)
         {
@@ -62,6 +63,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < blockCount; i++)
         {
+            FuzzAssert.True(fragments[i] >= 1, string.Create(CultureInfo.InvariantCulture, $"the float {i} is not printed: {markup}"));
             FuzzAssert.True(wholeFragments[i] <= 1, string.Create(CultureInfo.InvariantCulture, $"the float {i} is printed whole {wholeFragments[i]} times: {markup}"));
         }
 
@@ -72,6 +74,7 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.True(double.IsFinite(fragment.Offset.X) && double.IsFinite(fragment.Offset.Y) && double.IsFinite(fragment.Size.Width) && double.IsFinite(fragment.Size.Height), "the rectangle of a fragment is finite");
             if (fragment is BoxFragment { Box: { Element: { } element, PseudoElement: null } } && element.Id is ['f', .. var number] && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var floatIndex) && floatIndex < blockCount)
             {
+                fragments[floatIndex]++;
                 if (fragment.Size.Height >= floatHeights[floatIndex] - PagedInlineSizeTolerance)
                 {
                     wholeFragments[floatIndex]++;

@@ -534,10 +534,13 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData(5)]
     [InlineData(10)]
     [InlineData(25)]
+    [InlineData(75)]
     [InlineData(80)]
     [InlineData(95)]
+    [InlineData(145)]
     [InlineData(150)]
     [InlineData(165)]
     public void Pages_FloatPrintedBeforeAPageOfAnotherWidthIsNotPrintedAgain(int leadHeight)
@@ -2827,6 +2830,76 @@ public sealed class PagedMediaTests : IDisposable
         {
             var lastRowBottom = Enumerable.Range(0, 30).SelectMany(i => GetPageRects(pages, document.GetElementById($"r{i}")!)).Where(rect => rect.Page == page).Max(rect => rect.Rect.Bottom);
             Assert.Equal(lastRowBottom, footer.Top);
+        }
+    }
+
+    [Theory]
+    [InlineData(100, "", 4, 20)]
+    [InlineData(150, "", 4, 20)]
+    [InlineData(324, "break-inside: avoid", 30, 8)]
+    [InlineData(260, "break-inside: avoid", 30, 8)]
+    public void Pages_RepeatedFooterDoesNotCoverTheRowsThatACellSpans(int pageHeight, string rowStyle, int rowCount, int rowSpan)
+    {
+        // Cells that span the next rows are broken by the pages: the rows after the break are in the next page, before the footer
+        // repeated at the end of the page, and the footer of the table follows the last row (it is not broken before the end of
+        // the body). In the first scenarios, the three cells of the first row span the next rows, which have no cell of their own
+        var text = string.Join(' ', Enumerable.Repeat("XXXXXX", 12));
+        var rows = string.Concat(Enumerable.Range(0, rowCount).Select(i => (rowSpan > rowCount, i % rowSpan) switch
+        {
+            (true, 0) => $"<tr id=r{i} style='height: 40px'>{string.Concat(Enumerable.Repeat($"<td rowspan={rowSpan} style='vertical-align: baseline; padding: 12px 2px 0'>{text}</td>", 3))}</tr>",
+            (true, _) => $"<tr id=r{i}></tr>",
+            (false, 0) => $"<tr id=r{i}><td rowspan={rowSpan} style='vertical-align: bottom; padding: 12px 2px 0'>XXXXXX XXXXXX</td><td>XX</td><td>XX</td></tr>",
+            (false, _) => $"<tr id=r{i}><td>XX</td><td>XX</td></tr>",
+        }));
+        var document = Parse($$"""
+            <style>@page { size: 320px {{pageHeight}}px; margin: 0 } td { border: 1px solid; width: 90px } tr { {{rowStyle}} }</style>
+            <table style='border-spacing: 6px'>
+              <thead><tr style='height: 15px'><td></td></tr></thead>
+              <tfoot id=footer><tr style='height: 15px'><td></td></tr></tfoot>
+              <tbody>{{rows}}</tbody>
+            </table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = pageHeight });
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 1);
+        var footers = GetPageRects(pages, document.GetElementById("footer")!);
+        Assert.Equal(pages.Count, footers.Count);
+        foreach (var (page, footer) in footers)
+        {
+            Assert.Equal(15, footer.Height);
+            var rowsBottom = Enumerable.Range(0, rowCount).SelectMany(i => GetPageRects(pages, document.GetElementById($"r{i}")!)).Where(rect => rect.Page == page).Max(rect => rect.Rect.Bottom);
+            Assert.True(footer.Top >= rowsBottom - 0.01, $"The footer at {footer.Top} covers a row that ends at {rowsBottom} in the page {page}");
+        }
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Pages_BreakBeforeTheFooterLeavesRoomForItsRepeatedCopy(int wordCount)
+    {
+        // The rows that the cells of a row with break-inside: avoid span end in the page, but not before the footer: the break
+        // before the footer leaves room for the copy of the footer repeated at the end of the page, as a break between the rows,
+        // and the page does not end inside the footer of the table (a break that violates break-inside: avoid between the rows
+        // is better)
+        var text = string.Join(' ', Enumerable.Repeat("XXXXXX", wordCount));
+        var document = Parse($$"""
+            <style>@page { size: 320px 100px; margin: 0 } td { border: 1px solid; width: 90px }</style>
+            <table style='border-spacing: 2px'>
+              <tfoot id=footer><tr style='height: 15px'><td></td></tr></tfoot>
+              <tr id=r0 style='break-inside: avoid'><td rowspan=20 style='padding: 12px 2px 0'>{{text}}</td><td rowspan=2>XX</td><td rowspan=8>XX</td></tr>
+              <tr id=r1></tr><tr id=r2><td rowspan=2>XX</td></tr><tr id=r3></tr>
+            </table>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = 100 });
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 1);
+        var footers = GetPageRects(pages, document.GetElementById("footer")!);
+        Assert.Equal(pages.Count, footers.Count);
+        foreach (var (page, footer) in footers)
+        {
+            Assert.Equal(15, footer.Height);
+            var rowsBottom = Enumerable.Range(0, 4).SelectMany(i => GetPageRects(pages, document.GetElementById($"r{i}")!)).Where(rect => rect.Page == page).Select(rect => rect.Rect.Bottom).DefaultIfEmpty(0).Max();
+            Assert.True(footer.Top >= rowsBottom - 0.01, $"The footer at {footer.Top} covers a row that ends at {rowsBottom} in the page {page}");
         }
     }
 

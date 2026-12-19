@@ -1245,7 +1245,7 @@ internal static partial class ColumnBreaker
                         return;
                 }
 
-                Record(new BreakCandidate(position, position, group.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect)
+                Record(new BreakCandidate(position, position, group.InRepeatedFooter is { IsFooterDisabled: false } ? BreakAppeal.LastResort : group.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect)
                 {
                     AvoidDepth = group.AvoidDepth,
                     CloneStartEdges = group.CloneStartEdges + (repeatsOwnEdges ? group.OwnCloneStart : 0),
@@ -1971,7 +1971,9 @@ internal static partial class ColumnBreaker
                 var itemStart = Math.Max(item.Start, item.Group!.TrackStarts[item.StartTrack]);
                 if (isPushed || (itemStart >= position - (isAfterContent ? -Epsilon : Epsilon) && (itemStart > _position + Epsilon || (isStartShifted && item.MaxStart.Offset > _startOffset + Epsilon)) && !IsBeforeBreakAt(item.Group, itemStart, position, sequence)))
                 {
-                    // The item is after the break: it starts in the next fragmentainer
+                    // The item is after the break: it starts in the next fragmentainer (the monolithic content that it sliced in
+                    // the current one is not sliced there)
+                    item.Flow.RemoveMonolithicSlices();
                     item.Generation = 0;
                     item.Map = null;
                     item.Cursor = null;
@@ -2024,6 +2026,11 @@ internal static partial class ColumnBreaker
                 if (item.CountsForTrack && (item.Generation != _generation || !item.IsBoxDone))
                     return false;
             }
+
+            // (a row whose cells all span the next rows is not closed by a break before its end: it continues in the next
+            // fragmentainer, which may break it again before the footer of the table repeated there)
+            if (group.TrackEnds[track] > position + Epsilon && group.EndingItems[track].Count > 0 && !group.EndingItems[track].Exists(static item => item.CountsForTrack))
+                return false;
 
             return group.StartingItems[track].Count > 0 || group.EndingItems[track].Count > 0 || group.TrackEnds[track] <= position + Epsilon;
         }

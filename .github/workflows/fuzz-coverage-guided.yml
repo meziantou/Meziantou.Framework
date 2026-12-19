@@ -74,6 +74,7 @@ on:
           - ntp
           - opentelemetry-collector
           - pdf
+          - pdf-trusted-lists
           - pdf-vector-graphics
           - pooled-memory-stream
           - process-wrapper

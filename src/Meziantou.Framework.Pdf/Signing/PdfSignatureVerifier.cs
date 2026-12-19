@@ -435,7 +435,7 @@ public static class PdfSignatureVerifier
                 .SelectMany(attribute => attribute.Values.Cast<AsnEncodedData>())
                 .Select(value => AsnDecoder.ReadOctetString(value.RawData, AsnEncodingRules.BER, out _))
                 .ToList();
-            var algorithm = CmsSignature.GetHashAlgorithm(signer.DigestAlgorithm.Value) ?? throw new CryptographicException($"The digest algorithm '{signer.DigestAlgorithm.Value}' is not supported");
+            var algorithm = X509Signature.GetHashAlgorithm(signer.DigestAlgorithm.Value) ?? throw new CryptographicException($"The digest algorithm '{signer.DigestAlgorithm.Value}' is not supported");
             info.IsDocumentIntact = messageDigests.Count == 1 && CmsSignature.Hash(algorithm, data.First, data.Second).AsSpan().SequenceEqual(messageDigests[0]);
 
             // The signature of the attributes is checked without the content when the algorithm is known, by SignedCms otherwise
@@ -518,7 +518,7 @@ public static class PdfSignatureVerifier
         info.Certificates.AddRange(cms.Certificates);
         info.TimestampTime = token.TokenInfo.Timestamp;
         var algorithmId = token.TokenInfo.HashAlgorithmId;
-        var algorithm = CmsSignature.GetHashAlgorithm(algorithmId.Value) ?? throw new CryptographicException($"The digest algorithm '{algorithmId.Value}' is not supported");
+        var algorithm = X509Signature.GetHashAlgorithm(algorithmId.Value) ?? throw new CryptographicException($"The digest algorithm '{algorithmId.Value}' is not supported");
         var hash = CmsSignature.Hash(algorithm, data.First, data.Second);
         info.IsDocumentIntact = hash.AsSpan().SequenceEqual(token.TokenInfo.GetMessageHash().Span);
         info.IsSignatureValid = token.VerifySignatureForHash(hash, algorithmId, out var signer);

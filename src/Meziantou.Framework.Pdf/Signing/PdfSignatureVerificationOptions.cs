@@ -23,6 +23,14 @@ public sealed class PdfSignatureVerificationOptions
     public X509Certificate2Collection ExtraCertificates { get; } = [];
 
     /// <summary>
+    /// Gets the providers of the trust services that issued the certificates, such as the trusted lists of
+    /// <c>Meziantou.Framework.Pdf.TrustedLists</c>. The first provider that knows the issuer of a certificate gives its
+    /// service: its trust anchors are trusted with <see cref="X509ChainTrustMode.CustomRootTrust"/> when its status is
+    /// granted at the time of the check, and the service is reported in <see cref="PdfSignatureInfo.TrustService"/>.
+    /// </summary>
+    public IList<IPdfTrustServiceProvider> TrustServiceProviders { get; } = [];
+
+    /// <summary>
     /// Gets how the root of a chain is trusted: <see cref="X509ChainTrustMode.CustomRootTrust"/> (the default) trusts
     /// <see cref="TrustedRoots"/> only, <see cref="X509ChainTrustMode.System"/> trusts the roots of the system.
     /// </summary>

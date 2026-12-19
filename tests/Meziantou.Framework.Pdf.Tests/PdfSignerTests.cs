@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -1189,6 +1190,488 @@ public sealed class PdfSignerTests
             return ValueTask.FromResult(rsa.SignHash(request.Hash.ToArray(), request.HashAlgorithm, RSASignaturePadding.Pss));
         });
         await Assert.ThrowsAsync<CryptographicException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(publicOnly, wrongPadding), XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task Example_CscSigner()
+    {
+        using var service = new TestCscService();
+        using var httpClient = new HttpClient(service);
+        var document = CreateDocument();
+
+        #region PdfSigning_Csc
+        // The authorization factors the user entered, such as a PIN and a one-time password
+        var factors = new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = "123456", ["OTP"] = "424242" };
+
+        // A credential of a remote signing service (Cloud Signature Consortium API v2): the service holds the key
+        var authorization = new PdfCscAuthorization
+        {
+            AccessToken = "access-token", // the OAuth 2.0 access token the application got from the service
+            AuthorizationDataProvider = (request, cancellationToken) =>
+            {
+                // The credential asks for the authorization factors its objects describe
+                IReadOnlyDictionary<string, string> values = request.Objects.ToDictionary(item => item.Id, item => factors[item.Id], StringComparer.Ordinal);
+                return ValueTask.FromResult(values);
+            },
+        };
+        var signer = await PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), "credential-1", authorization, XunitCancellationToken);
+
+        var options = new PdfSignatureOptions(signer.Certificate, signer) { Reason = "I approve this contract" };
+        options.Certificates.AddRange(signer.Chain);
+        var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken);
+        #endregion
+
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal(service.Certificate.Thumbprint, signature.Certificate!.Thumbprint);
+        Assert.Contains(service.Issuer.Thumbprint, signature.Certificates.Select(item => item.Thumbprint));
+        Assert.Equal(["credentials/info", "credentials/authorize", "signatures/signHash"], service.Operations);
+        Assert.Equal("explicit", signer.AuthorizationMode);
+        Assert.Equal("PIN AND OTP", signer.AuthorizationExpression);
+        Assert.Equal(["PIN", "OTP"], signer.AuthorizationObjects.Select(item => item.Id));
+        Assert.Equal("chain", (string?)service.Requests["credentials/info"]["certificates"]);
+        Assert.Equal("2.16.840.1.101.3.4.2.1", (string?)service.Requests["signatures/signHash"]["hashAlgorithmOID"]);
+    }
+
+    [Theory]
+    [InlineData("rsa", "SHA256", null, "1.2.840.113549.1.1.1")]
+    [InlineData("rsa", "SHA384", null, "1.2.840.113549.1.1.12")]
+    [InlineData("rsa-pss", "SHA256", null, "1.2.840.113549.1.1.10")]
+    [InlineData("ecdsa", "SHA256", null, "1.2.840.10045.2.1")]
+    [InlineData("ecdsa", "SHA512", "1.2.840.10045.4.3.4", "1.2.840.10045.4.3.4")]
+    public async Task CscSignersSignWithRsaRsaPssAndEcdsa(string kind, string hashAlgorithm, string? keyAlgorithm, string expectedSignatureAlgorithm)
+    {
+        using var service = new TestCscService(kind == "ecdsa" ? "ecdsa" : "rsa", authorizationMode: "implicit");
+        if (keyAlgorithm is not null)
+        {
+            service.KeyAlgorithms = [keyAlgorithm];
+        }
+        else if (hashAlgorithm == "SHA384")
+        {
+            service.KeyAlgorithms = ["1.2.840.113549.1.1.12"];
+        }
+
+        using var httpClient = new HttpClient(service);
+        var signer = await PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2"), TestCscService.CredentialId, new PdfCscAuthorization { AccessTokenProvider = _ => ValueTask.FromResult(TestCscService.AccessToken) }, XunitCancellationToken);
+        var options = new PdfSignatureOptions(signer.Certificate, signer)
+        {
+            HashAlgorithm = new HashAlgorithmName(hashAlgorithm),
+            RsaSignaturePadding = kind == "rsa-pss" ? RSASignaturePadding.Pss : null,
+        };
+
+        var signed = await PdfSigner.SignAsync(CreateDocument(), options, XunitCancellationToken);
+
+        var signature = PdfSignatureVerifier.Verify(signed).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        var signHash = service.Requests["signatures/signHash"];
+        Assert.Equal(expectedSignatureAlgorithm, (string?)signHash["signAlgo"]);
+        Assert.Equal(kind == "rsa-pss", signHash["signAlgoParams"] is not null);
+
+        // An implicit authorization asks for the activation data without factors of the user
+        Assert.Null(service.Requests["credentials/authorize"]["authData"]);
+    }
+
+    [Fact]
+    public async Task ACscCredentialAuthorizedWithOAuthOrActivationDataIsNotAuthorizedAgain()
+    {
+        using var oauth = new TestCscService(authorizationMode: "oauth2code");
+        using var oauthClient = new HttpClient(oauth);
+        var signer = await PdfCscSigner.CreateAsync(oauthClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, new PdfCscAuthorization { AccessToken = TestCscService.AccessToken }, XunitCancellationToken);
+        var signed = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken);
+        Assert.True(PdfSignatureVerifier.Verify(signed).Single().IsValid);
+        Assert.Equal(["credentials/info", "signatures/signHash"], oauth.Operations);
+
+        using var explicitService = new TestCscService();
+        using var explicitClient = new HttpClient(explicitService);
+        PdfCscAuthorizationRequest? received = null;
+        var authorization = new PdfCscAuthorization
+        {
+            AccessToken = TestCscService.AccessToken,
+            SignatureActivationDataProvider = (request, _) =>
+            {
+                received = request;
+                return ValueTask.FromResult("sad-1");
+            },
+        };
+        signer = await PdfCscSigner.CreateAsync(explicitClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, authorization, XunitCancellationToken);
+        signed = await PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken);
+        Assert.True(PdfSignatureVerifier.Verify(signed).Single().IsValid);
+        Assert.Equal(["credentials/info", "signatures/signHash"], explicitService.Operations);
+        Assert.NotNull(received);
+        Assert.Equal(TestCscService.CredentialId, received.CredentialId);
+        Assert.Equal(32, received.Hash.Length);
+        Assert.Equal(HashAlgorithmName.SHA256, received.HashAlgorithm);
+    }
+
+    [Fact]
+    public async Task TheErrorsOfACscServiceAreReported()
+    {
+        using var service = new TestCscService();
+        using var httpClient = new HttpClient(service);
+        var serviceUri = new Uri("https://signing.example.com/csc/v2/");
+
+        // A wrong access token
+        var unauthorized = await Assert.ThrowsAsync<HttpRequestException>(() => PdfCscSigner.CreateAsync(httpClient, serviceUri, TestCscService.CredentialId, new PdfCscAuthorization { AccessToken = "wrong" }, XunitCancellationToken));
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        Assert.Contains("invalid_token", unauthorized.Message, StringComparison.Ordinal);
+
+        // An explicit credential without the factors of the user
+        var signer = await PdfCscSigner.CreateAsync(httpClient, serviceUri, TestCscService.CredentialId, new PdfCscAuthorization { AccessToken = TestCscService.AccessToken }, XunitCancellationToken);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
+
+        // A wrong PIN
+        var wrongPin = new PdfCscAuthorization
+        {
+            AccessToken = TestCscService.AccessToken,
+            AuthorizationDataProvider = (_, _) => ValueTask.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = "000000", ["OTP"] = TestCscService.Otp }),
+        };
+        signer = await PdfCscSigner.CreateAsync(httpClient, serviceUri, TestCscService.CredentialId, wrongPin, XunitCancellationToken);
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Contains("Invalid PIN or OTP", exception.Message, StringComparison.Ordinal);
+
+        // A signature value of another hash is rejected before it is embedded
+        var authorization = new PdfCscAuthorization
+        {
+            AccessToken = TestCscService.AccessToken,
+            AuthorizationDataProvider = (_, _) => ValueTask.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(StringComparer.Ordinal) { ["PIN"] = TestCscService.Pin, ["OTP"] = TestCscService.Otp }),
+        };
+        signer = await PdfCscSigner.CreateAsync(httpClient, serviceUri, TestCscService.CredentialId, authorization, XunitCancellationToken);
+        service.SignsAnotherHash = true;
+        await Assert.ThrowsAsync<CryptographicException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
+
+        // An HTTP error of signHash
+        service.SignsAnotherHash = false;
+        service.FailingOperation = "signatures/signHash";
+        exception = await Assert.ThrowsAsync<HttpRequestException>(() => PdfSigner.SignAsync(CreateDocument(), new PdfSignatureOptions(signer.Certificate, signer), XunitCancellationToken));
+        Assert.Contains("invalid_request: The service failed", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("null-object")]
+    [InlineData("null-algorithm")]
+    [InlineData("invalid-base64-certificate")]
+    [InlineData("invalid-certificate")]
+    public async Task InvalidCredentialInformationIsRejected(string kind)
+    {
+        using var service = new TestCscService
+        {
+            CredentialInfoTransform = info =>
+            {
+                switch (kind)
+                {
+                    case "null-object":
+                        info["auth"]!["objects"]!.AsArray().Add(null);
+                        break;
+                    case "null-algorithm":
+                        info["key"]!["algo"]!.AsArray().Add(null);
+                        break;
+                    case "invalid-base64-certificate":
+                        info["cert"]!["certificates"]!.AsArray().Add("not base64!");
+                        break;
+                    default:
+                        info["cert"]!["certificates"]!.AsArray().Add("AAAA");
+                        break;
+                }
+            },
+        };
+        using var httpClient = new HttpClient(service);
+        var authorization = new PdfCscAuthorization { AccessToken = TestCscService.AccessToken };
+        await Assert.ThrowsAsync<InvalidDataException>(() => PdfCscSigner.CreateAsync(httpClient, new Uri("https://signing.example.com/csc/v2/"), TestCscService.CredentialId, authorization, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("""{"signatures":[]}""")]
+    [InlineData("""{"signatures":["not base64!"]}""")]
+    [InlineData("""{"signatures":null}""")]
+    [InlineData("""[1, 2]""")]
+    [InlineData("""{""")]
+    public void InvalidCscResponsesAreRejected(string json)
+    {
+        Assert.Throws<InvalidDataException>(() => CscProtocol.ReadSignHash(Encoding.UTF8.GetBytes(json)));
+        Assert.Throws<InvalidDataException>(() => CscProtocol.ReadCredentialInfo(Encoding.UTF8.GetBytes(json)));
+    }
+
+    [Fact]
+    public void Example_RemoveSignatures()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFilling });
+
+        #region PdfSigning_RemoveSignatures
+        var document = PdfDocument.Open(signedFile);
+        var result = document.RemoveSignatures();
+
+        // A full save: an incremental save would keep the signed revision in the file
+        var unsigned = document.ToByteArray();
+        #endregion
+
+        Assert.Equal(["Signature1"], result.ClearedFields);
+        Assert.Empty(result.RemovedFields);
+        Assert.True(result.RemovedCertification);
+        Assert.NotEmpty(result.Warnings);
+        Assert.Empty(PdfSignatureVerifier.Verify(unsigned));
+        var reopened = PdfDocument.Open(unsigned);
+        Assert.Null(reopened.Catalog[PdfName.Create("Perms")]);
+        Assert.Equal(1, reopened.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+        var field = Assert.IsType<PdfSignatureField>(Assert.Single(reopened.Form.GetFields()));
+        Assert.False(field.IsSigned);
+        Assert.Equal(-1, unsigned.AsSpan().IndexOf("/ByteRange"u8));
+
+        // The field is signed again, and the document can be certified again
+        var signedAgain = PdfSigner.Sign(reopened, new PdfSignatureOptions(certificate) { FieldName = "Signature1", Certification = PdfCertificationLevel.NoChanges });
+        var signature = PdfSignatureVerifier.Verify(signedAgain).Single();
+        Assert.True(signature.IsValid, signature.Error);
+        Assert.Equal("Signature1", signature.FieldName);
+        Assert.Equal(PdfCertificationLevel.NoChanges, signature.CertificationLevel);
+    }
+
+    [Fact]
+    public async Task RemovingSignaturesRemovesTheDocumentTimestampsAndTheValidationData()
+    {
+        using var certificate = CreateCertificate("rsa");
+        using var authority = new TestTimestampAuthority(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        using var httpClient = new HttpClient(authority);
+        var signedFile = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate));
+        var validationData = new PdfValidationData();
+        validationData.CertificateRevocationLists.Add(CertificateRevocationList);
+        var withValidationData = PdfSigner.AddValidationData(PdfDocument.Open(signedFile), validationData);
+        var timestamped = await PdfSigner.TimestampAsync(PdfDocument.Open(withValidationData), new PdfTimestampOptions(new Uri("http://timestamp.example.com/")) { HttpClient = httpClient }, XunitCancellationToken);
+        Assert.HasCount(2, PdfSignatureVerifier.Verify(timestamped));
+
+        // The document time stamps can be kept: the validation data stays with them
+        var keep = PdfDocument.Open(timestamped);
+        var kept = keep.RemoveSignatures(new PdfSignatureRemovalOptions { IncludeDocumentTimestamps = false });
+        Assert.Equal(["Signature1"], kept.ClearedFields);
+        Assert.False(kept.RemovedValidationData);
+        Assert.NotNull(keep.Catalog[PdfName.Create("DSS")]);
+        Assert.Equal(3, keep.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+
+        var document = PdfDocument.Open(timestamped);
+        var result = document.RemoveSignatures();
+        Assert.Equal(["Signature1"], result.ClearedFields);
+        Assert.Equal(["Signature2"], result.RemovedFields);
+        Assert.True(result.RemovedValidationData);
+        Assert.False(result.RemovedCertification);
+        var unsigned = document.ToByteArray();
+        Assert.Empty(PdfSignatureVerifier.Verify(unsigned));
+        Assert.Empty(PdfSignatureVerifier.GetValidationData(unsigned).CertificateRevocationLists);
+        var reopened = PdfDocument.Open(unsigned);
+        Assert.Null(reopened.Catalog[PdfName.Create("DSS")]);
+        Assert.Equal(["Signature1"], reopened.Form.GetFields().Select(field => field.FullName));
+        Assert.Single(reopened.Pages[0].Annotations);
+    }
+
+    [Fact]
+    public void RemovingSignaturesCanRemoveTheirFields()
+    {
+        using var certificate = CreateCertificate("ecdsa");
+        var document = CreateDocument();
+        document.Form.AddSignatureField(document.Pages[0], "Unsigned", new PdfRectangle(300, 100, 500, 150));
+        var first = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { Appearance = new PdfSignatureAppearance(0, new PdfRectangle(50, 100, 250, 150)) });
+        var second = PdfSigner.Sign(PdfDocument.Open(first), new PdfSignatureOptions(certificate));
+        Assert.HasCount(2, PdfSignatureVerifier.Verify(second));
+
+        var opened = PdfDocument.Open(second);
+        var result = opened.RemoveSignatures(new PdfSignatureRemovalOptions { RemoveFields = true });
+
+        Assert.Equal(["Signature1", "Signature2"], result.RemovedFields.Order(StringComparer.Ordinal));
+        Assert.Empty(result.ClearedFields);
+        var reopened = PdfDocument.Open(opened.ToByteArray());
+        Assert.Equal(["Unsigned"], reopened.Form.GetFields().Select(field => field.FullName));
+        Assert.Single(reopened.Pages[0].Annotations);
+        Assert.Equal(1, reopened.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+
+        // Without any signature field, the flags are removed
+        reopened.Form.RemoveField(reopened.Form.FindField("Unsigned")!);
+        Assert.Null(reopened.Form.Dictionary![PdfName.Create("SigFlags")]);
+        Assert.Empty(reopened.Pages[0].Annotations);
+    }
+
+    [Fact]
+    public void ClearingASignatureWritesAnEmptyAppearance()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var signed = PdfSigner.Sign(CreateDocument(), new PdfSignatureOptions(certificate) { Appearance = new PdfSignatureAppearance(0, new PdfRectangle(50, 100, 250, 150)) });
+        var document = PdfDocument.Open(signed);
+        var field = Assert.IsType<PdfSignatureField>(document.Form.FindField("Signature1"));
+        var widget = field.Widgets.Single().Dictionary;
+        var appearance = widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!;
+        Assert.NotEmpty(appearance.GetDecodedData());
+
+        field.ClearSignature();
+
+        Assert.False(field.IsSigned);
+        var empty = widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!;
+        Assert.NotSame(appearance, empty);
+        Assert.Empty(empty.GetDecodedData());
+        Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+
+        // Clearing a field that is not signed changes nothing
+        field.ClearSignature();
+        Assert.Same(empty, widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N));
+    }
+
+    [Fact]
+    public void ClearingAnInheritedSignatureClearsTheFieldsThatInheritIt()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+        var first = Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.A"));
+        var second = Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.B"));
+        Assert.True(first.IsSigned);
+        Assert.True(second.IsSigned);
+
+        first.ClearSignature();
+
+        Assert.False(first.IsSigned);
+        Assert.False(second.IsSigned);
+        Assert.Null(document.Form.Fields.Single().Dictionary[PdfName.Create("V")]);
+        foreach (var field in new[] { first, second })
+        {
+            Assert.Empty(field.Widgets.Single().Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+        }
+
+        Assert.Null(document.Catalog[PdfName.Create("Perms")]);
+        Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    [Fact]
+    public void RemovingANonTerminalSignedFieldRemovesItsCertification()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        document.Form.RemoveField(document.Form.Fields.Single());
+
+        Assert.Null(document.Catalog[PdfName.Create("Perms")]);
+        Assert.Null(document.Form.Dictionary![PdfName.Create("SigFlags")]);
+        Assert.Empty(document.Form.Fields);
+        Assert.Empty(document.Pages[0].Annotations);
+    }
+
+    [Fact]
+    public void RemovingAFieldThatInheritsASignatureKeepsTheSignatureOfItsParent()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        document.Form.RemoveField(document.Form.FindField("Parent.A")!);
+
+        Assert.NotNull(document.Catalog[PdfName.Create("Perms")]);
+        Assert.True(Assert.IsType<PdfSignatureField>(document.Form.FindField("Parent.B")).IsSigned);
+        Assert.Equal(3, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingSignaturesHandlesTheValuesOfWidgets(bool removeFields)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 200));
+        var signature = document.Objects.Add(CreateSignatureDictionary());
+        var parent = new PdfDictionary { [PdfName.Create("FT")] = PdfName.Create("Sig"), [PdfName.Create("T")] = PdfString.FromText("Signature") };
+        var parentReference = document.Objects.Add(parent);
+        var widget = CreateSignedWidget(document, page, parentReference, name: null);
+        widget[PdfName.Create("FT")] = PdfName.Create("Sig");
+        widget[PdfName.Create("V")] = signature;
+        var widgetReference = document.Objects.Add(widget);
+        parent[PdfNames.Kids] = new PdfArray(widgetReference);
+        page.Dictionary[PdfNames.Annots] = new PdfArray(widgetReference);
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(parentReference), [PdfName.Create("SigFlags")] = PdfInteger.Get(3) };
+
+        var result = document.RemoveSignatures(new PdfSignatureRemovalOptions { RemoveFields = removeFields });
+
+        if (removeFields)
+        {
+            Assert.Equal(["Signature"], result.RemovedFields);
+            Assert.Empty(result.ClearedFields);
+            Assert.Empty(document.Form.Fields);
+            Assert.Empty(page.Annotations);
+            Assert.Null(document.Form.Dictionary![PdfName.Create("SigFlags")]);
+        }
+        else
+        {
+            Assert.Equal(["Signature"], result.ClearedFields);
+            Assert.False(widget.ContainsKey(PdfName.Create("V")));
+            Assert.Empty(widget.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+            Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+        }
+    }
+
+    [Fact]
+    public void RemovingSignaturesClearsTheFieldsThatInheritASignature()
+    {
+        var document = CreateDocumentWithInheritedSignature();
+
+        var result = document.RemoveSignatures();
+
+        Assert.Equal(["Parent.A", "Parent.B"], result.ClearedFields.Order(StringComparer.Ordinal));
+        Assert.True(result.RemovedCertification);
+        foreach (var field in document.Form.GetFields())
+        {
+            Assert.False(Assert.IsType<PdfSignatureField>(field).IsSigned);
+            Assert.Empty(field.Widgets.Single().Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+        }
+
+        Assert.Equal(1, document.Form.Dictionary!.GetInteger(PdfName.Create("SigFlags"), 0));
+    }
+
+    // A signature field whose value is in a parent field, which two terminal fields inherit; the signature certifies the document
+    private static PdfDocument CreateDocumentWithInheritedSignature()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(300, 200));
+        var signature = CreateSignatureDictionary();
+        var signatureReference = document.Objects.Add(signature);
+        var parent = new PdfDictionary
+        {
+            [PdfName.Create("FT")] = PdfName.Create("Sig"),
+            [PdfName.Create("T")] = PdfString.FromText("Parent"),
+            [PdfName.Create("V")] = signatureReference,
+        };
+        var parentReference = document.Objects.Add(parent);
+        var first = document.Objects.Add(CreateSignedWidget(document, page, parentReference, "A"));
+        var second = document.Objects.Add(CreateSignedWidget(document, page, parentReference, "B"));
+        parent[PdfNames.Kids] = new PdfArray(first, second);
+        page.Dictionary[PdfNames.Annots] = new PdfArray(first, second);
+        document.Catalog[PdfName.Create("AcroForm")] = new PdfDictionary { [PdfName.Create("Fields")] = new PdfArray(parentReference), [PdfName.Create("SigFlags")] = PdfInteger.Get(3) };
+        document.Catalog[PdfName.Create("Perms")] = new PdfDictionary { [PdfName.Create("DocMDP")] = signatureReference };
+        return document;
+    }
+
+    private static PdfDictionary CreateSignatureDictionary() => new()
+    {
+        [PdfNames.Type] = PdfName.Create("Sig"),
+        [PdfName.Create("Filter")] = PdfName.Create("Adobe.PPKLite"),
+        [PdfName.Create("SubFilter")] = PdfName.Create("ETSI.CAdES.detached"),
+        [PdfName.Create("Contents")] = PdfString.FromBytes([0], hexadecimal: true),
+        [PdfName.Create("ByteRange")] = PdfArray.FromNumbers(0, 0, 0, 0),
+        [PdfName.Create("Reference")] = new PdfArray(new PdfDictionary
+        {
+            [PdfName.Create("TransformMethod")] = PdfName.Create("DocMDP"),
+            [PdfName.Create("TransformParams")] = new PdfDictionary { [PdfName.Create("P")] = PdfInteger.Get(2) },
+        }),
+    };
+
+    // A widget that shows a signature: its appearance is not empty
+    private static PdfDictionary CreateSignedWidget(PdfDocument document, PdfPage page, PdfReference parent, string? name)
+    {
+        var appearance = new PdfStream(new PdfDictionary { [PdfNames.Type] = PdfName.Create("XObject"), [PdfNames.Subtype] = PdfName.Create("Form"), [PdfName.Create("BBox")] = PdfArray.FromNumbers(0, 0, 100, 40) });
+        appearance.SetData("0 g 0 0 100 40 re f"u8);
+        var widget = new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Annot,
+            [PdfNames.Subtype] = PdfName.Create("Widget"),
+            [PdfNames.Rect] = PdfArray.FromNumbers(10, 10, 110, 50),
+            [PdfNames.P] = page.Reference,
+            [PdfNames.Parent] = parent,
+            [PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = document.Objects.Add(appearance) },
+        };
+        if (name is not null)
+        {
+            widget[PdfName.Create("T")] = PdfString.FromText(name);
+        }
+
+        return widget;
     }
 
     [Fact]

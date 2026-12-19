@@ -137,6 +137,14 @@ public sealed class PdfSignatureInfo
     /// </summary>
     public DateTimeOffset? ValidationTime { get; internal set; }
 
+    /// <summary>
+    /// Gets the trust service that issued the certificate of the signer (the time stamp authority of a document time
+    /// stamp), as the first of <see cref="PdfSignatureVerificationOptions.TrustServiceProviders"/> that knows it gave it,
+    /// with its status at <see cref="ValidationTime"/>. <see langword="null"/> when no provider knows it, or the file was
+    /// verified without providers.
+    /// </summary>
+    public PdfTrustServiceStatus? TrustService { get; internal set; }
+
     /// <summary>Gets the PAdES baseline level the signature reaches; <see cref="PdfSignatureLevel.None"/> for the other formats and for document time stamps.</summary>
     public PdfSignatureLevel Level { get; internal set; }
 

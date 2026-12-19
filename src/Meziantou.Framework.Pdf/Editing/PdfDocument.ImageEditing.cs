@@ -20,7 +20,7 @@ public sealed partial class PdfDocument
         GetImageStream(image);
 
         // The new image is written as a new object, then the old object takes its dictionary and data
-        var stream = (PdfStream)replacement.GetReference(this).Resolve()!;
+        var stream = (PdfStream)replacement.GetReference(this).Resolve();
         Objects.Set(image, stream);
     }
 

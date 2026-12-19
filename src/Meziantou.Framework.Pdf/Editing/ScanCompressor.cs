@@ -264,7 +264,7 @@ internal static class ScanCompressor
             for (var c = 0; c < 3; c++)
             {
                 var value = weights[cell] > 0 ? sums[(3 * cell) + c] / weights[cell] : total[3] > 0 ? total[c] / total[3] : 0;
-                samples[(3 * cell) + c] = (byte)Math.Clamp(Math.Round(value), 0, 255);
+                samples[(3 * cell) + c] = (byte)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), 0, 255);
             }
         }
 
@@ -278,7 +278,7 @@ internal static class ScanCompressor
         var cellHeight = Math.Max(1, (int)Math.Ceiling(height * scale));
 
         // The pixels next to the text mix its ink with the paper: about 1/150 inch around it
-        var radius = Math.Max(1, (int)Math.Round(resolution / 150));
+        var radius = Math.Max(1, (int)Math.Round(resolution / 150, MidpointRounding.AwayFromZero));
         var near = Dilate(ink, width, height, radius);
         var sums = new long[cellWidth * cellHeight * 3];
         var counts = new int[cellWidth * cellHeight];

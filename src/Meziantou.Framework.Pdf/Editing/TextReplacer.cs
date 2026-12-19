@@ -86,7 +86,7 @@ internal sealed class TextReplacer : ContentEditor
         return (replaced, skipped);
     }
 
-    private static (long X, long Y) GetKey(double x, double y) => ((long)Math.Round(x / OriginTolerance), (long)Math.Round(y / OriginTolerance));
+    private static (long X, long Y) GetKey(double x, double y) => ((long)Math.Round(x / OriginTolerance, MidpointRounding.AwayFromZero), (long)Math.Round(y / OriginTolerance, MidpointRounding.AwayFromZero));
 
     /// <summary>Finds the glyph of a match at an origin, if any.</summary>
     private (MatchEdit Edit, int Index)? FindTarget(PdfPoint origin, double fontSize)

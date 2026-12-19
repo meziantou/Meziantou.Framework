@@ -2814,7 +2814,7 @@ public sealed class PdfPageTests
         Assert.True(page.ReplaceImage(page.GetImages()[0], PdfImage.FromImage(blue), fit));
 
         var bounds = Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()).Bounds;
-        Assert.Equal(new PdfRectangle(left, bottom, right, top), new PdfRectangle(Math.Round(bounds.Left, 3), Math.Round(bounds.Bottom, 3), Math.Round(bounds.Right, 3), Math.Round(bounds.Top, 3)));
+        Assert.Equal(new PdfRectangle(left, bottom, right, top), new PdfRectangle(Math.Round(bounds.Left, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Bottom, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Right, 3, MidpointRounding.AwayFromZero), Math.Round(bounds.Top, 3, MidpointRounding.AwayFromZero)));
     }
 
     [Fact]

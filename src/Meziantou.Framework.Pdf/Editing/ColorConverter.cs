@@ -254,7 +254,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
     private bool ConvertSetColorSpace(EditRun run, string name, PdfObject value)
     {
         var stroke = name == "CS";
-        var (kind, space, baseKind, baseSpace) = GetSpace(value, run.Resources);
+        var (kind, space, baseKind, _) = GetSpace(value, run.Resources);
         switch (kind)
         {
             case SpaceKind.Convert:
@@ -326,11 +326,11 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
     private static PdfNumber Number(double value)
     {
-        var rounded = Math.Round(value, 4);
-        return rounded == Math.Round(rounded) ? PdfInteger.Get((int)rounded) : PdfReal.Get(rounded);
+        var rounded = Math.Round(value, 4, MidpointRounding.AwayFromZero);
+        return rounded == Math.Round(rounded, MidpointRounding.AwayFromZero) ? PdfInteger.Get((int)rounded) : PdfReal.Get(rounded);
     }
 
-    private static bool TryReadNumbers(IReadOnlyList<PdfObject> operands, int count, out double[] components)
+    private static bool TryReadNumbers(List<PdfObject> operands, int count, out double[] components)
     {
         components = new double[count];
         if (operands.Count < count)
@@ -645,7 +645,7 @@ internal sealed class ColorConverter : ContentEditor, IDisposable
 
             if (stencil)
             {
-                dictionary[PdfNames.Mask] = mask!;
+                dictionary[PdfNames.Mask] = mask;
             }
         }
 

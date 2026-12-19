@@ -83,6 +83,7 @@ public sealed class HtmlMinifyFormatterTests
     [InlineData("&nbsp; &amp; &amp &quot; &Agrave;&agrave &agrave", "\U000000A0 & & \" Àà à")]
     [InlineData("a &lt; b &gt; c &amp;copy; &amp;#1; d&amp;", "a &lt; b > c &amp;copy; &amp;#1; d&amp;")]
     [InlineData("<svg><use xlink:href=#a /></svg>", "<svg><use xlink:href=#a></use></svg>")]
+    [InlineData("<p a =b c=\"\" =d>", "<p a=b c=\"\" =d>")]
     // Comments
     [InlineData("<p>a<!--c-->b</p>", "<p>ab")]
     public void Minify_Default(string html, string expected)

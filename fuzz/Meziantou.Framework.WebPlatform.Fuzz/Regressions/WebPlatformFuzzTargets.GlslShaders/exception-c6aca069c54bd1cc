@@ -1,0 +1,4 @@
+#version 300 es
+layout(location = 2147483647) in vec4 a; in vec4 b; flat out ivec3 vi; void main() { gl_Position = a + b; }
+---
+#ver

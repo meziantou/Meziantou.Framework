@@ -416,7 +416,9 @@ public sealed partial class RtcPeerConnection : EventTarget
                 port = after[1..];
             }
 
-            if (!System.Net.IPAddress.TryParse(host[1..^1], out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+            // IP-literal of RFC 3986, without a zone ID: IPAddress also parses a scope ID ("%" and any characters)
+            var literal = host[1..^1];
+            if (!literal.All(c => char.IsAsciiHexDigit(c) || c is ':' or '.') || !System.Net.IPAddress.TryParse(literal, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
                 throw Invalid(url);
         }
         else

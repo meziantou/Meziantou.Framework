@@ -31,7 +31,12 @@ internal static class WptFiles
         var bytes = File.ReadAllBytes(path);
         if (Interlocked.Add(ref s_cachedBytes, bytes.Length) <= MaxCachedBytes)
         {
-            return Bytes.GetOrAdd(path, bytes);
+            if (Bytes.TryAdd(path, bytes))
+                return bytes;
+
+            // Another test cached the file first: its array is kept, and the bytes of this one are not counted
+            Interlocked.Add(ref s_cachedBytes, -bytes.Length);
+            return Bytes[path];
         }
 
         Interlocked.Add(ref s_cachedBytes, -bytes.Length);

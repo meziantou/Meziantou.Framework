@@ -238,7 +238,9 @@ numbers of the style sheets and of the animations.
 A shape is converted only when the document does not depend on its type or its attributes. It is kept when a style sheet
 has a selector such as `rect` or `[width]`, when an animation targets its attributes, when it has an `id` and the
 document has a script, a `textPath` or an `mpath` element, and when one of its attributes has an error or a unit other than
-`px`. A `rect` is also kept when the document has markers, as the browsers do not draw them on a rectangle.
+`px`. A `rect` is also kept when the document has markers, as the browsers do not draw them on a rectangle: a `marker`
+element or a marker attribute that is written, a marker property in a style sheet, or an external style sheet. The
+markers of a subtree that is removed, such as the content of a `metadata` element, do not count.
 
 Two paths are merged only when their boxes do not overlap, with the width of their stroke: where two paths overlap, the
 fill of the merged path could be different. A path is kept when it has an `id`, children, or an attribute other

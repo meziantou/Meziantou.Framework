@@ -357,6 +357,19 @@ public sealed class SvgMinifyFormatterTests
     }
 
     [Fact]
+    public void MinifyInlineSvg_IgnoresTheMarkersOfTheTemplatesOfARemovedSubtree()
+    {
+        // The content of the template is in the removed metadata element: its marker is not written, so the rectangle is
+        // converted, as it is when the output is minified again
+        var document = HtmlDocumentParser.ParseDocument("<svg><metadata><foreignObject><template><svg><marker></marker></svg></template></foreignObject></metadata><rect width=\"10\" height=\"10\"></rect></svg>");
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter { ConvertShapesToPaths = true } };
+        var minified = document.ToHtml(formatter);
+
+        Assert.Equal("<svg><path d=\"M0 0h10v10H0z\"/></svg>", minified);
+        Assert.Equal(minified, HtmlDocumentParser.ParseDocument(minified).ToHtml(formatter));
+    }
+
+    [Fact]
     public void MinifyInlineSvg_Documentation()
     {
         #region WebPlatform_MinifyInlineSvg
@@ -500,6 +513,8 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<rect id=\"a\" width=\"10\" height=\"10\"/><script>a</script>", null)]
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><rect width=\"10\" height=\"10\"/></g>", null)]
     [InlineData("<marker id=\"m\"/><g marker-mid=\"url(#m)\"><polyline points=\"0 0 5 0 10 0\"/></g>", "<marker id=\"m\"/><g marker-mid=\"url(#m)\"><path d=\"M0 0H5h5\"/></g>")]
+    // The markers of a removed subtree are not written: the rectangle is converted, as it is when the output is minified again
+    [InlineData("<metadata><g style=\"marker\"/><marker/></metadata><rect width=\"10\" height=\"10\"/>", "<path d=\"M0 0h10v10H0z\"/>")]
     [InlineData("<style>.a{fill:red}</style><rect class=\"a\" width=\"10\" height=\"10\"/>", "<style>.a{fill:red}</style><path class=\"a\" d=\"M0 0h10v10H0z\"/>")]
     public void Minify_ConvertShapesToPaths(string content, string? expected)
     {

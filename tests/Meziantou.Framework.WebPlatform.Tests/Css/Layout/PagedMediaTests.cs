@@ -2015,6 +2015,26 @@ public sealed class PagedMediaTests : IDisposable
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }
 
+    [Fact]
+    public void Pages_ContentBeforeTheEmptyRestThatTheBreakOfAPageOfAnotherInlineSizeCrossesIsNotRepeated()
+    {
+        // The break at the end of the 400px wide first page crosses the empty rest of a box that reserves 120px, whose content
+        // (44 words, 6 lines) ends before it. In the 200px wide page area of the second page, that content (11 lines) ends
+        // after the break offset from the box after it: the second page starts after that content, its last line is not laid
+        // out again
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } @page :first { size: 400px 100px }</style>
+            <div id=a style='min-height: 120px'>{{Words(44)}}</div><div id=b>{{Words(4)}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([44, 4], pages.Select(page => CountWords(page.Content)));
+        Assert.Equal([(1, new PhysicalRect(0, 10, 200, 10))], GetPageRects(pages, document.GetElementById("b")!));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
     [Theory]
     [InlineData("<div style='display: grid'><div id=b style='display: grid'><div>{0}</div></div></div>")]
     [InlineData("<div style='display: grid'><div id=b style='display: flex'><div>{0}</div></div></div>")]

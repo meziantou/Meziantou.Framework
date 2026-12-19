@@ -1305,15 +1305,56 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>
+    /// Returns the block-start border edge of a box in the strip (see <see cref="FindBoxFragment"/>), and the block-end edge of
+    /// the in-flow boxes before it in its parent: of their content when their rest paints nothing (see <see cref="IsEmptyAfter"/>),
+    /// else of their border box. Null when the box is not in the strip.
+    /// </summary>
+    private static (double Top, double PrecedingEnd)? FindBoxAfterContent(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, ContainerBox box, double parentTop)
+    {
+        var precedingEnd = double.NegativeInfinity;
+        foreach (var child in children)
+        {
+            var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
+            if (child is not BoxFragment childBox)
+            {
+                precedingEnd = Math.Max(precedingEnd, bottom);
+                continue;
+            }
+
+            if (ReferenceEquals(childBox.Box, box))
+                return (top, precedingEnd);
+
+            if (childBox.Box.IsOutOfFlow || childBox.Box.IsOutsideMarker)
+                continue;
+
+            if (childBox.WritingDirection.BlockStart == writingDirection.BlockStart && FindBoxAfterContent(childBox.ChildrenSpan, childBox.Size, writingDirection, box, top) is { } result)
+                return result;
+
+            precedingEnd = Math.Max(precedingEnd, IsEmptyAfter(childBox, writingDirection, top, double.PositiveInfinity) ? GetSubtreeBlockEnd(childBox, writingDirection, top, top) : bottom);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Returns the position in the strip where the content of a segment starts (see <see cref="BreakAnchor"/>): the block-start
-    /// border edge of the anchor box, offset by the break; or, at a break between the rows of a container, the block-start edge
+    /// border edge of the anchor box, offset by the break, but not before the end of the content of the boxes before it whose
+    /// empty rest the break crosses (see <see cref="BreakAnchor.StartAfterEmptyRest"/>: their content may end later in another
+    /// inline size); or, at a break between the rows of a container, the block-start edge
     /// of its first child after the break offset by the break, but not before the end of its children before the break (they
     /// may end later in another inline size, e.g. with another alignment). Null when the anchor is not in the strip.
     /// </summary>
     private static double? FindSegmentStart(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, BreakAnchor anchor)
     {
         if (anchor.Container is null || anchor.Following is null)
-            return FindBoxFragment(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (_, top) ? top + anchor.Offset : null;
+        {
+            if (anchor.StartAfterEmptyRest is null)
+                return FindBoxFragment(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (_, top) ? top + anchor.Offset : null;
+
+            // (a break that crosses the empty rest of the boxes before the anchor box: their content may end later in another
+            // inline size, and it is in the previous page, so the content starts after it)
+            return FindBoxAfterContent(children, parentSize, writingDirection, anchor.Box, parentTop: 0) is var (anchorTop, precedingEnd) ? Math.Max(precedingEnd, anchorTop + anchor.Offset) : null;
+        }
 
         if (FindBoxFragment(children, parentSize, writingDirection, anchor.Container, parentTop: 0) is not var (container, containerTop))
             return null;

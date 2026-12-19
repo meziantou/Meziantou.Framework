@@ -175,6 +175,53 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Atomics_TheWritableBindingsOfADispatchDoNotOverlap()
+    {
+        // The software device updates the aligned 32-bit atomics with interlocked operations, and the 64-bit atomicStoreMax under
+        // a lock: they must never access the same bytes, which the validation of the overlapping writable bindings guarantees
+        var result = Run("""
+            const adapter = await navigator.gpu.requestAdapter();
+            const device = await adapter.requestDevice({ requiredFeatures: ['atomic-vec2u-min-max'] });
+            const module = device.createShaderModule({ code: `
+                enable atomic_vec2u_min_max;
+                @group(0) @binding(0) var<storage, read_write> wide: atomic<vec2u>;
+                @group(0) @binding(1) var<storage, read_write> narrow: atomic<u32>;
+                @compute @workgroup_size(4) fn main() {
+                    atomicStoreMax(&wide, vec2u(5, 1));
+                    atomicAdd(&narrow, 3);
+                }` });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const storage = device.createBuffer({ size: 512, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+            const readback = device.createBuffer({ size: 512, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            async function dispatch(narrowOffset) {
+                device.pushErrorScope('validation');
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(pipeline);
+                pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+                    { binding: 0, resource: { buffer: storage, offset: 0, size: 8 } },
+                    { binding: 1, resource: { buffer: storage, offset: narrowOffset, size: 4 } },
+                ] }));
+                pass.dispatchWorkgroups(2);
+                pass.end();
+                device.queue.submit([encoder.finish()]);
+                return (await device.popErrorScope()) ? 'error' : 'ok';
+            }
+
+            const results = [await dispatch(256), await dispatch(0)];
+            const encoder = device.createCommandEncoder();
+            encoder.copyBufferToBuffer(storage, 0, readback, 0, 512);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            const values = new Uint32Array(readback.getMappedRange());
+            results.push(values[0], values[1], values[64]);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,error,5,1,24", result);
+    }
+
+    [Fact]
     public void Textures_DecodeTheBc6hBlocksOfSignedEndpointsOfMinus32768ToNegativeInfinity()
     {
         // A block of mode 0x0F (one region, 16-bit endpoints and 4-bit deltas) whose indices are 0: the endpoint E0 is

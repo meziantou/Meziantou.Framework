@@ -42,9 +42,17 @@ public static partial class WebPlatformFuzzTargets
     public static void WgslShaders(string source)
     {
         var module = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
-        var again = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
+        var again = WgslCompiler.CompileCore(source, WgslCompileOptions.AllExtensions, out var tooComplex);
         FuzzAssert.Equal(module.Success, again.Success, "The compilation is not deterministic");
         FuzzAssert.Equal(FormatMessages(module), FormatMessages(again), "The messages are not deterministic");
+
+        // The module of a recent compilation is returned again (the module is alive: the cache references it weakly), unless
+        // the shader is too complex for the stack of the thread
+        var cached = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
+        if (!tooComplex && source.Length <= WgslModuleCache.MaxSourceLength)
+        {
+            FuzzAssert.True(ReferenceEquals(module, cached) || FormatMessages(module) == FormatMessages(cached), "The cached module is not the module of the source");
+        }
         FuzzAssert.Equal(module.Success, !module.Messages.Any(message => message.Severity == WgslSeverity.Error), "A compilation fails if and only if it has an error");
         foreach (var message in module.Messages)
         {

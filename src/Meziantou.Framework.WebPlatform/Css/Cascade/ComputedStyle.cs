@@ -2514,7 +2514,7 @@ internal sealed partial class ComputedStyle
                 Array.Resize(ref _indexes, WordCount + Math.Min(CssPropertyRegistry.PropertyNameCount, _count + (_count / 2)));
             }
 
-            Array.Copy(_indexes, position, _indexes, position + 1, WordCount + _count - position);
+            ShiftRight(_indexes, position, WordCount + _count - position);
             _present[index >> 6] |= 1UL << index;
             _count++;
             for (var word = (index >> 6) + 1; word < WordCount; word++)
@@ -2541,6 +2541,26 @@ internal sealed partial class ComputedStyle
 
             _ownValues[_ownValueCount] = value;
             return (ushort)(OwnValueFlag | _ownValueCount++);
+        }
+
+        /// <summary>
+        /// Moves the values from a position one slot to the right. Array.Copy moves overlapping ranges with a call to the native
+        /// memmove, whose transition costs more than moving the few values that follow a new value: a style inserts dozens of
+        /// values, and the documents compute thousands of styles.
+        /// </summary>
+        private static void ShiftRight(ushort[] indexes, int position, int count)
+        {
+            if (count > 64)
+            {
+                Array.Copy(indexes, position, indexes, position + 1, count);
+                return;
+            }
+
+            var values = indexes.AsSpan(position, count + 1);
+            for (var i = count; i > 0; i--)
+            {
+                values[i] = values[i - 1];
+            }
         }
 
         private bool IsPresent(int index) => (_present[index >> 6] & (1UL << index)) != 0;

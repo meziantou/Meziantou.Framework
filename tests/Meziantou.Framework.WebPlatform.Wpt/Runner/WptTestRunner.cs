@@ -102,6 +102,10 @@ internal sealed partial class WptTestRunner
     /// <summary>The testdriver vendor implementation of the runner (Runner/testdriver-vendor.js).</summary>
     private static readonly Lazy<string> TestDriverVendorScript = new(() => WptFiles.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "Runner", "testdriver-vendor.js")));
 
+    // testdriver.js followed by the implementation of the test driver (see LoadScript): it is loaded by most tests, and the
+    // concatenation of the two files is a string of the large object heap
+    private static readonly Lazy<string> TestDriverScript = new(() => WptFiles.ReadAllText(WptPaths.GetFile("/resources/testdriver.js")) + "\n" + TestDriverVendorScript.Value);
+
     private readonly WptTest _test;
     private readonly List<string> _log = [];
 
@@ -824,8 +828,13 @@ internal sealed partial class WptTestRunner
     /// </summary>
     private DocumentResource? TrickleBody(Url url, DocumentResource? resource)
     {
-        if (resource is not { ContentBytes: { } content, RemainingContentBytes: null } || WptPipes.GetTrickleChunks(content.ToArray(), WptPipes.Get(url)) is not var (first, chunks))
+        // The body is copied only for a trickle() pipe: most responses have none, and a copy of each body (e.g. testharness.js)
+        // was a large part of the allocations of the runs
+        if (resource is not { ContentBytes: { } content, RemainingContentBytes: null } || WptPipes.Get(url) is not { } pipes || !WptPipes.HasTrickle(pipes)
+            || WptPipes.GetTrickleChunks(content.ToArray(), pipes) is not var (first, chunks))
+        {
             return resource;
+        }
 
         var response = new WptHandlerResponse();
         response.Chunks.AddRange(chunks);
@@ -1342,7 +1351,7 @@ internal sealed partial class WptTestRunner
             }
             else if (File.Exists(file))
             {
-                var bytes = File.ReadAllBytes(file);
+                var bytes = WptFiles.ReadAllBytes(file);
                 if (WptServer.HasSubstitutions(url))
                 {
                     bytes = WptServer.Substitute(bytes, url, GetRequestHeaders(url, request));
@@ -1350,10 +1359,10 @@ internal sealed partial class WptTestRunner
 
                 // The body of a file served with a content coding is decoded (see CreateResource)
                 var fileResource = CreateResource(new DocumentResource(bytes), file, url, GetRequestHeaders(url, request));
-                bytes = fileResource.ContentBytes?.ToArray() ?? bytes;
-                var fileHeaders = AddContentLength(fileResource.Headers, bytes.Length);
+                var body = fileResource.ContentBytes ?? bytes;
+                var fileHeaders = AddContentLength(fileResource.Headers, body.Length);
                 AddRequiredHeaders(fileHeaders);
-                resource = new DocumentResource(bytes) { StatusCode = fileResource.StatusCode, StatusText = GetStatusText(url, fileResource.StatusCode), Headers = fileHeaders };
+                resource = new DocumentResource(body) { StatusCode = fileResource.StatusCode, StatusText = GetStatusText(url, fileResource.StatusCode), Headers = fileHeaders };
                 StoreCookies(url, request, resource.Headers);
 
                 // The body of a trickle() pipe arrives over time, except for a synchronous request of a window
@@ -1601,7 +1610,11 @@ internal sealed partial class WptTestRunner
         // https://web-platform-tests.org/writing-tests/server-pipes.html#status
         var pipes = WptPipes.Get(url);
         var status = WptPipes.GetStatus(pipes) ?? 200;
-        WptPipes.ApplyGzip(headers, pipes, resource.Content is { } content ? System.Text.Encoding.UTF8.GetBytes(content) : resource.ContentBytes!.Value.Span);
+        // The text of a resource is encoded only for a gzip() pipe, which sets the Content-Length of the compressed body
+        if (pipes.Exists(pipe => pipe.Name == "gzip"))
+        {
+            WptPipes.ApplyGzip(headers, pipes, resource.Content is { } content ? System.Text.Encoding.UTF8.GetBytes(content) : resource.ContentBytes!.Value.Span);
+        }
 
         // The body ends at the Content-Length of the .headers file (the connection is reused for the next response)
         if (resource.ContentBytes is { } servedBody && !pipes.Exists(pipe => pipe.Name == "gzip") && WptHttpMessage.ExtractLength(headers) is long contentLength and >= 0 && contentLength < servedBody.Length)
@@ -2963,7 +2976,7 @@ internal sealed partial class WptTestRunner
         // As wptrunner, which appends its implementation of the test driver to testdriver.js: the documents that only load
         // testdriver.js (e.g. the frames of a test, which use test_driver.set_test_context()) can use the test driver
         if (path == "/resources/testdriver.js" && File.Exists(file))
-            return new DocumentResource(WptFiles.ReadAllText(file) + "\n" + TestDriverVendorScript.Value) { Headers = [new("Content-Type", "text/javascript")] };
+            return new DocumentResource(TestDriverScript.Value) { Headers = [new("Content-Type", "text/javascript")] };
 
         // As the runners of the browsers, the runner of the WebGPU conformance test suite gives the cache of the suite the
         // precomputed cases of the shader execution tests (resources/cache): the out-wpt build of the suite sets no data store,
@@ -2989,7 +3002,7 @@ internal sealed partial class WptTestRunner
         // attribute, encoding of the document, UTF-8 for the modules).
         if (destination is RequestDestination.Style or RequestDestination.PaintWorklet or RequestDestination.Worker or RequestDestination.SharedWorker or RequestDestination.ServiceWorker or RequestDestination.Json or RequestDestination.Text || !WptFiles.IsAscii(file))
         {
-            var bytes = File.ReadAllBytes(file);
+            var bytes = WptFiles.ReadAllBytes(file);
             if (WptServer.HasSubstitutions(parsed))
             {
                 bytes = WptServer.Substitute(bytes, parsed);
@@ -3028,7 +3041,7 @@ internal sealed partial class WptTestRunner
         if (!File.Exists(file))
             return null;
 
-        var body = File.ReadAllBytes(file);
+        var body = WptFiles.ReadAllBytes(file);
         return (body, [.. CreateResource(new DocumentResource(body), file, parsed, requestHeaders).Headers], parsed);
     }
 

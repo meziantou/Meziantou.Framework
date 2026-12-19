@@ -17,6 +17,9 @@
     <!-- The reader of the sections that the engine exposes (the custom sections), shared with the WebAssembly JavaScript
          API of Meziantou.Framework.WebPlatform -->
     <Compile Include="../Meziantou.Framework.WebPlatform/WebAssembly/WasmModuleSections.cs" Link="Shared/WasmModuleSections.cs" />
+    <!-- The reservation of virtual memory of the shared memories, shared with Meziantou.Framework.JavaScriptEngine -->
+    <Compile Include="../../common/VirtualMemoryReservation.cs" Link="Shared/VirtualMemoryReservation.cs" />
+    <Using Include="Meziantou.Framework.VirtualMemory" />
   </ItemGroup>
   <ItemGroup>
     <!-- The source generator of the typed exports and of [WasmImport], shipped in the package -->

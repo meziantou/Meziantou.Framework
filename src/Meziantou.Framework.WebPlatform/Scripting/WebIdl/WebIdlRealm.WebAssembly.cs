@@ -612,7 +612,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>
     /// The bytes of a shared memory (<see cref="IWasmHost.CreateSharedMemoryBytes"/>): a growable shared data block of the
-    /// script engine, allocated for the capacity of the memory, which the <c>SharedArrayBuffer</c> objects of the memory share.
+    /// script engine, reserved for the capacity of the memory, which the <c>SharedArrayBuffer</c> objects of the memory share.
     /// </summary>
     private WasmSharedMemoryBytes CreateWasmSharedMemoryBytes(ulong byteLength, ulong capacity)
     {

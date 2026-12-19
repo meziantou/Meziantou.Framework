@@ -728,6 +728,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public ref byte GetReference(int byteIndex, int byteCount) => throw null;
         public System.Span<byte> GetSpan() => throw null;
         public static Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock? TryCreate(int byteLength, int? maxByteLength) => throw null;
+        public static Meziantou.Framework.JavaScriptEngine.JsSharedDataBlock? TryCreateReserved(int byteLength, int maxByteLength) => throw null;
         public bool TryGrow(int newByteLength) => throw null;
         public bool TryGrowBy(int deltaByteLength, out int previousByteLength) => throw null;
     }

@@ -51,7 +51,7 @@ public sealed partial class JsEngine
             _debugEventVersion++;
             _executionStart = executionStart + (Stopwatch.GetTimestamp() - callbackStart);
             _executionStartCounter = executionStartCounter + (_interruptCounter - interruptCounter);
-            _executionStartAllocatedBytes = options.MemoryLimit is null ? executionStartAllocatedBytes : executionStartAllocatedBytes + (GC.GetAllocatedBytesForCurrentThread() - callbackAllocatedBytes);
+            _executionStartAllocatedBytes = options.MemoryLimit is null ? executionStartAllocatedBytes : executionStartAllocatedBytes + (GetAllocatedBytesForCurrentThread() - callbackAllocatedBytes);
             _nextInterruptCheck = GetNextInterruptCheck(options);
         }
     }

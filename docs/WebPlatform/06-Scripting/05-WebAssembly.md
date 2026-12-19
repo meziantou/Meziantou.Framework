@@ -181,7 +181,10 @@ workers of a page:
 
 - A shared memory, created by `new WebAssembly.Memory({ initial, maximum, shared: true })` or declared by a module, has
   `SharedArrayBuffer` buffers. The modules import it, and the atomic instructions (`i32.atomic.rmw.add`,
-  `memory.atomic.wait32`, `memory.atomic.notify`...) run on it.
+  `memory.atomic.wait32`, `memory.atomic.notify`...) run on it. On Windows, Linux and macOS, a memory whose
+  `maximum` is 1 MiB or more reserves the addresses of its `maximum` size and uses memory only for its current size, so
+  a large `maximum` costs no memory until the memory grows. A smaller memory, a memory on another platform, or a memory
+  whose addresses cannot be reserved, is allocated for its `maximum` size when it is created.
 - `postMessage()` sends a `WebAssembly.Module` and a shared `WebAssembly.Memory` to the workers of the agent cluster: the
   module is not compiled again, and the copies of the memory share its bytes. When a copy grows the memory, the `buffer`
   of each copy gets the new size. A shared memory can only be sent by a cross-origin isolated page
@@ -223,7 +226,7 @@ Assert.Equal("42", document.QuerySelector("output")!.TextContent);
 ```
 <!-- endref -->
 
-The bytes of a shared memory never move: they are allocated for the maximum size of the memory when it is created, up to
+The bytes of a shared memory never move: they are reserved for the maximum size of the memory when it is created, up to
 [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize) and 2 GiB minus one page (32,767 pages). The memory cannot grow beyond: give the shared
 memories a maximum no larger than the memory they need.
 

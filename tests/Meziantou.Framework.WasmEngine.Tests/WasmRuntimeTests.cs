@@ -1383,8 +1383,10 @@ public sealed class WasmRuntimeTests
         #endregion
     }
 
-    [Fact]
-    public void SharedMemory_AtomicAccesses_AreSequentiallyConsistent()
+    [Theory]
+    [InlineData(4UL)]
+    [InlineData(64UL)]
+    public void SharedMemory_AtomicAccesses_AreSequentiallyConsistent(ulong maximum)
     {
         // Store buffering: each thread stores 1 to its location, then loads the location of the other thread. The atomic
         // accesses are sequentially consistent: one of the loads at least returns 1 (an iteration per address)
@@ -1392,7 +1394,7 @@ public sealed class WasmRuntimeTests
         using var runtime = new WasmRuntime();
         var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
             (module
-              (import "env" "memory" (memory 4 4 shared))
+              (import "env" "memory" (memory 4 {{maximum}} shared))
               (func (export "run") (param $me i32)
                 (local $i i32) (local $a i32)
                 (loop $next
@@ -1418,7 +1420,7 @@ public sealed class WasmRuntimeTests
                 (local.get $count)))
             """));
         using var store = runtime.CreateStore();
-        var memory = store.CreateMemory(new WasmMemoryType(minimum: 4, maximum: 4, shared: true));
+        var memory = store.CreateMemory(new WasmMemoryType(minimum: 4, maximum: maximum, shared: true));
         var failures = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
         var threads = Enumerable.Range(0, 2).Select(me => new Thread(() =>
         {
@@ -2140,6 +2142,180 @@ public sealed class WasmRuntimeTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: 1, shared: true)));
         Assert.Equal("no shared memory", exception.Message);
+    }
+
+    private static bool CanReserveVirtualMemory => OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+
+    [Theory]
+    [InlineData(-1, 2UL)]
+    [InlineData(0, 2UL)]
+    [InlineData(-1, 64UL)]
+    [InlineData(0, 64UL)]
+    public void SharedMemory_DefaultBlock_GrowsWithinItsMaximum(int threshold, ulong maximum)
+    {
+        // A small memory is a pinned array, and the virtual memory of a large one is reserved and committed as it grows
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var memory = store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: maximum, shared: true));
+        var block = memory.SharedBlock!;
+        var address = block.Address;
+        Assert.Equal(maximum * 65536, block.Capacity);
+        Assert.Equal(65536UL, block.ByteLength);
+        if (maximum * 65536 >= ReservedSharedMemoryBlock.MinReservedCapacity && CanReserveVirtualMemory)
+        {
+            Assert.IsType<ReservedSharedMemoryBlock>(block);
+        }
+        else
+        {
+            Assert.IsType<PinnedArraySharedMemoryBlock>(block);
+        }
+
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (import "env" "memory" (memory 1 {{maximum}} shared))
+              (func (export "store") (param i32 i32) (i32.store (local.get 0) (local.get 1)))
+              (func (export "load") (param i32) (result i32) (i32.load (local.get 0)))
+              (func (export "grow") (param i32) (result i32) (memory.grow (local.get 0)))
+              (func (export "size") (result i32) (memory.size)))
+            """));
+        var instance = store.Instantiate(module, [memory]);
+        var storeFunction = instance.GetFunction("store")!;
+        var load = instance.GetFunction("load")!;
+        var grow = instance.GetFunction("grow")!;
+
+        storeFunction.Call(WasmValue.FromI32(65532), WasmValue.FromI32(42));
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => load.Call(WasmValue.FromI32(65536))).Message);
+
+        Assert.Equal(1, grow.Call(WasmValue.FromI32(1))[0].I32);
+        Assert.Equal(2, instance.GetFunction("size")!.Call()[0].I32);
+        Assert.Equal(42, load.Call(WasmValue.FromI32(65532))[0].I32);
+        Assert.Equal(0, load.Call(WasmValue.FromI32(65536))[0].I32);
+        Assert.True(memory.GetSpan()[65536..].IndexOfAnyExcept((byte)0) < 0);
+        storeFunction.Call(WasmValue.FromI32((2 * 65536) - 4), WasmValue.FromI32(7));
+        Assert.Equal(7, memory.GetSpan()[(2 * 65536) - 4]);
+
+        // The host grows the block, and the memory sees its size
+        Assert.False(block.TryGrow(65536));
+        Assert.False(block.TryGrow((maximum * 65536) + 1));
+        Assert.True(block.TryGrow(maximum * 65536));
+        Assert.Equal(maximum, memory.Size);
+        Assert.Equal(maximum > 2 ? 0 : 7, load.Call(WasmValue.FromI32((int)(maximum * 65536) - 4))[0].I32);
+        storeFunction.Call(WasmValue.FromI32((int)(maximum * 65536) - 4), WasmValue.FromI32(9));
+        Assert.Equal(9, block.GetSpan()[(int)(maximum * 65536) - 4]);
+        Assert.Equal("out of bounds memory access", Assert.Throws<WasmTrapException>(() => load.Call(WasmValue.FromI32((int)(maximum * 65536) - 3))).Message);
+
+        Assert.Equal(-1, grow.Call(WasmValue.FromI32(1))[0].I32);
+        Assert.Throws<WasmAllocationException>(() => memory.Grow(1));
+        Assert.Equal(maximum, memory.GrowTo(1));
+        Assert.Equal(address, block.Address);
+        Assert.Equal(42, load.Call(WasmValue.FromI32(65532))[0].I32);
+    }
+
+    [Theory]
+    [InlineData(2UL)]
+    [InlineData(64UL)]
+    public void SharedMemory_DefaultBlock_ConcurrentGrowthsAddEveryPage(ulong maximum)
+    {
+        // The threads grow the memory a page at a time until it is full: each growth adds one page, and the pages are zeros
+        using var runtime = new WasmRuntime();
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (import "env" "memory" (memory 1 {{maximum}} shared))
+              (func (export "run") (result i32)
+                (local $previous i32) (local $count i32)
+                (block $full
+                  (loop $next
+                    (local.set $previous (memory.grow (i32.const 1)))
+                    (br_if $full (i32.eq (local.get $previous) (i32.const -1)))
+                    ;; The new page is zeros: the thread marks it
+                    (if (i32.load (i32.shl (local.get $previous) (i32.const 16))) (then unreachable))
+                    (i32.store (i32.shl (local.get $previous) (i32.const 16)) (i32.const 1))
+                    (local.set $count (i32.add (local.get $count) (i32.const 1)))
+                    (br $next)))
+                (local.get $count)))
+            """));
+        using var store = runtime.CreateStore();
+        var memory = store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: maximum, shared: true));
+        var counts = new int[4];
+        var failures = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        var threads = Enumerable.Range(0, counts.Length).Select(index => new Thread(() =>
+        {
+            try
+            {
+                using var threadStore = runtime.CreateStore();
+                counts[index] = threadStore.Instantiate(module, [memory]).GetFunction("run")!.Call()[0].I32;
+            }
+            catch (Exception ex)
+            {
+                failures.Enqueue(ex);
+            }
+        }) { IsBackground = true }).ToArray();
+        foreach (var thread in threads)
+        {
+            thread.Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            Assert.True(thread.Join(TimeSpan.FromMinutes(1)), "The threads did not end");
+        }
+
+        Assert.Empty(failures);
+        Assert.Equal((int)maximum - 1, counts.Sum());
+        Assert.Equal(maximum, memory.Size);
+        var span = memory.GetSpan();
+        for (var page = 1; page < (int)maximum; page++)
+        {
+            Assert.Equal(1, span[page * 65536]);
+        }
+
+        // The span of a shared memory is valid while the memory is alive
+        GC.KeepAlive(memory);
+    }
+
+    [Fact]
+    public void SharedMemory_DefaultBlock_LargeMaximumsDoNotUseTheirMemory()
+    {
+        // Each memory can grow to 2 GB: the memories use the memory of their pages only, so they can all be created
+        global::Xunit.Assert.SkipUnless(CanReserveVirtualMemory && Environment.Is64BitProcess, "The virtual memory is not reserved on this platform");
+        using var store = Runtime.CreateStore();
+        var memories = new List<WasmMemory>();
+        for (var i = 0; i < 32; i++)
+        {
+            var memory = store.CreateMemory(new WasmMemoryType(minimum: 1, maximum: 32767, shared: true));
+            memory.GetSpan()[^1] = (byte)i;
+            memories.Add(memory);
+        }
+
+        Assert.All(memories, memory => Assert.IsType<ReservedSharedMemoryBlock>(memory.SharedBlock));
+        Assert.Equal(Enumerable.Range(0, memories.Count).Select(i => (byte)i), memories.Select(memory => memory.GetSpan()[^1]));
+        Assert.Equal(1UL, memories[0].Grow(1));
+        Assert.Equal(0, memories[0].GetSpan()[^1]);
+        GC.KeepAlive(memories);
+    }
+
+    [Fact]
+    public void ReservedSharedMemoryBlock_TryCreate()
+    {
+        Assert.Null(ReservedSharedMemoryBlock.TryCreate(0, ReservedSharedMemoryBlock.MinReservedCapacity - 1));
+        Assert.Null(ReservedSharedMemoryBlock.TryCreate(ReservedSharedMemoryBlock.MinReservedCapacity + 1, ReservedSharedMemoryBlock.MinReservedCapacity));
+        global::Xunit.Assert.SkipUnless(CanReserveVirtualMemory, "The virtual memory is not reserved on this platform");
+
+        // The lengths do not have to be multiples of the page size
+        var block = ReservedSharedMemoryBlock.TryCreate(10, ReservedSharedMemoryBlock.MinReservedCapacity + 3);
+        Assert.NotNull(block);
+        Assert.Equal(10UL, block.ByteLength);
+        Assert.Equal(ReservedSharedMemoryBlock.MinReservedCapacity + 3, block.Capacity);
+        Assert.Equal(0, block.Address % 16);
+        Assert.HasCount(10, block.GetSpan());
+        Assert.False(block.TryGrow(9));
+        Assert.True(block.TryGrow(10));
+        Assert.True(block.TryGrow(ReservedSharedMemoryBlock.MinReservedCapacity + 3));
+        Assert.False(block.TryGrow(ReservedSharedMemoryBlock.MinReservedCapacity + 4));
+        Assert.True(block.GetSpan().IndexOfAnyExcept((byte)0) < 0);
+        block.GetSpan()[^1] = 1;
+        Assert.Equal(1, block.GetSpan()[^1]);
+        GC.KeepAlive(block);
     }
 
     [Fact]

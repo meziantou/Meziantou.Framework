@@ -26,6 +26,10 @@ public sealed partial class JsEngine
     private long _executionStart;
     private long _executionStartCounter;
     private long _executionStartAllocatedBytes;
+
+    // The native memory allocated by the thread for the engines (see CountCurrentNativeAllocation)
+    [ThreadStatic]
+    private static long s_nativeAllocatedBytes;
     private long _workCounter;
     private long _nextWorkCheck = WorkCheckInterval;
     private int _hostEntryDepth;
@@ -195,7 +199,7 @@ public sealed partial class JsEngine
         _pendingTermination = null;
         _executionStart = Stopwatch.GetTimestamp();
         _executionStartCounter = _interruptCounter;
-        _executionStartAllocatedBytes = options.MemoryLimit is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
+        _executionStartAllocatedBytes = options.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread();
         _nextInterruptCheck = GetNextInterruptCheck(options);
     }
 
@@ -268,7 +272,7 @@ public sealed partial class JsEngine
         if (options.Timeout is { } timeout && Stopwatch.GetElapsedTime(_executionStart) > timeout)
             ThrowTermination(JsTerminationReason.Timeout, "The script exceeded its time limit");
 
-        if (options.MemoryLimit is { } memoryLimit && GC.GetAllocatedBytesForCurrentThread() - _executionStartAllocatedBytes > memoryLimit)
+        if (options.MemoryLimit is { } memoryLimit && GetAllocatedBytesForCurrentThread() - _executionStartAllocatedBytes > memoryLimit)
             ThrowTermination(JsTerminationReason.MemoryLimit, "The script exceeded its memory limit");
 
         if (options.MaxStatements is { } maxStatements && _interruptCounter - _executionStartCounter > maxStatements)
@@ -289,7 +293,7 @@ public sealed partial class JsEngine
         if (limits.Timeout is { } timeout && Stopwatch.GetElapsedTime(scope.StartTimestamp) > timeout)
             ThrowTermination(JsTerminationReason.Timeout, "The script exceeded its time limit");
 
-        if (limits.MemoryLimit is { } memoryLimit && GC.GetAllocatedBytesForCurrentThread() - scope.StartAllocatedBytes + additionalBytes > memoryLimit)
+        if (limits.MemoryLimit is { } memoryLimit && GetAllocatedBytesForCurrentThread() - scope.StartAllocatedBytes + additionalBytes > memoryLimit)
             ThrowTermination(JsTerminationReason.MemoryLimit, "The script exceeded its memory limit");
 
         if (limits.MaxStatements is { } maxStatements && _interruptCounter - scope.StartCounter > maxStatements)
@@ -427,7 +431,7 @@ public sealed partial class JsEngine
             throw new JsTerminationException(JsTerminationReason.Canceled, "The script was canceled");
 
         var entry = EnterHostEntry();
-        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GC.GetAllocatedBytesForCurrentThread());
+        var scope = new JsExecutionScope(this, entry.Previous, entry.OwnsEngine, limits, Stopwatch.GetTimestamp(), _interruptCounter, limits.MemoryLimit is null ? 0 : GetAllocatedBytesForCurrentThread());
         _executionScopes.Add(scope);
         _nextInterruptCheck = GetNextInterruptCheck(Options);
         return scope;
@@ -452,7 +456,7 @@ public sealed partial class JsEngine
         if (!IsExecuting)
             return;
 
-        if (Options.MemoryLimit is { } memoryLimit && GC.GetAllocatedBytesForCurrentThread() - _executionStartAllocatedBytes + byteCount > memoryLimit)
+        if (Options.MemoryLimit is { } memoryLimit && GetAllocatedBytesForCurrentThread() - _executionStartAllocatedBytes + byteCount > memoryLimit)
             ThrowTermination(JsTerminationReason.MemoryLimit, "The script exceeded its memory limit");
 
         foreach (var scope in _executionScopes)
@@ -476,6 +480,20 @@ public sealed partial class JsEngine
             s_current?.EnsureCanAllocate(byteCount);
         }
     }
+
+    /// <summary>
+    /// Counts <paramref name="byteCount"/> bytes of native memory allocated by the current thread (e.g. a Shared Data Block
+    /// reserved in the virtual memory) in the memory limits of the engines that run on it, as if they were managed
+    /// allocations: the limits measure the managed allocations of the thread (<see cref="GC.GetAllocatedBytesForCurrentThread"/>).
+    /// </summary>
+    internal static void CountCurrentNativeAllocation(long byteCount) => s_nativeAllocatedBytes += byteCount;
+
+    /// <summary>
+    /// Gets the bytes allocated by the current thread: its managed allocations, and the native memory counted by
+    /// <see cref="CountCurrentNativeAllocation"/>. Like the managed allocations, the native ones count in the limits of
+    /// every engine that runs on the thread (an engine called by a host function of another one).
+    /// </summary>
+    private static long GetAllocatedBytesForCurrentThread() => GC.GetAllocatedBytesForCurrentThread() + s_nativeAllocatedBytes;
 
     /// <summary>
     /// Counts the work of a built-in function (an element visited, a character written) and checks the limits

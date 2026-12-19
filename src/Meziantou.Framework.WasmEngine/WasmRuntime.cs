@@ -16,7 +16,7 @@ namespace Meziantou.Framework.WasmEngine;
 /// </para>
 /// <para>
 /// The bytes of a memory are a .NET array (<see cref="WasmMemory.Data"/>), replaced when the memory grows. The bytes of a
-/// shared memory are allocated once for the maximum size of the memory (<see cref="WasmStoreOptions.SharedMemoryAllocator"/>):
+/// shared memory are reserved once for the maximum size of the memory, and never move (<see cref="WasmStoreOptions.SharedMemoryAllocator"/>):
 /// the stores of every thread can import it.
 /// </para>
 /// <para>

@@ -71,7 +71,7 @@ public sealed partial class SvgMinifyFormatter
             var convertible = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (localName, attributes) in ShapeAttributes)
             {
-                if (!facts.StyleSheetKeywords.Contains(localName) && !(localName == "rect" && facts.HasMarkers) && !attributes.Any(IsReferenced))
+                if (!facts.StyleSheetKeywords.Contains(localName) && !(localName == "rect" && _analysis.HasMarkers) && !attributes.Any(IsReferenced))
                 {
                     convertible.Add(localName);
                 }

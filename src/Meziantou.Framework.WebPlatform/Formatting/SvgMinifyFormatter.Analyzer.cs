@@ -140,6 +140,13 @@ public sealed partial class SvgMinifyFormatter
             bool IsNamespaceDeclarationRemoved(string value) => formatter.RemoveUnusedNamespaces || (formatter.RemoveEditorData && EditorNamespaces.Contains(value));
         }
 
+        /// <summary>
+        /// Whether markers may be drawn on the vertices of the paths that are written: a style sheet declares a marker property,
+        /// or a <c>marker</c> element or an attribute that may draw markers is written. The ones of the subtrees that are removed
+        /// (such as a metadata element) are not in the minified markup, so they do not change it when it is minified again.
+        /// </summary>
+        public bool HasMarkers { get; set; }
+
         /// <summary>Whether the coordinates of an element may be fractions of a bounding box: they are not rounded.</summary>
         public bool IsInBoundingBoxUnits(Element element) => Facts.HasBoundingBoxReferences || (Facts.HasBoundingBoxContent && DocumentFacts.IsInBoundingBoxUnits(element));
 
@@ -214,8 +221,14 @@ public sealed partial class SvgMinifyFormatter
 
         public bool HasAnimations { get; set; }
 
-        /// <summary>Whether markers may be drawn on the vertices of the paths: the document has a <c>marker</c> element, a marker property, or an external style sheet.</summary>
-        public bool HasMarkers { get; set; }
+        /// <summary>Whether a style sheet may draw markers on the vertices of the paths: it declares a marker property, or it is an external style sheet.</summary>
+        public bool HasMarkerProperties { get; set; }
+
+        /// <summary>
+        /// The <c>marker</c> elements (with the index -1) and the attributes that may draw markers on the vertices of the paths.
+        /// The ones that are not written do not draw markers (see <see cref="Analysis.HasMarkers"/>).
+        /// </summary>
+        public List<(Element Element, int Index)> MarkerNodes { get; } = [];
 
         /// <summary>Whether the document has an <c>animateMotion</c> element, which may move an element along the vertices of a path.</summary>
         public bool HasMotionAnimations { get; set; }
@@ -282,7 +295,7 @@ public sealed partial class SvgMinifyFormatter
 
             if (facts.HasUnknownStyleSheets || facts.DeclaredProperties.Overlaps(["marker", "marker-start", "marker-mid", "marker-end"]))
             {
-                facts.HasMarkers = true;
+                facts.HasMarkerProperties = true;
             }
 
             return facts;
@@ -301,7 +314,7 @@ public sealed partial class SvgMinifyFormatter
                 if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
                     (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
                 {
-                    HasMarkers = true;
+                    MarkerNodes.Add((element, i));
                 }
 
                 if ((attributeName.Length > 2 && attributeName.StartsWith("on", StringComparison.Ordinal)) ||
@@ -328,7 +341,7 @@ public sealed partial class SvgMinifyFormatter
                 }
                 else if (localName == "marker")
                 {
-                    HasMarkers = true;
+                    MarkerNodes.Add((element, -1));
                 }
                 else if (AnimationElements.Contains(localName))
                 {
@@ -736,9 +749,22 @@ public sealed partial class SvgMinifyFormatter
                 _analysis.InterpolatedPathDataAttributes.Add("d");
             }
 
+            _analysis.HasMarkers = facts.HasMarkerProperties || facts.MarkerNodes.Exists(node => IsWritten(node.Element) && (node.Index < 0 || !_analysis.IsAttributeRemoved(node.Element, node.Index)));
             _analysis.PathSimplification = !formatter.ShortenPathData || !formatter.SimplifyPathData ? PathSimplification.None
-                : facts.HasMarkers || facts.HasMotionAnimations ? PathSimplification.KeepVertices
+                : _analysis.HasMarkers || facts.HasMotionAnimations ? PathSimplification.KeepVertices
                 : PathSimplification.All;
+        }
+
+        /// <summary>Whether an element is written: neither it nor one of its ancestors is removed (the descendants of a removed subtree are not all marked as removed).</summary>
+        private bool IsWritten(Element element)
+        {
+            for (Node? node = element; node is not null; node = node.ParentNode)
+            {
+                if (node is Element ancestor && _analysis.RemovedElements.Contains(ancestor))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>

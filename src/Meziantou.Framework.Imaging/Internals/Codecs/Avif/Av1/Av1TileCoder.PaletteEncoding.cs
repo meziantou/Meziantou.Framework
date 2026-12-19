@@ -412,7 +412,6 @@ internal ref partial struct Av1TileCoder
         var firstColors = _scratch.GetPaletteColors(plane);
         var secondColors = _scratch.GetPaletteColors(secondPlane);
         var weight = GetWeight(plane, x0, y0, width, height);
-        Span<byte> order = stackalloc byte[Av1Constants.PaletteColors];
         for (var pass = 0; pass < MaxSmoothingPasses; pass++)
         {
             var hasChanged = false;
@@ -443,10 +442,10 @@ internal ref partial struct Av1TileCoder
                         }
 
                         // The weight applies to the error with the precision of the costs
-                        var rate = GetColorRate(map, x, y, width, height, rates, order)
-                            + GetColorRate(map, x + 1, y, width, height, rates, order)
-                            + GetColorRate(map, x, y + 1, width, height, rates, order)
-                            + GetColorRate(map, x + 1, y + 1, width, height, rates, order);
+                        var rate = GetColorRate(map, x, y, width, height, rates)
+                            + GetColorRate(map, x + 1, y, width, height, rates)
+                            + GetColorRate(map, x, y + 1, width, height, rates)
+                            + GetColorRate(map, x + 1, y + 1, width, height, rates);
                         var cost = Weigh(weight, error << 8) + _decisions.GetCost(distortion: 0, rate);
                         if (cost < bestCost || (cost == bestCost && candidate == color))
                             (best, bestCost) = (candidate, cost);
@@ -488,14 +487,100 @@ internal ref partial struct Av1TileCoder
         return colors;
     }
 
-    // The bits of the color of a sample: none outside the block, and none for the first one, which has no context
-    private static int GetColorRate(ReadOnlySpan<byte> map, int x, int y, int width, int height, scoped ReadOnlySpan<int> rates, Span<byte> order)
+    // The bits of the color of a sample: none outside the block, and none for the first one, which has no context. The
+    // context and the index of the color in the color order are those of GetPaletteColorContext, found from the neighbors
+    // without the whole order: the colors with a score come first, then the others in increasing order
+    private static int GetColorRate(ReadOnlySpan<byte> map, int x, int y, int width, int height, scoped ReadOnlySpan<int> rates)
     {
         if (x >= width || y >= height || (x | y) is 0)
             return 0;
 
-        var context = Av1Tables.PaletteColorContext[GetPaletteColorContext(map, y, x, order)];
-        return rates[(context * Av1Constants.PaletteColors) + order.IndexOf(map[(y * ColorMapStride) + x])];
+        var position = (y * ColorMapStride) + x;
+        int color = map[position];
+        int context;
+        int index;
+        if (x > 0 && y > 0)
+        {
+            int left = map[position - 1];
+            int above = map[position - ColorMapStride];
+            int aboveLeft = map[position - ColorMapStride - 1];
+            if (left == above)
+            {
+                if (aboveLeft == left)
+                {
+                    // The hash 5
+                    context = 4;
+                    index = color == left ? 0 : color + (color < left ? 1 : 0);
+                }
+                else
+                {
+                    // The hash 6
+                    context = 3;
+                    index = GetColorIndex(color, left, aboveLeft);
+                }
+            }
+            else if (aboveLeft == above)
+            {
+                // The hash 7
+                context = 2;
+                index = GetColorIndex(color, above, left);
+            }
+            else if (aboveLeft == left)
+            {
+                // The hash 7
+                context = 2;
+                index = GetColorIndex(color, left, above);
+            }
+            else
+            {
+                // The hash 8
+                context = 1;
+                var low = Math.Min(left, above);
+                var high = Math.Max(left, above);
+                if (color == low)
+                {
+                    index = 0;
+                }
+                else if (color == high)
+                {
+                    index = 1;
+                }
+                else if (color == aboveLeft)
+                {
+                    index = 2;
+                }
+                else
+                {
+                    index = color + 3 - (low < color ? 1 : 0) - (high < color ? 1 : 0) - (aboveLeft < color ? 1 : 0);
+                }
+            }
+        }
+        else
+        {
+            // The hash 2: the only neighbor is the one on the left or the one above
+            var neighbor = x > 0 ? map[position - 1] : map[position - ColorMapStride];
+            context = 0;
+            index = color == neighbor ? 0 : color + (color < neighbor ? 1 : 0);
+        }
+
+#if DEBUG
+        Span<byte> order = stackalloc byte[Av1Constants.PaletteColors];
+        Debug.Assert(context == Av1Tables.PaletteColorContext[GetPaletteColorContext(map, y, x, order)] && index == order.IndexOf((byte)color));
+#endif
+
+        return rates[(context * Av1Constants.PaletteColors) + index];
+    }
+
+    // The index of a color in a color order whose first two colors have a score
+    private static int GetColorIndex(int color, int first, int second)
+    {
+        if (color == first)
+            return 0;
+
+        if (color == second)
+            return 1;
+
+        return color + 2 - (first < color ? 1 : 0) - (second < color ? 1 : 0);
     }
 
     // The most frequent value of a group: the smallest one of several

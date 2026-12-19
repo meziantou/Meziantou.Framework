@@ -18,7 +18,8 @@ open issue with the same title gets a comment instead. A target is reported once
 (a build error, an error of dotnet fuzz) opens no issue: it is listed in the summary, WorkDirectory/campaigns/<id>/summary.md.
 
 The default WorkDirectory is artifacts/fuzz-campaign of the main checkout of the repository, shared by its worktrees.
-Two campaigns cannot use the same WorkDirectory at once.
+Two campaigns cannot use the same WorkDirectory at once: a campaign keeps WorkDirectory/campaign.lock open, and writes
+its process id in it (the file is empty when no campaign runs).
 #>
 param(
     # The time budget of the campaign: a TimeSpan (07:00:00), or a number of hours, minutes or seconds (7h, 90m, 1h30m)
@@ -125,16 +126,23 @@ if (-not $WorkDirectory) {
 New-Item -ItemType Directory -Path $WorkDirectory -Force | Out-Null
 $WorkDirectory = (Resolve-Path $WorkDirectory).Path
 
+# Held open for writing until the campaign ends: another campaign cannot open it, and it can still read the process id
+# in it. The file of a campaign that crashed is not open anymore, so it does not block the next one
 $lockFile = Join-Path $WorkDirectory 'campaign.lock'
-if (Test-Path -LiteralPath $lockFile) {
-    $lockProcessId = [int](Get-Content -LiteralPath $lockFile -Raw)
-    if (Get-Process -Id $lockProcessId -ErrorAction Ignore) {
-        throw "Another campaign (process $lockProcessId) uses $WorkDirectory"
-    }
+try {
+    $lock = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+}
+catch [System.IO.IOException] {
+    $owner = Get-Content -LiteralPath $lockFile -Raw -ErrorAction Ignore
+    throw "Another campaign (process $owner) uses $WorkDirectory"
 }
 
-Set-Content -LiteralPath $lockFile -Value $PID -NoNewline
 try {
+    $lock.SetLength(0)
+    $lockContent = [System.Text.Encoding]::UTF8.GetBytes("$PID")
+    $lock.Write($lockContent, 0, $lockContent.Length)
+    $lock.Flush()
+
     $campaignId = $started.ToString('yyyyMMdd-HHmmss', [cultureinfo]::InvariantCulture)
     $campaignDirectory = Join-Path $WorkDirectory 'campaigns' $campaignId
     New-Item -ItemType Directory -Path $campaignDirectory -Force | Out-Null
@@ -261,41 +269,56 @@ try {
         $names = @($batch | ForEach-Object Target)
         Write-Host "[$((Get-Date).ToString('HH:mm:ss', [cultureinfo]::InvariantCulture))] Batch ${batchIndex}: $project, $($names.Count) target(s) for $seconds s each ($($names -join ', '))"
         $log = Join-Path $campaignDirectory "$batchIndex-$project.log"
-        # A separate process: run-fuzz.ps1 ends with exit
-        & pwsh -NoLogo -NoProfile -File (Join-Path $PSScriptRoot 'run-fuzz.ps1') -Project (Join-Path $root 'fuzz' $project) -Targets ($names -join ',') -DurationSeconds $seconds -Jobs $Jobs -OutputDirectory $batchDirectory -CorpusDirectory $corpusDirectory *>&1 | Out-File -LiteralPath $log
-        $exitCode = $LASTEXITCODE
-
-        $now = (Get-Date).ToString('o', [cultureinfo]::InvariantCulture)
-        $fuzzedCount += $batch.Count
-        foreach ($item in $batch) {
-            [void]$fuzzed.Add($item.Key)
-            $state[$item.Key] = $now
+        # A separate process, as run-fuzz.ps1 ends with exit. It runs from the root of this checkout, so that dotnet uses
+        # the tools and the SDK of the commit being fuzzed, and with a relative project path, which run-fuzz.ps1 writes in
+        # the commands of the issues
+        Push-Location -LiteralPath $root
+        try {
+            & pwsh -NoLogo -NoProfile -File (Join-Path $PSScriptRoot 'run-fuzz.ps1') -Project "fuzz/$project" -Targets ($names -join ',') -DurationSeconds $seconds -Jobs $Jobs -OutputDirectory $batchDirectory -CorpusDirectory $corpusDirectory *>&1 | Out-File -LiteralPath $log
+            $exitCode = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
         }
 
+        # The targets that ran have a result. The others (a build error...) are not tried again by this campaign, but
+        # keep their place for the next one
+        $resultsDirectory = Join-Path $batchDirectory 'results'
+        $results = @(Get-ChildItem $resultsDirectory -Recurse -Filter 'result.json' -ErrorAction Ignore | ForEach-Object {
+            [pscustomobject]@{ Directory = $_.Directory; Result = Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json }
+        })
+
+        $now = (Get-Date).ToString('o', [cultureinfo]::InvariantCulture)
+        foreach ($item in $batch) {
+            [void]$fuzzed.Add($item.Key)
+        }
+
+        foreach ($result in $results) {
+            $state["$project/$($result.Result.target)"] = $now
+        }
+
+        $fuzzedCount += $results.Count
         Save-State
 
-        # The failed targets not reported yet by this campaign
-        $resultsDirectory = Join-Path $batchDirectory 'results'
-        $results = @(Get-ChildItem $resultsDirectory -Recurse -Filter 'result.json' -ErrorAction Ignore)
-        $newFailures = @($results |
-            Where-Object { (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).failed } |
-            Where-Object { -not $reported.Contains("$project/$($_.Directory.Name)") })
-
-        $failed = @($results | Where-Object { (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).failed })
-        $status = "- ``$project``: $($results.Count - $failed.Count) of $($batch.Count) target(s) passed"
+        # A failed target with failing inputs is a defect of the library. A failed target without any (an error of
+        # dotnet fuzz) is an error of the campaign, which run-fuzz.ps1 reports by its exit code
+        $failed = @($results | Where-Object { $_.Result.failed -and @($_.Result.inputs).Count -gt 0 })
+        $newFailures = @($failed | Where-Object { -not $reported.Contains("$project/$($_.Result.target)") })
+        $passed = @($results | Where-Object { -not $_.Result.failed }).Count
+        $status = "- ``$project``: $passed of $($batch.Count) target(s) passed"
         if ($failed.Count -gt $newFailures.Count) {
             $status += ", $($failed.Count - $newFailures.Count) failed again (already reported)"
         }
 
         if ($newFailures.Count -gt 0) {
-            $status += ", $($newFailures.Count) failed ($(($newFailures | ForEach-Object { $_.Directory.Name }) -join ', '))"
+            $status += ", $($newFailures.Count) failed ($(($newFailures | ForEach-Object { $_.Result.target }) -join ', '))"
             $staging = Join-Path $batchDirectory 'report'
-            foreach ($file in $newFailures) {
+            foreach ($failure in $newFailures) {
                 # The report reads result.json and failure.md
-                $destination = New-Item -ItemType Directory -Path (Join-Path $staging $file.Directory.Name) -Force
-                Get-ChildItem $file.Directory.FullName -File | Where-Object Name -cin 'result.json', 'failure.md' | Copy-Item -Destination $destination.FullName
-                [void]$reported.Add("$project/$($file.Directory.Name)")
-                $failures.Add("$project/$($file.Directory.Name)")
+                $destination = New-Item -ItemType Directory -Path (Join-Path $staging $failure.Directory.Name) -Force
+                Get-ChildItem $failure.Directory.FullName -File | Where-Object Name -cin 'result.json', 'failure.md' | Copy-Item -Destination $destination.FullName
+                [void]$reported.Add("$project/$($failure.Result.target)")
+                $failures.Add("$project/$($failure.Result.target)")
             }
 
             $reportArguments = @{
@@ -306,7 +329,8 @@ try {
             }
 
             if ($DryRun) {
-                $reportArguments.DryRunDirectory = Join-Path $campaignDirectory 'issues' $project
+                # The report names its files issue-1.md, issue-2.md...: a directory per batch
+                $reportArguments.DryRunDirectory = Join-Path $campaignDirectory 'issues' "$batchIndex-$project"
             }
 
             try {
@@ -341,5 +365,7 @@ try {
     }
 }
 finally {
-    Remove-Item -LiteralPath $lockFile -Force -ErrorAction Ignore
+    # Emptied but not deleted: another campaign may open it as soon as it is closed, and must not lose it
+    $lock.SetLength(0)
+    $lock.Dispose()
 }

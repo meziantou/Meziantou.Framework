@@ -443,7 +443,8 @@ internal sealed partial class CssRuleParser
         CssParser.ConsumeBlockContents(new CssComponentValueStream(block), nodes);
         List<CssDeclarationEntry>? nested = null;
         var index = new DeclarationBlockIndex();
-        var nestedIndex = new DeclarationBlockIndex();
+        // Created with the first CSSNestedDeclarations rule: most blocks have no nested rule
+        DeclarationBlockIndex? nestedIndex = null;
         foreach (var node in nodes)
         {
             if (node is CssDeclaration declaration)
@@ -457,6 +458,7 @@ internal sealed partial class CssRuleParser
                     if (nested is null)
                     {
                         nested = [];
+                        nestedIndex ??= new DeclarationBlockIndex();
                         parent.AddChildRule(new CssNestedDeclarations(nested));
                     }
 
@@ -471,7 +473,7 @@ internal sealed partial class CssRuleParser
                 // A CSSNestedDeclarations rule is created for the declarations after this rule
                 if (nested is not null)
                 {
-                    nestedIndex.Complete(nested);
+                    nestedIndex!.Complete(nested);
                 }
 
                 nested = null;
@@ -487,7 +489,7 @@ internal sealed partial class CssRuleParser
 
         if (nested is not null)
         {
-            nestedIndex.Complete(nested);
+            nestedIndex!.Complete(nested);
         }
 
         // Remove the empty nested declarations (e.g. only invalid declarations)

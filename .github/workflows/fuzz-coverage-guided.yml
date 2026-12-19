@@ -1,5 +1,5 @@
 # Weekly coverage-guided fuzzing of the fuzz projects (fuzz/*.Fuzz, see fuzz/README.md). Each schedule fuzzes the projects
-# of its night (FUZZ_PROJECTS); a manual run fuzzes one component, or all of them. eng/run-fuzz.ps1 runs dotnet fuzz
+# of its night (fuzz/fuzz-projects.json); a manual run fuzzes one component, or all of them. eng/run-fuzz.ps1 runs dotnet fuzz
 # (Meziantou.FuzzTesting) on every target of a project, on x64 and on arm64, so that the hardware intrinsics paths of both
 # (SSE/AVX and AdvSimd) are fuzzed. The corpus each target reaches is kept in an artifact (save-corpus), which the next
 # campaign restores, so every campaign starts where the previous one stopped. It writes a result.json and a failure.md file
@@ -137,105 +137,6 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
   DOTNET_NOLOGO: true
   FUZZ_DURATION_SECONDS: ${{ inputs.duration_seconds || 300 }}
-  # Every fuzz/*.Fuzz project, the component label of its issues, and the night of its weekly campaign (0 is Sunday, see
-  # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and gets an option
-  # of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
-  FUZZ_PROJECTS: |
-    [
-      { "project": "Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", "component": "aspnetcore-authentication-httpbasic", "day": 6 },
-      { "project": "Meziantou.AspNetCore.Components.Fuzz",         "component": "aspnetcore-components", "day": 2 },
-      { "project": "Meziantou.AspNetCore.Testing.Fuzz",            "component": "aspnetcore-testing",    "day": 4 },
-      { "project": "Meziantou.FileReferencer.Fuzz",                "component": "file-referencer",       "day": 0 },
-      { "project": "Meziantou.Framework.AnsiFormatting.Fuzz",       "component": "ansi-formatting",       "day": 0 },
-      { "project": "Meziantou.Framework.Assertions.Fuzz",          "component": "assertions",            "day": 1 },
-      { "project": "Meziantou.Framework.AtlassianDataFormat.Fuzz", "component": "atlassian-data-format", "day": 4 },
-      { "project": "Meziantou.Framework.Avatar.Fuzz",              "component": "avatar",                "day": 2 },
-      { "project": "Meziantou.Framework.Barcodes.Fuzz",            "component": "barcodes",              "day": 5 },
-      { "project": "Meziantou.Framework.Bencode.Fuzz",             "component": "bencode",               "day": 2 },
-      { "project": "Meziantou.Framework.BloomFilters.Fuzz",        "component": "bloomfilter",           "day": 6 },
-      { "project": "Meziantou.Framework.ByteSize.Fuzz",            "component": "byte-size",             "day": 4 },
-      { "project": "Meziantou.Framework.Charts.Fuzz",              "component": "charts",                "day": 1 },
-      { "project": "Meziantou.Framework.CodeDom.Fuzz",             "component": "codedom",               "day": 2 },
-      { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
-      { "project": "Meziantou.Framework.CommandLine.Fuzz",         "component": "command-line",          "day": 1 },
-      { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5, "shards": 2 },
-      { "project": "Meziantou.Framework.Csv.Fuzz",                 "component": "csv",                   "day": 3 },
-      { "project": "Meziantou.Framework.DependencyScanning.Fuzz",  "component": "dependency-scanning",   "day": 0 },
-      { "project": "Meziantou.Framework.Diagrams.Fuzz",            "component": "diagrams",              "day": 2 },
-      { "project": "Meziantou.Framework.Dns.Fuzz",                 "component": "dns",                   "day": 0 },
-      { "project": "Meziantou.Framework.Email.Fuzz",               "component": "email",                 "day": 2 },
-      { "project": "Meziantou.Framework.FastEnumGenerator.Fuzz",   "component": "fast-enum-generator",   "day": 4 },
-      { "project": "Meziantou.Framework.FileConversion.Tool.Fuzz", "component": "file-conversion",       "day": 1 },
-      { "project": "Meziantou.Framework.Fonts.Fuzz",               "component": "fonts",                 "day": 2 },
-      { "project": "Meziantou.Framework.Fuzz",                     "component": "framework",             "day": 0 },
-      { "project": "Meziantou.Framework.Geo.Fuzz",                 "component": "geo",                   "day": 6 },
-      { "project": "Meziantou.Framework.Geo.GeoPackage.Fuzz",      "component": "geo-geopackage",        "day": 5 },
-      { "project": "Meziantou.Framework.Geo.GeoParquet.Fuzz",      "component": "geo-geoparquet",        "day": 6 },
-      { "project": "Meziantou.Framework.Geo.Maps.Fuzz",            "component": "geo-maps",              "day": 5 },
-      { "project": "Meziantou.Framework.Globalization.Dates.Fuzz", "component": "globalization-dates", "day": 5 },
-      { "project": "Meziantou.Framework.Globalization.DisplayNames.Fuzz", "component": "globalization-display-names", "day": 1 },
-      { "project": "Meziantou.Framework.Globalization.Lists.Fuzz",  "component": "globalization-lists",   "day": 0 },
-      { "project": "Meziantou.Framework.Globalization.Locales.Fuzz", "component": "globalization-locales", "day": 6 },
-      { "project": "Meziantou.Framework.Globalization.PluralRules.Fuzz", "component": "globalization-plural-rules", "day": 4 },
-      { "project": "Meziantou.Framework.Globalization.RelativeTime.Fuzz", "component": "globalization-relative-time", "day": 3 },
-      { "project": "Meziantou.Framework.Globalization.Units.Fuzz",  "component": "globalization-units",   "day": 2 },
-      { "project": "Meziantou.Framework.Globbing.Fuzz",            "component": "globbing",              "day": 0 },
-      { "project": "Meziantou.Framework.Graphviz.Fuzz",            "component": "graphviz",              "day": 3 },
-      { "project": "Meziantou.Framework.Hashing.Fuzz",             "component": "hashing",               "day": 0 },
-      { "project": "Meziantou.Framework.HtmlSanitizer.Fuzz",       "component": "html-sanitizer",        "day": 1 },
-      { "project": "Meziantou.Framework.HtmlToMarkdown.Fuzz",      "component": "html-to-markdown",      "day": 1 },
-      { "project": "Meziantou.Framework.Http.Caching.Fuzz",        "component": "http-caching",          "day": 2 },
-      { "project": "Meziantou.Framework.Http.Fuzz",                "component": "http",                  "day": 3 },
-      { "project": "Meziantou.Framework.Http.Htpasswd.Fuzz",       "component": "htpasswd",              "day": 1 },
-      { "project": "Meziantou.Framework.Http.Recording.Fuzz",      "component": "http-recording",        "day": 2 },
-      { "project": "Meziantou.Framework.HumanReadableSerializer.Fuzz", "component": "human-readable-serializer", "day": 6 },
-      { "project": "Meziantou.Framework.Imaging.Fuzz",             "component": "imaging",               "day": 4, "shards": 4 },
-      { "project": "Meziantou.Framework.Imaging.VectorGraphics.Fuzz", "component": "imaging-vector-graphics", "day": 1 },
-      { "project": "Meziantou.Framework.JavaScriptEngine.Fuzz",     "component": "javascript-engine",     "day": 6 },
-      { "project": "Meziantou.Framework.JsonPath.Fuzz",            "component": "jsonpath",              "day": 1 },
-      { "project": "Meziantou.Framework.Language.Fuzz",            "component": "language",              "day": 2 },
-      { "project": "Meziantou.Framework.Markdown.Fuzz",            "component": "markdown",              "day": 2 },
-      { "project": "Meziantou.Framework.MediaTags.Fuzz",           "component": "media-tags",            "day": 3 },
-      { "project": "Meziantou.Framework.MsQuic.Fuzz",              "component": "msquic",                "day": 4 },
-      { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
-      { "project": "Meziantou.Framework.OpenTelemetryCollector.Fuzz", "component": "opentelemetry-collector", "day": 4 },
-      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 3 },
-      { "project": "Meziantou.Framework.Pdf.TrustedLists.Fuzz",    "component": "pdf-trusted-lists",     "day": 3 },
-      { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
-      { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
-      { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },
-      { "project": "Meziantou.Framework.PublicApiGenerator.Fuzz",  "component": "public-api-generator",  "day": 5 },
-      { "project": "Meziantou.Framework.RelativeDate.Fuzz",        "component": "relative-date",         "day": 3 },
-      { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },
-      { "project": "Meziantou.Framework.Roslyn.Fuzz",              "component": "roslyn",                "day": 5 },
-      { "project": "Meziantou.Framework.Scheduling.Fuzz",          "component": "scheduling",            "day": 3 },
-      { "project": "Meziantou.Framework.SimpleQueryLanguage.Fuzz", "component": "simple-query-language", "day": 1 },
-      { "project": "Meziantou.Framework.Slug.Fuzz",                "component": "slug",                  "day": 6 },
-      { "project": "Meziantou.Framework.SnapshotTesting.Imaging.Fuzz", "component": "snapshot-testing-imaging", "day": 5 },
-      { "project": "Meziantou.Framework.SyntaxHighlighting.Fuzz",  "component": "syntax-highlighting",   "day": 3 },
-      { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },
-      { "project": "Meziantou.Framework.TdsServer.Fuzz",           "component": "tds-server",            "day": 4 },
-      { "project": "Meziantou.Framework.Templating.Fuzz",          "component": "templating",            "day": 5 },
-      { "project": "Meziantou.Framework.Temporal.Fuzz",            "component": "temporal",              "day": 5 },
-      { "project": "Meziantou.Framework.TemporaryContainers.Fuzz", "component": "temporary-containers",  "day": 1 },
-      { "project": "Meziantou.Framework.TextDiff.Fuzz",            "component": "text-diff",             "day": 0 },
-      { "project": "Meziantou.Framework.Toml.Fuzz",                "component": "toml",                  "day": 4 },
-      { "project": "Meziantou.Framework.TypeConverter.Fuzz",       "component": "type-converter",        "day": 3 },
-      { "project": "Meziantou.Framework.Unicode.Dictionaries.Fuzz", "component": "unicode-dictionaries", "day": 5 },
-      { "project": "Meziantou.Framework.Unicode.Fuzz",             "component": "unicode",               "day": 6 },
-      { "project": "Meziantou.Framework.Uri.Fuzz",                 "component": "uri",                   "day": 4 },
-      { "project": "Meziantou.Framework.VectorGraphics.Fuzz",      "component": "vector-graphics",       "day": 3 },
-      { "project": "Meziantou.Framework.Versioning.Fuzz",          "component": "versioning",            "day": 4 },
-      { "project": "Meziantou.Framework.WasmEngine.Fuzz",          "component": "wasm-engine",           "day": 6 },
-      { "project": "Meziantou.Framework.WasmEngine.Wasi.Fuzz",     "component": "wasm-engine-wasi",      "day": 2 },
-      { "project": "Meziantou.Framework.WebPlatform.DevTools.Fuzz", "component": "webplatform-devtools",  "day": 3 },
-      { "project": "Meziantou.Framework.WebPlatform.Fuzz",         "component": "webplatform",           "day": 5, "shards": 5 },
-      { "project": "Meziantou.Framework.WebPlatform.JavaScript.Fuzz", "component": "webplatform-javascript", "day": 6 },
-      { "project": "Meziantou.Framework.WebPlatform.SystemCodecs.Fuzz", "component": "webplatform-systemcodecs", "day": 6 },
-      { "project": "Meziantou.Framework.WebTransport.Fuzz",        "component": "webtransport",          "day": 5 },
-      { "project": "Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz", "component": "mark-of-the-web",     "day": 3 },
-      { "project": "Meziantou.Framework.Yaml.Fuzz",                "component": "yaml",                  "day": 6 }
-    ]
 
 defaults:
   run:
@@ -250,13 +151,20 @@ jobs:
       projects: ${{ steps.select.outputs.projects }}
       shards: ${{ steps.select.outputs.shards }}
     steps:
+      # Every fuzz/*.Fuzz project, the component label of its issues, and the night of its weekly campaign (0 is Sunday, see
+      # the schedules). The campaigns of a night run at 3:00: a new project takes a night with the fewest, and gets an option
+      # of the component input (Meziantou.Framework.Fuzzing.Tests checks both).
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: fuzz/fuzz-projects.json
+          sparse-checkout-cone-mode: false
       - id: select
         name: Select the projects
         env:
           COMPONENT: ${{ inputs.component }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          $projects = @($env:FUZZ_PROJECTS | ConvertFrom-Json)
+          $projects = @(Get-Content -LiteralPath fuzz/fuzz-projects.json -Raw | ConvertFrom-Json)
           $selected = @(switch ($env:GITHUB_EVENT_NAME) {
             # The cron expression of the schedule, whose day of the week is the night of the projects
             'schedule' { $projects | Where-Object { "$($_.day)" -eq ($env:SCHEDULE -split ' ')[-1] } }

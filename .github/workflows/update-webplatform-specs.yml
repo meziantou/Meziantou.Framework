@@ -23,8 +23,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 180
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +42,9 @@ jobs:
             failure: The tests of Meziantou.Framework.WebPlatform fail, or a test that does not pass has no reason in `wpt-reasons.json`
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # The branch is pushed with the token of the GitHub App ($/.github/actions/open-pull-request)
+          persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
       - name: Restore the external test suites
@@ -67,8 +69,11 @@ jobs:
         uses: $/.github/actions/publish-test-corpora
         with:
           command: ./eng/webplatform/fetch-tests.sh --publish
-          token: ${{ secrets.TEST_CORPUS_TOKEN }}
-      - name: Open a pull request
+          lock: eng/webplatform/corpus.mirror.json
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: Commit the update
+        id: commit
         run: |
           $checksPassed = '${{ steps.update.outputs.checks-passed }}' -eq 'True'
           git add .
@@ -82,34 +87,27 @@ jobs:
             exit 0
           }
 
-          $branch = "${{ matrix.branch }}"
           $title = "${{ matrix.title }}"
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
-          git checkout -b $branch
           git commit -m $title
-          git push origin $branch --force
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           $body = '${{ matrix.description }}'
           if (-not $checksPassed) {
             $body += "`n`n**" + '${{ matrix.failure }}' + "**: see the output of the run."
           }
           $body += "`n`nCreated by: $runUrl"
-
-          # The branch is reused every week, so update the pull request when one is already open
-          # --head also matches the pull requests from forks that use the same branch name
-          $openPr = gh pr list --head $branch --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
-          if ($openPr) {
-            gh pr edit $openPr --title $title --body $body
-            if ($checksPassed) {
-              gh pr ready $openPr
-            } else {
-              gh pr ready $openPr --undo
-            }
-          } elseif ($checksPassed) {
-            gh pr create --title $title --body $body --base main --head $branch
-          } else {
-            gh pr create --title $title --body $body --base main --head $branch --draft
-          }
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
+          "updated=true" >> $env:GITHUB_OUTPUT
+          "draft=$(if ($checksPassed) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
+      - name: Open a pull request
+        if: steps.commit.outputs.updated == 'true'
+        uses: $/.github/actions/open-pull-request
+        with:
+          branch: ${{ matrix.branch }}
+          title: ${{ matrix.title }}
+          body-file: ${{ runner.temp }}/pull-request-body.md
+          draft: ${{ steps.commit.outputs.draft }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}

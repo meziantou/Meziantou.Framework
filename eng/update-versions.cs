@@ -8,7 +8,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Meziantou.Framework;
 
-var createPullRequest = false;
+var commitChanges = false;
 var forceBumpAll = false;
 var since = "2 weeks ago";
 
@@ -17,15 +17,15 @@ for (var i = 0; i < args.Length; i++)
     switch (args[i])
     {
         case "--help" or "-h":
-            Console.WriteLine("Usage: dotnet run update-versions.cs [-- --create-pull-request --force-bump-all --since <date>]");
+            Console.WriteLine("Usage: dotnet run update-versions.cs [-- --commit --force-bump-all --since <date>]");
             Console.WriteLine("Bumps package versions based on git commit history.");
             Console.WriteLine("Options:");
-            Console.WriteLine("  --create-pull-request      Create or update a GitHub pull request");
+            Console.WriteLine("  --commit                   Commit the changes (bump-versions.yml pushes the commit to main)");
             Console.WriteLine("  --force-bump-all           Bump all packable package versions");
             Console.WriteLine("  --since <date>             Analyze every commit newer than <date> (default: 2 weeks ago)");
             return 0;
-        case "--create-pull-request":
-            createPullRequest = true;
+        case "--commit":
+            commitChanges = true;
             break;
         case "--force-bump-all":
             forceBumpAll = true;
@@ -291,7 +291,7 @@ foreach (var csproj in projectsToUpdate.Keys.ToList())
 }
 
 var updated = false;
-var prMessage = new StringBuilder();
+var versionSummary = new StringBuilder();
 
 foreach (var (csproj, info) in projectsToUpdate.OrderBy(kv => kv.Key, StringComparer.Ordinal))
 {
@@ -299,30 +299,30 @@ foreach (var (csproj, info) in projectsToUpdate.OrderBy(kv => kv.Key, StringComp
     {
         updated = true;
 
-        if (prMessage.Length > 0)
+        if (versionSummary.Length > 0)
         {
-            prMessage.Append('\n');
+            versionSummary.Append('\n');
         }
 
         var packageName = Path.GetFileNameWithoutExtension(csproj);
-        prMessage.Append($"## {packageName}\n");
+        versionSummary.Append($"## {packageName}\n");
 
         if (info.ForceUpdated)
         {
-            prMessage.Append("- Forced version update\n");
+            versionSummary.Append("- Forced version update\n");
         }
         else if (info.UpdatedDueToDependency)
         {
-            prMessage.Append($"- Updated due to dependency on {info.DependencySource}\n");
+            versionSummary.Append($"- Updated due to dependency on {info.DependencySource}\n");
         }
         else
         {
             foreach (var commit in info.Commits.Distinct(StringComparer.Ordinal))
             {
-                // Only the subject: commit bodies are long enough that including them blows past the pull request body limit
+                // Only the subject: the summary lists every commit of every package, so the bodies would make it unreadable
                 var message = RunAndCapture("git", ["log", "--format=%s", "-n", "1", commit]);
                 message = Regex.Replace(message, @"\s+", " ", RegexOptions.NonBacktracking).Trim();
-                prMessage.Append($"- {commit}: {message}\n");
+                versionSummary.Append($"- {commit}: {message}\n");
             }
         }
     }
@@ -330,35 +330,16 @@ foreach (var (csproj, info) in projectsToUpdate.OrderBy(kv => kv.Key, StringComp
 
 if (updated)
 {
-    var prBody = TruncatePullRequestBody(prMessage.ToString());
-    Console.WriteLine(prBody);
+    var summary = versionSummary.ToString();
+    Console.WriteLine(summary);
 
-    if (createPullRequest)
+    if (commitChanges)
     {
-        Console.WriteLine("Commiting changes");
+        Console.WriteLine("Committing changes");
         RunProcess("git", ["config", "--global", "user.email", "git@meziantou.net"]);
         RunProcess("git", ["config", "--global", "user.name", "meziantou"]);
         RunProcess("git", ["add", "."]);
-        RunProcess("git", ["commit", "-m", $"Bump package versions\n\n{prBody}"]);
-
-        Console.WriteLine("Pushing changes");
-        RunProcess("git", ["push", "origin", "HEAD:generated/bump-package-versions", "--force"]);
-
-        Thread.Sleep(10000);
-
-        Console.WriteLine("Listing existing pull requests");
-        // --head also matches the pull requests from forks that use the same branch name
-        var prNumber = RunAndCapture("gh", ["pr", "list", "--repo", "meziantou/meziantou.framework", "--head", "generated/bump-package-versions", "--state", "open", "--json", "number,isCrossRepository", "--jq", "[.[] | select(.isCrossRepository | not)][0].number // empty"]).Trim();
-        if (prNumber.Length > 0)
-        {
-            Console.WriteLine($"Editing existing pull request {prNumber}");
-            RunProcess("gh", ["pr", "edit", prNumber, "--title", "Bump package versions", "--body", prBody]);
-        }
-        else
-        {
-            Console.WriteLine("Creating new pull request");
-            RunProcess("gh", ["pr", "create", "--title", "Bump package versions", "--body", prBody, "--base", "main", "--head", "generated/bump-package-versions"]);
-        }
+        RunProcess("git", ["commit", "-m", $"Bump package versions\n\n{summary}"]);
     }
 }
 else
@@ -611,22 +592,6 @@ static void RunProcess(string fileName, string[] arguments)
 }
 
 static FullPath GetRepositoryRoot() => FullPath.CurrentDirectory().FindRequiredGitRepositoryRoot();
-
-static string TruncatePullRequestBody(string body)
-{
-    // GitHub rejects a pull request body longer than 65536 characters
-    const int MaximumLength = 65536;
-    const string TruncationNotice = "\n_The list of commits is truncated because the pull request body exceeds the maximum length allowed by GitHub._\n";
-
-    if (body.Length <= MaximumLength)
-        return body;
-
-    var length = MaximumLength - TruncationNotice.Length;
-    var lastLineBreak = body.AsSpan(0, length).LastIndexOf('\n');
-    length = lastLineBreak > 0 ? lastLineBreak + 1 : char.IsHighSurrogate(body[length - 1]) ? length - 1 : length;
-
-    return string.Concat(body[..length], TruncationNotice);
-}
 
 internal sealed class CsprojInfo
 {

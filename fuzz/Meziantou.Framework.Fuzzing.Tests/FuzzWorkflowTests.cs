@@ -9,7 +9,8 @@ public sealed class FuzzWorkflowTests
     [Fact]
     public void EveryFuzzProjectIsFuzzedWeekly()
     {
-        // Each project is in the table of the workflow, with the component label of its issues, which a manual run can select
+        // Each project is in fuzz/fuzz-projects.json, with the component label of its issues, which a manual run of the
+        // workflow can select
         var projects = GetProjects("*.Fuzz");
         var table = FuzzCampaigns.ReadAll();
         Assert.Equal(projects, table.Select(campaign => campaign.Project).Order(StringComparer.Ordinal));

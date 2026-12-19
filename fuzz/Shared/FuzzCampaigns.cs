@@ -2,27 +2,21 @@ using System.Text.Json;
 
 namespace Meziantou.Framework.Fuzzing.Tests;
 
-/// <summary>The weekly campaigns of the fuzz projects (.github/workflows/fuzz-coverage-guided.yml).</summary>
+/// <summary>The weekly campaigns of the fuzz projects (.github/workflows/fuzz-coverage-guided.yml), listed in fuzz/fuzz-projects.json.</summary>
 internal static class FuzzCampaigns
 {
     public const string WorkflowName = "fuzz-coverage-guided.yml";
+
+    public const string ProjectsFileName = "fuzz-projects.json";
 
     public static string RepositoryRoot { get; } = GetRepositoryRoot();
 
     public static string WorkflowsDirectory => Path.Combine(RepositoryRoot, ".github", "workflows");
 
-    /// <summary>Reads the <c>FUZZ_PROJECTS</c> JSON array of the workflow.</summary>
+    /// <summary>Reads fuzz/fuzz-projects.json, which the workflow and eng/run-fuzz-campaign.ps1 read.</summary>
     public static IReadOnlyList<FuzzCampaign> ReadAll()
     {
-        const string Start = "\n  FUZZ_PROJECTS: |\n";
-        const string End = "\n    ]\n";
-        var workflow = File.ReadAllText(Path.Combine(WorkflowsDirectory, WorkflowName)).ReplaceLineEndings("\n");
-        var start = workflow.IndexOf(Start, StringComparison.Ordinal);
-        Assert.True(start >= 0, "FUZZ_PROJECTS not found");
-        var end = workflow.IndexOf(End, start, StringComparison.Ordinal);
-        Assert.True(end >= 0, "End of FUZZ_PROJECTS not found");
-
-        using var document = JsonDocument.Parse(workflow[(start + Start.Length)..(end + End.Length)]);
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "fuzz", ProjectsFileName)));
         return [.. document.RootElement.EnumerateArray().Select(project => new FuzzCampaign(
             project.GetProperty("project").GetString()!,
             project.GetProperty("component").GetString()!,

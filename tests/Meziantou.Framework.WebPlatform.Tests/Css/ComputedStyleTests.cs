@@ -1070,6 +1070,8 @@ public sealed class ComputedStyleTests : IDisposable
     [Theory]
     [InlineData("<div id=target style='--x: if(style(random(0, 1) = random(0, 1)): same; else: different)'></div>", "different")] // The random() functions of an if() condition are keyed by property and index
     [InlineData("<div id=target style='--x: if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): same; else: different)'></div>", "same")]
+    [InlineData("<div id=target style='--x: random(if(style(random(0, 1) = random(0, 1)): 1; else: 2), 3)'></div>", "random(2, 3)")] // The if() functions of the arguments of a random() are substituted in the property (https://github.com/meziantou/Meziantou.Framework/issues/6678)
+    [InlineData("<div id=target style='--x: random(if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): 1; else: 2), 3)'></div>", "random(1, 3)")]
     [InlineData("<div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "yes")] // The quirky lengths are valid in quirks mode
     [InlineData("<!doctype html><div id=target style='--x: if(supports(width: 30): yes; else: no)'></div>", "no")]
     [InlineData("<div id=target style='--x: if(supports(color: ff0000): yes; else: no)'></div>", "yes")]

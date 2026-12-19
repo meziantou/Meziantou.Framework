@@ -231,9 +231,11 @@ internal static class CssRandom
                 }
 
                 case CssFunction function when mode == AssignMode.Count && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "random"):
-                    // The random() functions of the arguments are counted too
+                    // The random() functions of the arguments are counted too. The if() functions of the arguments are substituted
+                    // in the property too: the random() functions of their conditions are spliced
+                    // (https://github.com/meziantou/Meziantou.Framework/issues/6678)
                     index++;
-                    Assign(property, function.Value, invocation, ref index, AssignMode.Count, splices: null);
+                    Assign(property, function.Value, invocation, ref index, AssignMode.Count, splices);
                     result.Add(function);
                     break;
 

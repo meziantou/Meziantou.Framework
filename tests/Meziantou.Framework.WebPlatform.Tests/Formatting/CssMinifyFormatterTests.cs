@@ -17,6 +17,7 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a :is(calc(2px + 2em), b + .5, c + d) { color: red }", "a :is(calc(2px + 2em),b + .5,c+d){color:red}")] // "+2em" is a dimension (fuzz regression)
     [InlineData("a > b:is(()(m  +  ()), c + d) { color: red }", "a>b:is(()(m  +  ()),c+d){color:red}")] // An invalid selector is serialized as written (fuzz regression)
     [InlineData("a:where(c + d, :not(e > f) ( g ~ h )) { color: red }", "a:where(c+d,:not(e > f) ( g ~ h )){color:red}")]
+    [InlineData("@scope (:is(.a > b, m  +  ())) to (:where(c ~ d, e  +  ())) { b { color: red } }", "@scope (:is(.a>b,m  +  ())) to (:where(c ~ d,e  +  ())){b{color:red}}")]
     // Declarations
     [InlineData("a { color: red; margin: 0 auto !important; }", "a{color:red;margin:0px auto!important}")]
     [InlineData("a { font: 12px / 1.5 \"Times New Roman\", serif }", "a{font:12px/1.5 Times New Roman,serif}")]

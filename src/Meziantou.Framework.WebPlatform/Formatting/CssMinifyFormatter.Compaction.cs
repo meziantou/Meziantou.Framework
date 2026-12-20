@@ -22,7 +22,8 @@ public sealed partial class CssMinifyFormatter
     /// Writes <paramref name="text"/> without the whitespace that is not needed: the leading and trailing whitespace, and the
     /// whitespace after a comma or an opening bracket, before a comma or a closing bracket, and around the delimiters that
     /// separate the tokens in the kind of text. The text of the other tokens and the comments between two tokens are written
-    /// as is, so the text is parsed to the same tokens. The text in <paramref name="keptRanges"/> is written as is.
+    /// as is, so the text is parsed to the same tokens. The text in <paramref name="keptRanges"/>, whose ranges are sorted and do
+    /// not overlap, is written as is.
     /// </summary>
     internal static void WriteCompacted(TextWriter output, string text, CssTextKind kind, bool shortenColors, bool removeLeadingZeros, List<Range>? keptRanges = null)
     {
@@ -59,6 +60,7 @@ public sealed partial class CssMinifyFormatter
         // The end of the last token written, and its last character
         var position = -1;
         var lastChar = '\0';
+        var rangeIndex = 0;
         for (var i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
@@ -70,7 +72,7 @@ public sealed partial class CssMinifyFormatter
                 lastChar = input[token.Start - 1];
             }
 
-            if (keptRanges is not null && IsInRange(keptRanges, token, input.Length))
+            if (keptRanges is not null && IsInRange(keptRanges, ref rangeIndex, token))
             {
                 output.Write(input.AsSpan(token.Start, token.End - token.Start));
                 lastChar = input[token.End - 1];
@@ -148,17 +150,18 @@ public sealed partial class CssMinifyFormatter
         }
     }
 
-    /// <summary>Whether <paramref name="token"/> is in one of the ranges of the text of length <paramref name="length"/>.</summary>
-    private static bool IsInRange(List<Range> ranges, CssToken token, int length)
+    /// <summary>
+    /// Whether <paramref name="token"/> is in one of the sorted <paramref name="ranges"/>. The tokens are read in order:
+    /// <paramref name="rangeIndex"/> skips the ranges that end before the token, so that each range is skipped once.
+    /// </summary>
+    private static bool IsInRange(List<Range> ranges, ref int rangeIndex, CssToken token)
     {
-        foreach (var range in ranges)
+        while (rangeIndex < ranges.Count && ranges[rangeIndex].End.Value <= token.Start)
         {
-            var (offset, rangeLength) = range.GetOffsetAndLength(length);
-            if (token.Start >= offset && token.End <= offset + rangeLength)
-                return true;
+            rangeIndex++;
         }
 
-        return false;
+        return rangeIndex < ranges.Count && token.Start >= ranges[rangeIndex].Start.Value && token.End <= ranges[rangeIndex].End.Value;
     }
 
     /// <summary>Whether the whitespace between <paramref name="previous"/> and <paramref name="next"/> can be removed without changing the meaning of the text.</summary>

@@ -2081,6 +2081,8 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("filter: blur(0) grayscale(300%) drop-shadow(1px 2px red)", "filter", "blur(0px) grayscale(100%) drop-shadow(red 1px 2px)", "blur(0px) grayscale(1) drop-shadow(rgb(255, 0, 0) 1px 2px 0px)")]
     [InlineData("backdrop-filter: brightness() hue-rotate(0)", "backdrop-filter", "brightness() hue-rotate(0deg)", "brightness(1) hue-rotate(0deg)")]
     [InlineData("filter: blur(-1px)", "filter", "", "none")]
+    [InlineData("background-image: linear-gradient(in srgb, light-dark(red, blue), white)", "background-image", "linear-gradient(in srgb, light-dark(red, blue), white)", "linear-gradient(rgb(255, 0, 0), rgb(255, 255, 255))")]
+    [InlineData("background-image: radial-gradient(in srgb at center, light-dark(red, blue), white)", "background-image", "radial-gradient(in srgb, light-dark(red, blue), white)", "radial-gradient(rgb(255, 0, 0), rgb(255, 255, 255))")]
     [InlineData("background-image: radial-gradient(farthest-corner at center, red, blue)", "background-image", "radial-gradient(red, blue)", "radial-gradient(rgb(255, 0, 0), rgb(0, 0, 255))")]
     [InlineData("background-image: conic-gradient(in lab at left 10px top 50%, red, blue)", "background-image", "conic-gradient(at left 10px top 50% in lab, red, blue)", "conic-gradient(at 10px 50% in lab, rgb(255, 0, 0), rgb(0, 0, 255))")]
     [InlineData("background-image: radial-gradient(circle 10px at bottom 10% right 20%, red, blue)", "background-image", "radial-gradient(10px at right 20% bottom 10%, red, blue)", "radial-gradient(10px at 80% 90%, rgb(255, 0, 0), rgb(0, 0, 255))")]

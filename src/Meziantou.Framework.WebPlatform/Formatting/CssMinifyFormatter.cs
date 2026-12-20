@@ -60,17 +60,59 @@ public sealed partial class CssMinifyFormatter : CssFormatter
                 _ => CssTextKind.Prelude,
             };
 
-            // The invalid selectors of a forgiving selector list (e.g. ":is(m +())") are serialized as written: their whitespace
-            // is kept, so that the selector is serialized the same after minification (fuzz regression)
-            if (rule is CssStyleRule styleRule && styleRule.Selectors.ContainsUnparsedSelectors())
+            WriteCompacted(Output, prelude, kind, shortenColors: false, removeLeadingZeros: false, GetUnparsedSelectorRanges(rule, prelude));
+        }
+
+        /// <summary>
+        /// Returns the ranges of the prelude that hold the invalid selectors of a forgiving selector list (e.g. ":is(m +())"),
+        /// which are serialized as written: their whitespace is kept, so that the selector is serialized the same after
+        /// minification (fuzz regression). Returns null when the prelude has none, which is the usual case.
+        /// </summary>
+        private static List<Range>? GetUnparsedSelectorRanges(CssRule rule, string prelude)
+        {
+            List<Range>? ranges = null;
+            switch (rule)
             {
-                var unparsedRanges = new List<Range>();
-                prelude = SelectorSerializer.Serialize(styleRule.Selectors, unparsedRanges);
-                WriteCompacted(Output, prelude, kind, shortenColors: false, removeLeadingZeros: false, unparsedRanges);
-                return;
+                case CssStyleRule styleRule:
+                    AddRanges(styleRule.Selectors, offset: 0);
+                    break;
+
+                // "@scope (start) to (end)"
+                case CssScopeRule scopeRule:
+                    var offset = "@scope".Length;
+                    if (scopeRule.Start is not null)
+                    {
+                        offset += " (".Length;
+                        AddRanges(scopeRule.StartSelectors, offset);
+                        offset += scopeRule.Start.Length + ")".Length;
+                    }
+
+                    if (scopeRule.End is not null)
+                    {
+                        AddRanges(scopeRule.EndSelectors, offset + " to (".Length);
+                    }
+
+                    break;
             }
 
-            WriteCompacted(Output, prelude, kind, shortenColors: false, removeLeadingZeros: false);
+            return ranges;
+
+            void AddRanges(SelectorList? selectors, int offset)
+            {
+                if (selectors is null || !selectors.ContainsUnparsedSelectors())
+                    return;
+
+                var listRanges = new List<Range>();
+                var text = SelectorSerializer.Serialize(selectors, listRanges);
+                if (!prelude.AsSpan(offset).StartsWith(text, StringComparison.Ordinal))
+                    return;
+
+                ranges ??= [];
+                foreach (var range in listRanges)
+                {
+                    ranges.Add((range.Start.Value + offset)..(range.End.Value + offset));
+                }
+            }
         }
 
         protected override void WriteBlockStart(CssRule rule) => Output.Write('{');

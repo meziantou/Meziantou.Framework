@@ -1919,7 +1919,11 @@ public class ProcessWrapperTests
             ActivityStarted = _ =>
             {
                 if (throwInListener.Value)
+                {
+                    // The activity starts after the copy of the input: wait for its read, which the failure must end
+                    source.ReadStarted.Task.Wait(TimeSpan.FromMinutes(1));
                     throw new InvalidOperationException("listener failure");
+                }
             },
         };
         ActivitySource.AddActivityListener(listener);
@@ -2104,6 +2108,20 @@ public class ProcessWrapperTests
         // The writer cannot start, so the reader gets the end of its input
         var result = await WaitWithTimeoutAsync(reader);
         Assert.Empty(result.Output);
+    }
+
+    [Fact]
+    public async Task WithInputStream_StreamNullSharedByConcurrentExecutions_DoesNotThrow()
+    {
+        // Stream.Null has no content and no state, so sharing it is safe
+        using var firstProcess = FakeProcess.CreatePending(0);
+        using var secondProcess = FakeProcess.CreatePending(0);
+        var first = ProcessWrapper.Create("dummy").WithProcessFactory(new FakeProcessFactory(firstProcess)).WithInputStream(Stream.Null).ExecuteAsync();
+        var second = ProcessWrapper.Create("dummy").WithProcessFactory(new FakeProcessFactory(secondProcess)).WithInputStream(Stream.Null).ExecuteAsync();
+        firstProcess.Complete();
+        secondProcess.Complete();
+        await first;
+        await second;
     }
 
     [Fact]

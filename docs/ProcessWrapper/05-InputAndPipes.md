@@ -74,7 +74,7 @@ A [ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) keeps its source, so
 
 - A string, bytes and a file can be read again. Each execution reads the whole input from the start, including executions that run at the same time. A file is opened by each execution, so it sends the content of the file at that time.
 - A `Stream`, a `TextReader` and a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) can be read only once. The first execution consumes them, and the next executions get what remains, usually nothing. Before each execution, call [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream) with a new source.
-- Executions that run at the same time cannot share a `Stream` or a `TextReader`, even through sources created separately from it: while an execution reads it, starting another one throws an `InvalidOperationException`, before the process is started.
+- Executions that run at the same time cannot share a `Stream` or a `TextReader`, even through sources created separately from it: while an execution reads it, starting another one throws an `InvalidOperationException`, before the process is started. `Stream.Null` and `TextReader.Null` are the exception: they have no content, so executions can share them.
 
 ## Connect two processes
 

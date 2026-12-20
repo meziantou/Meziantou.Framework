@@ -97,17 +97,20 @@ public abstract class InputSource
     /// <summary>
     /// A source that can be read only once. Executions that run at the same time would split its content
     /// between them at random, and corrupt the state of the reader, so the second one is rejected. The flag
-    /// belongs to the stream or the reader, so sources created separately from the same one share it.
+    /// belongs to the stream or the reader, so sources created separately from the same one share it. Stream.Null and
+    /// TextReader.Null have no content and no state, so executions can share them.
     /// </summary>
     private abstract class ReadOnceInputSource(object resource) : InputSource
     {
         private static readonly ConditionalWeakTable<object, StrongBox<int>> InUseByResource = new();
 
-        private readonly StrongBox<int> _isInUse = InUseByResource.GetValue(resource, static _ => new StrongBox<int>());
+        private readonly StrongBox<int>? _isInUse = ReferenceEquals(resource, Stream.Null) || ReferenceEquals(resource, TextReader.Null) || ReferenceEquals(resource, StreamReader.Null)
+            ? null
+            : InUseByResource.GetValue(resource, static _ => new StrongBox<int>());
 
         internal sealed override InputSource OpenForExecution()
         {
-            if (Interlocked.Exchange(ref _isInUse.Value, 1) != 0)
+            if (_isInUse is not null && Interlocked.Exchange(ref _isInUse.Value, 1) != 0)
                 throw new InvalidOperationException("The input source is already read by an execution that is running. A source created from a Stream or a TextReader can be read only once, so executions that run at the same time cannot share it: call WithInputStream with a new source before each execution.");
 
             return this;
@@ -115,7 +118,10 @@ public abstract class InputSource
 
         internal sealed override void NotifyProcessCompleted()
         {
-            Volatile.Write(ref _isInUse.Value, 0);
+            if (_isInUse is not null)
+            {
+                Volatile.Write(ref _isInUse.Value, 0);
+            }
         }
     }
 

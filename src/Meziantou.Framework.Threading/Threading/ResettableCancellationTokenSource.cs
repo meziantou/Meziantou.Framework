@@ -110,6 +110,9 @@ public sealed class ResettableCancellationTokenSource : IDisposable, IAsyncDispo
     {
         lock (_lock)
         {
+            // A canceled source cannot be canceled again, so the pending delay is useless, and its timer would keep this
+            // instance alive until it elapses.
+            DisarmTimer();
             _cts.Cancel();
         }
     }
@@ -173,6 +176,7 @@ public sealed class ResettableCancellationTokenSource : IDisposable, IAsyncDispo
             if (_disposed || generation != _timerGeneration)
                 return;
 
+            DisarmTimer();
             _cts.Cancel();
         }
     }

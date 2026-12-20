@@ -192,6 +192,34 @@ public sealed class ResettableCancellationTokenSourceTests
     }
 
     [Fact]
+    public void Cancel_DisarmsThePendingCancelAfter()
+    {
+        var timeProvider = new ManualTimeProvider();
+        using var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        cts.CancelAfter(TimeSpan.FromDays(1));
+        var timer = Assert.Single(timeProvider.Timers);
+
+        cts.Cancel();
+
+        Assert.True(timer.IsDisposed);
+        Assert.True(cts.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void CancelAfter_ElapsedDelay_DisposesTheTimer()
+    {
+        var timeProvider = new ManualTimeProvider();
+        using var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+        var timer = Assert.Single(timeProvider.Timers);
+
+        timer.Fire();
+
+        Assert.True(timer.IsDisposed);
+        Assert.True(cts.IsCancellationRequested);
+    }
+
+    [Fact]
     public void CancelAfter_TimerFiringAfterDispose_DoesNothing()
     {
         var timeProvider = new ManualTimeProvider();

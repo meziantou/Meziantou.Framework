@@ -726,6 +726,13 @@ internal sealed class BoxFragment : Fragment
     /// </summary>
     internal int LayoutUse { get; set; }
 
+    /// <summary>
+    /// The last layout pass in which the layout result cache returned a fragment of the subtree of the fragment below its
+    /// children, to place it in another parent (<see cref="LayoutContext.Pass"/>): the fragment is not returned again in this
+    /// pass (see <see cref="LayoutResultCache.TryGet"/>).
+    /// </summary>
+    internal int DescendantTakenPass { get; set; }
+
     /// <summary>The constraints of a sticky positioned box, to compute its offset for any scroll position (#347), or null.</summary>
     public StickyPositionConstraints? StickyConstraints
     {

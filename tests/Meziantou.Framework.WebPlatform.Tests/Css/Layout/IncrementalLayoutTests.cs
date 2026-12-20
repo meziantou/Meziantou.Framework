@@ -356,6 +356,40 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_ColumnFlexItemMeasuredInThePass_KeepsTheFragmentsOfItsPreviousLayout()
+    {
+        // The column flex container measures its items, then lays them out: the measure of the div lays out the list again and
+        // places the list items of the previous pass in it, so the div of the previous pass, which the layout of the item could
+        // use again, holds a list whose list items are placed in another list
+        var document = _contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 400, Height = 300 } }).Navigate(_ => """
+            <!DOCTYPE html><style>body { margin: 4px } p { margin: 4px 0 } .g { display: grid; grid-template-columns: 1fr 80px; gap: 4px }
+            .f { display: flex; gap: 4px } .c { flex-direction: column } .x { flex: 1; min-width: 0 } .b { font-size: 24px }</style>
+            <body class=g><header>head</header><main id=main class=x><section id=s><p id=a>a a a</p><p id=b>b <span>c</span></p><div><p>d</p><ul><li>x<li>y</ul></div></section></main><aside><p>side text</p></aside>
+            """);
+        _contexts.EventLoop.RunUntilIdle();
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            // (the layout is verified when it is updated: the box tree is not built again between the changes, which would drop
+            // the results of the previous passes)
+            var engine = document.GetLayoutEngine();
+            engine.EnsureLayout();
+            foreach (var (selector, className) in new[] { ("#s", "f"), ("#s", "c"), ("#a", "g"), ("#main", "b"), ("#b", "c") })
+            {
+                Find(document, selector).ClassList.Add(className);
+                engine.EnsureLayout();
+            }
+
+            Assert.True(engine.LayoutCacheHitCount > 0);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
     public void Layout_GridPageWithSizeContainer_IsTheLayoutOfTheWholeDocument()
     {
         // The size container is laid out in several sizes in a pass (its contribution to the rows, its grid area): its contents are

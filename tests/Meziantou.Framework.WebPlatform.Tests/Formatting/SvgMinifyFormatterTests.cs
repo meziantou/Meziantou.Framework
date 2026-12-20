@@ -88,6 +88,11 @@ public sealed class SvgMinifyFormatterTests
     [InlineData($"<svg {Ns}><text font-family='\"A B\", serif'>a &amp; b &lt; c &gt; d</text></svg>", $"<svg {Ns}><text font-family='\"A B\", serif'>a &amp; b &lt; c > d</text></svg>")]
     [InlineData($"<svg {Ns}><style><![CDATA[a>b{{fill:red}}]]></style></svg>", $"<svg {Ns}><style>a>b{{fill:red}}</style></svg>")]
     [InlineData($"<svg {Ns}><style><![CDATA[a{{content:\"<<<<<\"}}]]></style></svg>", $"<svg {Ns}><style><![CDATA[a{{content:\"<<<<<\"}}]]></style></svg>")]
+    // The text nodes around a removed comment are merged when the markup is parsed again: "]]>" is escaped across them (fuzz regression)
+    [InlineData($"<svg {Ns}><text>a<!-- c -->]>b</text></svg>", $"<svg {Ns}><text>a]>b</text></svg>")]
+    [InlineData($"<svg {Ns}><text>a]<!-- c -->]>b</text></svg>", $"<svg {Ns}><text>a]]&gt;b</text></svg>")]
+    [InlineData($"<svg {Ns}><text>]<!-- c -->]<!-- d -->>b</text></svg>", $"<svg {Ns}><text>]]&gt;b</text></svg>")]
+    [InlineData($"<svg {Ns}><text>]]<!-- c -->>b</text></svg>", $"<svg {Ns}><text>]]&gt;b</text></svg>")]
     // Foreign content
     [InlineData($"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a <!-- b --> </div></foreignObject></svg>", $"<svg {Ns}><foreignObject width=\"1\" height=\"1\"><div xmlns=\"http://www.w3.org/1999/xhtml\"> a  </div></foreignObject></svg>")]
     // xml:space sets the white-space-collapse property, which the HTML content of a foreignObject inherits

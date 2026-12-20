@@ -45,6 +45,14 @@ Set metadata on the item to change the class:
 
 An invalid module is reported at build time (MFWASM005), at its position for the text format.
 
+A type can be defined after it is used. The generator numbers the types the way the engine does, so `(type x)` can refer to a type that the text format adds. A type use with only parameters and results, such as `(func (param i32))`, refers to the first function type of the module with the same parameters and results. When there is none, it adds a new type after the types of the module:
+
+```wat
+(module
+  (import "env" "log" (func (param i32))) ;; adds the type 0: (func (param i32))
+  (func (export "run") (type 0)))          ;; the generated method is Run(int arg0)
+```
+
 ## Typed imports
 
 Mark the methods of a partial class with [WasmImportAttribute](cref:Meziantou.Framework.WasmEngine.WasmImportAttribute) and the module and the name of the import. The generator writes a `DefineWasmImports` method, which creates a host function per method:

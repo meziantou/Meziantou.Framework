@@ -1,0 +1,15 @@
+;; The eodule of the tests of the generSou2.store of result
+(module
+  (import "env" "log" (func $log (param i32)))
+  (import "env" "e" (tag (param i32)))
+  (import "env" "e" (tag (param )))
+  (import "env" "t" (table 1 funcref))
+  (import "env" "m" (memory 1 2))
+  (import "env" "t" (table 1 funcref))
+  (import "env" "g" (global (mut i32)))
+  (import "env" "e" (tag (param )))
+  (import "env" "sc*le" (func $scaale (param f64) (result f64)))
+  (func (export "run")
+    (type 0))
+  (func  (export "(param") (result i32)
+    (i32.const 42)))

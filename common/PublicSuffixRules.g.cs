@@ -5,7 +5,7 @@
 // </auto-generated>
 #nullable enable
 
-// The rules of this file come from the Public Suffix List (https://publicsuffix.org/list/public_suffix_list.dat), version 2026-12-12_07-57-27_UTC:
+// The rules of this file come from the Public Suffix List (https://publicsuffix.org/list/public_suffix_list.dat), version 2026-12-18_13-31-53_UTC:
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -15,14 +15,14 @@ namespace Meziantou.Framework;
 internal static class PublicSuffixRules
 {
     // Public Suffix List source: https://publicsuffix.org/list/public_suffix_list.dat
-    // Version: 2026-12-12T07:57:27.0000000+00:00
-    // Commit: https://github.com/publicsuffix/list/commit/a4b91ffd4d06a87fe8044e33c551c58ebec5613f
+    // Version: 2026-12-18T13:31:53.0000000+00:00
+    // Commit: https://github.com/publicsuffix/list/commit/12c041cdee5e0c1f58bbb79e9b5bb8866d556023
 
     /// <summary>The number of rules of the list.</summary>
-    public const int RuleCount = 10600;
+    public const int RuleCount = 10611;
 
     /// <summary>The date of the version of the list, in ticks (UTC).</summary>
-    public const long LastUpdatedTicks = 639326590470000000L;
+    public const long LastUpdatedTicks = 639331975130000000L;
 
     /// <summary>The rules of the ICANN section, in the syntax of the list (<c>*.suffix</c> for a wildcard rule, <c>!suffix</c> for an exception rule), in their ASCII form, separated by a space or a line break.</summary>
     public static ReadOnlySpan<byte> Icann => """
@@ -853,7 +853,7 @@ internal static class PublicSuffixRules
         *.ztna-dingtalk.com 0am.jp 0g0.jp 0j0.jp 0t0.jp 1.azurestaticapps.net 123hjemmeside.dk 123hjemmeside.no
         123homepage.it 123kotisivu.fi 123minsida.se 123miweb.es 123paginaweb.pt 123siteweb.fr 123webseite.at
         123webseite.de 123website.be 123website.ch 123website.lu 123website.nl 12hp.at 12hp.ch 12hp.de 1337.pictures
-        16-b.it 180r.com 1cooldns.com 1kapp.com 1sol.pk 2-d.jp 2.azurestaticapps.net 2038.io 2ix.at 2ix.ch 2ix.de
+        16-b.it 180r.com 1cooldns.com 1sol.pk 2-d.jp 2.azurestaticapps.net 2038.io 2ix.at 2ix.ch 2ix.de
         3.azurestaticapps.net 32-b.it 3utilities.com 4.at 4.azurestaticapps.net 4lima.at 4lima.ch 4lima.de 4u.com
         5.azurestaticapps.net 6.azurestaticapps.net 611.to 64-b.it 7.azurestaticapps.net a.prod.fastly.net
         a.ssl.fastly.net a2hosted.com abasthan.app aberdeen.wa.us abkhazia.su abrdns.com abyme.dev ac.leg.br ac.ru
@@ -875,21 +875,20 @@ internal static class PublicSuffixRules
         ap-southeast-2.elasticbeanstalk.com ap-southeast-3.elasticbeanstalk.com ap-southeast-4.elasticbeanstalk.com
         ap-southeast-5.elasticbeanstalk.com ap-southeast-6.elasticbeanstalk.com ap-southeast-7.elasticbeanstalk.com
         ap.leg.br ap.ngrok.io apac.smithbox.dev api.gov.uk api.lp.dev api.myxclade.com apigee.io app-ionos.space
-        app.amba.host app.os.fedoraproject.org app.os.stg.fedoraproject.org app.render.com appchizi.com
-        appengine.flow.ch applinzi.com applippli.site apps-1and1.com apps-1and1.net
-        apps.aos.qa.quanticxusercontent.com apps.aos.quanticxusercontent.com apps.devs.ai apps.fbsbx.com apps.lair.io
-        apps.mistral.run appspacehosted.com appspaceusercontent.com appspot.com appudo.net appwrite.global
-        appwrite.network arkhangelsk.su armenia.su art.pl artifen.site arvanedge.ir arvo.network as.sh.cn ashgabad.su
-        assessments.cx asso.eu.org at-band-camp.net at.emf.camp at.eu.org ath.cx atl.jelastic.vps-host.net atmeta.com
-        atoms.world au.eu.org au.ngrok.io aus.basketball australiacentral-01.azurewebsites.net
-        australiacentral2-01.azurewebsites.net australiaeast-01.azurewebsites.net
-        australiasoutheast-01.azurewebsites.net austriaeast-01.azurewebsites.net auth-fips.us-east-1.amazoncognito.com
-        auth-fips.us-east-2.amazoncognito.com auth-fips.us-gov-east-1.amazoncognito.com
-        auth-fips.us-gov-west-1.amazoncognito.com auth-fips.us-west-1.amazoncognito.com
-        auth-fips.us-west-2.amazoncognito.com auth.af-south-1.amazoncognito.com auth.ap-east-1.amazoncognito.com
-        auth.ap-east-2.amazoncognito.com auth.ap-northeast-1.amazoncognito.com auth.ap-northeast-2.amazoncognito.com
-        auth.ap-northeast-3.amazoncognito.com auth.ap-south-1.amazoncognito.com auth.ap-south-2.amazoncognito.com
-        auth.ap-southeast-1.amazoncognito.com auth.ap-southeast-2.amazoncognito.com
+        app.amba.host app.layerbase.tech app.os.fedoraproject.org app.os.stg.fedoraproject.org app.render.com
+        appengine.flow.ch applippli.site apps-1and1.com apps-1and1.net apps.aos.qa.quanticxusercontent.com
+        apps.aos.quanticxusercontent.com apps.devs.ai apps.fbsbx.com apps.lair.io apps.mistral.run appspacehosted.com
+        appspaceusercontent.com appspot.com appudo.net appwrite.global appwrite.network arkhangelsk.su armenia.su
+        art.pl artifen.site arvanedge.ir arvo.network as.sh.cn ashgabad.su assessments.cx asso.eu.org at-band-camp.net
+        at.emf.camp at.eu.org ath.cx atl.jelastic.vps-host.net atmeta.com atoms.world au.eu.org au.ngrok.io
+        aus.basketball australiacentral-01.azurewebsites.net australiacentral2-01.azurewebsites.net
+        australiaeast-01.azurewebsites.net australiasoutheast-01.azurewebsites.net austriaeast-01.azurewebsites.net
+        auth-fips.us-east-1.amazoncognito.com auth-fips.us-east-2.amazoncognito.com
+        auth-fips.us-gov-east-1.amazoncognito.com auth-fips.us-gov-west-1.amazoncognito.com
+        auth-fips.us-west-1.amazoncognito.com auth-fips.us-west-2.amazoncognito.com auth.af-south-1.amazoncognito.com
+        auth.ap-east-1.amazoncognito.com auth.ap-east-2.amazoncognito.com auth.ap-northeast-1.amazoncognito.com
+        auth.ap-northeast-2.amazoncognito.com auth.ap-northeast-3.amazoncognito.com auth.ap-south-1.amazoncognito.com
+        auth.ap-south-2.amazoncognito.com auth.ap-southeast-1.amazoncognito.com auth.ap-southeast-2.amazoncognito.com
         auth.ap-southeast-3.amazoncognito.com auth.ap-southeast-4.amazoncognito.com
         auth.ap-southeast-5.amazoncognito.com auth.ap-southeast-6.amazoncognito.com
         auth.ap-southeast-7.amazoncognito.com auth.ca-central-1.amazoncognito.com auth.ca-west-1.amazoncognito.com
@@ -911,7 +910,7 @@ internal static class PublicSuffixRules
         base.ec base.shop base44-sandbox.com base44.app bashkiria.ru bashkiria.su basicserver.io bbroot.com be.eu.org
         beagleboard.io bearblog.dev bearly.sh beep.pl belgiumcentral-01.azurewebsites.net bellevue.wa.us
         beta.wmcloud.org better-than.tv bg.eu.org bg5.net bielsko.pl bigscoots-staging.com bir.ru bitbucket.io
-        bitter.jp biz.dk biz.ng biz.ua biz.wf blackbaudcdn.net blacktops.app blacktops.page
+        bitter.jp biz.dk biz.ng biz.ua biz.wf bkk1.xverstorage.com blackbaudcdn.net blacktops.app blacktops.page
         blob.core.usgovcloudapi.net blob.core.windows.net blogdns.com blogdns.net blogdns.org blogsite.org
         blogspot.com blogsyte.com bluebite.io blush.jp bmoattachments.org bnr.la boldlygoingnowhere.org bolt.host
         bona.jp bonto.page boo.jp book.online boomla.net bot.cd botda.sh botdash.app botdash.dev botdash.gg
@@ -942,9 +941,9 @@ internal static class PublicSuffixRules
         cn-north-1.eb.amazonaws.com.cn cn-northwest-1.eb.amazonaws.com.cn cn.com cn.eu.org cnpy.gdn co.biz.ng co.bn
         co.business co.ca co.com co.cz co.de co.dk co.education co.events co.financial co.fo co.krd co.network co.nl
         co.no co.pl co.place co.ro co.scot co.site co.technology co.ua cockpit.fr-par.scw.cloud
-        cockpit.nl-ams.scw.cloud cockpit.pl-waw.scw.cloud cocotte.jp codeberg.page codepen.app codepen.dev
-        codespot.com codigate.app col.ng collegefan.org com.de com.fo com.ru com.se community-pro.de community-pro.net
-        conn.uk consent-portal.bedrock-agentcore.ap-northeast-1.amazonaws.com
+        cockpit.nl-ams.scw.cloud cockpit.pl-waw.scw.cloud cocotte.jp codara.cloud codeberg.page codepen.app
+        codepen.dev codespot.com codigate.app col.ng collegefan.org com.de com.fo com.ru com.se community-pro.de
+        community-pro.net conn.uk consent-portal.bedrock-agentcore.ap-northeast-1.amazonaws.com
         consent-portal.bedrock-agentcore.ap-northeast-2.amazonaws.com
         consent-portal.bedrock-agentcore.ap-south-1.amazonaws.com
         consent-portal.bedrock-agentcore.ap-south-2.amazonaws.com
@@ -969,9 +968,9 @@ internal static class PublicSuffixRules
         copro.uk corespeed.app couchpotatofries.org cpanel.site cprapid.com cpserver.com craft.me cranky.jp crap.jp
         crbts.app crd.co cs.keliweb.cloud csb.app csx.cc ctfcloud.net ctfd.io cust.cloudscale.ch cust.dev.thingdust.io
         cust.disrec.thingdust.io cust.prod.thingdust.io cust.retrosnub.co.uk cust.testing.thingdust.io
-        custom.metacentrum.cz customer.mythic-beasts.com customer.speedpartner.de cutegirl.jp cx.ua cy.eu.org
-        cyon.link cyon.site cz.eu.org d.gv.vc d6.ply.gg daa.jp daemon.asia daemon.panel.gg dagestan.ru dagestan.su
-        damnserver.com darklang.io dattolocal.com dattolocal.net dattorelay.com dattoweb.com daynight.jp
+        custom.metacentrum.cz customer.mythic-beasts.com customer.speedpartner.de cutegirl.jp cutveysites.com cx.ua
+        cy.eu.org cyon.link cyon.site cz.eu.org d.gv.vc d6.ply.gg daa.jp daemon.asia daemon.panel.gg dagestan.ru
+        dagestan.su damnserver.com darklang.io dattolocal.com dattolocal.net dattorelay.com dattoweb.com daynight.jp
         ddl.fr-par.scw.cloud ddl.nl-ams.scw.cloud ddl.pl-waw.scw.cloud ddns-ip.net ddns.berlin ddns.ge ddns.me
         ddns.net ddns.wtf ddnsfree.com ddnsgeek.com ddnsguru.com ddnsking.com ddnss.de ddnss.org ddnssec.de de.com
         de.cool de.eu.org de.object.ncloudstorage.com de.trendhosting.cloud de5.net debian.net deca.jp deci.jp
@@ -999,7 +998,7 @@ internal static class PublicSuffixRules
         eastus2.azurestaticapps.net eastus2euap-01.azurewebsites.net eastus3-01.azurewebsites.net easypanel.app
         easypanel.host eating-organic.net ec.cc ecommerce-shop.pl edgecompute.app edgekey-staging.net edgekey.net
         edgestack.me edgesuite-staging.net edgesuite.net editor-canvas-dev.weweb.app editor-canvas.weweb.app
-        editorx.io edu.eu.org edu.krd edu.ru edugit.io ee.eu.org eek.jp eero-stage.online eero.online egoism.jp
+        editorx.io edu.eu.org edu.krd edu.ru edugit.io ee.cd ee.eu.org eek.jp eero-stage.online eero.online egoism.jp
         elastic.k2.cloud elasticbeanstalk.com elementor.cloud elementor.cool elf.site eliv-api.kr eliv-cdn.kr
         eliv-dns.kr emergent.cloud emergent.host emrappui-prod.af-south-1.amazonaws.com
         emrappui-prod.ap-east-1.amazonaws.com emrappui-prod.ap-northeast-1.amazonaws.com
@@ -1156,7 +1155,7 @@ internal static class PublicSuffixRules
         kafk.pl-waw.scw.cloud kalmykia.ru kalmykia.su kaluga.su kapsi.fi karacol.su karaganda.su karelia.su
         kasserver.com kawaiishop.jp kdns.fr keenetic.io keenetic.link keenetic.name keenetic.pro keliweb.cloud
         keymachine.de keyport.wa.us keyword-on.net kgdrop.com khakassia.su khplay.nl khsj.cn kicks-ass.net
-        kicks-ass.org kikirara.jp kill.jp kilo.jp kiloapps.ai kiloapps.io kinghost.net kingston.wa.us kirara.st
+        kicks-ass.org kikirara.jp kill.jp kilo.jp kiloapps.ai kiloapps.io kinghost.net kingston.wa.us kirara.st kk5.uk
         kliv.site knowsitall.info knx-server.net koobin.events koreacentral-01.azurewebsites.net
         koreasouth-01.azurewebsites.net kozow.com kr-naver-dev.ncloudstorage.com
         kr-naver-dev.website.ncloudstorage.com kr-naver.ncloudstorage.com kr-naver.website.ncloudstorage.com
@@ -1178,48 +1177,50 @@ internal static class PublicSuffixRules
         lambda-url.eu-west-1.on.aws lambda-url.eu-west-2.on.aws lambda-url.eu-west-3.on.aws
         lambda-url.me-south-1.on.aws lambda-url.sa-east-1.on.aws lambda-url.us-east-1.on.aws
         lambda-url.us-east-2.on.aws lambda-url.us-west-1.on.aws lambda-url.us-west-2.on.aws lambforge.app lancert.dev
-        land-4-sale.us laravel.cloud lb.ru-msk.k2.cloud lb.ru-spb.k2.cloud lcube-server.de leadpages.co lebtimnetz.de
-        leczna.pl leitungsen.de lenug.su lg.biz.ng liara.run libp2p.direct lifedb.host likes-pie.com likescandy.com
-        lima-city.at lima-city.ch lima-city.de lima-city.rocks lima.zone linkyard-cloud.ch linkyard.cloud
-        linkyhost.page littlestar.jp live-on.net live-website.com loc.cc localcert.net localplayer.dev localtonet.com
-        lodz.pl loginline.app loginline.dev loginline.io loginline.services loginline.site loginto.me logoip.com
-        logoip.de lohmus.me lolipop.io lolipopmc.jp lolitapunk.jp lomo.jp lon-1.paas.massivegrid.net
-        lon-2.paas.massivegrid.net loseyourip.com lovable.app lovable.run lovable.sh lovableproject.com lovepop.jp
-        lovesick.jp lp.dev lpages.co lpg.objectstorage.ch lpusercontent.com lt.eu.org ltd.hk ltd.ng ltd.ua lu.eu.org
-        lubartow.pl lublin.pl lug.org.uk lugs.org.uk lumi.ing luyani.app luyani.net lv.eu.org lynx.mythic-beasts.com
-        ma.leg.br madethis.site mafelo.net magicpatterns.app magicpatternsapp.com mail-box.ne.jp mailerpage.io main.jp
-        malaysiawest-01.azurewebsites.net mangyshlak.su manus.space map.fastly.net map.fastlylb.net marine.ru
-        matlab.cloud matrix.jp mayfirst.info mcdir.me mcdir.ru mcpre.ru me-central-1.elasticbeanstalk.com
+        land-4-sale.us laravel.cloud layerbase.tech lb.ru-msk.k2.cloud lb.ru-spb.k2.cloud lcube-server.de leadpages.co
+        lebtimnetz.de leczna.pl leitungsen.de lenug.su lg.biz.ng liara.run libp2p.direct lifedb.host likes-pie.com
+        likescandy.com lima-city.at lima-city.ch lima-city.de lima-city.rocks lima.zone linkyard-cloud.ch
+        linkyard.cloud linkyhost.page littlestar.jp live-on.net live-website.com liveme.page loc.cc localcert.net
+        localhost.cc localplayer.dev localtonet.com lodz.pl loginline.app loginline.dev loginline.io
+        loginline.services loginline.site loginto.me logoip.com logoip.de lohmus.me lolipop.io lolipopmc.jp
+        lolitapunk.jp lomo.jp lon-1.paas.massivegrid.net lon-2.paas.massivegrid.net loseyourip.com lovable.app
+        lovable.run lovable.sh lovableproject.com lovepop.jp lovesick.jp lp.dev lpages.co lpg.objectstorage.ch
+        lpusercontent.com lt.eu.org ltd.hk ltd.ng ltd.ua lu.eu.org lubartow.pl lublin.pl lug.org.uk lugs.org.uk
+        lumi.ing luyani.app luyani.net lv.eu.org lynx.mythic-beasts.com ma.leg.br madethis.site mafelo.net
+        magicpatterns.app magicpatternsapp.com mail-box.ne.jp mailerpage.io main.jp malaysiawest-01.azurewebsites.net
+        mangyshlak.su manus.space map.fastly.net map.fastlylb.net marine.ru matlab.cloud matrix.jp mayfirst.info
+        mazeusercontent.co mcdir.me mcdir.ru mcpre.ru me-central-1.elasticbeanstalk.com
         me-south-1.elasticbeanstalk.com me.eu.org me.scot med.pl medecin.fr media.strapiapp.com mediatech.by
-        mediatech.dev medusajs.app medusajs.site mein-iserv.de meinforum.net mel.cloudlets.com.au members.linode.com
-        memset.net merseine.nu messerli.app messwithdns.com meteorapp.com mex.com mexicocentral-01.azurewebsites.net
-        mg.leg.br mgdb.fr-par.scw.cloud mgdb.nl-ams.scw.cloud mgdb.pl-waw.scw.cloud mil.ru mimoza.jp mine.nu
-        miniserver.com minisite.ms mints.ne.jp mircloud.ru miren.app miren.systems misconfused.org mittwald.info
-        mittwaldserver.info mk.eu.org mkm.fan mlbfan.org mmafan.biz mmv.kr mo-siemens.io mocha-sandbox.dev mocha.app
-        mochausercontent.com mock.pstmn.io modelence.app modelscape.com mods.jp modx.dev mokuren.ne.jp mond.jp
-        mongolian.jp moo.jp moonscale.net mordovia.ru mordovia.su mrap.accesspoint.s3-global.amazonaws.com ms.fun
-        ms.leg.br ms.show msk.ru msk.su mt.eu.org mt.leg.br murmansk.su musician.io mwcloudnonprod.com my-firewall.org
-        my-gateway.de my-router.de my.at my.be my.canva.site my.canvasite.cn my.de my.eu.org myactivedirectory.com
-        myaddr.dev myaddr.io myaddr.tools myamaze.net myasustor.com mybox.company mybox.me mybox.page mycloudnas.com
-        mydatto.com mydatto.net mydbserver.com myddns.rocks mydissent.net mydns.bz mydns.jp mydns.tw mydns.vc
-        mydobiss.com mydoo.page myds.me myeffect.net myfast.host myfast.space myfirewall.org myforum.community
-        myfritz.link myfritz.net myftp.biz myftp.org mygov.scot myhome-server.de myiphost.com myjino.ru mymagic.page
-        mymailer.com.tw mymediapc.net mynascloud.com myoxypages.com mypep.link mypets.ws myphotos.cc mypi.co mypsx.net
-        myqnapcloud.cn myqnapcloud.com myradweb.net myrdbx.io mysecuritycamera.com mysecuritycamera.net
-        mysecuritycamera.org myshopblocks.com myshopify.com mysoftr.app myspreadshop.at myspreadshop.be
-        myspreadshop.ca myspreadshop.ch myspreadshop.co.uk myspreadshop.com myspreadshop.com.au myspreadshop.de
-        myspreadshop.dk myspreadshop.es myspreadshop.fi myspreadshop.fr myspreadshop.ie myspreadshop.it
-        myspreadshop.net myspreadshop.nl myspreadshop.no myspreadshop.pl myspreadshop.se mysynology.net mytabit.co.il
-        mytabit.com mythex.app mytis.ru mytuleap.com myvnc.com mywire.org myxclade.com na4u.ru nalchik.ru nalchik.su
-        namaste.jp name.pm nanou.page navoi.su neat-url.com needle.run neolo.app nerdpol.ovh net-freaks.com net.eu.org
-        net.ru netgamers.jp netlib.re netlify.app nett.to newzealandnorth-01.azurewebsites.net nflfan.org nfshost.com
-        ng.eu.org ngo.ng ngo.us ngrok-free.app ngrok-free.dev ngrok.app ngrok.dev ngrok.io ngrok.pizza ngrok.pro
-        nh-serv.co.uk nhlfan.net nikita.jp nimsite.uk ninjaneer-sites.com nippy.site njs.jelastic.vps-host.net
-        nl-ams-1.baremetal.scw.cloud nl.eu.org no-ip.biz no-ip.ca no-ip.co.uk no-ip.info no-ip.net no-ip.org no.eu.org
-        nobushi.jp nodes.k8s.fr-par.scw.cloud nodes.k8s.nl-ams.scw.cloud nodes.k8s.pl-waw.scw.cloud nog.community
-        noho.st nohost.me noip.me noip.us noop.app noor.jp nordeste-idc.saveincloud.net north-kazakhstan.su
-        northcentralus-01.azurewebsites.net northcentralusstage-01.azurewebsites.net northeastus5-01.azurewebsites.net
-        northeurope-01.azurewebsites.net norwayeast-01.azurewebsites.net norwaywest-01.azurewebsites.net notaires.fr
+        mediatech.dev medusajs.app medusajs.site meetsurge.page mein-iserv.de meinforum.net mel.cloudlets.com.au
+        members.linode.com memset.net merseine.nu messerli.app messwithdns.com meteorapp.com mex.com
+        mexicocentral-01.azurewebsites.net mg.leg.br mgdb.fr-par.scw.cloud mgdb.nl-ams.scw.cloud mgdb.pl-waw.scw.cloud
+        mil.ru mimoza.jp mine.nu miniserver.com minisite.ms mints.ne.jp miren.app miren.systems misconfused.org
+        mittwald.info mittwaldserver.info mk.eu.org mkm.fan mlbfan.org mmafan.biz mmv.kr mo-siemens.io
+        mocha-sandbox.dev mocha.app mochausercontent.com mock.pstmn.io modelence.app modelscape.com mods.jp modx.dev
+        mokuren.ne.jp mond.jp mongolian.jp moo.jp moonscale.net mordovia.ru mordovia.su
+        mrap.accesspoint.s3-global.amazonaws.com ms.fun ms.leg.br ms.show msk.ru msk.su mt.eu.org mt.leg.br
+        murmansk.su musician.io mwcloudnonprod.com my-firewall.org my-gateway.de my-router.de my.at my.be
+        my.canva.site my.canvasite.cn my.de my.eu.org myactivedirectory.com myaddr.dev myaddr.io myaddr.tools
+        myamaze.net myasustor.com mybox.company mybox.me mybox.page mycloudnas.com mydatto.com mydatto.net
+        mydbserver.com myddns.rocks mydissent.net mydns.bz mydns.jp mydns.tw mydns.vc mydobiss.com mydoo.page myds.me
+        myeffect.net myfast.host myfast.space myfirewall.org myforum.community myfritz.link myfritz.net myftp.biz
+        myftp.org mygov.scot myhome-server.de myiphost.com myjino.ru mymagic.page mymailer.com.tw mymediapc.net
+        mynascloud.com myoxypages.com mypep.link mypets.ws myphotos.cc mypi.co mypsx.net myqnapcloud.cn
+        myqnapcloud.com myradweb.net myrdbx.io mysecuritycamera.com mysecuritycamera.net mysecuritycamera.org
+        myshopblocks.com myshopify.com mysoftr.app myspreadshop.at myspreadshop.be myspreadshop.ca myspreadshop.ch
+        myspreadshop.co.uk myspreadshop.com myspreadshop.com.au myspreadshop.de myspreadshop.dk myspreadshop.es
+        myspreadshop.fi myspreadshop.fr myspreadshop.ie myspreadshop.it myspreadshop.net myspreadshop.nl
+        myspreadshop.no myspreadshop.pl myspreadshop.se mysynology.net mytabit.co.il mytabit.com mythex.app mytis.ru
+        mytuleap.com myvnc.com mywire.org myxclade.com na4u.ru nalchik.ru nalchik.su namaste.jp name.pm nanou.page
+        navoi.su neat-url.com needle.run neolo.app nerdpol.ovh net-freaks.com net.eu.org net.ru netgamers.jp netlib.re
+        netlify.app newzealandnorth-01.azurewebsites.net nflfan.org nfshost.com ng.eu.org ngo.ng ngo.us ngrok-free.app
+        ngrok-free.dev ngrok.app ngrok.dev ngrok.io ngrok.pizza ngrok.pro nh-serv.co.uk nhlfan.net nikita.jp
+        nimsite.uk ninjaneer-sites.com nippy.site njs.jelastic.vps-host.net nl-ams-1.baremetal.scw.cloud nl.eu.org
+        no-ip.biz no-ip.ca no-ip.co.uk no-ip.info no-ip.net no-ip.org no.eu.org nobushi.jp nodes.k8s.fr-par.scw.cloud
+        nodes.k8s.nl-ams.scw.cloud nodes.k8s.pl-waw.scw.cloud nog.community noho.st nohost.me noip.me noip.us noop.app
+        noor.jp nordeste-idc.saveincloud.net north-kazakhstan.su northcentralus-01.azurewebsites.net
+        northcentralusstage-01.azurewebsites.net northeastus5-01.azurewebsites.net northeurope-01.azurewebsites.net
+        norwayeast-01.azurewebsites.net norwaywest-01.azurewebsites.net notaires.fr
         notebook-fips.ca-central-1.sagemaker.aws notebook-fips.ca-west-1.sagemaker.aws
         notebook-fips.us-east-1.sagemaker.aws notebook-fips.us-east-2.sagemaker.aws
         notebook-fips.us-gov-east-1.sagemaker.aws notebook-fips.us-gov-west-1.sagemaker.aws
@@ -1236,47 +1237,48 @@ internal static class PublicSuffixRules
         notebook.me-south-1.sagemaker.aws notebook.sa-east-1.sagemaker.aws notebook.us-east-1.sagemaker.aws
         notebook.us-east-2.sagemaker.aws notebook.us-gov-east-1.sagemaker.aws notebook.us-gov-west-1.sagemaker.aws
         notebook.us-west-1.sagemaker.aws notebook.us-west-2.sagemaker.aws noticeable.news notion.site nov.ru nov.su
-        novecore.site now-dns.net now-dns.org now.sh nsupdate.info ntdll.top nx.gw ny-1.paas.massivegrid.net
+        novecore.site now-dns.net now-dns.org now.sh nsupdate.info nx.gw ny-1.paas.massivegrid.net
         ny-2.paas.massivegrid.net nyanta.jp nyat.app nyc.mn nz.basketball nz.eu.org o0o0.jp o365.cloud.nospamproxy.com
         obj.ag objects.lp.dev objects.lpg.cloudscale.ch objects.rma.cloudscale.ch obninsk.su observablehq.cloud
         ocelot.mythic-beasts.com of.je office-on-the.net official.academy official.ec olympia.wa.us omg.lol omgs.page
         omniwe.site on-aptible.com on-fleek.app on-forge.com on-the-web.tv on-vapor.com on-web.fr on.biz.ng
-        on.expo.app on.spaceapp.dev on.staging.expo.app onamp.dev oncilla.mythic-beasts.com ondigitalocean.app
-        onhercules.app onhomemade.com onid.ca oninferno.net online-server.cloud online.th onporter.run onrender.com
-        onthewifi.com onza.mythic-beasts.com ooguy.com oops.jp opal.ne.jp opencloud.me opencraft.hosting
-        opensocial.site opentunnel.xyz operaunite.com opik.net orangecloud.tn org.ru org.scot org.yt orsites.com
-        orx.biz outsystemscloud.com own.pm ownip.net ownprovider.com ox.rs oxa.cloud oy.lc p.tawk.email p.tawkto.email
-        pa.leg.br paas.beebyte.io paas.hosted-by-previder.com paas.massivegrid.com pabianice.pl pagelemon.dev
-        pages-research.it.hs-heilbronn.de pages.dev pages.gay pages.it.hs-heilbronn.de pages.torproject.net
-        pages.wiardweb.com pagespeedmobilizer.com panel.dev panel.gg pantheonsite.io parallel.jp parasite.jp
-        payload.dev paynow.cx pb.leg.br pdaspace.cz pdns.page pe.leg.br pecori.jp peewee.jp penne.jp penza.su
-        pepper.jp perma.jp pgafan.net pgfog.com pgw.jp pharmacien.fr phronusercontent.com phx.enscaled.us pi.leg.br
-        piebox.site pigboat.jp pimienta.org pinoko.jp pivohosting.com pixolino.com pl.eu.org platter-app.dev
-        playcode.site playit.plus playstation-cloud.com plc.ng plesk.page pleskns.com pley.games plock.pl podzone.net
-        podzone.org point2this.com pointto.us poivron.org pokrovsk.su polandcentral-01.azurewebsites.net polyspace.com
-        poniatowa.pl port-angeles.wa.us port-ludlow.wa.us port-orchard.wa.us port-townsend.wa.us port.fr
-        postman-echo.com potager.org poulsbo.wa.us poznan.pl pp.ru pp.ua pplx.app pr.leg.br prequalifyme.today
-        preview.csb.app preview.emergentagent.com preview.site preview.vekrunapp.com prg1-zerops.zone primetel.cloud
-        priv.at priv.instances.scw.cloud privatizehealthinsurance.net pro.typeform.com prod.enter.pro prod.page
-        production.weweb.app project.space prvcy.page prvw.eu pstmn.io pt.eu.org pub.atoms.world
-        pub.instances.scw.cloud public-inquiry.uk pubtls.org punyu.jp pupu.jp pussycat.jp puter.app puter.site
-        puter.work pvf.cc pya.jp pyatigorsk.ru pymaia.app pymnt.uk pythonanywhere.com qa2.com
-        qatarcentral-01.azurewebsites.net qbuser.com qcx.io qoto.io qualifioapp.com quicksytes.com quizzes.cx qzz.io
-        r.cdn77.net r2.dev rackmaze.com rackmaze.net radio.am radio.fm raffleentry.org.uk rag-cloud-ch.hosteur.com
-        rag-cloud.hosteur.com raindrop.jp ras.ru ravendb.cloud ravendb.community ravendb.run ravpage.co.il
-        rdb.fr-par.scw.cloud rdb.nl-ams.scw.cloud rdb.pl-waw.scw.cloud rdy.jp read-books.org readmyblog.org
-        readthedocs-hosted.com readthedocs.io readymade.jp realm.cz realtime.supabase.co redirectme.net redmond.wa.us
-        reg.dk relay.evervault.app relay.evervault.dev reliantlabs.dev reliantpreview.dev relumesite.ai remotewd.com
-        renton.wa.us repl.co repl.run replit.app researched.cx reservd.com reservd.dev.thingdust.io
-        reservd.disrec.thingdust.io reservd.testing.thingdust.io reserve-online.net resindevice.io resolve.bar
-        retool.app rgr.jp rhcloud.com ric.jelastic.vps-host.net rice-labs.com rj.leg.br rma.objectstorage.ch rn.leg.br
-        ro.eu.org ro.leg.br rocketpreview.app rocky.page routingthecloud.com routingthecloud.net routingthecloud.org
-        roxa.org royal-commission.uk rr.leg.br rs.ba rs.leg.br rs.webaccel.jp rsc.cdn77.org rsc.contentproxy9.cz rt.ht
-        ru.com ru.eu.org ru.net rub.de ruhr-uni-bochum.de rulez.jp runable.site runable.tech runcontainers.dev
-        runs.onstackit.cloud rwx.run ryd.wafaicloud.com s3-1.amazonaws.com
-        s3-accesspoint-fips.ca-central-1.amazonaws.com s3-accesspoint-fips.ca-west-1.amazonaws.com
-        s3-accesspoint-fips.dualstack.ca-central-1.amazonaws.com s3-accesspoint-fips.dualstack.ca-west-1.amazonaws.com
-        s3-accesspoint-fips.dualstack.us-east-1.amazonaws.com s3-accesspoint-fips.dualstack.us-east-2.amazonaws.com
+        on.expo.app on.spaceapp.dev on.staging.expo.app onakuru.app onamp.dev oncilla.mythic-beasts.com
+        ondigitalocean.app one9x.app onhercules.app onhomemade.com onid.ca oninferno.net online-server.cloud online.th
+        onporter.run onrender.com onthewifi.com onza.mythic-beasts.com ooguy.com oops.jp opal.ne.jp opencloud.me
+        opencraft.hosting opensocial.site opentunnel.xyz operaunite.com opik.net orangecloud.tn org.ru org.scot org.yt
+        orsites.com orx.biz outsystemscloud.com own.pm ownip.net ownprovider.com ox.rs oxa.cloud oy.lc p.tawk.email
+        p.tawkto.email pa.leg.br paas.beebyte.io paas.hosted-by-previder.com paas.massivegrid.com pabianice.pl
+        pagelemon.dev pages-research.it.hs-heilbronn.de pages.dev pages.gay pages.it.hs-heilbronn.de
+        pages.torproject.net pages.wiardweb.com pagespeedmobilizer.com panel.dev panel.gg pantheonsite.io parallel.jp
+        parasite.jp path.build payload.dev paynow.cx pb.leg.br pdaspace.cz pdns.page pe.leg.br pecori.jp peewee.jp
+        penne.jp penza.su pepper.jp perma.jp pgafan.net pgfog.com pgw.jp pharmacien.fr phronusercontent.com
+        phx.enscaled.us pi.leg.br piebox.site pigboat.jp pimienta.org pinoko.jp pivohosting.com pixolino.com pl.eu.org
+        platter-app.dev playcode.site playit.plus playstation-cloud.com plc.ng plesk.page pleskns.com pley.games
+        plock.pl plurabase.app podzone.net podzone.org point2this.com pointto.us poivron.org pokrovsk.su
+        polandcentral-01.azurewebsites.net polyspace.com poniatowa.pl port-angeles.wa.us port-ludlow.wa.us
+        port-orchard.wa.us port-townsend.wa.us port.fr postman-echo.com potager.org poulsbo.wa.us poznan.pl pp.ru
+        pp.ua pplx.app pr.leg.br prequalifyme.today preview.csb.app preview.emergentagent.com preview.site
+        preview.vekrunapp.com prg1-zerops.zone primetel.cloud priv.at priv.instances.scw.cloud
+        privatizehealthinsurance.net pro.typeform.com prod.enter.pro prod.page production.weweb.app project.space
+        prvcy.page prvw.eu pstmn.io pt.eu.org pub.atoms.world pub.instances.scw.cloud public-inquiry.uk pubtls.org
+        punyu.jp pupu.jp pussycat.jp puter.app puter.site puter.work pvf.cc pya.jp pyatigorsk.ru pymaia.app pymnt.uk
+        pythonanywhere.com qa2.com qatarcentral-01.azurewebsites.net qbuser.com qcx.io qoto.io qualifioapp.com
+        quicksytes.com quizzes.cx qzz.io r.cdn77.net r2.dev rackmaze.com rackmaze.net radio.am radio.fm
+        raffleentry.org.uk rag-cloud-ch.hosteur.com rag-cloud.hosteur.com raindrop.jp ras.ru ravendb.cloud
+        ravendb.community ravendb.run ravpage.co.il rdb.fr-par.scw.cloud rdb.nl-ams.scw.cloud rdb.pl-waw.scw.cloud
+        rdy.jp read-books.org readmyblog.org readthedocs-hosted.com readthedocs.io readymade.jp realm.cz
+        realtime.supabase.co redirectme.net redmond.wa.us reg.dk relay.evervault.app relay.evervault.dev
+        reliantlabs.dev reliantpreview.dev relumesite.ai remotewd.com renton.wa.us repl.co repl.run replit.app
+        researched.cx reservd.com reservd.dev.thingdust.io reservd.disrec.thingdust.io reservd.testing.thingdust.io
+        reserve-online.net resindevice.io resolve.bar retool.app rgr.jp rhcloud.com ric.jelastic.vps-host.net
+        rice-labs.com rigaway.app rj.leg.br rma.objectstorage.ch rn.leg.br ro.eu.org ro.leg.br rocketpreview.app
+        rocky.page routingthecloud.com routingthecloud.net routingthecloud.org roxa.org royal-commission.uk rr.leg.br
+        rs.ba rs.leg.br rs.webaccel.jp rsc.cdn77.org rsc.contentproxy9.cz rt.ht ru.com ru.eu.org ru.net rub.de
+        ruhr-uni-bochum.de rulez.jp runable.site runable.tech runcontainers.dev runs.onstackit.cloud rwx.run
+        ryd.wafaicloud.com s3-1.amazonaws.com s3-accesspoint-fips.ca-central-1.amazonaws.com
+        s3-accesspoint-fips.ca-west-1.amazonaws.com s3-accesspoint-fips.dualstack.ca-central-1.amazonaws.com
+        s3-accesspoint-fips.dualstack.ca-west-1.amazonaws.com s3-accesspoint-fips.dualstack.us-east-1.amazonaws.com
+        s3-accesspoint-fips.dualstack.us-east-2.amazonaws.com
         s3-accesspoint-fips.dualstack.us-gov-east-1.amazonaws.com
         s3-accesspoint-fips.dualstack.us-gov-west-1.amazonaws.com
         s3-accesspoint-fips.dualstack.us-west-1.amazonaws.com s3-accesspoint-fips.dualstack.us-west-2.amazonaws.com
@@ -1431,43 +1433,42 @@ internal static class PublicSuffixRules
         sheezy.games shelton.wa.us ship.place shipo.dev shipstatic.com shiptoday.app shiptoday.build shop.brendly.ba
         shop.brendly.hr shop.brendly.rs shop.ro shop.th shoparena.pl shopitsite.com shopselect.net shopware.shop
         shopware.store si.eu.org sieradz.pl siiites.com silverdale.wa.us simple-url.com simplesite.com
-        simplesite.com.br simplesite.gr simplesite.pl sinaapp.com site.hosting-cluster.nl site.rb-hosting.io
-        site.tb-hosting.com site.transip.me site.webhosting.be siteleaf.net sites.aspirethemes.com
-        sites.reliantlabs.dev sk.eu.org skierniewice.pl skr.jp skyscribe.site sliplane.app sm.run small-web.org
-        smartlabeling.scw.cloud smithbox.dev smushcdn.com sn.mynetname.net soc.srcf.net sochi.su softr.app sol.site
-        solidres.page sopot.pl soundcast.me sourcecraft.site southafricanorth-01.azurewebsites.net
-        southafricawest-01.azurewebsites.net southcentralus-01.azurewebsites.net southcentralus2-01.azurewebsites.net
-        southeastasia-01.azurewebsites.net southeastus5-01.azurewebsites.net southindia-01.azurewebsites.net sp.leg.br
-        space-to-rent.com space.fast spaincentral-01.azurewebsites.net spawnbase.app spb.ru spb.su spdns.de spdns.eu
-        spdns.org spheron.live sphinx.mythic-beasts.com sprites.app spryt.net square.site square7.ch square7.de
-        square7.net squares.net srht.site srv.us srvdns.de sryze.cc ssl.origin.cdn77-secure.org staba.jp
-        stackhero-network.com stackit.gg stackit.rocks stackit.run stackit.zone stage.nodeart.io staging.expo.app
-        staging.weweb.app staging.wordsmithmcpcontent.com static-access.net static.hf.space
-        static.observableusercontent.com statichost.page staticrun.app storage.supabase.co storage.yandexcloud.net
-        store.cv store.dk storebase.store strapiapp.com streak-link.com streaklinks.com streakusercontent.com
-        streamlit.app streamlitapp.com stripper.jp studio-fips.us-gov-east-1.sagemaker.aws
-        studio-fips.us-gov-west-1.sagemaker.aws studio.af-south-1.sagemaker.aws studio.ap-east-1.sagemaker.aws
-        studio.ap-northeast-1.sagemaker.aws studio.ap-northeast-2.sagemaker.aws studio.ap-northeast-3.sagemaker.aws
-        studio.ap-south-1.sagemaker.aws studio.ap-southeast-1.sagemaker.aws studio.ap-southeast-2.sagemaker.aws
-        studio.ap-southeast-3.sagemaker.aws studio.ca-central-1.sagemaker.aws studio.cn-north-1.sagemaker.com.cn
-        studio.cn-northwest-1.sagemaker.com.cn studio.eu-central-1.sagemaker.aws studio.eu-central-2.sagemaker.aws
-        studio.eu-north-1.sagemaker.aws studio.eu-south-1.sagemaker.aws studio.eu-south-2.sagemaker.aws
-        studio.eu-west-1.sagemaker.aws studio.eu-west-2.sagemaker.aws studio.eu-west-3.sagemaker.aws
-        studio.il-central-1.sagemaker.aws studio.me-central-1.sagemaker.aws studio.me-south-1.sagemaker.aws
-        studio.sa-east-1.sagemaker.aws studio.us-east-1.sagemaker.aws studio.us-east-2.sagemaker.aws
-        studio.us-gov-east-1.sagemaker.aws studio.us-gov-west-1.sagemaker.aws studio.us-west-1.sagemaker.aws
-        studio.us-west-2.sagemaker.aws stuff-4-sale.org stuff-4-sale.us stufftoread.com sub.jp subsc-pay.com
-        subsc-pay.net subscribepage.io suddn.page sumomo.ne.jp sunnyday.jp supabase.co supabase.in supabase.net
-        supersale.jp support.site surge.sh surveys.so svn-repos.de swedencentral-01.azurewebsites.net
-        swedensouth-01.azurewebsites.net sweetpepper.org swidnik.pl switzerlandnorth-01.azurewebsites.net
-        switzerlandwest-01.azurewebsites.net syncloud.it synology.me sytes.net t3.storage.dev t3.storageapi.dev
-        tabitorder.co.il taifun-dns.de taiwannorth-01.azurewebsites.net taiwannorthwest-01.azurewebsites.net tank.jp
-        tashkent.su taveusercontent.com tche.br tcp4.me teaches-yoga.com tech.orange telebit.app telebit.io
-        teleport.sh temp-dns.com tempurl.host termez.su terramind.io test-iserv.de tests.cx thefusebase.app theshop.jp
-        theworkpc.com thick.jp thingdustdata.com threadedstack.dev thruhere.net tickets.io tlon.network tmp.now
-        tn.oxa.cloud tnas.online to.leg.br togliatti.su tonkotsu.jp toolforge.org topaz.ne.jp torproject.net torun.pl
-        townnews-staging.com tr.eu.org traeumtgerade.de trafficmanager.net trafficplex.cloud
-        transfer-webapp-fips.us-gov-east-1.on.aws transfer-webapp-fips.us-gov-west-1.on.aws
+        simplesite.com.br simplesite.gr simplesite.pl site.hosting-cluster.nl site.rb-hosting.io site.tb-hosting.com
+        site.transip.me site.webhosting.be siteleaf.net sites.aspirethemes.com sites.reliantlabs.dev sk.eu.org
+        skierniewice.pl skr.jp skyscribe.site sliplane.app sm.run small-web.org smartlabeling.scw.cloud smithbox.dev
+        smushcdn.com sn.mynetname.net soc.srcf.net sochi.su softr.app sol.site solidres.page sopot.pl soundcast.me
+        sourcecraft.site southafricanorth-01.azurewebsites.net southafricawest-01.azurewebsites.net
+        southcentralus-01.azurewebsites.net southcentralus2-01.azurewebsites.net southeastasia-01.azurewebsites.net
+        southeastus5-01.azurewebsites.net southindia-01.azurewebsites.net sp.leg.br space-to-rent.com space.fast
+        spaincentral-01.azurewebsites.net spawnbase.app spb.ru spb.su spdns.de spdns.eu spdns.org spheron.live
+        sphinx.mythic-beasts.com sprites.app spryt.net square.site square7.ch square7.de square7.net squares.net
+        srht.site srv.us srvdns.de sryze.cc ssl.origin.cdn77-secure.org staba.jp stackhero-network.com stackit.gg
+        stackit.rocks stackit.run stackit.zone stage.nodeart.io staging.expo.app staging.weweb.app
+        staging.wordsmithmcpcontent.com static-access.net static.hf.space static.observableusercontent.com
+        statichost.page staticrun.app statikcms.app storage.supabase.co storage.yandexcloud.net store.cv store.dk
+        storebase.store strapiapp.com streak-link.com streaklinks.com streakusercontent.com streamlit.app
+        streamlitapp.com stripper.jp studio-fips.us-gov-east-1.sagemaker.aws studio-fips.us-gov-west-1.sagemaker.aws
+        studio.af-south-1.sagemaker.aws studio.ap-east-1.sagemaker.aws studio.ap-northeast-1.sagemaker.aws
+        studio.ap-northeast-2.sagemaker.aws studio.ap-northeast-3.sagemaker.aws studio.ap-south-1.sagemaker.aws
+        studio.ap-southeast-1.sagemaker.aws studio.ap-southeast-2.sagemaker.aws studio.ap-southeast-3.sagemaker.aws
+        studio.ca-central-1.sagemaker.aws studio.cn-north-1.sagemaker.com.cn studio.cn-northwest-1.sagemaker.com.cn
+        studio.eu-central-1.sagemaker.aws studio.eu-central-2.sagemaker.aws studio.eu-north-1.sagemaker.aws
+        studio.eu-south-1.sagemaker.aws studio.eu-south-2.sagemaker.aws studio.eu-west-1.sagemaker.aws
+        studio.eu-west-2.sagemaker.aws studio.eu-west-3.sagemaker.aws studio.il-central-1.sagemaker.aws
+        studio.me-central-1.sagemaker.aws studio.me-south-1.sagemaker.aws studio.sa-east-1.sagemaker.aws
+        studio.us-east-1.sagemaker.aws studio.us-east-2.sagemaker.aws studio.us-gov-east-1.sagemaker.aws
+        studio.us-gov-west-1.sagemaker.aws studio.us-west-1.sagemaker.aws studio.us-west-2.sagemaker.aws
+        stuff-4-sale.org stuff-4-sale.us stufftoread.com sub.jp subsc-pay.com subsc-pay.net subscribepage.io
+        suddn.page sumomo.ne.jp sunnyday.jp supabase.co supabase.in supabase.net supersale.jp support.site surge.sh
+        surveys.so svn-repos.de swedencentral-01.azurewebsites.net swedensouth-01.azurewebsites.net sweetpepper.org
+        swidnik.pl switzerlandnorth-01.azurewebsites.net switzerlandwest-01.azurewebsites.net syncloud.it synology.me
+        sytes.net t3.storage.dev t3.storageapi.dev tabitorder.co.il taifun-dns.de taiwannorth-01.azurewebsites.net
+        taiwannorthwest-01.azurewebsites.net tank.jp tashkent.su taveusercontent.com tche.br tcp4.me teaches-yoga.com
+        tech.orange telebit.app telebit.io teleport.sh temp-dns.com tempurl.host termez.su terramind.io test-iserv.de
+        tests.cx thefusebase.app theshop.jp theworkpc.com thick.jp thingdustdata.com threadedstack.dev thruhere.net
+        tickets.io tlon.network tmp.now tn.oxa.cloud tnas.online to.leg.br togliatti.su tonkotsu.jp toolforge.org
+        topaz.ne.jp torproject.net torun.pl townnews-staging.com tr.eu.org traeumtgerade.de trafficmanager.net
+        trafficplex.cloud transfer-webapp-fips.us-gov-east-1.on.aws transfer-webapp-fips.us-gov-west-1.on.aws
         transfer-webapp.af-south-1.on.aws transfer-webapp.ap-east-1.on.aws transfer-webapp.ap-east-2.on.aws
         transfer-webapp.ap-northeast-1.on.aws transfer-webapp.ap-northeast-2.on.aws
         transfer-webapp.ap-northeast-3.on.aws transfer-webapp.ap-south-1.on.aws transfer-webapp.ap-south-2.on.aws
@@ -1484,14 +1485,14 @@ internal static class PublicSuffixRules
         transfer-webapp.mx-central-1.on.aws transfer-webapp.sa-east-1.on.aws transfer-webapp.us-east-1.on.aws
         transfer-webapp.us-east-2.on.aws transfer-webapp.us-gov-east-1.on.aws transfer-webapp.us-gov-west-1.on.aws
         transfer-webapp.us-west-1.on.aws transfer-webapp.us-west-2.on.aws translate.goog troitsk.su try-snowplow.com
-        trycloudflare.com ts.net tselinograd.su tula.su tuleap-partners.com tunk.org tunnelmole.net tuva.su
-        tuxfamily.org twmail.cc twmail.net twmail.org typedream.app typo3server.info u.channelsdvr.net
+        trycloudflare.com ts.net tselinograd.su tula.su tuleap-partners.com tun.unrent.page tunk.org tunnelmole.net
+        tuva.su tuxfamily.org twmail.cc twmail.net twmail.org typedream.app typo3server.info u.channelsdvr.net
         uaecentral-01.azurewebsites.net uaenorth-01.azurewebsites.net uber.space ufcfan.org uh-oh.jp ui.nabu.casa
-        uk.cc uk.com uk.eu.org uk.net uk.oxa.cloud uk.primetel.cloud uk.reclaim.cloud uksouth-01.azurewebsites.net
-        ukwest-01.azurewebsites.net umso.co uncld.dev under.jp undo.jp uni5.net unicloud.pl unison-services.cloud
-        unrent.page unusualperson.com up.railway.app upper.jp upsunapp.com url.tw urown.cloud us-1.evennode.com
-        us-2.evennode.com us-3.evennode.com us-4.evennode.com us-east-1.amazonaws.com us-east-1.convex.cloud
-        us-east-1.convex.site us-east-1.elasticbeanstalk.com us-east-2.elasticbeanstalk.com
+        uk.app uk.cc uk.com uk.eu.org uk.net uk.oxa.cloud uk.primetel.cloud uk.reclaim.cloud
+        uksouth-01.azurewebsites.net ukwest-01.azurewebsites.net umso.co uncld.dev under.jp undo.jp uni5.net
+        unicloud.pl unison-services.cloud unrent.page unusualperson.com up.railway.app upper.jp upsunapp.com url.tw
+        urown.cloud us-1.evennode.com us-2.evennode.com us-3.evennode.com us-4.evennode.com us-east-1.amazonaws.com
+        us-east-1.convex.cloud us-east-1.convex.site us-east-1.elasticbeanstalk.com us-east-2.elasticbeanstalk.com
         us-gov-east-1.elasticbeanstalk.com us-gov-west-1.elasticbeanstalk.com us-west-1.elasticbeanstalk.com
         us-west-2.elasticbeanstalk.com us.cc us.ci us.com us.eu.org us.kg us.ngrok.io us.object.ncloudstorage.com
         us.org us.platform.sh us.reclaim.cloud us.vesence.app us1-plenit.com user.aseinet.ne.jp user.party.eus
@@ -1507,51 +1508,50 @@ internal static class PublicSuffixRules
         vfs.cloud9.il-central-1.amazonaws.com vfs.cloud9.me-south-1.amazonaws.com vfs.cloud9.sa-east-1.amazonaws.com
         vfs.cloud9.us-east-1.amazonaws.com vfs.cloud9.us-east-2.amazonaws.com vfs.cloud9.us-west-1.amazonaws.com
         vfs.cloud9.us-west-2.amazonaws.com vibehost.space vibekit.page vicp.fun view.fast vip.jelastic.cloud
-        vipsinaapp.com virtual-user.de virtualserver.io virtualuser.de visordeploy.com vistablog.ir vivenushop.com
-        vivenushop.dev vivian.jp vki.kr vladikavkaz.ru vladikavkaz.su vladimir.ru vladimir.su voati.host vologda.su
-        voorloper.cloud vp4.me vpndns.net vpnplus.to vps-host.net vps.hrsn.net vps.mcdir.ru vs.mythic-beasts.com
-        vusercontent.net w-corp-staticblitz.com w-credentialless-staticblitz.com w-staticblitz.com wafflecell.com
-        wal.app wasmer.app watson.jp waw.scw.site we.bs web.app web.core.usgovcloudapi.net web.core.windows.net
-        web.erp.dev web.in web.val.run webadorsite.com webflow.io webflowtest.io webhop.biz webhop.info webhop.me
-        webhop.net webhop.org webhosting.be weblike.jp webredirect.org website.k2.cloud website.one
-        website.ru-msk.k2.cloud website.ru-spb.k2.cloud website.yandexcloud.net websitebuilder.online websozai.jp
-        webspace-host.com webspace.rocks webspaceconfig.de webthings.io
-        webview-assets.aws-cloud9.af-south-1.amazonaws.com webview-assets.aws-cloud9.ap-east-1.amazonaws.com
-        webview-assets.aws-cloud9.ap-northeast-1.amazonaws.com webview-assets.aws-cloud9.ap-northeast-2.amazonaws.com
-        webview-assets.aws-cloud9.ap-northeast-3.amazonaws.com webview-assets.aws-cloud9.ap-south-1.amazonaws.com
-        webview-assets.aws-cloud9.ap-southeast-1.amazonaws.com webview-assets.aws-cloud9.ap-southeast-2.amazonaws.com
-        webview-assets.aws-cloud9.ca-central-1.amazonaws.com webview-assets.aws-cloud9.eu-central-1.amazonaws.com
-        webview-assets.aws-cloud9.eu-north-1.amazonaws.com webview-assets.aws-cloud9.eu-south-1.amazonaws.com
-        webview-assets.aws-cloud9.eu-west-1.amazonaws.com webview-assets.aws-cloud9.eu-west-2.amazonaws.com
-        webview-assets.aws-cloud9.eu-west-3.amazonaws.com webview-assets.aws-cloud9.il-central-1.amazonaws.com
-        webview-assets.aws-cloud9.me-south-1.amazonaws.com webview-assets.aws-cloud9.sa-east-1.amazonaws.com
-        webview-assets.aws-cloud9.us-east-1.amazonaws.com webview-assets.aws-cloud9.us-east-2.amazonaws.com
-        webview-assets.aws-cloud9.us-west-1.amazonaws.com webview-assets.aws-cloud9.us-west-2.amazonaws.com
-        webview-assets.cloud9.af-south-1.amazonaws.com webview-assets.cloud9.ap-east-1.amazonaws.com
-        webview-assets.cloud9.ap-northeast-1.amazonaws.com webview-assets.cloud9.ap-northeast-2.amazonaws.com
-        webview-assets.cloud9.ap-northeast-3.amazonaws.com webview-assets.cloud9.ap-south-1.amazonaws.com
-        webview-assets.cloud9.ap-southeast-1.amazonaws.com webview-assets.cloud9.ap-southeast-2.amazonaws.com
-        webview-assets.cloud9.ca-central-1.amazonaws.com webview-assets.cloud9.eu-central-1.amazonaws.com
-        webview-assets.cloud9.eu-north-1.amazonaws.com webview-assets.cloud9.eu-south-1.amazonaws.com
-        webview-assets.cloud9.eu-west-1.amazonaws.com webview-assets.cloud9.eu-west-2.amazonaws.com
-        webview-assets.cloud9.eu-west-3.amazonaws.com webview-assets.cloud9.me-south-1.amazonaws.com
-        webview-assets.cloud9.sa-east-1.amazonaws.com webview-assets.cloud9.us-east-1.amazonaws.com
-        webview-assets.cloud9.us-east-2.amazonaws.com webview-assets.cloud9.us-west-1.amazonaws.com
-        webview-assets.cloud9.us-west-2.amazonaws.com weeklylottery.org.uk west1-us.cloudjiffy.net
-        westcentralus-01.azurewebsites.net westeurope-01.azurewebsites.net westeurope.azurestaticapps.net
-        westindia-01.azurewebsites.net westus-01.azurewebsites.net westus2-01.azurewebsites.net
-        westus2.azurestaticapps.net westus3-01.azurewebsites.net whitesnow.jp whm.fr-par.scw.cloud
-        whm.nl-ams.scw.cloud wien.funkfeuer.at windsurf.app windsurf.build wirechunk.site wiredbladehosting.com
-        with.playit.plus withgoogle.com withyoutube.com wix.run wixsite.com wixstudio.com wixstudio.io wjg.jp
-        wmcloud.org wmflabs.org wnext.app wolkie.dev woltlab-demo.com wordsmithmcpcontent.com workers.dev
-        workisboring.com worse-than.tv wp2.host wpdevcloud.com wpenginepowered.com wphostedmail.com wpmucdn.com
-        wpmudev.host wpsquared.site writesthisblog.com wroc.pl wwxx.uk wz.io wz.org x.mythic-beasts.com x0.com x0.to
-        x443.pw xen.prgmr.com xii.jp xmit.dev xn--41a.xn--p1acf xn--80aaa0cvac.xn--p1acf xn--90a1af.xn--p1acf
-        xn--90amc.xn--p1acf xn--c1avg.xn--p1acf xn--gnstigbestellen-zvb.de xn--gnstigliefern-wob.de
-        xn--h1ahn.xn--p1acf xn--h1aliz.xn--p1acf xn--hkkinen-5wa.fi xn--j1adp.xn--p1acf xn--j1aef.xn--p1acf
-        xn--j1ael8b.xn--p1acf xport.free xport.host xport.sh xs4all.space xtooldevice.com xwx.me xx.kg xyz.ci
-        yali.mythic-beasts.com yandexcloud.net yarrow-point.wa.us yicp.fun ynh.fr yolasite.com you2.pl za.bz za.com
-        za.net za.org zabc.net zakopane.pl zap.cloud zapto.org zeabur.app zgierz.pl zicp.fun zite.so zombie.jp zone.id
-        zz.ac zzo.kr
+        virtual-user.de virtualserver.io virtualuser.de visordeploy.com vistablog.ir vivenushop.com vivenushop.dev
+        vivian.jp vki.kr vladikavkaz.ru vladikavkaz.su vladimir.ru vladimir.su voati.host vologda.su voorloper.cloud
+        vp4.me vpndns.net vpnplus.to vps-host.net vps.hrsn.net vps.mcdir.ru vs.mythic-beasts.com vusercontent.net
+        w-corp-staticblitz.com w-credentialless-staticblitz.com w-staticblitz.com wal.app wasmer.app watson.jp
+        waw.scw.site we.bs web.app web.core.usgovcloudapi.net web.core.windows.net web.erp.dev web.in web.val.run
+        webadorsite.com webflow.io webflowtest.io webhop.biz webhop.info webhop.me webhop.net webhop.org webhosting.be
+        weblike.jp webredirect.org website.k2.cloud website.one website.ru-msk.k2.cloud website.ru-spb.k2.cloud
+        website.yandexcloud.net websitebuilder.online websozai.jp webspace-host.com webspace.rocks webspaceconfig.de
+        webthings.io webview-assets.aws-cloud9.af-south-1.amazonaws.com
+        webview-assets.aws-cloud9.ap-east-1.amazonaws.com webview-assets.aws-cloud9.ap-northeast-1.amazonaws.com
+        webview-assets.aws-cloud9.ap-northeast-2.amazonaws.com webview-assets.aws-cloud9.ap-northeast-3.amazonaws.com
+        webview-assets.aws-cloud9.ap-south-1.amazonaws.com webview-assets.aws-cloud9.ap-southeast-1.amazonaws.com
+        webview-assets.aws-cloud9.ap-southeast-2.amazonaws.com webview-assets.aws-cloud9.ca-central-1.amazonaws.com
+        webview-assets.aws-cloud9.eu-central-1.amazonaws.com webview-assets.aws-cloud9.eu-north-1.amazonaws.com
+        webview-assets.aws-cloud9.eu-south-1.amazonaws.com webview-assets.aws-cloud9.eu-west-1.amazonaws.com
+        webview-assets.aws-cloud9.eu-west-2.amazonaws.com webview-assets.aws-cloud9.eu-west-3.amazonaws.com
+        webview-assets.aws-cloud9.il-central-1.amazonaws.com webview-assets.aws-cloud9.me-south-1.amazonaws.com
+        webview-assets.aws-cloud9.sa-east-1.amazonaws.com webview-assets.aws-cloud9.us-east-1.amazonaws.com
+        webview-assets.aws-cloud9.us-east-2.amazonaws.com webview-assets.aws-cloud9.us-west-1.amazonaws.com
+        webview-assets.aws-cloud9.us-west-2.amazonaws.com webview-assets.cloud9.af-south-1.amazonaws.com
+        webview-assets.cloud9.ap-east-1.amazonaws.com webview-assets.cloud9.ap-northeast-1.amazonaws.com
+        webview-assets.cloud9.ap-northeast-2.amazonaws.com webview-assets.cloud9.ap-northeast-3.amazonaws.com
+        webview-assets.cloud9.ap-south-1.amazonaws.com webview-assets.cloud9.ap-southeast-1.amazonaws.com
+        webview-assets.cloud9.ap-southeast-2.amazonaws.com webview-assets.cloud9.ca-central-1.amazonaws.com
+        webview-assets.cloud9.eu-central-1.amazonaws.com webview-assets.cloud9.eu-north-1.amazonaws.com
+        webview-assets.cloud9.eu-south-1.amazonaws.com webview-assets.cloud9.eu-west-1.amazonaws.com
+        webview-assets.cloud9.eu-west-2.amazonaws.com webview-assets.cloud9.eu-west-3.amazonaws.com
+        webview-assets.cloud9.me-south-1.amazonaws.com webview-assets.cloud9.sa-east-1.amazonaws.com
+        webview-assets.cloud9.us-east-1.amazonaws.com webview-assets.cloud9.us-east-2.amazonaws.com
+        webview-assets.cloud9.us-west-1.amazonaws.com webview-assets.cloud9.us-west-2.amazonaws.com
+        weeklylottery.org.uk west1-us.cloudjiffy.net westcentralus-01.azurewebsites.net
+        westeurope-01.azurewebsites.net westeurope.azurestaticapps.net westindia-01.azurewebsites.net
+        westus-01.azurewebsites.net westus2-01.azurewebsites.net westus2.azurestaticapps.net
+        westus3-01.azurewebsites.net whitesnow.jp whm.fr-par.scw.cloud whm.nl-ams.scw.cloud wien.funkfeuer.at
+        windsurf.app windsurf.build wirechunk.site wiredbladehosting.com with.playit.plus withamp.app withgoogle.com
+        withyoutube.com wix.run wixsite.com wixstudio.com wixstudio.io wjg.jp wmcloud.org wmflabs.org wnext.app
+        wolkie.dev woltlab-demo.com wordsmithmcpcontent.com workers.dev workisboring.com worse-than.tv wp2.host
+        wpdevcloud.com wpenginepowered.com wphostedmail.com wpmucdn.com wpmudev.host wpsquared.site writesthisblog.com
+        wroc.pl wwxx.uk wz.io wz.org x.mythic-beasts.com x0.com x0.to x443.pw xen.prgmr.com xii.jp xmit.dev
+        xn--41a.xn--p1acf xn--80aaa0cvac.xn--p1acf xn--90a1af.xn--p1acf xn--90amc.xn--p1acf xn--c1avg.xn--p1acf
+        xn--gnstigbestellen-zvb.de xn--gnstigliefern-wob.de xn--h1ahn.xn--p1acf xn--h1aliz.xn--p1acf
+        xn--hkkinen-5wa.fi xn--j1adp.xn--p1acf xn--j1aef.xn--p1acf xn--j1ael8b.xn--p1acf xport.free xport.host
+        xport.sh xs4all.space xtooldevice.com xwx.me xx.kg xyz.ci yali.mythic-beasts.com yandexcloud.net
+        yarrow-point.wa.us yicp.fun ynh.fr yolasite.com you2.pl za.bz za.com za.net za.org zabc.net zakopane.pl
+        zap.cloud zapto.org zeabur.app zgierz.pl zicp.fun zite.so zombie.jp zone.id zz.ac zzo.kr
         """u8;
 }

@@ -6,8 +6,8 @@ namespace Meziantou.Framework.Globalization;
 
 /// <summary>
 /// Formats relative times in a locale ("in 3 days", "yesterday", "il y a 2 heures"), as <c>Intl.RelativeTimeFormat</c> does, with the data of the
-/// Unicode CLDR: the number, the name of the unit in the plural form of the number, and the words of the tense. The formatter does not compute the
-/// difference between two dates: it formats the number of units it receives. The instances are immutable and thread-safe.
+/// Unicode CLDR: the number, the name of the unit in the plural form of the number, and the words of the tense. It formats a number of units, or
+/// the time between two dates in the largest unit that fits in it. The instances are immutable and thread-safe.
 /// </summary>
 /// <example>
 /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs" ref:region="RelativeTimeFormatter_Usage" ref:dedent="true">
@@ -22,6 +22,12 @@ namespace Meziantou.Framework.Globalization;
 /// </example>
 public sealed class RelativeTimeFormatter
 {
+    private const long TicksPerWeek = TimeSpan.TicksPerDay * 7;
+
+    // The average Gregorian year: 365.2425 days
+    private const long TicksPerYear = TimeSpan.TicksPerDay * 3652425 / 10000;
+    private const long TicksPerMonth = TicksPerYear / 12;
+
     private static readonly ConcurrentDictionary<(string Locale, string NumberingSystem, RelativeTimeStyle Style, RelativeTimeNumeric Numeric), RelativeTimeFormatter> Cache = new();
 
     private static readonly string[] UnitNames = ["second", "minute", "hour", "day", "week", "month", "quarter", "year"];
@@ -120,5 +126,95 @@ public sealed class RelativeTimeFormatter
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>Formats the time between now and a date, in the largest unit that fits in it: "in 3 days", "2 hours ago", "yesterday".</summary>
+    /// <param name="dateTime">The date: in the past ("3 days ago") or in the future ("in 3 days").</param>
+    /// <param name="timeProvider">The provider of the current time. When <see langword="null"/>, <see cref="TimeProvider.System"/> is used.</param>
+    /// <returns>The text of the relative time.</returns>
+    /// <remarks>The unit is chosen as by <see cref="Format(TimeSpan)"/>.</remarks>
+    /// <example>
+    /// <code xmlns:ref="urn:meziantou:file-referencer" ref:source="../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs" ref:region="RelativeTimeFormatter_Dates" ref:dedent="true">
+    /// var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero));
+    /// var formatter = RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto);
+    /// Assert.Equal("now", formatter.Format(timeProvider.GetUtcNow(), timeProvider));
+    /// Assert.Equal("5 minutes ago", formatter.Format(new DateTimeOffset(2026, 12, 19, 11, 55, 0, TimeSpan.Zero), timeProvider));
+    /// Assert.Equal("yesterday", formatter.Format(new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero), timeProvider));
+    /// Assert.Equal("in 3 weeks", formatter.Format(new DateTimeOffset(2027, 1, 10, 0, 0, 0, TimeSpan.Zero), timeProvider));
+    ///
+    /// // The time between two dates, or a time from now
+    /// Assert.Equal("next year", formatter.Format(new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero), relativeTo: new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero)));
+    /// Assert.Equal("il y a 2 heures", RelativeTimeFormatter.Get("fr", numeric: RelativeTimeNumeric.Auto).Format(TimeSpan.FromHours(-2)));
+    /// </code>
+    /// </example>
+    public string Format(DateTimeOffset dateTime, TimeProvider? timeProvider = null) => Format(dateTime, (timeProvider ?? TimeProvider.System).GetUtcNow());
+
+    /// <summary>Formats the time between now and a date, in the largest unit that fits in it: "in 3 days", "2 hours ago", "yesterday".</summary>
+    /// <param name="dateTime">
+    /// The date: in the past ("3 days ago") or in the future ("in 3 days"). Its kind must be <see cref="DateTimeKind.Utc"/> or
+    /// <see cref="DateTimeKind.Local"/>: a local date is read in the <see cref="TimeProvider.LocalTimeZone"/> of the time provider.
+    /// </param>
+    /// <param name="timeProvider">The provider of the current time. When <see langword="null"/>, <see cref="TimeProvider.System"/> is used.</param>
+    /// <returns>The text of the relative time.</returns>
+    /// <exception cref="ArgumentException">
+    /// The kind of <paramref name="dateTime"/> is <see cref="DateTimeKind.Unspecified"/>, or it is a local date that does not exist in the time
+    /// zone of the time provider, such as a time skipped when the clocks go forward, and the zone is not the local time zone of the system.
+    /// </exception>
+    /// <remarks>The unit is chosen as by <see cref="Format(TimeSpan)"/>.</remarks>
+    public string Format(DateTime dateTime, TimeProvider? timeProvider = null)
+    {
+        timeProvider ??= TimeProvider.System;
+        var utcDateTime = dateTime.Kind switch
+        {
+            DateTimeKind.Utc => dateTime,
+
+            // ToUniversalTime knows which occurrence of a repeated time a local date is, but only for the local time zone of the system
+            DateTimeKind.Local when timeProvider.LocalTimeZone.Equals(TimeZoneInfo.Local) => dateTime.ToUniversalTime(),
+            DateTimeKind.Local => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(dateTime, DateTimeKind.Unspecified), timeProvider.LocalTimeZone),
+            _ => throw new ArgumentException("The kind of the date must be Utc or Local.", nameof(dateTime)),
+        };
+
+        return Format(utcDateTime - timeProvider.GetUtcNow().UtcDateTime);
+    }
+
+    /// <summary>Formats the time between two dates, in the largest unit that fits in it, as seen from <paramref name="relativeTo"/>: "in 3 days", "2 hours ago".</summary>
+    /// <param name="dateTime">The date to describe: in the past ("3 days ago") when it is before <paramref name="relativeTo"/>, else in the future ("in 3 days").</param>
+    /// <param name="relativeTo">The date the relative time is seen from, such as the current time.</param>
+    /// <returns>The text of the relative time.</returns>
+    /// <remarks>The unit is chosen as by <see cref="Format(TimeSpan)"/>.</remarks>
+    public string Format(DateTimeOffset dateTime, DateTimeOffset relativeTo) => Format(dateTime - relativeTo);
+
+    /// <summary>Formats a time before or after now, in the largest unit that fits in it: "in 3 days", "2 hours ago", "yesterday".</summary>
+    /// <param name="offset">The time from now: negative in the past ("3 days ago"), positive or zero in the future ("in 3 days").</param>
+    /// <returns>The text of the relative time.</returns>
+    /// <remarks>
+    /// <para>
+    /// The unit is the largest that fits in the time: seconds under a minute, then minutes, hours, days under a week, weeks under a month, months
+    /// under a year, and years. A month is a twelfth of the average Gregorian year of 365.2425 days, so the result does not depend on the calendar.
+    /// The number is the count of whole units: 1 hour and 59 minutes is "1 hour", and less than a second is 0 seconds.
+    /// </para>
+    /// <para>
+    /// With <see cref="RelativeTimeNumeric.Auto"/>, the words of the locale replace the numbers they have words for: "now", "yesterday", "next week".
+    /// The units are counted in elapsed time, not in calendar days: 23 hours before 9 AM is "23 hours ago", not "yesterday".
+    /// </para>
+    /// </remarks>
+    public string Format(TimeSpan offset)
+    {
+        var ticks = offset.Ticks;
+        var magnitude = ticks < 0 ? (ulong)-(ticks + 1) + 1 : (ulong)ticks;
+        var (unit, ticksPerUnit) = magnitude switch
+        {
+            < TimeSpan.TicksPerMinute => (RelativeTimeUnit.Second, TimeSpan.TicksPerSecond),
+            < TimeSpan.TicksPerHour => (RelativeTimeUnit.Minute, TimeSpan.TicksPerMinute),
+            < TimeSpan.TicksPerDay => (RelativeTimeUnit.Hour, TimeSpan.TicksPerHour),
+            < TicksPerWeek => (RelativeTimeUnit.Day, TimeSpan.TicksPerDay),
+            < TicksPerMonth => (RelativeTimeUnit.Week, TicksPerWeek),
+            < TicksPerYear => (RelativeTimeUnit.Month, TicksPerMonth),
+            _ => (RelativeTimeUnit.Year, TicksPerYear),
+        };
+
+        // A time in the past is negative, even when it is less than a unit: -0 is "0 seconds ago"
+        var count = (double)(magnitude / (ulong)ticksPerUnit);
+        return Format(ticks < 0 ? -count : count, unit);
     }
 }

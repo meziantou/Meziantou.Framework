@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Values;
 
 namespace Meziantou.Framework.WebPlatform.Formatting;
@@ -58,6 +59,16 @@ public sealed partial class CssMinifyFormatter : CssFormatter
                 CssStyleRule => CssTextKind.Selector,
                 _ => CssTextKind.Prelude,
             };
+
+            // The invalid selectors of a forgiving selector list (e.g. ":is(m +())") are serialized as written: their whitespace
+            // is kept, so that the selector is serialized the same after minification (fuzz regression)
+            if (rule is CssStyleRule styleRule && styleRule.Selectors.ContainsUnparsedSelectors())
+            {
+                var unparsedRanges = new List<Range>();
+                prelude = SelectorSerializer.Serialize(styleRule.Selectors, unparsedRanges);
+                WriteCompacted(Output, prelude, kind, shortenColors: false, removeLeadingZeros: false, unparsedRanges);
+                return;
+            }
 
             WriteCompacted(Output, prelude, kind, shortenColors: false, removeLeadingZeros: false);
         }

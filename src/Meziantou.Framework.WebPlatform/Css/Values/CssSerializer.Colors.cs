@@ -94,7 +94,9 @@ internal static partial class CssSerializer
                 return false;
             }
 
-            interpolation = space == "oklab" && hue is null ? null : hue is null ? "in " + space : "in " + space + " " + hue + " hue";
+            // The identifiers are escaped: in a value that is not validated (e.g. the argument of a url() modifier), they may
+            // not be keywords (e.g. "in \ ", whose identifier is a space)
+            interpolation = space == "oklab" && hue is null ? null : hue is null ? "in " + SerializeIdentifier(space) : "in " + SerializeIdentifier(space) + " " + SerializeIdentifier(hue) + " hue";
             start = 1;
         }
 
@@ -230,7 +232,9 @@ internal static partial class CssSerializer
                 return false;
             }
 
-            interpolation = space == "oklab" && hue is null ? null : hue is null ? "in " + space : "in " + space + " " + hue + " hue";
+            // The identifiers are escaped: in a value that is not validated (e.g. the argument of a url() modifier), they may
+            // not be keywords (e.g. "in \ ", whose identifier is a space)
+            interpolation = space == "oklab" && hue is null ? null : hue is null ? "in " + SerializeIdentifier(space) : "in " + SerializeIdentifier(space) + " " + SerializeIdentifier(hue) + " hue";
             start = 1;
         }
 

@@ -126,6 +126,37 @@ public sealed class SelectorList
     /// </summary>
     internal ImmutableArray<UnparsedSelector> UnparsedSelectors { get; }
 
+    /// <summary>
+    /// Returns whether the list, or the selector list argument of one of its pseudo-classes or pseudo-elements, has invalid
+    /// selectors (<see cref="UnparsedSelectors"/>): their text is serialized as written, whitespace included.
+    /// </summary>
+    internal bool ContainsUnparsedSelectors()
+    {
+        if (!UnparsedSelectors.IsEmpty)
+            return true;
+
+        foreach (var selector in Selectors)
+        {
+            foreach (var compound in selector.Compounds)
+            {
+                foreach (var simple in compound.Selectors)
+                {
+                    var argument = simple switch
+                    {
+                        PseudoClassSelector pseudoClass => pseudoClass.Argument,
+                        PseudoElementSelector pseudoElement => pseudoElement.Argument,
+                        _ => null,
+                    };
+
+                    if (argument is not null && argument.ContainsUnparsedSelectors())
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The maximum specificity of the selectors of the list (used by :is(), :not(), :has() and :nth-child(of S)).</summary>
     public Specificity MaxSpecificity => Selectors.Length == 0 ? default : Selectors.Max(s => s.Specificity);
 

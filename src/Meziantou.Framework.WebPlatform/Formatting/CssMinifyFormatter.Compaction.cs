@@ -22,9 +22,9 @@ public sealed partial class CssMinifyFormatter
     /// Writes <paramref name="text"/> without the whitespace that is not needed: the leading and trailing whitespace, and the
     /// whitespace after a comma or an opening bracket, before a comma or a closing bracket, and around the delimiters that
     /// separate the tokens in the kind of text. The text of the other tokens and the comments between two tokens are written
-    /// as is, so the text is parsed to the same tokens.
+    /// as is, so the text is parsed to the same tokens. The text in <paramref name="keptRanges"/> is written as is.
     /// </summary>
-    internal static void WriteCompacted(TextWriter output, string text, CssTextKind kind, bool shortenColors, bool removeLeadingZeros)
+    internal static void WriteCompacted(TextWriter output, string text, CssTextKind kind, bool shortenColors, bool removeLeadingZeros, List<Range>? keptRanges = null)
     {
         // The list of the tokens is reused by the next calls (each value and each prelude of a style sheet)
         var tokens = s_tokens ?? [];
@@ -37,7 +37,7 @@ public sealed partial class CssMinifyFormatter
                 tokens.Add(token);
             }
 
-            WriteCompactedTokens(output, tokenizer.Input, tokens, kind, shortenColors, removeLeadingZeros);
+            WriteCompactedTokens(output, tokenizer.Input, tokens, kind, shortenColors, removeLeadingZeros, keptRanges);
         }
         finally
         {
@@ -54,7 +54,7 @@ public sealed partial class CssMinifyFormatter
     [ThreadStatic]
     private static List<CssToken>? s_tokens;
 
-    private static void WriteCompactedTokens(TextWriter output, string input, List<CssToken> tokens, CssTextKind kind, bool shortenColors, bool removeLeadingZeros)
+    private static void WriteCompactedTokens(TextWriter output, string input, List<CssToken> tokens, CssTextKind kind, bool shortenColors, bool removeLeadingZeros, List<Range>? keptRanges)
     {
         // The end of the last token written, and its last character
         var position = -1;
@@ -68,6 +68,14 @@ public sealed partial class CssMinifyFormatter
             {
                 output.Write(input.AsSpan(position, token.Start - position));
                 lastChar = input[token.Start - 1];
+            }
+
+            if (keptRanges is not null && IsInRange(keptRanges, token, input.Length))
+            {
+                output.Write(input.AsSpan(token.Start, token.End - token.Start));
+                lastChar = input[token.End - 1];
+                position = token.End;
+                continue;
             }
 
             if (token.Type == CssTokenType.Whitespace)
@@ -138,6 +146,19 @@ public sealed partial class CssMinifyFormatter
             lastChar = tokenText[^1];
             position = token.End;
         }
+    }
+
+    /// <summary>Whether <paramref name="token"/> is in one of the ranges of the text of length <paramref name="length"/>.</summary>
+    private static bool IsInRange(List<Range> ranges, CssToken token, int length)
+    {
+        foreach (var range in ranges)
+        {
+            var (offset, rangeLength) = range.GetOffsetAndLength(length);
+            if (token.Start >= offset && token.End <= offset + rangeLength)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether the whitespace between <paramref name="previous"/> and <paramref name="next"/> can be removed without changing the meaning of the text.</summary>

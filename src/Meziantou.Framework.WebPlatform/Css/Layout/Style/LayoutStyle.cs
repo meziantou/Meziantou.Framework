@@ -48,6 +48,7 @@ internal sealed class LayoutStyle
     private bool _willChangePosition;
     private bool _containingBlockByContainmentOnly;
     private bool _hasTransform;
+    private bool _hasStackingContextEffects;
     private bool _isMultiColumnContainer;
     private bool _isScrollInitialTarget;
     private ContinueKind _continue;
@@ -353,6 +354,52 @@ internal sealed class LayoutStyle
 
             return _hasTransform;
         }
+    }
+
+    /// <summary>
+    /// Whether the style makes its box a stacking context whatever the box is (see <see cref="StackingContexts.EstablishesStackingContext"/>):
+    /// an <c>opacity</c> less than 1, <c>isolation: isolate</c>, a <c>mix-blend-mode</c>, a clip path, a mask, a view transition
+    /// name, or the <c>will-change</c> values that do the same. The painting reads it for each box several times.
+    /// </summary>
+    public bool HasStackingContextEffects
+    {
+        get
+        {
+            if (!IsResolved(ResolvedFields.StackingContextEffects))
+            {
+                _hasStackingContextEffects = ComputeHasStackingContextEffects();
+                _resolved |= ResolvedFields.StackingContextEffects;
+            }
+
+            return _hasStackingContextEffects;
+        }
+    }
+
+    private bool ComputeHasStackingContextEffects()
+    {
+        // https://drafts.csswg.org/css-color-4/#transparency
+        if (double.TryParse(_style.GetComputedValue("opacity"), NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) && opacity < 1)
+            return true;
+
+        if (_style.GetComputedValue("isolation") == "isolate" || _style.GetComputedValue("mix-blend-mode") != "normal"
+            || _style.GetComputedValue("clip-path") != "none" || _style.GetComputedValue("mask-image") is not ("none" or "")
+            || _style.GetComputedValue("mask-border-source") is not ("none" or "") || _style.GetComputedValue("view-transition-name") is not ("none" or ""))
+        {
+            return true;
+        }
+
+        // https://drafts.csswg.org/css-will-change/#will-change: "If any non-initial value of a property would create a stacking
+        // context on the element, specifying that property in will-change must create a stacking context on the element"
+        foreach (var property in WillChangeProperties)
+        {
+            if (property is "opacity" or "isolation" or "mix-blend-mode" or "clip-path" or "mask" or "mask-image" or "mask-border" or "mask-border-source"
+                or "view-transition-name" or "position")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool ComputeHasTransform()
@@ -1274,5 +1321,6 @@ internal sealed class LayoutStyle
         ContentHeight = 1UL << 33,
         WrapFlow = 1UL << 34,
         WrapThrough = 1UL << 35,
+        StackingContextEffects = 1UL << 36,
     }
 }

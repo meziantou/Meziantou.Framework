@@ -50,6 +50,16 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>Whether an atomic inline is in a box whose <c>letter-spacing</c> is not zero (see <see cref="ApplyAtomicLetterSpacing"/>).</summary>
     private bool _hasLetterSpacedAtomics;
 
+    /// <summary>
+    /// The range of the text whose characters the last search before the items of <see cref="GetContextScript"/> read without
+    /// finding a script: the next searches skip it (the items of a long text without a script, such as a list of numbers, would
+    /// read the same characters again, up to the limit of the search for each item).
+    /// </summary>
+    private (int Start, int End) _contextScriptlessBefore;
+
+    /// <summary>The range of the text whose characters the last search after the items of <see cref="GetContextScript"/> read without finding a script (see <see cref="_contextScriptlessBefore"/>).</summary>
+    private (int Start, int End) _contextScriptlessAfter;
+
     /// <summary>The characters of a text that the white space processing or <c>word-space-transform</c> may change (see <see cref="CollectText"/>).</summary>
     private static readonly SearchValues<char> WhiteSpaceOrZeroWidthSpace = SearchValues.Create(" \t\r\n\u200B");
 
@@ -85,6 +95,8 @@ internal sealed partial class InlineLayoutAlgorithm
         _wrappingCollapsedSpaces.Clear();
         _replacedSeparators.Clear();
         _hasLetterSpacedAtomics = false;
+        _contextScriptlessBefore = default;
+        _contextScriptlessAfter = default;
         _hasMandatoryBreakCharacters = false;
         _afterCollapsibleSpace = true;
         _inWord = false;
@@ -2130,7 +2142,10 @@ internal sealed partial class InlineLayoutAlgorithm
             }
         }
 
+        // The characters that an earlier search read without finding a script are skipped: a search reads the same characters
+        // from a position (the characters of a surrogate pair are read together, in both directions)
         var script = UnicodeScript.Unknown;
+        var scriptlessStart = -1;
         for (var i = start - 1; i >= 0 && i >= start - MaxDistance && script == UnicodeScript.Unknown; i--)
         {
             if (char.IsLowSurrogate(text[i]) && i > 0 && char.IsHighSurrogate(text[i - 1]))
@@ -2138,16 +2153,47 @@ internal sealed partial class InlineLayoutAlgorithm
                 i--;
             }
 
+            if (i >= _contextScriptlessBefore.Start && i < _contextScriptlessBefore.End)
+            {
+                i = _contextScriptlessBefore.Start;
+                scriptlessStart = i;
+                continue;
+            }
+
             script = GetStrongScript(GetCodePointAt(text, i));
+            if (script == UnicodeScript.Unknown)
+            {
+                scriptlessStart = i;
+            }
         }
 
-        for (var i = end; i < _length && i < end + MaxDistance && script == UnicodeScript.Unknown; i++)
+        if (scriptlessStart >= 0)
         {
-            var codePoint = GetCodePointAt(text, i);
-            script = GetStrongScript(codePoint);
-            if (codePoint > char.MaxValue)
+            _contextScriptlessBefore = (scriptlessStart, start);
+        }
+
+        if (script == UnicodeScript.Unknown)
+        {
+            var i = end;
+            while (i < _length && i < end + MaxDistance)
             {
-                i++;
+                if (i >= _contextScriptlessAfter.Start && i < _contextScriptlessAfter.End && !char.IsLowSurrogate(text[i]))
+                {
+                    i = _contextScriptlessAfter.End;
+                    continue;
+                }
+
+                var codePoint = GetCodePointAt(text, i);
+                script = GetStrongScript(codePoint);
+                if (script != UnicodeScript.Unknown)
+                    break;
+
+                i += codePoint > char.MaxValue ? 2 : 1;
+            }
+
+            if (i > end)
+            {
+                _contextScriptlessAfter = (end, i);
             }
         }
 

@@ -313,6 +313,14 @@ internal sealed class DispatchedObservableCollection<T> : ObservableCollectionBa
             {
                 Volatile.Write(ref _drainingThread, value: null);
                 Interlocked.Exchange(ref _isDraining, 0);
+
+                // A callback posted during this pass may have found the drain running and returned without clearing
+                // the flag, so the producers that come after it would skip their post and no callback would ever
+                // process their events. Clearing the flag before checking the queue covers every case: a producer
+                // that skipped its post enqueued its event before this clear, so the check below sees it, and a
+                // producer that comes after this clear posts a callback. The worst case is a redundant callback,
+                // which finds nothing to do.
+                Interlocked.Exchange(ref _isPostPending, 0);
             }
 
             // Events enqueued while the drain was running are processed here instead of waiting for the next

@@ -1177,6 +1177,121 @@ public sealed partial class ObservableCollectionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ChangesFromAnotherThreadAreNotifiedAfterACallbackFoundTheDrainRunning()
+    {
+        // https://github.com/meziantou/Meziantou.Framework/issues/6739
+        // A callback that runs while another thread drains the queue returns without draining. The running drain
+        // processes the event, but must not leave the pending-post flag set: later modifications would never post.
+        var context = new ThreadPoolSynchronizationContext();
+        var collection = new ConcurrentObservableCollection<int>(context);
+        var observable = collection.AsObservable;
+        using var firstHandlerEntered = new ManualResetEventSlim();
+        using var releaseFirstHandler = new ManualResetEventSlim();
+        var notifiedItems = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        var firstHandlerExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allNotified = new TaskCompletionSource<int[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        const int ItemCount = 10;
+        observable.CollectionChanged += (sender, e) =>
+        {
+            notifiedItems.Enqueue((int)e.NewItems![0]!);
+            if (notifiedItems.Count is 1)
+            {
+                try
+                {
+                    firstHandlerEntered.Set();
+                    releaseFirstHandler.Wait(TimeSpan.FromSeconds(30));
+                }
+                finally
+                {
+                    firstHandlerExited.TrySetResult();
+                }
+            }
+
+            if (notifiedItems.Count is ItemCount)
+            {
+                allNotified.TrySetResult(observable.ToArray());
+            }
+        };
+
+        collection.Add(0);
+        try
+        {
+            Assert.True(firstHandlerEntered.Wait(TimeSpan.FromSeconds(30)));
+
+            collection.Add(1);
+            Assert.True(await context.CompletedCallbacks.WaitAsync(TimeSpan.FromSeconds(30)));
+        }
+        finally
+        {
+            // The handler must not use the events once they are disposed, even when an assertion above failed
+            releaseFirstHandler.Set();
+            await firstHandlerExited.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        Assert.True(await context.CompletedCallbacks.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        for (var i = 2; i < ItemCount; i++)
+        {
+            collection.Add(i);
+        }
+
+        var view = await allNotified.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(Enumerable.Range(0, ItemCount).ToArray(), view);
+        Assert.Equal(Enumerable.Range(0, ItemCount).ToArray(), notifiedItems.ToArray());
+    }
+
+    [Fact]
+    public async Task ConcurrentAddsWithTheDefaultSynchronizationContextAreAllNotified()
+    {
+        // https://github.com/meziantou/Meziantou.Framework/issues/6739
+        var previousSynchronizationContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            const int ThreadCount = 4;
+            const int ItemsPerThread = 500;
+            const int ItemCount = ThreadCount * ItemsPerThread;
+            for (var trial = 0; trial < 10; trial++)
+            {
+                var collection = new ConcurrentObservableCollection<int>();
+                var observable = collection.AsObservable;
+                var notifications = new int[ItemCount];
+                var notificationCount = 0;
+                var allNotified = new TaskCompletionSource<int[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                observable.CollectionChanged += (sender, e) =>
+                {
+                    Interlocked.Increment(ref notifications[(int)e.NewItems![0]!]);
+                    if (Interlocked.Increment(ref notificationCount) is ItemCount)
+                    {
+                        allNotified.TrySetResult(observable.ToArray());
+                    }
+                };
+
+                using var start = new Barrier(ThreadCount);
+                var producers = Enumerable.Range(0, ThreadCount)
+                    .Select(threadIndex => Task.Factory.StartNew(() =>
+                    {
+                        start.SignalAndWait();
+                        for (var i = 0; i < ItemsPerThread; i++)
+                        {
+                            collection.Add((threadIndex * ItemsPerThread) + i);
+                        }
+                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
+                    .ToArray();
+                await Task.WhenAll(producers);
+
+                var view = await allNotified.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                Assert.Equal(collection.ToArray(), view);
+                Assert.All(notifications, count => Assert.Equal(1, count));
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousSynchronizationContext);
+        }
+    }
+
     private static (ConcurrentObservableCollection<int> Collection, IReadOnlyObservableCollection<int> Observable) CreateCollectionWithPendingModification(
         QueuedSynchronizationContext context,
         int[] initialItems,
@@ -1225,6 +1340,28 @@ public sealed partial class ObservableCollectionTests : IDisposable
         thread.Start();
         thread.Join();
         return exception;
+    }
+
+    /// <summary>Runs the callbacks on the thread pool, as the default <see cref="SynchronizationContext"/> does, and
+    /// counts the callbacks that completed.</summary>
+    private sealed class ThreadPoolSynchronizationContext : SynchronizationContext
+    {
+        public SemaphoreSlim CompletedCallbacks { get; } = new(initialCount: 0);
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    d(state);
+                }
+                finally
+                {
+                    CompletedCallbacks.Release();
+                }
+            }, state: null);
+        }
     }
 
     private sealed class QueuedSynchronizationContext : SynchronizationContext

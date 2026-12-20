@@ -60,7 +60,7 @@ Assert.Equal([1, 2, 3], notification.NewItems!.Cast<int>().ToArray());
 
 The collection also provides [Insert](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.Insert), [Remove](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.Remove), [RemoveAt](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.RemoveAt), [Clear](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.Clear), the indexer, [Sort](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.Sort) and [StableSort](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentObservableCollection{T}.StableSort).
 
-`AddRange` and `InsertRange` enumerate the items before modifying the collection, so the enumeration can modify the collection. A comparer passed to `Sort` or `StableSort`, or an `Equals` method called by `Remove`, must not modify the collection: the operation throws an `InvalidOperationException` instead of losing that change.
+`AddRange` and `InsertRange` enumerate the items before modifying the collection, so the enumeration can modify the collection. A comparer passed to `Sort` or `StableSort`, or an `Equals` method called by `Remove`, must not modify the collection: the operation throws an `InvalidOperationException` instead of losing that change. The notifications of that change are raised once the operation has released the internal lock, as for any other change.
 
 ## Modify the collection through the view
 

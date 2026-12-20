@@ -683,6 +683,95 @@ public sealed class MixedConsumerProducerTests
     }
 
     [Fact]
+    public async Task Process_MaxPendingItems_ConcurrentEnqueueAsyncDoesNotExceedMaxDegreeOfParallelism()
+    {
+        var running = 0;
+        var maxRunning = 0;
+        var processed = 0;
+        var options = new MixedConsumerProducerOptions { MaxDegreeOfParallelism = 2, MaxPendingItems = 1 };
+        await MixedConsumerProducer.Process(new[] { 0, 1 }, options, async (context, item, ct) =>
+        {
+            Interlocked.Increment(ref processed);
+            if (item == 0)
+            {
+                await Task.Delay(50, ct); // let item 1 start on the other consumer
+                await Task.WhenAll(Enumerable.Range(100, 20).Select(i => context.EnqueueAsync(i, ct).AsTask()));
+                return;
+            }
+
+            var current = Interlocked.Increment(ref running);
+            int max;
+            while ((max = Volatile.Read(ref maxRunning)) < current && Interlocked.CompareExchange(ref maxRunning, current, max) != max)
+            {
+            }
+
+            await Task.Delay(item == 1 ? 300 : 10, ct);
+            Interlocked.Decrement(ref running);
+        });
+
+        Assert.Equal(22, processed);
+        Assert.True(maxRunning <= 2, $"{maxRunning} items ran at the same time");
+    }
+
+    [Fact]
+    public async Task Process_EnqueueAfterCompletion_IsRejected()
+    {
+        var detached = new TaskCompletionSource<MixedConsumerProducerContext<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await MixedConsumerProducer.Process(new[] { 1 }, new ParallelOptions { MaxDegreeOfParallelism = 2 }, (context, item, ct) =>
+        {
+            detached.SetResult(context);
+            return ValueTask.CompletedTask;
+        });
+
+        var context = await detached.Task;
+        Assert.False(context.TryEnqueue(2));
+        Assert.Throws<InvalidOperationException>(() => context.Enqueue(2));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await context.EnqueueAsync(2));
+    }
+
+    [Fact]
+    public async Task Process_EnqueueAfterCompletion_IsRejectedWhenBounded()
+    {
+        var detached = new TaskCompletionSource<MixedConsumerProducerContext<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await MixedConsumerProducer.Process(new[] { 1 }, new MixedConsumerProducerOptions { MaxDegreeOfParallelism = 2, MaxPendingItems = 1 }, (context, item, ct) =>
+        {
+            detached.SetResult(context);
+            return ValueTask.CompletedTask;
+        });
+
+        var context = await detached.Task;
+        Assert.False(context.TryEnqueue(2));
+        var exception = Assert.Throws<InvalidOperationException>(() => context.Enqueue(2));
+        Assert.Contains("completed", exception.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await context.EnqueueAsync(2));
+    }
+
+    [Fact]
+    public async Task Process_EnqueueRacingTheLastItem_NeverFailsWithChannelClosedException()
+    {
+        for (var i = 0; i < 2000; i++)
+        {
+            var spin = i % 200;
+            Task? enqueue = null;
+            await MixedConsumerProducer.Process(new[] { 1 }, new ParallelOptions { MaxDegreeOfParallelism = 2 }, (context, item, ct) =>
+            {
+                if (item == 1)
+                {
+                    enqueue = Task.Run(() =>
+                    {
+                        Thread.SpinWait(spin);
+                        context.TryEnqueue(2);
+                    });
+                }
+
+                return ValueTask.CompletedTask;
+            });
+
+            await enqueue!;
+        }
+    }
+
+    [Fact]
     public async Task Process_MixedConsumerProducerOptions_DefaultIsUnbounded()
     {
         var options = new MixedConsumerProducerOptions() { MaxDegreeOfParallelism = 1 };

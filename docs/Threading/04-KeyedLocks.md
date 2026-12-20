@@ -62,7 +62,7 @@ Assert.Equal(1, updateCounts["bob"]);
 ```
 <!-- endref -->
 
-[KeyedLock\<TKey\>](cref:Meziantou.Framework.Threading.KeyedLock{TKey}) is thread-affine: the returned object must be disposed on the thread that called [Lock](cref:Meziantou.Framework.Threading.KeyedLock{TKey}.Lock). Disposing it on another thread throws a `SynchronizationLockException` and leaves the lock held. The critical section must therefore not contain an `await`; use [KeyedAsyncLock\<TKey\>](cref:Meziantou.Framework.Threading.KeyedAsyncLock{TKey}) in asynchronous code.
+[KeyedLock\<TKey\>](cref:Meziantou.Framework.Threading.KeyedLock{TKey}) is thread-affine: the returned object must be disposed on the thread that called [Lock](cref:Meziantou.Framework.Threading.KeyedLock{TKey}.Lock). Disposing it on another thread throws a `SynchronizationLockException` and leaves the lock held, even when that thread has acquired the same key in the meantime. The critical section must therefore not contain an `await`; use [KeyedAsyncLock\<TKey\>](cref:Meziantou.Framework.Threading.KeyedAsyncLock{TKey}) in asynchronous code.
 
 ## Memory use
 

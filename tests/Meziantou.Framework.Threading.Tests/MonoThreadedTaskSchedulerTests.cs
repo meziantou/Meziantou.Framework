@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Meziantou.Framework.Threading.Tests;
 
 public sealed class MonoThreadedTaskSchedulerTests : IDisposable
@@ -475,6 +477,67 @@ public sealed class MonoThreadedTaskSchedulerTests : IDisposable
             scheduler);
 
         Assert.Equal("timeout", await task.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public async Task InterruptedWorkerDuringDispose_StillRunsTheQueuedTasks()
+    {
+        using var gate = new ManualResetEventSlim(initialState: false);
+        using var scheduler = new MonoThreadedTaskScheduler("interrupt") { DequeueOnDispose = true, DisposeThreadJoinTimeout = Timeout.InfiniteTimeSpan };
+
+        // The interrupt is delivered at the next wait of the worker, which happens once the shutdown is requested.
+        var interrupting = Task.Factory.StartNew(
+            () =>
+            {
+                gate.Wait();
+                Thread.CurrentThread.Interrupt();
+            },
+            CancellationToken.None,
+            TaskCreationOptions.None,
+            scheduler);
+        var queued = Task.Factory.StartNew(() => { }, CancellationToken.None, TaskCreationOptions.None, scheduler);
+
+        var disposing = Task.Run(scheduler.Dispose);
+        WaitUntilShutdownIsRequested(scheduler);
+        gate.Set();
+
+        await disposing.WaitAsync(TimeSpan.FromMinutes(1));
+        await interrupting.WaitAsync(TimeSpan.FromMinutes(1));
+        await queued.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Null(scheduler.WorkerException);
+    }
+
+    [Fact]
+    public async Task InterruptedWorker_KeepsRunningTasks()
+    {
+        using var scheduler = new MonoThreadedTaskScheduler("interrupt");
+        await Task.Factory.StartNew(() => Thread.CurrentThread.Interrupt(), CancellationToken.None, TaskCreationOptions.None, scheduler);
+
+        var threadName = await Task.Factory.StartNew(() => Thread.CurrentThread.Name, CancellationToken.None, TaskCreationOptions.None, scheduler).WaitAsync(TimeSpan.FromMinutes(1));
+
+        Assert.Equal("interrupt", threadName);
+        Assert.Null(scheduler.WorkerException);
+    }
+
+    /// <summary>Waits until <paramref name="scheduler"/> rejects tasks, which it does as soon as a shutdown is requested.</summary>
+    private static void WaitUntilShutdownIsRequested(MonoThreadedTaskScheduler scheduler)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                // The tasks accepted meanwhile run during the shutdown, as DequeueOnDispose is set.
+                _ = Task.Factory.StartNew(() => { }, CancellationToken.None, TaskCreationOptions.None, scheduler);
+            }
+            catch (TaskSchedulerException)
+            {
+                return;
+            }
+
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The shutdown was not requested");
+            Thread.Sleep(1);
+        }
     }
 
     [Fact]

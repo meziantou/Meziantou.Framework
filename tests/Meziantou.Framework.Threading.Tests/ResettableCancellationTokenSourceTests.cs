@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Meziantou.Framework.Threading.Tests;
 
 public sealed class ResettableCancellationTokenSourceTests
@@ -129,6 +131,129 @@ public sealed class ResettableCancellationTokenSourceTests
         }
 
         Assert.False(invoked);
+    }
+
+    [Fact]
+    public void Reset_TimerFiringDuringTheReset_DoesNotCancelTheResetToken()
+    {
+        var timeProvider = new ManualTimeProvider();
+        using var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        var callbackInvoked = false;
+        cts.Token.Register(() => callbackInvoked = true);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+
+        // The reset disarms the timer while it holds the lock: fire the timer at that moment, as a timer thread would.
+        var timer = Assert.Single(timeProvider.Timers);
+        Thread? firing = null;
+        timer.Disposing = () =>
+        {
+            firing = new Thread(timer.Fire) { IsBackground = true };
+            firing.Start();
+            KeyedLockTests.WaitUntilBlocked(firing);
+        };
+
+        cts.Reset();
+        Assert.NotNull(firing);
+        Assert.True(firing.Join(TimeSpan.FromMinutes(1)));
+
+        // The reset won: the callbacks registered before it are removed, and the token is not canceled.
+        Assert.False(cts.IsCancellationRequested);
+        Assert.False(cts.Token.IsCancellationRequested);
+        Assert.False(callbackInvoked);
+    }
+
+    [Fact]
+    public void CancelAfter_ReplacesThePendingDelay()
+    {
+        var timeProvider = new ManualTimeProvider();
+        using var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        var invoked = 0;
+        cts.Token.Register(() => invoked++);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+        cts.CancelAfter(TimeSpan.FromSeconds(2));
+
+        var timer = Assert.Single(timeProvider.Timers);
+        Assert.Equal(TimeSpan.FromSeconds(2), timer.DueTime);
+        timer.Fire();
+
+        Assert.Equal(1, invoked);
+        Assert.True(cts.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void CancelAfter_Infinite_DisarmsThePendingDelay()
+    {
+        var timeProvider = new ManualTimeProvider();
+        using var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+        cts.CancelAfter(Timeout.InfiniteTimeSpan);
+
+        Assert.Equal(Timeout.InfiniteTimeSpan, Assert.Single(timeProvider.Timers).DueTime);
+    }
+
+    [Fact]
+    public void CancelAfter_TimerFiringAfterDispose_DoesNothing()
+    {
+        var timeProvider = new ManualTimeProvider();
+        var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None, timeProvider);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+        var timer = Assert.Single(timeProvider.Timers);
+        cts.Dispose();
+
+        Assert.True(timer.IsDisposed);
+        timer.Fire();
+    }
+
+    [Fact]
+    public void CancelAfter_InvalidDelayOrDisposed_Throws()
+    {
+        var cts = new ResettableCancellationTokenSource(ResettableCancellationTokenSourceOptions.None);
+        Assert.Throws<ArgumentOutOfRangeException>("delay", () => cts.CancelAfter(TimeSpan.FromMilliseconds(-2)));
+        Assert.Throws<ArgumentOutOfRangeException>("delay", () => cts.CancelAfter(TimeSpan.FromMilliseconds(uint.MaxValue)));
+
+        cts.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => cts.CancelAfter(TimeSpan.FromSeconds(1)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_WaitsForTheCallbacksOfAnElapsedCancelAfter(bool async)
+    {
+        var cts = new ResettableCancellationTokenSource(cancelOnResetAndDispose: true);
+        using var started = new ManualResetEventSlim(initialState: false);
+        var finished = false;
+        Exception? callbackException = null;
+        var token = cts.Token;
+        token.Register(() =>
+        {
+            started.Set();
+            Thread.Sleep(200);
+            try
+            {
+                _ = token.WaitHandle;
+            }
+            catch (Exception ex)
+            {
+                callbackException = ex;
+            }
+
+            Volatile.Write(ref finished, value: true);
+        });
+
+        cts.CancelAfter(TimeSpan.FromMilliseconds(1));
+        Assert.True(started.Wait(TimeSpan.FromMinutes(1)));
+        if (async)
+        {
+            await cts.DisposeAsync();
+        }
+        else
+        {
+            cts.Dispose();
+        }
+
+        Assert.True(Volatile.Read(ref finished));
+        Assert.Null(callbackException);
     }
 
     [Fact]
@@ -366,4 +491,45 @@ public sealed class ResettableCancellationTokenSourceTests
 
     /// <inheritdoc cref="RunOnDedicatedThread(Action)"/>
     private static Task RunOnDedicatedThread(Func<Task> action) => Task.Factory.StartNew(action, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public ConcurrentQueue<ManualTimer> Timers { get; } = new();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state) { DueTime = dueTime };
+            Timers.Enqueue(timer);
+            return timer;
+        }
+    }
+
+    private sealed class ManualTimer(TimerCallback callback, object? state) : ITimer
+    {
+        public TimeSpan DueTime { get; set; }
+
+        public bool IsDisposed { get; private set; }
+
+        public Action? Disposing { get; set; }
+
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            DueTime = dueTime;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            IsDisposed = true;
+            Disposing?.Invoke();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
 }

@@ -275,10 +275,13 @@ internal sealed class DispatchedObservableCollection<T> : ObservableCollectionBa
 
     /// <summary>Raises the queued events when the current thread is the synchronization context thread.</summary>
     /// <remarks>Must be called once the source collection has released its lock: the handlers may block on another
-    /// thread that modifies the collection, which would otherwise deadlock.</remarks>
+    /// thread that modifies the collection, which would otherwise deadlock. A modification made by a callback that the
+    /// collection invokes while it holds its lock (a comparer or an <c>Equals</c> method) releases the lock it
+    /// re-entered but not the outer one, so it leaves its events queued: the outer operation raises them once it
+    /// has released the lock.</remarks>
     internal void ProcessPendingEventsIfOnSynchronizationContextThread()
     {
-        if (IsOnSynchronizationContextThread())
+        if (IsOnSynchronizationContextThread() && !_collection.IsLockHeldByCurrentThread)
         {
             ProcessPendingEvents();
         }

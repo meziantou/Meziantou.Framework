@@ -5,6 +5,11 @@ namespace Meziantou.Framework.Threading;
 
 /// <summary>Provides a context for <see cref="MixedConsumerProducer"/> that allows enqueuing additional items to be processed.</summary>
 /// <typeparam name="T">The type of items to process.</typeparam>
+/// <remarks>
+/// The context can be used only while the action that received it, or an <see cref="EnqueueAsync"/> call it awaits, is
+/// running: the processing completes once no item is pending, and the items enqueued afterwards, for instance by a task
+/// the action started without awaiting it, are rejected.
+/// </remarks>
 public sealed class MixedConsumerProducerContext<T>
 {
     private readonly Channel<T> _channel;
@@ -14,12 +19,17 @@ public sealed class MixedConsumerProducerContext<T>
 
     // Number of items that have been written to the channel but not fully processed yet. Reaching 0
     // means no item is pending and no running action can produce a new one, so the channel can be
-    // completed to let the consumers stop.
+    // completed to let the consumers stop. The count never leaves 0 once it has reached it, which is
+    // what tells that the processing is completed.
     private int _pendingItems;
 
-    // Number of EnqueueAsync calls waiting for room in a full channel.
+    // Number of consumer flows waiting for room in a full channel. A flow is a consumer, or an item
+    // processed inline by EnqueueAsync: its EnqueueAsync calls are serialized by its gate, so it
+    // contributes at most one waiter, and reaching ConsumerCount means that every flow is blocked.
     private int _waitingEnqueuers;
-    private volatile bool _isCompleted;
+
+    // The gate of the current flow. It flows to the actions through the execution context.
+    private readonly AsyncLocal<SemaphoreSlim?> _flowGate = new();
 
     internal MixedConsumerProducerContext(Channel<T> channel, bool isBounded, Func<MixedConsumerProducerContext<T>, T, ValueTask> processItem, CancellationToken processingToken)
     {
@@ -35,32 +45,35 @@ public sealed class MixedConsumerProducerContext<T>
     // Number of items waiting in the channel.
     internal int QueuedItemCount => _channel.Reader.Count;
 
+    private bool IsCompleted => Volatile.Read(ref _pendingItems) == 0;
+
     /// <summary>Enqueues an item to be processed.</summary>
     /// <param name="item">The item to enqueue.</param>
-    /// <exception cref="InvalidOperationException">The item cannot be enqueued, for instance because <see cref="MixedConsumerProducerOptions.MaxPendingItems"/> items are already pending. Use <see cref="EnqueueAsync"/> to wait instead.</exception>
+    /// <exception cref="InvalidOperationException">The item cannot be enqueued, for instance because <see cref="MixedConsumerProducerOptions.MaxPendingItems"/> items are already pending, or because the processing is completed. Use <see cref="EnqueueAsync"/> to wait instead.</exception>
     public void Enqueue(T item)
     {
         if (!TryEnqueue(item))
         {
-            if (_isBounded && !_isCompleted)
+            if (_isBounded && !IsCompleted)
                 throw new InvalidOperationException($"Item cannot be enqueued because the maximum number of pending items is reached. Use {nameof(EnqueueAsync)} to wait until an item is dequeued.");
 
-            throw new InvalidOperationException("Item cannot be enqueued");
+            throw new InvalidOperationException("Item cannot be enqueued because the processing is completed.");
         }
     }
 
     /// <summary>Tries to enqueue an item to be processed without waiting.</summary>
     /// <param name="item">The item to enqueue.</param>
-    /// <returns><see langword="true"/> if the item is enqueued; <see langword="false"/> if it cannot be enqueued, for instance because <see cref="MixedConsumerProducerOptions.MaxPendingItems"/> items are already pending.</returns>
+    /// <returns><see langword="true"/> if the item is enqueued; <see langword="false"/> if it cannot be enqueued, for instance because <see cref="MixedConsumerProducerOptions.MaxPendingItems"/> items are already pending, or because the processing is completed.</returns>
     public bool TryEnqueue(T item)
     {
         // Count the item before writing it, so the count cannot transiently reach 0 while the item
-        // is in flight. The caller is either processing an item of its own or holding a producer
-        // reservation, so the count is at least 1 here.
-        Interlocked.Increment(ref _pendingItems);
+        // is in flight.
+        if (!TryAddPendingItem())
+            return false;
+
         if (!_channel.Writer.TryWrite(item))
         {
-            Interlocked.Decrement(ref _pendingItems);
+            RemovePendingItem();
             return false;
         }
 
@@ -71,7 +84,10 @@ public sealed class MixedConsumerProducerContext<T>
     /// <param name="item">The item to enqueue.</param>
     /// <param name="cancellationToken">A token to cancel the wait.</param>
     /// <returns>A task that completes once the item is enqueued, or once it is processed when every consumer would wait for room.</returns>
-    /// <remarks>When every consumer would wait for room, nothing could dequeue an item anymore. In that case the item is processed by the caller before this method returns, and an exception thrown while processing it is reported by <see cref="MixedConsumerProducer.Process"/> like the exceptions of the other items.</remarks>
+    /// <remarks>
+    /// When every consumer would wait for room, nothing could dequeue an item anymore. In that case the item is processed by the caller before this method returns, and an exception thrown while processing it is reported by <see cref="MixedConsumerProducer.Process"/> like the exceptions of the other items.
+    /// <para>The calls made concurrently by the same action wait for room one after another, so the items they process inline never exceed <see cref="ParallelOptions.MaxDegreeOfParallelism"/>.</para>
+    /// </remarks>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> or the token of the processing was canceled.</exception>
     /// <exception cref="InvalidOperationException">The processing is completed.</exception>
     public ValueTask EnqueueAsync(T item, CancellationToken cancellationToken = default)
@@ -82,53 +98,93 @@ public sealed class MixedConsumerProducerContext<T>
         if (TryEnqueue(item))
             return ValueTask.CompletedTask;
 
-        if (!_isBounded || _isCompleted)
-            return ValueTask.FromException(new InvalidOperationException("Item cannot be enqueued"));
+        if (!_isBounded || IsCompleted)
+            return ValueTask.FromException(new InvalidOperationException("Item cannot be enqueued because the processing is completed."));
 
         return EnqueueSlowAsync(item, cancellationToken);
     }
 
     private async ValueTask EnqueueSlowAsync(T item, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref _pendingItems);
+        if (!TryAddPendingItem())
+            throw new InvalidOperationException("Item cannot be enqueued because the processing is completed.");
+
+        var gate = _flowGate.Value;
+        var gateTaken = false;
         var processInline = false;
         try
         {
-            // A consumer waiting here cannot dequeue anything. If every consumer waited, the channel would
-            // stay full forever, so the last one processes its item itself instead.
-            if (Interlocked.Increment(ref _waitingEnqueuers) >= ConsumerCount)
+            // The consumers stop when the processing is canceled, so stop waiting as well.
+            using var linkedSource = cancellationToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _processingToken) : null;
+            var waitToken = linkedSource?.Token ?? _processingToken;
+
+            // Only one call of the flow waits for room at a time. Counting every call would let the
+            // concurrent calls of a single action reach ConsumerCount while other consumers still run,
+            // and process their items inline beyond the degree of parallelism.
+            if (gate is not null)
             {
-                processInline = true;
-                cancellationToken.ThrowIfCancellationRequested();
-                _processingToken.ThrowIfCancellationRequested();
+                await gate.WaitAsync(waitToken).ConfigureAwait(false);
+                gateTaken = true;
             }
-            else
+
+            // The previous call of the flow may have made room, or taken the last free slot.
+            if (!_channel.Writer.TryWrite(item))
             {
-                // The consumers stop when the processing is canceled, so stop waiting as well.
-                using var linkedSource = cancellationToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _processingToken) : null;
-                await _channel.Writer.WriteAsync(item, linkedSource?.Token ?? _processingToken).ConfigureAwait(false);
+                try
+                {
+                    // A flow waiting here cannot dequeue anything. If every flow waited, the channel would
+                    // stay full forever, so the last one processes its item itself instead.
+                    if (Interlocked.Increment(ref _waitingEnqueuers) >= ConsumerCount)
+                    {
+                        processInline = true;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        _processingToken.ThrowIfCancellationRequested();
+                    }
+                    else
+                    {
+                        await _channel.Writer.WriteAsync(item, waitToken).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _waitingEnqueuers);
+                }
             }
         }
         catch
         {
-            // The caller is processing an item of its own, so the count cannot reach 0 here.
-            Interlocked.Decrement(ref _pendingItems);
+            if (gateTaken)
+            {
+                gate!.Release();
+            }
+
+            RemovePendingItem();
             throw;
+        }
+
+        try
+        {
+            if (processInline)
+            {
+                // Processing an item inline nests the call, so avoid overflowing the stack on deep chains.
+                if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                {
+                    await Task.Yield();
+                }
+
+                // The inline item is a flow of its own: its enqueues must not wait for the gate this call
+                // holds until the item is processed. The value is restored when this method returns.
+                EnterFlow();
+                await _processItem(this, item).ConfigureAwait(false);
+            }
         }
         finally
         {
-            Interlocked.Decrement(ref _waitingEnqueuers);
-        }
-
-        if (processInline)
-        {
-            // Processing an item inline nests the call, so avoid overflowing the stack on deep chains.
-            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            // Held during the inline processing: the other calls of the flow then wait, as the flow is busy.
+            if (gateTaken)
             {
-                await Task.Yield();
+                gate!.Release();
             }
-
-            await _processItem(this, item).ConfigureAwait(false);
         }
     }
 
@@ -139,24 +195,36 @@ public sealed class MixedConsumerProducerContext<T>
         if (TryEnqueue(item))
             return ValueTask.CompletedTask;
 
-        if (!_isBounded || _isCompleted)
-            return ValueTask.FromException(new InvalidOperationException("Item cannot be enqueued"));
+        if (!_isBounded || IsCompleted)
+            return ValueTask.FromException(new InvalidOperationException("Item cannot be enqueued because the processing is completed."));
 
         return WriteAsync(item);
 
         async ValueTask WriteAsync(T item)
         {
-            Interlocked.Increment(ref _pendingItems);
+            if (!TryAddPendingItem())
+                throw new InvalidOperationException("Item cannot be enqueued because the processing is completed.");
+
             try
             {
                 await _channel.Writer.WriteAsync(item, _processingToken).ConfigureAwait(false);
             }
             catch
             {
-                // The producer holds a reservation, so the count cannot reach 0 here.
-                Interlocked.Decrement(ref _pendingItems);
+                RemovePendingItem();
                 throw;
             }
+        }
+    }
+
+    // Starts a flow, whose EnqueueAsync calls wait for room one at a time. Called by each consumer, and
+    // for each item processed inline. Must be called from an async method, so that the previous gate is
+    // restored when the method returns.
+    internal void EnterFlow()
+    {
+        if (_isBounded)
+        {
+            _flowGate.Value = new SemaphoreSlim(1, 1);
         }
     }
 
@@ -165,14 +233,33 @@ public sealed class MixedConsumerProducerContext<T>
     // reach 0 between two initial items and complete the channel while more items are still coming.
     internal void ReserveProducer() => Interlocked.Increment(ref _pendingItems);
 
-    internal void ReleaseProducer() => OnItemProcessed();
+    internal void ReleaseProducer() => RemovePendingItem();
 
-    internal void OnItemProcessed()
+    internal void OnItemProcessed() => RemovePendingItem();
+
+    // Adds a pending item unless the processing is completed. Once the count has reached 0, the channel
+    // is completed or about to be, so moving it back to 1 would let an item be written after it was
+    // completed and complete the channel a second time.
+    private bool TryAddPendingItem()
+    {
+        var count = Volatile.Read(ref _pendingItems);
+        while (count > 0)
+        {
+            var previous = Interlocked.CompareExchange(ref _pendingItems, count + 1, count);
+            if (previous == count)
+                return true;
+
+            count = previous;
+        }
+
+        return false;
+    }
+
+    private void RemovePendingItem()
     {
         if (Interlocked.Decrement(ref _pendingItems) == 0)
         {
-            _isCompleted = true;
-            _channel.Writer.Complete();
+            _channel.Writer.TryComplete();
         }
     }
 }

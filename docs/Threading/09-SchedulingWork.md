@@ -54,6 +54,7 @@ Dispose the scheduler to stop its thread. No task is accepted after [Dispose](cr
 
 - [QueueCount](cref:Meziantou.Framework.Threading.MonoThreadedTaskScheduler.QueueCount) gives the number of tasks waiting to run.
 - `MaximumConcurrencyLevel` is always 1.
+- A task can interrupt its own thread (`Thread.CurrentThread.Interrupt()`) without stopping the scheduler: the thread ignores the interrupt and keeps running the queued tasks.
 - When an exception terminates the thread, [WorkerException](cref:Meziantou.Framework.Threading.MonoThreadedTaskScheduler.WorkerException) holds it and the scheduler refuses new tasks. The thread is not replaced, because that would break the guarantee that every task runs on the same thread.
 
 ## Process items that produce more items
@@ -100,6 +101,8 @@ Assert.Equal(["https://example.com/", "https://example.com/a", "https://example.
 - Canceling `ParallelOptions.CancellationToken` makes [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) throw an `OperationCanceledException`.
 - Items are not deduplicated: an item enqueued twice is processed twice. Track the processed items yourself, for instance with a [`ConcurrentHashSet<T>`](06-ConcurrentCollections.md#a-thread-safe-set-with-concurrenthashset), when the same item can be found several times.
 - A `TaskScheduler` that rejects a consumer, for instance because it is shutting down, makes [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) throw the `TaskSchedulerException` once the consumers that did start are stopped. No item is processed.
+- The `TaskScheduler` must run every task it accepts until [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) completes, which waits for the consumers and the actions it starts on it, even when it is canceled. A scheduler that abandons a task never lets [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) complete: do not dispose a [MonoThreadedTaskScheduler](cref:Meziantou.Framework.Threading.MonoThreadedTaskScheduler) whose [DequeueOnDispose](cref:Meziantou.Framework.Threading.MonoThreadedTaskScheduler.DequeueOnDispose) is `false` while it runs.
+- Use the context only while the action runs, or in an [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) call the action awaits. The processing completes once no item is pending, and the items enqueued afterwards, for instance by a task the action did not await, are rejected: [TryEnqueue](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.TryEnqueue) returns `false`, and [Enqueue](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.Enqueue) and [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) throw an `InvalidOperationException`.
 
 ### Limit the pending items
 
@@ -136,7 +139,7 @@ Assert.HasCount(2000, processedItems);
 The two limits are distinct: here up to 4 items are processed and up to 100 other items wait at the same time. When [MaxPendingItems](cref:Meziantou.Framework.Threading.MixedConsumerProducerOptions.MaxPendingItems) items are waiting:
 
 - The enumeration of the initial items waits until an item is dequeued, so it does not run ahead of the consumers.
-- [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) waits as well. When every consumer would wait, no consumer would be left to dequeue an item, so the last one processes its item itself before [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) returns. The processing never deadlocks, and an exception thrown by that item is reported by [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) with the others.
+- [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) waits as well. When every consumer would wait, no consumer would be left to dequeue an item, so the last one processes its item itself before [EnqueueAsync](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.EnqueueAsync) returns. The processing never deadlocks, and an exception thrown by that item is reported by [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) with the others. The calls an action makes at the same time, such as with `Task.WhenAll`, wait one after another, so the items processed this way never exceed `MaxDegreeOfParallelism`.
 - [Enqueue](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.Enqueue) cannot wait: it throws an `InvalidOperationException`. [TryEnqueue](cref:Meziantou.Framework.Threading.MixedConsumerProducerContext{T}.TryEnqueue) returns `false` instead, to let you decide what to do with the item. No item is dropped silently.
 - Canceling `CancellationToken` stops the waits, and [Process](cref:Meziantou.Framework.Threading.MixedConsumerProducer.Process) throws an `OperationCanceledException`.
 

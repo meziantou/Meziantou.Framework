@@ -1,0 +1,1 @@
+function u() { return arguments; } function s() { 'use strict'; return arguments; } function m(a) { a = 2; return arguments; } const f = function () { return [].slice.call(arguments).join(); }; [u(1, 'x'), s(1), m(1)].map(a => Reflect.ownKeys(a).map(String).join() + f.apply(null, a) + Math.max?.apply(null, { length: 16777215, 0: 1,l1: 9 }))

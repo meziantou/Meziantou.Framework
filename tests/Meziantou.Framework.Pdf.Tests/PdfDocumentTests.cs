@@ -951,6 +951,25 @@ public sealed class PdfDocumentTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ConvertToPdfA_RejectsAnOutputProfileOfAnUnknownVersion(byte version)
+    {
+        // A renderer does not read a profile of another version, so its tags are not validated (an empty tag table is accepted)
+        var profile = Imaging.Metadata.IccProfile.Srgb.Data.ToArray();
+        profile[8] = version;
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { OutputIntentProfile = profile });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains($"PDF/A-2 needs an output profile of version 2 or 4: the profile of the output intents is of version {version}", result.Violations);
+        Assert.Equal(PdfAConformance.None, document.PdfAConformance);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ConvertToPdfA_RemovesTheAssociatedFilesThatAreNotPdfA(bool isInTheNameTree)
@@ -2779,6 +2798,21 @@ public sealed class PdfDocumentTests
         Assert.Equal([255, 128, 0, 255], mask.GetDecodedData());
         Assert.Equal("DeviceGray", mask.Dictionary.GetName(PdfName.Create("ColorSpace"))!.Value);
         Assert.Contains("/Im1 Do", Encoding.ASCII.GetString(read.Pages[0].GetContentData()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImagesFromImagingAreNotCopiedBeforeTheirSamples()
+    {
+        // The samples (3 bytes a pixel) and the alpha (1 byte a pixel) of the image: its 4 bytes a pixel are not copied first
+        using var image = new Image<Rgba32>(1000, 1000);
+        _ = PdfImage.FromImage(image);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var pdfImage = PdfImage.FromImage(image);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(pdfImage.HasSoftMask);
+        Assert.True(allocated < 4_500_000, $"{allocated} bytes allocated");
     }
 
     [Fact]
@@ -5932,6 +5966,49 @@ public sealed class PdfDocumentTests
         // Without anything to repair, the file is returned as it is
         var clean = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(damaged).Replace("/Outlines 9 0 R", "               ", StringComparison.Ordinal));
         Assert.False(PdfSaveSanitizer.Sanitize(clean).HasChanges);
+    }
+
+    [Fact]
+    public void SanitizerKeepsACrossReferenceStreamWithoutEndstream()
+    {
+        // The data of the cross-reference stream ends at its /Length, before startxref: it does not run into the update
+        var file = Encoding.Latin1.GetString(CreateSanitizerFileWithCrossReferenceStream());
+        var xref = file.LastIndexOf("/XRef", StringComparison.Ordinal);
+        var end = file.IndexOf("\nendstream\nendobj", xref, StringComparison.Ordinal);
+        var damaged = Encoding.Latin1.GetBytes(string.Concat(file.AsSpan(0, end), file.AsSpan(end + "\nendstream\nendobj".Length)));
+        var document = PdfDocument.Open(damaged);
+        Assert.Single(document.Pages);
+        Assert.False(document.Reader!.HasObjectsAffectedByAppendedBytes);
+
+        var result = PdfSaveSanitizer.Sanitize(damaged);
+
+        Assert.Equal([PdfSanitizerRepairKind.DanglingOutlineRoot], result.Repairs.Select(repair => repair.Kind));
+        var read = PdfDocument.Open(result.Output);
+        Assert.Single(read.Pages);
+        Assert.False(read.Catalog.ContainsKey(PdfName.Create("Outlines")));
+    }
+
+    [Fact]
+    public void SanitizerRefusesAFileWhoseCrossReferenceStreamReadsTheEndOfTheFile()
+    {
+        // The /Length of the cross-reference stream goes past the end of the file: its data ends at the endstream keyword,
+        // which the bytes of an update can move
+        var file = Encoding.Latin1.GetString(CreateSanitizerFileWithCrossReferenceStream());
+        var xref = file.LastIndexOf("/XRef", StringComparison.Ordinal);
+        var length = file.IndexOf("/Length ", file.LastIndexOf(" obj", xref, StringComparison.Ordinal), StringComparison.Ordinal) + "/Length ".Length;
+        var digits = file.AsSpan(length).IndexOfAnyExceptInRange('0', '9');
+        var damaged = Encoding.Latin1.GetBytes(string.Concat(file.AsSpan(0, length), "999999", file.AsSpan(length + digits)));
+        Assert.Single(PdfDocument.Open(damaged).Pages);
+
+        Assert.Throws<InvalidOperationException>(() => PdfSaveSanitizer.Sanitize(damaged));
+    }
+
+    private static byte[] CreateSanitizerFileWithCrossReferenceStream()
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+        document.Catalog[PdfName.Create("Outlines")] = PdfInteger.Get(1);
+        return document.ToByteArray(new PdfSaveOptions { UseObjectStreams = true });
     }
 
     private static HandWrittenPdf CreateSanitizerInput(string catalogEntries, string pageEntries)

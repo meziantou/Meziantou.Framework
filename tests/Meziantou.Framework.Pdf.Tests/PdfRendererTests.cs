@@ -2024,6 +2024,27 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void AJpegImageLargerThanTheLimitsOfTheImageConfigurationIsSkipped()
+    {
+        // The JPEG image has more pixels than the configuration allows, the page fewer: the image is skipped, not the page
+        using var photo = new Image<Rgba32>(200, 200);
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder()
+            .DrawImage(PdfImage.FromImageAsJpeg(photo), 0, 0, 50, 100)
+            .SetFillRgb(1, 0, 0).Rectangle(50, 0, 50, 100).Fill();
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions
+        {
+            Width = 100,
+            UseSystemFonts = false,
+            Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxFramePixels = 20_000 } },
+        });
+
+        AssertColor(Pixel(image, 75, 50), 255, 0, 0, tolerance: 0);
+        AssertColor(Pixel(image, 25, 50), 255, 255, 255, tolerance: 0);
+    }
+
+    [Fact]
     public void RenderToAnImageOfTheApplication()
     {
         var document = new PdfDocument();

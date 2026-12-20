@@ -357,9 +357,11 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
 
     /// <summary>
     /// Indicates whether an exception is an error of the content of the document, which the rendering skips: a damaged
-    /// object, or an image or a font beyond the limits of the libraries that decode it.
+    /// object, or an image or a font beyond the limits of the libraries that decode it. The decoder of the images reports
+    /// the limits of Imaging as a <see cref="PdfResourceLimitException"/> that wraps them: the limits of the page (its
+    /// operations, the memory of its functions) are not errors of the content.
     /// </summary>
-    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException;
+    public static bool IsContentError(Exception exception) => exception is InvalidPdfContentException or UnsupportedPdfFeatureException or InvalidFontException or UnsupportedFontFeatureException or FontResourceLimitException or Imaging.InvalidImageContentException or Imaging.UnsupportedImageFeatureException or Imaging.ImageResourceLimitException or PdfResourceLimitException { InnerException: Imaging.ImageResourceLimitException };
 
     /// <summary>
     /// Keeps an object (an image) until it is not used anymore, then disposes of it: with the caches when it is created

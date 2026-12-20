@@ -216,9 +216,6 @@ public sealed partial class PdfImage
         if (PixelFormats.IsFloatingPoint(pixelFormat))
             throw new ArgumentException($"PDF image samples are integers of 8 or 16 bits: convert the {pixelFormat} pixels of the image first (Image.CloneAs<Rgba64> with the PixelConversionOptions that bring them into range).", nameof(image));
 
-        var pixels = new byte[checked(width * height * PixelFormats.GetBytesPerPixel(pixelFormat))];
-        frame.CopyPixelBytesTo(pixels);
-
         // An alpha mask (A8) has no color: it is black gray samples with its alpha as the soft mask
         var hasColor = PixelFormats.HasColor(pixelFormat);
         var gray = PixelFormats.IsGrayscale(pixelFormat) || !hasColor;
@@ -233,25 +230,34 @@ public sealed partial class PdfImage
         var hasAlpha = PixelFormats.HasAlpha(pixelFormat);
         var components = storedColorComponents + (hasAlpha ? 1 : 0);
 
-        var samples = new byte[width * height * colorComponents * bytesPerSample];
+        // The pixels are read row by row: a copy of all of them would double the memory of a large image (fuzz regression)
+        var samples = new byte[checked(width * height * colorComponents * bytesPerSample)];
         var alpha = hasAlpha ? new byte[width * height * bytesPerSample] : null;
         var opaque = true;
         var isBgra = pixelFormat == PixelFormat.Bgra32;
-        for (var i = 0; i < width * height; i++)
+        frame.ProcessPixelBytes(rows =>
         {
-            for (var c = 0; c < storedColorComponents; c++)
+            for (var y = 0; y < height; y++)
             {
-                var source = isBgra ? 2 - c : c;
-                CopySample(pixels, ((i * components) + source) * bytesPerSample, samples, ((i * colorComponents) + c) * bytesPerSample, bytesPerSample);
-            }
+                var row = rows.GetRowSpan(y);
+                for (var x = 0; x < width; x++)
+                {
+                    var i = (y * width) + x;
+                    for (var c = 0; c < storedColorComponents; c++)
+                    {
+                        var source = isBgra ? 2 - c : c;
+                        CopySample(row, ((x * components) + source) * bytesPerSample, samples, ((i * colorComponents) + c) * bytesPerSample, bytesPerSample);
+                    }
 
-            if (alpha is not null)
-            {
-                var offset = ((i * components) + storedColorComponents) * bytesPerSample;
-                CopySample(pixels, offset, alpha, i * bytesPerSample, bytesPerSample);
-                opaque &= pixels[offset] == 0xFF && (bytesPerSample == 1 || pixels[offset + 1] == 0xFF);
+                    if (alpha is not null)
+                    {
+                        var offset = ((x * components) + storedColorComponents) * bytesPerSample;
+                        CopySample(row, offset, alpha, i * bytesPerSample, bytesPerSample);
+                        opaque &= row[offset] == 0xFF && (bytesPerSample == 1 || row[offset + 1] == 0xFF);
+                    }
+                }
             }
-        }
+        });
 
         var softMask = alpha is not null && !opaque ? new PdfImage(width, height, PdfDeviceColorSpace.Gray, bitsPerComponent, alpha, filter: null, iccProfile: null, softMask: null) : null;
         return new ImageSamples(width, height, colorSpace, bitsPerComponent, samples, GetIccProfile(image.Metadata.IccProfile, colorSpace), softMask);
@@ -354,7 +360,7 @@ public sealed partial class PdfImage
         return matches ? profile.Data.ToArray() : null;
     }
 
-    private static void CopySample(byte[] source, int sourceOffset, byte[] destination, int destinationOffset, int bytesPerSample)
+    private static void CopySample(ReadOnlySpan<byte> source, int sourceOffset, byte[] destination, int destinationOffset, int bytesPerSample)
     {
         if (bytesPerSample == 1)
         {
@@ -363,7 +369,7 @@ public sealed partial class PdfImage
         }
 
         // The samples of Imaging are in the byte order of the machine, PDF samples are big-endian (8.9.5.2)
-        var value = BitConverter.IsLittleEndian ? BinaryPrimitives.ReadUInt16LittleEndian(source.AsSpan(sourceOffset)) : BinaryPrimitives.ReadUInt16BigEndian(source.AsSpan(sourceOffset));
+        var value = BitConverter.IsLittleEndian ? BinaryPrimitives.ReadUInt16LittleEndian(source[sourceOffset..]) : BinaryPrimitives.ReadUInt16BigEndian(source[sourceOffset..]);
         BinaryPrimitives.WriteUInt16BigEndian(destination.AsSpan(destinationOffset), value);
     }
 

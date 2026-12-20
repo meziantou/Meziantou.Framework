@@ -440,6 +440,14 @@ public sealed class PdfFilterTests
         var parameters = new PdfDictionary { [PdfNames.Predictor] = PdfInteger.Get(15), [PdfNames.Colors] = PdfInteger.Get(bytesPerPixel), [PdfNames.Columns] = PdfInteger.Get(columns) };
 
         Assert.Equal(data, Predictor.Decode(encoded, parameters, Limit));
+
+        // The rows written to a stream are the same, the last one cut short too
+        using var stream = new MemoryStream();
+        Predictor.EncodePng(data, rowLength, bytesPerPixel, stream);
+        Assert.Equal(encoded, stream.ToArray());
+        using var truncated = new MemoryStream();
+        Predictor.EncodePng(data.AsSpan(0, data.Length - 1), rowLength, bytesPerPixel, truncated);
+        Assert.Equal(Predictor.EncodePng(data.AsSpan(0, data.Length - 1), rowLength, bytesPerPixel), truncated.ToArray());
         if (columns > 1)
         {
             var filters = Enumerable.Range(0, 40).Select(row => encoded[row * (rowLength + 1)]).ToHashSet();
@@ -1236,6 +1244,19 @@ public sealed class PdfFilterTests
 
         // Two regions are decoded and placed
         Assert.HasCount(256 * 2048, Jbig2Filter.Decode((byte[])[.. page, .. Region(1), .. Region(2)], parameters: null, PdfReadOptions.DefaultMaxDecodedStreamLength));
+    }
+
+    [Fact]
+    public void Jbig2EmptyHeightClassesAreBounded()
+    {
+        // A symbol dictionary of 47 symbols (arithmetic coding, template 3) whose data codes height classes without
+        // symbols: the delta width of the first symbol of each class is out of band, forever past the end of the data. The
+        // dictionary is rejected long before the work reaches its budget
+        byte[] dictionary = [0x6F, 0x74, 0x01, 0x00, .. BigEndian(0), .. BigEndian(47), .. Convert.FromHexString("4A6176615363722F4F75746C696E65736970740130007A7A7A7A7A000845D87A00000010BDF7CAA666A2E46D0A0A51C8C8C8D0773364617400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000069727374203636203E3E0A73747265616D0A2F5265736F757263657300000000000000000000000000000000000000000000002F416E6E6F740100000000000000002F4A6176615363722F4F75746C696E65736970740130007A7A7A7A7A000845D87A00000010BDF7CAA666A2E46D0A0A51C8C8C8D0773364617461210A32")];
+        var decoder = new Filters.Jbig2.Jbig2Decoder(PdfReadOptions.DefaultMaxDecodedStreamLength);
+
+        Assert.Throws<InvalidPdfContentException>(() => decoder.DecodeSegments(Segment(0, 0, [], dictionary)));
+        Assert.True(decoder.Budget.Work < 1 << 20, $"{decoder.Budget.Work} units of work");
     }
 
     [Fact]

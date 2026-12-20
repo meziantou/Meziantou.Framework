@@ -83,30 +83,53 @@ internal static class Predictor
         for (var row = 0; row < rows; row++)
         {
             var start = row * rowLength;
-            var current = data.Slice(start, Math.Min(rowLength, data.Length - start));
-            var previous = row > 0 ? data.Slice(start - rowLength, current.Length) : [];
-            var target = output.AsSpan(start + row, current.Length + 1);
-            var best = target[1..];
-            current.CopyTo(best);
-            target[0] = 0;
-            var bestCost = Cost(best);
-
-            // No filter has a cost lower than 0
-            for (var filter = (byte)1; filter <= 4 && bestCost > 0; filter++)
-            {
-                var filtered = candidate.AsSpan(0, current.Length);
-                Filter(filter, current, previous, filtered, bytesPerPixel);
-                var cost = Cost(filtered);
-                if (cost < bestCost)
-                {
-                    filtered.CopyTo(best);
-                    target[0] = filter;
-                    bestCost = cost;
-                }
-            }
+            EncodePngRow(data, row, rowLength, bytesPerPixel, output.AsSpan(start + row, Math.Min(rowLength, data.Length - start) + 1), candidate);
         }
 
         return output;
+    }
+
+    /// <summary>
+    /// Applies a PNG filter to each row (predictor 15), as <see cref="EncodePng(ReadOnlySpan{byte}, int, int)"/>, and
+    /// writes the rows to a stream: the filtered data is never held as a whole, which a large image would double.
+    /// </summary>
+    public static void EncodePng(ReadOnlySpan<byte> data, int rowLength, int bytesPerPixel, Stream output)
+    {
+        var rows = (int)((data.Length + (long)rowLength - 1) / rowLength);
+        var target = new byte[rowLength + 1];
+        var candidate = new byte[rowLength];
+        for (var row = 0; row < rows; row++)
+        {
+            var length = Math.Min(rowLength, data.Length - (row * rowLength)) + 1;
+            EncodePngRow(data, row, rowLength, bytesPerPixel, target.AsSpan(0, length), candidate);
+            output.Write(target, 0, length);
+        }
+    }
+
+    /// <summary>Writes a row with its PNG filter, the one of the smallest cost, to the target: the filter type, then the filtered bytes.</summary>
+    private static void EncodePngRow(ReadOnlySpan<byte> data, int row, int rowLength, int bytesPerPixel, Span<byte> target, byte[] candidate)
+    {
+        var start = row * rowLength;
+        var current = data.Slice(start, target.Length - 1);
+        var previous = row > 0 ? data.Slice(start - rowLength, current.Length) : [];
+        var best = target[1..];
+        current.CopyTo(best);
+        target[0] = 0;
+        var bestCost = Cost(best);
+
+        // No filter has a cost lower than 0
+        for (var filter = (byte)1; filter <= 4 && bestCost > 0; filter++)
+        {
+            var filtered = candidate.AsSpan(0, current.Length);
+            Filter(filter, current, previous, filtered, bytesPerPixel);
+            var cost = Cost(filtered);
+            if (cost < bestCost)
+            {
+                filtered.CopyTo(best);
+                target[0] = filter;
+                bestCost = cost;
+            }
+        }
     }
 
     /// <summary>Gets the sum of the absolute values of the bytes, as signed values.</summary>

@@ -521,10 +521,16 @@ internal sealed partial class PdfFileWriter : IDisposable
             if (predictor is not null && suffix.Length == 0)
             {
                 // The PNG predictors make most photos smaller, and some flat images larger: the smaller data is kept
-                var predicted = FlateFilter.Encode(Predictor.EncodePng(raw.Span, predictor.RowLength, predictor.BytesPerPixel));
+                // The rows are compressed as they are filtered: the samples of a large image are not copied (fuzz regression)
+                using var predicted = new MemoryStream();
+                using (var zlib = new ZLibStream(predicted, CompressionLevel.Optimal, leaveOpen: true))
+                {
+                    Predictor.EncodePng(raw.Span, predictor.RowLength, predictor.BytesPerPixel, zlib);
+                }
+
                 if (predicted.Length < data.Length)
                 {
-                    data = predicted;
+                    data = predicted.ToArray();
                     isShared = false;
                     dictionary[PdfNames.DecodeParms] = predictor.CreateParameters();
                 }

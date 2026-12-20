@@ -1906,6 +1906,18 @@ public sealed class PdfPageTests
         Assert.Throws<PdfResourceLimitException>(() => page.Redact([new PdfRectangle(0, 0, 100, 100)]));
     }
 
+    [Theory]
+    [InlineData("JPXDecode")]
+    [InlineData("DCTDecode")]
+    public void Redact_AnImageThatImagingCannotDecodeThrowsAPdfException(string filter)
+    {
+        // The data is too short to be an image: the exception of Imaging is the content of the document that is not valid
+        var page = CreateRedactionDocument("q 50 0 0 50 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /" + filter + " ID 00> EI Q").Pages[0];
+
+        Assert.Throws<InvalidPdfContentException>(() => page.Redact([new PdfRectangle(0, 0, 100, 100)]));
+        Assert.Throws<InvalidPdfContentException>(() => page.GetImages().Single().Decode());
+    }
+
     [Fact]
     public void Redact_RemovesTheImagesWithoutPixelsLeftFromTheResources()
     {

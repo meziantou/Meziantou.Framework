@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Meziantou.Framework.Fuzzing.Tests;
 
@@ -35,6 +37,28 @@ public sealed class FuzzWorkflowTests
 
         var campaignsPerNight = Enumerable.Range(0, 7).Select(day => table.Count(campaign => campaign.Day == day) + others.Count(days => days[0] == day)).ToList();
         Assert.True(campaignsPerNight.Max() - campaignsPerNight.Min() <= 1, $"Fuzz campaigns per night, from Sunday: {string.Join(", ", campaignsPerNight)}");
+    }
+
+    [Fact]
+    public void FuzzToolAndPackagesHaveTheSameVersion()
+    {
+        // dotnet fuzz instruments and runs the targets that the packages compile: a tool of another version can read the
+        // targets differently. The fix of the engine for a defect of the campaigns is the update of both (for instance the
+        // OutOfMemoryException of dotnet fuzz 1.0.8 while 10 workers loaded a large corpus).
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(FuzzCampaigns.RepositoryRoot, "dotnet-tools.json")));
+        var toolVersion = manifest.RootElement.GetProperty("tools").GetProperty("meziantou.fuzztesting.tool").GetProperty("version").GetString();
+
+        string[] projectFiles = [Path.Combine("fuzz", "Directory.Build.targets"), Path.Combine("fuzz", "Meziantou.Framework.Fuzzing", "Meziantou.Framework.Fuzzing.csproj")];
+        var references = projectFiles
+            .SelectMany(path => XDocument.Load(Path.Combine(FuzzCampaigns.RepositoryRoot, path)).Descendants("PackageReference"))
+            .Where(reference => ((string?)reference.Attribute("Include"))?.StartsWith("Meziantou.FuzzTesting.", StringComparison.Ordinal) is true)
+            .Select(reference => ((string?)reference.Attribute("Include"), (string?)reference.Attribute("Version")))
+            .ToList();
+
+        Assert.NotNull(toolVersion);
+        Assert.Contains(references, reference => reference.Item1 is "Meziantou.FuzzTesting.Xunit");
+        Assert.Contains(references, reference => reference.Item1 is "Meziantou.FuzzTesting.Abstractions");
+        Assert.All(references, reference => Assert.Equal(toolVersion, reference.Item2));
     }
 
     private static List<string> GetProjects(string pattern)

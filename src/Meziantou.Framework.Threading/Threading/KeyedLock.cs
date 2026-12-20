@@ -76,16 +76,6 @@ public sealed class KeyedLock<TKey> where TKey : notnull
         return new LockLease(this, key, entry);
     }
 
-    private void Release(TKey key, Entry entry)
-    {
-        // Exit throws when the lease is disposed on a thread that does not own the lock. The lock is then
-        // still held by the owning thread, so the reservation must stay: releasing it could evict the entry
-        // and let another thread acquire a brand new lock for the same key while the critical section is
-        // still running. The lease stays undisposed so the owning thread can release the lock afterwards.
-        entry.Lock.Exit();
-
-        _locks.Release(key, entry);
-    }
 
     private sealed class Entry : KeyedEntry
     {
@@ -110,10 +100,17 @@ public sealed class KeyedLock<TKey> where TKey : notnull
         {
             if (!_disposed)
             {
-                // Only mark the lease as disposed once the lock is actually released, so a failed release
-                // (disposal on the wrong thread) can still be retried from the thread that owns the lock.
-                _owner.Release(_key, _entry);
+                // Exit throws when the lease is disposed on a thread that does not own the lock. The lock is then
+                // still held by the owning thread, so the reservation must stay: releasing it could evict the entry
+                // and let another thread acquire a brand new lock for the same key while the critical section is
+                // still running. The lease stays undisposed so the owning thread can release the lock afterwards.
+                _entry.Lock.Exit();
+
+                // Marked as disposed as soon as the lock is released: the table release below can still throw when
+                // the thread is interrupted, and retrying the disposal must not exit the lock a second time, which
+                // would release an outer acquisition of the same key by this thread.
                 _disposed = true;
+                _owner._locks.Release(_key, _entry);
             }
         }
     }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Threading;
 
@@ -92,15 +93,52 @@ internal sealed class KeyedEntryTable<TKey, TEntry>
     /// <summary>Removes a reference added by <see cref="Reserve"/>, evicting the entry along with the last reference.</summary>
     /// <param name="key">The key the entry was reserved for.</param>
     /// <param name="entry">The entry returned by <see cref="Reserve"/>.</param>
+    /// <remarks>
+    /// The reference is always removed, even when the thread is interrupted while it waits for the bookkeeping lock:
+    /// the caller has already given up the per-key lock, so nothing could remove the reference afterwards and the
+    /// entry would never be evicted. The <see cref="ThreadInterruptedException"/> is thrown once the reference is
+    /// removed, so the interrupt is still reported.
+    /// </remarks>
     public void Release(TKey key, TEntry entry)
     {
         var shard = GetShard(key);
-        lock (shard)
+        ThreadInterruptedException? interrupted = null;
+        var lockTaken = false;
+        try
         {
+            // Only the acquisition of the monitor is retried. Once the monitor is held, the reference is removed
+            // exactly once: an exception thrown after the decrement (e.g. by a comparer interrupted while the
+            // entry is removed) must not lead to a second decrement, which would let a release evict an entry
+            // that is still in use.
+            while (true)
+            {
+                try
+                {
+                    Monitor.Enter(shard, ref lockTaken);
+                    break;
+                }
+                catch (ThreadInterruptedException ex)
+                {
+                    interrupted ??= ex;
+                }
+            }
+
             if (--entry.ReferenceCount == 0)
             {
                 shard.Remove(key);
             }
+        }
+        finally
+        {
+            if (lockTaken)
+            {
+                Monitor.Exit(shard);
+            }
+        }
+
+        if (interrupted is not null)
+        {
+            ExceptionDispatchInfo.Throw(interrupted);
         }
     }
 

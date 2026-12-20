@@ -147,6 +147,44 @@ public sealed class KeyedAsyncLockTests
     }
 
     [Fact]
+    public async Task Dispose_InterruptedWhileReleasing_EvictsTheEntry()
+    {
+        using var shard = new KeyedLockTests.ContendedShard();
+        var locks = new KeyedAsyncLock<int>(shard);
+        var lease = await locks.LockAsync(1);
+        var errors = new ConcurrentQueue<Exception>();
+
+        Exception? captured = null;
+        var owner = KeyedLockTests.StartBackgroundThread(errors, () =>
+        {
+            shard.WaitForRelease();
+            try
+            {
+                lease.Dispose();
+            }
+            catch (ThreadInterruptedException ex)
+            {
+                captured = ex;
+            }
+
+            lease.Dispose();
+        });
+
+        shard.Hold(errors, () =>
+        {
+            var other = locks.LockAsync(2);
+            Assert.True(other.IsCompletedSuccessfully);
+            other.Result.Dispose();
+        });
+        shard.InterruptWhileReleasing(owner);
+        Assert.True(owner.Join(TimeSpan.FromMinutes(1)));
+
+        Assert.Empty(errors);
+        Assert.NotNull(captured);
+        Assert.Equal(0, locks.EntryCount);
+    }
+
+    [Fact]
     public async Task Dispose_LeaseTwice_DoesNotReleaseTheNextAcquisition()
     {
         var locks = new KeyedAsyncLock<string>(StringComparer.Ordinal);

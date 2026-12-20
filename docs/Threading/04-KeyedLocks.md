@@ -67,3 +67,5 @@ Assert.Equal(1, updateCounts["bob"]);
 ## Memory use
 
 The locks only track the keys that are held or waited for: the state of a key is removed when its last lease is released. A keyed lock used with many distinct keys over time does not grow with the number of keys it has seen.
+
+A `Thread.Interrupt` that lands while a lease is being disposed does not keep the state of the key: the lease releases the key, then the disposal throws the `ThreadInterruptedException`. The lease is disposed at that point, so disposing it again does nothing.

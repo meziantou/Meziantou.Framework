@@ -1189,6 +1189,7 @@ public sealed partial class ObservableCollectionTests : IDisposable
         using var firstHandlerEntered = new ManualResetEventSlim();
         using var releaseFirstHandler = new ManualResetEventSlim();
         var notifiedItems = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        var firstHandlerExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allNotified = new TaskCompletionSource<int[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         const int ItemCount = 10;
         observable.CollectionChanged += (sender, e) =>
@@ -1196,8 +1197,15 @@ public sealed partial class ObservableCollectionTests : IDisposable
             notifiedItems.Enqueue((int)e.NewItems![0]!);
             if (notifiedItems.Count is 1)
             {
-                firstHandlerEntered.Set();
-                releaseFirstHandler.Wait();
+                try
+                {
+                    firstHandlerEntered.Set();
+                    releaseFirstHandler.Wait(TimeSpan.FromSeconds(30));
+                }
+                finally
+                {
+                    firstHandlerExited.TrySetResult();
+                }
             }
 
             if (notifiedItems.Count is ItemCount)
@@ -1207,12 +1215,20 @@ public sealed partial class ObservableCollectionTests : IDisposable
         };
 
         collection.Add(0);
-        Assert.True(firstHandlerEntered.Wait(TimeSpan.FromSeconds(30)));
+        try
+        {
+            Assert.True(firstHandlerEntered.Wait(TimeSpan.FromSeconds(30)));
 
-        collection.Add(1);
-        Assert.True(await context.CompletedCallbacks.WaitAsync(TimeSpan.FromSeconds(30)));
+            collection.Add(1);
+            Assert.True(await context.CompletedCallbacks.WaitAsync(TimeSpan.FromSeconds(30)));
+        }
+        finally
+        {
+            // The handler must not use the events once they are disposed, even when an assertion above failed
+            releaseFirstHandler.Set();
+            await firstHandlerExited.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
 
-        releaseFirstHandler.Set();
         Assert.True(await context.CompletedCallbacks.WaitAsync(TimeSpan.FromSeconds(30)));
 
         for (var i = 2; i < ItemCount; i++)

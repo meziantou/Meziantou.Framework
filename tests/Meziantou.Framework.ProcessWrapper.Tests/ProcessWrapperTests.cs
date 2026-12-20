@@ -1840,21 +1840,33 @@ public class ProcessWrapperTests
     [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
     public async Task ExecuteAsync_ProcessExitedWhileAChildKeepsTheOutputOpen_ReleasesTheHandle()
     {
-        var instance = ProcessWrapper.Create("sh").WithArguments("-c", "sleep 3 & exit 0").ExecuteBufferedAsync();
+        // The background child keeps the standard output open until the test creates the file
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var release = (temporaryDirectory.FullPath / "release").Value;
+        var instance = ProcessWrapper.Create("sh")
+            .WithArguments("-c", "(while [ ! -f \"$1\" ]; do sleep 0.05; done) & exit 0", "sh", release)
+            .ExecuteBufferedAsync();
 
-        var stopwatch = Stopwatch.StartNew();
-        while (instance.UnsafeGetProcessHandle() is not null)
+        try
         {
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The handle of the process is not released");
-            await Task.Delay(10, XunitCancellationToken);
+            var stopwatch = Stopwatch.StartNew();
+            while (instance.UnsafeGetProcessHandle() is not null)
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The handle of the process is not released");
+                await Task.Delay(10, XunitCancellationToken);
+            }
+
+            Assert.False(instance.ConfigureAwait(false).GetAwaiter().IsCompleted);
+#if NET11_0_OR_GREATER
+            Assert.Throws<InvalidOperationException>(() => instance.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM));
+#endif
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(release, "", XunitCancellationToken);
         }
 
-        // The background child still holds the standard output, so the instance does not complete yet
-        Assert.False(instance.ConfigureAwait(false).GetAwaiter().IsCompleted);
-#if NET11_0_OR_GREATER
-        Assert.Throws<InvalidOperationException>(() => instance.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM));
-#endif
-        await instance;
+        await WaitWithTimeoutAsync(instance);
     }
 
     [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
@@ -1895,9 +1907,10 @@ public class ProcessWrapperTests
 
     // Registers a process-wide activity listener that throws, so it must not run beside any other test
     [Fact(DisableParallelization = true)]
-    public void ExecuteAsync_ActivityListenerThrows_KillsTheProcess()
+    public async Task ExecuteAsync_ActivityListenerThrows_KillsTheProcessAndReleasesTheSource()
     {
         using var fakeProcess = FakeProcess.CreatePending(0);
+        using var source = new PendingReadStream();
         var throwInListener = new AsyncLocal<bool> { Value = true };
         using var listener = new ActivityListener
         {
@@ -1915,11 +1928,15 @@ public class ProcessWrapperTests
         {
             _ = ProcessWrapper.Create("dummy")
                 .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+                .WithInputStream(source)
                 .ExecuteAsync();
         });
 
         Assert.Equal("listener failure", exception.Message);
         Assert.True(((IProcessHandle)fakeProcess).HasExited);
+
+        // The copy of the idle input stops: disposing the process does not end the read of the source
+        await source.ReadEnded.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
     }
 
     [Fact]
@@ -2042,6 +2059,54 @@ public class ProcessWrapperTests
     }
 
     [Fact]
+    public async Task WithInputStream_SourcesCreatedFromTheSameReaderByConcurrentExecutions_Throws()
+    {
+        using var canRead = new ManualResetEventSlim();
+        using var reader = new BlockingTextReader(canRead);
+        var fakeProcess = FakeProcess.CreatePending(0);
+        using var secondFakeProcess = FakeProcess.CreatePending(0);
+        var first = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+            .WithInputStream(reader)
+            .ExecuteAsync();
+
+        try
+        {
+            var second = ProcessWrapper.Create("dummy")
+                .WithProcessFactory(new FakeProcessFactory(secondFakeProcess))
+                .WithInputStream(reader);
+            Assert.Throws<InvalidOperationException>(() => { _ = second.ExecuteAsync(); });
+        }
+        finally
+        {
+            canRead.Set();
+            fakeProcess.Complete();
+        }
+
+        await first;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_InterceptorDisablesARedirection_ClosesTheProcessPipeTarget()
+    {
+        var pipe = new ProcessPipe();
+        var reader = CreatePassthroughCommand()
+            .WithInputStream(pipe)
+            .ExecuteBufferedAsync();
+
+        var writer = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.CreatePending(0)))
+            .WithInputStream(InputSource.FromText("x"))
+            .WithOutputStream(pipe)
+            .WithInterceptor(new DisableInputRedirectionInterceptor());
+        Assert.Throws<InvalidOperationException>(() => { _ = writer.ExecuteAsync(); });
+
+        // The writer cannot start, so the reader gets the end of its input
+        var result = await WaitWithTimeoutAsync(reader);
+        Assert.Empty(result.Output);
+    }
+
+    [Fact]
     public async Task WithInputStream_IdleStreamReadBySequentialExecutions_TheNextExecutionCanStart()
     {
         // The process exits while the source waits for data: the source is released before awaiting the instance completes
@@ -2082,8 +2147,14 @@ public class ProcessWrapperTests
         var lines = new List<string>();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cts = new CancellationTokenSource();
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var release = (temporaryDirectory.FullPath / "release").Value;
+        var written = (temporaryDirectory.FullPath / "written").Value;
+
+        // The background child writes its lines only once the test creates the first file, then creates the second one. It
+        // ignores SIGPIPE, so it still creates the file when the output is closed.
         var instance = ProcessWrapper.Create("sh")
-            .WithArguments("-c", "(sleep 0.5; echo late1; sleep 0.5; echo late2) & echo started")
+            .WithArguments("-c", "(trap '' PIPE; while [ ! -f \"$1\" ]; do sleep 0.05; done; echo late1 2>/dev/null; echo late2 2>/dev/null; touch \"$2\") & echo started", "sh", release, written)
             .WithOutputStream(OutputTarget.ToTextDelegate(line =>
             {
                 lock (lines)
@@ -2099,8 +2170,16 @@ public class ProcessWrapperTests
         await cts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await instance);
 
-        // The background child writes its lines after the cancellation
-        await Task.Delay(1500, XunitCancellationToken);
+        await File.WriteAllTextAsync(release, "", XunitCancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        while (!File.Exists(written))
+        {
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The background child did not write its lines");
+            await Task.Delay(10, XunitCancellationToken);
+        }
+
+        // Leave the time to deliver the lines, which must not happen
+        await Task.Delay(200, XunitCancellationToken);
         lock (lines)
         {
             Assert.Equal(["started"], lines);
@@ -4065,11 +4144,20 @@ public class ProcessWrapperTests
     {
         public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public TaskCompletionSource ReadEnded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             ReadStarted.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return 0;
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+            finally
+            {
+                ReadEnded.TrySetResult();
+            }
         }
     }
 

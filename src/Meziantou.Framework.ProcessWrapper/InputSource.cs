@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework;
 
 public abstract class InputSource
@@ -94,15 +96,18 @@ public abstract class InputSource
 
     /// <summary>
     /// A source that can be read only once. Executions that run at the same time would split its content
-    /// between them at random, and corrupt the state of the reader, so the second one is rejected.
+    /// between them at random, and corrupt the state of the reader, so the second one is rejected. The flag
+    /// belongs to the stream or the reader, so sources created separately from the same one share it.
     /// </summary>
-    private abstract class ReadOnceInputSource : InputSource
+    private abstract class ReadOnceInputSource(object resource) : InputSource
     {
-        private int _isInUse;
+        private static readonly ConditionalWeakTable<object, StrongBox<int>> InUseByResource = new();
+
+        private readonly StrongBox<int> _isInUse = InUseByResource.GetValue(resource, static _ => new StrongBox<int>());
 
         internal sealed override InputSource OpenForExecution()
         {
-            if (Interlocked.Exchange(ref _isInUse, 1) != 0)
+            if (Interlocked.Exchange(ref _isInUse.Value, 1) != 0)
                 throw new InvalidOperationException("The input source is already read by an execution that is running. A source created from a Stream or a TextReader can be read only once, so executions that run at the same time cannot share it: call WithInputStream with a new source before each execution.");
 
             return this;
@@ -110,11 +115,11 @@ public abstract class InputSource
 
         internal sealed override void NotifyProcessCompleted()
         {
-            Volatile.Write(ref _isInUse, 0);
+            Volatile.Write(ref _isInUse.Value, 0);
         }
     }
 
-    private sealed class StreamInputSource(Stream stream) : ReadOnceInputSource
+    private sealed class StreamInputSource(Stream stream) : ReadOnceInputSource(stream)
     {
         public override int Read(byte[] buffer)
         {
@@ -162,7 +167,7 @@ public abstract class InputSource
         }
     }
 
-    private sealed class TextReaderInputSource(TextReader reader) : ReadOnceInputSource
+    private sealed class TextReaderInputSource(TextReader reader) : ReadOnceInputSource(reader)
     {
         private const int CharBufferLength = 2048;
 

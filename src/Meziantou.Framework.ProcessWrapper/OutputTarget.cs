@@ -85,6 +85,11 @@ public abstract class OutputTarget
     /// </summary>
     internal virtual OutputTarget OpenForStream(int? maxLineLength) => this;
 
+    /// <summary>Releases what a target opened by <see cref="OpenForStream"/> holds, without writing anything, once its output is abandoned.</summary>
+    internal virtual void Release()
+    {
+    }
+
     private sealed class StreamOutputTarget(Stream stream) : OutputTarget
     {
         private readonly Stream _stream = SynchronizedWriteStream.Create(stream);
@@ -239,6 +244,11 @@ public abstract class OutputTarget
         }
 
         public override void NotifyProcessCompleted()
+        {
+            Release();
+        }
+
+        internal override void Release()
         {
             if (Interlocked.Exchange(ref _isReleased, 1) == 0)
             {

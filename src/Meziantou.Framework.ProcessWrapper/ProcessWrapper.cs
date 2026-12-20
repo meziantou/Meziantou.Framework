@@ -600,27 +600,8 @@ public sealed class ProcessWrapper
         var hasErrorHandlers = !errorTargets.IsEmpty || shouldValidateErrorOutput;
         var hasInputStream = inputSource is not null;
 
-        var startInfo = CloneStartInfo(_startInfo);
-        var resolvedFileName = ResolveFileName(startInfo.FileName, GetExecutableSearchDirectory(startInfo));
-        startInfo.RedirectStandardOutput = hasOutputHandlers;
-        startInfo.RedirectStandardError = hasErrorHandlers;
-        startInfo.RedirectStandardInput = hasInputStream;
-        startInfo.FileName = resolvedFileName;
-        ApplyProcessStartInfoInterceptors(startInfo);
-        ValidateRedirections(startInfo, hasInputStream, hasOutputHandlers, hasErrorHandlers);
-        var processFileName = startInfo.FileName;
-        var arguments = (IReadOnlyList<string>)[.. startInfo.ArgumentList];
-
-        var processLimiter = CreateProcessLimiter();
-#if NET11_0_OR_GREATER
-        var shouldResumeProcess = false;
-        if (processLimiter is not null && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && !startInfo.StartSuspended)
-        {
-            startInfo.StartSuspended = true;
-            shouldResumeProcess = true;
-        }
-#endif
         var previousActivity = Activity.Current;
+        var processLimiter = default(IProcessLimiter);
         var executionInputSource = default(InputSource);
         var outputStreamTargets = Array.Empty<OutputTarget>();
         var errorStreamTargets = Array.Empty<OutputTarget>();
@@ -632,16 +613,34 @@ public sealed class ProcessWrapper
         var activity = default(Activity);
         try
         {
-            // Open the source and the targets before the process starts: a source that is already read by another
-            // execution throws, and a target written by several streams, such as a ProcessPipe on both standard output
-            // and standard error, must count every stream before the first one ends.
-            executionInputSource = inputSource?.OpenForExecution();
-            if (hasOutputHandlers)
-            {
-                outputStreamTargets = OpenTargets(outputTargets, maxLineLength);
-            }
-
+            // Open the targets and the source first: a target written by several streams, such as a ProcessPipe on both
+            // standard output and standard error, must count every stream before the first one ends, and any failure
+            // from now on notifies them, so a ProcessPipe does not stay open when the process cannot start. A source
+            // that is already read by another execution throws.
+            outputStreamTargets = OpenTargets(outputTargets, maxLineLength);
             errorStreamTargets = OpenTargets(errorTargets, maxLineLength);
+            executionInputSource = inputSource?.OpenForExecution();
+
+            var startInfo = CloneStartInfo(_startInfo);
+            var resolvedFileName = ResolveFileName(startInfo.FileName, GetExecutableSearchDirectory(startInfo));
+            startInfo.RedirectStandardOutput = hasOutputHandlers;
+            startInfo.RedirectStandardError = hasErrorHandlers;
+            startInfo.RedirectStandardInput = hasInputStream;
+            startInfo.FileName = resolvedFileName;
+            ApplyProcessStartInfoInterceptors(startInfo);
+            ValidateRedirections(startInfo, hasInputStream, hasOutputHandlers, hasErrorHandlers);
+            var processFileName = startInfo.FileName;
+            var arguments = (IReadOnlyList<string>)[.. startInfo.ArgumentList];
+
+            processLimiter = CreateProcessLimiter();
+#if NET11_0_OR_GREATER
+            var shouldResumeProcess = false;
+            if (processLimiter is not null && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) && !startInfo.StartSuspended)
+            {
+                startInfo.StartSuspended = true;
+                shouldResumeProcess = true;
+            }
+#endif
 
             var processFactory = _processFactory ?? DefaultProcessFactory;
             processHandle = processFactory.Create(startInfo);
@@ -732,6 +731,12 @@ public sealed class ProcessWrapper
                 {
                     // The exception of the start is more relevant
                 }
+            }
+            else
+            {
+                // Disposing the process does not end a read of the source, such as an idle ProcessPipe: stop the copy, so
+                // the source is notified
+                inputPump.Cancel();
             }
 
             // Disposing the process closes its streams, which ends the pumps

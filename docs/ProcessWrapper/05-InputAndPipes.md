@@ -62,11 +62,11 @@ To consume a source yourself, call [ReadAsync](cref:Meziantou.Framework.InputSou
 
 The standard input is closed once the whole source is written, so a process that reads until the end of its input exits. Without [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream), the standard input is not redirected.
 
-The source is no longer read once the process exits, as the process reads no more input: awaiting the instance completes even when the source waits for data that never comes, such as `Console.In` or a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) nobody writes to. A background child of the process that inherited its standard input gets no input after that point.
+The source is no longer read once the process exits, as the process reads no more input: awaiting the instance completes even when the source waits for data that never comes, such as `Console.In` or a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) nobody writes to. A background child of the process that inherited its standard input gets no input after that point. A [FakeProcess](cref:Meziantou.Framework.FakeProcess) is the exception: it keeps its standard input after it completes, so the whole source is written, and a test can read it.
 
 ## When the source fails
 
-When reading the source throws, for example a network stream that is reset, the standard input is closed, so the process sees the end of its input, and awaiting the instance throws the exception of the source. This is what a shell does when a command of a pipeline fails: the next command gets the end of its input, and `set -o pipefail` reports the failure afterward. A process that commits what it read once its input ends, such as an import, cannot tell this truncated input from a complete one. When that matters, use a source that cannot fail while the process runs, such as a file, or make the input self-checking, with a count or a checksum the process verifies.
+When reading the source throws, for example a network stream that is reset, the standard input is closed, so the process sees the end of its input, and awaiting the instance throws the exception of the source. This is what a shell does when a command of a pipeline fails: the next command gets the end of its input, and `set -o pipefail` reports the failure afterward. A process that commits what it read once its input ends, such as an import, cannot tell this truncated input from a complete one. When that matters, load the input before starting the process and pass it with [InputSource.FromBytes](cref:Meziantou.Framework.InputSource.FromBytes) or [InputSource.FromText](cref:Meziantou.Framework.InputSource.FromText), which cannot fail while the process runs, or make the input self-checking, with a count or a checksum the process verifies. A file is not enough: [InputSource.FromFile](cref:Meziantou.Framework.InputSource.FromFile) opens the file once the process has started.
 
 ## Reuse a source
 
@@ -74,7 +74,7 @@ A [ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) keeps its source, so
 
 - A string, bytes and a file can be read again. Each execution reads the whole input from the start, including executions that run at the same time. A file is opened by each execution, so it sends the content of the file at that time.
 - A `Stream`, a `TextReader` and a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) can be read only once. The first execution consumes them, and the next executions get what remains, usually nothing. Before each execution, call [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream) with a new source.
-- Executions that run at the same time cannot share a `Stream` or a `TextReader`: while an execution reads it, starting another one throws an `InvalidOperationException`, before the process is started.
+- Executions that run at the same time cannot share a `Stream` or a `TextReader`, even through sources created separately from it: while an execution reads it, starting another one throws an `InvalidOperationException`, before the process is started.
 
 ## Connect two processes
 

@@ -270,8 +270,8 @@ public class ProcessInstance
         // can use it, but not forever: a read of a source that ignores the cancellation, such as Console.In, never ends,
         // and the source then stays in use. The standard input is closed only now when the execution is canceled, so the
         // process could not take a canceled input for a complete one.
-        // A fake process keeps its standard input after it exits, so the test can read it: wait for the whole source.
-        if (_cancellationToken.IsCancellationRequested || process is SystemProcessFactory.SystemProcessHandle)
+        // A FakeProcess keeps its standard input after it exits, so the test can read it: wait for the whole source.
+        if (_cancellationToken.IsCancellationRequested || process is not FakeProcess)
         {
             inputPump.Cancel();
             try

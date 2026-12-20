@@ -89,7 +89,7 @@ internal sealed class ProcessOutputPump
                     Volatile.Write(ref _hasStandardErrorOutput, 1);
                 }
 
-                if (!TryWriteToTargets(targets, buffer.AsSpan(0, bytesRead)))
+                if (!TryWriteToTargets(targets, buffer.AsSpan(0, bytesRead)) || _isAbandoned)
                 {
                     // The process reading this output stopped reading it. Close the stream, so the
                     // process gets a broken pipe (EPIPE or SIGPIPE) on its next write, as in a shell.
@@ -107,8 +107,23 @@ internal sealed class ProcessOutputPump
         }
 
         // Notify every target, even when one of them fails: the next process of a pipeline reads a ProcessPipe target,
-        // and waits for the end of its input until the pipe is notified.
-        var notificationException = NotifyProcessCompleted(targets);
+        // and waits for the end of its input until the pipe is notified. Once the output is abandoned, the targets get
+        // nothing more, not even the end of a line: they only release what they hold, such as the writer of a pipe.
+        Exception? notificationException;
+        if (_isAbandoned)
+        {
+            foreach (var target in targets)
+            {
+                target.Release();
+            }
+
+            notificationException = null;
+        }
+        else
+        {
+            notificationException = NotifyProcessCompleted(targets);
+        }
+
         exception ??= notificationException;
         if (exception is not null)
         {
@@ -116,12 +131,16 @@ internal sealed class ProcessOutputPump
         }
     }
 
-    private static bool TryWriteToTargets(OutputTarget[] targets, ReadOnlySpan<byte> data)
+    private bool TryWriteToTargets(OutputTarget[] targets, ReadOnlySpan<byte> data)
     {
         try
         {
             foreach (var target in targets)
             {
+                // A target can block for a long time, and the output can be abandoned meanwhile
+                if (_isAbandoned)
+                    break;
+
                 target.Write(data);
             }
 

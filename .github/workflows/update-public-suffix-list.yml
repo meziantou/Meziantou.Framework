@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # The commit is pushed with the token of the GitHub App ($/.github/actions/push-to-main)
+          # The commit is merged to main with the token of the GitHub App ($/.github/actions/push-to-main)
           persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
@@ -39,7 +39,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "The download of the public suffix list failed with exit code $LASTEXITCODE" }
 
           # Built first and run with --no-build: `dotnet run` exits 1 for a build or restore failure, which is also how
-          # the generator reports that the list changed, so a broken build would otherwise be pushed to main
+          # the generator reports that the list changed, so a broken build would otherwise be merged to main
           dotnet build tools/Meziantou.Framework.Uri.PublicSuffix.Generator --configuration Release
           if ($LASTEXITCODE -ne 0) { throw "The public suffix generator failed to build (exit code $LASTEXITCODE)" }
 
@@ -72,5 +72,6 @@ jobs:
         if: steps.update.outputs.updated == 'true'
         uses: $/.github/actions/push-to-main
         with:
+          branch: generated/update-public-suffix-list
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

@@ -31,15 +31,13 @@ annotations.AddStamp(new PdfRectangle(400, 750, 550, 800), "APPROVED", PdfColor.
 | [AddCaret](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddCaret) | A symbol that marks where text is to be inserted |
 | [AddRedaction](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddRedaction) | Regions to remove, applied later: see [Redaction](../07-Security/05-Redaction.md#mark-regions-to-redact) |
 
-- Each annotation has an appearance stream, so that every viewer shows and prints it the same way. A highlight is
-  multiplied with the content, so that the text under it stays readable.
+- Each annotation has an appearance stream, so that every viewer shows and prints it the same way. A highlight is multiplied with the content, so that the text under it stays readable.
 - The markup annotations have an [Author](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Author), a [Subject](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Subject), a [CreationDate](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.CreationDate) and an [Opacity](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Opacity).
 - [Color](cref:Meziantou.Framework.Pdf.PdfAnnotation.Color) is the color of any annotation: the border of a shape, the color of a line or of a text markup.
 
 ## Shapes, lines and ink
 
-The shapes, the lines and the ink are drawn from their geometry. The lines and the polylines can end with arrows,
-circles, squares... ([PdfLineEnding](cref:Meziantou.Framework.Pdf.PdfLineEnding)):
+The shapes, the lines and the ink are drawn from their geometry. The lines and the polylines can end with arrows, circles, squares... ([PdfLineEnding](cref:Meziantou.Framework.Pdf.PdfLineEnding)):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfNavigationTests.cs;region=Pdf_ShapeAnnotations;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -57,8 +55,7 @@ annotations.AddPopup(arrow, new PdfRectangle(260, 560, 460, 640));
 ```
 <!-- endref -->
 
-The rectangle of a line, a polygon or an ink annotation is computed from its points, with room for its width and its
-endings.
+The rectangle of a line, a polygon or an ink annotation is computed from its points, with room for its width and its endings.
 
 ## Read the annotations of a file
 
@@ -81,36 +78,25 @@ Each annotation of a page is an instance of the class of its type, so a pattern 
 | `Link` | [PdfLinkAnnotation](cref:Meziantou.Framework.Pdf.PdfLinkAnnotation) | The URI or the destination: see [Outline and links](03-OutlineAndLinks.md) |
 | `FileAttachment` | [PdfFileAttachmentAnnotation](cref:Meziantou.Framework.Pdf.PdfFileAttachmentAnnotation) | The file: see [Embedded files](04-EmbeddedFiles.md) |
 
-The sound annotations are [PdfMarkupAnnotation](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation), and the annotations of other types [PdfAnnotation](cref:Meziantou.Framework.Pdf.PdfAnnotation): read their
-[Dictionary](cref:Meziantou.Framework.Pdf.PdfAnnotation.Dictionary).
+The sound annotations are [PdfMarkupAnnotation](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation), and the annotations of other types [PdfAnnotation](cref:Meziantou.Framework.Pdf.PdfAnnotation): read their [Dictionary](cref:Meziantou.Framework.Pdf.PdfAnnotation.Dictionary).
 
 ## Change an annotation
 
-The properties read and write the annotation dictionary. Every annotation also has a
-[UniqueName](cref:Meziantou.Framework.Pdf.PdfAnnotation.UniqueName), a [ModificationDate](cref:Meziantou.Framework.Pdf.PdfAnnotation.ModificationDate) and a [Border](cref:Meziantou.Framework.Pdf.PdfAnnotation.Border): its width, its style (solid, dashed, beveled,
-inset, underline), its dashes and its cloudy effect.
+The properties read and write the annotation dictionary. Every annotation also has a [UniqueName](cref:Meziantou.Framework.Pdf.PdfAnnotation.UniqueName), a [ModificationDate](cref:Meziantou.Framework.Pdf.PdfAnnotation.ModificationDate) and a [Border](cref:Meziantou.Framework.Pdf.PdfAnnotation.Border): its width, its style (solid, dashed, beveled, inset, underline), its dashes and its cloudy effect.
 
-Viewers draw the appearance of an annotation, not its properties: after changing the geometry, the colors or the border
-of an annotation, call [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) to draw it again. It draws the shapes, the lines, the ink, the
-text markups, the notes, the free texts, the stamps, the carets and the redactions, and returns `false` for the other
-types (links, file attachments, sounds...), whose appearance is left as it is. The rectangle of a line, a polygon, a
-polyline or an ink annotation is computed again from its points. The widget of a text or a choice field gets the
-appearance of the value of its field; the widgets of buttons keep theirs, whose states are the values of their fields.
+Viewers draw the appearance of an annotation, not its properties: after changing the geometry, the colors or the border of an annotation, call [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) to draw it again. It draws the shapes, the lines, the ink, the text markups, the notes, the free texts, the stamps, the carets and the redactions, and returns `false` for the other types (links, file attachments, sounds...), whose appearance is left as it is. The rectangle of a line, a polygon, a polyline or an ink annotation is computed again from its points. The widget of a text or a choice field gets the appearance of the value of its field; the widgets of buttons keep theirs, whose states are the values of their fields.
 
 ## Replies and pop-ups
 
 A markup annotation can have a pop-up window that shows its text, and replies, which viewers list in its thread:
 
 - [AddPopup](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddPopup) adds the pop-up window of an annotation and sets its [Popup](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.Popup).
-- [AddReply](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddReply) adds a note in reply to an annotation. The reply has an empty appearance, so that it does not
-  draw a second icon.
-- [InReplyTo](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.InReplyTo) and [ReplyType](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.ReplyType) give the annotation a reply answers, and [GetReplies](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.GetReplies) the replies of an
-  annotation on its page.
+- [AddReply](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.AddReply) adds a note in reply to an annotation. The reply has an empty appearance, so that it does not draw a second icon.
+- [InReplyTo](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.InReplyTo) and [ReplyType](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.ReplyType) give the annotation a reply answers, and [GetReplies](cref:Meziantou.Framework.Pdf.PdfMarkupAnnotation.GetReplies) the replies of an annotation on its page.
 
 ## Flatten the annotations
 
-Flattening draws the appearance of annotations in the content of their page and removes them, so that they become
-content that cannot be changed:
+Flattening draws the appearance of annotations in the content of their page and removes them, so that they become content that cannot be changed:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfNavigationTests.cs;region=Pdf_FlattenAnnotations;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -120,29 +106,21 @@ var flattened = document.FlattenAnnotations();
 <!-- endref -->
 
 - [PdfDocument.FlattenAnnotations](cref:Meziantou.Framework.Pdf.PdfDocument.FlattenAnnotations) flattens every page, [PdfPage.FlattenAnnotations](cref:Meziantou.Framework.Pdf.PdfPage.FlattenAnnotations) one page.
-- By default, the markup annotations are flattened, except the redactions. [Filter](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Filter) selects others, such as the
-  links or the widgets. The widgets of signed signature fields are never flattened.
-- The annotations hidden for the [Intent](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Intent) are removed without being drawn: those with the `NoView` flag for the
-  screen, those without the `Print` flag for printing.
-- The appearance is drawn with the opacity of the annotation, as a whole (a transparency group), and in its optional
-  content (its layer). An annotation without an appearance gets the one [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) draws.
+- By default, the markup annotations are flattened, except the redactions. [Filter](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Filter) selects others, such as the links or the widgets. The widgets of signed signature fields are never flattened.
+- The annotations hidden for the [Intent](cref:Meziantou.Framework.Pdf.PdfAnnotationFlattenOptions.Intent) are removed without being drawn: those with the `NoView` flag for the screen, those without the `Print` flag for printing.
+- The appearance is drawn with the opacity of the annotation, as a whole (a transparency group), and in its optional content (its layer). An annotation without an appearance gets the one [UpdateAppearance](cref:Meziantou.Framework.Pdf.PdfAnnotation.UpdateAppearance) draws.
 - The pop-up of a flattened annotation is removed, and its replies no longer point to it.
 
 To flatten the form fields with their values, use [PdfInteractiveForm.Flatten](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.Flatten): see [Forms](../05-ReadingAndModifying/09-Forms.md).
 
 ## Flags
 
-[Flags](cref:Meziantou.Framework.Pdf.PdfAnnotation.Flags) reads and changes the flags of an annotation: whether it is printed, hidden, shown on the screen, locked...
-The bits that [PdfAnnotationFlags](cref:Meziantou.Framework.Pdf.PdfAnnotationFlags) does not name are kept. The annotations the library creates are printed.
+[Flags](cref:Meziantou.Framework.Pdf.PdfAnnotation.Flags) reads and changes the flags of an annotation: whether it is printed, hidden, shown on the screen, locked... The bits that [PdfAnnotationFlags](cref:Meziantou.Framework.Pdf.PdfAnnotationFlags) does not name are kept. The annotations the library creates are printed.
 
 ## Remove an annotation
 
-[Remove](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.Remove) removes an annotation from its page with what would keep it in a saved file: its pop-up, the
-references of the other annotations to it (replies, pop-ups), its entry in the structure tree, and, for a widget, its
-entry in its form field.
+[Remove](cref:Meziantou.Framework.Pdf.PdfAnnotationCollection.Remove) removes an annotation from its page with what would keep it in a saved file: its pop-up, the references of the other annotations to it (replies, pop-ups), its entry in the structure tree, and, for a widget, its entry in its form field.
 
 ## The order of the annotations
 
-[PdfPage.Annotations](cref:Meziantou.Framework.Pdf.PdfPage.Annotations) reads the annotations once, and again when the annotations of the page change: through the
-collection or the object model. An annotation is the same instance until then, and an indexed loop does not read them
-again on each iteration.
+[PdfPage.Annotations](cref:Meziantou.Framework.Pdf.PdfPage.Annotations) reads the annotations once, and again when the annotations of the page change: through the collection or the object model. An annotation is the same instance until then, and an indexed loop does not read them again on each iteration.

@@ -34,19 +34,12 @@ Assert.Equal("[===] \U0001F600 00042 1.50 0001", sb.ToString());
 
 ## Formatted values
 
-[AppendSpanFormattable](cref:Meziantou.Framework.ValueStringBuilder.AppendSpanFormattable) formats the value straight into the buffer, without creating an intermediate string. When the
-value does not fit in the remaining space, it falls back to `ToString(format, provider)`. `format` and `provider` are
-optional: `null` uses the default format and the current culture.
+[AppendSpanFormattable](cref:Meziantou.Framework.ValueStringBuilder.AppendSpanFormattable) formats the value straight into the buffer, without creating an intermediate string. When the value does not fit in the remaining space, it falls back to `ToString(format, provider)`. `format` and `provider` are optional: `null` uses the default format and the current culture.
 
 ## Interpolated strings
 
-`Append($"...")` takes an interpolated string handler: the compiler calls it for each literal part and each value, and
-values are formatted without creating the intermediate string that `$"..."` creates elsewhere. Format strings and
-alignments work as usual: `{value:F2}`, `{name,-10}`.
+`Append($"...")` takes an interpolated string handler: the compiler calls it for each literal part and each value, and values are formatted without creating the intermediate string that `$"..."` creates elsewhere. Format strings and alignments work as usual: `{value:F2}`, `{name,-10}`.
 
-The values use the current culture. For text read by programs (file formats, protocols, identifiers), pass
-`CultureInfo.InvariantCulture` with `Append(provider, $"...")`, as in the example. A provider that supplies an
-`ICustomFormatter` is used too.
+The values use the current culture. For text read by programs (file formats, protocols, identifiers), pass `CultureInfo.InvariantCulture` with `Append(provider, $"...")`, as in the example. A provider that supplies an `ICustomFormatter` is used too.
 
-The handler formats into a buffer of its own, then appends the result in one step: when formatting a value throws, the
-builder is left unchanged.
+The handler formats into a buffer of its own, then appends the result in one step: when formatting a value throws, the builder is left unchanged.

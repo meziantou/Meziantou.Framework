@@ -14,15 +14,11 @@ description: Load hosts files, domain lists and Adblock-style lists, combine the
 | [AdBlock](cref:Meziantou.Framework.DnsFilter.DnsFilterListFormat.AdBlock) | `||ads.example.com^`, `@@||safe.example.com^`, `/regex/`, with `$` modifiers | See [Rule syntax](03-RuleSyntax.md) |
 | [AutoDetect](cref:Meziantou.Framework.DnsFilter.DnsFilterListFormat.AutoDetect) | Any of the above | The default: the format with the most matching lines wins |
 
-- In a hosts file, the IP address does not matter: every entry is a block, as if it were `0.0.0.0`. To answer with an
-  address, use a `$dnsrewrite` rule. See [Rewrites](05-Rewrites.md).
-- Hosts entries for `localhost`, `localhost.localdomain`, `local`, `broadcasthost` and the `ip6-*` names are skipped, so
-  a standard hosts file does not block them.
-- Empty lines, lines that start with `#` or `!`, and list headers such as `[Adblock Plus 2.0]` are comments. Text
-  after a `#` on a line is a comment too.
+- In a hosts file, the IP address does not matter: every entry is a block, as if it were `0.0.0.0`. To answer with an address, use a `$dnsrewrite` rule. See [Rewrites](05-Rewrites.md).
+- Hosts entries for `localhost`, `localhost.localdomain`, `local`, `broadcasthost` and the `ip6-*` names are skipped, so a standard hosts file does not block them.
+- Empty lines, lines that start with `#` or `!`, and list headers such as `[Adblock Plus 2.0]` are comments. Text after a `#` on a line is a comment too.
 
-Pass the format when you know it. Auto-detection counts the lines of each kind, so one odd line in a large hosts file
-does not change the format, but a short or mixed list can be detected as another format than you expect.
+Pass the format when you know it. Auto-detection counts the lines of each kind, so one odd line in a large hosts file does not change the format, but a short or mixed list can be detected as another format than you expect.
 
 ## Combine lists
 
@@ -46,14 +42,11 @@ Assert.Equal(DnsFilterAction.Block, engine.Evaluate("malware.example.net").Actio
 ```
 <!-- endref -->
 
-[AddFromList](cref:Meziantou.Framework.DnsFilter.DnsFilterRuleSet.AddFromList) also takes a `TextReader`, to read a large list from a file or a stream without loading it as one string.
-The engine applies the rules of all the lists together: an exception rule of one list can allow a domain that another
-list blocks. See [Priorities](03-RuleSyntax.md#priorities).
+[AddFromList](cref:Meziantou.Framework.DnsFilter.DnsFilterRuleSet.AddFromList) also takes a `TextReader`, to read a large list from a file or a stream without loading it as one string. The engine applies the rules of all the lists together: an exception rule of one list can allow a domain that another list blocks. See [Priorities](03-RuleSyntax.md#priorities).
 
 ## See the lines that were skipped
 
-A line that does not become a rule is reported, instead of silently producing fewer rules. [AddFromList](cref:Meziantou.Framework.DnsFilter.DnsFilterRuleSet.AddFromList) returns the
-diagnostics:
+A line that does not become a rule is reported, instead of silently producing fewer rules. [AddFromList](cref:Meziantou.Framework.DnsFilter.DnsFilterRuleSet.AddFromList) returns the diagnostics:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_Diagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -70,9 +63,7 @@ Assert.Equal("Line 2: UnsupportedModifier 'third-party' (||example.com^$third-pa
 ```
 <!-- endref -->
 
-Parsing is strict: a rule with a modifier the library does not support, or a modifier value it cannot parse, is skipped
-rather than applied without the modifier. Applying `||x^$dnstype=SVCB` without its modifier would block every record
-type of the domain, and `@@||x^$script` would become an exception for the whole domain.
+Parsing is strict: a rule with a modifier the library does not support, or a modifier value it cannot parse, is skipped rather than applied without the modifier. Applying `||x^$dnstype=SVCB` without its modifier would block every record type of the domain, and `@@||x^$script` would become an exception for the whole domain.
 
 Each [DnsFilterParseDiagnostic](cref:Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic) has the [LineNumber](cref:Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic.LineNumber), the [Line](cref:Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic.Line), the [Error](cref:Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic.Error) and a [Detail](cref:Meziantou.Framework.DnsFilter.DnsFilterParseDiagnostic.Detail):
 
@@ -83,8 +74,7 @@ Each [DnsFilterParseDiagnostic](cref:Meziantou.Framework.DnsFilter.DnsFilterPars
 | [InvalidRegex](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidRegex) | A `/regex/` rule is not a valid regular expression |
 | [InvalidPattern](cref:Meziantou.Framework.DnsFilter.DnsFilterParseError.InvalidPattern) | The line is not a valid name, hosts entry or pattern |
 
-[DnsFilterListReader.ParseWithDiagnostics](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.ParseWithDiagnostics) parses a list without a rule set, and also returns the format that
-auto-detection chose. [DnsFilterListReader.Parse](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.Parse) returns the rules only:
+[DnsFilterListReader.ParseWithDiagnostics](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.ParseWithDiagnostics) parses a list without a rule set, and also returns the format that auto-detection chose. [DnsFilterListReader.Parse](cref:Meziantou.Framework.DnsFilter.DnsFilterListReader.Parse) returns the rules only:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_ParseWithDiagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -114,8 +104,7 @@ ruleSet.AddRange(result.Rules);
 
 ## Add rules from code
 
-[DnsFilterRule.CreateBlock](cref:Meziantou.Framework.DnsFilter.DnsFilterRule.CreateBlock) and [DnsFilterRule.CreateAllow](cref:Meziantou.Framework.DnsFilter.DnsFilterRule.CreateAllow) create rules without list text, for instance from a
-database or a user setting:
+[DnsFilterRule.CreateBlock](cref:Meziantou.Framework.DnsFilter.DnsFilterRule.CreateBlock) and [DnsFilterRule.CreateAllow](cref:Meziantou.Framework.DnsFilter.DnsFilterRule.CreateAllow) create rules without list text, for instance from a database or a user setting:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_BuildRules;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -133,8 +122,7 @@ Assert.Equal(DnsFilterAction.Allow, engine.Evaluate("safe.ads.example.com").Acti
 
 ## Reload the rules
 
-Lists change. Build a new rule set and pass it to [Reload](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Reload): the engine swaps the rules atomically, so the queries being
-evaluated see either the old rules or the new ones, never a mix:
+Lists change. Build a new rule set and pass it to [Reload](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Reload): the engine swaps the rules atomically, so the queries being evaluated see either the old rules or the new ones, never a mix:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_Reload;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -155,5 +143,4 @@ Assert.Equal(DnsFilterAction.Block, engine.Evaluate("tracking.example.org").Acti
 ```
 <!-- endref -->
 
-Building the engine indexes the rules, which takes time for lists of hundreds of thousands of lines: build the new rule
-set and call [Reload](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Reload) in the background, not on the path of a query.
+Building the engine indexes the rules, which takes time for lists of hundreds of thousands of lines: build the new rule set and call [Reload](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Reload) in the background, not on the path of a query.

@@ -5,8 +5,7 @@ description: Add bookmarks to a document, link to a page or a website, choose ho
 
 ## Add bookmarks and links
 
-The outline (the bookmarks readers show beside the pages) is a tree of items, each with a title and a destination. A
-link is a rectangle of a page that goes to a destination or opens a web address:
+The outline (the bookmarks readers show beside the pages) is a tree of items, each with a title and a destination. A link is a rectangle of a page that goes to a destination or opens a web address:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_OutlineAndLinks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -23,8 +22,7 @@ cover.Annotations.AddLink(new PdfRectangle(50, 100, 250, 130), new Uri("https://
 <!-- endref -->
 
 - `Outlines.Add` adds an item at the top level, and `Children.Add` an item under another one.
-- `Annotations.AddLink` adds a link to a page: the rectangle is the area that can be clicked, in the coordinates of the
-  page. A link is invisible: draw what it is on, such as an underlined text, with the content builder.
+- `Annotations.AddLink` adds a link to a page: the rectangle is the area that can be clicked, in the coordinates of the page. A link is invisible: draw what it is on, such as an underlined text, with the content builder.
 
 ## Destinations
 
@@ -39,9 +37,7 @@ A destination is a page and how it is shown:
 | `PdfDestination.Xyz(page, left, top, zoom)` | A point at the upper-left corner of the window, with a zoom (1 is 100%) |
 | `PdfDestination.FitBoundingBox(page, kind, coordinate)` | The bounding box of the content of the page, its width or its height |
 
-A coordinate or a zoom left `null` keeps the current one of the reader. PDF/UA-2 requires destinations that also name
-the structure element they show: see [WithStructureElement](cref:Meziantou.Framework.Pdf.PdfDestination.WithStructureElement) in
-[Tagged PDF and PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md#pdfua-2).
+A coordinate or a zoom left `null` keeps the current one of the reader. PDF/UA-2 requires destinations that also name the structure element they show: see [WithStructureElement](cref:Meziantou.Framework.Pdf.PdfDestination.WithStructureElement) in [Tagged PDF and PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md#pdfua-2).
 
 The outline of a file is read up to 100,000 items, on 65 levels. The save keeps the other items as they are in the file.
 
@@ -62,13 +58,9 @@ document.Outlines.Insert(0, new PdfOutlineItem("Cover", PdfDestination.Fit(page)
 
 - [IsBold](cref:Meziantou.Framework.Pdf.PdfOutlineItem.IsBold), [IsItalic](cref:Meziantou.Framework.Pdf.PdfOutlineItem.IsItalic) and [Color](cref:Meziantou.Framework.Pdf.PdfOutlineItem.Color) (an RGB color, `null` for black) style the title.
 - [IsOpen](cref:Meziantou.Framework.Pdf.PdfOutlineItem.IsOpen) shows the children of the item when the document is opened.
-- [Outlines](cref:Meziantou.Framework.Pdf.PdfDocument.Outlines) and [Children](cref:Meziantou.Framework.Pdf.PdfOutlineItem.Children) are lists: [Insert](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.Insert), `Remove`, [RemoveAt](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.RemoveAt), [Clear](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.Clear) and the indexer change them.
-  An item is in one list at most, once: adding an item that is already in a list, or to its own descendants, throws
-  `InvalidOperationException`. Remove it first to move it.
-- Setting the destination of an item or a link read from a file replaces its action, whatever its kind: an item has a
-  destination or an action, not both.
-- A link to a web address is written in ASCII: an internationalized host in its `xn--` form, the other non-ASCII
-  characters percent-encoded.
+- [Outlines](cref:Meziantou.Framework.Pdf.PdfDocument.Outlines) and [Children](cref:Meziantou.Framework.Pdf.PdfOutlineItem.Children) are lists: [Insert](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.Insert), `Remove`, [RemoveAt](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.RemoveAt), [Clear](cref:Meziantou.Framework.Pdf.PdfOutlineCollection.Clear) and the indexer change them. An item is in one list at most, once: adding an item that is already in a list, or to its own descendants, throws `InvalidOperationException`. Remove it first to move it.
+- Setting the destination of an item or a link read from a file replaces its action, whatever its kind: an item has a destination or an action, not both.
+- A link to a web address is written in ASCII: an internationalized host in its `xn--` form, the other non-ASCII characters percent-encoded.
 
 ## Read the bookmarks and links
 
@@ -100,10 +92,6 @@ foreach (var link in document.Pages[0].Annotations.OfType<PdfLinkAnnotation>())
 ```
 <!-- endref -->
 
-- The `Destination` of an item is `null` when it has none, or when it has an action of another kind; the other entries of
-  an item read from a file, such as its action, are kept when the document is saved.
-- The [Uri](cref:Meziantou.Framework.Pdf.PdfLinkAnnotation.Uri) of a link is `null` when the link opens no web address or when its address is not a valid URI; its
-  `Destination` is set when it goes to a page of the document.
-- [PdfPage.Annotations](cref:Meziantou.Framework.Pdf.PdfPage.Annotations) holds every annotation of the page: links ([PdfLinkAnnotation](cref:Meziantou.Framework.Pdf.PdfLinkAnnotation)), file attachments
-  ([PdfFileAttachmentAnnotation](cref:Meziantou.Framework.Pdf.PdfFileAttachmentAnnotation)), and the other kinds as [PdfAnnotation](cref:Meziantou.Framework.Pdf.PdfAnnotation), with their [Subtype](cref:Meziantou.Framework.Pdf.PdfAnnotation.Subtype), [Rectangle](cref:Meziantou.Framework.Pdf.PdfAnnotation.Rectangle),
-  [Contents](cref:Meziantou.Framework.Pdf.PdfAnnotation.Contents) and [Dictionary](cref:Meziantou.Framework.Pdf.PdfAnnotation.Dictionary). `Remove` removes one.
+- The `Destination` of an item is `null` when it has none, or when it has an action of another kind; the other entries of an item read from a file, such as its action, are kept when the document is saved.
+- The [Uri](cref:Meziantou.Framework.Pdf.PdfLinkAnnotation.Uri) of a link is `null` when the link opens no web address or when its address is not a valid URI; its `Destination` is set when it goes to a page of the document.
+- [PdfPage.Annotations](cref:Meziantou.Framework.Pdf.PdfPage.Annotations) holds every annotation of the page: links ([PdfLinkAnnotation](cref:Meziantou.Framework.Pdf.PdfLinkAnnotation)), file attachments ([PdfFileAttachmentAnnotation](cref:Meziantou.Framework.Pdf.PdfFileAttachmentAnnotation)), and the other kinds as [PdfAnnotation](cref:Meziantou.Framework.Pdf.PdfAnnotation), with their [Subtype](cref:Meziantou.Framework.Pdf.PdfAnnotation.Subtype), [Rectangle](cref:Meziantou.Framework.Pdf.PdfAnnotation.Rectangle), [Contents](cref:Meziantou.Framework.Pdf.PdfAnnotation.Contents) and [Dictionary](cref:Meziantou.Framework.Pdf.PdfAnnotation.Dictionary). `Remove` removes one.

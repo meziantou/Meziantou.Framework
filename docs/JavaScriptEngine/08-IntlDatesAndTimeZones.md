@@ -5,8 +5,7 @@ description: Choose the default locale and time zone of the scripts, control the
 
 ## Set the default locale and time zone
 
-[DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale) is the locale of `Intl` and of the `toLocaleString` methods when a script does not give one, and
-[TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is the local time zone of `Date`, `Intl.DateTimeFormat` and `Temporal`:
+[DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale) is the locale of `Intl` and of the `toLocaleString` methods when a script does not give one, and [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is the local time zone of `Date`, `Intl.DateTimeFormat` and `Temporal`:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Locale;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -24,18 +23,13 @@ Assert.Equal("29 octobre 2026", realm.Execute("new Date(Date.UTC(2026, 9, 29, 12
 ```
 <!-- endref -->
 
-- [DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale) is a BCP 47 language tag, `en-US` by default. A tag that is not valid, or that matches no locale of
-  the data, is replaced by `en-US`.
-- [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is an IANA identifier, such as `Europe/Paris`. When it is null, the engine uses the local time zone of
-  the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider), and maps a Windows identifier to its IANA identifier; a time zone that is not in the database
-  uses its own rules (see [Use a custom time zone](#use-a-custom-time-zone)). An identifier that is not a time zone of
-  the database, such as an offset, throws an `InvalidOperationException` when a script first uses the local time zone.
+- [DefaultLocale](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.DefaultLocale) is a BCP 47 language tag, `en-US` by default. A tag that is not valid, or that matches no locale of the data, is replaced by `en-US`.
+- [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is an IANA identifier, such as `Europe/Paris`. When it is null, the engine uses the local time zone of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider), and maps a Windows identifier to its IANA identifier; a time zone that is not in the database uses its own rules (see [Use a custom time zone](#use-a-custom-time-zone)). An identifier that is not a time zone of the database, such as an offset, throws an `InvalidOperationException` when a script first uses the local time zone.
 - Set both explicitly on a server: otherwise, the scripts depend on the settings of the machine they run on.
 
 ## Control the clock
 
-[TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) is the clock of `Date.now()`, `new Date()` and `Temporal.Now`, and gives the local time zone when
-[TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is not set. Give a fixed clock to make the results of the scripts reproducible, for instance in tests:
+[TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) is the clock of `Date.now()`, `new Date()` and `Temporal.Now`, and gives the local time zone when [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is not set. Give a fixed clock to make the results of the scripts reproducible, for instance in tests:
 
 <!-- ref:../../samples/Meziantou.Framework.JavaScriptEngine.Samples/FixedTimeProvider.cs;region=JavaScriptEngine_FixedTimeProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,9 +65,7 @@ The same [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOption
 
 ## Use a custom time zone
 
-When [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is not set and the local time zone of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) is not in the
-IANA database, nor a Windows identifier of one of its zones, the engine uses the rules of the `TimeZoneInfo`. This is
-the case of a zone created by `TimeZoneInfo.CreateCustomTimeZone`, for instance to test the scripts in a given time zone:
+When [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) is not set and the local time zone of the [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) is not in the IANA database, nor a Windows identifier of one of its zones, the engine uses the rules of the `TimeZoneInfo`. This is the case of a zone created by `TimeZoneInfo.CreateCustomTimeZone`, for instance to test the scripts in a given time zone:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_CustomTimeZone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -99,51 +91,36 @@ Assert.Equal("Test/Zone", realm.Execute("Temporal.Now.timeZoneId()").AsString())
 <!-- endref -->
 
 - A zone without daylight saving time is an offset time zone: its identifier is its offset, such as `+05:00`.
-- A zone with daylight saving time keeps the identifier of the `TimeZoneInfo`. The engine reads the transitions of its
-  adjustment rules, and its last rule repeats every year when it never ends. `Temporal.Now.timeZoneId()` and
-  `resolvedOptions().timeZone` return this identifier, but the scripts cannot pass it to `Temporal` or `Intl`: it is
-  not a time zone of the database.
+- A zone with daylight saving time keeps the identifier of the `TimeZoneInfo`. The engine reads the transitions of its adjustment rules, and its last rule repeats every year when it never ends. `Temporal.Now.timeZoneId()` and `resolvedOptions().timeZone` return this identifier, but the scripts cannot pass it to `Temporal` or `Intl`: it is not a time zone of the database.
 - Set [TimeZone](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeZone) to `UTC` to use UTC instead of such a zone.
 
 ## Parse dates
 
-`Date.parse` and `new Date(string)` read the date time string format of ECMAScript (`2026-10-29T13:00:00.000+01:00`),
-then the formats of `toString` and `toUTCString`, then the legacy formats that V8 reads (`Oct 29 2026 13:00 GMT+0100`,
-`10/29/2026`, `2026-10-29 13:00:00`...). Like Node.js, the date time string format also accepts:
+`Date.parse` and `new Date(string)` read the date time string format of ECMAScript (`2026-10-29T13:00:00.000+01:00`), then the formats of `toString` and `toUTCString`, then the legacy formats that V8 reads (`Oct 29 2026 13:00 GMT+0100`, `10/29/2026`, `2026-10-29 13:00:00`...). Like Node.js, the date time string format also accepts:
 
 - a lowercase `t` separator or `z` designator: `2026-10-29t13:00:00z`;
 - an offset without colon: `2026-10-29T13:00:00.000+0100`.
 
-A string without offset is in the local time zone, except a date alone (`2026-10-29`), which is UTC. The parsing does
-not depend on the culture of .NET: a string that Node.js does not read, such as `29/10/2026`, is `NaN`.
+A string without offset is in the local time zone, except a date alone (`2026-10-29`), which is UTC. The parsing does not depend on the culture of .NET: a string that Node.js does not read, such as `29/10/2026`, is `NaN`.
 
 ## The same results on every machine
 
 The engine does not use the globalization of .NET or of the operating system: it embeds its own copy of the data.
 
-- **Locales**: the CLDR data of the locales of the `modern` and `moderate` coverage levels, with their parents. It
-  covers `Intl.Collator`, `DateTimeFormat`, `DisplayNames`, `DurationFormat`, `ListFormat`, `Locale`, `NumberFormat`,
-  `PluralRules`, `RelativeTimeFormat` and `Segmenter`, and the `toLocaleString` methods.
+- **Locales**: the CLDR data of the locales of the `modern` and `moderate` coverage levels, with their parents. It covers `Intl.Collator`, `DateTimeFormat`, `DisplayNames`, `DurationFormat`, `ListFormat`, `Locale`, `NumberFormat`, `PluralRules`, `RelativeTimeFormat` and `Segmenter`, and the `toLocaleString` methods.
 - **Time zones**: the IANA time zone database, with the history of each zone, for `Date`, `Intl` and `Temporal`.
-- **Unicode**: the character data of the regular expressions, of `normalize` and of the case conversions.
-  `Intl.Segmenter` splits the words of Chinese, Japanese, Thai, Lao, Khmer and Burmese with the word lists of ICU.
+- **Unicode**: the character data of the regular expressions, of `normalize` and of the case conversions. `Intl.Segmenter` splits the words of Chinese, Japanese, Thai, Lao, Khmer and Burmese with the word lists of ICU.
 
-So the results are the same on Windows, Linux and macOS, and in an application that runs in invariant globalization
-mode. They change only when the data of the library is updated. See
-[Data versions and output differences](11-DataAndOutputDifferences.md) for the versions of the data.
+So the results are the same on Windows, Linux and macOS, and in an application that runs in invariant globalization mode. They change only when the data of the library is updated. See [Data versions and output differences](11-DataAndOutputDifferences.md) for the versions of the data.
 
 ## The cost of the data
 
-The engine reads the data when a script first needs it, and only the parts it uses: a script that does not use `Intl`
-or the locale-sensitive methods pays nothing. What it reads is kept for the life of the process and shared by every
-engine, so only the first use of a locale in the process pays for it.
+The engine reads the data when a script first needs it, and only the parts it uses: a script that does not use `Intl` or the locale-sensitive methods pays nothing. What it reads is kept for the life of the process and shared by every engine, so only the first use of a locale in the process pays for it.
 
-- The first collator of a locale costs the most: `Intl.Collator` and `localeCompare` build the collation of the locale
-  from the rules of CLDR. The Chinese collations are the largest, and the first one takes on the order of 100 ms.
+- The first collator of a locale costs the most: `Intl.Collator` and `localeCompare` build the collation of the locale from the rules of CLDR. The Chinese collations are the largest, and the first one takes on the order of 100 ms.
 - Using the formatters, the plural rules, the display names and the collator in about 80 locales keeps about 19 MB.
 
-To keep this cost out of the first request of a server, create the collators and the formatters of the locales you
-expect when the application starts:
+To keep this cost out of the first request of a server, create the collators and the formatters of the locales you expect when the application starts:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_IntlWarmUp;format=md-fenced-code-block;dedent=true -->
 ```csharp

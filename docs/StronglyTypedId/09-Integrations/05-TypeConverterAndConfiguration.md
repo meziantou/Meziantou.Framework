@@ -5,9 +5,7 @@ description: Convert IDs from and to strings with TypeDescriptor, and bind them 
 
 ## Convert with a TypeConverter
 
-The generator adds a `TypeConverter` to each ID and registers it with `[TypeConverter]`. Libraries that convert
-values through `TypeDescriptor`, such as `Microsoft.Extensions.Configuration`, MVC model binding and UI frameworks,
-handle IDs like any simple type:
+The generator adds a `TypeConverter` to each ID and registers it with `[TypeConverter]`. Libraries that convert values through `TypeDescriptor`, such as `Microsoft.Extensions.Configuration`, MVC model binding and UI frameworks, handle IDs like any simple type:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_TypeConverter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -24,13 +22,11 @@ The converter converts:
 - **from** a `string` (with `Parse`), the underlying type or the ID itself;
 - **to** a `string` ([ValueAsString](cref:Meziantou.Framework.IStronglyTypedId.ValueAsString)), the underlying type or the ID itself.
 
-The culture given to the converter is ignored: the conversion always uses the invariant culture. A `string` that does
-not parse throws a `FormatException`.
+The culture given to the converter is ignored: the conversion always uses the invariant culture. A `string` that does not parse throws a `FormatException`.
 
 ## Bind configuration
 
-The configuration binder converts the strings of `appsettings.json`, environment variables and the other configuration
-sources with the `TypeConverter`, so an options class can use IDs directly:
+The configuration binder converts the strings of `appsettings.json`, environment variables and the other configuration sources with the `TypeConverter`, so an options class can use IDs directly:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_BindConfigurationModel;format=md-fenced-code-block;dedent=true -->
 ```csharp

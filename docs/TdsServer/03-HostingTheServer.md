@@ -5,16 +5,14 @@ description: Run the server in an ASP.NET Core application or on its own, choose
 
 The server runs in one of two ways:
 
-- **In an ASP.NET Core application** ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer)): Kestrel accepts the connections, and the server starts, stops
-  and logs with the application. Use it for a service.
+- **In an ASP.NET Core application** ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer)): Kestrel accepts the connections, and the server starts, stops and logs with the application. Use it for a service.
 - **On its own** ([TdsServer](cref:Meziantou.Framework.Tds.TdsServer)): you start and dispose it yourself. Use it in tests and small tools.
 
 Both take the same [TdsServerOptions](cref:Meziantou.Framework.Tds.TdsServerOptions) and the same two callbacks.
 
 ## Host the server in ASP.NET Core
 
-Call [AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) on the application builder to add the endpoints, then register the callbacks on the built
-application:
+Call [AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) on the application builder to add the endpoints, then register the callbacks on the built application:
 
 <!-- ref:../../samples/Meziantou.Framework.TdsServer.Samples/ReadmeExamples.cs;region=TdsServer_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -70,17 +68,13 @@ The callbacks are registered with:
 | `MapTdsTransactionHandler(handler)` | The [transaction](05-HandlingQueries.md#transactions) callback, in [TdsServerOptions.TransactionHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.TransactionHandler) |
 | `MapTdsConnectionClosedHandler(handler)` | The callback invoked when an authenticated connection closes, in [TdsServerOptions.ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) |
 
-Without an authentication callback, every login fails with "No authentication handler configured"; without a query
-callback, every request returns the error 50003 "No query handler configured".
+Without an authentication callback, every login fails with "No authentication handler configured"; without a query callback, every request returns the error 50003 "No query handler configured".
 
-The callbacks are registered after `Build`, so they can use the services of the application through `app.Services`.
-They are shared by all the connections and can run concurrently: anything they capture must be thread-safe.
+The callbacks are registered after `Build`, so they can use the services of the application through `app.Services`. They are shared by all the connections and can run concurrently: anything they capture must be thread-safe.
 
 ### Serve HTTP from the same application
 
-[AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) declares its endpoints to Kestrel in code. Kestrel then ignores the URLs configured with
-`ASPNETCORE_URLS`, `--urls` or `UseUrls`, and logs "Overriding address(es)". If the application also serves HTTP,
-declare the HTTP endpoints in code too:
+[AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) declares its endpoints to Kestrel in code. Kestrel then ignores the URLs configured with `ASPNETCORE_URLS`, `--urls` or `UseUrls`, and logs "Overriding address(es)". If the application also serves HTTP, declare the HTTP endpoints in code too:
 
 <!-- ref:../../samples/Meziantou.Framework.TdsServer.Samples/Examples.cs;region=TdsServer_ServeHttpToo;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -99,8 +93,7 @@ app.Run();
 ```
 <!-- endref -->
 
-At startup, Kestrel logs the TDS endpoints as `Now listening on: http://…`: the scheme is the one Kestrel uses for all
-its endpoints, the protocol on that port is TDS.
+At startup, Kestrel logs the TDS endpoints as `Now listening on: http://…`: the scheme is the one Kestrel uses for all its endpoints, the protocol on that port is TDS.
 
 ## Run the server on its own
 
@@ -125,22 +118,16 @@ Console.ReadLine();
 ```
 <!-- endref -->
 
-- [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync) binds every endpoint, then returns: connections are accepted in the background. If one endpoint cannot
-  be bound, the others are released and the exception is thrown.
+- [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync) binds every endpoint, then returns: connections are accepted in the background. If one endpoint cannot be bound, the others are released and the exception is thrown.
 - [Ports](cref:Meziantou.Framework.Tds.TdsServer.Ports) lists the bound ports. Use port `0` to get a free port, for instance in tests run in parallel.
 - [Dispose](cref:Meziantou.Framework.Tds.TdsServer.Dispose) stops listening and cancels the token of the requests in progress. The server cannot be started again.
-- The logger is optional. Without it, connections that fail to negotiate, to log in or to answer a query fail silently.
-  With it, exceptions thrown by the query handler are logged as errors, and failed negotiations and connections closed
-  by an exception at the `Debug` level.
+- The logger is optional. Without it, connections that fail to negotiate, to log in or to answer a query fail silently. With it, exceptions thrown by the query handler are logged as errors, and failed negotiations and connections closed by an exception at the `Debug` level.
 
 ## Endpoints
 
-`AddTcpListener(port, bindAddress)` adds an endpoint. The port defaults to `1433`, the SQL Server port, and the address
-to the loopback address (`127.0.0.1`), which only accepts connections from the local machine. Without any call, the
-server listens on `127.0.0.1:1433`.
+`AddTcpListener(port, bindAddress)` adds an endpoint. The port defaults to `1433`, the SQL Server port, and the address to the loopback address (`127.0.0.1`), which only accepts connections from the local machine. Without any call, the server listens on `127.0.0.1:1433`.
 
-To accept connections from other machines, bind to `IPAddress.Any` (IPv4), `IPAddress.IPv6Any`, or the address of one
-network interface, and [configure TLS](09-Encryption.md) first:
+To accept connections from other machines, bind to `IPAddress.Any` (IPv4), `IPAddress.IPv6Any`, or the address of one network interface, and [configure TLS](09-Encryption.md) first:
 
 <!-- ref:../../samples/Meziantou.Framework.TdsServer.Samples/Examples.cs;region=TdsServer_ServerOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -171,31 +158,19 @@ builder.AddTdsServer(options =>
 | [ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) | none | The callback called when an authenticated connection closes. See [Connection lifetime](#connection-lifetime). |
 | [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) | 30 seconds | How long a connection stays idle before the server checks that the client is still there; `null` to leave the sockets unchanged. See [Detect the clients that vanish](#detect-the-clients-that-vanish). |
 
-The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a client can make the
-server allocate, including before it logs in. A larger request closes the connection. Raise the limit when clients
-send large SQL batches or parameters.
+The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a client can make the server allocate, including before it logs in. A larger request closes the connection. Raise the limit when clients send large SQL batches or parameters.
 
-Clients and tools read the server version to know which features the server supports, and some of them reject a server
-that reports an old version, so the server reports the version of SQL Server 2022 by default. Set
-[ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) to mimic another version. The login response only contains the major, minor and build numbers,
-which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports `16.00.1000` for the default value. The
-[SQL Server Browser responder](10-ConnectingClients.md#connect-with-an-instance-name) advertises the four parts of the version.
+Clients and tools read the server version to know which features the server supports, and some of them reject a server that reports an old version, so the server reports the version of SQL Server 2022 by default. Set [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) to mimic another version. The login response only contains the major, minor and build numbers, which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports `16.00.1000` for the default value. The [SQL Server Browser responder](10-ConnectingClients.md#connect-with-an-instance-name) advertises the four parts of the version.
 
-The login response has the layout of the one of SQL Server: the database and the collation, the program name followed
-by two NUL characters, and then the packet size. Some clients and proxies depend on it. For instance, TDSProxy skips
-extra bytes after the program name, as many as the name has characters. As with SQL Server, these bytes are exactly the
-packet size only with the default program name and a packet size of 4 digits, such as 4096 or 8000.
+The login response has the layout of the one of SQL Server: the database and the collation, the program name followed by two NUL characters, and then the packet size. Some clients and proxies depend on it. For instance, TDSProxy skips extra bytes after the program name, as many as the name has characters. As with SQL Server, these bytes are exactly the packet size only with the default program name and a packet size of 4 digits, such as 4096 or 8000.
 
-The TLS certificate is loaded when the server starts ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) or [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync)): a missing file or an invalid
-combination of options throws there, not on the first connection.
+The TLS certificate is loaded when the server starts ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) or [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync)): a missing file or an invalid combination of options throws there, not on the first connection.
 
 ### Packet size
 
-A client asks for a packet size when it logs in, and the login response announces the size that both sides use from then
-on: the smaller of the size the client asks for and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize). `SqlConnection.PacketSize` reports it.
+A client asks for a packet size when it logs in, and the login response announces the size that both sides use from then on: the smaller of the size the client asks for and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize). `SqlConnection.PacketSize` reports it.
 
-- `SqlClient` asks for 8000 bytes, unless the connection string sets `Packet Size`. To use larger packets, set both
-  `Packet Size` and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize).
+- `SqlClient` asks for 8000 bytes, unless the connection string sets `Packet Size`. To use larger packets, set both `Packet Size` and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize).
 - A client that asks for 0 leaves the choice to the server.
 - A packet has at least 512 bytes, even when the client asks for less.
 - TDS limits the announced size to 32767 bytes, so a larger [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize) has the same effect as 32767.
@@ -204,9 +179,7 @@ on: the smaller of the size the client asks for and [PacketSize](cref:Meziantou.
 
 ## Connection lifetime
 
-Every handler context has a `ConnectionId`, which identifies the connection among those of the process. Set
-[ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) to release what you keep for a connection when it closes. In an ASP.NET Core
-application, you can also register it with [MapTdsConnectionClosedHandler](cref:Meziantou.Framework.Tds.Hosting.TdsEndpointRouteBuilderExtensions.MapTdsConnectionClosedHandler).
+Every handler context has a `ConnectionId`, which identifies the connection among those of the process. Set [ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) to release what you keep for a connection when it closes. In an ASP.NET Core application, you can also register it with [MapTdsConnectionClosedHandler](cref:Meziantou.Framework.Tds.Hosting.TdsEndpointRouteBuilderExtensions.MapTdsConnectionClosedHandler).
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_ConnectionClosed;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -237,39 +210,23 @@ await server.StartAsync();
 ```
 <!-- endref -->
 
-The handler is called once for each connection whose authentication handler returned a success, even when the login
-response cannot be sent. It is not called for failed logins, nor for clients that never log in. The
-[TdsConnectionClosedContext](cref:Meziantou.Framework.Tds.Handler.TdsConnectionClosedContext) gives the identifier, the endpoint and the user of the connection.
+The handler is called once for each connection whose authentication handler returned a success, even when the login response cannot be sent. It is not called for failed logins, nor for clients that never log in. The [TdsConnectionClosedContext](cref:Meziantou.Framework.Tds.Handler.TdsConnectionClosedContext) gives the identifier, the endpoint and the user of the connection.
 
-- The cause does not matter: the client closes the connection or crashes, the network fails, or the server stops. TDS
-  has no message to announce a disconnection, so the handler is not told why.
-- The handler runs last: after the running handlers of the connection complete, then after the active transaction is
-  rolled back. It can release the resources they use.
+- The cause does not matter: the client closes the connection or crashes, the network fails, or the server stops. TDS has no message to announce a disconnection, so the handler is not told why.
+- The handler runs last: after the running handlers of the connection complete, then after the active transaction is rolled back. It can release the resources they use.
 - A handler that ignores its cancellation token delays the rollback and the notification. The socket is closed before.
 - Its cancellation token is never canceled, and the exceptions it throws are logged.
 - All the sessions of a MARS connection have the same identifier, and the handler is called once for the connection.
-- With connection pooling, which is the default of `SqlClient`, closing a `SqlConnection` returns the connection to the
-  pool. The handler is called when the pool closes it.
+- With connection pooling, which is the default of `SqlClient`, closing a `SqlConnection` returns the connection to the pool. The handler is called when the pool closes it.
 
 ### Detect the clients that vanish
 
-A client that loses power or network does not close its connection. The server uses TCP keep-alive to notice it: after
-[TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) without traffic, the system sends a probe every second, and closes the connection after 10 probes
-without an answer. With the default of 30 seconds, an idle client that vanishes is detected after about 40 seconds. The
-operating system of the client answers the probes, so a connection is not closed because a query takes long.
+A client that loses power or network does not close its connection. The server uses TCP keep-alive to notice it: after [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) without traffic, the system sends a probe every second, and closes the connection after 10 probes without an answer. With the default of 30 seconds, an idle client that vanishes is detected after about 40 seconds. The operating system of the client answers the probes, so a connection is not closed because a query takes long.
 
-An outage longer than that closes the idle connections, which could otherwise survive it. Set a longer time, or `null` to
-leave the sockets unchanged. When the client has not acknowledged a response yet, the TCP retransmission timeout of the
-system applies instead.
+An outage longer than that closes the idle connections, which could otherwise survive it. Set a longer time, or `null` to leave the sockets unchanged. When the client has not acknowledged a response yet, the TCP retransmission timeout of the system applies instead.
 
 ## Trimming and Native AOT
 
-The package is trimmable and compatible with Native AOT: the server, the hosting extensions and the SQL Server Browser
-responder do not use reflection. The [query engine](07-QueryEngine.md) does: it translates SQL to LINQ expression
-trees and creates types at run time, so [TdsQueryEngineOptions](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions), [CreateQueryHandler](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngine.CreateQueryHandler) and
-[MapTdsQueryEngine](cref:Meziantou.Framework.Tds.Hosting.TdsEndpointRouteBuilderExtensions.MapTdsQueryEngine) are marked with `RequiresUnreferencedCode` and `RequiresDynamicCode`, and the compiler warns
-when a trimmed or Native AOT application uses them. Write your own query handler in these applications.
+The package is trimmable and compatible with Native AOT: the server, the hosting extensions and the SQL Server Browser responder do not use reflection. The [query engine](07-QueryEngine.md) does: it translates SQL to LINQ expression trees and creates types at run time, so [TdsQueryEngineOptions](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions), [CreateQueryHandler](cref:Meziantou.Framework.Tds.QueryEngine.TdsQueryEngine.CreateQueryHandler) and [MapTdsQueryEngine](cref:Meziantou.Framework.Tds.Hosting.TdsEndpointRouteBuilderExtensions.MapTdsQueryEngine) are marked with `RequiresUnreferencedCode` and `RequiresDynamicCode`, and the compiler warns when a trimmed or Native AOT application uses them. Write your own query handler in these applications.
 
-A `Json` column accepts a `string`, a `JsonNode`, a `JsonElement` or a `JsonDocument`. Other values are serialized
-with `JsonSerializer` and reflection, which trimmed and Native AOT applications disable by default: the request then
-fails. Serialize these values yourself.
+A `Json` column accepts a `string`, a `JsonNode`, a `JsonElement` or a `JsonDocument`. Other values are serialized with `JsonSerializer` and reflection, which trimmed and Native AOT applications disable by default: the request then fails. Serialize these values yourself.

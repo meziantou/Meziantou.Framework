@@ -3,9 +3,7 @@ title: Bootstrap
 description: Add the classes of Bootstrap to the tables, images, block quotes, figures and alerts of the HTML.
 ---
 
-[Bootstrap](https://getbootstrap.com/) styles the elements that have its classes.
-[Bootstrap](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Bootstrap) makes the renderer add them, so that the
-HTML of a document looks like the rest of a Bootstrap site:
+[Bootstrap](https://getbootstrap.com/) styles the elements that have its classes. [Bootstrap](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Bootstrap) makes the renderer add them, so that the HTML of a document looks like the rest of a Bootstrap site:
 
 | Element | Classes |
 | ------- | ------- |

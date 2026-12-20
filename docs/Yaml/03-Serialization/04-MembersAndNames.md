@@ -16,9 +16,7 @@ By default, a key is the name of the property, such as `DisplayName`. Set [Prope
 | [YamlNamingPolicy.KebabCaseLower](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.KebabCaseLower) | `display-name` |
 | [YamlNamingPolicy.KebabCaseUpper](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.KebabCaseUpper) | `DISPLAY-NAME` |
 
-For another convention, derive a class from [YamlNamingPolicy](cref:Meziantou.Framework.Yaml.YamlNamingPolicy) and override [ConvertName](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.ConvertName). [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy)
-converts the keys of dictionaries when writing; by default they are written unchanged. Writing a dictionary throws a
-[YamlException](cref:Meziantou.Framework.Yaml.YamlException) when the policy converts two of its keys to the same one.
+For another convention, derive a class from [YamlNamingPolicy](cref:Meziantou.Framework.Yaml.YamlNamingPolicy) and override [ConvertName](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.ConvertName). [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy) converts the keys of dictionaries when writing; by default they are written unchanged. Writing a dictionary throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when the policy converts two of its keys to the same one.
 
 [\[YamlNamingPolicy\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNamingPolicyAttribute) overrides the policy of the options for all the members of a type, or for one member:
 
@@ -86,18 +84,15 @@ internal sealed class Product
 ```
 <!-- endref -->
 
-[\[YamlIgnore\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute) without a condition means [Always](cref:Meziantou.Framework.Yaml.YamlIgnoreCondition.Always). [IgnoreReadOnlyProperties](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyProperties) and [IgnoreReadOnlyFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyFields) skip the
-members that have no setter when writing.
+[\[YamlIgnore\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIgnoreAttribute) without a condition means [Always](cref:Meziantou.Framework.Yaml.YamlIgnoreCondition.Always). [IgnoreReadOnlyProperties](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyProperties) and [IgnoreReadOnlyFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IgnoreReadOnlyFields) skip the members that have no setter when writing.
 
 ## Fields and non-public members
 
-Only the public properties are serialized by default. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a
-non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.
+Only the public properties are serialized by default. Set [IncludeFields](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.IncludeFields) to also serialize the public fields. Mark a non-public property or field with [\[YamlInclude\]](cref:Meziantou.Framework.Yaml.Serialization.YamlIncludeAttribute) to serialize it.
 
 ## Order the members
 
-Members are written in declaration order, from the base type to the derived type. [\[YamlPropertyOrder\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPropertyOrderAttribute) changes the
-position of a member: lower values come first, and a member without the attribute has the order `0`.
+Members are written in declaration order, from the base type to the derived type. [\[YamlPropertyOrder\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPropertyOrderAttribute) changes the position of a member: lower values come first, and a member without the attribute has the order `0`.
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlObjectConverterContractTests.cs;region=YamlPropertyOrderAttribute_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,8 +125,6 @@ internal enum Level
 ```
 <!-- endref -->
 
-Two members cannot have the same name, ignoring the case, unless they have the same value: reading or writing such an enum
-throws an `InvalidOperationException`, and the source generator reports the `MFY027` diagnostic. This includes a name set
-with the attribute that is the name of a member without it.
+Two members cannot have the same name, ignoring the case, unless they have the same value: reading or writing such an enum throws an `InvalidOperationException`, and the source generator reports the `MFY027` diagnostic. This includes a name set with the attribute that is the name of a member without it.
 
 When reading, the name is matched ignoring the case, and a number is accepted as the numeric value of the member.

@@ -3,9 +3,7 @@ title: Dialects
 description: Choose the syntax of your patterns, the standard one or the ones of git, MSBuild, POSIX fnmatch and the CODEOWNERS files of GitHub and GitLab.
 ---
 
-Every pattern is parsed in a dialect, the second argument of [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse). Use [GlobDialect.Standard](cref:Meziantou.Framework.Globbing.GlobDialect.Standard) for patterns
-you write, and the dialect of the tool your users know when you read their patterns: a `.gitignore` file, an MSBuild
-item, a shell pattern, a CODEOWNERS file.
+Every pattern is parsed in a dialect, the second argument of [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse). Use [GlobDialect.Standard](cref:Meziantou.Framework.Globbing.GlobDialect.Standard) for patterns you write, and the dialect of the tool your users know when you read their patterns: a `.gitignore` file, an MSBuild item, a shell pattern, a CODEOWNERS file.
 
 | Dialect | Follows | Use it for |
 | --- | --- | --- |
@@ -17,12 +15,9 @@ item, a shell pattern, a CODEOWNERS file.
 | [GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) | The CODEOWNERS files of GitHub | The patterns of a GitHub CODEOWNERS file |
 | [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) | The CODEOWNERS files of GitLab, matched with Ruby's `File.fnmatch` | The patterns of a GitLab CODEOWNERS file |
 
-The [Git](cref:Meziantou.Framework.Globbing.GlobDialect.Git), [MSBuild](cref:Meziantou.Framework.Globbing.GlobDialect.MSBuild), [Posix](cref:Meziantou.Framework.Globbing.GlobDialect.Posix), [PosixPath](cref:Meziantou.Framework.Globbing.GlobDialect.PosixPath) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) dialects are tested against the results of git,
-MSBuild, `fnmatch` and the matching code of GitLab.
-They differ from these tools on purpose in a few points:
+The [Git](cref:Meziantou.Framework.Globbing.GlobDialect.Git), [MSBuild](cref:Meziantou.Framework.Globbing.GlobDialect.MSBuild), [Posix](cref:Meziantou.Framework.Globbing.GlobDialect.Posix), [PosixPath](cref:Meziantou.Framework.Globbing.GlobDialect.PosixPath) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) dialects are tested against the results of git, MSBuild, `fnmatch` and the matching code of GitLab. They differ from these tools on purpose in a few points:
 
-- Characters are compared as UTF-16 code units. git compares the bytes of their UTF-8 encoding, so `?` matches `é` here
-  but not in git.
+- Characters are compared as UTF-16 code units. git compares the bytes of their UTF-8 encoding, so `?` matches `é` here but not in git.
 - A path that ends with a `/` is a directory. `fnmatch` compares strings, and does not know about directories.
 - A pattern that can never match anything, such as one that holds an unknown character class, is invalid.
 
@@ -43,8 +38,7 @@ They differ from these tools on purpose in a few points:
 | Path separators | `/` | `/` | `/` and `\` | `/` in [PosixPath](cref:Meziantou.Framework.Globbing.GlobDialect.PosixPath), none in [Posix](cref:Meziantou.Framework.Globbing.GlobDialect.Posix) |
 | Wildcards match a leading dot | With [MatchLeadingDot](cref:Meziantou.Framework.Globbing.GlobOptions.MatchLeadingDot) | Yes | Yes | Yes |
 
-The supported character classes are `alnum`, `alpha`, `blank`, `cntrl`, `digit`, `graph`, `lower`, `print`, `punct`,
-`space`, `upper` and `xdigit`. With [GlobOptions.IgnoreCase](cref:Meziantou.Framework.Globbing.GlobOptions.IgnoreCase), `upper` and `lower` match a letter of either case.
+The supported character classes are `alnum`, `alpha`, `blank`, `cntrl`, `digit`, `graph`, `lower`, `print`, `punct`, `space`, `upper` and `xdigit`. With [GlobOptions.IgnoreCase](cref:Meziantou.Framework.Globbing.GlobOptions.IgnoreCase), `upper` and `lower` match a letter of either case.
 
 ## Git
 
@@ -66,14 +60,11 @@ Assert.True(Glob.Parse("{a,b}.txt", GlobDialect.Git).IsMatch("{a,b}.txt"));
 ```
 <!-- endref -->
 
-- A pattern without a `/` matches a name at any depth. A pattern with a `/`, at the start or in the middle, is relative
-  to the root.
-- A pattern matches both files and directories. A pattern that ends with a `/` matches the directory and everything
-  below it.
+- A pattern without a `/` matches a name at any depth. A pattern with a `/`, at the start or in the middle, is relative to the root.
+- A pattern matches both files and directories. A pattern that ends with a `/` matches the directory and everything below it.
 - `.` and `..` are ordinary names, so a pattern that contains them never matches.
 
-To read a whole `.gitignore` file, with its comments and the order of its entries, use [GlobCollection.ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore)
-instead of parsing each line: see [Reading .gitignore files](08-GitIgnore.md).
+To read a whole `.gitignore` file, with its comments and the order of its entries, use [GlobCollection.ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore) instead of parsing each line: see [Reading .gitignore files](08-GitIgnore.md).
 
 ## MSBuild
 
@@ -117,17 +108,14 @@ Assert.True(Glob.Parse("[^a]*", GlobDialect.Posix).IsMatch("Readme"));
 ```
 <!-- endref -->
 
-- [Posix](cref:Meziantou.Framework.Globbing.GlobDialect.Posix) matches a plain string: `*`, `?` and the bracket expressions match a `/` too. It matches a file and a
-  directory alike.
+- [Posix](cref:Meziantou.Framework.Globbing.GlobDialect.Posix) matches a plain string: `*`, `?` and the bracket expressions match a `/` too. It matches a file and a directory alike.
 - [PosixPath](cref:Meziantou.Framework.Globbing.GlobDialect.PosixPath) only matches a `/` with a `/` of the pattern, and every `/` counts, including a leading one.
 - A `[` that does not open a complete bracket expression is an ordinary character.
 - A collating symbol can be a range bound: `[[.-.]-0]`.
 
 ## CODEOWNERS
 
-[GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) read the patterns of a CODEOWNERS file. To find the owners of a path in a whole
-file, with its sections and the last-match-wins rule, use the `Meziantou.Framework.CodeOwners` package: see
-[Matching paths](../CodeOwners/06-MatchingPaths.md).
+[GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) read the patterns of a CODEOWNERS file. To find the owners of a path in a whole file, with its sections and the last-match-wins rule, use the `Meziantou.Framework.CodeOwners` package: see [Matching paths](../CodeOwners/06-MatchingPaths.md).
 
 GitHub follows most of the gitignore rules, and a pattern that matches a directory owns everything below it:
 
@@ -178,6 +166,5 @@ Assert.False(Glob.Parse("/src/**", GlobDialect.GitLabCodeOwners).IsMatch("src/Ap
 | A trailing `\` | Invalid | Ignored |
 
 - Both dialects match a leading dot with a wildcard, and are case-sensitive unless [GlobOptions.IgnoreCase](cref:Meziantou.Framework.Globbing.GlobOptions.IgnoreCase) is set.
-- GitHub does not publish its matcher: [GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) follows the documentation of GitHub. A pattern that GitHub would
-  report as invalid, such as one with an empty path segment, is invalid.
+- GitHub does not publish its matcher: [GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) follows the documentation of GitHub. A pattern that GitHub would report as invalid, such as one with an empty path segment, is invalid.
 

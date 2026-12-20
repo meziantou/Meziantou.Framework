@@ -3,8 +3,7 @@ title: Input components
 description: Edit dates with a time, enums, GUIDs and URLs in a Blazor EditForm, with validation of what the user types.
 ---
 
-The input components derive from `InputBase<TValue>`: use them in an `EditForm` with `@bind-Value`, like the inputs of
-Blazor. A value that cannot be parsed shows a validation message.
+The input components derive from `InputBase<TValue>`: use them in an `EditForm` with `@bind-Value`, like the inputs of Blazor. A value that cannot be parsed shows a validation message.
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/InputComponentsExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -42,12 +41,9 @@ Blazor. A value that cannot be parsed shows a validation message.
 
 ## Dates with a time
 
-[InputDateTime\<TValue\>](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}) renders `<input type="datetime-local">` for a `DateTime`, a `DateTimeOffset`, or their
-nullable versions. The browser input has no seconds, so values are truncated to the minute.
+[InputDateTime\<TValue\>](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}) renders `<input type="datetime-local">` for a `DateTime`, a `DateTimeOffset`, or their nullable versions. The browser input has no seconds, so values are truncated to the minute.
 
-A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) to say in which offset the user types;
-without it, the offset of the machine that runs the component is used, which is the offset of the **server** with
-Blazor Server. Get the user's offset with [`TimeZoneService`](09-TimeZones.md):
+A `datetime-local` input has no time zone. For a `DateTimeOffset`, set [Offset](cref:Meziantou.AspNetCore.Components.InputDateTime{TValue}.Offset) to say in which offset the user types; without it, the offset of the machine that runs the component is used, which is the offset of the **server** with Blazor Server. Get the user's offset with [`TimeZoneService`](09-TimeZones.md):
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/InputDateTimeOffsetExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -83,28 +79,18 @@ Blazor Server. Get the user's offset with [`TimeZoneService`](09-TimeZones.md):
 
 ## Enums
 
-[InputEnumSelect\<TEnum\>](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}) renders a `<select>` with an option per enum value. The text of an option is the
-`[Display(Name = "...")]` of the member, or its name.
+[InputEnumSelect\<TEnum\>](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}) renders a `<select>` with an option per enum value. The text of an option is the `[Display(Name = "...")]` of the member, or its name.
 
-For a nullable enum, an empty option comes first, so `null` can be selected; its text is [EmptyOptionText](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}.EmptyOptionText) (empty by
-default).
+For a nullable enum, an empty option comes first, so `null` can be selected; its text is [EmptyOptionText](cref:Meziantou.AspNetCore.Components.InputEnumSelect{TEnum}.EmptyOptionText) (empty by default).
 
 ## GUIDs
 
-[InputGuid\<TValue\>](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}) renders a text input for a `Guid` or a `Guid?`. A value that is not a GUID shows
-[ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}.ParsingErrorMessage), `The {0} field must be a valid GUID.` by default, where `{0}` is the field name.
+[InputGuid\<TValue\>](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}) renders a text input for a `Guid` or a `Guid?`. A value that is not a GUID shows [ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}.ParsingErrorMessage), `The {0} field must be a valid GUID.` by default, where `{0}` is the field name.
 
 ## URLs
 
-[InputUrl\<TValue\>](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}) renders `<input type="url">` for a `string` or a `Uri`. A `Uri` accepts absolute and relative URLs.
-A value that cannot be parsed shows [ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}.ParsingErrorMessage), `The {0} field must be a valid URL.` by default.
-On .NET 10, a `Uri` also rejects a UNC path whose host is made only of bidirectional control characters, such as `\\`
-followed by U+202E: `Uri` throws on these values ([dotnet/runtime#1487](https://github.com/dotnet/runtime/issues/1487)).
-.NET 11 parses them, and the input accepts them there.
+[InputUrl\<TValue\>](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}) renders `<input type="url">` for a `string` or a `Uri`. A `Uri` accepts absolute and relative URLs. A value that cannot be parsed shows [ParsingErrorMessage](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}.ParsingErrorMessage), `The {0} field must be a valid URL.` by default. On .NET 10, a `Uri` also rejects a UNC path whose host is made only of bidirectional control characters, such as `\\` followed by U+202E: `Uri` throws on these values ([dotnet/runtime#1487](https://github.com/dotnet/runtime/issues/1487)). .NET 11 parses them, and the input accepts them there.
 
-URLs with the `javascript:`, `vbscript:` or `data:` scheme are always rejected, even when the value is set without the
-browser's validation. The scheme is read as a browser reads it: the spaces and control characters at the start are
-ignored, and tabs and line breaks are ignored anywhere, so a `javascript:` URL with a tab inside its scheme is rejected
-too. A value from this input can be rendered in an `href` without becoming a script.
+URLs with the `javascript:`, `vbscript:` or `data:` scheme are always rejected, even when the value is set without the browser's validation. The scheme is read as a browser reads it: the spaces and control characters at the start are ignored, and tabs and line breaks are ignored anywhere, so a `javascript:` URL with a tab inside its scheme is rejected too. A value from this input can be rendered in an `href` without becoming a script.
 
 [InputGuid](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}) and [InputUrl](cref:Meziantou.AspNetCore.Components.InputUrl{TValue}) expose the rendered `<input>` as [Element](cref:Meziantou.AspNetCore.Components.InputGuid{TValue}.Element), for instance to give it the focus.

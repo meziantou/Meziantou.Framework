@@ -3,8 +3,7 @@ title: Archives
 description: Convert an archive to another archive format, such as RAR to zip, zip to 7z or .tar.gz to zip, and set the compression and the encryption of the output.
 ---
 
-The tool converts an archive to another archive format. It copies the files and the folders with their names, their
-modification times and their Unix permissions, in the order of the input archive.
+The tool converts an archive to another archive format. It copies the files and the folders with their names, their modification times and their Unix permissions, in the order of the input archive.
 
 | Format | Extensions | Read | Write |
 | --- | --- | --- | --- |
@@ -28,18 +27,13 @@ Meziantou.Framework.FileConversion.Tool "downloads/*.zip" --output "converted/{n
 Meziantou.Framework.FileConversion.Tool sources.tar.gz --output-format 7z --archive-compression-level SmallestSize
 ```
 
-The first command writes `backup.zip`. The name of the output drops the whole extension of the input, so
-`sources.tar.gz` gives `sources.7z`.
+The first command writes `backup.zip`. The name of the output drops the whole extension of the input, so `sources.tar.gz` gives `sources.7z`.
 
 An EPUB book or a comic book archive converts to an archive format the same way: every file it contains is copied.
 
 ## Links
 
-The tar and zip formats store symbolic links, and tar stores hard links: they are copied as links. The 7z output does not
-store them: the tool skips the symbolic links, writes the content of the file a hard link points to, and reports each
-skipped link on the error output. A tar output does the same with the links whose target contains a null character or a
-line feed, which a zip archive can store (the target of a zip link is the content of its entry), but not a tar archive.
-An entry whose name contains one of these characters cannot be converted to tar: the conversion fails.
+The tar and zip formats store symbolic links, and tar stores hard links: they are copied as links. The 7z output does not store them: the tool skips the symbolic links, writes the content of the file a hard link points to, and reports each skipped link on the error output. A tar output does the same with the links whose target contains a null character or a line feed, which a zip archive can store (the target of a zip link is the content of its entry), but not a tar archive. An entry whose name contains one of these characters cannot be converted to tar: the conversion fails.
 
 ## Compression
 

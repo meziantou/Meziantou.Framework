@@ -24,10 +24,8 @@ Assert.Equal(["Cache-Control"], headers.Keys);
 ```
 <!-- endref -->
 
-- [Add](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.Add) adds a value to the values of a key, and [AddRange](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.AddRange) adds several. A key exists as long as it has values:
-  adding an empty range of values to a missing key does not add the key.
-- The indexer returns the values of a key as an `IReadOnlyCollection<TValue>`. Use [TryGetValue](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.TryGetValue) when the key may be
-  missing.
+- [Add](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.Add) adds a value to the values of a key, and [AddRange](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.AddRange) adds several. A key exists as long as it has values: adding an empty range of values to a missing key does not add the key.
+- The indexer returns the values of a key as an `IReadOnlyCollection<TValue>`. Use [TryGetValue](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.TryGetValue) when the key may be missing.
 - `Remove(key, value)` removes one value, and `Remove(key)` removes the key and all its values.
 - `Contains(key, value)`, [ContainsKey](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.ContainsKey) and [ContainsValue](cref:Meziantou.Framework.Collections.MultiValueDictionary{TKey,TValue}.ContainsValue) check the content.
 
@@ -51,14 +49,11 @@ Assert.Equal(["stash", "status"], matches);
 ```
 <!-- endref -->
 
-Pass `ignoreCase: true` to the constructor to compare keys without case. [StartsWith](cref:Meziantou.Framework.Collections.Trie{TValue}.StartsWith) returns the key-value pairs whose
-key starts with the prefix. Enumerating the trie visits a key before the keys that extend it, and uses an explicit stack,
-so it does not allocate per node.
+Pass `ignoreCase: true` to the constructor to compare keys without case. [StartsWith](cref:Meziantou.Framework.Collections.Trie{TValue}.StartsWith) returns the key-value pairs whose key starts with the prefix. Enumerating the trie visits a key before the keys that extend it, and uses an explicit stack, so it does not allocate per node.
 
 ## Ranked completions
 
-[PruningRadixTree](cref:Meziantou.Framework.Collections.PruningRadixTree) stores terms with a frequency, and returns the most frequent terms that start with a prefix, for
-search boxes and command palettes:
+[PruningRadixTree](cref:Meziantou.Framework.Collections.PruningRadixTree) stores terms with a frequency, and returns the most frequent terms that start with a prefix, for search boxes and command palettes:
 
 <!-- ref:../../../tests/Meziantou.Framework.Tests/Collections/PruningRadixTreeTests.cs;region=PruningRadixTree_GetTopTermsByPrefix;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,19 +67,14 @@ Assert.Equal([KeyValuePair.Create("car", 10L), KeyValuePair.Create("cat", 7L)], 
 ```
 <!-- endref -->
 
-- [GetTopTermsByPrefix](cref:Meziantou.Framework.Collections.PruningRadixTree.GetTopTermsByPrefix) returns at most `topK` terms, the most frequent first. Its `out` parameter receives the
-  frequency of the prefix itself when it is also a term, and 0 otherwise.
-- The tree skips the branches whose frequencies cannot reach the results, so the lookup stays fast with many terms.
-  Pass `pruning: false` to visit every branch.
-- [AddRange](cref:Meziantou.Framework.Collections.PruningRadixTree.AddRange) adds many terms at once, and adds the frequencies of duplicate terms. It builds the
-  tree from the sorted terms when the tree is empty or when you add more terms than it contains, and adds them one by
-  one otherwise.
+- [GetTopTermsByPrefix](cref:Meziantou.Framework.Collections.PruningRadixTree.GetTopTermsByPrefix) returns at most `topK` terms, the most frequent first. Its `out` parameter receives the frequency of the prefix itself when it is also a term, and 0 otherwise.
+- The tree skips the branches whose frequencies cannot reach the results, so the lookup stays fast with many terms. Pass `pruning: false` to visit every branch.
+- [AddRange](cref:Meziantou.Framework.Collections.PruningRadixTree.AddRange) adds many terms at once, and adds the frequencies of duplicate terms. It builds the tree from the sorted terms when the tree is empty or when you add more terms than it contains, and adds them one by one otherwise.
 - Terms are case-sensitive: normalize them, for instance to lower case, before adding and searching.
 
 ## Lists of key-value pairs
 
-[UnsafeListDictionary\<TKey, TValue\>](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}) is a dictionary backed by a list. [Add](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Add) does not check whether the key already
-exists, which makes it cheap to build a list of pairs you know are unique, for instance to serialize them:
+[UnsafeListDictionary\<TKey, TValue\>](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}) is a dictionary backed by a list. [Add](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Add) does not check whether the key already exists, which makes it cheap to build a list of pairs you know are unique, for instance to serialize them:
 
 <!-- ref:../../../tests/Meziantou.Framework.Tests/Collections/UnsafeListDictionaryTests.cs;region=UnsafeListDictionary_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,8 +88,7 @@ Assert.Equal(["a", "b"], values.Select(item => item.Key));
 ```
 <!-- endref -->
 
-The items keep the order in which you added them. Looking up a key scans the list, so prefer `Dictionary<TKey, TValue>`
-for large collections that you query.
+The items keep the order in which you added them. Looking up a key scans the list, so prefer `Dictionary<TKey, TValue>` for large collections that you query.
 
 Pass an `IEqualityComparer<TKey>` to the constructor to change how keys are compared:
 
@@ -112,5 +101,4 @@ Assert.Equal("text/plain", headers["content-type"]);
 ```
 <!-- endref -->
 
-[Keys](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Keys) and [Values](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Values) return read-only views of
-the dictionary: they do not copy the items, and they reflect later changes.
+[Keys](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Keys) and [Values](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}.Values) return read-only views of the dictionary: they do not copy the items, and they reflect later changes.

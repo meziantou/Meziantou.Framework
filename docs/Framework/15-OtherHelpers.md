@@ -5,8 +5,7 @@ description: Deterministic GUIDs, optional values, placeholder text, safe handle
 
 ## Deterministic GUIDs
 
-[DeterministicGuid.Create](cref:Meziantou.Framework.DeterministicGuid.Create) computes a name-based GUID (RFC 4122 version 3 or 5): the same namespace and name always give
-the same GUID, on every machine. Use it to derive a stable identifier from a natural key, such as a URL or a file path:
+[DeterministicGuid.Create](cref:Meziantou.Framework.DeterministicGuid.Create) computes a name-based GUID (RFC 4122 version 3 or 5): the same namespace and name always give the same GUID, on every machine. Use it to derive a stable identifier from a natural key, such as a URL or a file path:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/DeterministicGuidTests.cs;region=DeterministicGuid_Create;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -20,10 +19,8 @@ Assert.Equal(guid, guid2);
 ```
 <!-- endref -->
 
-- [DnsNamespace](cref:Meziantou.Framework.DeterministicGuid.DnsNamespace), [UrlNamespace](cref:Meziantou.Framework.DeterministicGuid.UrlNamespace), [OidNamespace](cref:Meziantou.Framework.DeterministicGuid.OidNamespace) and [X500Namespace](cref:Meziantou.Framework.DeterministicGuid.X500Namespace) are the standard namespaces. Any `Guid` can be a
-  namespace: create one for your application to keep its identifiers apart.
-- [DeterministicGuidVersion.Version5](cref:Meziantou.Framework.DeterministicGuidVersion.Version5) hashes with SHA-1, [Version3](cref:Meziantou.Framework.DeterministicGuidVersion.Version3) with MD5. Prefer version 5, unless you must match
-  identifiers created with version 3.
+- [DnsNamespace](cref:Meziantou.Framework.DeterministicGuid.DnsNamespace), [UrlNamespace](cref:Meziantou.Framework.DeterministicGuid.UrlNamespace), [OidNamespace](cref:Meziantou.Framework.DeterministicGuid.OidNamespace) and [X500Namespace](cref:Meziantou.Framework.DeterministicGuid.X500Namespace) are the standard namespaces. Any `Guid` can be a namespace: create one for your application to keep its identifiers apart.
+- [DeterministicGuidVersion.Version5](cref:Meziantou.Framework.DeterministicGuidVersion.Version5) hashes with SHA-1, [Version3](cref:Meziantou.Framework.DeterministicGuidVersion.Version3) with MD5. Prefer version 5, unless you must match identifiers created with version 3.
 - The name is a string, encoded in UTF-8, or bytes.
 
 ## Optional values
@@ -46,9 +43,7 @@ Assert.Null(value);
 ```
 <!-- endref -->
 
-`new Optional<T>()` and `default` have no value; `new Optional<T>(value)` has one, even when it is `null`. Two optional
-values are equal when neither has a value, or when both have equal values. `ToString` returns an empty string when there
-is no value.
+`new Optional<T>()` and `default` have no value; `new Optional<T>(value)` has one, even when it is `null`. Two optional values are equal when neither has a value, or when both have equal values. `ToString` returns an empty string when there is no value.
 
 ## Placeholder text
 
@@ -69,13 +64,11 @@ Assert.HasCount(2, paragraphs);
 ```
 <!-- endref -->
 
-A sentence starts with an upper-case letter and ends with a period. A paragraph is sentences separated by spaces, and
-[Paragraphs](cref:Meziantou.Framework.LoremIpsumGenerator.Paragraphs) returns a lazy sequence of paragraphs. The words are random, so the text changes on every call.
+A sentence starts with an upper-case letter and ends with a period. A paragraph is sentences separated by spaces, and [Paragraphs](cref:Meziantou.Framework.LoremIpsumGenerator.Paragraphs) returns a lazy sequence of paragraphs. The words are random, so the text changes on every call.
 
 ## Safe handles in native calls
 
-[CreateHandleScope](cref:Meziantou.Framework.SafeHandleExtensions.CreateHandleScope) gives the raw handle of a `SafeHandle` and keeps the `SafeHandle` from being released until the scope
-is disposed, so the handle stays valid while native code uses it:
+[CreateHandleScope](cref:Meziantou.Framework.SafeHandleExtensions.CreateHandleScope) gives the raw handle of a `SafeHandle` and keeps the `SafeHandle` from being released until the scope is disposed, so the handle stays valid while native code uses it:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/SafeHandleExtensionsTests.cs;region=SafeHandle_CreateHandleScope;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,8 +81,7 @@ Assert.NotEqual(0, handle); // Use handle safely, for instance in a P/Invoke cal
 ```
 <!-- endref -->
 
-[SafeHandleValue](cref:Meziantou.Framework.SafeHandleValue) converts implicitly to `nint`. [HasValue](cref:Meziantou.Framework.SafeHandleValue.HasValue) is `true` until the scope is disposed; [Value](cref:Meziantou.Framework.SafeHandleValue.Value) throws an
-`ObjectDisposedException` afterwards. Creating a scope for an invalid handle throws an `ArgumentException`.
+[SafeHandleValue](cref:Meziantou.Framework.SafeHandleValue) converts implicitly to `nint`. [HasValue](cref:Meziantou.Framework.SafeHandleValue.HasValue) is `true` until the scope is disposed; [Value](cref:Meziantou.Framework.SafeHandleValue.Value) throws an `ObjectDisposedException` afterwards. Creating a scope for an invalid handle throws an `ArgumentException`.
 
 ## Tuples
 
@@ -119,8 +111,7 @@ Assert.False(new Uri("images/logo.png", UriKind.Relative).IsHttpOrHttps());
 
 ## Certificate dates
 
-`X509Certificate2.NotBefore` and `NotAfter` are local times. The `NotBeforeUtc` and `NotAfterUtc` extension properties
-return them as `DateTimeOffset` values in UTC, which compare the same way on every machine:
+`X509Certificate2.NotBefore` and `NotAfter` are local times. The `NotBeforeUtc` and `NotAfterUtc` extension properties return them as `DateTimeOffset` values in UTC, which compare the same way on every machine:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/X509CertificateExtensionsTests.cs;region=X509CertificateExtensions_UtcDates;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -138,8 +129,7 @@ Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), certificate
 
 ## UTF-8 without a byte order mark
 
-`Encoding.UTF8` writes a byte order mark at the start of files and streams. `Encoding.UTF8WithoutPreamble`, a static
-extension property of `Encoding`, returns a shared UTF-8 encoding that does not:
+`Encoding.UTF8` writes a byte order mark at the start of files and streams. `Encoding.UTF8WithoutPreamble`, a static extension property of `Encoding`, returns a shared UTF-8 encoding that does not:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/EncodingTests.cs;region=EncodingExtensions_UTF8WithoutPreamble;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -155,8 +145,7 @@ File.Delete(path);
 
 ## Environment variables
 
-`Environment.GetRequiredEnvironmentVariable` and `Environment.GetEnvironmentVariableOrDefault` are static extension
-methods of `Environment`:
+`Environment.GetRequiredEnvironmentVariable` and `Environment.GetEnvironmentVariableOrDefault` are static extension methods of `Environment`:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/EncodingTests.cs;region=EnvironmentExtensions_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -171,14 +160,11 @@ Assert.Throws<InvalidOperationException>(() => Environment.GetRequiredEnvironmen
 
 ## Exceptions with their inner exceptions
 
-`exception.ToString(includeInnerException: true)` returns `exception.ToString()`, which already includes the inner
-exceptions (all of them for an `AggregateException`). With `false`, it returns only the type, the message and the stack
-trace of the exception, without its inner exceptions.
+`exception.ToString(includeInnerException: true)` returns `exception.ToString()`, which already includes the inner exceptions (all of them for an `AggregateException`). With `false`, it returns only the type, the message and the stack trace of the exception, without its inner exceptions.
 
 ## Hash codes of collections
 
-[AddValues](cref:Meziantou.Framework.HashCodeExtensions.AddValues) adds every element of an array, a span or an enumerable to a `HashCode`, in order, optionally with an
-equality comparer. Use it in the `GetHashCode` of a type that holds a collection:
+[AddValues](cref:Meziantou.Framework.HashCodeExtensions.AddValues) adds every element of an array, a span or an enumerable to a `HashCode`, in order, optionally with an equality comparer. Use it in the `GetHashCode` of a type that holds a collection:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/HashCodeExtensionsTests.cs;region=HashCodeExtensions_AddValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -199,8 +185,7 @@ A `null` array adds 0, so it does not hash like an empty array.
 
 ## Asynchronous regex replacement
 
-[ReplaceAsync](cref:Meziantou.Framework.RegexExtensions.ReplaceAsync) replaces the matches of a regular expression with the result of an asynchronous function, for
-replacements that need I/O:
+[ReplaceAsync](cref:Meziantou.Framework.RegexExtensions.ReplaceAsync) replaces the matches of a regular expression with the result of an asynchronous function, for replacements that need I/O:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/RegexExtensionsTests.cs;region=RegexExtensions_ReplaceAsync;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -221,13 +206,9 @@ Assert.Equal("Hello Ada, you have 3 messages", result);
 ```
 <!-- endref -->
 
-The function is called for each match, one after the other: the next match waits for the previous replacement.
-The matches are processed in the order the regex finds them, like `Regex.Replace`: from right to left when the regex uses
-`RegexOptions.RightToLeft`.
+The function is called for each match, one after the other: the next match waits for the previous replacement. The matches are processed in the order the regex finds them, like `Regex.Replace`: from right to left when the regex uses `RegexOptions.RightToLeft`.
 
-Like `Regex.Replace`, overloads limit the number of replacements (`count`, -1 for all of them) and set the position
-where the search starts (`startat`). They also take a `CancellationToken`, checked before each match. The overloads
-whose function returns a `ValueTask<string>` pass the token to the function:
+Like `Regex.Replace`, overloads limit the number of replacements (`count`, -1 for all of them) and set the position where the search starts (`startat`). They also take a `CancellationToken`, checked before each match. The overloads whose function returns a `ValueTask<string>` pass the token to the function:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/RegexExtensionsTests.cs;region=RegexExtensions_ReplaceAsync_Count;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -247,8 +228,7 @@ Assert.Equal("1 <22> <333> 4444", result);
 
 ## Runes of UTF-8 bytes
 
-[EnumerateRunesFromUtf8](cref:Meziantou.Framework.Text.Utf8Extensions.EnumerateRunesFromUtf8), in the [Meziantou.Framework.Text](cref:Meziantou.Framework.Text) namespace, decodes UTF-8 bytes into `Rune` values without
-converting them to a string first:
+[EnumerateRunesFromUtf8](cref:Meziantou.Framework.Text.Utf8Extensions.EnumerateRunesFromUtf8), in the [Meziantou.Framework.Text](cref:Meziantou.Framework.Text) namespace, decodes UTF-8 bytes into `Rune` values without converting them to a string first:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/Text/Utf8ExtensionsTests.cs;region=Utf8Extensions_EnumerateRunesFromUtf8;format=md-fenced-code-block;dedent=true -->
 ```csharp

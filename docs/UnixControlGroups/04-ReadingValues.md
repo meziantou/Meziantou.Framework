@@ -5,9 +5,7 @@ description: Read the limits, the current usage and the statistics of a control 
 
 ## Values that can be absent
 
-A getter that reads a kernel file returns a [CGroupValue\<T\>](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}) rather than a nullable value, because a value can be
-absent for different reasons, which call for different decisions. "The memory controller is not enabled" and "the memory
-is unlimited" must not be confused by code that decides whether to apply its own limit.
+A getter that reads a kernel file returns a [CGroupValue\<T\>](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValue{T}) rather than a nullable value, because a value can be absent for different reasons, which call for different decisions. "The memory controller is not enabled" and "the memory is unlimited" must not be confused by code that decides whether to apply its own limit.
 
 <!-- ref:../../tests/Meziantou.Framework.Unix.ControlGroups.Tests/CGroup2Tests.cs;region=CGroup2_ReadValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -90,16 +88,11 @@ group.Delete();
 ```
 <!-- endref -->
 
-- [CpuStat](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat) gives the CPU time the processes used, in microseconds: [UsageMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.UsageMicroseconds), split into
-  [UserMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.UserMicroseconds) and [SystemMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.SystemMicroseconds). [NumberOfPeriods](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.NumberOfPeriods), [NumberOfThrottled](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.NumberOfThrottled) and [ThrottledMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.ThrottledMicroseconds) tell
-  how often and how long the CPU limit throttled the group; they are `null` when the kernel does not report them, such as
-  when the `cpu` controller is not enabled.
-- [MemoryStat](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat) details the memory of the group in bytes, such as [Anon](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Anon) (the memory the processes allocated), `File`
-  (the file cache), [Kernel](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Kernel) and [Sock](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Sock), and counts events such as [PageFault](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.PageFault) and [PageMajorFault](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.PageMajorFault).
+- [CpuStat](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat) gives the CPU time the processes used, in microseconds: [UsageMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.UsageMicroseconds), split into [UserMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.UserMicroseconds) and [SystemMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.SystemMicroseconds). [NumberOfPeriods](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.NumberOfPeriods), [NumberOfThrottled](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.NumberOfThrottled) and [ThrottledMicroseconds](cref:Meziantou.Framework.Unix.ControlGroups.CpuStat.ThrottledMicroseconds) tell how often and how long the CPU limit throttled the group; they are `null` when the kernel does not report them, such as when the `cpu` controller is not enabled.
+- [MemoryStat](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat) details the memory of the group in bytes, such as [Anon](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Anon) (the memory the processes allocated), `File` (the file cache), [Kernel](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Kernel) and [Sock](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.Sock), and counts events such as [PageFault](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.PageFault) and [PageMajorFault](cref:Meziantou.Framework.Unix.ControlGroups.MemoryStat.PageMajorFault).
 - A statistic the running kernel does not report is `null`.
 
-To watch a group, read these values periodically: the CPU time grows, so the difference between two readings divided
-by the elapsed time gives the CPU usage.
+To watch a group, read these values periodically: the CPU time grows, so the difference between two readings divided by the elapsed time gives the CPU usage.
 
 ## Numbers
 

@@ -13,8 +13,7 @@ description: Parse a HAR document from a string or a stream, create one, and wri
 | `Parse(Stream)` | A UTF-8 stream. |
 | `ParseAsync(Stream, CancellationToken)` | A UTF-8 stream, asynchronously. |
 
-Property names are matched case-insensitively. Invalid JSON throws a `JsonException`, and a document that is the JSON
-`null` throws an `InvalidOperationException`. A stream is not closed.
+Property names are matched case-insensitively. Invalid JSON throws a `JsonException`, and a document that is the JSON `null` throws an `InvalidOperationException`. A stream is not closed.
 
 ## Create and write an archive
 
@@ -57,8 +56,7 @@ await document.WriteToAsync(stream, indented: true);
 ```
 <!-- endref -->
 
-To write to a file, pass the `FileStream` returned by `File.Create("output.har")`. [ToJsonString](cref:Meziantou.Framework.HttpArchive.HarDocument.ToJsonString) returns the JSON as a
-string:
+To write to a file, pass the `FileStream` returned by `File.Create("output.har")`. [ToJsonString](cref:Meziantou.Framework.HttpArchive.HarDocument.ToJsonString) returns the JSON as a string:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpArchive.Tests/HarDocumentTests.cs;region=HarDocument_ToJsonString;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -80,15 +78,13 @@ Assert.Equal(204, Assert.Single(copy.Log.Entries!).Response!.Status);
 <!-- endref -->
 
 - `indented: true` formats the JSON on several lines. The default is compact JSON.
-- A new [HarDocument](cref:Meziantou.Framework.HttpArchive.HarDocument) already has a [Log](cref:Meziantou.Framework.HttpArchive.HarDocument.Log) with [Version](cref:Meziantou.Framework.HttpArchive.HarLog.Version) `1.2`, a [Creator](cref:Meziantou.Framework.HttpArchive.HarLog.Creator) and an empty [Entries](cref:Meziantou.Framework.HttpArchive.HarLog.Entries) list, so you can
-  add entries to it.
+- A new [HarDocument](cref:Meziantou.Framework.HttpArchive.HarDocument) already has a [Log](cref:Meziantou.Framework.HttpArchive.HarDocument.Log) with [Version](cref:Meziantou.Framework.HttpArchive.HarLog.Version) `1.2`, a [Creator](cref:Meziantou.Framework.HttpArchive.HarLog.Creator) and an empty [Entries](cref:Meziantou.Framework.HttpArchive.HarLog.Entries) list, so you can add entries to it.
 - A new [HarEntry](cref:Meziantou.Framework.HttpArchive.HarEntry) has empty [Request](cref:Meziantou.Framework.HttpArchive.HarEntry.Request), [Response](cref:Meziantou.Framework.HttpArchive.HarEntry.Response), [Cache](cref:Meziantou.Framework.HttpArchive.HarEntry.Cache) and [Timings](cref:Meziantou.Framework.HttpArchive.HarEntry.Timings) objects; set the values you know.
 - A property whose value is `null` is not written.
 
 ## Custom fields
 
-Tools add their own fields to the objects of the format, with names that start with `_`. The fields the model does
-not define are kept in the `ExtensionData` dictionary of each object, and written back:
+Tools add their own fields to the objects of the format, with names that start with `_`. The fields the model does not define are kept in the `ExtensionData` dictionary of each object, and written back:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpArchive.Tests/HarDocumentTests.cs;region=HarDocument_ExtensionData;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -111,8 +107,6 @@ Assert.Contains("\"_resourceType\":\"xhr\"", document.ToJsonString());
 ```
 <!-- endref -->
 
-The values are `JsonElement`s. To add a field, add an entry to the dictionary; it is `null` until the object has a
-field to hold, so create it first.
+The values are `JsonElement`s. To add a field, add an entry to the dictionary; it is `null` until the object has a field to hold, so create it first.
 
-Values the format uses for unknown data, such as `-1` for a timing that does not apply, are read and written as they
-are.
+Values the format uses for unknown data, such as `-1` for a timing that does not apply, are read and written as they are.

@@ -5,8 +5,7 @@ description: Replace a word or a command, quote arguments for a shell, rename a 
 
 ## Replace a word
 
-[ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) returns a new script in which only the replaced node differs. A replacement takes nothing from the node it
-replaces: use [WithTriviaFrom](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.WithTriviaFrom) to keep the whitespace and comments around it:
+[ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode) returns a new script in which only the replaced node differs. A replacement takes nothing from the node it replaces: use [WithTriviaFrom](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.WithTriviaFrom) to keep the whitespace and comments around it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_ReplaceNode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -20,9 +19,7 @@ Assert.Equal("echo   new    # keep this", updated.ToFullString());
 ```
 <!-- endref -->
 
-[ShellWordSyntax.WithText](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.WithText) rewrites a word as a single literal and keeps its own trivia. [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken), [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia),
-[RemoveNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.RemoveNode) and the `With…` method of each part of a node work the same way. See
-[Editing trees](../03-Concepts/06-EditingTrees.md).
+[ShellWordSyntax.WithText](cref:Meziantou.Framework.Language.Shell.ShellWordSyntax.WithText) rewrites a word as a single literal and keeps its own trivia. [ReplaceToken](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceToken), [ReplaceTrivia](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceTrivia), [RemoveNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.RemoveNode) and the `With…` method of each part of a node work the same way. See [Editing trees](../03-Concepts/06-EditingTrees.md).
 
 To edit by text, use [WithChanges](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.WithChanges), which parses the script again:
 
@@ -47,8 +44,7 @@ Assert.Equal("echo 'two words' plain", command.ToFullString());
 ```
 <!-- endref -->
 
-[SyntaxFactory.Word](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Word) and [QuotedString](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.QuotedString) build a single argument the same way. Each dialect has its own quoting rules, so
-build the command for the shell that will run it:
+[SyntaxFactory.Word](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.Word) and [QuotedString](cref:Meziantou.Framework.Language.Shell.SyntaxFactory.QuotedString) build a single argument the same way. Each dialect has its own quoting rules, so build the command for the shell that will run it:
 
 | Family | Quoting |
 | --- | --- |
@@ -56,15 +52,11 @@ build the command for the shell that will run it:
 | PowerShell | Single quotes, with every single quote doubled: `'` and the typographic `‘`, `’`, `‚` and `‛`, which PowerShell also reads as the end of the string. A value that holds any PowerShell quote, typographic double quotes included, a `,` or a NUL character is always quoted, and so are a value that starts with `@` and the values `--` and `--%` |
 | Cmd | Double quotes, with every `"` doubled. Cmd has no escape for a quote, so such a value does not read back as itself |
 
-The tokens `--` and `--%` are quoted because PowerShell acts on them: `--` ends the parameters and `--%` passes the rest
-of the line to the command as is, up to the first `|` or `&&` outside double quotes. To pass the token itself, build its
-word from a literal part, `SyntaxFactory.Word(SyntaxFactory.Literal("--%"))`, and give it to the overload of `Command`
-that takes words.
+The tokens `--` and `--%` are quoted because PowerShell acts on them: `--` ends the parameters and `--%` passes the rest of the line to the command as is, up to the first `|` or `&&` outside double quotes. To pass the token itself, build its word from a literal part, `SyntaxFactory.Word(SyntaxFactory.Literal("--%"))`, and give it to the overload of `Command` that takes words.
 
 ## Rename a command
 
-A rewriter visits every node, whatever its dialect, and returns the original node when nothing below it changed. This one
-renames a command and keeps the comments and indentation in front of it:
+A rewriter visits every node, whatever its dialect, and returns the original node when nothing below it changed. This one renames a command and keeps the comments and indentation in front of it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_Rewriter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -133,5 +125,4 @@ Assert.True(a.IsEquivalentTo(b));
 ```
 <!-- endref -->
 
-[GetChanges](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.GetChanges) returns what differs between two trees, with the text they have in common at the start and at the end of a
-change left out.
+[GetChanges](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.GetChanges) returns what differs between two trees, with the text they have in common at the start and at the end of a change left out.

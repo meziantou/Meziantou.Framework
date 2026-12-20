@@ -3,9 +3,7 @@ title: WKT and WKB
 description: Read and write single geometries as well-known text and well-known binary, as databases such as PostGIS store them.
 ---
 
-Well-known text (WKT) and well-known binary (WKB) are the formats of a single geometry in databases (PostGIS, SQL
-Server, SQLite), GeoParquet files and CSV files. They have no properties: they read and write a
-[GeoGeometry](cref:Meziantou.Framework.Geo.GeoGeometry).
+Well-known text (WKT) and well-known binary (WKB) are the formats of a single geometry in databases (PostGIS, SQL Server, SQLite), GeoParquet files and CSV files. They have no properties: they read and write a [GeoGeometry](cref:Meziantou.Framework.Geo.GeoGeometry).
 
 ## WKT
 
@@ -45,8 +43,7 @@ Assert.Equal(polygon.Rings[0], ((GeoPolygon)geometry).Rings[0]);
 ```
 <!-- endref -->
 
-PostGIS returns geometries as hexadecimal text. [ParseHex](cref:Meziantou.Framework.Geo.WellKnownBinary.ParseHex) and
-[FormatHex](cref:Meziantou.Framework.Geo.WellKnownBinary.FormatHex) read and write it:
+PostGIS returns geometries as hexadecimal text. [ParseHex](cref:Meziantou.Framework.Geo.WellKnownBinary.ParseHex) and [FormatHex](cref:Meziantou.Framework.Geo.WellKnownBinary.FormatHex) read and write it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/WellKnownBinaryTests.cs;region=Geo_WellKnownBinaryHex;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,16 +59,8 @@ Assert.Equal("0101000000A835CD3B4ED1024076E09C11A56D4840", hex);
 
 ## What is kept
 
-- The seven geometry types, with the Z values as altitudes and the M values as
-  [measures](cref:Meziantou.Framework.Geo.GeoPosition.Measure). The curves, triangles and surfaces are rejected.
-- The extended formats of PostGIS: the `SRID=4326;` prefix of EWKT and the flags of EWKB. The overloads with an
-  `srid` parameter return the SRID; the positions are those of the text. Convert them with
-  [FromEpsg](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromEpsg) and
-  [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform), as in
-  [coordinate reference systems](../05-Projections.md#read-the-coordinate-reference-system-of-a-file).
+- The seven geometry types, with the Z values as altitudes and the M values as [measures](cref:Meziantou.Framework.Geo.GeoPosition.Measure). The curves, triangles and surfaces are rejected.
+- The extended formats of PostGIS: the `SRID=4326;` prefix of EWKT and the flags of EWKB. The overloads with an `srid` parameter return the SRID; the positions are those of the text. Convert them with [FromEpsg](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromEpsg) and [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform), as in [coordinate reference systems](../05-Projections.md#read-the-coordinate-reference-system-of-a-file).
 - WKB in both byte orders. The writer writes ISO WKB in little-endian order.
-- An empty point (`POINT EMPTY`) is read as an empty [GeoMultiPoint](cref:Meziantou.Framework.Geo.GeoMultiPoint), as a
-  [GeoPoint](cref:Meziantou.Framework.Geo.GeoPoint) always has a position.
-- A geometry has one number of dimensions. When a position has an altitude, the writers write an altitude for every
-  position, and 0 for those that have none. When a position has a measure, they write an `M` or `ZM` geometry, with 0
-  in WKT and NaN in WKB for the positions that have none; NaN reads back as no measure. The times are not written.
+- An empty point (`POINT EMPTY`) is read as an empty [GeoMultiPoint](cref:Meziantou.Framework.Geo.GeoMultiPoint), as a [GeoPoint](cref:Meziantou.Framework.Geo.GeoPoint) always has a position.
+- A geometry has one number of dimensions. When a position has an altitude, the writers write an altitude for every position, and 0 for those that have none. When a position has a measure, they write an `M` or `ZM` geometry, with 0 in WKT and NaN in WKB for the positions that have none; NaN reads back as no measure. The times are not written.

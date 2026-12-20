@@ -5,8 +5,7 @@ description: Parse cron expressions with 5, 6 or 7 fields, compute their next oc
 
 ## Parse an expression
 
-[CronExpression.Parse](cref:Meziantou.Framework.Scheduling.CronExpression.Parse) reads an expression and throws a `FormatException` when it is not valid. [TryParse](cref:Meziantou.Framework.Scheduling.CronExpression.TryParse) returns
-`false` instead:
+[CronExpression.Parse](cref:Meziantou.Framework.Scheduling.CronExpression.Parse) reads an expression and throws a `FormatException` when it is not valid. [TryParse](cref:Meziantou.Framework.Scheduling.CronExpression.TryParse) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/CronExpressionTests.cs;region=CronExpression_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,9 +18,7 @@ Assert.Throws<FormatException>(() => CronExpression.Parse("60 * * * *"));
 ```
 <!-- endref -->
 
-On .NET 7 and later, [CronExpression](cref:Meziantou.Framework.Scheduling.CronExpression) implements `IParsable<CronExpression>` and `ISpanParsable<CronExpression>`, so
-generic code that parses values accepts it. `ToString` returns the text of the expression, without the spaces and tabs
-around it.
+On .NET 7 and later, [CronExpression](cref:Meziantou.Framework.Scheduling.CronExpression) implements `IParsable<CronExpression>` and `ISpanParsable<CronExpression>`, so generic code that parses values accepts it. `ToString` returns the text of the expression, without the spaces and tabs around it.
 
 ## Formats
 
@@ -57,8 +54,7 @@ Assert.Equal(
 
 - The 6-field format starts with the seconds; it has no year field.
 - The days of the week are numbered as in Unix cron, in every format: `0` or `7` is Sunday, `1` is Monday.
-- Only spaces and tabs can separate the fields or surround the expression: a line feed or a non-breaking space makes it
-  invalid.
+- Only spaces and tabs can separate the fields or surround the expression: a line feed or a non-breaking space makes it invalid.
 
 | Field | Values |
 | --- | --- |
@@ -84,8 +80,7 @@ Assert.Equal(
 | `a/n` | Every *n* values from `a` to the maximum of the field | `5/10` |
 
 - A step does not wrap around the end of the field: `*/90` in the minute field is `0`, and `5/90` is `5`.
-- A range whose start is after its end wraps around the end of the field, except in the year field: `22-2` in the hour
-  field is `22,23,0,1,2`, `FRI-MON` is `5,6,0,1`, `NOV-FEB` is `11,12,1,2`.
+- A range whose start is after its end wraps around the end of the field, except in the year field: `22-2` in the hour field is `22,23,0,1,2`, `FRI-MON` is `5,6,0,1`, `NOV-FEB` is `11,12,1,2`.
 - In the day-of-week field, the maximum is `7`, so `1/2` is `1-7/2` and includes Sunday.
 
 ## Special values
@@ -124,21 +119,15 @@ Assert.Equal(
 
 The predefined schedules are `@yearly` (or `@annually`), `@monthly`, `@weekly`, `@daily` (or `@midnight`) and `@hourly`.
 
-Month names, day names, special values and predefined schedules are case-insensitive. Only ASCII letters are folded, so a
-look-alike character such as `ı` (dotless i) is not accepted.
+Month names, day names, special values and predefined schedules are case-insensitive. Only ASCII letters are folded, so a look-alike character such as `ı` (dotless i) is not accepted.
 
 ## Day of month and day of week
 
-When both the day-of-month and the day-of-week fields are restricted, a date must match **both**. This differs from the
-traditional Unix cron, which matches a date that satisfies either field: `0 0 1 * 1` only matches a Monday that is the first
-day of a month, not every first day of a month and every Monday.
+When both the day-of-month and the day-of-week fields are restricted, a date must match **both**. This differs from the traditional Unix cron, which matches a date that satisfies either field: `0 0 1 * 1` only matches a Monday that is the first day of a month, not every first day of a month and every Monday.
 
 ## Next occurrences
 
-`GetNextOccurrences(startDate)` enumerates the dates that match the expression, on or after `startDate`, and
-`GetNextOccurrence(startDate)` returns the first one, or `null` when there is none. Unlike a recurrence rule, the start
-date is where the search starts, and it is included when it matches. To get the occurrence after a previous one, start
-one second after it:
+`GetNextOccurrences(startDate)` enumerates the dates that match the expression, on or after `startDate`, and `GetNextOccurrence(startDate)` returns the first one, or `null` when there is none. Unlike a recurrence rule, the start date is where the search starts, and it is included when it matches. To get the occurrence after a previous one, start one second after it:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/CronExpressionTests.cs;region=CronExpression_NextOccurrence;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -161,9 +150,7 @@ Occurrences are whole seconds: a start date with a fraction of a second starts a
 
 ## Schedule a job
 
-The `DateTime` overloads compare wall-clock values and ignore daylight saving time, even for a `Local` start date: an
-occurrence can be in an hour that the clock skips, or be returned once for an hour that is repeated. To wait for the next
-run of a job, use the overloads that take a time zone, and compute the delay between two instants:
+The `DateTime` overloads compare wall-clock values and ignore daylight saving time, even for a `Local` start date: an occurrence can be in an hour that the clock skips, or be returned once for an hour that is repeated. To wait for the next run of a job, use the overloads that take a time zone, and compute the delay between two instants:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/CronExpressionTests.cs;region=CronExpression_Delay;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -179,12 +166,8 @@ Assert.Equal(TimeSpan.FromMinutes(10), delay);
 ```
 <!-- endref -->
 
-Pass the time zone in which the schedule is written, such as the time zone of the user or of the business: see
-[Time zones](05-TimeZones.md).
+Pass the time zone in which the schedule is written, such as the time zone of the user or of the business: see [Time zones](05-TimeZones.md).
 
 ## Equality
 
-Two expressions are equal ([Equals](cref:Meziantou.Framework.Scheduling.CronExpression.Equals), `==`) when their fields select the same values, whatever their text:
-`*/15 * * * *` equals `0,15,30,45 * * * *`, and `@daily` equals `0 0 * * *`. Expressions written with different special
-values, such as `0 0 29 2 *` and `0 0 L 2 *`, are not equal, even when they match the same dates. A [CronExpression](cref:Meziantou.Framework.Scheduling.CronExpression) holds
-no time zone.
+Two expressions are equal ([Equals](cref:Meziantou.Framework.Scheduling.CronExpression.Equals), `==`) when their fields select the same values, whatever their text: `*/15 * * * *` equals `0,15,30,45 * * * *`, and `@daily` equals `0 0 * * *`. Expressions written with different special values, such as `0 0 29 2 *` and `0 0 L 2 *`, are not equal, even when they match the same dates. A [CronExpression](cref:Meziantou.Framework.Scheduling.CronExpression) holds no time zone.

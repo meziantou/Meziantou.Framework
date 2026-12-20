@@ -3,13 +3,11 @@ title: Polymorphism
 description: Serialize a class hierarchy with a discriminator key or a YAML tag, register derived types, and choose the type from the content.
 ---
 
-A member declared with a base type can hold any derived type. To write the derived type and read it back, the YAML
-must say which type it is: a discriminator key, such as `$type: dog`, or a YAML tag, such as `!dog`.
+A member declared with a base type can hold any derived type. To write the derived type and read it back, the YAML must say which type it is: a discriminator key, such as `$type: dog`, or a YAML tag, such as `!dog`.
 
 ## Declare the derived types
 
-Mark the base type with [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) and register each derived type with [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) and its
-discriminator:
+Mark the base type with [\[YamlPolymorphic\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPolymorphicAttribute) and register each derived type with [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) and its discriminator:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlPolymorphicAttribute_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,21 +35,15 @@ Assert.Equal("Rex", Assert.IsType<Dog>(animal).Name);
 ```
 <!-- endref -->
 
-The discriminator is written first. When reading, it selects the type to create, and is not passed to that type: it is
-neither an unknown key nor [extension data](06-ReadingBehavior.md#extra-keys). Discriminators are strings or integers.
-It is read from the mapping itself only, not from a mapping merged into it with `<<`.
+The discriminator is written first. When reading, it selects the type to create, and is not passed to that type: it is neither an unknown key nor [extension data](06-ReadingBehavior.md#extra-keys). Discriminators are strings or integers. It is read from the mapping itself only, not from a mapping merged into it with `<<`.
 
-The discriminator can come after the other keys, so the value is read to its end before its type is known, then read
-again as that type. An error in the value is still reported at its line and column in the document.
+The discriminator can come after the other keys, so the value is read to its end before its type is known, then read again as that type. An error in the value is still reported at its line and column in the document.
 
-A derived type registered without a discriminator nor a tag, `[YamlDerivedType(typeof(Dog))]`, is the default: it is
-created when no discriminator or tag matches.
+A derived type registered without a discriminator nor a tag, `[YamlDerivedType(typeof(Dog))]`, is the default: it is created when no discriminator or tag matches.
 
-When writing, the runtime type must be registered exactly: a subclass of `Dog` that is not registered throws a
-`NotSupportedException`, instead of being written as a `Dog` without its own members.
+When writing, the runtime type must be registered exactly: a subclass of `Dog` that is not registered throws a `NotSupportedException`, instead of being written as a `Dog` without its own members.
 
-A type cannot register the same derived type, discriminator or tag twice: the serializer throws an
-`InvalidOperationException` the first time the type is used.
+A type cannot register the same derived type, discriminator or tag twice: the serializer throws an `InvalidOperationException` the first time the type is used.
 
 ## Options
 
@@ -85,8 +77,7 @@ A `Dog` named Rex is then written as `!dog` followed by `Name: Rex`.
 
 ## Register derived types from another assembly
 
-When you cannot change the base type, for instance in a plugin system, register the derived types in the options with
-`PolymorphismOptions.DerivedTypeMappings`:
+When you cannot change the base type, for instance in a plugin system, register the derived types in the options with `PolymorphismOptions.DerivedTypeMappings`:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlRuntimeDerivedTypeTests.cs;region=YamlPolymorphismOptions_DerivedTypeMappings;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,17 +94,13 @@ var options = new YamlSerializerOptions
 ```
 <!-- endref -->
 
-These registrations are merged with the attributes of the base type; the attributes win on conflicts. Assigning the
-[YamlPolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions) to the serializer options copies the mappings and makes the instance read-only: changing them
-afterwards throws a `NotSupportedException`.
+These registrations are merged with the attributes of the base type; the attributes win on conflicts. Assigning the [YamlPolymorphismOptions](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions) to the serializer options copies the mappings and makes the instance read-only: changing them afterwards throws a `NotSupportedException`.
 
-With a [generated context](../04-SourceGeneration.md), declare these registrations with [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) on
-the context class instead: it is the form that the source generator understands.
+With a [generated context](../04-SourceGeneration.md), declare these registrations with [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) on the context class instead: it is the form that the source generator understands.
 
 ## Generic base types
 
-[\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) accepts an open generic derived type on a generic base type. It is closed for each use of the
-base type:
+[\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) accepts an open generic derived type on a generic base type. It is closed for each use of the base type:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlPolymorphismTests.cs;region=YamlDerivedTypeAttribute_OpenGeneric;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -145,8 +132,7 @@ public sealed class Square : Shape { public double Side { get; set; } }
 ```
 <!-- endref -->
 
-Set [InferClosedTypePolymorphism](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.InferClosedTypePolymorphism) to register every derived type of a closed base type, with the name of the type as
-its discriminator:
+Set [InferClosedTypePolymorphism](cref:Meziantou.Framework.Yaml.YamlPolymorphismOptions.InferClosedTypePolymorphism) to register every derived type of a closed base type, with the name of the type as its discriminator:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlTagOnlyDerivedTypeTests.cs;region=YamlPolymorphismOptions_InferClosedTypePolymorphism;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -161,8 +147,7 @@ Assert.Equal("$type: Circle\nName: circle\nRadius: 3.0\n", yaml);
 ```
 <!-- endref -->
 
-The inference is opt-in. To enable it for one type, set it on the attribute, which wins over the options, so
-`InferClosedTypePolymorphism = false` also excludes a type from a global opt-in:
+The inference is opt-in. To enable it for one type, set it on the attribute, which wins over the options, so `InferClosedTypePolymorphism = false` also excludes a type from a global opt-in:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlPolymorphicAttribute_InferClosedTypePolymorphism;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -174,16 +159,13 @@ public closed class Shape
 <!-- endref -->
 
 - A type with [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) or runtime mappings registers those types only: nothing is inferred.
-- A derived type that is itself `closed` brings its own derived types, so the most derived type of a fully closed
-  hierarchy is the one written and read. A derived type that is not `closed` ends the inference.
+- A derived type that is itself `closed` brings its own derived types, so the most derived type of a fully closed hierarchy is the one written and read. A derived type that is not `closed` ends the inference.
 - Enabling the inference on a type that is not `closed` throws an `InvalidOperationException`.
-- A derived type must be at least as visible as its base type, and two derived types cannot have the same name;
-  otherwise the serializer throws an `InvalidOperationException`.
+- A derived type must be at least as visible as its base type, and two derived types cannot have the same name; otherwise the serializer throws an `InvalidOperationException`.
 
 ## Choose the type from the content
 
-When the YAML has no discriminator, a type classifier can choose the derived type from the content, such as the keys
-of the mapping. Derive from [YamlTypeClassifierFactory](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierFactory), and add it to [YamlSerializerOptions.TypeClassifiers](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.TypeClassifiers):
+When the YAML has no discriminator, a type classifier can choose the derived type from the content, such as the keys of the mapping. Derive from [YamlTypeClassifierFactory](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierFactory), and add it to [YamlSerializerOptions.TypeClassifiers](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.TypeClassifiers):
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlPolymorphicClassifierTests.cs;region=YamlTypeClassifierFactory_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -213,14 +195,8 @@ internal sealed class ShapeClassifier : YamlTypeClassifierFactory
 ```
 <!-- endref -->
 
-- [CanClassify](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierFactory.CanClassify) receives a context whose [Kind](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext.Kind) is [YamlTypeClassifierKind.PolymorphicType](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierKind.PolymorphicType) for a base type, or
-  [Union](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierKind.Union) for a [C# union](09-Unions.md).
+- [CanClassify](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierFactory.CanClassify) receives a context whose [Kind](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierContext.Kind) is [YamlTypeClassifierKind.PolymorphicType](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierKind.PolymorphicType) for a base type, or [Union](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassifierKind.Union) for a [C# union](09-Unions.md).
 - The classifier reads a copy of the value, so it can move the reader freely.
-- It runs only when no discriminator or tag selected the type. Returning `null` falls back to the default derived type,
-  or to the usual error.
+- It runs only when no discriminator or tag selected the type. Returning `null` falls back to the default derived type, or to the usual error.
 
-[YamlTypeClassification.Classify](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.Classify) and [ClassifyBufferedNode](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.ClassifyBufferedNode) expose the buffering that classifiers use, to inspect a
-node and let the serializer read it afterwards.
-[YamlReader.BufferCurrentNodeAndRemoveDiscriminator](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.BufferCurrentNodeAndRemoveDiscriminator) is the buffering that polymorphic converters use: it keeps the
-events of the node, without its discriminator, and returns a reader over them that reports the positions of the node in
-its document.
+[YamlTypeClassification.Classify](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.Classify) and [ClassifyBufferedNode](cref:Meziantou.Framework.Yaml.Serialization.YamlTypeClassification.ClassifyBufferedNode) expose the buffering that classifiers use, to inspect a node and let the serializer read it afterwards. [YamlReader.BufferCurrentNodeAndRemoveDiscriminator](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.BufferCurrentNodeAndRemoveDiscriminator) is the buffering that polymorphic converters use: it keeps the events of the node, without its discriminator, and returns a reader over them that reports the positions of the node in its document.

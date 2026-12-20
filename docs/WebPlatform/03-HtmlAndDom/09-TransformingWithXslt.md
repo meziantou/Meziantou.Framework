@@ -3,8 +3,7 @@ title: Transforming XML with XSLT
 description: Transform XML documents with XSLT 1.0 stylesheets, as XSLTProcessor and the xml-stylesheet processing instruction do in a browser.
 ---
 
-[XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) runs XSLT 1.0 stylesheets, as `XSLTProcessor` does in a browser. Import the stylesheet,
-then transform a node into a fragment of a document, or into a new document:
+[XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) runs XSLT 1.0 stylesheets, as `XSLTProcessor` does in a browser. Import the stylesheet, then transform a node into a fragment of a document, or into a new document:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/XPath/XPathTests.cs;region=WebPlatform_XsltTransformToFragment;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,9 +37,7 @@ Assert.Equal("<ul><li>First</li><li>Second</li></ul>", page.Body.InnerHtml);
 ```
 <!-- endref -->
 
-The stylesheet is a document whose document element is `xsl:stylesheet` or `xsl:transform`, or a document whose root is a
-literal result element with an `xsl:version` attribute. It is compiled by the first transformation, then reused until
-[ImportStylesheet](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.ImportStylesheet) or [Reset](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.Reset) is called.
+The stylesheet is a document whose document element is `xsl:stylesheet` or `xsl:transform`, or a document whose root is a literal result element with an `xsl:version` attribute. It is compiled by the first transformation, then reused until [ImportStylesheet](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.ImportStylesheet) or [Reset](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.Reset) is called.
 
 ## Output methods
 
@@ -53,13 +50,11 @@ The output method of `xsl:output` determines the nodes of the result:
 | `text` | A text node | An HTML document whose text is in a `pre` element |
 | None | `html` when the output document is an HTML document, else `xml` | `html` when the first element of the result is an `html` element in no namespace, else `xml` |
 
-The scripts of a fragment run when it is inserted in a document of a browsing context. The scripts of a document created by
-[TransformToDocument](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.TransformToDocument) never run, even when they are moved to another document.
+The scripts of a fragment run when it is inserted in a document of a browsing context. The scripts of a document created by [TransformToDocument](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.TransformToDocument) never run, even when they are moved to another document.
 
 ## Parameters
 
-[SetParameter](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.SetParameter) gives a value to a global `xsl:param` of the stylesheet. A string, a number and a boolean are the
-XPath values; a node, or a list of nodes, is a node-set; another value is converted to a string.
+[SetParameter](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor.SetParameter) gives a value to a global `xsl:param` of the stylesheet. A string, a number and a boolean are the XPath values; a node, or a list of nodes, is a node-set; another value is converted to a string.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/XPath/XPathTests.cs;region=WebPlatform_XsltParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -84,9 +79,7 @@ Assert.Equal("Bonjour, Alice", result.DocumentElement!.TextContent);
 
 ## XML documents with a stylesheet
 
-A navigation to an XML document whose prolog has an `xml-stylesheet` processing instruction of an XSLT stylesheet
-(`type="text/xsl"`) shows the result of the transformation, as the browsers do: the stylesheet is fetched, the document is
-transformed, and the result replaces the document in the same window.
+A navigation to an XML document whose prolog has an `xml-stylesheet` processing instruction of an XSLT stylesheet (`type="text/xsl"`) shows the result of the transformation, as the browsers do: the stylesheet is fetched, the document is transformed, and the result replaces the document in the same window.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=WebPlatform_XsltStylesheetProcessingInstruction;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -119,27 +112,21 @@ Assert.Equal(2u, document.QuerySelectorAll("p").Length);
 ```
 <!-- endref -->
 
-- The `href` of the processing instruction is a URL, or `#id` for a stylesheet embedded in the document (the element whose
-  `xml:id` or `id` attribute is the id).
+- The `href` of the processing instruction is a URL, or `#id` for a stylesheet embedded in the document (the element whose `xml:id` or `id` attribute is the id).
 - The scripts of the XML document do not run. The scripts of the result run, as in any loaded document.
 - When the stylesheet cannot be loaded, or the transformation fails, the XML document is shown.
 
 ## Loading other documents
 
-`xsl:include` and `xsl:import` load their stylesheets synchronously, with the fetch of the page (of the document of the
-global object that created the [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor), or of the XML document of a navigation):
+`xsl:include` and `xsl:import` load their stylesheets synchronously, with the fetch of the page (of the document of the global object that created the [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor), or of the XML document of a navigation):
 
 - The requests are same-origin requests: a cross-origin stylesheet is not loaded, and the stylesheet is an error.
-- Their destination is `xslt`: the `script-src-elem` (or `script-src`, `default-src`) directive of the content security
-  policy of the page applies, as for a script.
-- The `document()` function loads documents in the transformations of the XML documents of a navigation, checked by the
-  `connect-src` directive, as in Chromium. As in Chromium, it returns an empty node-set in the transformations of
-  [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor).
+- Their destination is `xslt`: the `script-src-elem` (or `script-src`, `default-src`) directive of the content security policy of the page applies, as for a script.
+- The `document()` function loads documents in the transformations of the XML documents of a navigation, checked by the `connect-src` directive, as in Chromium. As in Chromium, it returns an empty node-set in the transformations of [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor).
 
 ## Limits
 
-A small stylesheet can run for hours (two recursive calls with a counter of 40 make about 10^12 calls) or build a result
-that does not fit in memory. The transformations stop at the limits of [BrowsingContextOptions.Xslt](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Xslt):
+A small stylesheet can run for hours (two recursive calls with a counter of 40 make about 10^12 calls) or build a result that does not fit in memory. The transformations stop at the limits of [BrowsingContextOptions.Xslt](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Xslt):
 
 | Option | Default | What it counts |
 | --- | --- | --- |
@@ -192,36 +179,22 @@ Assert.Contains(messages, message => message.StartsWith("XSLT transformation fai
 ```
 <!-- endref -->
 
-- A transformation that exceeds a limit fails like any other transformation: [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) throws a
-  [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`, and the navigation to an XML document shows the XML document.
-- [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) uses the options of the browsing context of the global object that created it, and
-  [XsltOptions.Default](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Default) without browsing context.
-- A transformation run by a script also stops when the script engine interrupts the script, as a loop of the script would:
-  with `Meziantou.Framework.WebPlatform.JavaScript`, the time limit and the memory limit of the engine (the memory the
-  transformation allocates counts), or the cancellation of the engine, terminate the script, which cannot catch it.
-- The duration is checked between the steps: a single XPath expression over a large document (such as nested `//` steps
-  in predicates) runs to its end before the transformation stops.
+- A transformation that exceeds a limit fails like any other transformation: [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`, and the navigation to an XML document shows the XML document.
+- [XsltProcessor](cref:Meziantou.Framework.WebPlatform.Dom.XsltProcessor) uses the options of the browsing context of the global object that created it, and [XsltOptions.Default](cref:Meziantou.Framework.WebPlatform.Dom.XsltOptions.Default) without browsing context.
+- A transformation run by a script also stops when the script engine interrupts the script, as a loop of the script would: with `Meziantou.Framework.WebPlatform.JavaScript`, the time limit and the memory limit of the engine (the memory the transformation allocates counts), or the cancellation of the engine, terminate the script, which cannot catch it.
+- The duration is checked between the steps: a single XPath expression over a large document (such as nested `//` steps in predicates) runs to its end before the transformation stops.
 
 Lower the limits when the stylesheets or the documents come from an untrusted source.
 
 ## Supported features
 
-The stylesheets support XSLT 1.0: template rules, modes, priorities and import precedence, named templates and
-parameters, variables and result tree fragments, keys, `xsl:number`, `xsl:sort`, `format-number()` and
-`xsl:decimal-format`, attribute sets, `xsl:namespace-alias`, `xsl:strip-space`, and the forwards-compatible processing
-with `xsl:fallback`. The `node-set()` and `object-type()` functions of EXSLT (`http://exslt.org/common`) are supported, as
-in the browsers. A transformation that fails (a static error of the stylesheet, `xsl:message terminate="yes"`, an unknown
-function that is called) throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`.
+The stylesheets support XSLT 1.0: template rules, modes, priorities and import precedence, named templates and parameters, variables and result tree fragments, keys, `xsl:number`, `xsl:sort`, `format-number()` and `xsl:decimal-format`, attribute sets, `xsl:namespace-alias`, `xsl:strip-space`, and the forwards-compatible processing with `xsl:fallback`. The `node-set()` and `object-type()` functions of EXSLT (`http://exslt.org/common`) are supported, as in the browsers. A transformation that fails (a static error of the stylesheet, `xsl:message terminate="yes"`, an unknown function that is called) throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is `OperationError`.
 
 The differences with the browsers:
 
 - `disable-output-escaping` is ignored, as in Firefox: the result is a tree, not text.
-- The `lang` attributes of `xsl:sort` and `xsl:number` are ignored: the text sort keys are compared by code point, the
-  case is only used to order the strings that differ by case.
+- The `lang` attributes of `xsl:sort` and `xsl:number` are ignored: the text sort keys are compared by code point, the case is only used to order the strings that differ by case.
 - `unparsed-entity-uri()` returns an empty string.
 - A recursion of more than 3000 nested templates is an error, as in libxslt.
 
-The stylesheets are interpreted: the expressions and the patterns are evaluated by System.Xml.XPath over the DOM, as
-[Document.Evaluate](cref:Meziantou.Framework.WebPlatform.Dom.Document.Evaluate) does. The transformations do not generate code, so they work in the applications compiled with native
-AOT, and a recursion that does not end is an error, not a crash of the process (`XslCompiledTransform` compiles the
-stylesheets to IL, which requires dynamic code, and overflows the stack in such a recursion).
+The stylesheets are interpreted: the expressions and the patterns are evaluated by System.Xml.XPath over the DOM, as [Document.Evaluate](cref:Meziantou.Framework.WebPlatform.Dom.Document.Evaluate) does. The transformations do not generate code, so they work in the applications compiled with native AOT, and a recursion that does not end is an error, not a crash of the process (`XslCompiledTransform` compiles the stylesheets to IL, which requires dynamic code, and overflows the stack in such a recursion).

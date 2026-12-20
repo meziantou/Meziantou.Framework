@@ -3,8 +3,7 @@ title: Parse errors
 description: Find the lines of a robots.txt file that the parser skipped, and why.
 ---
 
-The parser is lenient: it never throws on the content of a file. A line it cannot use is skipped, and recorded in
-[ParseErrors](cref:Meziantou.Framework.RobotsTxt.RobotsFile.ParseErrors) so you can audit the file:
+The parser is lenient: it never throws on the content of a file. A line it cannot use is skipped, and recorded in [ParseErrors](cref:Meziantou.Framework.RobotsTxt.RobotsFile.ParseErrors) so you can audit the file:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_ParseErrors;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,8 +18,7 @@ Assert.Equal(["2: UnknownDirective => Host: example.com", "3: MalformedLine => t
 ```
 <!-- endref -->
 
-Each [RobotsParseError](cref:Meziantou.Framework.RobotsTxt.RobotsParseError) has the 1-based [LineNumber](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.LineNumber), the raw text of the [Line](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.Line) (comment and whitespace included),
-and the [Kind](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.Kind) of problem:
+Each [RobotsParseError](cref:Meziantou.Framework.RobotsTxt.RobotsParseError) has the 1-based [LineNumber](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.LineNumber), the raw text of the [Line](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.Line) (comment and whitespace included), and the [Kind](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.Kind) of problem:
 
 | Kind | Cause |
 | --- | --- |
@@ -32,8 +30,7 @@ and the [Kind](cref:Meziantou.Framework.RobotsTxt.RobotsParseError.Kind) of prob
 
 ## Invalid crawl delays
 
-A `Crawl-delay` value is a number of seconds, with an optional decimal part (`1.5`). A value that is not a
-non-negative number, or that is too large for a `TimeSpan`, is reported and ignored:
+A `Crawl-delay` value is a number of seconds, with an optional decimal part (`1.5`). A value that is not a non-negative number, or that is too large for a `TimeSpan`, is reported and ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_InvalidCrawlDelay;format=md-fenced-code-block;dedent=true -->
 ```csharp

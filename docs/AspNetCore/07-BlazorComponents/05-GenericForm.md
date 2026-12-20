@@ -3,8 +3,7 @@ title: Generated forms
 description: Generate the editors of a form from the properties of a model, control labels, order and editors with attributes, and customize the layout.
 ---
 
-[GenericForm\<TModel\>](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}) generates a label, an editor and a validation message for each property of a model. Put it in
-an `EditForm`:
+[GenericForm\<TModel\>](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}) generates a label, an editor and a validation message for each property of a model. Put it in an `EditForm`:
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/GenericFormExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -61,18 +60,15 @@ an `EditForm`:
 ```
 <!-- endref -->
 
-- `@bind-Model` (or [Model](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.Model) and [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged)) gives the instance to edit. [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged) is raised each time a field
-  changes.
+- `@bind-Model` (or [Model](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.Model) and [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged)) gives the instance to edit. [ModelChanged](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.ModelChanged) is raised each time a field changes.
 - [EditorClass](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EditorClass) is the CSS class of every editor, such as `form-control`.
-- [EnableFieldValidation](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EnableFieldValidation) (`true` by default) renders a `ValidationMessage` after each editor. The validation messages
-  need the `EditContext` of an `EditForm`.
+- [EnableFieldValidation](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EnableFieldValidation) (`true` by default) renders a `ValidationMessage` after each editor. The validation messages need the `EditContext` of an `EditForm`.
 
 The form edits the instance in place: a property of `contact` is updated as soon as the user changes its editor.
 
 ## Which properties become fields
 
-Every public instance property with a setter becomes a field, including inherited ones. A property is left out when it
-has no setter or has `[Editable(false)]`.
+Every public instance property with a setter becomes a field, including inherited ones. A property is left out when it has no setter or has `[Editable(false)]`.
 
 | Attribute | Effect |
 | --- | --- |
@@ -83,14 +79,11 @@ has no setter or has `[Editable(false)]`.
 | `[Editable(false)]` | Removes the field |
 | `[Editor(typeof(MyEditor), typeof(InputBase<>))]` | Uses `MyEditor` as the editor |
 
-To localize the label, the prompt and the description, set `ResourceType` on `[Display]`, or derive from
-`DisplayNameAttribute` or `DescriptionAttribute` and override `DisplayName` or `Description`. The texts are resolved in
-the current UI culture each time the form renders.
+To localize the label, the prompt and the description, set `ResourceType` on `[Display]`, or derive from `DisplayNameAttribute` or `DescriptionAttribute` and override `DisplayName` or `Description`. The texts are resolved in the current UI culture each time the form renders.
 
 ## Which editor is used
 
-The editor comes from an `[Editor]` attribute on the property, then from an `[Editor]` attribute on the type of the
-property, then from the property type:
+The editor comes from an `[Editor]` attribute on the property, then from an `[Editor]` attribute on the type of the property, then from the property type:
 
 | Property type | Editor |
 | --- | --- |
@@ -105,13 +98,11 @@ property, then from the property type:
 
 Nullable value types (`int?`, `DateTime?`, `Guid?`, enums) get the same editor as the type they wrap.
 
-The editor of an `[Editor]` attribute is any component that derives from `InputBase<T>`, for the type of the property.
-It receives `Value`, `ValueChanged`, `ValueExpression`, `id`, `class` and `placeholder`.
+The editor of an `[Editor]` attribute is any component that derives from `InputBase<T>`, for the type of the property. It receives `Value`, `ValueChanged`, `ValueExpression`, `id`, `class` and `placeholder`.
 
 ## Customize the layout
 
-By default, each field renders a `<div>` with the `<label>`, the editor and the validation message. [FieldTemplate](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.FieldTemplate)
-renders each field yourself; its context is a [GenericFormField\<TModel\>](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}):
+By default, each field renders a `<div>` with the `<label>`, the editor and the validation message. [FieldTemplate](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.FieldTemplate) renders each field yourself; its context is a [GenericFormField\<TModel\>](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}):
 
 <!-- ref:../../../samples/BlazorAppSample/Documentation/GenericFormFieldTemplateExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -158,6 +149,4 @@ renders each field yourself; its context is a [GenericFormField\<TModel\>](cref:
 | [FieldValidationTemplate](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.FieldValidationTemplate) | The validation message, or `null` when [EnableFieldValidation](cref:Meziantou.AspNetCore.Components.GenericForm{TModel}.EnableFieldValidation) is `false` |
 | [Property](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.Property), [PropertyType](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.PropertyType), `Value`, [Owner](cref:Meziantou.AspNetCore.Components.GenericFormField{TModel}.Owner) | The property, its type, its current value and the model |
 
-The fields are discovered with reflection over `TModel`, and they are rebuilt only when another model instance is
-assigned. The attributes and the editor of each property are read once per model type and shared by every form, while
-the texts of the attributes are resolved on every render.
+The fields are discovered with reflection over `TModel`, and they are rebuilt only when another model instance is assigned. The attributes and the editor of each property are read once per model type and shared by every form, while the texts of the attributes are resolved on every render.

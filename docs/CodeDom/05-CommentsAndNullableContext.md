@@ -5,9 +5,7 @@ description: Add XML documentation, line comments and nullable annotations to th
 
 ## XML documentation
 
-Types and members have `XmlComments`. [AddSummary](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddSummary), [AddParam](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddParam), [AddTypeParam](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddTypeParam) and [AddReturn](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddReturn) add the common
-elements, and `Add(XElement)` any other element. Statements have `CommentsBefore` and `CommentsAfter`, which write line
-comments:
+Types and members have `XmlComments`. [AddSummary](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddSummary), [AddParam](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddParam), [AddTypeParam](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddTypeParam) and [AddReturn](cref:Meziantou.Framework.CodeDom.XmlCommentCollection.AddReturn) add the common elements, and `Add(XElement)` any other element. Statements have `CommentsBefore` and `CommentsAfter`, which write line comments:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CodeDom_Comments;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,20 +38,13 @@ public string Greet(string name)
 ```
 <!-- endref -->
 
-A [CommentStatement](cref:Meziantou.Framework.CodeDom.CommentStatement) is a comment on its own line among the statements. Expressions, declarations and other code objects
-have `CommentsBefore` and `CommentsAfter` too. The comments of an expression are inline comments (`/* ... */`) by
-default; `Add(text, CommentType)` chooses the kind of each comment.
+A [CommentStatement](cref:Meziantou.Framework.CodeDom.CommentStatement) is a comment on its own line among the statements. Expressions, declarations and other code objects have `CommentsBefore` and `CommentsAfter` too. The comments of an expression are inline comments (`/* ... */`) by default; `Add(text, CommentType)` chooses the kind of each comment.
 
-The text of a comment can come from anywhere: the generator keeps it inside the comment. A line comment and the XML
-documentation start each line of the text with `//` or `///`, and a line ends at every line terminator of C#: CR, LF,
-CRLF, and also U+0085 (next line), U+2028 (line separator) and U+2029 (paragraph separator), which end a comment for the
-compiler although few editors show them as line breaks. An inline comment whose text contains `*/` is written as a line
-comment.
+The text of a comment can come from anywhere: the generator keeps it inside the comment. A line comment and the XML documentation start each line of the text with `//` or `///`, and a line ends at every line terminator of C#: CR, LF, CRLF, and also U+0085 (next line), U+2028 (line separator) and U+2029 (paragraph separator), which end a comment for the compiler although few editors show them as line breaks. An inline comment whose text contains `*/` is written as a line comment.
 
 ## Nullable reference types
 
-Set [NullableContext](cref:Meziantou.Framework.CodeDom.NullableContext) on a compilation unit, a type, a member or a statement to write a `#nullable` directive, and use
-[MakeNullable()](cref:Meziantou.Framework.CodeDom.TypeReference.MakeNullable) to annotate a reference type:
+Set [NullableContext](cref:Meziantou.Framework.CodeDom.NullableContext) on a compilation unit, a type, a member or a statement to write a `#nullable` directive, and use [MakeNullable()](cref:Meziantou.Framework.CodeDom.TypeReference.MakeNullable) to annotate a reference type:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CodeDom_NullableContext;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -78,6 +69,4 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[NullableContext.Enable](cref:Meziantou.Framework.CodeDom.NullableContext.Enable) writes `#nullable enable` and [Disable](cref:Meziantou.Framework.CodeDom.NullableContext.Disable) writes `#nullable disable`. [Default](cref:Meziantou.Framework.CodeDom.NullableContext.Default) writes nothing. On
-a type, a member or a statement, the opposite directive follows the object, so the setting applies to that object
-only.
+[NullableContext.Enable](cref:Meziantou.Framework.CodeDom.NullableContext.Enable) writes `#nullable enable` and [Disable](cref:Meziantou.Framework.CodeDom.NullableContext.Disable) writes `#nullable disable`. [Default](cref:Meziantou.Framework.CodeDom.NullableContext.Default) writes nothing. On a type, a member or a statement, the opposite directive follows the object, so the setting applies to that object only.

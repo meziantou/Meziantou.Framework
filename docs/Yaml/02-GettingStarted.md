@@ -9,12 +9,9 @@ Add the `Meziantou.Framework.Yaml` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Yaml" />
 
-The package also contains the source generator: no other package is needed for
-[source generation](04-SourceGeneration.md).
+The package also contains the source generator: no other package is needed for [source generation](04-SourceGeneration.md).
 
-The examples of this documentation omit the `using` directives. The serializer needs `using Meziantou.Framework.Yaml;`
-and the attributes `using Meziantou.Framework.Yaml.Serialization;`; see [Namespaces](01-Introduction.md#namespaces) for
-the others.
+The examples of this documentation omit the `using` directives. The serializer needs `using Meziantou.Framework.Yaml;` and the attributes `using Meziantou.Framework.Yaml.Serialization;`; see [Namespaces](01-Introduction.md#namespaces) for the others.
 
 ## Serialize a class
 
@@ -64,8 +61,7 @@ Assert.Equal("Sample product", product!.DisplayName);
 ```
 <!-- endref -->
 
-- The public properties are written in their declaration order. [PropertyNamingPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PropertyNamingPolicy) converts their names, here to
-  kebab case; [\[YamlPropertyName\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPropertyNameAttribute) sets the name of one property and wins over the policy.
+- The public properties are written in their declaration order. [PropertyNamingPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PropertyNamingPolicy) converts their names, here to kebab case; [\[YamlPropertyName\]](cref:Meziantou.Framework.Yaml.Serialization.YamlPropertyNameAttribute) sets the name of one property and wins over the policy.
 - The array is written as a block sequence, indented under its key.
 - Reading accepts the same options. A key that matches no property is skipped by default.
 
@@ -89,13 +85,11 @@ Assert.Equal("Sample product", name);
 ```
 <!-- endref -->
 
-A [YamlStream](cref:Meziantou.Framework.Yaml.Nodes.YamlStream) holds every document of the text; each document contains mappings ([YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping)), sequences
-([YamlSequence](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence)) and scalars ([YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue)). See [Document object model](05-DocumentObjectModel.md).
+A [YamlStream](cref:Meziantou.Framework.Yaml.Nodes.YamlStream) holds every document of the text; each document contains mappings ([YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping)), sequences ([YamlSequence](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence)) and scalars ([YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue)). See [Document object model](05-DocumentObjectModel.md).
 
 ## Next steps
 
 - [Serialize and deserialize](03-Serialization/02-SerializeAndDeserialize.md): files, streams and reusable options.
-- [Members and names](03-Serialization/04-MembersAndNames.md) and [Output format](03-Serialization/05-OutputFormat.md):
-  control the YAML you write.
+- [Members and names](03-Serialization/04-MembersAndNames.md) and [Output format](03-Serialization/05-OutputFormat.md): control the YAML you write.
 - [Source generation](04-SourceGeneration.md): serialize without reflection, for NativeAOT and trimming.
 - [Handling errors](08-ErrorHandling.md) and [Reading untrusted YAML](09-UntrustedInput.md).

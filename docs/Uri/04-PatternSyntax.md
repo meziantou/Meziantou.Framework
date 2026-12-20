@@ -3,9 +3,7 @@ title: Pattern syntax
 description: Write URL patterns with named groups, wildcards, regular expressions, modifiers, braces and escapes.
 ---
 
-A pattern is fixed text mixed with groups. The fixed text must appear as is in the URL; each group matches a part of
-the URL and captures it. The syntax is the same in every component, but the pathname and the hostname split their
-values into segments.
+A pattern is fixed text mixed with groups. The fixed text must appear as is in the URL; each group matches a part of the URL and captures it. The syntax is the same in every component, but the pathname and the hostname split their values into segments.
 
 | Syntax | Meaning |
 | --- | --- |
@@ -16,14 +14,11 @@ values into segments.
 | `{...}` | A group of fixed text and groups, to apply a modifier to all of it. |
 | `\` | Makes the next character literal. |
 
-The examples on this page write patterns in C# strings, where a backslash is itself escaped: the pattern `\d+` is the
-C# string `"\\d+"`.
+The examples on this page write patterns in C# strings, where a backslash is itself escaped: the pattern `\d+` is the C# string `"\\d+"`.
 
 ## Named groups
 
-`:name` captures a segment: in the pathname, the text up to the next `/`; in the hostname, the text up to the next
-`.`. In the other components, it captures any text. A named group matches at least one character, and fixed text can
-follow it in the same segment:
+`:name` captures a segment: in the pathname, the text up to the next `/`; in the hostname, the text up to the next `.`. In the other components, it captures any text. A named group matches at least one character, and fixed text can follow it in the same segment:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/UrlPatternTests.cs;region=UrlPattern_NamedGroups;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,8 +42,7 @@ Two groups of the same component cannot have the same name: [UrlPattern.Create](
 
 ## Wildcards
 
-`*` matches any text, including `/` in the pathname and `.` in the hostname. Groups without a name are numbered in
-the order they appear in the component, from `"0"`:
+`*` matches any text, including `/` in the pathname and `.` in the hostname. Groups without a name are numbered in the order they appear in the component, from `"0"`:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/UrlPatternTests.cs;region=UrlPattern_Wildcards;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -68,8 +62,7 @@ Assert.False(subdomains.IsMatch("https://example.org/v1/users"));
 
 ## Regular expressions
 
-Parentheses hold a regular expression. After a name, it replaces what the named group matches; alone, it is a group
-numbered like a wildcard. [HasRegExpGroups](cref:Meziantou.Framework.UrlPattern.HasRegExpGroups) tells whether a pattern contains one:
+Parentheses hold a regular expression. After a name, it replaces what the named group matches; alone, it is a group numbered like a wildcard. [HasRegExpGroups](cref:Meziantou.Framework.UrlPattern.HasRegExpGroups) tells whether a pattern contains one:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/UrlPatternTests.cs;region=UrlPattern_RegexGroups;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,14 +87,11 @@ Assert.Throws<UrlPatternException>(() => UrlPattern.Create(new UrlPatternInit { 
 ```
 <!-- endref -->
 
-A regular expression is written in ASCII, cannot be empty, and cannot capture: a group inside it starts with `(?:`.
-It runs with the .NET regular expression engine. See [Limitations](08-Limitations.md) before you accept patterns from
-users.
+A regular expression is written in ASCII, cannot be empty, and cannot capture: a group inside it starts with `(?:`. It runs with the .NET regular expression engine. See [Limitations](08-Limitations.md) before you accept patterns from users.
 
 ## Modifiers
 
-A modifier after a group makes it optional (`?`), repeats it one or more times (`+`), or zero or more times (`*`). In
-the pathname, the `/` before the group is part of it, so `/books/:id?` matches `/books` as well as `/books/123`:
+A modifier after a group makes it optional (`?`), repeats it one or more times (`+`), or zero or more times (`*`). In the pathname, the `/` before the group is part of it, so `/books/:id?` matches `/books` as well as `/books/123`:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/UrlPatternTests.cs;region=UrlPattern_Modifiers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -123,8 +113,7 @@ Assert.True(zeroOrMore.IsMatch("https://example.com/files/a/b/c"));
 ```
 <!-- endref -->
 
-The value of a repeated group is the whole text it matched, separators included (`a/b/c`). The value of an optional
-group that matched nothing is `null`.
+The value of a repeated group is the whole text it matched, separators included (`a/b/c`). The value of an optional group that matched nothing is `null`.
 
 ## Braces
 
@@ -158,9 +147,7 @@ Assert.False(pattern.IsMatch("https://example.com/search/books"));
 
 ## How fixed text is compared
 
-A URL is normalized before it is matched: special characters of the path are percent-encoded, the host name is in
-lower case, and the default port of the protocol is removed. The fixed text of a pattern gets the same treatment, so
-you write it the way it reads, and it matches the URL in any of its equivalent spellings:
+A URL is normalized before it is matched: special characters of the path are percent-encoded, the host name is in lower case, and the default port of the protocol is removed. The fixed text of a pattern gets the same treatment, so you write it the way it reads, and it matches the URL in any of its equivalent spellings:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/UrlPatternTests.cs;region=UrlPattern_Canonicalization;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -182,10 +169,8 @@ Assert.True(portPattern.IsMatch("https://example.com/books"));
 <!-- endref -->
 
 - The pattern properties ([Pathname](cref:Meziantou.Framework.UrlPattern.Pathname), [Port](cref:Meziantou.Framework.UrlPattern.Port)…) return the normalized form.
-- A host name written with non-ASCII characters is converted to its ASCII form (`xn--…`). See
-  [Limitations](08-Limitations.md).
-- The text that a group captures is in the normalized form of the URL: a group that matches `café` in a path
-  captures `caf%C3%A9`.
+- A host name written with non-ASCII characters is converted to its ASCII form (`xn--…`). See [Limitations](08-Limitations.md).
+- The text that a group captures is in the normalized form of the URL: a group that matches `café` in a path captures `caf%C3%A9`.
 
 ## Next steps
 

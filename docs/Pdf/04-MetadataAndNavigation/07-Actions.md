@@ -5,8 +5,7 @@ description: Read and set what viewers do when a link is clicked, a bookmark is 
 
 ## Set actions
 
-An action is what a viewer does on an event: go to a page, open a URI, run a script, reset a form... The static methods
-of [PdfAction](cref:Meziantou.Framework.Pdf.PdfAction) create them, and the objects that have actions take them:
+An action is what a viewer does on an event: go to a page, open a URI, run a script, reset a form... The static methods of [PdfAction](cref:Meziantou.Framework.Pdf.PdfAction) create them, and the objects that have actions take them:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfNavigationTests.cs;region=Pdf_Actions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,19 +50,12 @@ document.Outlines.Add("Reset").Action = PdfAction.ResetForm();
 | A widget, such as a push button | [PdfWidgetAnnotation.Action](cref:Meziantou.Framework.Pdf.PdfWidgetAnnotation.Action) |
 | An annotation, when the mouse enters it, it gets the focus... | [PdfAnnotation.AdditionalActions](cref:Meziantou.Framework.Pdf.PdfAnnotation.AdditionalActions) |
 
-- The additional actions are indexed by [PdfActionTrigger](cref:Meziantou.Framework.Pdf.PdfActionTrigger); [SupportedTriggers](cref:Meziantou.Framework.Pdf.PdfAdditionalActions.SupportedTriggers) lists the events of the
-  object, and [Triggers](cref:Meziantou.Framework.Pdf.PdfAdditionalActions.Triggers) those that have an action. Setting `null` removes an action.
-- A link or a bookmark has a destination or an action: setting one removes the other. The destination of a link, or
-  of the open action, is read as a [PdfGoToAction](cref:Meziantou.Framework.Pdf.PdfGoToAction).
+- The additional actions are indexed by [PdfActionTrigger](cref:Meziantou.Framework.Pdf.PdfActionTrigger); [SupportedTriggers](cref:Meziantou.Framework.Pdf.PdfAdditionalActions.SupportedTriggers) lists the events of the object, and [Triggers](cref:Meziantou.Framework.Pdf.PdfAdditionalActions.Triggers) those that have an action. Setting `null` removes an action.
+- A link or a bookmark has a destination or an action: setting one removes the other. The destination of a link, or of the open action, is read as a [PdfGoToAction](cref:Meziantou.Framework.Pdf.PdfGoToAction).
 - An action that refers to the pages or the layers of another document is refused.
 
 ## Read the actions of a file
 
-Each action is an instance of the class of its type: [PdfGoToAction](cref:Meziantou.Framework.Pdf.PdfGoToAction), [PdfGoToRemoteAction](cref:Meziantou.Framework.Pdf.PdfGoToRemoteAction),
-[PdfGoToEmbeddedAction](cref:Meziantou.Framework.Pdf.PdfGoToEmbeddedAction), [PdfLaunchAction](cref:Meziantou.Framework.Pdf.PdfLaunchAction), [PdfUriAction](cref:Meziantou.Framework.Pdf.PdfUriAction), [PdfNamedAction](cref:Meziantou.Framework.Pdf.PdfNamedAction),
-[PdfSubmitFormAction](cref:Meziantou.Framework.Pdf.PdfSubmitFormAction), [PdfResetFormAction](cref:Meziantou.Framework.Pdf.PdfResetFormAction), [PdfImportDataAction](cref:Meziantou.Framework.Pdf.PdfImportDataAction), [PdfHideAction](cref:Meziantou.Framework.Pdf.PdfHideAction),
-[PdfSetOptionalContentStateAction](cref:Meziantou.Framework.Pdf.PdfSetOptionalContentStateAction) and [PdfJavaScriptAction](cref:Meziantou.Framework.Pdf.PdfJavaScriptAction). The threads, sounds, movies, renditions, transitions,
-3D views and rich media are [PdfUnknownAction](cref:Meziantou.Framework.Pdf.PdfUnknownAction): read their [Dictionary](cref:Meziantou.Framework.Pdf.PdfAction.Dictionary).
+Each action is an instance of the class of its type: [PdfGoToAction](cref:Meziantou.Framework.Pdf.PdfGoToAction), [PdfGoToRemoteAction](cref:Meziantou.Framework.Pdf.PdfGoToRemoteAction), [PdfGoToEmbeddedAction](cref:Meziantou.Framework.Pdf.PdfGoToEmbeddedAction), [PdfLaunchAction](cref:Meziantou.Framework.Pdf.PdfLaunchAction), [PdfUriAction](cref:Meziantou.Framework.Pdf.PdfUriAction), [PdfNamedAction](cref:Meziantou.Framework.Pdf.PdfNamedAction), [PdfSubmitFormAction](cref:Meziantou.Framework.Pdf.PdfSubmitFormAction), [PdfResetFormAction](cref:Meziantou.Framework.Pdf.PdfResetFormAction), [PdfImportDataAction](cref:Meziantou.Framework.Pdf.PdfImportDataAction), [PdfHideAction](cref:Meziantou.Framework.Pdf.PdfHideAction), [PdfSetOptionalContentStateAction](cref:Meziantou.Framework.Pdf.PdfSetOptionalContentStateAction) and [PdfJavaScriptAction](cref:Meziantou.Framework.Pdf.PdfJavaScriptAction). The threads, sounds, movies, renditions, transitions, 3D views and rich media are [PdfUnknownAction](cref:Meziantou.Framework.Pdf.PdfUnknownAction): read their [Dictionary](cref:Meziantou.Framework.Pdf.PdfAction.Dictionary).
 
-[Next](cref:Meziantou.Framework.Pdf.PdfAction.Next) reads the actions that follow an action. The sequence is bounded: an action reached twice ends it.
-To run the scripts of the form fields, see [Form scripts](../05-ReadingAndModifying/10-FormScripts.md).
+[Next](cref:Meziantou.Framework.Pdf.PdfAction.Next) reads the actions that follow an action. The sequence is bounded: an action reached twice ends it. To run the scripts of the form fields, see [Form scripts](../05-ReadingAndModifying/10-FormScripts.md).

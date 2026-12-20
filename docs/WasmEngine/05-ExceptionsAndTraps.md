@@ -49,13 +49,6 @@ Assert.Equal(WasmTrapKind.Other, trap.TrapKind);
 
 They derive from [WasmException](cref:Meziantou.Framework.WasmEngine.WasmException).
 
-- [TrapKind](cref:Meziantou.Framework.WasmEngine.WasmTrapException.TrapKind) is
-  [StackOverflow](cref:Meziantou.Framework.WasmEngine.WasmTrapKind.StackOverflow) when the recursion exceeds
-  [MaxStackSize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxStackSize).
-- The [Exception](cref:Meziantou.Framework.WasmEngine.WasmThrowException.Exception) of a
-  [WasmThrowException](cref:Meziantou.Framework.WasmEngine.WasmThrowException) gives the tag and the values of the
-  WebAssembly exception. A host function throws one with an exception of
-  [CreateException](cref:Meziantou.Framework.WasmEngine.WasmStore.CreateException): the module can catch it.
-- Any other exception of a host function, or of
-  [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt), stops the execution and is
-  thrown as is by the call into WebAssembly: WebAssembly cannot catch it.
+- [TrapKind](cref:Meziantou.Framework.WasmEngine.WasmTrapException.TrapKind) is [StackOverflow](cref:Meziantou.Framework.WasmEngine.WasmTrapKind.StackOverflow) when the recursion exceeds [MaxStackSize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxStackSize).
+- The [Exception](cref:Meziantou.Framework.WasmEngine.WasmThrowException.Exception) of a [WasmThrowException](cref:Meziantou.Framework.WasmEngine.WasmThrowException) gives the tag and the values of the WebAssembly exception. A host function throws one with an exception of [CreateException](cref:Meziantou.Framework.WasmEngine.WasmStore.CreateException): the module can catch it.
+- Any other exception of a host function, or of [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt), stops the execution and is thrown as is by the call into WebAssembly: WebAssembly cannot catch it.

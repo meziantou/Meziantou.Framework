@@ -3,8 +3,7 @@ title: Passing arguments
 description: Declare the arguments of a template and pass them by position or by name, including values of your own types.
 ---
 
-A template receives values through arguments. Each argument is a parameter of the generated C# method: declare it with
-its name and its type, then pass the values when you run the template.
+A template receives values through arguments. Each argument is a parameter of the generated C# method: declare it with its name and its type, then pass the values when you run the template.
 
 ## Pass values by position
 
@@ -20,13 +19,11 @@ Assert.Equal("Hello Meziantou!", result);
 ```
 <!-- endref -->
 
-The number and the types of the values must match the arguments: otherwise, the call throws the exception of the .NET
-reflection API (`TargetParameterCountException`, `ArgumentException`).
+The number and the types of the values must match the arguments: otherwise, the call throws the exception of the .NET reflection API (`TargetParameterCountException`, `ArgumentException`).
 
 ## Pass values by name
 
-`Run(IReadOnlyDictionary<string, object?>)` matches the values to the arguments by name, with the comparer of the
-dictionary. The keys that match no argument are ignored:
+`Run(IReadOnlyDictionary<string, object?>)` matches the values to the arguments by name, with the comparer of the dictionary. The keys that match no argument are ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_NamedParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,9 +43,7 @@ Assert.Equal("Hello Meziantou!", result);
 ```
 <!-- endref -->
 
-An argument that has no value in the dictionary gets the default value of its type (`null`, `0`, `false`, …). Set
-[ThrowOnMissingArgument](cref:Meziantou.Framework.Templating.Template.ThrowOnMissingArgument) to get a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException) that names the argument instead, so that a typo in a key does not
-silently produce a wrong document:
+An argument that has no value in the dictionary gets the default value of its type (`null`, `0`, `false`, …). Set [ThrowOnMissingArgument](cref:Meziantou.Framework.Templating.Template.ThrowOnMissingArgument) to get a [TemplateException](cref:Meziantou.Framework.Templating.TemplateException) that names the argument instead, so that a typo in a key does not silently produce a wrong document:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_ThrowOnMissingArgument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,8 +60,7 @@ A `null` value in the dictionary is a value: it does not throw.
 
 ## Pass values of your own types
 
-The template is compiled on its own, so it only knows the types of the assemblies it references. To pass a value of a
-type of your application, reference the assembly that declares the type:
+The template is compiled on its own, so it only knows the types of the assemblies it references. To pass a value of a type of your application, reference the assembly that declares the type:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_InvoiceType;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -106,8 +100,7 @@ Assert.Equal("2", result);
 
 ## Arguments without a type
 
-An argument declared without a type is `dynamic`: the template accepts any value, and resolves its members when it
-runs:
+An argument declared without a type is `dynamic`: the template accepts any value, and resolves its members when it runs:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_DynamicParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -119,6 +112,4 @@ Assert.Equal("Value: 42", result);
 ```
 <!-- endref -->
 
-Prefer typed arguments. With `dynamic`, a mistake in a member name is reported when the template runs instead of when it
-is compiled, each call is slower, and the compiled template can never be unloaded. See
-[Compilation and memory](08-CompilationAndMemory.md).
+Prefer typed arguments. With `dynamic`, a mistake in a member name is reported when the template runs instead of when it is compiled, each call is slower, and the compiled template can never be unloaded. See [Compilation and memory](08-CompilationAndMemory.md).

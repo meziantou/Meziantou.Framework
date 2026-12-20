@@ -29,8 +29,7 @@ public static void DrawImage(string imagePath, string outputPath)
 
 ![A landscape picture with rounded transparent corners on a light blue background, and a smaller copy of it](images/DrawImage.png)
 
-- The image fills the rectangle it is drawn in: compute the width or the height from [Width](cref:Meziantou.Framework.Pdf.PdfImage.Width) and [Height](cref:Meziantou.Framework.Pdf.PdfImage.Height), its size in
-  pixels, to keep its aspect ratio.
+- The image fills the rectangle it is drawn in: compute the width or the height from [Width](cref:Meziantou.Framework.Pdf.PdfImage.Width) and [Height](cref:Meziantou.Framework.Pdf.PdfImage.Height), its size in pixels, to keep its aspect ratio.
 - An image drawn several times, on one page or on several, is stored once in the file.
 - A [PdfImage](cref:Meziantou.Framework.Pdf.PdfImage) does not belong to a document and is thread-safe: each document that uses it gets its own copy.
 
@@ -44,20 +43,15 @@ public static void DrawImage(string imagePath, string outputPath)
 | `PdfImage.FromImageAsJpeg(image, encoder)` | The first frame of an [Image](cref:Meziantou.Framework.Imaging.Image), compressed as JPEG: see [Photos](#photos) |
 
 - A JPEG file is kept as it is: it is not decoded and compressed again, so no quality is lost.
-- The other images are stored as gray or RGB samples of 8 or 16 bits, compressed without loss. The save applies the PNG
-  predictors to the samples when they make them smaller, as they do for most photos and gradients. Their transparent pixels
-  become a soft mask ([HasSoftMask](cref:Meziantou.Framework.Pdf.PdfImage.HasSoftMask)), so the page shows through them as in the example.
+- The other images are stored as gray or RGB samples of 8 or 16 bits, compressed without loss. The save applies the PNG predictors to the samples when they make them smaller, as they do for most photos and gradients. Their transparent pixels become a soft mask ([HasSoftMask](cref:Meziantou.Framework.Pdf.PdfImage.HasSoftMask)), so the page shows through them as in the example.
 - The ICC profile of an image is kept, so that its colors are shown as they were meant.
-- [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) throws `ArgumentException` for an image with floating-point pixels: convert it to an integer pixel format
-  first.
+- [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) throws `ArgumentException` for an image with floating-point pixels: convert it to an integer pixel format first.
 
-To resize, crop or convert an image before drawing it, process it with `Meziantou.Framework.Imaging`, then pass it to
-[FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage). A large photo drawn small still stores all its pixels: resize it to the resolution the page needs.
+To resize, crop or convert an image before drawing it, process it with `Meziantou.Framework.Imaging`, then pass it to [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage). A large photo drawn small still stores all its pixels: resize it to the resolution the page needs.
 
 ## Photos
 
-The samples of a photo compressed without loss are large. [FromImageAsJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromImageAsJpeg) compresses the image as JPEG
-instead, with the settings of a [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder) (quality, chroma subsampling, progressive coding):
+The samples of a photo compressed without loss are large. [FromImageAsJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromImageAsJpeg) compresses the image as JPEG instead, with the settings of a [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder) (quality, chroma subsampling, progressive coding):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_FromImageAsJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,13 +70,11 @@ private static void DrawPhotoAsJpeg(Image photo, string outputPath)
 - JPEG loses details, and blurs sharp edges: keep [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage) for drawings, screenshots and text.
 - The samples of 16 bits are rounded to 8 bits, the precision of JPEG in PDF.
 - The transparent pixels still become a soft mask, compressed without loss, and the ICC profile of the image is kept.
-- A JPEG file you already have is better drawn with [Load](cref:Meziantou.Framework.Pdf.PdfImage.Load) or [FromJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromJpeg): it is kept as it is, without
-  a second loss.
+- A JPEG file you already have is better drawn with [Load](cref:Meziantou.Framework.Pdf.PdfImage.Load) or [FromJpeg](cref:Meziantou.Framework.Pdf.PdfImage.FromJpeg): it is kept as it is, without a second loss.
 
 ## Black and white images
 
-A scan, a fax or a line drawing has one bit per pixel. [FromBilevel](cref:Meziantou.Framework.Pdf.PdfImage.FromBilevel) stores it in one bit per pixel with a compression
-made for such images, which is much smaller than the gray samples of [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage):
+A scan, a fax or a line drawing has one bit per pixel. [FromBilevel](cref:Meziantou.Framework.Pdf.PdfImage.FromBilevel) stores it in one bit per pixel with a compression made for such images, which is much smaller than the gray samples of [FromImage](cref:Meziantou.Framework.Pdf.PdfImage.FromImage):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=PdfImage_FromBilevel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -96,8 +88,7 @@ var data = document.ToByteArray();
 ```
 <!-- endref -->
 
-The pixels are the rows of the image from top to bottom, each of `(width + 7) / 8` bytes, the most significant bit of
-a byte first: a set bit is a black pixel. The bits after the last pixel of a row are ignored.
+The pixels are the rows of the image from top to bottom, each of `(width + 7) / 8` bytes, the most significant bit of a byte first: a set bit is a black pixel. The bits after the last pixel of a row are ignored.
 
 | [PdfBilevelCompression](cref:Meziantou.Framework.Pdf.PdfBilevelCompression) | Stores |
 | --- | --- |
@@ -105,7 +96,5 @@ a byte first: a set bit is a black pixel. The bits after the last pixel of a row
 | [Jbig2](cref:Meziantou.Framework.Pdf.PdfBilevelCompression.Jbig2) | JBIG2 arithmetic coding (`JBIG2Decode`, PDF 1.4): usually smaller, especially for dithered images and halftones |
 | [Flate](cref:Meziantou.Framework.Pdf.PdfBilevelCompression.Flate) | The rows of bits compressed with `FlateDecode` |
 
-- Every compression is lossless: a reader shows the pixels of the image. The JBIG2 image is one generic region; the
-  symbol coding of text, which some encoders use to replace similar glyphs by one another, is not used.
-- The image is compressed when [FromBilevel](cref:Meziantou.Framework.Pdf.PdfImage.FromBilevel) is called. Group 4 coding supports images of up to 1048576 pixels per
-  row.
+- Every compression is lossless: a reader shows the pixels of the image. The JBIG2 image is one generic region; the symbol coding of text, which some encoders use to replace similar glyphs by one another, is not used.
+- The image is compressed when [FromBilevel](cref:Meziantou.Framework.Pdf.PdfImage.FromBilevel) is called. Group 4 coding supports images of up to 1048576 pixels per row.

@@ -3,8 +3,7 @@ title: Schemas
 description: Choose how untagged scalars such as yes, 0x10 or ~ are resolved, and write YAML that JSON-schema readers accept.
 ---
 
-A plain scalar has no type in the YAML text: a schema decides whether `true`, `0x10`, `~` or `yes` is a boolean, a
-number, null or a string. YAML 1.2 defines three schemas, and the library adds one:
+A plain scalar has no type in the YAML text: a schema decides whether `true`, `0x10`, `~` or `yes` is a boolean, a number, null or a string. YAML 1.2 defines three schemas, and the library adds one:
 
 | [YamlSchemaKind](cref:Meziantou.Framework.Yaml.YamlSchemaKind) | Resolves |
 | --- | --- |
@@ -15,9 +14,7 @@ number, null or a string. YAML 1.2 defines three schemas, and the library adds o
 
 ## Apply a schema when reading
 
-By default, the built-in converters use a fast and permissive reader, whatever the schema: it accepts the core
-spellings of null, booleans, `.inf` and `.nan`, and also binary integers and [digit separators](#digit-separators). Set
-`UseSchema = true` to apply the rules of the selected schema instead:
+By default, the built-in converters use a fast and permissive reader, whatever the schema: it accepts the core spellings of null, booleans, `.inf` and `.nan`, and also binary integers and [digit separators](#digit-separators). Set `UseSchema = true` to apply the rules of the selected schema instead:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/SchemaTests.cs;region=YamlSchemaKind_Extended;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,19 +25,13 @@ Assert.True(values!["enabled"] is true); // true, not "yes"
 ```
 <!-- endref -->
 
-With `Schema = YamlSchemaKind.Json` and `UseSchema = true`, a plain scalar that is not `null`, `true`, `false` or a JSON
-number throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException): `name: text` is rejected, while `"name": "text"` is accepted.
+With `Schema = YamlSchemaKind.Json` and `UseSchema = true`, a plain scalar that is not `null`, `true`, `false` or a JSON number throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException): `name: text` is rejected, while `"name": "text"` is accepted.
 
-An explicit `!!null`, `!!bool`, `!!int` or `!!float` tag is honored when reading into `object`, and a scalar that does
-not match its tag throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). With `UseSchema = true`, the
-numeric types and the numeric values of the enums honor it too: `!!str 2` is a string, which is not read as a number
-unless the member [allows it](06-ReadingBehavior.md#numbers-in-strings).
+An explicit `!!null`, `!!bool`, `!!int` or `!!float` tag is honored when reading into `object`, and a scalar that does not match its tag throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). With `UseSchema = true`, the numeric types and the numeric values of the enums honor it too: `!!str 2` is a string, which is not read as a number unless the member [allows it](06-ReadingBehavior.md#numbers-in-strings).
 
 ## Digit separators
 
-The permissive reader and the extended schema ignore the underscores of a number where
-[YAML 1.1](https://yaml.org/type/int.html) does: after its first digit (`1_000`, `1__0`, `1_`), or after its base
-prefix (`0x_0A_74_AE`). An underscore elsewhere makes the text a string, which a numeric type rejects:
+The permissive reader and the extended schema ignore the underscores of a number where [YAML 1.1](https://yaml.org/type/int.html) does: after its first digit (`1_000`, `1__0`, `1_`), or after its base prefix (`0x_0A_74_AE`). An underscore elsewhere makes the text a string, which a numeric type rejects:
 
 | Text | Read as |
 | --- | --- |
@@ -54,18 +45,10 @@ The core and JSON schemas, which follow YAML 1.2, have no digit separators.
 
 ## Write JSON-compatible YAML
 
-With `Schema = YamlSchemaKind.Json`, the writer double-quotes every scalar that is not null, a boolean or a number:
-strings, keys, enum values, dates. The special floating-point values are written with an explicit `!!float` tag.
+With `Schema = YamlSchemaKind.Json`, the writer double-quotes every scalar that is not null, a boolean or a number: strings, keys, enum values, dates. The special floating-point values are written with an explicit `!!float` tag.
 
-Whatever the schema, a `double`, `float` or `Half` value is written so that it reads back as a floating-point number,
-and a string that the reader would take for another type is quoted: see
-[Strings that look like other values](05-OutputFormat.md#strings-that-look-like-other-values).
+Whatever the schema, a `double`, `float` or `Half` value is written so that it reads back as a floating-point number, and a string that the reader would take for another type is quoted: see [Strings that look like other values](05-OutputFormat.md#strings-that-look-like-other-values).
 
 ## Schema classes
 
-The schema classes [FailsafeSchema](cref:Meziantou.Framework.Yaml.Schemas.FailsafeSchema), [JsonSchema](cref:Meziantou.Framework.Yaml.Schemas.JsonSchema), [CoreSchema](cref:Meziantou.Framework.Yaml.Schemas.CoreSchema) and [ExtendedSchema](cref:Meziantou.Framework.Yaml.Schemas.ExtendedSchema), in the
-[Meziantou.Framework.Yaml.Schemas](cref:Meziantou.Framework.Yaml.Schemas) namespace, derive from [SchemaBase](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase) and implement [IYamlSchema](cref:Meziantou.Framework.Yaml.Schemas.IYamlSchema). They expand and
-shorten tags, hold the rules that resolve scalars, and register tags. A [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) of the
-[document object model](../05-DocumentObjectModel.md) takes one to choose the tag of its value. To build another schema,
-derive from one of them and override [PrepareScalarRules](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase.PrepareScalarRules). The serializer itself selects its schema with
-[YamlSchemaKind](cref:Meziantou.Framework.Yaml.YamlSchemaKind).
+The schema classes [FailsafeSchema](cref:Meziantou.Framework.Yaml.Schemas.FailsafeSchema), [JsonSchema](cref:Meziantou.Framework.Yaml.Schemas.JsonSchema), [CoreSchema](cref:Meziantou.Framework.Yaml.Schemas.CoreSchema) and [ExtendedSchema](cref:Meziantou.Framework.Yaml.Schemas.ExtendedSchema), in the [Meziantou.Framework.Yaml.Schemas](cref:Meziantou.Framework.Yaml.Schemas) namespace, derive from [SchemaBase](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase) and implement [IYamlSchema](cref:Meziantou.Framework.Yaml.Schemas.IYamlSchema). They expand and shorten tags, hold the rules that resolve scalars, and register tags. A [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) of the [document object model](../05-DocumentObjectModel.md) takes one to choose the tag of its value. To build another schema, derive from one of them and override [PrepareScalarRules](cref:Meziantou.Framework.Yaml.Schemas.SchemaBase.PrepareScalarRules). The serializer itself selects its schema with [YamlSchemaKind](cref:Meziantou.Framework.Yaml.YamlSchemaKind).

@@ -3,9 +3,7 @@ title: Supported formats
 description: The formats the library reads and writes, how it detects them, which extension selects which encoder, and how to choose one.
 ---
 
-The library reads every format below with its own managed codecs, and writes all of them. This
-group has one
-page per format: what is read, what is written, how to save with its encoder and its options, and the pitfalls.
+The library reads every format below with its own managed codecs, and writes all of them. This group has one page per format: what is read, what is written, how to save with its encoder and its options, and the pitfalls.
 
 ## Support matrix
 
@@ -35,24 +33,15 @@ page per format: what is read, what is written, how to save with its encoder and
 | [Cineon](23-Cineon.md) | 10-bit (and 1 to 16-bit) RGB and gray film scans | RGB or gray, 8, 10 or 16 bits, the header of the source | No |
 | [KTX 2.0](24-Ktx2.md) | GPU textures: levels, layers, cube faces and slices; uncompressed, BCn, ETC2, EAC, ASTC, ETC1S and UASTC; Zstandard and ZLIB | Uncompressed, BCn, ETC2, EAC and ASTC LDR, generated mip levels, cube maps and arrays; ZLIB | Read (`KTXanimData`), and every subresource as an entry |
 
-What a format cannot store is never dropped silently: saving an animation as JPEG, transparency to a format without
-it, 16-bit samples to an 8-bit format or metadata the format has no place for throws an
-[UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), unless a setting of the encoder allows the conversion. See
-[Saving images](../05-LoadingAndSaving/04-SavingImages.md). What the codecs do not support is listed in
-[Limitations](../12-Limitations.md).
+What a format cannot store is never dropped silently: saving an animation as JPEG, transparency to a format without it, 16-bit samples to an 8-bit format or metadata the format has no place for throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), unless a setting of the encoder allows the conversion. See [Saving images](../05-LoadingAndSaving/04-SavingImages.md). What the codecs do not support is listed in [Limitations](../12-Limitations.md).
 
 ## Detection by content
 
-[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load), [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) and the readers detect the format from the first bytes of the data, never from the file
-name: a PNG file named `photo.jpg` loads as a PNG. [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) returns the format of a prefix of the data, and
-needs [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes to recognize every format: TGA has no signature, so it is
-recognized from its whole header, and checked last. Data that no format recognizes throws an
-[UnknownImageFormatException](cref:Meziantou.Framework.Imaging.UnknownImageFormatException). See [Identifying images](../05-LoadingAndSaving/03-IdentifyingImages.md).
+[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load), [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) and the readers detect the format from the first bytes of the data, never from the file name: a PNG file named `photo.jpg` loads as a PNG. [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) returns the format of a prefix of the data, and needs [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes to recognize every format: TGA has no signature, so it is recognized from its whole header, and checked last. Data that no format recognizes throws an [UnknownImageFormatException](cref:Meziantou.Framework.Imaging.UnknownImageFormatException). See [Identifying images](../05-LoadingAndSaving/03-IdentifyingImages.md).
 
 ## Extensions of `Save(path)`
 
-`Save(path)` without an encoder selects the encoder from the extension, with its default settings.
-`Save(stream, encoder)` always needs an encoder.
+`Save(path)` without an encoder selects the encoder from the extension, with its default settings. `Save(stream, encoder)` always needs an encoder.
 
 | Extension | Encoder | Output |
 | --- | --- | --- |
@@ -86,38 +75,21 @@ recognized from its whole header, and checked last. Data that no format recogniz
 | `.cin` | [CineonEncoder](cref:Meziantou.Framework.Imaging.Formats.CineonEncoder) | 10-bit Cineon (16-bit for 16-bit pixels) |
 | `.dds` | [DdsEncoder](cref:Meziantou.Framework.Imaging.Formats.DdsEncoder) | Uncompressed DDS at the depth of the pixels |
 | `.ktx2` | [Ktx2Encoder](cref:Meziantou.Framework.Imaging.Formats.Ktx2Encoder) | Uncompressed KTX 2.0 at the depth of the pixels |
-Any other extension throws an `ArgumentException`, including `.jpx` and `.jpf` (JPEG 2000): those files are read, not
-written. Note that WebP, AVIF, HEIC, JPEG XL and JPEG 2000 are lossless by default, which makes large
-files from photos: pass an encoder with lossy compression for them.
+Any other extension throws an `ArgumentException`, including `.jpx` and `.jpf` (JPEG 2000): those files are read, not written. Note that WebP, AVIF, HEIC, JPEG XL and JPEG 2000 are lossless by default, which makes large files from photos: pass an encoder with lossy compression for them.
 
 ## Choosing a format
 
-- **Photos**: JPEG is read everywhere. WebP, AVIF and JPEG XL have lossy modes too, usually smaller at the same visual
-  quality; the AVIF and HEIC encoders search longer, and their `Effort` setting trades encoding time for size. HEIC is
-  the format of the photos of phones: read it, and convert it to share it (see
-  [Handling phone photos](../03-Guides/05-HandlePhonePhotos.md)).
-- **Graphics, screenshots, logos and transparency**: PNG, or lossless WebP. An image with few colors gets smaller as
-  an indexed PNG; [PngPixelLayout.Narrowest](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Narrowest) picks the narrowest exact layout from one pass over
-  the pixels, and [PngEncoder.Effort](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Effort) 9 searches the smallest lossless PNG.
-- **Animations**: GIF is read everywhere but has 256 colors per frame and no partial transparency. APNG and lossless
-  WebP keep every color and alpha value; lossy WebP and AVIF image sequences are smaller. See
-  [Processing animated images](../03-Guides/04-ProcessAnimatedImages.md).
-- **High dynamic range**: OpenEXR stores floating-point samples, and so does TIFF; Radiance HDR stores RGBE pixels (8
-  bits of mantissa shared by the three colors), the format of most environment maps; AVIF, HEIC, JPEG XL and 16-bit PNG
-  store HDR samples as integers with their color description. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
-- **Archival and lossless masters**: PNG, TIFF (also for multi-page documents), and JPEG XL or JPEG 2000 in lossless
-  mode, which keep 16-bit samples. A JPEG file can be recompressed to JPEG XL without loss and rebuilt byte for byte
-  (see [JPEG XL](15-JpegXl.md)).
+- **Photos**: JPEG is read everywhere. WebP, AVIF and JPEG XL have lossy modes too, usually smaller at the same visual quality; the AVIF and HEIC encoders search longer, and their `Effort` setting trades encoding time for size. HEIC is the format of the photos of phones: read it, and convert it to share it (see [Handling phone photos](../03-Guides/05-HandlePhonePhotos.md)).
+- **Graphics, screenshots, logos and transparency**: PNG, or lossless WebP. An image with few colors gets smaller as an indexed PNG; [PngPixelLayout.Narrowest](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Narrowest) picks the narrowest exact layout from one pass over the pixels, and [PngEncoder.Effort](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Effort) 9 searches the smallest lossless PNG.
+- **Animations**: GIF is read everywhere but has 256 colors per frame and no partial transparency. APNG and lossless WebP keep every color and alpha value; lossy WebP and AVIF image sequences are smaller. See [Processing animated images](../03-Guides/04-ProcessAnimatedImages.md).
+- **High dynamic range**: OpenEXR stores floating-point samples, and so does TIFF; Radiance HDR stores RGBE pixels (8 bits of mantissa shared by the three colors), the format of most environment maps; AVIF, HEIC, JPEG XL and 16-bit PNG store HDR samples as integers with their color description. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
+- **Archival and lossless masters**: PNG, TIFF (also for multi-page documents), and JPEG XL or JPEG 2000 in lossless mode, which keep 16-bit samples. A JPEG file can be recompressed to JPEG XL without loss and rebuilt byte for byte (see [JPEG XL](15-JpegXl.md)).
 - **Scanned documents**: a bilevel TIFF with CCITT Group 4 compression.
 - **Icons and cursors**: ICO, CUR and ANI.
-- **Photoshop documents**: PSD and PSB files are read (their composite image) and written as flat documents, which
-  Photoshop opens; the layers of a document are not read.
-- **Raw photos**: DNG files are rendered to linear light; an image saved as DNG is linear raw data that raw converters
-  open, not the mosaic of a sensor.
-- **Tooling, game assets and test fixtures**: QOI, TGA, BMP and Netpbm are simple formats, lossless by default. The
-  block-compressed textures of game engines are DDS files: the library reads and writes them, BC1 to BC7 included.
-- **Tooling, game assets and test fixtures**: QOI, TGA, BMP and Netpbm are simple formats, lossless by default. GPU
-  textures (KTX 2.0) are read and written, block-compressed with BCn, ETC2, EAC or ASTC.
+- **Photoshop documents**: PSD and PSB files are read (their composite image) and written as flat documents, which Photoshop opens; the layers of a document are not read.
+- **Raw photos**: DNG files are rendered to linear light; an image saved as DNG is linear raw data that raw converters open, not the mosaic of a sensor.
+- **Tooling, game assets and test fixtures**: QOI, TGA, BMP and Netpbm are simple formats, lossless by default. The block-compressed textures of game engines are DDS files: the library reads and writes them, BC1 to BC7 included.
+- **Tooling, game assets and test fixtures**: QOI, TGA, BMP and Netpbm are simple formats, lossless by default. GPU textures (KTX 2.0) are read and written, block-compressed with BCn, ETC2, EAC or ASTC.
 
 To convert files from one format to another, see [Converting between formats](../03-Guides/03-ConvertBetweenFormats.md).
 

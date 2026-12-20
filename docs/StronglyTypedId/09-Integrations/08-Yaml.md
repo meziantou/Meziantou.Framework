@@ -5,8 +5,7 @@ description: Serialize IDs as their values with Meziantou.Framework.Yaml, and wh
 
 ## Serialize an ID
 
-When the project references Meziantou.Framework.Yaml, the generator adds a YAML converter to each ID and registers it
-with `[YamlConverter]`. It writes the value of the ID:
+When the project references Meziantou.Framework.Yaml, the generator adds a YAML converter to each ID and registers it with `[YamlConverter]`. It writes the value of the ID:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_JsonModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,9 +32,7 @@ Assert.Equal(line, deserialized);
 
 ## How values are written
 
-- The converter reads and writes the value with the converter of the underlying type, so an ID is written like its
-  value. The converters of the [YamlSerializerOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions) apply: a converter registered for `int` also converts
-  the IDs that wrap an `int`.
+- The converter reads and writes the value with the converter of the underlying type, so an ID is written like its value. The converters of the [YamlSerializerOptions](cref:Meziantou.Framework.Yaml.YamlSerializerOptions) apply: a converter registered for `int` also converts the IDs that wrap an `int`.
 - A `MongoDB.Bson.ObjectId` value is written as a string.
 - A `null` ID of a class type, and a `null` nullable struct (`ProjectId?`), are written and read as `null`.
 
@@ -58,15 +55,11 @@ Assert.Equal(1500m, deserialized![ProjectId.FromInt32(42)]);
 ```
 <!-- endref -->
 
-A source-generated context does not support these dictionaries: the YAML source generator reports `MFY002` for a
-dictionary whose keys are not a built-in scalar type.
+A source-generated context does not support these dictionaries: the YAML source generator reports `MFY002` for a dictionary whose keys are not a built-in scalar type.
 
 ## Source generation and Native AOT
 
-A source-generated [YamlSerializerContext](cref:Meziantou.Framework.Yaml.Serialization.YamlSerializerContext) does not see the `[YamlConverter]` attribute that this generator adds to
-the ID: the YAML source generator cannot see the code of other source generators. Register the
-[generated converters](01-Overview.md#use-a-converter-directly) in the options of the context instead. Declare a
-constructor that takes the options:
+A source-generated [YamlSerializerContext](cref:Meziantou.Framework.Yaml.Serialization.YamlSerializerContext) does not see the `[YamlConverter]` attribute that this generator adds to the ID: the YAML source generator cannot see the code of other source generators. Register the [generated converters](01-Overview.md#use-a-converter-directly) in the options of the context instead. Declare a constructor that takes the options:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_YamlSourceGenerationModel;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -3,8 +3,7 @@ title: PDF/A
 description: Write PDF/A documents for long-term archiving, choose the level, and attach the structured data of an invoice with PDF/A-3.
 ---
 
-PDF/A is the PDF of long-term archiving: a document that shows the same in decades, without anything external (fonts,
-color profiles) and without encryption or scripts.
+PDF/A is the PDF of long-term archiving: a document that shows the same in decades, without anything external (fonts, color profiles) and without encryption or scripts.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_PdfA;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,51 +18,30 @@ var pdf = document.ToByteArray();
 ```
 <!-- endref -->
 
-The save checks what the library can check (no encryption, embedded fonts, a structure tree for the level A, the
-version, the actions, the annotations, the device color spaces), adds the sRGB output intent, and writes the XMP
-metadata from the document information with the identification of the level. Set at least a title.
+The save checks what the library can check (no encryption, embedded fonts, a structure tree for the level A, the version, the actions, the annotations, the device color spaces), adds the sRGB output intent, and writes the XMP metadata from the document information with the identification of the level. Set at least a title.
 
-The XMP metadata keeps the properties of the existing packet that the information does not set, such as the custom
-schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md).
-A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
+The XMP metadata keeps the properties of the existing packet that the information does not set, such as the custom schema of an electronic invoice and its PDF/A extension schema: see [Metadata](../04-MetadataAndNavigation/02-Metadata.md). A save that changes nothing in the metadata leaves its stream unchanged, so an incremental save does not rewrite it.
 
 ## What the save checks
 
 Besides the rules of each level in the table below, the save refuses a document that:
 
-- has actions that the level does not allow: Launch, Sound, Movie, ResetForm, ImportData, Hide, Rendition, Trans;
-  SetOCGState and GoTo3DView, except in PDF/A-4e; JavaScript before PDF/A-4; the named actions other than NextPage,
-  PrevPage, FirstPage and LastPage. The actions of the document, of the pages, of the annotations, of the outline and of the form are checked.
-- has additional actions (`/AA`) on the document, the pages or the fields (PDF/A-4: on the annotations, only those of
-  the cursor and the focus), or an action on a widget.
-- has an annotation without appearance (from PDF/A-2; the links, the popups and the annotations without size need none),
-  or with an appearance other than the normal one.
-- has an annotation of a type that the level does not allow: Sound, Screen, Movie, and the types that are not standard;
-  3D and RichMedia, except in PDF/A-4e; Polygon, PolyLine, Caret, Watermark and Redact in PDF/A-1; FileAttachment in
-  PDF/A-1, PDF/A-4 and PDF/A-4e.
-- asks the viewer to generate the appearances of the form (`NeedAppearances`), or has a dynamic form (`XFA`,
-  `NeedsRendering`, from PDF/A-2).
-- has a stream, or an inline image, encoded with `LZWDecode`, or whose data is in an external file. The streams of the
-  forms, of the images, of the annotation appearances and of the fonts are checked.
-- has PostScript XObjects, reference XObjects (`Ref`), alternate images (`Alternates`), OPI entries, interpolated images
-  or transfer functions (`TR`, `TR2`).
+- has actions that the level does not allow: Launch, Sound, Movie, ResetForm, ImportData, Hide, Rendition, Trans; SetOCGState and GoTo3DView, except in PDF/A-4e; JavaScript before PDF/A-4; the named actions other than NextPage, PrevPage, FirstPage and LastPage. The actions of the document, of the pages, of the annotations, of the outline and of the form are checked.
+- has additional actions (`/AA`) on the document, the pages or the fields (PDF/A-4: on the annotations, only those of the cursor and the focus), or an action on a widget.
+- has an annotation without appearance (from PDF/A-2; the links, the popups and the annotations without size need none), or with an appearance other than the normal one.
+- has an annotation of a type that the level does not allow: Sound, Screen, Movie, and the types that are not standard; 3D and RichMedia, except in PDF/A-4e; Polygon, PolyLine, Caret, Watermark and Redact in PDF/A-1; FileAttachment in PDF/A-1, PDF/A-4 and PDF/A-4e.
+- asks the viewer to generate the appearances of the form (`NeedAppearances`), or has a dynamic form (`XFA`, `NeedsRendering`, from PDF/A-2).
+- has a stream, or an inline image, encoded with `LZWDecode`, or whose data is in an external file. The streams of the forms, of the images, of the annotation appearances and of the fonts are checked.
+- has PostScript XObjects, reference XObjects (`Ref`), alternate images (`Alternates`), OPI entries, interpolated images or transfer functions (`TR`, `TR2`).
 - has layers with automatic states (`AS`, for PDF/UA too), or whose order (`Order`) does not have every group.
-- uses DeviceRGB or DeviceCMYK without an output intent of the same color space or a `DefaultRGB` or `DefaultCMYK`
-  color space. DeviceGray goes with any output intent. With the sRGB output intent, use an ICC-based color space for
-  CMYK colors. The default color spaces are those of the resources of the content: a form that has resources does not
-  use those of its page.
+- uses DeviceRGB or DeviceCMYK without an output intent of the same color space or a `DefaultRGB` or `DefaultCMYK` color space. DeviceGray goes with any output intent. With the sRGB output intent, use an ICC-based color space for CMYK colors. The default color spaces are those of the resources of the content: a form that has resources does not use those of its page.
 - uses a font without embedding it, including a font of the form that a viewer renders a field without appearance with.
 
-The save gives each configuration of the layers a name of its own (for PDF/UA too). It does not generate the missing
-appearances: it reports them. To fix an existing document, see
-[Converting to PDF/A](04-ConvertingToPdfA.md).
+The save gives each configuration of the layers a name of its own (for PDF/UA too). It does not generate the missing appearances: it reports them. To fix an existing document, see [Converting to PDF/A](04-ConvertingToPdfA.md).
 
 ## Output intents
 
-A document without output intent gets the sRGB one. A document that already has output intents, such as the one of
-PDF/X with a CMYK profile, keeps them: the PDF/A output intent shares their profile, as PDF/A requires one profile for
-every output intent. The profile is then the color space of the output intent: DeviceCMYK goes with a CMYK profile,
-DeviceRGB does not.
+A document without output intent gets the sRGB one. A document that already has output intents, such as the one of PDF/X with a CMYK profile, keeps them: the PDF/A output intent shares their profile, as PDF/A requires one profile for every output intent. The profile is then the color space of the output intent: DeviceCMYK goes with a CMYK profile, DeviceRGB does not.
 
 ## Choose the level
 
@@ -82,13 +60,11 @@ The part (1 to 4) is the version of PDF/A; the letter the level of conformance:
 | PDF/A-4e | PDF 2.0 | PDF/A-4 with 3D and rich media content, and embedded files of any format |
 | PDF/A-4f | PDF 2.0 | PDF/A-4 with at least one embedded file, of any format |
 
-PDF/A-2 suits most documents: it allows transparency and compression, which PDF/A-1 does not. Choose PDF/A-1 only when
-an archive requires it, PDF/A-3 or PDF/A-4f to attach files of other formats, and PDF/A-4 for PDF 2.0.
+PDF/A-2 suits most documents: it allows transparency and compression, which PDF/A-1 does not. Choose PDF/A-1 only when an archive requires it, PDF/A-3 or PDF/A-4f to attach files of other formats, and PDF/A-4 for PDF 2.0.
 
 ## Attach structured data
 
-Electronic invoices often carry their data as an XML file in a PDF/A-3 document: people read the pages, and programs the
-XML. Give the file its MIME type and its relationship to the document:
+Electronic invoices often carry their data as an XML file in a PDF/A-3 document: people read the pages, and programs the XML. Give the file its MIME type and its relationship to the document:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_PdfA3Attachment;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -110,6 +86,4 @@ var pdf = document.ToByteArray();
 ```
 <!-- endref -->
 
-[Alternative](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Alternative) says that the file is another representation of the content; [Data](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Data) (the data the content was made
-from), [Source](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Source) and [Supplement](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Supplement) are the other relationships. A standard of electronic invoices names the file and the
-relationship it requires: for Factur-X, ZUGFeRD and XRechnung, see [Electronic invoices](07-ElectronicInvoices.md).
+[Alternative](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Alternative) says that the file is another representation of the content; [Data](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Data) (the data the content was made from), [Source](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Source) and [Supplement](cref:Meziantou.Framework.Pdf.PdfAssociatedFileRelationship.Supplement) are the other relationships. A standard of electronic invoices names the file and the relationship it requires: for Factur-X, ZUGFeRD and XRechnung, see [Electronic invoices](07-ElectronicInvoices.md).

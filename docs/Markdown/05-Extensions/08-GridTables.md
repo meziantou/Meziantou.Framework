@@ -3,9 +3,7 @@ title: Grid tables
 description: Write tables whose cells span several lines or columns and hold blocks, such as lists or code.
 ---
 
-The cells of a pipe table are one line of inlines.
-[GridTables](cref:Meziantou.Framework.Markdown.MarkdownExtensions.GridTables) draws the table with `+`, `-` and `|`, so
-that a cell can span several lines and several columns, and hold blocks such as paragraphs, lists or code blocks.
+The cells of a pipe table are one line of inlines. [GridTables](cref:Meziantou.Framework.Markdown.MarkdownExtensions.GridTables) draws the table with `+`, `-` and `|`, so that a cell can span several lines and several columns, and hold blocks such as paragraphs, lists or code blocks.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_GridTables;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,38 +26,24 @@ Assert.IsType<MarkdownListSyntax>(pear.Content.GetRoot().Blocks.Single());
 
 ## Syntax
 
-- A line of columns, `+---+:--:+`, starts the table: the dashes of each column give its width, and the colons its
-  alignment.
-- The next lines start with `|`, which separates the cells, or with `+`, which separates the rows: a cell that a `+`
-  line does not cross continues in the next row.
+- A line of columns, `+---+:--:+`, starts the table: the dashes of each column give its width, and the colons its alignment.
+- The next lines start with `|`, which separates the cells, or with `+`, which separates the rows: a cell that a `+` line does not cross continues in the next row.
 - The rows above a line of `=` are the header.
 - A cell spans the columns up to its next `|`.
 - When the lines are not a table, they are a paragraph.
 
 ## Syntax tree
 
-A [MarkdownGridTableSyntax](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax) has the lines as tokens, and
-reads its [Columns](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax.Columns) and its
-[Rows](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax.Rows) from them. The content of a cell is a document of
-its own, [MarkdownGridTableCell.Content](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.Content), parsed with
-the options of the tree. It is part of the document for what it refers to and for the identifiers it gets:
+A [MarkdownGridTableSyntax](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax) has the lines as tokens, and reads its [Columns](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax.Columns) and its [Rows](cref:Meziantou.Framework.Markdown.MarkdownGridTableSyntax.Rows) from them. The content of a cell is a document of its own, [MarkdownGridTableCell.Content](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.Content), parsed with the options of the tree. It is part of the document for what it refers to and for the identifiers it gets:
 
 - Its reference links can use the definitions of the tree, but not its abbreviations.
-- Its footnote references are to the footnotes of the tree, and are numbered where the table is. A cell has no footnote
-  definition and no YAML front matter: `[^1]: text` in a cell is a link reference definition, as in a block quote.
-- The identifiers of its headings, with
-  [AutoIdentifiers](cref:Meziantou.Framework.Markdown.MarkdownExtensions.AutoIdentifiers), are unique among the ones of the
-  document.
-- Its block quotes are nested in the table: they are alerts only when
-  [AllowNestedAlerts](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.AllowNestedAlerts) is set.
+- Its footnote references are to the footnotes of the tree, and are numbered where the table is. A cell has no footnote definition and no YAML front matter: `[^1]: text` in a cell is a link reference definition, as in a block quote.
+- The identifiers of its headings, with [AutoIdentifiers](cref:Meziantou.Framework.Markdown.MarkdownExtensions.AutoIdentifiers), are unique among the ones of the document.
+- Its block quotes are nested in the table: they are alerts only when [AllowNestedAlerts](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.AllowNestedAlerts) is set.
 
 ## Reaching the content of the cells
 
-The nodes of the content of a cell are not descendants of the table:
-[DescendantNodes](cref:Meziantou.Framework.Language.SyntaxNode.DescendantNodes(System.Func{Meziantou.Framework.Language.SyntaxNode,System.Boolean})),
-[MarkdownSyntaxRewriter](cref:Meziantou.Framework.Markdown.MarkdownSyntaxRewriter) and the edit methods of the tree do not
-reach them. To visit them, create a [MarkdownSyntaxWalker](cref:Meziantou.Framework.Markdown.MarkdownSyntaxWalker) with
-`visitGridTableCells: true`: after the children of a grid table, it visits the document of each of its cells, row by row.
+The nodes of the content of a cell are not descendants of the table: [DescendantNodes](cref:Meziantou.Framework.Language.SyntaxNode.DescendantNodes(System.Func{Meziantou.Framework.Language.SyntaxNode,System.Boolean})), [MarkdownSyntaxRewriter](cref:Meziantou.Framework.Markdown.MarkdownSyntaxRewriter) and the edit methods of the tree do not reach them. To visit them, create a [MarkdownSyntaxWalker](cref:Meziantou.Framework.Markdown.MarkdownSyntaxWalker) with `visitGridTableCells: true`: after the children of a grid table, it visits the document of each of its cells, row by row.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxWalker_LinkCollector;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -89,11 +73,7 @@ Assert.Equal(["/u", "/v", "/w"], collector.Links.Select(link => link.Destination
 ```
 <!-- endref -->
 
-The positions of these nodes are in the text of the cell.
-[MapSpan](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.MapSpan(Meziantou.Framework.Language.TextSpan)) and
-[MapPosition](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.MapPosition(System.Int32)) give the positions in
-the text of the tree of the table, for example to report a diagnostic. A span on several lines of the cell also covers
-the borders between them.
+The positions of these nodes are in the text of the cell. [MapSpan](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.MapSpan(Meziantou.Framework.Language.TextSpan)) and [MapPosition](cref:Meziantou.Framework.Markdown.MarkdownGridTableCell.MapPosition(System.Int32)) give the positions in the text of the tree of the table, for example to report a diagnostic. A span on several lines of the cell also covers the borders between them.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownGridTableCell_MapSpan;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -5,12 +5,7 @@ description: Packed circles, treemaps, sunbursts, icicles, tree diagrams and den
 
 ## Build a tree
 
-The hierarchical marks draw a tree of [HierarchyNode\<T\>](cref:Meziantou.Framework.Charts.HierarchyNode{T}).
-[Hierarchy](cref:Meziantou.Framework.Charts.Hierarchy) builds one from nested objects, from rows that give the identifier
-of their parent, or from paths. Pass a value to compute the value of every node: its own value plus the values of its
-descendants. NaN, infinite and negative values count as zero, and a sum larger than `double.MaxValue` is
-`double.MaxValue`. [SortByValue](cref:Meziantou.Framework.Charts.HierarchyNode{T}.SortByValue) sorts the children by
-decreasing value, which gives better treemaps and packings.
+The hierarchical marks draw a tree of [HierarchyNode\<T\>](cref:Meziantou.Framework.Charts.HierarchyNode{T}). [Hierarchy](cref:Meziantou.Framework.Charts.Hierarchy) builds one from nested objects, from rows that give the identifier of their parent, or from paths. Pass a value to compute the value of every node: its own value plus the values of its descendants. NaN, infinite and negative values count as zero, and a sum larger than `double.MaxValue` is `double.MaxValue`. [SortByValue](cref:Meziantou.Framework.Charts.HierarchyNode{T}.SortByValue) sorts the children by decreasing value, which gives better treemaps and packings.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/Samples/Department.cs;region=Charts_DepartmentRecord;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -163,10 +158,7 @@ plot.Legend.Visible = false;
 
 ## Layouts
 
-The layouts are public, to draw trees yourself: [PackLayout](cref:Meziantou.Framework.Charts.PackLayout),
-[TreemapLayout](cref:Meziantou.Framework.Charts.TreemapLayout) and [PartitionLayout](cref:Meziantou.Framework.Charts.PartitionLayout)
-return the circle or the rectangle of every node, [TreeLayout](cref:Meziantou.Framework.Charts.TreeLayout) and
-[ClusterLayout](cref:Meziantou.Framework.Charts.ClusterLayout) its point.
+The layouts are public, to draw trees yourself: [PackLayout](cref:Meziantou.Framework.Charts.PackLayout), [TreemapLayout](cref:Meziantou.Framework.Charts.TreemapLayout) and [PartitionLayout](cref:Meziantou.Framework.Charts.PartitionLayout) return the circle or the rectangle of every node, [TreeLayout](cref:Meziantou.Framework.Charts.TreeLayout) and [ClusterLayout](cref:Meziantou.Framework.Charts.ClusterLayout) its point.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/LayoutTests.cs;region=Charts_TreemapLayout;format=md-fenced-code-block;dedent=true -->
 ```csharp

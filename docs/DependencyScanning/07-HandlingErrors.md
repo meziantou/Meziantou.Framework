@@ -5,10 +5,7 @@ description: Keep scanning when a file cannot be read or parsed, get notified of
 
 ## A broken file does not stop the scan
 
-A repository often contains files that a scanner cannot read: a malformed JSON file, a template, a file locked by
-another process. When a file cannot be opened or read, or a scanner throws while scanning it, the remaining scanners
-are skipped for that file and the scan continues with the next file. The dependencies reported from the file before
-the failure are kept.
+A repository often contains files that a scanner cannot read: a malformed JSON file, a template, a file locked by another process. When a file cannot be opened or read, or a scanner throws while scanning it, the remaining scanners are skipped for that file and the scan continues with the next file. The dependencies reported from the file before the failure are kept.
 
 ## Get notified of the failures
 
@@ -66,6 +63,4 @@ var options = new ScannerOptions
 | The cancellation token is canceled | The scan method throws an `OperationCanceledException` |
 | The folder passed to [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) does not exist | The scan method throws |
 
-[ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync), [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync) and [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) behave the same way, and [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) returns the
-dependencies found before the failure. The [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) overloads that scan content held in memory take no options,
-so they skip a failure silently.
+[ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync), [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync) and [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) behave the same way, and [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) returns the dependencies found before the failure. The [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) overloads that scan content held in memory take no options, so they skip a failure silently.

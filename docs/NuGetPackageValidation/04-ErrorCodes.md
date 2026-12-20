@@ -3,9 +3,7 @@ title: Error codes
 description: The list of the error codes, with the rule that reports each of them.
 ---
 
-Each error has a numeric code. Use it to [ignore an error](05-ConfiguringValidation.md#ignore-some-errors) with
-[ExcludedRuleIds](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.ExcludedRuleIds) or the `--excluded-rule-ids` option of the tool. The codes are grouped by tens, one group per topic.
-[Rules](03-Rules.md) explains how to fix each of them.
+Each error has a numeric code. Use it to [ignore an error](05-ConfiguringValidation.md#ignore-some-errors) with [ExcludedRuleIds](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.ExcludedRuleIds) or the `--excluded-rule-ids` option of the tool. The codes are grouped by tens, one group per topic. [Rules](03-Rules.md) explains how to fix each of them.
 
 | Code | Name | Reported by |
 | --- | --- | --- |
@@ -54,5 +52,4 @@ Each error has a numeric code. Use it to [ignore an error](05-ConfiguringValidat
 | 131 | TagsNotSet | TagsMustBeSet |
 | 132 | TagsTooLong | TagsMustBeSet |
 
-The names identify the errors in this documentation. The library exposes the codes only as numbers: in code, write the
-number with the name in a comment, as the examples do.
+The names identify the errors in this documentation. The library exposes the codes only as numbers: in code, write the number with the name in a comment, as the examples do.

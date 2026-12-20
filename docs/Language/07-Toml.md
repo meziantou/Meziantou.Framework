@@ -3,9 +3,7 @@ title: TOML
 description: Parse TOML 1.0 and 1.1 into a lossless tree, read values by key, edit a file without reformatting it, and read its diagnostics.
 ---
 
-`Meziantou.Framework.Language.Toml` parses TOML into a tree that keeps every character, so you can change a dependency
-in a `Cargo.toml` or a `pyproject.toml` and keep the comments, the quoting and the layout of the file. It reads TOML 1.1,
-and TOML 1.0 on request.
+`Meziantou.Framework.Language.Toml` parses TOML into a tree that keeps every character, so you can change a dependency in a `Cargo.toml` or a `pyproject.toml` and keep the comments, the quoting and the layout of the file. It reads TOML 1.1, and TOML 1.0 on request.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Language.Toml" />
 
@@ -52,12 +50,9 @@ A [TomlDocumentSyntax](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax
 - a [TomlPropertySyntax](cref:Meziantou.Framework.Language.Toml.TomlPropertySyntax) is a key/value pair, `host = "localhost"`, with its [Key](cref:Meziantou.Framework.Language.Toml.TomlPropertySyntax.Key) and its `Value`;
 - a [TomlSkippedTextSyntax](cref:Meziantou.Framework.Language.Toml.TomlSkippedTextSyntax) is a line the parser could not read.
 
-The entries are flat, as in the text: a table header is followed by its key/value pairs rather than being their parent.
-[TomlTableSyntax.Properties](cref:Meziantou.Framework.Language.Toml.TomlTableSyntax.Properties) gathers the pairs under a header, and [TomlDocumentSyntax.RootProperties](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.RootProperties) the pairs before
-the first header.
+The entries are flat, as in the text: a table header is followed by its key/value pairs rather than being their parent. [TomlTableSyntax.Properties](cref:Meziantou.Framework.Language.Toml.TomlTableSyntax.Properties) gathers the pairs under a header, and [TomlDocumentSyntax.RootProperties](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.RootProperties) the pairs before the first header.
 
-A key is a [TomlKeySyntax](cref:Meziantou.Framework.Language.Toml.TomlKeySyntax), with the parts of a dotted key and the dots between them. Its [Names](cref:Meziantou.Framework.Language.Toml.TomlKeySyntax.Names) are the names without
-their quotes and escapes, so `site."google.com"` has the names `site` and `google.com`.
+A key is a [TomlKeySyntax](cref:Meziantou.Framework.Language.Toml.TomlKeySyntax), with the parts of a dotted key and the dots between them. Its [Names](cref:Meziantou.Framework.Language.Toml.TomlKeySyntax.Names) are the names without their quotes and escapes, so `site."google.com"` has the names `site` and `google.com`.
 
 | Value node | Example | `Value` |
 | --- | --- | --- |
@@ -70,14 +65,11 @@ their quotes and escapes, so `site."google.com"` has the names `site` and `googl
 | [TomlInlineTableSyntax](cref:Meziantou.Framework.Language.Toml.TomlInlineTableSyntax) | `{ x = 1, y = 2 }` | [Properties](cref:Meziantou.Framework.Language.Toml.TomlInlineTableSyntax.Properties), a separated list of key/value pairs |
 | [TomlSkippedValueSyntax](cref:Meziantou.Framework.Language.Toml.TomlSkippedValueSyntax) | A value that is missing or could not be read | — |
 
-Whitespace and comments up to the end of a line belong to the token that ends the line, and the rest to the next token,
-so a comment on its own line goes with the entry below it.
+Whitespace and comments up to the end of a line belong to the token that ends the line, and the rest to the next token, so a comment on its own line goes with the entry below it.
 
 ## Read values by key
 
-A table can be written with a header, with dotted keys, or as an inline table, and the three can be mixed. [GetValue](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.GetValue)
-finds the value of a key whichever way it is written, and [GetKeyValues()](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.GetKeyValues) returns every key/value pair of the document
-with its full key:
+A table can be written with a header, with dotted keys, or as an inline table, and the three can be mixed. [GetValue](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.GetValue) finds the value of a key whichever way it is written, and [GetKeyValues()](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.GetKeyValues) returns every key/value pair of the document with its full key:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlSyntaxTree_ReadValuesByKey;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,10 +94,7 @@ Assert.Equal(["dependencies.serde", "dependencies.serde.version", "dependencies.
 ```
 <!-- endref -->
 
-Each [TomlKeyValue](cref:Meziantou.Framework.Language.Toml.TomlKeyValue) has the [Names](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Names) of its full key, its `Value`, the [Property](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Property) that defines it, the tokens that write
-each name in [Parts](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Parts), and the `Table` header it is under, which tells apart the tables of an array of tables. A pair whose
-value is an inline table comes before the pairs of that table. Values in arrays are not returned, as they have no key of
-their own. A list pattern reads the pairs of a table:
+Each [TomlKeyValue](cref:Meziantou.Framework.Language.Toml.TomlKeyValue) has the [Names](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Names) of its full key, its `Value`, the [Property](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Property) that defines it, the tokens that write each name in [Parts](cref:Meziantou.Framework.Language.Toml.TomlKeyValue.Parts), and the `Table` header it is under, which tells apart the tables of an array of tables. A pair whose value is an inline table comes before the pairs of that table. Values in arrays are not returned, as they have no key of their own. A list pattern reads the pairs of a table:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlDocumentSyntax_GetKeyValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -142,8 +131,7 @@ Assert.Equal("port = 9090 # the port\n", updated.ToFullString());
 ```
 <!-- endref -->
 
-[SyntaxFactory](cref:Meziantou.Framework.Language.Toml.SyntaxFactory) builds new nodes. Keys are quoted when they cannot be bare, strings are escaped, and floats always read
-back as floats:
+[SyntaxFactory](cref:Meziantou.Framework.Language.Toml.SyntaxFactory) builds new nodes. Keys are quoted when they cannot be bare, strings are escaped, and floats always read back as floats:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlSyntaxTree_SyntaxFactory;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -161,22 +149,14 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- Every entry of a document ends its line. [TomlDocument](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.TomlDocument), [AddEntries](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.AddEntries), and the edits that put an entry in front of
-  another ([ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode), [InsertNodesAfter](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesAfter), [InsertNodesBefore](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesBefore), a rewriter) add a line feed to an entry that does not
-  end with one.
-- [AddElements](cref:Meziantou.Framework.Language.Toml.TomlArraySyntax.AddElements) and [AddProperties](cref:Meziantou.Framework.Language.Toml.TomlInlineTableSyntax.AddProperties) lay out new items the way the array or the inline table already is: on its line, or
-  one per line.
-- [SyntaxFactory.ParseValue](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.ParseValue) reads a single value written as text, the easiest way to get a literal or a multi-line
-  string written exactly as you want.
-- The factory methods refuse what TOML cannot hold rather than write a document that does not read back: a lone
-  surrogate in a string, whitespace other than spaces and tabs, a comment with a control character, or a key/value pair
-  whose value starts with a line break.
+- Every entry of a document ends its line. [TomlDocument](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.TomlDocument), [AddEntries](cref:Meziantou.Framework.Language.Toml.TomlDocumentSyntax.AddEntries), and the edits that put an entry in front of another ([ReplaceNode](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.ReplaceNode), [InsertNodesAfter](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesAfter), [InsertNodesBefore](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.InsertNodesBefore), a rewriter) add a line feed to an entry that does not end with one.
+- [AddElements](cref:Meziantou.Framework.Language.Toml.TomlArraySyntax.AddElements) and [AddProperties](cref:Meziantou.Framework.Language.Toml.TomlInlineTableSyntax.AddProperties) lay out new items the way the array or the inline table already is: on its line, or one per line.
+- [SyntaxFactory.ParseValue](cref:Meziantou.Framework.Language.Toml.SyntaxFactory.ParseValue) reads a single value written as text, the easiest way to get a literal or a multi-line string written exactly as you want.
+- The factory methods refuse what TOML cannot hold rather than write a document that does not read back: a lone surrogate in a string, whitespace other than spaces and tabs, a comment with a control character, or a key/value pair whose value starts with a line break.
 
 ## TOML versions
 
-[TomlParseOptions.Version](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.Version) chooses the version of the specification. TOML 1.1, the default, adds line breaks and a
-trailing comma in inline tables, the `\e` and `\xHH` escape sequences, and times without seconds. Parsing as TOML 1.0
-reports each of them as `TOML0013`, and reads them the same way otherwise:
+[TomlParseOptions.Version](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.Version) chooses the version of the specification. TOML 1.1, the default, adds line breaks and a trailing comma in inline tables, the `\e` and `\xHH` escape sequences, and times without seconds. Parsing as TOML 1.0 reports each of them as `TOML0013`, and reads them the same way otherwise:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlSyntaxTree_Version;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -188,9 +168,7 @@ Assert.Equal("TOML0013", tree.GetDiagnostics().Single().Id);
 ```
 <!-- endref -->
 
-[TomlParseOptions.MaxDepth](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.MaxDepth), 128 by default, limits how deeply arrays and inline tables nest. A deeper one is kept whole
-as skipped text and reported once. Nesting deeper than the stack can hold is reported the same way, whatever
-[MaxDepth](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.MaxDepth) says.
+[TomlParseOptions.MaxDepth](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.MaxDepth), 128 by default, limits how deeply arrays and inline tables nest. A deeper one is kept whole as skipped text and reported once. Nesting deeper than the stack can hold is reported the same way, whatever [MaxDepth](cref:Meziantou.Framework.Language.Toml.TomlParseOptions.MaxDepth) says.
 
 ## Diagnostics
 
@@ -228,28 +206,19 @@ Assert.Equal(["TOML0020 (1,0): The key 'a' is already defined."], messages);
 | `TOML0023` | A table header or a dotted key that goes through a value |
 | `TOML0024` | A dotted key that adds to a table a header already defined |
 
-The diagnostics from `TOML0020` depend on the whole document rather than on one node: the tree works them out from its
-root when it is first asked. A tree made from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.Toml.TomlSyntaxTree.WithRoot) or [Create](cref:Meziantou.Framework.Language.Toml.TomlSyntaxTree.Create), parses its text again, so a
-duplicate an edit removed is no longer reported, and one it added is.
+The diagnostics from `TOML0020` depend on the whole document rather than on one node: the tree works them out from its root when it is first asked. A tree made from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.Toml.TomlSyntaxTree.WithRoot) or [Create](cref:Meziantou.Framework.Language.Toml.TomlSyntaxTree.Create), parses its text again, so a duplicate an edit removed is no longer reported, and one it added is.
 
 ### Mistakes
 
-TOML is line-oriented, and so is recovery: a key/value pair or a table header that goes wrong never takes the next line
-with it. A string without its closing quote ends with its line. An array, or an inline table in TOML 1.1, stops at its
-closing bracket, or at a line that can only start the next entry, so a missing `]` is reported once rather than turning
-the rest of the document into one array.
+TOML is line-oriented, and so is recovery: a key/value pair or a table header that goes wrong never takes the next line with it. A string without its closing quote ends with its line. An array, or an inline table in TOML 1.1, stops at its closing bracket, or at a line that can only start the next entry, so a missing `]` is reported once rather than turning the rest of the document into one array.
 
 ### What .NET cannot hold
 
-A few valid TOML values do not fit the .NET types: the year 0 and a leap second (`:60`) are reported as `TOML0006`, an
-offset further from UTC than ±14:00 is read as the same instant in UTC, and a fraction of a second is truncated to
-seven digits. Line breaks in multi-line strings are read as line feeds. The `Value` of a node in error is a best guess:
-check [ContainsDiagnostics](cref:Meziantou.Framework.Language.SyntaxNode.ContainsDiagnostics) before you rely on it.
+A few valid TOML values do not fit the .NET types: the year 0 and a leap second (`:60`) are reported as `TOML0006`, an offset further from UTC than ±14:00 is read as the same instant in UTC, and a fraction of a second is truncated to seven digits. Line breaks in multi-line strings are read as line feeds. The `Value` of a node in error is a best guess: check [ContainsDiagnostics](cref:Meziantou.Framework.Language.SyntaxNode.ContainsDiagnostics) before you rely on it.
 
 ## Walk a tree
 
-[TomlSyntaxWalker](cref:Meziantou.Framework.Language.Toml.TomlSyntaxWalker), [TomlSyntaxVisitor](cref:Meziantou.Framework.Language.Toml.TomlSyntaxVisitor) and [TomlSyntaxRewriter](cref:Meziantou.Framework.Language.Toml.TomlSyntaxRewriter) have a method per node type, such as `VisitTomlTable`
-and `VisitTomlInteger`:
+[TomlSyntaxWalker](cref:Meziantou.Framework.Language.Toml.TomlSyntaxWalker), [TomlSyntaxVisitor](cref:Meziantou.Framework.Language.Toml.TomlSyntaxVisitor) and [TomlSyntaxRewriter](cref:Meziantou.Framework.Language.Toml.TomlSyntaxRewriter) have a method per node type, such as `VisitTomlTable` and `VisitTomlInteger`:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Toml.Tests/TomlSyntaxTreeTests.cs;region=TomlSyntaxRewriter_DoubleIntegers;format=md-fenced-code-block;dedent=true -->
 ```csharp

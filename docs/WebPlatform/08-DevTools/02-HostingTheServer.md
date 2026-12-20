@@ -7,10 +7,8 @@ description: Start the DevTools protocol server in your process or in an ASP.NET
 
 [DevToolsServer](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer) listens on a TCP port of its own. [StartAsync](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.StartAsync) starts it. The clients connect to:
 
-- [HttpEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.HttpEndpoint) (e.g. `http://127.0.0.1:9222/`): the clients read the WebSocket endpoint from `/json/version`, as
-  with Chromium. This is the address `ConnectOverCDPAsync` takes.
-- [WebSocketEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.WebSocketEndpoint) (e.g. `ws://127.0.0.1:9222/devtools/browser/<id>`): the endpoint of the browser, for the
-  clients that take a WebSocket address (`puppeteer.connect({ browserWSEndpoint })`, or `ConnectOverCDPAsync` too).
+- [HttpEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.HttpEndpoint) (e.g. `http://127.0.0.1:9222/`): the clients read the WebSocket endpoint from `/json/version`, as with Chromium. This is the address `ConnectOverCDPAsync` takes.
+- [WebSocketEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.WebSocketEndpoint) (e.g. `ws://127.0.0.1:9222/devtools/browser/<id>`): the endpoint of the browser, for the clients that take a WebSocket address (`puppeteer.connect({ browserWSEndpoint })`, or `ConnectOverCDPAsync` too).
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.DevTools.Tests/DevToolsServerTests.cs;region=DevToolsServer_ConnectOverCDP;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -44,9 +42,7 @@ var screenshot = await page.ScreenshotAsync();
 
 ## Let the pages use the network
 
-By default, nothing is fetched: the pages only use the content they are given (`SetContentAsync()`) and the responses of
-the interception of the requests (`page.RouteAsync()`). Set a [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) to let them load documents and
-resources:
+By default, nothing is fetched: the pages only use the content they are given (`SetContentAsync()`) and the responses of the interception of the requests (`page.RouteAsync()`). Set a [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) to let them load documents and resources:
 
 <!-- ref:../../../samples/Meziantou.Framework.WebPlatform.DevTools.Samples/ReadmeExamples.cs;region=DevToolsServer_AllowNetworkRequests;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -66,14 +62,11 @@ await page.ScreenshotAsync(new() { Path = "example.png", FullPage = true });
 ```
 <!-- endref -->
 
-The requests of the pages go through the loader: filter them as for any page (see
-[Network requests](../05-LoadingPages/02-NetworkRequests.md)). The `data:` and `blob:` URLs are not reported to the
-clients, and the bodies of the responses are buffered.
+The requests of the pages go through the loader: filter them as for any page (see [Network requests](../05-LoadingPages/02-NetworkRequests.md)). The `data:` and `blob:` URLs are not reported to the clients, and the bodies of the responses are buffered.
 
 ## Host the server in ASP.NET Core
 
-An application can give the server the WebSockets it accepts, instead of a port of its own. The clients then connect to
-the WebSocket address of the application:
+An application can give the server the WebSockets it accepts, instead of a port of its own. The clients then connect to the WebSocket address of the application:
 
 <!-- ref:../../../samples/Meziantou.Framework.WebPlatform.DevTools.Samples/ReadmeExamples.cs;region=DevToolsServer_AspNetCore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -101,10 +94,8 @@ await app.RunAsync();
 
 ## Security
 
-The scripts of the pages run in the process of the server, and a client can make the server request any URL that the
-[DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) allows. Expose the server to trusted clients only:
+The scripts of the pages run in the process of the server, and a client can make the server request any URL that the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader) allows. Expose the server to trusted clients only:
 
 - The default [BindAddress](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServerOptions.BindAddress) is the loopback address.
 - The path of [WebSocketEndpoint](cref:Meziantou.Framework.WebPlatform.DevTools.DevToolsServer.WebSocketEndpoint) is random: a client that does not know it cannot connect.
-- As Chromium, the server rejects the HTTP requests whose `Host` header is not an IP address or `localhost`, so that a
-  web page cannot reach it with a DNS rebinding attack. An application that hosts the server checks its own requests.
+- As Chromium, the server rejects the HTTP requests whose `Host` header is not an IP address or `localhost`, so that a web page cannot reach it with a DNS rebinding attack. An application that hosts the server checks its own requests.

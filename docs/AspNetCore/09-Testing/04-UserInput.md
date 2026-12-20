@@ -3,13 +3,7 @@ title: User input
 description: Click, type, tap, swipe, scroll and drag the elements of a component like a user.
 ---
 
-The actions send trusted input events to the page, with the default actions of a browser: the focus moves, the text is
-typed in the fields, the forms are submitted, the page scrolls. Before an action, the element must be actionable, as in
-Playwright: in the document, visible, stable, enabled, and the element under the pointer. An element covered by
-another one (a dialog, an overlay) does not get the click, and the action fails with an
-[ElementNotInteractableException](cref:Meziantou.AspNetCore.Testing.ElementNotInteractableException) that
-names the element that covers it. See [Locators and assertions](03-Locators.md#act-on-the-elements) for the checks of
-each action.
+The actions send trusted input events to the page, with the default actions of a browser: the focus moves, the text is typed in the fields, the forms are submitted, the page scrolls. Before an action, the element must be actionable, as in Playwright: in the document, visible, stable, enabled, and the element under the pointer. An element covered by another one (a dialog, an overlay) does not get the click, and the action fails with an [ElementNotInteractableException](cref:Meziantou.AspNetCore.Testing.ElementNotInteractableException) that names the element that covers it. See [Locators and assertions](03-Locators.md#act-on-the-elements) for the checks of each action.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/ComponentTestHostTests.cs;region=ComponentTestHost_Forms;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,17 +41,8 @@ Assert.Equal("""<input id="name" name="Person.Name" class="modified valid" value
 | `CheckAsync`, `UncheckAsync`, `SetCheckedAsync` | Clicks a check box or a radio button when needed |
 | `SelectOptionAsync` | Selects options of a `select` element by value or by label, then fires `input` and `change` |
 
-Each action waits until the components are idle, so the result of an asynchronous event handler is there when it
-returns. To check the page while the handler is still running (a loading indicator), click with
-[ClickOptions.NoWaitAfter](cref:Meziantou.AspNetCore.Testing.ClickOptions.NoWaitAfter), then wait for the result with
-an assertion of `Expect`.
+Each action waits until the components are idle, so the result of an asynchronous event handler is there when it returns. To check the page while the handler is still running (a loading indicator), click with [ClickOptions.NoWaitAfter](cref:Meziantou.AspNetCore.Testing.ClickOptions.NoWaitAfter), then wait for the result with an assertion of `Expect`.
 
-The methods are on the [locators](cref:Meziantou.AspNetCore.Testing.Locator), which find their element again before
-each attempt, on [PageInput](cref:Meziantou.AspNetCore.Testing.PageInput) (`host.Input`), and on the elements, as
-extension methods of [ElementExtensions](cref:Meziantou.AspNetCore.Testing.ElementExtensions).
-`host.Input.Raw` is the low-level input of WebPlatform: positions in CSS pixels, pointer down and up, keys down and up.
+The methods are on the [locators](cref:Meziantou.AspNetCore.Testing.Locator), which find their element again before each attempt, on [PageInput](cref:Meziantou.AspNetCore.Testing.PageInput) (`host.Input`), and on the elements, as extension methods of [ElementExtensions](cref:Meziantou.AspNetCore.Testing.ElementExtensions). `host.Input.Raw` is the low-level input of WebPlatform: positions in CSS pixels, pointer down and up, keys down and up.
 
-The handlers get the event arguments of Blazor (`MouseEventArgs`, `PointerEventArgs`, `KeyboardEventArgs`,
-`TouchEventArgs`, `ChangeEventArgs`...) built from the DOM events, with their positions and their modifiers.
-[CustomEventArgs](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.CustomEventArgs) creates the
-arguments of the custom event types.
+The handlers get the event arguments of Blazor (`MouseEventArgs`, `PointerEventArgs`, `KeyboardEventArgs`, `TouchEventArgs`, `ChangeEventArgs`...) built from the DOM events, with their positions and their modifiers. [CustomEventArgs](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.CustomEventArgs) creates the arguments of the custom event types.

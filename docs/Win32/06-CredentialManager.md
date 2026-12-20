@@ -3,14 +3,11 @@ title: Credential Manager
 description: Store, read, list and delete passwords and tokens in the Windows Credential Manager, and ask the user for credentials.
 ---
 
-The Windows Credential Manager stores the credentials of the current user, protected by Windows. Applications use it to
-remember a password or an API token without writing it to a file. [CredentialManager](cref:Meziantou.Framework.Win32.CredentialManager) from the
-`Meziantou.Framework.Win32.CredentialManager` package reads and writes it.
+The Windows Credential Manager stores the credentials of the current user, protected by Windows. Applications use it to remember a password or an API token without writing it to a file. [CredentialManager](cref:Meziantou.Framework.Win32.CredentialManager) from the `Meziantou.Framework.Win32.CredentialManager` package reads and writes it.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Win32.CredentialManager" />
 
-The examples of this page read or change the credentials of the current user, or show a prompt: they are compiled,
-not run, by the build of the repository.
+The examples of this page read or change the credentials of the current user, or show a prompt: they are compiled, not run, by the build of the repository.
 
 ## Store, read and delete a credential
 
@@ -39,13 +36,10 @@ CredentialManager.DeleteCredential(applicationName: "CredentialManagerTests");
 ```
 <!-- endref -->
 
-- The application name identifies the credential: it is the "Internet or network address" shown by the Credential
-  Manager of the Control Panel. Prefix it with the name of your application, such as `MyApp:https://api.example.com`,
-  so it does not collide with the credentials of other applications.
+- The application name identifies the credential: it is the "Internet or network address" shown by the Credential Manager of the Control Panel. Prefix it with the name of your application, such as `MyApp:https://api.example.com`, so it does not collide with the credentials of other applications.
 - [WriteCredential](cref:Meziantou.Framework.Win32.CredentialManager.WriteCredential) replaces the credential that has the same name and type.
 - [ReadCredential](cref:Meziantou.Framework.Win32.CredentialManager.ReadCredential) returns `null` when the credential does not exist.
-- [DeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.DeleteCredential) throws a `Win32Exception` when the credential does not exist. [TryDeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.TryDeleteCredential) returns `false`
-  instead:
+- [DeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.DeleteCredential) throws a `Win32Exception` when the credential does not exist. [TryDeleteCredential](cref:Meziantou.Framework.Win32.CredentialManager.TryDeleteCredential) returns `false` instead:
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.CredentialManagerConsole/CredentialManagerExamples.cs;region=CredentialManager_TryDelete;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,18 +71,13 @@ The `persistence` argument tells how long Windows keeps the credential:
 
 ## Credential types
 
-Each overload has a variant with a [CredentialType](cref:Meziantou.Framework.Win32.CredentialType). [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) credentials are the ones an application stores for its
-own use. [DomainPassword](cref:Meziantou.Framework.Win32.CredentialType.DomainPassword) credentials are used by Windows itself to connect to the servers of the network. The
-credentials of different types are distinct: reading, writing or deleting a credential uses the [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) type unless
-you pass another one.
+Each overload has a variant with a [CredentialType](cref:Meziantou.Framework.Win32.CredentialType). [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) credentials are the ones an application stores for its own use. [DomainPassword](cref:Meziantou.Framework.Win32.CredentialType.DomainPassword) credentials are used by Windows itself to connect to the servers of the network. The credentials of different types are distinct: reading, writing or deleting a credential uses the [Generic](cref:Meziantou.Framework.Win32.CredentialType.Generic) type unless you pass another one.
 
-[Credential.Password](cref:Meziantou.Framework.Win32.Credential.Password) is the secret decoded as a UTF-16 string. A credential written by another application can contain
-arbitrary bytes: [Credential.Secret](cref:Meziantou.Framework.Win32.Credential.Secret) returns them exactly as Windows stores them.
+[Credential.Password](cref:Meziantou.Framework.Win32.Credential.Password) is the secret decoded as a UTF-16 string. A credential written by another application can contain arbitrary bytes: [Credential.Secret](cref:Meziantou.Framework.Win32.Credential.Secret) returns them exactly as Windows stores them.
 
 ## List the credentials
 
-[EnumerateCredentials](cref:Meziantou.Framework.Win32.CredentialManager.EnumerateCredentials) returns the credentials of the user whose name matches a filter, which supports the `*`
-wildcard. Without a filter, or with `"*"`, it returns them all:
+[EnumerateCredentials](cref:Meziantou.Framework.Win32.CredentialManager.EnumerateCredentials) returns the credentials of the user whose name matches a filter, which supports the `*` wildcard. Without a filter, or with `"*"`, it returns them all:
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.CredentialManagerConsole/CredentialManagerExamples.cs;region=CredentialManager_Enumerate;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -129,13 +118,9 @@ if (result is not null)
 
 - The method returns `null` when the user cancels the dialog.
 - `owner` is the handle of the parent window. `userName` and `password` fill the fields of the dialog.
-- `saveCredential` shows the "Remember my credentials" checkbox unchecked ([Unselected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Unselected)), checked ([Selected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Selected)), or hides
-  it ([Hidden](cref:Meziantou.Framework.Win32.CredentialSaveOption.Hidden)). [CredentialResult.CredentialSaved](cref:Meziantou.Framework.Win32.CredentialResult.CredentialSaved) tells whether the user checked it. The prompt does not store
-  anything: write the credential yourself.
-- `error: CredentialErrorCode.LogonFailure` shows the dialog with a message saying that the previous credentials were
-  wrong, so the user can try again.
-- [CredentialResult](cref:Meziantou.Framework.Win32.CredentialResult) gives the [UserName](cref:Meziantou.Framework.Win32.CredentialResult.UserName), the [Password](cref:Meziantou.Framework.Win32.CredentialResult.Password), and the [Domain](cref:Meziantou.Framework.Win32.CredentialResult.Domain) when the user typed a name such as
-  `DOMAIN\user`.
+- `saveCredential` shows the "Remember my credentials" checkbox unchecked ([Unselected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Unselected)), checked ([Selected](cref:Meziantou.Framework.Win32.CredentialSaveOption.Selected)), or hides it ([Hidden](cref:Meziantou.Framework.Win32.CredentialSaveOption.Hidden)). [CredentialResult.CredentialSaved](cref:Meziantou.Framework.Win32.CredentialResult.CredentialSaved) tells whether the user checked it. The prompt does not store anything: write the credential yourself.
+- `error: CredentialErrorCode.LogonFailure` shows the dialog with a message saying that the previous credentials were wrong, so the user can try again.
+- [CredentialResult](cref:Meziantou.Framework.Win32.CredentialResult) gives the [UserName](cref:Meziantou.Framework.Win32.CredentialResult.UserName), the [Password](cref:Meziantou.Framework.Win32.CredentialResult.Password), and the [Domain](cref:Meziantou.Framework.Win32.CredentialResult.Domain) when the user typed a name such as `DOMAIN\user`.
 
 A console application can ask in the console instead:
 
@@ -155,7 +140,6 @@ if (result is not null)
 
 ## Security
 
-- The secret is returned as a `string`: it cannot be cleared from memory once you are done with it, and it stays
-  readable in a memory dump until the garbage collector reuses its memory.
+- The secret is returned as a `string`: it cannot be cleared from memory once you are done with it, and it stays readable in a memory dump until the garbage collector reuses its memory.
 - `ToString()` of [Credential](cref:Meziantou.Framework.Win32.Credential) and [CredentialResult](cref:Meziantou.Framework.Win32.CredentialResult) masks the password, so logging these objects does not leak it.
 - Any process that runs as the same user can read the credentials of this user.

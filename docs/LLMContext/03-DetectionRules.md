@@ -3,8 +3,7 @@ title: Detection rules
 description: The environment variables that identify each tool, and the values that make them match.
 ---
 
-Each [LLMContextKind](cref:Meziantou.Framework.LLMContext.LLMContextKind) is detected from one or more environment variables. A tool is detected when any of its
-variables matches:
+Each [LLMContextKind](cref:Meziantou.Framework.LLMContext.LLMContextKind) is detected from one or more environment variables. A tool is detected when any of its variables matches:
 
 | [LLMContextKind](cref:Meziantou.Framework.LLMContext.LLMContextKind) | Variables | Match when |
 | --- | --- | --- |
@@ -29,18 +28,13 @@ variables matches:
 | [GenericAgent](cref:Meziantou.Framework.LLMContext.LLMContextKind.GenericAgent) | `AGENT_CLI` | True |
 
 - **Set**: the variable exists and its value is not empty. Its value does not matter.
-- **True**: the value is `1`, or `true`, `yes` or `on`, ignoring case. `0`, `false`, `no`, `off`, an empty value and
-  any other value do not match.
+- **True**: the value is `1`, or `true`, `yes` or `on`, ignoring case. `0`, `false`, `no`, `off`, an empty value and any other value do not match.
 - **Equal to**: the value is the given text, ignoring case.
 
 ## Variables that are not used
 
-Some tools also set variables that a developer can set in any shell, such as configuration variables or the variables
-of an editor's terminal. They would detect a person as an agent, so they are ignored. For instance, `AMP_HOME`, a
-configuration variable, does not detect [Amp](cref:Meziantou.Framework.LLMContext.LLMContextKind.Amp): only `AMP_CURRENT_THREAD_ID`, which Amp sets in the commands it runs,
-does.
+Some tools also set variables that a developer can set in any shell, such as configuration variables or the variables of an editor's terminal. They would detect a person as an agent, so they are ignored. For instance, `AMP_HOME`, a configuration variable, does not detect [Amp](cref:Meziantou.Framework.LLMContext.LLMContextKind.Amp): only `AMP_CURRENT_THREAD_ID`, which Amp sets in the commands it runs, does.
 
 ## Flag your own agent
 
-`AGENT_CLI` is not tied to a tool. Set it to `1` or `true` in the environment of the commands your own agent or
-automation runs, and they are detected as [LLMContextKind.GenericAgent](cref:Meziantou.Framework.LLMContext.LLMContextKind.GenericAgent).
+`AGENT_CLI` is not tied to a tool. Set it to `1` or `true` in the environment of the commands your own agent or automation runs, and they are detected as [LLMContextKind.GenericAgent](cref:Meziantou.Framework.LLMContext.LLMContextKind.GenericAgent).

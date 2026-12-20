@@ -3,9 +3,7 @@ title: Parsing documents
 description: Parse HTML from strings, bytes and streams with the right encoding, report the parse errors, parse fragments and XML.
 ---
 
-[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) implements the parsing algorithm of the HTML Standard: it builds the same tree as a browser for any
-input, valid or not. It never throws on invalid markup, but it can throw when the markup exceeds the
-[MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) you set (see [Limit the number of elements](#limit-the-number-of-elements)).
+[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) implements the parsing algorithm of the HTML Standard: it builds the same tree as a browser for any input, valid or not. It never throws on invalid markup, but it can throw when the markup exceeds the [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount) you set (see [Limit the number of elements](#limit-the-number-of-elements)).
 
 ## Parse a string
 
@@ -39,13 +37,11 @@ Assert.Equal("blue", color);
 ```
 <!-- endref -->
 
-The missing elements are created as in a browser: the document always has an `html` element with a `head` and a `body`.
-A string has no encoding to determine, so the options about encodings do not apply.
+The missing elements are created as in a browser: the document always has an `html` element with a `head` and a `body`. A string has no encoding to determine, so the options about encodings do not apply.
 
 ## Parse bytes and streams
 
-A file or an HTTP response is a sequence of bytes. Parse the bytes rather than a string decoded beforehand: the parser
-finds the encoding as a browser does, from the byte order mark, the `<meta charset>` element, or the content itself.
+A file or an HTTP response is a sequence of bytes. Parse the bytes rather than a string decoded beforehand: the parser finds the encoding as a browser does, from the byte order mark, the `<meta charset>` element, or the content itself.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/EncodingDeclarationTests.cs;region=WebPlatform_ParseBytes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,8 +67,7 @@ Assert.Equal("Café", link.TextContent);
 ```
 <!-- endref -->
 
-[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) instances have the options and the overloads `Parse(string)`, `Parse(ReadOnlySpan<byte>)`,
-`Parse(Stream)`, `ParseAsync(string)` and `ParseAsync(Stream)`. The [HtmlParserOptions](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions) are:
+[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) instances have the options and the overloads `Parse(string)`, `Parse(ReadOnlySpan<byte>)`, `Parse(Stream)`, `ParseAsync(string)` and `ParseAsync(Stream)`. The [HtmlParserOptions](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions) are:
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -88,11 +83,7 @@ Assert.Equal("Café", link.TextContent);
 
 ## Limit the number of elements
 
-The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the
-open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of
-elements. When the markup comes from an untrusted source, set [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount): the parser throws an
-[HtmlParserLimitExceededException](cref:Meziantou.Framework.WebPlatform.HtmlParserLimitExceededException) as soon as it would create more elements. The limit applies to
-`Parse`, `ParseAsync` and `ParseFragment`; the root `html` element of a document is not counted.
+The number of elements of a document is not bounded by the length of its markup: as a browser, the parser recreates the open formatting elements (`b`, `i`, `a`, ...) in each new paragraph, so a few kilobytes of markup can create millions of elements. When the markup comes from an untrusted source, set [MaxElementCount](cref:Meziantou.Framework.WebPlatform.HtmlParserOptions.MaxElementCount): the parser throws an [HtmlParserLimitExceededException](cref:Meziantou.Framework.WebPlatform.HtmlParserLimitExceededException) as soon as it would create more elements. The limit applies to `Parse`, `ParseAsync` and `ParseFragment`; the root `html` element of a document is not counted.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_MaxElementCount;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -109,8 +100,7 @@ Assert.Throws<HtmlParserLimitExceededException>(() => new HtmlDocumentParser(opt
 
 ## Report the parse errors
 
-The parse errors do not stop the parser: they describe what a browser fixed. Collect them to validate generated or
-hand-written HTML:
+The parse errors do not stop the parser: they describe what a browser fixed. Collect them to validate generated or hand-written HTML:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/ParseErrorTests.cs;region=WebPlatform_ParseErrors;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -127,13 +117,11 @@ Assert.Equal((1, 3), (errors[0].Line, errors[0].Column));
 ```
 <!-- endref -->
 
-Each [HtmlParseError](cref:Meziantou.Framework.WebPlatform.HtmlParseError) has the [Code](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Code) of the HTML Standard, the [Line](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Line) and the [Column](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Column), and the [Offset](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Offset) of the character
-in the input (in UTF-16 code units). Tracking the positions costs nothing when there is no handler.
+Each [HtmlParseError](cref:Meziantou.Framework.WebPlatform.HtmlParseError) has the [Code](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Code) of the HTML Standard, the [Line](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Line) and the [Column](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Column), and the [Offset](cref:Meziantou.Framework.WebPlatform.HtmlParseError.Offset) of the character in the input (in UTF-16 code units). Tracking the positions costs nothing when there is no handler.
 
 ## Parse a fragment
 
-A fragment is parsed in the context of an element, because the same markup gives different nodes in different places:
-`<td>` creates cells inside a table row, and is ignored inside a `div`.
+A fragment is parsed in the context of an element, because the same markup gives different nodes in different places: `<td>` creates cells inside a table row, and is ignored inside a `div`.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/HtmlInsertionTests.cs;region=WebPlatform_ParseFragment;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -152,13 +140,11 @@ Assert.Equal("<td>c</td><td>d</td><td>e</td>", row.InnerHtml);
 ```
 <!-- endref -->
 
-[InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), [OuterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.OuterHtml) and [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) parse the markup in the context of the element. To insert markup that
-comes from users, use [SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml) instead: see [Sanitizing HTML](06-SanitizingHtml.md).
+[InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), [OuterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.OuterHtml) and [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) parse the markup in the context of the element. To insert markup that comes from users, use [SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml) instead: see [Sanitizing HTML](06-SanitizingHtml.md).
 
 ## Parse XML
 
-[XmlDocumentParser.ParseDocument](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocument) parses an XML document: XHTML, SVG, feeds or any other XML vocabulary. The elements are
-in their namespaces, and the XHTML elements get their typed interfaces.
+[XmlDocumentParser.ParseDocument](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocument) parses an XML document: XHTML, SVG, feeds or any other XML vocabulary. The elements are in their namespaces, and the XHTML elements get their typed interfaces.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Xml/XmlParserTests.cs;region=WebPlatform_ParseXml;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -182,14 +168,8 @@ Assert.Equal("parsererror", invalid.DocumentElement!.LocalName);
 ```
 <!-- endref -->
 
-- Parse XML bytes with `ParseDocument(ReadOnlySpan<byte>)`, or streams with `ParseDocument(Stream)` and
-  [ParseDocumentAsync](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocumentAsync). The byte order mark and
-  XML byte signature determine the byte order; the XML declaration selects a supported .NET encoding. Without either,
-  the encoding is UTF-8. Malformed byte sequences, unsupported encodings and declarations conflicting with a byte order
-  mark or signature throw `XmlException`. Strings are already decoded: their declarations never change their characters.
-- Stream overloads read from the current position, buffer the input and leave the caller-owned stream open, including
-  on errors or cancellation. The asynchronous overload honors cancellation during reading and while waiting for the parser;
-  DOM construction itself is synchronous. These overloads do not promise incremental or constant-memory parsing.
+- Parse XML bytes with `ParseDocument(ReadOnlySpan<byte>)`, or streams with `ParseDocument(Stream)` and [ParseDocumentAsync](cref:Meziantou.Framework.WebPlatform.XmlDocumentParser.ParseDocumentAsync). The byte order mark and XML byte signature determine the byte order; the XML declaration selects a supported .NET encoding. Without either, the encoding is UTF-8. Malformed byte sequences, unsupported encodings and declarations conflicting with a byte order mark or signature throw `XmlException`. Strings are already decoded: their declarations never change their characters.
+- Stream overloads read from the current position, buffer the input and leave the caller-owned stream open, including on errors or cancellation. The asynchronous overload honors cancellation during reading and while waiting for the parser; DOM construction itself is synchronous. These overloads do not promise incremental or constant-memory parsing.
 - External entities are never fetched, and the entity expansion limit also applies to byte and stream inputs.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Xml/XmlParserTests.cs;region=WebPlatform_ParseXmlBytes;format=md-fenced-code-block;dedent=true -->
@@ -205,14 +185,10 @@ Assert.True(stream.CanRead);
 ```
 <!-- endref -->
 
-- [XmlParserOptions.ContentType](cref:Meziantou.Framework.WebPlatform.XmlParserOptions.ContentType) is the type of the document: `application/xml` (the default), `text/xml`,
-  `application/xhtml+xml` or `image/svg+xml`. `Url` is its URL.
-- Use [GetElementsByTagNameNS](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetElementsByTagNameNS) and the namespace-aware members ([NamespaceUri](cref:Meziantou.Framework.WebPlatform.Dom.Element.NamespaceUri), [LocalName](cref:Meziantou.Framework.WebPlatform.Dom.Element.LocalName)) with XML: element names are
-  case-sensitive.
+- [XmlParserOptions.ContentType](cref:Meziantou.Framework.WebPlatform.XmlParserOptions.ContentType) is the type of the document: `application/xml` (the default), `text/xml`, `application/xhtml+xml` or `image/svg+xml`. `Url` is its URL.
+- Use [GetElementsByTagNameNS](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetElementsByTagNameNS) and the namespace-aware members ([NamespaceUri](cref:Meziantou.Framework.WebPlatform.Dom.Element.NamespaceUri), [LocalName](cref:Meziantou.Framework.WebPlatform.Dom.Element.LocalName)) with XML: element names are case-sensitive.
 - [XmlSerializer](cref:Meziantou.Framework.WebPlatform.Dom.XmlSerializer) writes a node back as XML (`new XmlSerializer().SerializeToString(node)`).
 
 ## Documents and browsing contexts
 
-A parsed document has no browsing context: its scripts never run, and there is no window, computed style or layout. To
-load a document as a page, navigate a browsing context to it; the browsing context uses the same parser, with the URL and
-the encoding of the response. See [Loading pages](../05-LoadingPages/01-Overview.md).
+A parsed document has no browsing context: its scripts never run, and there is no window, computed style or layout. To load a document as a page, navigate a browsing context to it; the browsing context uses the same parser, with the URL and the encoding of the response. See [Loading pages](../05-LoadingPages/01-Overview.md).

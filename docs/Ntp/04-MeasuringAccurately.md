@@ -3,13 +3,11 @@ title: Measuring accurately
 description: Query a server several times and keep the best sample, or query several servers and let the majority outvote a wrong one.
 ---
 
-A single query is one measurement: a reply delayed in a queue on the way back makes its offset wrong, and a server whose
-clock is wrong gives a wrong offset. The client can combine several measurements, as NTP implementations do (RFC 5905).
+A single query is one measurement: a reply delayed in a queue on the way back makes its offset wrong, and a server whose clock is wrong gives a wrong offset. The client can combine several measurements, as NTP implementations do (RFC 5905).
 
 ## Several samples from one server
 
-[MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync) queries the server several times and keeps the sample with the shortest round-trip delay: the one that
-spent the least time in queues, whose offset is the most accurate.
+[MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync) queries the server several times and keeps the sample with the shortest round-trip delay: the one that spent the least time in queues, whose offset is the most accurate.
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpClient_Measure;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -42,12 +40,9 @@ The [NtpServerMeasurement](cref:Meziantou.Framework.Ntp.NtpServerMeasurement) it
 | [Jitter](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Jitter) | How much the offsets of the samples differ from the best one |
 | [RootDistance](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.RootDistance) | The maximum error of the offset: half the delay to the server and to its reference clock, plus the dispersion and the precision the server reports, plus the jitter |
 
-The call fails only when no query gets a valid reply: it throws `TimeoutException` when they all time out,
-[NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException) when the server refuses the first one, and `AggregateException` when they fail for different reasons.
+The call fails only when no query gets a valid reply: it throws `TimeoutException` when they all time out, [NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException) when the server refuses the first one, and `AggregateException` when they fail for different reasons.
 
-An address that [refuses](05-ResponseValidation.md#kiss-o-death-replies) a query is not queried again. When every address of the server
-refused, the measurement ends: it has the samples received before, which can be fewer than [SampleCount](cref:Meziantou.Framework.Ntp.NtpMeasurementOptions.SampleCount), and the refusal is
-in [Errors](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Errors). A Kiss-o'-Death packet is never a sample, even with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) off.
+An address that [refuses](05-ResponseValidation.md#kiss-o-death-replies) a query is not queried again. When every address of the server refused, the measurement ends: it has the samples received before, which can be fewer than [SampleCount](cref:Meziantou.Framework.Ntp.NtpMeasurementOptions.SampleCount), and the refusal is in [Errors](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Errors). A Kiss-o'-Death packet is never a sample, even with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) off.
 
 | Option | Default | Use |
 | --- | --- | --- |
@@ -56,10 +51,7 @@ in [Errors](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Errors). A Kiss-o'
 
 ## Several servers
 
-Querying several servers protects against a server whose clock is wrong. The static [NtpClient.MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync) takes
-one client per server, measures them concurrently, and applies the selection algorithm of NTP: the offset of each server
-is an interval, its offset plus or minus its root distance, and the servers whose intervals do not overlap the ones of
-the majority are discarded. The offsets of the others are averaged, weighted by their accuracy.
+Querying several servers protects against a server whose clock is wrong. The static [NtpClient.MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync) takes one client per server, measures them concurrently, and applies the selection algorithm of NTP: the offset of each server is an interval, its offset plus or minus its root distance, and the servers whose intervals do not overlap the ones of the majority are discarded. The offsets of the others are averaged, weighted by their accuracy.
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpClient_MeasureServers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,18 +86,13 @@ Assert.InRange(measurement.ClockOffset, measurement.MinimumClockOffset, measurem
 ```
 <!-- endref -->
 
-- Query at least 3 servers: with 2 servers that disagree, there is no majority. Each client is one vote, so do not query
-  the same server twice, for instance through two names.
+- Query at least 3 servers: with 2 servers that disagree, there is no majority. Each client is one vote, so do not query the same server twice, for instance through two names.
 - Each client has its own options: its port, its timeout, its key.
-- [SelectedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.SelectedServers) agree with the majority, [RejectedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.RejectedServers) do not, and [FailedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.FailedServers) gave no valid reply,
-  with the exception of each.
+- [SelectedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.SelectedServers) agree with the majority, [RejectedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.RejectedServers) do not, and [FailedServers](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.FailedServers) gave no valid reply, with the exception of each.
 - The true offset lies between [MinimumClockOffset](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.MinimumClockOffset) and [MaximumClockOffset](cref:Meziantou.Framework.Ntp.NtpClockMeasurement.MaximumClockOffset), as long as the majority of the servers is right.
 
-The call throws [NtpClockSelectionException](cref:Meziantou.Framework.Ntp.NtpClockSelectionException) when servers answered but no majority of them agrees; its
-[Measurements](cref:Meziantou.Framework.Ntp.NtpClockSelectionException.Measurements) property lists what each one answered. When no server answers, it throws `TimeoutException` or
-`AggregateException`.
+The call throws [NtpClockSelectionException](cref:Meziantou.Framework.Ntp.NtpClockSelectionException) when servers answered but no majority of them agrees; its [Measurements](cref:Meziantou.Framework.Ntp.NtpClockSelectionException.Measurements) property lists what each one answered. When no server answers, it throws `TimeoutException` or `AggregateException`.
 
 ## Retrying a lost request
 
-[RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) sends a new request when no valid reply arrives within [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout). It applies to [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) and to
-each query of [MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync). See [Retries](03-QueryingAServer.md#retries).
+[RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) sends a new request when no valid reply arrives within [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout). It applies to [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) and to each query of [MeasureAsync](cref:Meziantou.Framework.Ntp.NtpClient.MeasureAsync). See [Retries](03-QueryingAServer.md#retries).

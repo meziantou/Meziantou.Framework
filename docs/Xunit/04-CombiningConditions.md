@@ -31,14 +31,11 @@ public sealed class FormattingTests
 ```
 <!-- endref -->
 
-A target accepts one `RunIf` and one `SkipIf` at most. To run a test on several operating systems, combine the values
-in one condition with `|`. To skip a test in two unrelated environments, put a `SkipIf` on the class and another one on
-the test, or add an [attribute of your own](#write-your-own-attribute).
+A target accepts one `RunIf` and one `SkipIf` at most. To run a test on several operating systems, combine the values in one condition with `|`. To skip a test in two unrelated environments, put a `SkipIf` on the class and another one on the test, or add an [attribute of your own](#write-your-own-attribute).
 
 ## Attributes on the class and on its tests
 
-Both attributes can be applied to a test class, where they apply to every test of the class. A test is affected by the
-attributes of its class and by its own:
+Both attributes can be applied to a test class, where they apply to every test of the class. A test is affected by the attributes of its class and by its own:
 
 - with `RunIf` on both, the test runs only when both match;
 - with `SkipIf` on both, the test is skipped when either matches;
@@ -66,9 +63,7 @@ public sealed class DesktopTests
 
 ## Write your own attribute
 
-`RunIf` and `SkipIf` derive from [ConditionalTestAttributeBase](cref:Meziantou.Xunit.ConditionalTestAttributeBase). Derive from it to give a name to a condition you use in
-many places: set the conditions in the constructor, and override [InvertCondition](cref:Meziantou.Xunit.ConditionalTestAttributeBase.InvertCondition). `false` runs the test when the
-conditions match, like `RunIf`; `true` skips it when they match, like `SkipIf`.
+`RunIf` and `SkipIf` derive from [ConditionalTestAttributeBase](cref:Meziantou.Xunit.ConditionalTestAttributeBase). Derive from it to give a name to a condition you use in many places: set the conditions in the constructor, and override [InvertCondition](cref:Meziantou.Xunit.ConditionalTestAttributeBase.InvertCondition). `false` runs the test when the conditions match, like `RunIf`; `true` skips it when they match, like `SkipIf`.
 
 <!-- ref:../../samples/Meziantou.Xunit.Samples/ConditionSamples.cs;region=ConditionalTestAttributeBase_CustomAttribute;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -97,5 +92,4 @@ public sealed class DeploymentTests
 ```
 <!-- endref -->
 
-The base class has the constructors of `RunIf` and `SkipIf`, as protected constructors, and their four condition
-properties. It evaluates the conditions the same way, and reports the same skip reasons.
+The base class has the constructors of `RunIf` and `SkipIf`, as protected constructors, and their four condition properties. It evaluates the conditions the same way, and reports the same skip reasons.

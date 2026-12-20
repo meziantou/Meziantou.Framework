@@ -5,8 +5,7 @@ description: Write the body of members with statements, expressions, type refere
 
 ## Expressions
 
-An [Expression](cref:Meziantou.Framework.CodeDom.Expression) is a value: a literal, a reference to a variable or a member, an operation, a method call, an object
-creation... Expressions nest, and the generator writes the parentheses:
+An [Expression](cref:Meziantou.Framework.CodeDom.Expression) is a value: a literal, a reference to a variable or a member, an operation, a method call, an object creation... Expressions nest, and the generator writes the parentheses:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=Expression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -48,8 +47,7 @@ Assert.Equal("null", nullLiteral.ToCsharpString());
 ```
 <!-- endref -->
 
-A string or `char` literal escapes the quote, the backslash, the control characters and every line terminator of C#
-(CR, LF, U+0085, U+2028 and U+2029), so any value is written as a literal that compiles to the same value.
+A string or `char` literal escapes the quote, the backslash, the control characters and every line terminator of C# (CR, LF, U+0085, U+2028 and U+2029), so any value is written as a literal that compiles to the same value.
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=BinaryExpression_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -95,16 +93,11 @@ Assert.Equal("new global::System.Text.StringBuilder(\"initial value\")", newObjW
 ```
 <!-- endref -->
 
-[Expression](cref:Meziantou.Framework.CodeDom.Expression) has factory methods for the common cases: [Expression.Add](cref:Meziantou.Framework.CodeDom.Expression.Add), [And](cref:Meziantou.Framework.CodeDom.Expression.And) and [Or](cref:Meziantou.Framework.CodeDom.Expression.Or) chain several operands,
-[EqualsNull](cref:Meziantou.Framework.CodeDom.Expression.EqualsNull) and [NotEqualsNull](cref:Meziantou.Framework.CodeDom.Expression.NotEqualsNull) compare with `null`, [IsNullOrEmpty](cref:Meziantou.Framework.CodeDom.Expression.IsNullOrEmpty) calls `string.IsNullOrEmpty`, and [Null()](cref:Meziantou.Framework.CodeDom.Expression.Null),
-[True()](cref:Meziantou.Framework.CodeDom.Expression.True) and [False()](cref:Meziantou.Framework.CodeDom.Expression.False) create the literals. The [Member](cref:Meziantou.Framework.CodeDom.Expression.Member) and [InvokeMethod](cref:Meziantou.Framework.CodeDom.Extensions.InvokeMethod) extension methods chain member accesses and
-calls on any expression.
+[Expression](cref:Meziantou.Framework.CodeDom.Expression) has factory methods for the common cases: [Expression.Add](cref:Meziantou.Framework.CodeDom.Expression.Add), [And](cref:Meziantou.Framework.CodeDom.Expression.And) and [Or](cref:Meziantou.Framework.CodeDom.Expression.Or) chain several operands, [EqualsNull](cref:Meziantou.Framework.CodeDom.Expression.EqualsNull) and [NotEqualsNull](cref:Meziantou.Framework.CodeDom.Expression.NotEqualsNull) compare with `null`, [IsNullOrEmpty](cref:Meziantou.Framework.CodeDom.Expression.IsNullOrEmpty) calls `string.IsNullOrEmpty`, and [Null()](cref:Meziantou.Framework.CodeDom.Expression.Null), [True()](cref:Meziantou.Framework.CodeDom.Expression.True) and [False()](cref:Meziantou.Framework.CodeDom.Expression.False) create the literals. The [Member](cref:Meziantou.Framework.CodeDom.Expression.Member) and [InvokeMethod](cref:Meziantou.Framework.CodeDom.Extensions.InvokeMethod) extension methods chain member accesses and calls on any expression.
 
 ## Statements
 
-A [Statement](cref:Meziantou.Framework.CodeDom.Statement) is an instruction of a method, a constructor or an accessor. The [Statements](cref:Meziantou.Framework.CodeDom.MethodDeclaration.Statements) of a member is a
-[StatementCollection](cref:Meziantou.Framework.CodeDom.StatementCollection): [Add](cref:Meziantou.Framework.CodeDom.StatementCollection.Add) attaches a statement and returns it, so a variable declaration can be referenced afterwards,
-and an expression converts to an expression statement.
+A [Statement](cref:Meziantou.Framework.CodeDom.Statement) is an instruction of a method, a constructor or an accessor. The [Statements](cref:Meziantou.Framework.CodeDom.MethodDeclaration.Statements) of a member is a [StatementCollection](cref:Meziantou.Framework.CodeDom.StatementCollection): [Add](cref:Meziantou.Framework.CodeDom.StatementCollection.Add) attaches a statement and returns it, so a variable declaration can be referenced afterwards, and an expression converts to an expression statement.
 
 | Class | Writes |
 | --- | --- |
@@ -170,13 +163,11 @@ public static int Sum(int[] values)
 ```
 <!-- endref -->
 
-[CreateThrowIfNullStatement](cref:Meziantou.Framework.CodeDom.Extensions.CreateThrowIfNullStatement) is an extension method of [MethodArgumentDeclaration](cref:Meziantou.Framework.CodeDom.MethodArgumentDeclaration) that writes the `null` check of an
-argument.
+[CreateThrowIfNullStatement](cref:Meziantou.Framework.CodeDom.Extensions.CreateThrowIfNullStatement) is an extension method of [MethodArgumentDeclaration](cref:Meziantou.Framework.CodeDom.MethodArgumentDeclaration) that writes the `null` check of an argument.
 
 ## Type references
 
-A [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference) designates a type. It converts from a `Type`, and can be created from a name, made generic, made an
-array or made nullable:
+A [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference) designates a type. It converts from a `Type`, and can be created from a name, made generic, made an array or made nullable:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/TypeReferenceTests.cs;region=TypeReference_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -190,10 +181,8 @@ Assert.Equal("System.Int32[]", intArray.ClrFullTypeName);
 ```
 <!-- endref -->
 
-A [TypeDeclaration](cref:Meziantou.Framework.CodeDom.TypeDeclaration) and a [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) also convert to a [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference), so the types you generate can be used as
-the types of members.
+A [TypeDeclaration](cref:Meziantou.Framework.CodeDom.TypeDeclaration) and a [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) also convert to a [TypeReference](cref:Meziantou.Framework.CodeDom.TypeReference), so the types you generate can be used as the types of members.
 
 ## Snippets
 
-[SnippetExpression](cref:Meziantou.Framework.CodeDom.SnippetExpression) and [SnippetStatement](cref:Meziantou.Framework.CodeDom.SnippetStatement) write their text without any change. Use them for the constructs that have no
-code object, such as a pattern or a lambda expression. The text is not validated: you are responsible for its syntax.
+[SnippetExpression](cref:Meziantou.Framework.CodeDom.SnippetExpression) and [SnippetStatement](cref:Meziantou.Framework.CodeDom.SnippetStatement) write their text without any change. Use them for the constructs that have no code object, such as a pattern or a lambda expression. The text is not validated: you are responsible for its syntax.

@@ -3,8 +3,7 @@ title: CSS
 description: Parse modern CSS, with nesting, selectors, media and container queries and every at-rule, into a lossless tree, edit it, and read its diagnostics.
 ---
 
-`Meziantou.Framework.Language.Css` parses CSS as browsers read it today into a tree that keeps every character, comments
-included. Use it to analyze a style sheet, rename a class, or check the `style` attribute of an HTML element.
+`Meziantou.Framework.Language.Css` parses CSS as browsers read it today into a tree that keeps every character, comments included. Use it to analyze a style sheet, rename a class, or check the `style` attribute of an HTML element.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Language.Css" />
 
@@ -28,20 +27,16 @@ Assert.Equal(tree.GetText().Text, tree.GetRoot().ToFullString());
 The parser reads:
 
 - nesting: declarations and nested rules side by side, `&`, and relative selectors such as `> img`;
-- Selectors Level 4, including `:is()`, `:where()`, `:has()`, `:not()`, `:nth-child(An+B of S)`, `:host()`,
-  `::part()`, `::slotted()`, `::highlight()` and `::view-transition-group()`;
+- Selectors Level 4, including `:is()`, `:where()`, `:has()`, `:not()`, `:nth-child(An+B of S)`, `:host()`, `::part()`, `::slotted()`, `::highlight()` and `::view-transition-group()`;
 - Media Queries 4 and 5, with ranges such as `(400px <= width < 800px)`;
 - `@supports`, with `selector()`, `font-tech()`, `font-format()` and `at-rule()`;
 - container queries: size, `style()` and `scroll-state()`;
 - cascade layers and `@scope`;
-- every other at-rule: `@starting-style`, `@property`, `@position-try`, `@view-transition`, `@font-feature-values`,
-  `@font-palette-values`, `@page` with its margin rules, `@counter-style`, `@keyframes` with timeline ranges,
-  `@custom-media` and `@function`.
+- every other at-rule: `@starting-style`, `@property`, `@position-try`, `@view-transition`, `@font-feature-values`, `@font-palette-values`, `@page` with its margin rules, `@counter-style`, `@keyframes` with timeline ranges, `@custom-media` and `@function`.
 
 ## Parse a declaration list
 
-The `style` attribute of an HTML element holds declarations, not rules. Set [CssParseOptions.SourceKind](cref:Meziantou.Framework.Language.Css.CssParseOptions.SourceKind) to
-[DeclarationList](cref:Meziantou.Framework.Language.Css.CssSourceKind.DeclarationList) to parse it:
+The `style` attribute of an HTML element holds declarations, not rules. Set [CssParseOptions.SourceKind](cref:Meziantou.Framework.Language.Css.CssParseOptions.SourceKind) to [DeclarationList](cref:Meziantou.Framework.Language.Css.CssSourceKind.DeclarationList) to parse it:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Css.Tests/CssSyntaxTreeTests.cs;region=CssSyntaxTree_DeclarationList;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,14 +55,11 @@ Assert.Equal(["color: red (important: False)", "margin: 0 auto (important: True)
 ```
 <!-- endref -->
 
-[CssParseOptions.MaxDepth](cref:Meziantou.Framework.Language.Css.CssParseOptions.MaxDepth), 128 by default, limits how deeply blocks, functions, selectors and conditions nest. What
-nests deeper is kept as skipped text and reported; nesting deeper than the stack can hold is reported too, whatever the
-limit says.
+[CssParseOptions.MaxDepth](cref:Meziantou.Framework.Language.Css.CssParseOptions.MaxDepth), 128 by default, limits how deeply blocks, functions, selectors and conditions nest. What nests deeper is kept as skipped text and reported; nesting deeper than the stack can hold is reported too, whatever the limit says.
 
 ## The shape of a tree
 
-A [CssStyleSheetSyntax](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax) holds its [Statements](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Statements); [Rules](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Rules) and [Declarations](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Declarations) filter them. A block holds declarations and
-rules side by side, as nesting allows:
+A [CssStyleSheetSyntax](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax) holds its [Statements](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Statements); [Rules](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Rules) and [Declarations](cref:Meziantou.Framework.Language.Css.CssStyleSheetSyntax.Declarations) filter them. A block holds declarations and rules side by side, as nesting allows:
 
 | Node | Example | Holds |
 | --- | --- | --- |
@@ -77,20 +69,13 @@ rules side by side, as nesting allows:
 | [CssBadDeclarationSyntax](cref:Meziantou.Framework.Language.Css.CssBadDeclarationSyntax) | `foo bar;` in a block | What a browser drops |
 | [CssIgnoredTokenSyntax](cref:Meziantou.Framework.Language.Css.CssIgnoredTokenSyntax) | A stray `;` | A token CSS ignores |
 
-Each at-rule has a kind of its own, such as [MediaRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.MediaRule), [LayerRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.LayerRule) or [PageMarginRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.PageMarginRule). As for a browser, `@top-left`
-is a [PageMarginRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.PageMarginRule) only inside `@page`; elsewhere, it is an [UnknownAtRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.UnknownAtRule).
+Each at-rule has a kind of its own, such as [MediaRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.MediaRule), [LayerRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.LayerRule) or [PageMarginRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.PageMarginRule). As for a browser, `@top-left` is a [PageMarginRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.PageMarginRule) only inside `@page`; elsewhere, it is an [UnknownAtRule](cref:Meziantou.Framework.Language.Css.SyntaxKind.UnknownAtRule).
 
-A declaration's value is a list of component values: [CssTokenValueSyntax](cref:Meziantou.Framework.Language.Css.CssTokenValueSyntax) for a single token, [CssFunctionSyntax](cref:Meziantou.Framework.Language.Css.CssFunctionSyntax) for
-`rgb(…)`, and [CssSimpleBlockSyntax](cref:Meziantou.Framework.Language.Css.CssSimpleBlockSyntax) for `(…)`, `[…]` and `{…}`. There is no grammar for the value of each property, and
-`!important` is not part of the values.
+A declaration's value is a list of component values: [CssTokenValueSyntax](cref:Meziantou.Framework.Language.Css.CssTokenValueSyntax) for a single token, [CssFunctionSyntax](cref:Meziantou.Framework.Language.Css.CssFunctionSyntax) for `rgb(…)`, and [CssSimpleBlockSyntax](cref:Meziantou.Framework.Language.Css.CssSimpleBlockSyntax) for `(…)`, `[…]` and `{…}`. There is no grammar for the value of each property, and `!important` is not part of the values.
 
 ### Preludes
 
-The prelude of a rule that has a grammar is parsed with it: a [CssSelectorListSyntax](cref:Meziantou.Framework.Language.Css.CssSelectorListSyntax) for a style rule, a
-[CssMediaQueryListSyntax](cref:Meziantou.Framework.Language.Css.CssMediaQueryListSyntax) for `@media`, a [CssConditionPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssConditionPreludeSyntax) for `@supports`, a [CssContainerPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssContainerPreludeSyntax)
-for `@container`, a [CssLayerPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssLayerPreludeSyntax) for `@layer`, a [CssImportPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssImportPreludeSyntax) for `@import`, and so on. A
-prelude that does not match its grammar is kept as a [CssGenericPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssGenericPreludeSyntax), with a diagnostic. The prelude of an
-unknown at-rule is a [CssGenericPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssGenericPreludeSyntax) too, without a diagnostic.
+The prelude of a rule that has a grammar is parsed with it: a [CssSelectorListSyntax](cref:Meziantou.Framework.Language.Css.CssSelectorListSyntax) for a style rule, a [CssMediaQueryListSyntax](cref:Meziantou.Framework.Language.Css.CssMediaQueryListSyntax) for `@media`, a [CssConditionPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssConditionPreludeSyntax) for `@supports`, a [CssContainerPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssContainerPreludeSyntax) for `@container`, a [CssLayerPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssLayerPreludeSyntax) for `@layer`, a [CssImportPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssImportPreludeSyntax) for `@import`, and so on. A prelude that does not match its grammar is kept as a [CssGenericPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssGenericPreludeSyntax), with a diagnostic. The prelude of an unknown at-rule is a [CssGenericPreludeSyntax](cref:Meziantou.Framework.Language.Css.CssGenericPreludeSyntax) too, without a diagnostic.
 
 ## Selectors
 
@@ -113,19 +98,10 @@ Assert.Equal(["None: nav", "Child: a.active:hover", "None: [href^='https' i]"], 
 ```
 <!-- endref -->
 
-- Whitespace is trivia, so the descendant combinator has no node: a part without a [Combinator](cref:Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax.Combinator) after the first one is a
-  descendant of the part before it, and its [CombinatorKind](cref:Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax.CombinatorKind) says so. A comment is not whitespace: `a/**/.b` is one
-  compound selector. When you build a selector, put whitespace between two compound selectors that are meant to be
-  descendants.
-- The argument of a functional pseudo-class depends on it: a selector list for `:is()`, `:where()`, `:not()` and
-  `:has()`, a [CssNthArgumentSyntax](cref:Meziantou.Framework.Language.Css.CssNthArgumentSyntax) for `:nth-child()` and the like, whose [CssAnPlusBSyntax](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax) computes [A](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax.A) and [B](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax.B), and a
-  compound selector for `:host()` and `::slotted()`.
-- `:is()` and `:where()` are forgiving: a selector of their list that does not parse is a [CssInvalidSelectorSyntax](cref:Meziantou.Framework.Language.Css.CssInvalidSelectorSyntax),
-  which matches nothing and leaves the rest of the list alone. A media query that does not parse is a
-  [CssInvalidMediaQuerySyntax](cref:Meziantou.Framework.Language.Css.CssInvalidMediaQuerySyntax), in the same way.
-- An unknown pseudo-class or pseudo-element is reported as a warning, since it may only be newer than the parser. One with
-  a vendor prefix is not reported. [SyntaxFacts.IsKnownPseudoClass](cref:Meziantou.Framework.Language.Css.SyntaxFacts.IsKnownPseudoClass) and [IsKnownPseudoElement](cref:Meziantou.Framework.Language.Css.SyntaxFacts.IsKnownPseudoElement) tell which ones the
-  parser knows.
+- Whitespace is trivia, so the descendant combinator has no node: a part without a [Combinator](cref:Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax.Combinator) after the first one is a descendant of the part before it, and its [CombinatorKind](cref:Meziantou.Framework.Language.Css.CssComplexSelectorPartSyntax.CombinatorKind) says so. A comment is not whitespace: `a/**/.b` is one compound selector. When you build a selector, put whitespace between two compound selectors that are meant to be descendants.
+- The argument of a functional pseudo-class depends on it: a selector list for `:is()`, `:where()`, `:not()` and `:has()`, a [CssNthArgumentSyntax](cref:Meziantou.Framework.Language.Css.CssNthArgumentSyntax) for `:nth-child()` and the like, whose [CssAnPlusBSyntax](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax) computes [A](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax.A) and [B](cref:Meziantou.Framework.Language.Css.CssAnPlusBSyntax.B), and a compound selector for `:host()` and `::slotted()`.
+- `:is()` and `:where()` are forgiving: a selector of their list that does not parse is a [CssInvalidSelectorSyntax](cref:Meziantou.Framework.Language.Css.CssInvalidSelectorSyntax), which matches nothing and leaves the rest of the list alone. A media query that does not parse is a [CssInvalidMediaQuerySyntax](cref:Meziantou.Framework.Language.Css.CssInvalidMediaQuerySyntax), in the same way.
+- An unknown pseudo-class or pseudo-element is reported as a warning, since it may only be newer than the parser. One with a vendor prefix is not reported. [SyntaxFacts.IsKnownPseudoClass](cref:Meziantou.Framework.Language.Css.SyntaxFacts.IsKnownPseudoClass) and [IsKnownPseudoElement](cref:Meziantou.Framework.Language.Css.SyntaxFacts.IsKnownPseudoElement) tell which ones the parser knows.
 
 ## Edit a style sheet
 
@@ -139,9 +115,7 @@ Assert.Equal("a { color: blue; /* keep */ }", updated.ToFullString());
 ```
 <!-- endref -->
 
-[SyntaxFactory.Identifier](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Identifier), [StringToken](cref:Meziantou.Framework.Language.Css.SyntaxFactory.StringToken), [Hash](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Hash), [AtKeyword](cref:Meziantou.Framework.Language.Css.SyntaxFactory.AtKeyword) and [FunctionToken](cref:Meziantou.Framework.Language.Css.SyntaxFactory.FunctionToken) escape what CSS requires, and
-[Number](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Number), [Percentage](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Percentage) and [Dimension](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Dimension) write numbers that read back as themselves. [Declaration](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Declaration) builds a whole
-declaration:
+[SyntaxFactory.Identifier](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Identifier), [StringToken](cref:Meziantou.Framework.Language.Css.SyntaxFactory.StringToken), [Hash](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Hash), [AtKeyword](cref:Meziantou.Framework.Language.Css.SyntaxFactory.AtKeyword) and [FunctionToken](cref:Meziantou.Framework.Language.Css.SyntaxFactory.FunctionToken) escape what CSS requires, and [Number](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Number), [Percentage](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Percentage) and [Dimension](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Dimension) write numbers that read back as themselves. [Declaration](cref:Meziantou.Framework.Language.Css.SyntaxFactory.Declaration) builds a whole declaration:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Css.Tests/CssSyntaxTreeTests.cs;region=SyntaxFactory_Declaration;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -150,13 +124,11 @@ Assert.Equal("color: red;", declaration.ToFullString());
 ```
 <!-- endref -->
 
-A tree made from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.WithRoot) or [CssSyntaxTree.Create](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.Create), parses its text again for its diagnostics,
-so a node built by code that does not read back as itself is reported.
+A tree made from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.WithRoot) or [CssSyntaxTree.Create](cref:Meziantou.Framework.Language.Css.CssSyntaxTree.Create), parses its text again for its diagnostics, so a node built by code that does not read back as itself is reported.
 
 ## Rewrite a style sheet
 
-[CssSyntaxRewriter](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter) has a method per node type, such as [VisitClassSelector](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitClassSelector) or [VisitDeclaration](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitDeclaration). This one renames a
-class everywhere:
+[CssSyntaxRewriter](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter) has a method per node type, such as [VisitClassSelector](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitClassSelector) or [VisitDeclaration](cref:Meziantou.Framework.Language.Css.CssSyntaxRewriter.VisitDeclaration). This one renames a class everywhere:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Css.Tests/CssSyntaxTreeTests.cs;region=CssSyntaxRewriter_RenameClass;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -218,8 +190,7 @@ Assert.Equal(["CSS0011 (0,4): The declaration 'color' has no value."], messages)
 ```
 <!-- endref -->
 
-An error is something a browser drops: the declaration, the rule, or the construct it is in. A warning is something a
-browser accepts, or that may only be newer than the parser.
+An error is something a browser drops: the declaration, the rule, or the construct it is in. A warning is something a browser accepts, or that may only be newer than the parser.
 
 | Id | Reported for |
 | --- | --- |
@@ -254,5 +225,4 @@ browser accepts, or that may only be newer than the parser.
 
 ## Not covered
 
-There is no grammar for the value of each property and no cascade. SCSS and Less are not supported: their syntax is
-reported as errors, and kept like any other text.
+There is no grammar for the value of each property and no cascade. SCSS and Less are not supported: their syntax is reported as errors, and kept like any other text.

@@ -35,16 +35,13 @@ Assert.Equal(new DateTime(2026, 10, 29, 14, 30, 15), date.TruncateMilliseconds()
 | [TruncateMilliseconds()](cref:Meziantou.Framework.DateTimeExtensions.TruncateMilliseconds) | The date without its fraction of a second |
 
 - [StartOfWeek](cref:Meziantou.Framework.DateTimeExtensions.StartOfWeek) keeps the time of day: use `.Date` on the result to get midnight.
-- [EndOfMonth](cref:Meziantou.Framework.DateTimeExtensions.EndOfMonth) returns midnight of the last day, not the last moment of the month. To select the dates of a month, compare
-  with the start of the next month instead: `date >= start && date < start.AddMonths(1)`.
+- [EndOfMonth](cref:Meziantou.Framework.DateTimeExtensions.EndOfMonth) returns midnight of the last day, not the last moment of the month. To select the dates of a month, compare with the start of the next month instead: `date >= start && date < start.AddMonths(1)`.
 - The results keep the `Kind` of the date (`Utc`, `Local` or `Unspecified`).
-- [StartOfWeek()](cref:Meziantou.Framework.DateTimeExtensions.StartOfWeek) depends on the current culture: Monday in most of Europe, Sunday in the United States. Pass the day
-  explicitly when the result must not depend on the user's settings.
+- [StartOfWeek()](cref:Meziantou.Framework.DateTimeExtensions.StartOfWeek) depends on the current culture: Monday in most of Europe, Sunday in the United States. Pass the day explicitly when the result must not depend on the user's settings.
 
 ## Ranges
 
-[Range\<T\>](cref:Meziantou.Framework.Range{T}) holds two bounds, [From](cref:Meziantou.Framework.Range{T}.From) and [To](cref:Meziantou.Framework.Range{T}.To), of any type that implements `IComparable<T>`, and checks whether a value or
-another range is between them. [Range.Create](cref:Meziantou.Framework.Range.Create) infers the type of the bounds:
+[Range\<T\>](cref:Meziantou.Framework.Range{T}) holds two bounds, [From](cref:Meziantou.Framework.Range{T}.From) and [To](cref:Meziantou.Framework.Range{T}.To), of any type that implements `IComparable<T>`, and checks whether a value or another range is between them. [Range.Create](cref:Meziantou.Framework.Range.Create) infers the type of the bounds:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/RangeTests.cs;region=Range_Boundaries;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -73,8 +70,7 @@ Assert.False(range.IsInRangeInclusive(Range.Create(5, 15)));
 - For a reference type, such as `string`, a `null` bound is not checked: the range is open on that side.
 - The constructor throws an `ArgumentException` when [From](cref:Meziantou.Framework.Range{T}.From) is greater than [To](cref:Meziantou.Framework.Range{T}.To).
 
-[Overlaps](cref:Meziantou.Framework.Range{T}.Overlaps) checks whether two ranges have a value in common, and [Intersect](cref:Meziantou.Framework.Range{T}.Intersect) returns the values they have in
-common, or `null` when they have none. Both include the bounds:
+[Overlaps](cref:Meziantou.Framework.Range{T}.Overlaps) checks whether two ranges have a value in common, and [Intersect](cref:Meziantou.Framework.Range{T}.Intersect) returns the values they have in common, or `null` when they have none. Both include the bounds:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/RangeTests.cs;region=Range_OverlapsAndIntersect;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -91,19 +87,15 @@ Assert.Null(range.Intersect(Range.Create(11, 20)));
 
 - [Range\<T\>](cref:Meziantou.Framework.Range{T}) is a read-only struct. Two ranges are equal when their bounds are equal.
 
-[Meziantou.Framework.Range](cref:Meziantou.Framework.Range) and [Meziantou.Framework.Range\<T\>](cref:Meziantou.Framework.Range{T}) have the same name as `System.Range`, the type of the
-`..` operator. When both namespaces are imported, qualify the name or add a `using` alias.
+[Meziantou.Framework.Range](cref:Meziantou.Framework.Range) and [Meziantou.Framework.Range\<T\>](cref:Meziantou.Framework.Range{T}) have the same name as `System.Range`, the type of the `..` operator. When both namespaces are imported, qualify the name or add a `using` alias.
 
 ## Copy the sign of a number
 
-`MakeSameSignAs(sign)` returns the absolute value of the number with the sign of another one: `5.MakeSameSignAs(-1)` is
-`-5`, and `(-5).MakeSameSignAs(3)` is `5`. It exists for `int`, `long`, `float`, `double` and `decimal`.
+`MakeSameSignAs(sign)` returns the absolute value of the number with the sign of another one: `5.MakeSameSignAs(-1)` is `-5`, and `(-5).MakeSameSignAs(3)` is `5`. It exists for `int`, `long`, `float`, `double` and `decimal`.
 
-A zero `sign` is positive, so `(-5).MakeSameSignAs(0)` is `5`. For `float`, `double` and `decimal`, which have a
-negative zero, a negative zero `sign` gives a negative result, like `Math.CopySign`.
+A zero `sign` is positive, so `(-5).MakeSameSignAs(0)` is `5`. For `float`, `double` and `decimal`, which have a negative zero, a negative zero `sign` gives a negative result, like `Math.CopySign`.
 
-For `int` and `long`, `int.MinValue.MakeSameSignAs(-1)` is `int.MinValue`, but a positive or zero `sign` throws an
-`OverflowException`: the absolute value of `int.MinValue` is not an `int`.
+For `int` and `long`, `int.MinValue.MakeSameSignAs(-1)` is `int.MinValue`, but a positive or zero `sign` throws an `OverflowException`: the absolute value of `int.MinValue` is not an `int`.
 
 ## Random values
 
@@ -140,19 +132,10 @@ Assert.Equal(2026, date.Year);
 | `NextString(length, chars)` | A string of `length` characters taken from `chars` |
 | `NextString(minLength, maxLength, chars)` | The same, with a length from `minLength` to `maxLength`, both included |
 
-- To get any value of the type, call the overload without parameters: the maximum of a range is excluded, so
-  `NextByte(0, 255)` never returns 255.
-- [NextInt32](cref:Meziantou.Framework.RandomExtensions.NextInt32) works like `Random.Next`: `min` and `max` default to 0
-  and `int.MaxValue`, so it returns a non-negative value by default.
-- For `long`, use `Random.NextInt64`. `RandomExtensions.NextInt64` is obsolete: `random.NextInt64(...)` always calls the
-  method of `Random`.
-- [NextSingle](cref:Meziantou.Framework.RandomExtensions.NextSingle), [NextDouble](cref:Meziantou.Framework.RandomExtensions.NextDouble) and [NextDecimal](cref:Meziantou.Framework.RandomExtensions.NextDecimal) default to 0 and 1, or to the
-  whole range of `decimal`. They work for any range, including `double.MinValue` to `double.MaxValue`. They throw an
-  `ArgumentOutOfRangeException` when `min` is greater than `max`, as does `NextDateTime`. `random.NextSingle()` calls
-  `Random.NextSingle`, which also returns a value from 0 to 1.
-- [NextDecimal](cref:Meziantou.Framework.RandomExtensions.NextDecimal) scales the result of `Random.NextDouble`, so it cannot return every value of a large
-  range. [NextUInt64](cref:Meziantou.Framework.RandomExtensions.NextUInt64) uses the 64 bits of a random value.
-- `NextFromList` accepts a `List<T>`, a `HashSet<T>` or any other collection. For a collection that is not a list, it
-  enumerates the collection to find the element.
-- These methods are not suited for security. Use `System.Security.Cryptography.RandomNumberGenerator` for passwords,
-  tokens or keys.
+- To get any value of the type, call the overload without parameters: the maximum of a range is excluded, so `NextByte(0, 255)` never returns 255.
+- [NextInt32](cref:Meziantou.Framework.RandomExtensions.NextInt32) works like `Random.Next`: `min` and `max` default to 0 and `int.MaxValue`, so it returns a non-negative value by default.
+- For `long`, use `Random.NextInt64`. `RandomExtensions.NextInt64` is obsolete: `random.NextInt64(...)` always calls the method of `Random`.
+- [NextSingle](cref:Meziantou.Framework.RandomExtensions.NextSingle), [NextDouble](cref:Meziantou.Framework.RandomExtensions.NextDouble) and [NextDecimal](cref:Meziantou.Framework.RandomExtensions.NextDecimal) default to 0 and 1, or to the whole range of `decimal`. They work for any range, including `double.MinValue` to `double.MaxValue`. They throw an `ArgumentOutOfRangeException` when `min` is greater than `max`, as does `NextDateTime`. `random.NextSingle()` calls `Random.NextSingle`, which also returns a value from 0 to 1.
+- [NextDecimal](cref:Meziantou.Framework.RandomExtensions.NextDecimal) scales the result of `Random.NextDouble`, so it cannot return every value of a large range. [NextUInt64](cref:Meziantou.Framework.RandomExtensions.NextUInt64) uses the 64 bits of a random value.
+- `NextFromList` accepts a `List<T>`, a `HashSet<T>` or any other collection. For a collection that is not a list, it enumerates the collection to find the element.
+- These methods are not suited for security. Use `System.Security.Cryptography.RandomNumberGenerator` for passwords, tokens or keys.

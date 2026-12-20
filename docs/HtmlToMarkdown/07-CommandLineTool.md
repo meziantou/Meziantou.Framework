@@ -3,8 +3,7 @@ title: Command-line tool
 description: Convert an HTML file or the standard input to Markdown from the command line, with the options of the library.
 ---
 
-`Meziantou.Framework.HtmlToMarkdown.Tool` converts HTML to Markdown without writing code: use it in scripts, or to
-convert pages saved from a browser.
+`Meziantou.Framework.HtmlToMarkdown.Tool` converts HTML to Markdown without writing code: use it in scripts, or to convert pages saved from a browser.
 
 The [command reference](09-CommandReference.md) lists every option of the tool.
 
@@ -16,8 +15,7 @@ Install it as a global tool:
 
 ## Convert a file
 
-`--input` is the HTML file, and `--output` the Markdown file to write. The folder of the output file is created if
-needed:
+`--input` is the HTML file, and `--output` the Markdown file to write. The folder of the output file is created if needed:
 
 ```bash
 Meziantou.Framework.HtmlToMarkdown.Tool --input page.html --output page.md
@@ -64,13 +62,11 @@ dotnet add package MyLibrary
 ````
 <!-- endref -->
 
-The output file is written in UTF-8, without byte order mark, and ends with a line break. A fragment, without `html`
-or `body` elements, is converted the same way.
+The output file is written in UTF-8, without byte order mark, and ends with a line break. A fragment, without `html` or `body` elements, is converted the same way.
 
 ## Use the standard input and output
 
-Without `--output`, the Markdown is written to the standard output. Without `--input`, the HTML is read from the
-standard input, so the tool can be part of a pipeline:
+Without `--output`, the Markdown is written to the standard output. Without `--input`, the HTML is read from the standard input, so the tool can be part of a pipeline:
 
 ```bash
 echo "<h1>Title</h1>" | Meziantou.Framework.HtmlToMarkdown.Tool
@@ -99,8 +95,7 @@ Meziantou.Framework.HtmlToMarkdown.Tool --input page.html --heading-style Setext
 | `--emoji-shortcode-mode` | `None` (default), `GitHub`, `Unicode` | [EmojiShortcodeMode](cref:Meziantou.Framework.EmojiShortcodeMode) |
 | `--unknown-element-handling` | `PassThrough` (default), `Strip`, `StripKeepContent` | [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) |
 
-[Formatting options](04-FormattingOptions.md) and [Unknown elements](05-UnknownElementsAndUntrustedHtml.md) describe
-what they do. Quote the characters that your shell reads, such as `` ` `` and `*`: `--unordered-list-marker "*"`.
+[Formatting options](04-FormattingOptions.md) and [Unknown elements](05-UnknownElementsAndUntrustedHtml.md) describe what they do. Quote the characters that your shell reads, such as `` ` `` and `*`: `--unordered-list-marker "*"`.
 
 ## Other options
 
@@ -113,6 +108,4 @@ what they do. Quote the characters that your shell reads, such as `` ` `` and `*
 
 ## Errors
 
-The tool exits with code 0 when it succeeds. A missing input file gives exit code 1 and a message on the standard
-error. A value that is not valid for an option, such as `--unordered-list-marker ab`, gives a message on the standard
-error and a non-zero exit code.
+The tool exits with code 0 when it succeeds. A missing input file gives exit code 1 and a message on the standard error. A value that is not valid for an option, such as `--unordered-list-marker ab`, gives a message on the standard error and a non-zero exit code.

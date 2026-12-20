@@ -34,16 +34,13 @@ description: Render a list with item, separator, empty and loading templates, an
 | [ItemSeparatorTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.ItemSeparatorTemplate) | Between two items |
 | [RepeaterContainerTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.RepeaterContainerTemplate) | Around all the items. By default, the items are rendered without a container |
 
-Keep [Items](cref:Meziantou.AspNetCore.Components.Repeater{T}.Items) `null` until the data is loaded, then assign it: the repeater switches from the loading template to the
-items or to the empty template.
+Keep [Items](cref:Meziantou.AspNetCore.Components.Repeater{T}.Items) `null` until the data is loaded, then assign it: the repeater switches from the loading template to the items or to the empty template.
 
-[Items](cref:Meziantou.AspNetCore.Components.Repeater{T}.Items) is enumerated once per render. A lazy sequence, such as a LINQ query, is materialized into a list first, so its
-work does not run twice.
+[Items](cref:Meziantou.AspNetCore.Components.Repeater{T}.Items) is enumerated once per render. A lazy sequence, such as a LINQ query, is materialized into a list first, so its work does not run twice.
 
 ## Wrap the items in a container
 
-[RepeaterContainerTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.RepeaterContainerTemplate) receives the rendered items as its context. Use it for markup that must only appear when
-there are items, such as a table:
+[RepeaterContainerTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.RepeaterContainerTemplate) receives the rendered items as its context. Use it for markup that must only appear when there are items, such as a table:
 
 <!-- ref:../../../samples/BlazorAppSample/Pages/RepeaterDemo.razor;format=md-fenced-code-block -->
 ```razor
@@ -94,8 +91,7 @@ there are items, such as a table:
 ```
 <!-- endref -->
 
-When the list is empty, the [EmptyTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.EmptyTemplate) replaces the whole container, so there is no table with an empty body.
-Without an [EmptyTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.EmptyTemplate), an empty list renders the container with no items.
+When the list is empty, the [EmptyTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.EmptyTemplate) replaces the whole container, so there is no table with an empty body. Without an [EmptyTemplate](cref:Meziantou.AspNetCore.Components.Repeater{T}.EmptyTemplate), an empty list renders the container with no items.
 
 ## Show a loading indicator
 

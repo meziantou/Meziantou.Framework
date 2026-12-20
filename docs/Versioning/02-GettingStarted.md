@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Versioning` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Versioning" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Versioning;`.
-They check their results with assertions such as `Assert.Equal`, which show what each call returns.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Versioning;`. They check their results with assertions such as `Assert.Equal`, which show what each call returns.
 
 ## Parse a version
 
@@ -67,16 +66,10 @@ Assert.Equal(["sha", "5114f85"], prerelease.Metadata);
 <!-- endref -->
 
 - A `v` or `V` prefix is accepted, as in Git tags such as `v1.2.3`. `ToString` never writes it.
-- The three numbers are required, and numbers have no leading zero. Prerelease and metadata identifiers are made of
-  ASCII letters, digits and `-`, and are not empty.
-- [Parse](cref:Meziantou.Framework.Versioning.SemanticVersion.Parse) throws an `ArgumentException` for an invalid version; [TryParse](cref:Meziantou.Framework.Versioning.SemanticVersion.TryParse) returns `false`. Both have a
-  `ReadOnlySpan<char>` overload, and [SemanticVersion](cref:Meziantou.Framework.Versioning.SemanticVersion) implements `IParsable<SemanticVersion>` and
-  `ISpanParsable<SemanticVersion>`.
-- The constructors validate the labels too and throw an `ArgumentException` for an invalid one, and a negative number
-  throws an `ArgumentOutOfRangeException`. One overload takes the prerelease labels and the metadata as dot-separated
-  strings, another as lists of identifiers.
-- `ToString` writes the canonical form. The only formats are `null`, an empty string and `"G"`; the result does not
-  depend on the culture.
+- The three numbers are required, and numbers have no leading zero. Prerelease and metadata identifiers are made of ASCII letters, digits and `-`, and are not empty.
+- [Parse](cref:Meziantou.Framework.Versioning.SemanticVersion.Parse) throws an `ArgumentException` for an invalid version; [TryParse](cref:Meziantou.Framework.Versioning.SemanticVersion.TryParse) returns `false`. Both have a `ReadOnlySpan<char>` overload, and [SemanticVersion](cref:Meziantou.Framework.Versioning.SemanticVersion) implements `IParsable<SemanticVersion>` and `ISpanParsable<SemanticVersion>`.
+- The constructors validate the labels too and throw an `ArgumentException` for an invalid one, and a negative number throws an `ArgumentOutOfRangeException`. One overload takes the prerelease labels and the metadata as dot-separated strings, another as lists of identifiers.
+- `ToString` writes the canonical form. The only formats are `null`, an empty string and `"G"`; the result does not depend on the culture.
 
 ## Next steps
 

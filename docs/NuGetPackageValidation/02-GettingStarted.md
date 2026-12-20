@@ -19,8 +19,7 @@ dotnet pack --configuration Release --output artifacts
 meziantou.validate-nuget-package artifacts/MyLibrary.1.0.0.nupkg
 ```
 
-The tool applies the [default rules](03-Rules.md), writes the errors to the standard output as JSON, and exits with a
-non-zero code when a package is not valid. See [Command-line tool](07-CommandLineTool.md) for its options.
+The tool applies the [default rules](03-Rules.md), writes the errors to the standard output as JSON, and exits with a non-zero code when a package is not valid. See [Command-line tool](07-CommandLineTool.md) for its options.
 
 ## Validate from code
 
@@ -28,11 +27,9 @@ Add the `Meziantou.Framework.NuGetPackageValidation` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.NuGetPackageValidation" />
 
-The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework;` and `using Meziantou.Framework.NuGetPackageValidation;`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;` and `using Meziantou.Framework.NuGetPackageValidation;`.
 
-Pass the path of the package to [NuGetPackageValidator.ValidateAsync](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidator.ValidateAsync). Without other arguments, it applies the default
-rules:
+Pass the path of the package to [NuGetPackageValidator.ValidateAsync](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidator.ValidateAsync). Without other arguments, it applies the default rules:
 
 <!-- ref:../../samples/Meziantou.Framework.NuGetPackageValidation.Samples/ReadmeExamples.cs;region=NuGetPackageValidator_BasicValidation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -58,8 +55,7 @@ else
 <!-- endref -->
 
 - [IsValid](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationResult.IsValid) is `true` when the package has no error.
-- [Errors](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationResult.Errors) lists the problems found. A missing file or a file that is not a NuGet package is reported as an error too
-  (error codes `1` and `2`), not as an exception.
+- [Errors](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationResult.Errors) lists the problems found. A missing file or a file that is not a NuGet package is reported as an error too (error codes `1` and `2`), not as an exception.
 - When a `.snupkg` file with the same name is next to the package, the symbol rule reads the symbols from it.
 
 ## Read an error
@@ -84,8 +80,7 @@ Assert.Equal("81 - lib/net6.0/samplelib.dll: Assembly is not optimized", error.T
 ```
 <!-- endref -->
 
-[ErrorCode](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.ErrorCode) identifies the problem: [Error codes](04-ErrorCodes.md) lists them all. [HelpText](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.HelpText) and [FileName](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.FileName) are `null`
-when the rule has nothing to add.
+[ErrorCode](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.ErrorCode) identifies the problem: [Error codes](04-ErrorCodes.md) lists them all. [HelpText](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.HelpText) and [FileName](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationError.FileName) are `null` when the rule has nothing to add.
 
 ## Next steps
 

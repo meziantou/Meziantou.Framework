@@ -16,11 +16,7 @@ description: The options of HumanReadableSerializerOptions, and how to reuse and
 | [NewLine](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.NewLine) | `"\n"` | Line separator: `"\n"` or `"\r\n"` |
 | [Converters](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.Converters) | Empty | Converters that take precedence over the built-in ones. See [Converters](05-Converters.md) |
 
-The methods [AddAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddAttribute), [AddPropertyAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddPropertyAttribute), [AddFieldAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFieldAttribute), [AddTypeAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddTypeAttribute), [IgnoreMember](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMember),
-[IgnoreMembersWithType](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersWithType) and [IgnoreMembersThatThrow](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) configure members ([Members](04-Members.md)), [AddFormatter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFormatter),
-[AddJsonFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddJsonFormatter), [AddXmlFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddXmlFormatter), [AddUrlEncodedFormFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddUrlEncodedFormFormatter) and [AddHtmlFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.HtmlFormatterExtensions.AddHtmlFormatter) configure formatters
-([JSON, XML and HTML values](06-JsonXmlAndHtml.md)), and [AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) configures HTTP messages
-([HTTP messages](07-HttpMessages.md)).
+The methods [AddAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddAttribute), [AddPropertyAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddPropertyAttribute), [AddFieldAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFieldAttribute), [AddTypeAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddTypeAttribute), [IgnoreMember](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMember), [IgnoreMembersWithType](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersWithType) and [IgnoreMembersThatThrow](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) configure members ([Members](04-Members.md)), [AddFormatter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFormatter), [AddJsonFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddJsonFormatter), [AddXmlFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddXmlFormatter), [AddUrlEncodedFormFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.FormatterExtensions.AddUrlEncodedFormFormatter) and [AddHtmlFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.HtmlFormatterExtensions.AddHtmlFormatter) configure formatters ([JSON, XML and HTML values](06-JsonXmlAndHtml.md)), and [AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) configures HTTP messages ([HTTP messages](07-HttpMessages.md)).
 
 `HumanReadableSerializer.Serialize(value)` without options uses a shared default instance.
 
@@ -41,15 +37,11 @@ Assert.False(copy.IsReadOnly);
 ```
 <!-- endref -->
 
-- The options cache the converters and members of each type. Create an instance once and reuse it, for instance in a
-  static field; an instance per call repeats the reflection work.
-- The first serialization makes the instance read-only ([IsReadOnly](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IsReadOnly)): changing a property, adding a converter or an
-  attribute then throws an `InvalidOperationException`. [MakeReadOnly()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.MakeReadOnly) does the same explicitly.
-- [HumanReadableSerializerOptions](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions) is a record: `options with { ... }` creates a mutable copy, with the converters,
-  attributes and formatters of the original, that you can change.
+- The options cache the converters and members of each type. Create an instance once and reuse it, for instance in a static field; an instance per call repeats the reflection work.
+- The first serialization makes the instance read-only ([IsReadOnly](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IsReadOnly)): changing a property, adding a converter or an attribute then throws an `InvalidOperationException`. [MakeReadOnly()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.MakeReadOnly) does the same explicitly.
+- [HumanReadableSerializerOptions](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions) is a record: `options with { ... }` creates a mutable copy, with the converters, attributes and formatters of the original, that you can change.
 - A read-only instance can be used by several threads at the same time.
 
 ## Serialize as a type
 
-`Serialize(value, type, options)` picks the converter of `type` instead of the converter of the runtime type of the
-value. The value must be assignable to the type, or an `ArgumentException` is thrown.
+`Serialize(value, type, options)` picks the converter of `type` instead of the converter of the runtime type of the value. The value must be assignable to the type, or an `ArgumentException` is thrown.

@@ -3,9 +3,7 @@ title: JPEG
 description: Read every common JPEG file, write baseline, progressive, 12-bit, arithmetic-coded or lossless JPEG files, and handle what JPEG cannot store.
 ---
 
-JPEG is the lossy format of photos. The library reads nearly every JPEG file, and writes baseline or progressive files
-with [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder), with 8-bit or 12-bit samples and Huffman or arithmetic coding, and lossless files. JPEG stores one opaque
-picture: an animation, transparency or 16-bit samples in a lossy file need an explicit setting before they can be saved.
+JPEG is the lossy format of photos. The library reads nearly every JPEG file, and writes baseline or progressive files with [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder), with 8-bit or 12-bit samples and Huffman or arithmetic coding, and lossless files. JPEG stores one opaque picture: an animation, transparency or 16-bit samples in a lossy file need an explicit setting before they can be saved.
 
 ## What is read and written
 
@@ -20,24 +18,15 @@ picture: an animation, transparency or 16-bit samples in a lossy file need an ex
 | Reduced size | 1/2, 1/4 or 1/8 of the size, except lossless, JPEG-LS and hierarchical files | - |
 | Area | Any area, alone or at a reduced size | - |
 
-8-bit files load as [Gray8](cref:Meziantou.Framework.Imaging.Gray8) or [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24); 12-bit files, and lossless and JPEG-LS files of more than 8 bits, load as [Gray16](cref:Meziantou.Framework.Imaging.Gray16) or [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48).
-CMYK and YCCK files load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) when you ask for these pixel formats (see
-[Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images)), and a CMYK image is saved as an Adobe CMYK file.
+8-bit files load as [Gray8](cref:Meziantou.Framework.Imaging.Gray8) or [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24); 12-bit files, and lossless and JPEG-LS files of more than 8 bits, load as [Gray16](cref:Meziantou.Framework.Imaging.Gray16) or [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48). CMYK and YCCK files load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) when you ask for these pixel formats (see [Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images)), and a CMYK image is saved as an Adobe CMYK file.
 
-[ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) and [ImageDecodeOptions.ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) decode a file at a reduced size, from the
-coefficients of its blocks: the pixels are the means of the pixels of the full image they replace, and a subsampled
-chrominance is reduced less, so that it needs less upsampling. See
-[Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
+[ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) and [ImageDecodeOptions.ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) decode a file at a reduced size, from the coefficients of its blocks: the pixels are the means of the pixels of the full image they replace, and a subsampled chrominance is reduced less, so that it needs less upsampling. See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
 
-[ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) decodes an area of a file, with the pixels of a full decode there: only the blocks the area
-reads are transformed, the image holds the area only, and a sequential file stops being decoded after the last row of
-blocks the area needs, so a viewport at the top of a large photo is cheap. Every block before that row is still read, as
-the entropy-coded data have no index. See [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
+[ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) decodes an area of a file, with the pixels of a full decode there: only the blocks the area reads are transformed, the image holds the area only, and a sequential file stops being decoded after the last row of blocks the area needs, so a viewport at the top of a large photo is cheap. Every block before that row is still read, as the entropy-coded data have no index. See [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
 
 ## Save a JPEG
 
-[Quality](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.Quality) sets the compression. A progressive file holds the same pixels as a baseline one, in several scans of increasing
-precision, so a viewer can show the whole image before the end of a download:
+[Quality](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.Quality) sets the compression. A progressive file holds the same pixels as a baseline one, in several scans of increasing precision, so a viewer can show the whole image before the end of a download:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveProgressiveJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -54,25 +43,17 @@ public static void SaveProgressiveJpeg(string sourcePath, string jpegPath)
 ```
 <!-- endref -->
 
-The Huffman tables of a progressive file are computed from its own data, which usually makes it smaller than the baseline
-file. Like a baseline file by default, it keeps the coefficients of the whole image in memory until the last scan.
+The Huffman tables of a progressive file are computed from its own data, which usually makes it smaller than the baseline file. Like a baseline file by default, it keeps the coefficients of the whole image in memory until the last scan.
 
 ## Choose the quality
 
-[Quality](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.Quality) scales the quantization tables, which decide how many bytes each detail takes. The tables of the
-library are flatter than the examples of the JPEG specification that many encoders use, and the small coefficients are
-rounded towards zero: for photos, a file of the same visual quality is smaller. The scale stays close to the one of the
-other encoders, so a quality of 85 gives about the result you expect from them.
+[Quality](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.Quality) scales the quantization tables, which decide how many bytes each detail takes. The tables of the library are flatter than the examples of the JPEG specification that many encoders use, and the small coefficients are rounded towards zero: for photos, a file of the same visual quality is smaller. The scale stays close to the one of the other encoders, so a quality of 85 gives about the result you expect from them.
 
-The decoded pixels of a quality can change between versions of the library: compare images with a tolerance (see
-[ImageSimilarity](cref:Meziantou.Framework.Imaging.ImageSimilarity)), not bytes.
+The decoded pixels of a quality can change between versions of the library: compare images with a tolerance (see [ImageSimilarity](cref:Meziantou.Framework.Imaging.ImageSimilarity)), not bytes.
 
 ## Huffman tables and restart markers
 
-The Huffman tables of a baseline file are computed from the image
-([OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables)), which makes the file smaller than the typical tables of the JPEG
-specification without changing its pixels. [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) writes a restart marker every given number of
-MCUs, from which a decoder can resume after damaged data; here, one before each row of MCUs:
+The Huffman tables of a baseline file are computed from the image ([OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables)), which makes the file smaller than the typical tables of the JPEG specification without changing its pixels. [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) writes a restart marker every given number of MCUs, from which a decoder can resume after damaged data; here, one before each row of MCUs:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveOptimizedJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,24 +73,15 @@ public static void SaveOptimizedJpeg(string sourcePath, string jpegPath)
 ```
 <!-- endref -->
 
-- Computed tables need the coefficients of the whole image in memory until the scan is written, as for a progressive
-  file: two bytes per coefficient, so 3 bytes per pixel with 4:2:0 subsampling and 6 bytes with 4:4:4. Set
-  [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) to `false` to encode large images row by row with less memory, a
-  little faster, into a slightly larger file.
-- The typical tables are also used when these coefficients would take more than half of
-  [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
-- An MCU is the block of pixels coded together: 8x8 pixels for a grayscale image or 4:4:4 output, 16x8 for 4:2:2 and
-  16x16 for 4:2:0. The MCUs are counted from the start of each scan; a progressive scan of one component counts its
-  8x8 blocks.
+- Computed tables need the coefficients of the whole image in memory until the scan is written, as for a progressive file: two bytes per coefficient, so 3 bytes per pixel with 4:2:0 subsampling and 6 bytes with 4:4:4. Set [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) to `false` to encode large images row by row with less memory, a little faster, into a slightly larger file.
+- The typical tables are also used when these coefficients would take more than half of [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
+- An MCU is the block of pixels coded together: 8x8 pixels for a grayscale image or 4:4:4 output, 16x8 for 4:2:2 and 16x16 for 4:2:0. The MCUs are counted from the start of each scan; a progressive scan of one component counts its 8x8 blocks.
 - Restart markers make the file slightly larger and do not change its pixels.
-- A file written with either option can still be recompressed to JPEG XL with
-  [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) and rebuilt byte for byte.
+- A file written with either option can still be recompressed to JPEG XL with [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) and rebuilt byte for byte.
 
 ## Save a lossless, 12-bit or arithmetic-coded file
 
-[JpegEncodingProcess.Lossless](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Lossless) writes the samples exactly: the file decodes to the pixels of the image, with 8 bits for
-an 8-bit pixel format and 16 bits for a 16-bit one. Each sample is predicted from its decoded neighbors
-([LosslessPredictor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.LosslessPredictor), 1 to 7) and the difference is coded:
+[JpegEncodingProcess.Lossless](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Lossless) writes the samples exactly: the file decodes to the pixels of the image, with 8 bits for an 8-bit pixel format and 16 bits for a 16-bit one. Each sample is predicted from its decoded neighbors ([LosslessPredictor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.LosslessPredictor), 1 to 7) and the difference is coded:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveLosslessJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -125,17 +97,12 @@ public static void SaveLosslessJpeg(string sourcePath, string jpegPath)
 ```
 <!-- endref -->
 
-- Color pixel formats are written as RGB components, without chroma subsampling; the JFIF segment, and so the JFIF
-  resolution, is not written for them, since it would mean YCbCr.
-- [BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) stores 2 to 16 bits per sample: the samples are rounded to it, and a value below the depth of a
-  16-bit pixel format is the consent to reduce it.
+- Color pixel formats are written as RGB components, without chroma subsampling; the JFIF segment, and so the JFIF resolution, is not written for them, since it would mean YCbCr.
+- [BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) stores 2 to 16 bits per sample: the samples are rounded to it, and a value below the depth of a 16-bit pixel format is the consent to reduce it.
 - A restart interval of a lossless file is a whole number of rows: [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) must be a multiple of the width.
-- The file is several times larger than a lossy one. To store a photo losslessly in a smaller file, prefer PNG, WebP
-  lossless or JPEG XL.
+- The file is several times larger than a lossy one. To store a photo losslessly in a smaller file, prefer PNG, WebP lossless or JPEG XL.
 
-[BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) set to 12 writes a lossy file of 12-bit samples, which keeps more of the precision of a 16-bit image,
-and [EntropyCoding](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.EntropyCoding) set to [Arithmetic](cref:Meziantou.Framework.Imaging.Formats.JpegEntropyCoding.Arithmetic) codes the same coefficients in fewer bytes, so
-the file decodes to the same pixels as the Huffman-coded one:
+[BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) set to 12 writes a lossy file of 12-bit samples, which keeps more of the precision of a 16-bit image, and [EntropyCoding](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.EntropyCoding) set to [Arithmetic](cref:Meziantou.Framework.Imaging.Formats.JpegEntropyCoding.Arithmetic) codes the same coefficients in fewer bytes, so the file decodes to the same pixels as the Huffman-coded one:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveTwelveBitJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -152,13 +119,9 @@ public static void SaveTwelveBitJpeg(string sourcePath, string jpegPath)
 ```
 <!-- endref -->
 
-- A 12-bit file uses the quantization tables of an 8-bit one, as libjpeg does, so its coefficients are quantized
-  more finely relative to the range of the samples, and it is larger.
-- The Huffman tables of a 12-bit or lossless file are always computed from the image, and arithmetic coding needs no
-  table: as with [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables), the coefficients of the whole image stay in memory until the
-  scans are written.
-- Web browsers and many other decoders do not read 12-bit, arithmetic-coded or lossless files: keep the default
-  settings for files that are shared.
+- A 12-bit file uses the quantization tables of an 8-bit one, as libjpeg does, so its coefficients are quantized more finely relative to the range of the samples, and it is larger.
+- The Huffman tables of a 12-bit or lossless file are always computed from the image, and arithmetic coding needs no table: as with [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables), the coefficients of the whole image stay in memory until the scans are written.
+- Web browsers and many other decoders do not read 12-bit, arithmetic-coded or lossless files: keep the default settings for files that are shared.
 
 ## Options
 
@@ -177,13 +140,11 @@ public static void SaveTwelveBitJpeg(string sourcePath, string jpegPath)
 | [GainMap](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.GainMap) | Writes a gain map next to a still image, as an Ultra HDR file: the gain map image follows the image, with its parameters (see [Color management](../09-Color/03-ColorManagement.md)); 8-bit Huffman-coded output only | `null` |
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | What to do with metadata JPEG cannot store | [Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict) |
 
-The component layout follows the pixel format, never the pixel values: a gray pixel format writes one grayscale
-component, every other pixel format YCbCr (RGB in a lossless file), even when its pixels are gray.
+The component layout follows the pixel format, never the pixel values: a gray pixel format writes one grayscale component, every other pixel format YCbCr (RGB in a lossless file), even when its pixels are gray.
 
 ## Save one frame of an animation
 
-JPEG stores one frame. Saving an animation, or an image with a poster frame, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException)
-before anything is written: save the frame you want with `Frames[index].Save`, and give the settings for what JPEG cannot store:
+JPEG stores one frame. Saving an animation, or an image with a poster frame, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) before anything is written: save the frame you want with `Frames[index].Save`, and give the settings for what JPEG cannot store:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ExportJpegFrame;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -203,50 +164,21 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
 ```
 <!-- endref -->
 
-- [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BackgroundColor) is only needed when a pixel is not opaque: a GIF or PNG with transparency needs it, an opaque image
-  never does.
-- [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.AllowBitDepthReduction) is needed for [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and [Gray16](cref:Meziantou.Framework.Imaging.Gray16) images, from a 16-bit PNG for instance, unless a
-  lossless file or [BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) keeps their bits.
-- [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) drops the metadata JPEG cannot store, such as PNG text entries other than
-  comments.
+- [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BackgroundColor) is only needed when a pixel is not opaque: a GIF or PNG with transparency needs it, an opaque image never does.
+- [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.AllowBitDepthReduction) is needed for [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and [Gray16](cref:Meziantou.Framework.Imaging.Gray16) images, from a 16-bit PNG for instance, unless a lossless file or [BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) keeps their bits.
+- [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) drops the metadata JPEG cannot store, such as PNG text entries other than comments.
 
 ## Pitfalls
 
-- The images [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) lists come from the Multi-Picture Format index of the file. The images of
-  a file do not overlap: an entry whose bytes overlap those of an entry before it is skipped.
-- CMYK and YCCK files (from print workflows) load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with
-  `Image.Load<Cmyk32>`, or as RGB with [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts them with ICC profiles; an untyped
-  load without the option throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). See
-  [Color management](../09-Color/03-ColorManagement.md).
-- CMYK output has four components without subsampling ([ChromaSubsampling](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.ChromaSubsampling) plays no role), the luminance
-  quantization table for all of them, and is 8-bit, Huffman-coded baseline only: [JpegEncodingProcess.Progressive](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Progressive), [JpegEncodingProcess.Lossless](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Lossless), arithmetic coding and 12-bit samples throw. Its coefficients
-  are kept in memory until the file is written (8 bytes per pixel). [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) images need
-  [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.AllowBitDepthReduction).
-- Hierarchical files are decoded frame by frame, each differential frame added to the previous one expanded, in
-  integers as ITU-T T.81 describes it. The ISO reference decoder keeps fractional bits between frames, so the pixels
-  can differ from its own by a few units; for the same reason, a lossless frame after a DCT-based frame restores the
-  original samples only with the inverse DCT of the encoder (T.81 does not define the inverse DCT exactly). A frame
-  that does not code every component is rejected with an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
-- JPEG-LS files are read in every interleave mode, lossless or near-lossless, with preset coding parameters,
-  restart intervals and the HP color transforms that CharLS writes. Mapping tables (palettes), the point transform
-  and the extensions of ITU-T T.870 are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The three components of a
-  JPEG-LS file are RGB samples unless an Adobe segment says otherwise.
-- Three components are YCbCr when the file has a JFIF segment, even when an Adobe segment says that they are not
-  transformed, as libjpeg-turbo reads them. Without a JFIF segment, the Adobe segment decides.
-- The EXIF orientation is reported in `Metadata.Orientation`, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to rotate the pixels. See
-  [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
+- The images [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) lists come from the Multi-Picture Format index of the file. The images of a file do not overlap: an entry whose bytes overlap those of an entry before it is skipped.
+- CMYK and YCCK files (from print workflows) load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with `Image.Load<Cmyk32>`, or as RGB with [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts them with ICC profiles; an untyped load without the option throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). See [Color management](../09-Color/03-ColorManagement.md).
+- CMYK output has four components without subsampling ([ChromaSubsampling](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.ChromaSubsampling) plays no role), the luminance quantization table for all of them, and is 8-bit, Huffman-coded baseline only: [JpegEncodingProcess.Progressive](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Progressive), [JpegEncodingProcess.Lossless](cref:Meziantou.Framework.Imaging.Formats.JpegEncodingProcess.Lossless), arithmetic coding and 12-bit samples throw. Its coefficients are kept in memory until the file is written (8 bytes per pixel). [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) images need [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.AllowBitDepthReduction).
+- Hierarchical files are decoded frame by frame, each differential frame added to the previous one expanded, in integers as ITU-T T.81 describes it. The ISO reference decoder keeps fractional bits between frames, so the pixels can differ from its own by a few units; for the same reason, a lossless frame after a DCT-based frame restores the original samples only with the inverse DCT of the encoder (T.81 does not define the inverse DCT exactly). A frame that does not code every component is rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+- JPEG-LS files are read in every interleave mode, lossless or near-lossless, with preset coding parameters, restart intervals and the HP color transforms that CharLS writes. Mapping tables (palettes), the point transform and the extensions of ITU-T T.870 are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The three components of a JPEG-LS file are RGB samples unless an Adobe segment says otherwise.
+- Three components are YCbCr when the file has a JFIF segment, even when an Adobe segment says that they are not transformed, as libjpeg-turbo reads them. Without a JFIF segment, the Adobe segment decides.
+- The EXIF orientation is reported in `Metadata.Orientation`, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to rotate the pixels. See [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
 - An EXIF block is limited to 65,527 bytes and an XMP packet to 65,504 bytes; extended XMP is not supported.
 - The encoder writes no hierarchical, JPEG-LS or YCCK files, and RGB components only in lossless files.
-- To store a JPEG file in a smaller file without any loss, recompress it to JPEG XL with [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder): the original
-  file can be rebuilt byte for byte. See [JPEG XL](15-JpegXl.md).
-- A progressive file can be shown while it is read, with [ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto). See
-  [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md).
-- A file without its end-of-image marker, whose restart marker has a garbled number, or with stray bytes between
-  segments, is rejected by default. With
-  [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept), it loads with the
-  pixels the reference decoders give: the end-of-image marker may be missing once every scan of the picture is
-  complete, and a restart marker numbered 3 to 5 after the expected one is read as the expected one in a sequential or
-  lossless file. Bytes that do not start a marker between two segments (a segment whose length is a byte or two
-  short, zero padding) are skipped. A file cut inside the picture is still rejected, since its missing pixels would
-  have to be guessed.
+- To store a JPEG file in a smaller file without any loss, recompress it to JPEG XL with [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder): the original file can be rebuilt byte for byte. See [JPEG XL](15-JpegXl.md).
+- A progressive file can be shown while it is read, with [ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto). See [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md).
+- A file without its end-of-image marker, whose restart marker has a garbled number, or with stray bytes between segments, is rejected by default. With [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept), it loads with the pixels the reference decoders give: the end-of-image marker may be missing once every scan of the picture is complete, and a restart marker numbered 3 to 5 after the expected one is read as the expected one in a sequential or lossless file. Bytes that do not start a marker between two segments (a segment whose length is a byte or two short, zero padding) are skipped. A file cut inside the picture is still rejected, since its missing pixels would have to be guessed.

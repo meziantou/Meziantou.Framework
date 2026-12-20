@@ -3,8 +3,7 @@ title: Torrent files
 description: Read the trackers, files and piece hashes of a torrent, including BitTorrent v2 and hybrid torrents, compute its info-hashes, read text in legacy code pages, validate untrusted torrents, and create or rewrite a torrent.
 ---
 
-[TorrentFile](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile) is the content of a `.torrent` file (its metainfo). Read one with [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) from a stream or [Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse)
-from bytes, and write it with [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) or [ToUtf8ByteArray](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ToUtf8ByteArray):
+[TorrentFile](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile) is the content of a `.torrent` file (its metainfo). Read one with [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) from a stream or [Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) from bytes, and write it with [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) or [ToUtf8ByteArray](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ToUtf8ByteArray):
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_ParseAndWrite;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -24,9 +23,7 @@ await torrent.WriteToAsync(output, canonical: true);
 ```
 <!-- endref -->
 
-[ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) parses the stream as it reads it, and keeps a copy of the bytes of the `info` dictionary only, to compute the
-info-hash from the original bytes. It leaves the stream open. An overload reads from a `PipeReader`, which you
-complete yourself.
+[ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) parses the stream as it reads it, and keeps a copy of the bytes of the `info` dictionary only, to compute the info-hash from the original bytes. It leaves the stream open. An overload reads from a `PipeReader`, which you complete yourself.
 
 ## The model
 
@@ -80,13 +77,11 @@ Assert.Equal(["project/images/a.png (100 bytes)", "project/readme.md (50 bytes)"
 ```
 <!-- endref -->
 
-The parser rejects a name or a path segment that is empty, `.` or `..`, or that contains `/` or `\`, so the segments
-can be combined into a path inside the download folder without leaving it.
+The parser rejects a name or a path segment that is empty, `.` or `..`, or that contains `/` or `\`, so the segments can be combined into a path inside the download folder without leaving it.
 
 ## BitTorrent v2 and hybrid torrents
 
-A BitTorrent v2 torrent (BEP 52) describes its files with a [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree) and hashes them with SHA-256. A hybrid torrent
-has both the v1 keys and the v2 keys, so v1 and v2 clients can share it:
+A BitTorrent v2 torrent (BEP 52) describes its files with a [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree) and hashes them with SHA-256. A hybrid torrent has both the v1 keys and the v2 keys, so v1 and v2 clients can share it:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_V2;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -111,35 +106,24 @@ Assert.Equal("EB59F42E745CCF50245148E82AEE5F7817D572D5F274A27F323C5286EA7691C3",
 ```
 <!-- endref -->
 
-- [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree) is a flat list of the files of the tree. Each [Path](cref:Meziantou.Framework.Bencode.Torrent.TorrentFileTreeEntry.Path) is relative to the folder named after `Info.Name`
-  for a multi-file torrent; a single-file torrent has one file, named like the torrent.
+- [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree) is a flat list of the files of the tree. Each [Path](cref:Meziantou.Framework.Bencode.Torrent.TorrentFileTreeEntry.Path) is relative to the folder named after `Info.Name` for a multi-file torrent; a single-file torrent has one file, named like the torrent.
 - [PiecesRoot](cref:Meziantou.Framework.Bencode.Torrent.TorrentFileTreeEntry.PiecesRoot) is 32 bytes for a file that is not empty, and empty for an empty file.
 - The padding files of a hybrid torrent are entries of [Files](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Files) whose `attr` key, in `AdditionalKeys`, contains `p`.
 - A v2 only torrent has no [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces), [Length](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Length) or [Files](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Files).
 
-To create one, set [MetaVersion](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.MetaVersion) to `2` and fill [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree), and [PieceLayers](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.PieceLayers) for the files larger than a piece.
-The writer builds the tree from the paths, and throws a `FormatException` when two paths are the same or a file is
-also a folder. The library does not compute the merkle trees for you.
+To create one, set [MetaVersion](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.MetaVersion) to `2` and fill [FileTree](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.FileTree), and [PieceLayers](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.PieceLayers) for the files larger than a piece. The writer builds the tree from the paths, and throws a `FormatException` when two paths are the same or a file is also a folder. The library does not compute the merkle trees for you.
 
 ## The info-hash
 
-[GetInfoHashSha1](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.GetInfoHashSha1) returns the BitTorrent v1 info-hash: the SHA-1 of the `info` dictionary. [GetInfoHashSha256](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.GetInfoHashSha256) returns
-the SHA-256 of the same bytes, which is the BitTorrent v2 info-hash. Format them with `Convert.ToHexString`.
+[GetInfoHashSha1](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.GetInfoHashSha1) returns the BitTorrent v1 info-hash: the SHA-1 of the `info` dictionary. [GetInfoHashSha256](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.GetInfoHashSha256) returns the SHA-256 of the same bytes, which is the BitTorrent v2 info-hash. Format them with `Convert.ToHexString`.
 
-- They always hash the `info` dictionary the way [ToUtf8ByteArray](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ToUtf8ByteArray) and [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) write it, so the hash is the
-  one of the written torrent.
-- For a parsed torrent whose [Info](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Info) has the content it was read with, they hash the exact bytes the `info`
-  dictionary was read from, and the writer writes these bytes back. Keys the model does not represent still count, the
-  order of the keys and an explicit `private 0` are kept, and the hash matches what other clients compute. Changing the
-  fields outside `info`, such as the trackers, does not change it.
-- For a torrent you create, or once you change the content of [Info](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Info), in place (such as its name, its `source`, a file,
-  or a value of `AdditionalKeys`) or by assigning another [TorrentInfo](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo), they hash the canonical encoding of the
-  model, which is what the writer writes. Changing [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) changes it too.
+- They always hash the `info` dictionary the way [ToUtf8ByteArray](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ToUtf8ByteArray) and [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) write it, so the hash is the one of the written torrent.
+- For a parsed torrent whose [Info](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Info) has the content it was read with, they hash the exact bytes the `info` dictionary was read from, and the writer writes these bytes back. Keys the model does not represent still count, the order of the keys and an explicit `private 0` are kept, and the hash matches what other clients compute. Changing the fields outside `info`, such as the trackers, does not change it.
+- For a torrent you create, or once you change the content of [Info](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Info), in place (such as its name, its `source`, a file, or a value of `AdditionalKeys`) or by assigning another [TorrentInfo](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo), they hash the canonical encoding of the model, which is what the writer writes. Changing [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) changes it too.
 
 ## Text encoding
 
-The text fields of a torrent are UTF-8, unless its [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) names another encoding. Old torrents use code pages such as
-`GBK`, `Shift_JIS` or `windows-1251`: their text is read and written with that encoding:
+The text fields of a torrent are UTF-8, unless its [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) names another encoding. Old torrents use code pages such as `GBK`, `Shift_JIS` or `windows-1251`: their text is read and written with that encoding:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_Encoding;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -157,24 +141,14 @@ Assert.Equal(data, torrent.ToUtf8ByteArray());
 ```
 <!-- endref -->
 
-- The names are the ones of `Encoding.GetEncoding`, including the code pages of `CodePagesEncodingProvider`. The
-  library uses the provider without registering it, so it does not change the encodings of your application.
+- The names are the ones of `Encoding.GetEncoding`, including the code pages of `CodePagesEncodingProvider`. The library uses the provider without registering it, so it does not change the encodings of your application.
 - An unknown name is ignored: the text is read and written as UTF-8.
-- Bytes that are not valid in the encoding are an error when parsing, and characters it cannot represent are an
-  error when writing: both throw a `FormatException`. UTF-8 represents every character, but not an unpaired surrogate.
-- Setting [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) on a torrent you create writes its text with that encoding. The info-hash of a torrent you create
-  depends on it, since the name is part of the `info` dictionary.
+- Bytes that are not valid in the encoding are an error when parsing, and characters it cannot represent are an error when writing: both throw a `FormatException`. UTF-8 represents every character, but not an unpaired surrogate.
+- Setting [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) on a torrent you create writes its text with that encoding. The info-hash of a torrent you create depends on it, since the name is part of the `info` dictionary.
 
 ## Untrusted torrents
 
-[Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) and [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) throw a `FormatException` when the data is not bencode, or is not a valid torrent: a missing
-`info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20 or that does not hold [one hash
-per piece](#the-number-of-piece-hashes), both `length` and `files` or neither, a negative length, an unsafe path segment,
-a key of the wrong type, an integer out of the range of its property, or text that is not valid in its encoding. For
-BitTorrent v2, they also reject a `file tree` without a
-`meta version` of 2 or the reverse, a piece length that is not a power of two of at least 16 KiB, a file that is also a
-folder, a `pieces root` that is not 32 bytes, and `piece layers` whose hashes are not a multiple of 32 bytes.
-[TryParse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.TryParse) returns `false` instead:
+[Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) and [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) throw a `FormatException` when the data is not bencode, or is not a valid torrent: a missing `info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20 or that does not hold [one hash per piece](#the-number-of-piece-hashes), both `length` and `files` or neither, a negative length, an unsafe path segment, a key of the wrong type, an integer out of the range of its property, or text that is not valid in its encoding. For BitTorrent v2, they also reject a `file tree` without a `meta version` of 2 or the reverse, a piece length that is not a power of two of at least 16 KiB, a file that is also a folder, a `pieces root` that is not 32 bytes, and `piece layers` whose hashes are not a multiple of 32 bytes. [TryParse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.TryParse) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -191,13 +165,11 @@ Assert.False(TorrentFile.TryParse("d4:infod5:filesld6:lengthi1e4:pathl2:..6:pass
 
 ### The number of piece hashes
 
-The content of a BitTorrent v1 or hybrid torrent is the concatenation of its files, split into pieces of [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength)
-bytes. [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must hold exactly one hash per piece, the last one being possibly shorter:
+The content of a BitTorrent v1 or hybrid torrent is the concatenation of its files, split into pieces of [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength) bytes. [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must hold exactly one hash per piece, the last one being possibly shorter:
 
 - Padding files (`attr` contains `p`) are part of the content.
 - Symbolic links (`attr` contains `l`) are not, whatever their length, as BEP 47 says.
-- When there is no content, because all the files are empty, [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must be empty. The `pieces` key is still
-  required, and is written. Some clients refuse to load such a torrent.
+- When there is no content, because all the files are empty, [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must be empty. The `pieces` key is still required, and is written. Some clients refuse to load such a torrent.
 
 ## Create a torrent
 
@@ -239,14 +211,11 @@ Assert.Equal(torrent.GetInfoHashSha1(), parsed.GetInfoHashSha1());
 ```
 <!-- endref -->
 
-The last piece can be shorter than [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength). Writing checks the model and throws a `FormatException` when it is
-not a valid torrent, with the same rules as parsing. [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) checks it before writing anything, then
-writes the torrent [as it encodes it](04-WritingBencode.md#write-to-a-stream).
+The last piece can be shorter than [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength). Writing checks the model and throws a `FormatException` when it is not a valid torrent, with the same rules as parsing. [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) checks it before writing anything, then writes the torrent [as it encodes it](04-WritingBencode.md#write-to-a-stream).
 
 ## Writing a parsed torrent
 
-The keys the model does not represent are kept in `AdditionalKeys`: of the root dictionary, of the `info` dictionary,
-and of each file. Writing the torrent writes them back:
+The keys the model does not represent are kept in `AdditionalKeys`: of the root dictionary, of the `info` dictionary, and of each file. Writing the torrent writes them back:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/TorrentFileTests.cs;region=TorrentFile_AdditionalKeys;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -267,9 +236,6 @@ torrent.AdditionalKeys.Add(new BencodeString("x-other"u8.ToArray()), new Bencode
 ```
 <!-- endref -->
 
-- A key of `AdditionalKeys` that the model represents, such as `private`, throws a `FormatException` when writing: set
-  the property instead.
-- The writer encodes the model, except the `info` dictionary of a parsed torrent whose content did not change, which
-  is written as it was read, so the info-hash does not change. Once its content changes, the `info` dictionary is
-  written canonically, even with `canonical: false`, as the info-hash is computed.
+- A key of `AdditionalKeys` that the model represents, such as `private`, throws a `FormatException` when writing: set the property instead.
+- The writer encodes the model, except the `info` dictionary of a parsed torrent whose content did not change, which is written as it was read, so the info-hash does not change. Once its content changes, the `info` dictionary is written canonically, even with `canonical: false`, as the info-hash is computed.
 - Writing with `canonical: false` writes the other keys in the order of the model, not in the order of the data.

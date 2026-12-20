@@ -3,9 +3,7 @@ title: Introduction
 description: A collection of independent helpers and extension methods for strings, collections, files, processes, timing, reflection and more.
 ---
 
-`Meziantou.Framework` is the core package of the repository: a collection of small, independent helpers and extension
-methods that most applications end up writing themselves. Each helper solves one problem; you can use one without
-learning the others.
+`Meziantou.Framework` is the core package of the repository: a collection of small, independent helpers and extension methods that most applications end up writing themselves. Each helper solves one problem; you can use one without learning the others.
 
 ## What you can do with it
 
@@ -36,8 +34,7 @@ Most helpers are in the [Meziantou.Framework](cref:Meziantou.Framework!N:Meziant
 | [Meziantou.Framework.Diagnostics](cref:Meziantou.Framework!N:Meziantou.Framework.Diagnostics) | [ScopedActivityListener](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener) |
 | [Meziantou.Framework.Text](cref:Meziantou.Framework.Text) | UTF-8 helpers |
 
-Most helpers are extension methods: once the namespace is imported, they appear on the types they extend, such as
-`string`, `IEnumerable<T>`, `Stream` or `Process`.
+Most helpers are extension methods: once the namespace is imported, they appear on the types they extend, such as `string`, `IEnumerable<T>`, `Stream` or `Process`.
 
 ## Next steps
 

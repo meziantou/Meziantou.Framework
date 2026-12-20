@@ -3,14 +3,11 @@ title: Settings
 description: Configure every inline snapshot test in one place, or change the settings of a single assertion.
 ---
 
-[InlineSnapshotSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings) holds everything that controls an assertion: the serializer, the comparer, the scrubbers, how
-the snapshot is written in the source file, and the update strategy. [InlineSnapshot.Validate](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.Validate) uses
-[InlineSnapshotSettings.Default](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Default) unless you pass settings.
+[InlineSnapshotSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings) holds everything that controls an assertion: the serializer, the comparer, the scrubbers, how the snapshot is written in the source file, and the update strategy. [InlineSnapshot.Validate](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.Validate) uses [InlineSnapshotSettings.Default](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Default) unless you pass settings.
 
 ## Configure every test
 
-Replace [InlineSnapshotSettings.Default](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Default) before any test runs. A module initializer runs when the test assembly is loaded
-(`ModuleInitializer` is in the `System.Runtime.CompilerServices` namespace):
+Replace [InlineSnapshotSettings.Default](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Default) before any test runs. A module initializer runs when the test assembly is loaded (`ModuleInitializer` is in the `System.Runtime.CompilerServices` namespace):
 
 <!-- ref:../../samples/Meziantou.Framework.InlineSnapshotTesting.Samples/AssemblyInitializer.cs;region=InlineSnapshot_ModuleInitializer;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -78,8 +75,7 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-[InlineSnapshot.WithSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSettings) and [InlineSnapshot.WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSerializer) return an [InlineSnapshotBuilder](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder); chain
-[WithSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.WithSettings) and [WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.WithSerializer) calls, then call [Validate](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.Validate).
+[InlineSnapshot.WithSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSettings) and [InlineSnapshot.WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSerializer) return an [InlineSnapshotBuilder](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder); chain [WithSettings](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.WithSettings) and [WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.WithSerializer) calls, then call [Validate](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotBuilder.Validate).
 
 ## Properties
 
@@ -100,15 +96,9 @@ InlineSnapshot
 
 ## Comparing snapshots
 
-[SnapshotComparer.Default](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.Default) normalizes both values before comparing them: line endings become `\n`, tabs become four
-spaces, and lines that contain only whitespace become empty. A snapshot whose line endings or indentation were changed
-by an editor still matches.
+[SnapshotComparer.Default](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.Default) normalizes both values before comparing them: line endings become `\n`, tabs become four spaces, and lines that contain only whitespace become empty. A snapshot whose line endings or indentation were changed by an editor still matches.
 
-Use [SnapshotComparer.Ordinal](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.Ordinal) when whitespace matters, for instance for generated source code, Markdown or a
-network protocol. It compares the values exactly, and the updated snapshots keep the exact line endings and whitespace:
-a raw string is used only when it gives back the exact value. See
-[Values a format cannot write](06-StringFormatsAndSourceFiles.md#values-a-format-cannot-write). The default serializer
-writes every line break as `\n`: to compare the line endings of a string too, use a serializer that returns it unchanged.
+Use [SnapshotComparer.Ordinal](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.Ordinal) when whitespace matters, for instance for generated source code, Markdown or a network protocol. It compares the values exactly, and the updated snapshots keep the exact line endings and whitespace: a raw string is used only when it gives back the exact value. See [Values a format cannot write](06-StringFormatsAndSourceFiles.md#values-a-format-cannot-write). The default serializer writes every line break as `\n`: to compare the line endings of a string too, use a serializer that returns it unchanged.
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_OrdinalComparer;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -118,15 +108,11 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-To compare differently, derive from [SnapshotComparer](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer): [NormalizeValue](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.NormalizeValue) prepares each value (it returns the value
-unchanged by default), and [AreEqual](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.AreEqual) compares the normalized values. The normalized values are also the ones shown in
-the failure message.
+To compare differently, derive from [SnapshotComparer](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer): [NormalizeValue](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.NormalizeValue) prepares each value (it returns the value unchanged by default), and [AreEqual](cref:Meziantou.Framework.InlineSnapshotTesting.SnapshotComparer.AreEqual) compares the normalized values. The normalized values are also the ones shown in the failure message.
 
 ## Deterministic source paths
 
-When your build uses deterministic paths, `[CallerFilePath]` returns a mapped path such as `/_/tests/MyTests.cs`. The
-package registers the source roots of the project from its MSBuild files, so the path is mapped back to the file on
-disk. You can also register a mapping yourself:
+When your build uses deterministic paths, `[CallerFilePath]` returns a mapped path such as `/_/tests/MyTests.cs`. The package registers the source roots of the project from its MSBuild files, so the path is mapped back to the file on disk. You can also register a mapping yourself:
 
 <!-- ref:../../samples/Meziantou.Framework.InlineSnapshotTesting.Samples/ReadmeSnippets.cs;region=InlineSnapshot_RegisterSourceRootMapping;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -3,8 +3,7 @@ title: Filters
 description: Keep the elements and members that pass a test, with comparisons, logical operators and existence tests.
 ---
 
-A filter selector, `[?test]`, keeps the children of a node for which the test is true: the elements of an array, the
-member values of an object. In the test, `@` is the child being tested and `$` is the root of the document.
+A filter selector, `[?test]`, keeps the children of a node for which the test is true: the elements of an array, the member values of an object. In the test, `@` is the child being tested and `$` is the root of the document.
 
 ## Compare values
 
@@ -35,10 +34,8 @@ Assert.Equal("""["A","B"]""", Select("$.books[?(@.price < 20)].title"));
 <!-- endref -->
 
 - The comparison operators are `==`, `!=`, `<`, `<=`, `>` and `>=`.
-- The literals are numbers (`10`, `-1.5`, `1e3`), strings in single or double quotes, `true`, `false` and `null`.
-  There are no array or object literals: compare with a query instead.
-- The logical operators are `&&`, `||` and `!`. `!` applies to what follows it, so `!@.a == 1` is invalid: write
-  `!(@.a == 1)`.
+- The literals are numbers (`10`, `-1.5`, `1e3`), strings in single or double quotes, `true`, `false` and `null`. There are no array or object literals: compare with a query instead.
+- The logical operators are `&&`, `||` and `!`. `!` applies to what follows it, so `!@.a == 1` is invalid: write `!(@.a == 1)`.
 
 ## Test whether a member exists
 
@@ -64,8 +61,7 @@ Assert.Equal("""["A"]""", Select("$[?@.enabled == true].name"));
 ```
 <!-- endref -->
 
-`[?@.enabled]` keeps the element whose `enabled` member is `false`: the test checks that the member exists, not that its
-value is true. Compare with `true` to test the value.
+`[?@.enabled]` keeps the element whose `enabled` member is `false`: the test checks that the member exists, not that its value is true. Compare with `true` to test the value.
 
 ## Refer to the root, or filter inside a filter
 
@@ -136,26 +132,16 @@ Assert.Equal("[]", Select("$[?@.value < @.missing || @.value > @.missing].id"));
 ```
 <!-- endref -->
 
-- **Values of different types are never equal**: the string `"1"` is not equal to the number `1`, and `null` is only
-  equal to `null`.
-- **Numbers compare by value**: `1`, `1.0` and `1e0` are equal. The comparison is exact, even for numbers that a
-  `double` does not hold: `9007199254740993` is greater than `9007199254740992`. See
-  [Number precision](09-Limitations.md#number-precision).
+- **Values of different types are never equal**: the string `"1"` is not equal to the number `1`, and `null` is only equal to `null`.
+- **Numbers compare by value**: `1`, `1.0` and `1e0` are equal. The comparison is exact, even for numbers that a `double` does not hold: `9007199254740993` is greater than `9007199254740992`. See [Number precision](09-Limitations.md#number-precision).
 - **Strings compare by Unicode code point**, without culture rules: `"B" < "a"` is true, `"a" < "B"` is false.
-- **Arrays and objects compare deeply**: equal when they have the same elements in the same order, or the same members
-  with equal values in any order.
-- For objects with duplicate member names, `JsonElement` equality uses the last value for each name, as does
-  `JsonElement.TryGetProperty`; earlier values for that name are ignored.
-- **Only numbers and strings are ordered**: `<`, `<=`, `>` and `>=` are false for Booleans, `null`, arrays, objects and
-  values of different types. `<=` is "less than or equal", so `null <= null` is true.
-- **A query that selects nothing compares only with another query that selects nothing**: both sides are then equal,
-  and neither is less than the other.
+- **Arrays and objects compare deeply**: equal when they have the same elements in the same order, or the same members with equal values in any order.
+- For objects with duplicate member names, `JsonElement` equality uses the last value for each name, as does `JsonElement.TryGetProperty`; earlier values for that name are ignored.
+- **Only numbers and strings are ordered**: `<`, `<=`, `>` and `>=` are false for Booleans, `null`, arrays, objects and values of different types. `<=` is "less than or equal", so `null <= null` is true.
+- **A query that selects nothing compares only with another query that selects nothing**: both sides are then equal, and neither is less than the other.
 
 ## Rules for the queries in a test
 
-A query compared with `==` or `<` must be a *singular query*: one that selects at most one node, made of names and
-indexes only, such as `@.price`, `@['first name']` or `$.limits[0]`. A wildcard, a slice, a filter or `..` makes it
-non-singular, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) rejects the comparison. To compare one value selected by such a query, use
-[`value()`](05-Functions.md#use-the-value-of-a-query).
+A query compared with `==` or `<` must be a *singular query*: one that selects at most one node, made of names and indexes only, such as `@.price`, `@['first name']` or `$.limits[0]`. A wildcard, a slice, a filter or `..` makes it non-singular, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) rejects the comparison. To compare one value selected by such a query, use [`value()`](05-Functions.md#use-the-value-of-a-query).
 
 Inside the brackets of a singular query, write no blank space: `@['a'] == 1` is valid, `@[ 'a' ] == 1` is not.

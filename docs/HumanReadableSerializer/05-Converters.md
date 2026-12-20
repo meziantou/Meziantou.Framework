@@ -40,8 +40,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-A converter of `T` also handles the types derived from `T`. The serializer writes `<null>` for a `null` value
-without calling the converter.
+A converter of `T` also handles the types derived from `T`. The serializer writes `<null>` for a `null` value without calling the converter.
 
 ## Register a converter
 
@@ -49,17 +48,14 @@ The serializer picks the converter of a value in this order:
 
 1. The [\[HumanReadableConverter\]](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterAttribute) attribute of the member being written.
 2. The first converter of [Converters](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.Converters) that can convert the type.
-3. The [\[HumanReadableConverter\]](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterAttribute) attribute of the type, including one added with `AddAttribute(type, attribute)` or
-   declared on an interface that the type implements.
+3. The [\[HumanReadableConverter\]](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterAttribute) attribute of the type, including one added with `AddAttribute(type, attribute)` or declared on an interface that the type implements.
 4. The built-in converters.
 
-`[HumanReadableConverter(typeof(MyConverter))]` creates the converter with its parameterless constructor.
-`AddAttribute(type, new HumanReadableConverterAttribute(converterInstance))` uses an instance you create.
+`[HumanReadableConverter(typeof(MyConverter))]` creates the converter with its parameterless constructor. `AddAttribute(type, new HumanReadableConverterAttribute(converterInstance))` uses an instance you create.
 
 ## Write an object or a list
 
-[HumanReadableTextWriter](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter) writes the structure of the text. Call `HumanReadableSerializer.Serialize(writer, value,
-options)` to write a nested value with its own converter:
+[HumanReadableTextWriter](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter) writes the structure of the text. Call `HumanReadableSerializer.Serialize(writer, value, options)` to write a nested value with its own converter:
 
 <!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_ObjectConverter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -104,17 +100,10 @@ Assert.Equal("""
 | [StartArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArray), [StartArrayItem()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArrayItem), [EndArrayItem()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.EndArrayItem), [EndArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.EndArray) | A list, one item at a time |
 | [WriteEmptyArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.WriteEmptyArray) | `[]` |
 
-Write the nested values with `HumanReadableSerializer.Serialize`, or with a converter derived from
-[HumanReadableConverter\<T\>](cref:Meziantou.Framework.HumanReadable.HumanReadableConverter{T}): the serializer then detects the cycles that go through your converter
-([Depth and cycles](03-OutputFormat.md#depth-and-cycles)). A converter that writes a value it has already started to write,
-as another type, after [StartObject()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartObject) or [StartArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArray), is reported as a cycle: write it before
-starting the object, or write its members instead.
+Write the nested values with `HumanReadableSerializer.Serialize`, or with a converter derived from [HumanReadableConverter\<T\>](cref:Meziantou.Framework.HumanReadable.HumanReadableConverter{T}): the serializer then detects the cycles that go through your converter ([Depth and cycles](03-OutputFormat.md#depth-and-cycles)). A converter that writes a value it has already started to write, as another type, after [StartObject()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartObject) or [StartArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArray), is reported as a cycle: write it before starting the object, or write its members instead.
 
 ## Converter factories
 
-To handle a family of types, such as every `Result<T>`, derive from [HumanReadableConverterFactory](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterFactory): `CanConvert(type)`
-tells whether the factory handles a type, and `CreateConverter(type, options)` returns the converter for it, or `null`
-to let the next converter handle the type.
+To handle a family of types, such as every `Result<T>`, derive from [HumanReadableConverterFactory](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterFactory): `CanConvert(type)` tells whether the factory handles a type, and `CreateConverter(type, options)` returns the converter for it, or `null` to let the next converter handle the type.
 
-`HumanReadableSerializerOptions.GetOrSetSerializationData(name, factory)` stores data for the duration of one
-[Serialize](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializer.Serialize) call, for converters that number the values they write, for instance.
+`HumanReadableSerializerOptions.GetOrSetSerializationData(name, factory)` stores data for the duration of one [Serialize](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializer.Serialize) call, for converters that number the values they write, for instance.

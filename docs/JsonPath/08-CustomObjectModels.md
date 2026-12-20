@@ -3,9 +3,7 @@ title: Custom object models
 description: Evaluate JSONPath queries on your own tree of values by implementing a JsonPathNavigator.
 ---
 
-To query a tree that is not a `System.Text.Json` type, such as the model of a YAML or TOML parser or your own
-configuration objects, implement a [JsonPathNavigator\<TValue\>](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}). The query runs on your values directly: there is no
-conversion to JSON first.
+To query a tree that is not a `System.Text.Json` type, such as the model of a YAML or TOML parser or your own configuration objects, implement a [JsonPathNavigator\<TValue\>](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}). The query runs on your values directly: there is no conversion to JSON first.
 
 ## Evaluate a query on your model
 
@@ -34,8 +32,7 @@ Assert.Equal(["$['items'][0]: a"], matches);
 ```
 <!-- endref -->
 
-The result is a [JsonPathResult\<TValue\>](cref:Meziantou.Framework.Json.JsonPathResult{TValue}): each match has the [Value](cref:Meziantou.Framework.Json.JsonPathMatch{TValue}.Value) of your type and its normalized [Path](cref:Meziantou.Framework.Json.JsonPathMatch{TValue}.Path). Every
-part of the syntax works, filters and functions included, and the evaluation modes apply as for JSON.
+The result is a [JsonPathResult\<TValue\>](cref:Meziantou.Framework.Json.JsonPathResult{TValue}): each match has the [Value](cref:Meziantou.Framework.Json.JsonPathMatch{TValue}.Value) of your type and its normalized [Path](cref:Meziantou.Framework.Json.JsonPathMatch{TValue}.Path). Every part of the syntax works, filters and functions included, and the evaluation modes apply as for JSON.
 
 ## Write the navigator
 
@@ -139,21 +136,10 @@ A navigator answers the questions the evaluator asks about a value:
 
 ## Rules for a navigator
 
-- **Represent JSON `null` your way.** `null` or a dedicated value of your model can stand for JSON `null`: [GetKind](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.GetKind)
-  says which values are `null`. The matches then hold that value.
-- **Return `false` for what does not exist.** [TryGetPropertyValue](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetPropertyValue) and [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) return `false` for a missing
-  member or an index outside the array; this is what lax mode turns into "no match" and strict mode into an exception.
+- **Represent JSON `null` your way.** `null` or a dedicated value of your model can stand for JSON `null`: [GetKind](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.GetKind) says which values are `null`. The matches then hold that value.
+- **Return `false` for what does not exist.** [TryGetPropertyValue](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetPropertyValue) and [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) return `false` for a missing member or an index outside the array; this is what lax mode turns into "no match" and strict mode into an exception.
 - **Keep the order stable.** The order of [GetProperties](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.GetProperties) is the order of the wildcard, descendant and filter results.
-- **Give the text of numbers that a `double` does not hold.** [TryGetNumber](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetNumber) returns a `double`. When your model holds
-  numbers that a `double` rounds, such as `long`, `decimal` or `BigInteger` values, also override
-  [TryGetNumberText](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetNumberText) to return their exact text, such as `value.ToString(CultureInfo.InvariantCulture)`. Filters use it
-  to compare the numbers whose `double` values are equal or adjacent; without it, they compare as `double` values. See
-  [Number precision](09-Limitations.md#number-precision).
-- **Expose a tree, not a graph.** A cycle, such as a back-reference to the parent, is reported as a depth error
-  ([JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException)) when a descendant segment or a comparison walks it, instead of looping forever.
-- **Keep array traversal linear.** If [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) is not constant-time, override
-  [HasConstantTimeElementAccess](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.HasConstantTimeElementAccess) to return `false` and implement
-  [CopyElements](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.CopyElements) to copy the array in index order. The default copies by calling
-  [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) for every index.
-- **Keep object equality linear.** If [TryGetPropertyValue](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetPropertyValue) is not constant-time, override
-  [HasConstantTimePropertyLookup](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.HasConstantTimePropertyLookup) to return `false`. The evaluator then builds a lookup table from the object's members when comparing objects.
+- **Give the text of numbers that a `double` does not hold.** [TryGetNumber](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetNumber) returns a `double`. When your model holds numbers that a `double` rounds, such as `long`, `decimal` or `BigInteger` values, also override [TryGetNumberText](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetNumberText) to return their exact text, such as `value.ToString(CultureInfo.InvariantCulture)`. Filters use it to compare the numbers whose `double` values are equal or adjacent; without it, they compare as `double` values. See [Number precision](09-Limitations.md#number-precision).
+- **Expose a tree, not a graph.** A cycle, such as a back-reference to the parent, is reported as a depth error ([JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException)) when a descendant segment or a comparison walks it, instead of looping forever.
+- **Keep array traversal linear.** If [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) is not constant-time, override [HasConstantTimeElementAccess](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.HasConstantTimeElementAccess) to return `false` and implement [CopyElements](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.CopyElements) to copy the array in index order. The default copies by calling [TryGetElement](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetElement) for every index.
+- **Keep object equality linear.** If [TryGetPropertyValue](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.TryGetPropertyValue) is not constant-time, override [HasConstantTimePropertyLookup](cref:Meziantou.Framework.Json.JsonPathNavigator{TValue}.HasConstantTimePropertyLookup) to return `false`. The evaluator then builds a lookup table from the object's members when comparing objects.

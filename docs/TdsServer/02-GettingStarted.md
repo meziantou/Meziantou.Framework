@@ -9,15 +9,13 @@ Add the `Meziantou.Framework.TdsServer` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.TdsServer" />
 
-The package depends on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`), which the .NET SDK provides,
-also in console and test projects.
+The package depends on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`), which the .NET SDK provides, also in console and test projects.
 
 The examples connect with `Microsoft.Data.SqlClient`, the SQL Server client for .NET:
 
 <InstallNuGetPackage Id="Microsoft.Data.SqlClient" />
 
-The examples of this documentation omit the `using` directives. They use the namespaces listed in
-[Namespaces](01-Introduction.md#namespaces), plus `System.Net`, `System.Security.Claims` and `Microsoft.Data.SqlClient`.
+The examples of this documentation omit the `using` directives. They use the namespaces listed in [Namespaces](01-Introduction.md#namespaces), plus `System.Net`, `System.Security.Claims` and `Microsoft.Data.SqlClient`.
 
 ## Start a server and query it
 
@@ -60,20 +58,15 @@ Assert.Equal("You sent: SELECT 1", message);
 ```
 <!-- endref -->
 
-- [AddTcpListener](cref:Meziantou.Framework.Tds.TdsServerOptions.AddTcpListener) adds an endpoint. Port `0` lets the system choose a free port, and [Ports](cref:Meziantou.Framework.Tds.TdsServer.Ports) gives the port the server
-  bound, which is what tests need. `bindAddress` defaults to the loopback address, so the server only accepts local
-  connections.
+- [AddTcpListener](cref:Meziantou.Framework.Tds.TdsServerOptions.AddTcpListener) adds an endpoint. Port `0` lets the system choose a free port, and [Ports](cref:Meziantou.Framework.Tds.TdsServer.Ports) gives the port the server bound, which is what tests need. `bindAddress` defaults to the loopback address, so the server only accepts local connections.
 - The authentication handler accepts or rejects each login. See [Authentication](04-Authentication.md).
-- The query handler answers every request. Here it returns one result set with one row, whatever the SQL text. See
-  [Handling queries](05-HandlingQueries.md) and [Returning results](06-ReturningResults.md).
-- `Encrypt=Optional` in the connection string lets the client connect without TLS, since this server has no
-  certificate. See [Encryption](09-Encryption.md).
+- The query handler answers every request. Here it returns one result set with one row, whatever the SQL text. See [Handling queries](05-HandlingQueries.md) and [Returning results](06-ReturningResults.md).
+- `Encrypt=Optional` in the connection string lets the client connect without TLS, since this server has no certificate. See [Encryption](09-Encryption.md).
 - Disposing the server stops listening and cancels the requests in progress.
 
 ## Host the server in an ASP.NET Core application
 
-In an application, host the server with the generic host, so it starts and stops with the application and logs
-through its logging configuration:
+In an application, host the server with the generic host, so it starts and stops with the application and logs through its logging configuration:
 
 <!-- ref:../../samples/Meziantou.Framework.TdsServer.Samples/ReadmeExamples.cs;region=TdsServer_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,13 +110,11 @@ app.Run();
 ```
 <!-- endref -->
 
-Clients connect with `Server=127.0.0.1,14330;User ID=sa;Password=Password123!;Encrypt=Optional`. See
-[Hosting the server](03-HostingTheServer.md) for the options.
+Clients connect with `Server=127.0.0.1,14330;User ID=sa;Password=Password123!;Encrypt=Optional`. See [Hosting the server](03-HostingTheServer.md) for the options.
 
 ## Let the query engine answer the queries
 
-Instead of parsing the SQL text yourself, map table names to `IQueryable` sources and let the built-in query engine
-run the `SELECT` statements:
+Instead of parsing the SQL text yourself, map table names to `IQueryable` sources and let the built-in query engine run the `SELECT` statements:
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsQueryEngineTests.cs;region=TdsServer_QueryEngineQuickStart;format=md-fenced-code-block;dedent=true -->
 ```csharp

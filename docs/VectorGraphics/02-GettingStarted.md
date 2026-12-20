@@ -13,8 +13,7 @@ The types are in the [Meziantou.Framework.VectorGraphics](cref:Meziantou.Framewo
 
 ## Build a scene
 
-A [Scene](cref:Meziantou.Framework.VectorGraphics.Scene) has a size, a font family and a list of elements, drawn in
-order. [SvgSceneRenderer](cref:Meziantou.Framework.VectorGraphics.SvgSceneRenderer) writes it as SVG:
+A [Scene](cref:Meziantou.Framework.VectorGraphics.Scene) has a size, a font family and a list of elements, drawn in order. [SvgSceneRenderer](cref:Meziantou.Framework.VectorGraphics.SvgSceneRenderer) writes it as SVG:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_CreateScene;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,22 +33,11 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![A light blue rounded box with the word Hello and an arrow](images/CreateScene.svg)
 
-The coordinates are in pixels, with the origin at the top-left corner and the y axis pointing down. A
-[SceneText](cref:Meziantou.Framework.VectorGraphics.SceneText) is one line of text, positioned by its baseline and
-anchored at its start, its middle or its end; its [SceneFont](cref:Meziantou.Framework.VectorGraphics.SceneFont) sets
-the size, the weight and the style. The family is the one of the scene.
+The coordinates are in pixels, with the origin at the top-left corner and the y axis pointing down. A [SceneText](cref:Meziantou.Framework.VectorGraphics.SceneText) is one line of text, positioned by its baseline and anchored at its start, its middle or its end; its [SceneFont](cref:Meziantou.Framework.VectorGraphics.SceneFont) sets the size, the weight and the style. The family is the one of the scene.
 
 ## Text styles
 
-[SceneFont.Weight](cref:Meziantou.Framework.VectorGraphics.SceneFont.Weight) is a weight from 1 to 1000, as in CSS:
-[NormalWeight](cref:Meziantou.Framework.VectorGraphics.SceneFont.NormalWeight) (400) and
-[BoldWeight](cref:Meziantou.Framework.VectorGraphics.SceneFont.BoldWeight) (700) are the usual ones. With the
-[fonts of a scene](05-Fonts.md), the face of the nearest weight draws the text; without them, the weights from 600 are
-drawn as bold. [SceneText.Decorations](cref:Meziantou.Framework.VectorGraphics.SceneText.Decorations) draws an
-underline, a strikethrough, an overline or several of them, in the color of the text, at the position and of the
-thickness the font gives. [LetterSpacing](cref:Meziantou.Framework.VectorGraphics.SceneText.LetterSpacing) adds space
-after each character, and [WordSpacing](cref:Meziantou.Framework.VectorGraphics.SceneText.WordSpacing) after each
-space, as the CSS properties of the same names; a span can set its own:
+[SceneFont.Weight](cref:Meziantou.Framework.VectorGraphics.SceneFont.Weight) is a weight from 1 to 1000, as in CSS: [NormalWeight](cref:Meziantou.Framework.VectorGraphics.SceneFont.NormalWeight) (400) and [BoldWeight](cref:Meziantou.Framework.VectorGraphics.SceneFont.BoldWeight) (700) are the usual ones. With the [fonts of a scene](05-Fonts.md), the face of the nearest weight draws the text; without them, the weights from 600 are drawn as bold. [SceneText.Decorations](cref:Meziantou.Framework.VectorGraphics.SceneText.Decorations) draws an underline, a strikethrough, an overline or several of them, in the color of the text, at the position and of the thickness the font gives. [LetterSpacing](cref:Meziantou.Framework.VectorGraphics.SceneText.LetterSpacing) adds space after each character, and [WordSpacing](cref:Meziantou.Framework.VectorGraphics.SceneText.WordSpacing) after each space, as the CSS properties of the same names; a span can set its own:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_TextStyles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -69,17 +57,11 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![Four lines of text: light, bold and underlined, struck through, and spaced with a line over it](images/TextStyles.svg)
 
-The measurers measure a text with its spacing:
-[Measure(SceneText)](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure) gives the width the
-renderers draw.
+The measurers measure a text with its spacing: [Measure(SceneText)](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure) gives the width the renderers draw.
 
 ### Several styles in one text
 
-A text made of [SceneTextSpan](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan) has parts with their own font,
-color or lines; what a span does not set is the style of the text. The spans are drawn one after the other on the
-baseline of the text, unless they are moved (see below), and the anchor applies to the whole
-text. Measure them with
-[Measure](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure):
+A text made of [SceneTextSpan](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan) has parts with their own font, color or lines; what a span does not set is the style of the text. The spans are drawn one after the other on the baseline of the text, unless they are moved (see below), and the anchor applies to the whole text. Measure them with [Measure](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure):
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_TextSpans;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,10 +87,7 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ### Text along a path
 
-A text with a [Path](cref:Meziantou.Framework.VectorGraphics.SceneText.Path) follows it, as an SVG `textPath`: each
-character is turned to the direction of the path at the middle of its advance. The text is anchored at
-[PathStartOffset](cref:Meziantou.Framework.VectorGraphics.SceneText.PathStartOffset) along the path, and the
-characters beyond its ends are not drawn:
+A text with a [Path](cref:Meziantou.Framework.VectorGraphics.SceneText.Path) follows it, as an SVG `textPath`: each character is turned to the direction of the path at the middle of its advance. The text is anchored at [PathStartOffset](cref:Meziantou.Framework.VectorGraphics.SceneText.PathStartOffset) along the path, and the characters beyond its ends are not drawn:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_TextOnPath;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,23 +109,11 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![The words Text along a path, curved along a gray arc](images/TextOnPath.svg)
 
-The text stands on the left of the path, in the direction it goes. To draw it on the other side, as the SVG
-`textPath` does with `side="right"`, follow the path backwards:
-[PathData.Reverse](cref:Meziantou.Framework.VectorGraphics.PathData.Reverse) gives the same path, drawn from its end to
-its start.
+The text stands on the left of the path, in the direction it goes. To draw it on the other side, as the SVG `textPath` does with `side="right"`, follow the path backwards: [PathData.Reverse](cref:Meziantou.Framework.VectorGraphics.PathData.Reverse) gives the same path, drawn from its end to its start.
 
 ### Paints and outlines
 
-A text is painted with its [Color](cref:Meziantou.Framework.VectorGraphics.SceneText.Color), or with a
-[Fill](cref:Meziantou.Framework.VectorGraphics.SceneText.Fill) of any paint: a gradient or a pattern, in the
-coordinates of the text. A [Stroke](cref:Meziantou.Framework.VectorGraphics.SceneText.Stroke) draws the outline of
-the glyphs, with the width, the dashes, the caps and the joins of a shape;
-[PaintOrder](cref:Meziantou.Framework.VectorGraphics.SceneText.PaintOrder) paints it under the fill, as the SVG
-`paint-order` property, for a halo that leaves the glyphs whole. A span has its own
-[Fill](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Fill) and
-[Stroke](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Stroke). The lines of a text have the paint of its
-glyphs, or their own [DecorationFill](cref:Meziantou.Framework.VectorGraphics.SceneText.DecorationFill): SVG paints the
-lines of an element with its own fill, under children of other colors:
+A text is painted with its [Color](cref:Meziantou.Framework.VectorGraphics.SceneText.Color), or with a [Fill](cref:Meziantou.Framework.VectorGraphics.SceneText.Fill) of any paint: a gradient or a pattern, in the coordinates of the text. A [Stroke](cref:Meziantou.Framework.VectorGraphics.SceneText.Stroke) draws the outline of the glyphs, with the width, the dashes, the caps and the joins of a shape; [PaintOrder](cref:Meziantou.Framework.VectorGraphics.SceneText.PaintOrder) paints it under the fill, as the SVG `paint-order` property, for a halo that leaves the glyphs whole. A span has its own [Fill](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Fill) and [Stroke](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Stroke). The lines of a text have the paint of its glyphs, or their own [DecorationFill](cref:Meziantou.Framework.VectorGraphics.SceneText.DecorationFill): SVG paints the lines of an element with its own fill, under children of other colors:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_TextPaints;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -173,21 +140,9 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ### Positions, baselines and length
 
-A span can be placed as an SVG `tspan`: [X](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.X) and
-[Y](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Y) move it to a position, and start a new chunk of text,
-which the anchor of the text applies to; [Dx](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Dx) and
-[Dy](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Dy) shift it and the spans that follow it.
-[BaselineShift](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.BaselineShift) raises or lowers the span alone,
-for a superscript or a subscript, and
-[GlyphRotation](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.GlyphRotation) turns each of its characters.
+A span can be placed as an SVG `tspan`: [X](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.X) and [Y](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Y) move it to a position, and start a new chunk of text, which the anchor of the text applies to; [Dx](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Dx) and [Dy](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.Dy) shift it and the spans that follow it. [BaselineShift](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.BaselineShift) raises or lowers the span alone, for a superscript or a subscript, and [GlyphRotation](cref:Meziantou.Framework.VectorGraphics.SceneTextSpan.GlyphRotation) turns each of its characters.
 
-The [Baseline](cref:Meziantou.Framework.VectorGraphics.SceneText.Baseline) of a text is the line on its y coordinate,
-as the SVG `dominant-baseline` property: the alphabetic baseline, the middle of the lowercase letters, the middle or
-the edges of the em box. [TextLength](cref:Meziantou.Framework.VectorGraphics.SceneText.TextLength) stretches or
-compresses the text to a length, by its spacing or by scaling its glyphs
-([LengthAdjust](cref:Meziantou.Framework.VectorGraphics.SceneText.LengthAdjust)), and
-[Direction](cref:Meziantou.Framework.VectorGraphics.SceneText.Direction) writes it from right to left: it starts at its
-right end, and its spans follow each other to the left:
+The [Baseline](cref:Meziantou.Framework.VectorGraphics.SceneText.Baseline) of a text is the line on its y coordinate, as the SVG `dominant-baseline` property: the alphabetic baseline, the middle of the lowercase letters, the middle or the edges of the em box. [TextLength](cref:Meziantou.Framework.VectorGraphics.SceneText.TextLength) stretches or compresses the text to a length, by its spacing or by scaling its glyphs ([LengthAdjust](cref:Meziantou.Framework.VectorGraphics.SceneText.LengthAdjust)), and [Direction](cref:Meziantou.Framework.VectorGraphics.SceneText.Direction) writes it from right to left: it starts at its right end, and its spans follow each other to the left:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_TextPositions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -215,36 +170,15 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![A formula with a subscript and a superscript, three centered lines, turned letters, a text centered on a line, and a stretched text](images/TextPositions.svg)
 
-The renderers compute the baselines from the ascent, the descent and the x-height of the font of each span: the
-middle baseline is half the x-height above the alphabetic baseline, the central one halfway between the ascent and the
-descent, the hanging one at eight tenths of the ascent and the mathematical one at half of it, as browsers do.
-[Measure(SceneText)](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure) gives the length of a
-fitted text, and the extent of a text whose spans are moved.
+The renderers compute the baselines from the ascent, the descent and the x-height of the font of each span: the middle baseline is half the x-height above the alphabetic baseline, the central one halfway between the ascent and the descent, the hanging one at eight tenths of the ascent and the mathematical one at half of it, as browsers do. [Measure(SceneText)](cref:Meziantou.Framework.VectorGraphics.TextMeasurerExtensions.Measure) gives the length of a fitted text, and the extent of a text whose spans are moved.
 
 ## Strokes
 
-The outline of a shape ([SceneShape](cref:Meziantou.Framework.VectorGraphics.SceneShape)) has a
-[StrokeWidth](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeWidth), a
-[LineCap](cref:Meziantou.Framework.VectorGraphics.SceneShape.LineCap) for the ends of open outlines, and a
-[LineJoin](cref:Meziantou.Framework.VectorGraphics.SceneShape.LineJoin) for the corners: a miter join is beveled when
-the corner is so sharp that its point would be longer than
-[MiterLimit](cref:Meziantou.Framework.VectorGraphics.SceneShape.MiterLimit) times the width (4 by default, as in SVG).
-[StrokeDashArray](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeDashArray) draws the outline as dashes and
-gaps, and [StrokeDashOffset](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeDashOffset) shifts where the
-pattern starts.
+The outline of a shape ([SceneShape](cref:Meziantou.Framework.VectorGraphics.SceneShape)) has a [StrokeWidth](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeWidth), a [LineCap](cref:Meziantou.Framework.VectorGraphics.SceneShape.LineCap) for the ends of open outlines, and a [LineJoin](cref:Meziantou.Framework.VectorGraphics.SceneShape.LineJoin) for the corners: a miter join is beveled when the corner is so sharp that its point would be longer than [MiterLimit](cref:Meziantou.Framework.VectorGraphics.SceneShape.MiterLimit) times the width (4 by default, as in SVG). [StrokeDashArray](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeDashArray) draws the outline as dashes and gaps, and [StrokeDashOffset](cref:Meziantou.Framework.VectorGraphics.SceneShape.StrokeDashOffset) shifts where the pattern starts.
 
 ### Paint order, context paints and non-scaling strokes
 
-A shape paints its fill, then its stroke, then its markers;
-[PaintOrder](cref:Meziantou.Framework.VectorGraphics.SceneShape.PaintOrder) changes that order, as the `paint-order` of
-SVG: with the stroke first, the fill covers the inner half of the stroke.
-[NonScalingStroke](cref:Meziantou.Framework.VectorGraphics.SceneShape.NonScalingStroke) keeps the width and the dashes
-of the stroke in the coordinates of the scene, whatever the transforms of the shape and of its groups
-(`vector-effect="non-scaling-stroke"`). In the content of a marker,
-[ContextPaint](cref:Meziantou.Framework.VectorGraphics.ContextPaint) paints with the fill or the stroke of the shape
-the marker is drawn on (`context-fill` and `context-stroke`), so one arrowhead serves lines of every color.
-[FocalRadius](cref:Meziantou.Framework.VectorGraphics.RadialGradientPaint.FocalRadius) starts a radial gradient on a
-circle around its focal point (`fr`):
+A shape paints its fill, then its stroke, then its markers; [PaintOrder](cref:Meziantou.Framework.VectorGraphics.SceneShape.PaintOrder) changes that order, as the `paint-order` of SVG: with the stroke first, the fill covers the inner half of the stroke. [NonScalingStroke](cref:Meziantou.Framework.VectorGraphics.SceneShape.NonScalingStroke) keeps the width and the dashes of the stroke in the coordinates of the scene, whatever the transforms of the shape and of its groups (`vector-effect="non-scaling-stroke"`). In the content of a marker, [ContextPaint](cref:Meziantou.Framework.VectorGraphics.ContextPaint) paints with the fill or the stroke of the shape the marker is drawn on (`context-fill` and `context-stroke`), so one arrowhead serves lines of every color. [FocalRadius](cref:Meziantou.Framework.VectorGraphics.RadialGradientPaint.FocalRadius) starts a radial gradient on a circle around its focal point (`fr`):
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_PaintOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -272,15 +206,7 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ## Paths
 
-A [PathBuilder](cref:Meziantou.Framework.VectorGraphics.PathBuilder) adds the commands of SVG one by one, and common
-shapes in one call: [AddRectangle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddRectangle),
-[AddRoundedRectangle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddRoundedRectangle),
-[AddCircle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddCircle),
-[AddEllipse](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddEllipse) and
-[AddPolygon](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddPolygon). Each shape is a closed contour, so one
-path can hold several of them.
-[PathData.Translate](cref:Meziantou.Framework.VectorGraphics.PathData.Translate) moves a path, and
-[Append](cref:Meziantou.Framework.VectorGraphics.PathBuilder.Append) copies the commands of a path into another one:
+A [PathBuilder](cref:Meziantou.Framework.VectorGraphics.PathBuilder) adds the commands of SVG one by one, and common shapes in one call: [AddRectangle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddRectangle), [AddRoundedRectangle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddRoundedRectangle), [AddCircle](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddCircle), [AddEllipse](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddEllipse) and [AddPolygon](cref:Meziantou.Framework.VectorGraphics.PathBuilder.AddPolygon). Each shape is a closed contour, so one path can hold several of them. [PathData.Translate](cref:Meziantou.Framework.VectorGraphics.PathData.Translate) moves a path, and [Append](cref:Meziantou.Framework.VectorGraphics.PathBuilder.Append) copies the commands of a path into another one:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_PathShapes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -298,13 +224,9 @@ Assert.HasCount(2 * path.Commands.Count, both.Commands);
 ```
 <!-- endref -->
 
-When you know the number of commands of a large path in advance, create the builder with `new PathBuilder(capacity)`:
-it allocates its memory once, and [Build](cref:Meziantou.Framework.VectorGraphics.PathBuilder.Build) does not copy the
-commands when the path has exactly that number. A rectangle is 5 commands, a circle 4 and an ellipse 6.
+When you know the number of commands of a large path in advance, create the builder with `new PathBuilder(capacity)`: it allocates its memory once, and [Build](cref:Meziantou.Framework.VectorGraphics.PathBuilder.Build) does not copy the commands when the path has exactly that number. A rectangle is 5 commands, a circle 4 and an ellipse 6.
 
-[GetLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetLength) measures a path, and
-[GetPointAtLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetPointAtLength) gives the point at a distance
-along it, with the direction of the path there, to place a label or an arrow on a curve:
+[GetLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetLength) measures a path, and [GetPointAtLength](cref:Meziantou.Framework.VectorGraphics.PathData.GetPointAtLength) gives the point at a distance along it, with the direction of the path there, to place a label or an arrow on a curve:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_PathMeasure;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -321,13 +243,7 @@ Assert.Equal(90, point.Angle, 1e-9); // Down: the y axis points down
 
 ## Markers
 
-A [SceneMarker](cref:Meziantou.Framework.VectorGraphics.SceneMarker) is a drawing placed on the vertices of a path or
-a line, such as an arrowhead: [MarkerStart](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerStart) on the
-first vertex, [MarkerEnd](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerEnd) on the last one, and
-[MarkerMid](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerMid) on the others. Its point
-([RefX](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefX), [RefY](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefY))
-is on the vertex, it is turned to the direction of the path, and it is scaled by the width of the stroke unless its
-[Units](cref:Meziantou.Framework.VectorGraphics.SceneMarker.Units) are the coordinates of the shape:
+A [SceneMarker](cref:Meziantou.Framework.VectorGraphics.SceneMarker) is a drawing placed on the vertices of a path or a line, such as an arrowhead: [MarkerStart](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerStart) on the first vertex, [MarkerEnd](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerEnd) on the last one, and [MarkerMid](cref:Meziantou.Framework.VectorGraphics.ScenePath.MarkerMid) on the others. Its point ([RefX](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefX), [RefY](cref:Meziantou.Framework.VectorGraphics.SceneMarker.RefY)) is on the vertex, it is turned to the direction of the path, and it is scaled by the width of the stroke unless its [Units](cref:Meziantou.Framework.VectorGraphics.SceneMarker.Units) are the coordinates of the shape:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Markers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -350,19 +266,11 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![A blue zigzag line with dots on its corners and an arrowhead at its end](images/Markers.svg)
 
-[Orientation](cref:Meziantou.Framework.VectorGraphics.SceneMarker.Orientation) turns the marker at the start of the
-path back (an arrowhead that points out of both ends), or by a fixed angle.
-[GetVertices](cref:Meziantou.Framework.VectorGraphics.PathData.GetVertices) gives the vertices and their directions.
+[Orientation](cref:Meziantou.Framework.VectorGraphics.SceneMarker.Orientation) turns the marker at the start of the path back (an arrowhead that points out of both ends), or by a fixed angle. [GetVertices](cref:Meziantou.Framework.VectorGraphics.PathData.GetVertices) gives the vertices and their directions.
 
 ## Images, clipping and radial gradients
 
-A [SceneImage](cref:Meziantou.Framework.VectorGraphics.SceneImage) draws a PNG, JPEG, GIF or WebP image, stretched to
-its rectangle: the SVG embeds its bytes. Its [Alignment](cref:Meziantou.Framework.VectorGraphics.SceneImage.Alignment)
-keeps its proportions instead, as the `preserveAspectRatio` of SVG: the image fits in the rectangle, aligned as the value
-says, or covers it and is cut to it with [Slice](cref:Meziantou.Framework.VectorGraphics.SceneImage.Slice). [SceneGroup.ClipPath](cref:Meziantou.Framework.VectorGraphics.SceneGroup.ClipPath)
-clips a group to any path, in the coordinates of its parent, and
-[RadialGradientPaint](cref:Meziantou.Framework.VectorGraphics.RadialGradientPaint) paints a gradient from a focal
-point to a circle:
+A [SceneImage](cref:Meziantou.Framework.VectorGraphics.SceneImage) draws a PNG, JPEG, GIF or WebP image, stretched to its rectangle: the SVG embeds its bytes. Its [Alignment](cref:Meziantou.Framework.VectorGraphics.SceneImage.Alignment) keeps its proportions instead, as the `preserveAspectRatio` of SVG: the image fits in the rectangle, aligned as the value says, or covers it and is cut to it with [Slice](cref:Meziantou.Framework.VectorGraphics.SceneImage.Slice). [SceneGroup.ClipPath](cref:Meziantou.Framework.VectorGraphics.SceneGroup.ClipPath) clips a group to any path, in the coordinates of its parent, and [RadialGradientPaint](cref:Meziantou.Framework.VectorGraphics.RadialGradientPaint) paints a gradient from a focal point to a circle:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_ImagesAndClipping;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -386,12 +294,7 @@ The image and PDF renderers decode the images: an image they cannot decode is no
 
 ### Clipping paths
 
-Every element has a [ClippingPath](cref:Meziantou.Framework.VectorGraphics.SceneElement.ClippingPath), as the
-`clip-path` of SVG: a [SceneClipPath](cref:Meziantou.Framework.VectorGraphics.SceneClipPath) whose content is shapes and
-texts. The element is drawn inside the union of their geometry: the interior of each shape by its fill rule, whatever
-its paints, and the glyphs of each text. The content is in the coordinates of the parent of the element, as a mask, and
-a clipping path can be cut by another one
-([SceneClipPath.ClippingPath](cref:Meziantou.Framework.VectorGraphics.SceneClipPath.ClippingPath)):
+Every element has a [ClippingPath](cref:Meziantou.Framework.VectorGraphics.SceneElement.ClippingPath), as the `clip-path` of SVG: a [SceneClipPath](cref:Meziantou.Framework.VectorGraphics.SceneClipPath) whose content is shapes and texts. The element is drawn inside the union of their geometry: the interior of each shape by its fill rule, whatever its paints, and the glyphs of each text. The content is in the coordinates of the parent of the element, as a mask, and a clipping path can be cut by another one ([SceneClipPath.ClippingPath](cref:Meziantou.Framework.VectorGraphics.SceneClipPath.ClippingPath)):
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_ClippingPaths;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -415,17 +318,11 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![A blue shape made of two overlapping circles, and the word Clip filled with a gradient from blue to red](images/ClippingPaths.svg)
 
-A gradient ([SceneGradientPaint](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint)) pads its end colors
-beyond its ends by default; [Spread](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint.Spread) repeats it or
-reflects it instead, and [Transform](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint.Transform) rotates,
-skews or stretches it, as the `gradientTransform` of SVG.
+A gradient ([SceneGradientPaint](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint)) pads its end colors beyond its ends by default; [Spread](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint.Spread) repeats it or reflects it instead, and [Transform](cref:Meziantou.Framework.VectorGraphics.SceneGradientPaint.Transform) rotates, skews or stretches it, as the `gradientTransform` of SVG.
 
 ## Patterns
 
-A [PatternPaint](cref:Meziantou.Framework.VectorGraphics.PatternPaint) paints a shape with a tile of drawing repeated
-side by side, as an SVG `pattern`: its [Content](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Content) is drawn
-in the [Tile](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Tile), in the coordinates of the shape, and its
-[Transform](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Transform) rotates or scales the pattern:
+A [PatternPaint](cref:Meziantou.Framework.VectorGraphics.PatternPaint) paints a shape with a tile of drawing repeated side by side, as an SVG `pattern`: its [Content](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Content) is drawn in the [Tile](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Tile), in the coordinates of the shape, and its [Transform](cref:Meziantou.Framework.VectorGraphics.PatternPaint.Transform) rotates or scales the pattern:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Patterns;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -449,16 +346,7 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ## Effects
 
-Every element has a [Filter](cref:Meziantou.Framework.VectorGraphics.SceneElement.Filter): a
-[SceneBlurFilter](cref:Meziantou.Framework.VectorGraphics.SceneBlurFilter), a
-[SceneDropShadowFilter](cref:Meziantou.Framework.VectorGraphics.SceneDropShadowFilter), or a
-[SceneColorMatrixFilter](cref:Meziantou.Framework.VectorGraphics.SceneColorMatrixFilter), whose factories are the
-color functions of CSS (`Grayscale`, `Sepia`, `Saturate`, `HueRotate`, `Invert`, `Brightness`, `Contrast`). It also
-has an opacity
-[Mask](cref:Meziantou.Framework.VectorGraphics.SceneElement.Mask), whose content shows the element by its luminance or
-its alpha, and a [BlendMode](cref:Meziantou.Framework.VectorGraphics.SceneElement.BlendMode), the blend modes of CSS
-and PDF. As in SVG, the filter applies first, then the clips, the mask, the opacity and the blend mode. The masks and
-the filters are in the coordinates of the parent of the element:
+Every element has a [Filter](cref:Meziantou.Framework.VectorGraphics.SceneElement.Filter): a [SceneBlurFilter](cref:Meziantou.Framework.VectorGraphics.SceneBlurFilter), a [SceneDropShadowFilter](cref:Meziantou.Framework.VectorGraphics.SceneDropShadowFilter), or a [SceneColorMatrixFilter](cref:Meziantou.Framework.VectorGraphics.SceneColorMatrixFilter), whose factories are the color functions of CSS (`Grayscale`, `Sepia`, `Saturate`, `HueRotate`, `Invert`, `Brightness`, `Contrast`). It also has an opacity [Mask](cref:Meziantou.Framework.VectorGraphics.SceneElement.Mask), whose content shows the element by its luminance or its alpha, and a [BlendMode](cref:Meziantou.Framework.VectorGraphics.SceneElement.BlendMode), the blend modes of CSS and PDF. As in SVG, the filter applies first, then the clips, the mask, the opacity and the blend mode. The masks and the filters are in the coordinates of the parent of the element:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Effects;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -489,16 +377,7 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ### Filter graphs
 
-A [SceneFilterGraph](cref:Meziantou.Framework.VectorGraphics.SceneFilterGraph) is a filter of SVG made of primitives:
-blurs, offsets, floods, composites, blends, merges, morphologies, turbulences, displacement maps, convolution matrices,
-diffuse and specular lightings, component transfers, tiles, images and color matrices. Each primitive reads the drawing
-of the element, its alpha, or the result of an earlier primitive
-([SceneFilterInput](cref:Meziantou.Framework.VectorGraphics.SceneFilterInput)), by default the result of the primitive
-before it. As in SVG, the primitives compute in linear light unless their
-[ColorSpace](cref:Meziantou.Framework.VectorGraphics.SceneFilterPrimitive.ColorSpace) is sRGB. The region of the graph,
-the subregions of the primitives and the positions of the lights are in the coordinates of the parent of the element;
-without a [Region](cref:Meziantou.Framework.VectorGraphics.SceneFilterGraph.Region), the graph draws in the bounds of the
-element enlarged by how far its primitives move them:
+A [SceneFilterGraph](cref:Meziantou.Framework.VectorGraphics.SceneFilterGraph) is a filter of SVG made of primitives: blurs, offsets, floods, composites, blends, merges, morphologies, turbulences, displacement maps, convolution matrices, diffuse and specular lightings, component transfers, tiles, images and color matrices. Each primitive reads the drawing of the element, its alpha, or the result of an earlier primitive ([SceneFilterInput](cref:Meziantou.Framework.VectorGraphics.SceneFilterInput)), by default the result of the primitive before it. As in SVG, the primitives compute in linear light unless their [ColorSpace](cref:Meziantou.Framework.VectorGraphics.SceneFilterPrimitive.ColorSpace) is sRGB. The region of the graph, the subregions of the primitives and the positions of the lights are in the coordinates of the parent of the element; without a [Region](cref:Meziantou.Framework.VectorGraphics.SceneFilterGraph.Region), the graph draws in the bounds of the element enlarged by how far its primitives move them:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_FilterGraph;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -537,22 +416,13 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ![A blue rounded rectangle with a light blue glow, and a red disk with a rough edge](images/FilterGraph.svg)
 
-An [image primitive](cref:Meziantou.Framework.VectorGraphics.SceneImagePrimitive) draws an element, which does not need
-to be in the scene otherwise: an image without effects whose primitive has the rectangle of the image as its
-subregion is written in the SVG filter itself, another element in the definitions of the SVG, by its identifier. The
-primitive can draw the root group of the scene: the root is the `svg` element, which then has an identifier.
+An [image primitive](cref:Meziantou.Framework.VectorGraphics.SceneImagePrimitive) draws an element, which does not need to be in the scene otherwise: an image without effects whose primitive has the rectangle of the image as its subregion is written in the SVG filter itself, another element in the definitions of the SVG, by its identifier. The primitive can draw the root group of the scene: the root is the `svg` element, which then has an identifier.
 
-PDF has no filters, not even the color matrices: the PDF renderer throws for a scene that has one. See the
-[limitations](07-Limitations.md).
+PDF has no filters, not even the color matrices: the PDF renderer throws for a scene that has one. See the [limitations](07-Limitations.md).
 
 ## Groups
 
-A [SceneGroup](cref:Meziantou.Framework.VectorGraphics.SceneGroup) applies a clip rectangle or path, and its transform,
-opacity and effects, to its children. Every element has a
-[Transform](cref:Meziantou.Framework.VectorGraphics.SceneElement.Transform) and a
-[Hyperlink](cref:Meziantou.Framework.VectorGraphics.SceneElement.Hyperlink), which makes it a link in the SVG and in the
-PDF; the address is written as is, so only set addresses you trust. An element is drawn as if it were the only child of
-a group with them: its mask and its filter are in the coordinates of its parent.
+A [SceneGroup](cref:Meziantou.Framework.VectorGraphics.SceneGroup) applies a clip rectangle or path, and its transform, opacity and effects, to its children. Every element has a [Transform](cref:Meziantou.Framework.VectorGraphics.SceneElement.Transform) and a [Hyperlink](cref:Meziantou.Framework.VectorGraphics.SceneElement.Hyperlink), which makes it a link in the SVG and in the PDF; the address is written as is, so only set addresses you trust. An element is drawn as if it were the only child of a group with them: its mask and its filter are in the coordinates of its parent.
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_ElementTransformAndLink;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -573,14 +443,9 @@ var svg = SvgSceneRenderer.Render(scene);
 ```
 <!-- endref -->
 
-Every element has an [Id](cref:Meziantou.Framework.VectorGraphics.SceneElement.Id), its `id` attribute in the SVG, a
-[CssClass](cref:Meziantou.Framework.VectorGraphics.SceneElement.CssClass), a
-[Tooltip](cref:Meziantou.Framework.VectorGraphics.SceneElement.Tooltip) and `data-*` attributes
-([SetDataAttribute](cref:Meziantou.Framework.VectorGraphics.SceneElement.SetDataAttribute)) for the scripts of a web
-page.
+Every element has an [Id](cref:Meziantou.Framework.VectorGraphics.SceneElement.Id), its `id` attribute in the SVG, a [CssClass](cref:Meziantou.Framework.VectorGraphics.SceneElement.CssClass), a [Tooltip](cref:Meziantou.Framework.VectorGraphics.SceneElement.Tooltip) and `data-*` attributes ([SetDataAttribute](cref:Meziantou.Framework.VectorGraphics.SceneElement.SetDataAttribute)) for the scripts of a web page.
 
-[SceneTransform](cref:Meziantou.Framework.VectorGraphics.SceneTransform) creates translations, rotations and scales;
-[Then](cref:Meziantou.Framework.VectorGraphics.SceneTransform.Then) combines two transforms, in the order they apply:
+[SceneTransform](cref:Meziantou.Framework.VectorGraphics.SceneTransform) creates translations, rotations and scales; [Then](cref:Meziantou.Framework.VectorGraphics.SceneTransform.Then) combines two transforms, in the order they apply:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Transforms;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -593,8 +458,7 @@ Assert.Equal(new SceneTransform(2, 0, 0, 2, 10, 20), transform);
 
 ### Identifiers and reuse
 
-The identifiers of the elements must be different: the SVG renderer throws when two elements have the same one, and
-the identifiers it generates avoid them:
+The identifiers of the elements must be different: the SVG renderer throws when two elements have the same one, and the identifiers it generates avoid them:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Ids;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -607,9 +471,7 @@ var svg = SvgSceneRenderer.Render(scene);
 ```
 <!-- endref -->
 
-A [SceneUse](cref:Meziantou.Framework.VectorGraphics.SceneUse) draws an element again, with its own transform and
-effects. The SVG writes the element once and refers to it with a `use` element; when the element is not in the scene,
-the SVG writes it in its definitions. The image and PDF renderers draw it again:
+A [SceneUse](cref:Meziantou.Framework.VectorGraphics.SceneUse) draws an element again, with its own transform and effects. The SVG writes the element once and refers to it with a `use` element; when the element is not in the scene, the SVG writes it in its definitions. The image and PDF renderers draw it again:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_Reuse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -634,10 +496,7 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ### View boxes
 
-A group with a [ViewBox](cref:Meziantou.Framework.VectorGraphics.SceneGroup.ViewBox) maps a rectangle of the
-coordinates of its children to a viewport, which cuts what is outside of it, as a nested SVG `svg` element. The box
-keeps its proportions as [Alignment](cref:Meziantou.Framework.VectorGraphics.SceneViewBox.Alignment) and
-[Slice](cref:Meziantou.Framework.VectorGraphics.SceneViewBox.Slice) say, as the `preserveAspectRatio` of SVG:
+A group with a [ViewBox](cref:Meziantou.Framework.VectorGraphics.SceneGroup.ViewBox) maps a rectangle of the coordinates of its children to a viewport, which cuts what is outside of it, as a nested SVG `svg` element. The box keeps its proportions as [Alignment](cref:Meziantou.Framework.VectorGraphics.SceneViewBox.Alignment) and [Slice](cref:Meziantou.Framework.VectorGraphics.SceneViewBox.Slice) say, as the `preserveAspectRatio` of SVG:
 
 <!-- ref:../../tests/Meziantou.Framework.VectorGraphics.Tests/SvgSceneRendererTests.cs;region=VectorGraphics_ViewBox;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -656,6 +515,4 @@ var svg = SvgSceneRenderer.Render(scene);
 
 ## SVG options
 
-[SvgRenderOptions](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions) sets the number of decimals, whether the
-`xmlns` attribute is written (turn it off for SVG inlined in HTML), and the prefix of the identifiers of the gradients,
-clip paths, patterns and markers: give each drawing of an HTML page its own prefix, so the identifiers do not collide.
+[SvgRenderOptions](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions) sets the number of decimals, whether the `xmlns` attribute is written (turn it off for SVG inlined in HTML), and the prefix of the identifiers of the gradients, clip paths, patterns and markers: give each drawing of an HTML page its own prefix, so the identifiers do not collide.

@@ -5,9 +5,7 @@ description: Unwrap conversions, follow the value of locals and fields, walk ope
 
 ## Follow values
 
-`TryGetConstantValue` returns the constant value of an operation, and `GetActualType` the type of the value it holds,
-which can be more precise than its declared type. Both unwrap the implicit conversions and, by default, follow the
-value of locals, fields and properties to the value assigned to them:
+`TryGetConstantValue` returns the constant value of an operation, and `GetActualType` the type of the value it holds, which can be more precise than its declared type. Both unwrap the implicit conversions and, by default, follow the value of locals, fields and properties to the value assigned to them:
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_TryGetConstantValue;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -41,14 +39,9 @@ Assert.Equal(3, fieldValue);
 ```
 <!-- endref -->
 
-The analysis stays local and conservative. It follows a local within the member that declares it, and the initializer
-of a `private readonly` field or a `private` get-only property, which no other code can change. When the value may come from several places, such as a write in a loop, a
-`goto`, a `ref` or `out` argument, or another member, it stops: `TryGetConstantValue` returns `false`, and
-`GetActualType` returns the declared type. Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
+The analysis stays local and conservative. It follows a local within the member that declares it, and the initializer of a `private readonly` field or a `private` get-only property, which no other code can change. When the value may come from several places, such as a write in a loop, a `goto`, a `ref` or `out` argument, or another member, it stops: `TryGetConstantValue` returns `false`, and `GetActualType` returns the declared type. Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
 
-Roslyn throws `InvalidOperationException` when it binds some invalid code, such as the attribute `[A($$ = 0)]`, which
-analyzers see while the code is being typed. The analysis then gives the answer of `useDataFlowAnalysis: false`
-instead of throwing.
+Roslyn throws `InvalidOperationException` when it binds some invalid code, such as the attribute `[A($$ = 0)]`, which analyzers see while the code is being typed. The analysis then gives the answer of `useDataFlowAnalysis: false` instead of throwing.
 
 ## Operations
 
@@ -71,17 +64,11 @@ instead of throwing.
 | `GetLine()`, `GetEndLine()`, `GetLineSpan()`, `SpansMultipleLines()` | The lines of a node, a token or a trivia. |
 | `Diagnostic.FindNode()` | The syntax node at the location of a diagnostic, for a suppressor or a code fix. |
 
-When the project references a Roslyn workspaces package, `Parenthesize` annotates the parentheses with
-`Simplifier.Annotation`, so a code fix removes the ones the final document does not need. The trivia of the expression
-stays inside the parentheses.
+When the project references a Roslyn workspaces package, `Parenthesize` annotates the parentheses with `Simplifier.Annotation`, so a code fix removes the ones the final document does not need. The trivia of the expression stays inside the parentheses.
 
 ## Characters of string literals
 
-`token.ValueText` is the value of a string literal, but its indices are not positions in the source: an escape
-sequence such as `\t` or `\u0041` is several characters of the source for one character of the value, and the
-delimiters (`@"`, `"""`, `u8`...) come before or after it. To report a diagnostic on a character of a literal, convert
-the token with `CSharpVirtualCharService`: it returns each character of the value with the span of the source that
-produces it.
+`token.ValueText` is the value of a string literal, but its indices are not positions in the source: an escape sequence such as `\t` or `\u0041` is several characters of the source for one character of the value, and the delimiters (`@"`, `"""`, `u8`...) come before or after it. To report a diagnostic on a character of a literal, convert the token with `CSharpVirtualCharService`: it returns each character of the value with the span of the source that produces it.
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_CSharpVirtualCharService;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,18 +89,11 @@ Assert.Equal(13, location.GetLineSpan().StartLinePosition.Character);
 ```
 <!-- endref -->
 
-`TryConvertToVirtualChars` supports the regular, verbatim, raw and UTF-8 string literals, the character literals, and
-the text of the interpolated strings (`InterpolatedStringTextToken`). It returns the `default` sequence
-(`IsDefault` is `true`) when the token is not one of them, when it has errors, when it is in a preprocessor
-directive such as `#line`, or when the parser skipped it.
+`TryConvertToVirtualChars` supports the regular, verbatim, raw and UTF-8 string literals, the character literals, and the text of the interpolated strings (`InterpolatedStringTextToken`). It returns the `default` sequence (`IsDefault` is `true`) when the token is not one of them, when it has errors, when it is in a preprocessor directive such as `#line`, or when the parser skipped it.
 
-- Each character of the value is one `VirtualChar`: a character outside the Basic Multilingual Plane is two of them,
-  one for each UTF-16 code unit. In an escape sequence such as `\U0001F600`, the high surrogate maps to `\U0001` and
-  the low surrogate to `F600`.
+- Each character of the value is one `VirtualChar`: a character outside the Basic Multilingual Plane is two of them, one for each UTF-16 code unit. In an escape sequence such as `\U0001F600`, the high surrogate maps to `\U0001` and the low surrogate to `F600`.
 - In the text of an interpolated string, `{{` and `}}` are one brace of the value, while `ValueText` keeps them doubled.
-- The indentation of a multi-line raw string literal is not part of its value: the spans of its lines are not
-  contiguous. `Find(position)` returns the character at a position of the source, or `null` for the indentation.
-- `TryGetEscapeCharacter` returns the character to write after a backslash to escape a character in a regular string
-  literal, such as `t` for a tab.
+- The indentation of a multi-line raw string literal is not part of its value: the spans of its lines are not contiguous. `Find(position)` returns the character at a position of the source, or `null` for the indentation.
+- `TryGetEscapeCharacter` returns the character to write after a backslash to escape a character in a regular string literal, such as `t` for a tab.
 
 The code is based on the `CSharpVirtualCharService` of Roslyn, which is internal to the Roslyn workspaces.

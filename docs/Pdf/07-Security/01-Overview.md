@@ -17,10 +17,7 @@ description: Protect documents with passwords and permissions, sign them so that
 | Remove sensitive text, graphics and images from areas of a page | [PdfPage.Redact](cref:Meziantou.Framework.Pdf.PdfPage.Redact) | [Redaction](05-Redaction.md) |
 | Remove every occurrence of a text or of a regular expression from a document | [PdfDocument.RedactText](cref:Meziantou.Framework.Pdf.PdfDocument.RedactText) | [Redact text](05-Redaction.md#redact-text) |
 
-Encryption and signatures protect different things. Encryption hides the content from those who do not have the
-password or the private key of a recipient; its permissions are honored by the readers, not enforced by the file. A signature does not hide anything: it
-proves that the signed bytes did not change, and binds them to the certificate of the signer, whom the application must
-decide to trust.
+Encryption and signatures protect different things. Encryption hides the content from those who do not have the password or the private key of a recipient; its permissions are honored by the readers, not enforced by the file. A signature does not hide anything: it proves that the signed bytes did not change, and binds them to the certificate of the signer, whom the application must decide to trust.
 
 ## In this section
 

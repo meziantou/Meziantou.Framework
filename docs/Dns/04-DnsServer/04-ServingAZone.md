@@ -3,8 +3,7 @@ title: Serving a zone
 description: Answer authoritatively for a domain, with NXDOMAIN, NODATA and SOA records, and refuse the names of other zones.
 ---
 
-The server has no zone files: a zone is the records the handler answers with. This handler serves `example.com` from
-a list of records, as an authoritative server does:
+The server has no zone files: a zone is the records the handler answers with. This handler serves `example.com` from a list of records, as an authoritative server does:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsServer.Tests/DnsServerIntegrationTests.cs;region=DnsServer_Zone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -75,29 +74,18 @@ Register it with `app.MapDnsHandler(handler)`, as in [Getting started](../02-Get
 
 ## What an authoritative answer contains
 
-- **The AA flag** (`IsAuthoritative = true`) on the answers of the zone: resolvers then know that the answer comes from
-  the zone itself.
+- **The AA flag** (`IsAuthoritative = true`) on the answers of the zone: resolvers then know that the answer comes from the zone itself.
 - **The records of the question**, with their TTL: resolvers cache them for that long.
-- **NXDOMAIN** ([NameError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.NameError)) when the name does not exist, and **NODATA** ([NoError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.NoError) without answers) when the name
-  exists with other record types. Resolvers treat them differently: NXDOMAIN also means "no record of any type, and no
-  subdomain".
-- **The SOA record in [Authorities](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.Authorities)** with every negative answer. Resolvers cache a negative answer for the lower of
-  the TTL of the SOA record and its [Minimum](cref:Meziantou.Framework.DnsServer.Protocol.Records.DnsSoaRecordData.Minimum) field (RFC 2308). Without it, they may not cache it, or cache it for a
-  default duration.
+- **NXDOMAIN** ([NameError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.NameError)) when the name does not exist, and **NODATA** ([NoError](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.NoError) without answers) when the name exists with other record types. Resolvers treat them differently: NXDOMAIN also means "no record of any type, and no subdomain".
+- **The SOA record in [Authorities](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.Authorities)** with every negative answer. Resolvers cache a negative answer for the lower of the TTL of the SOA record and its [Minimum](cref:Meziantou.Framework.DnsServer.Protocol.Records.DnsSoaRecordData.Minimum) field (RFC 2308). Without it, they may not cache it, or cache it for a default duration.
 - **[Refused](cref:Meziantou.Framework.DnsServer.Protocol.DnsResponseCode.Refused)** for names outside the zone, when the server does not resolve other names.
 
-Names are compared without case, as DNS requires (`WWW.example.com` is `www.example.com`), and a trailing dot can
-appear in a name: trim it before comparing.
+Names are compared without case, as DNS requires (`WWW.example.com` is `www.example.com`), and a trailing dot can appear in a name: trim it before comparing.
 
 ## Go further
 
-- **CNAME**: when a name has a CNAME record, answer every question type with the CNAME, followed by the records of the
-  target when it is in the zone.
-- **Wildcards**: to answer `*.example.com`, look up the name, then the wildcard of its parent when it does not exist,
-  and answer with the queried name.
-- **Delegations**: for a subdomain served by other servers, answer with its NS records in [Authorities](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.Authorities), without the AA
-  flag, and their addresses in [AdditionalRecords](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.AdditionalRecords).
-- **Other names**: to resolve names outside the zone, forward the query to another server with a [DnsClient](cref:Meziantou.Framework.DnsClient.DnsClient), and
-  copy its response. `Meziantou.DnsProxy` does this, with a cache. See [DnsProxy](../06-DnsProxy/01-Overview.md).
-- **DNS over HTTPS caching**: the `Cache-Control` header of DNS over HTTPS responses comes from the TTLs and the SOA
-  minimum, so the same records also drive HTTP caches. See [DNS over HTTPS](02-Listeners.md#dns-over-https).
+- **CNAME**: when a name has a CNAME record, answer every question type with the CNAME, followed by the records of the target when it is in the zone.
+- **Wildcards**: to answer `*.example.com`, look up the name, then the wildcard of its parent when it does not exist, and answer with the queried name.
+- **Delegations**: for a subdomain served by other servers, answer with its NS records in [Authorities](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.Authorities), without the AA flag, and their addresses in [AdditionalRecords](cref:Meziantou.Framework.DnsServer.Protocol.DnsMessage.AdditionalRecords).
+- **Other names**: to resolve names outside the zone, forward the query to another server with a [DnsClient](cref:Meziantou.Framework.DnsClient.DnsClient), and copy its response. `Meziantou.DnsProxy` does this, with a cache. See [DnsProxy](../06-DnsProxy/01-Overview.md).
+- **DNS over HTTPS caching**: the `Cache-Control` header of DNS over HTTPS responses comes from the TTLs and the SOA minimum, so the same records also drive HTTP caches. See [DNS over HTTPS](02-Listeners.md#dns-over-https).

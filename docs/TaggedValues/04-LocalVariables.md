@@ -3,8 +3,7 @@ title: Tagging local variables
 description: Tag local variables and type arguments with a comment, and let locals take the tag of their initializer.
 ---
 
-C# does not allow attributes on local variables. Most locals need no tag: they take the tag of the value they are
-initialized with. When you want to declare the tag of a local, write a `ValueTag` comment.
+C# does not allow attributes on local variables. Most locals need no tag: they take the tag of the value they are initialized with. When you want to declare the tag of a local, write a `ValueTag` comment.
 
 ## Let the local take the tag of its value
 
@@ -22,22 +21,15 @@ Load(pair.Item2);     // MFTV0002
 ```
 <!-- endref -->
 
-The same goes for the variable of a `foreach` (the tag of the collection), of an `out var` (the tag of the parameter),
-and of a pattern (the tag of the value matched). In a property pattern, a list pattern, a positional pattern, or a
-deconstruction, the variable takes the tag of the part it matches:
+The same goes for the variable of a `foreach` (the tag of the collection), of an `out var` (the tag of the parameter), and of a pattern (the tag of the value matched). In a property pattern, a list pattern, a positional pattern, or a deconstruction, the variable takes the tag of the part it matches:
 
 - `order is { Id: var id }`: `id` is an OrderId.
-- `foreach (var (id, projectId) in projectIdByOrderId)`: `id` is an OrderId when the dictionary maps OrderIds to
-  ProjectIds.
+- `foreach (var (id, projectId) in projectIdByOrderId)`: `id` is an OrderId when the dictionary maps OrderIds to ProjectIds.
 - `var (id, projectId) = (order.Id, order.ProjectId)`: `id` is an OrderId.
-- `var (id, projectId) = order`: `id` is an OrderId when `Order` is a record, or has a `Deconstruct` method with tagged
-  `out` parameters.
+- `var (id, projectId) = order`: `id` is an OrderId when `Order` is a record, or has a `Deconstruct` method with tagged `out` parameters.
 - `var (id, projectId) = pair`: `id` is an OrderId when `pair` was created with `(order.Id, order.ProjectId)`.
 
-The element of a tuple, such as `pair.Item1`, takes the tag of the element of the tuple literal it was created with. This
-follows copies of the tuple, such as `var copy = pair`, and nested tuples, such as `outer.Item1.Item1`. Each element
-keeps its own tag, so comparing two tuple variables, such as `pair == other`, or deconstructing one into existing
-variables, such as `(orderId, projectId) = pair`, checks each element separately.
+The element of a tuple, such as `pair.Item1`, takes the tag of the element of the tuple literal it was created with. This follows copies of the tuple, such as `var copy = pair`, and nested tuples, such as `outer.Item1.Item1`. Each element keeps its own tag, so comparing two tuple variables, such as `pair == other`, or deconstructing one into existing variables, such as `(orderId, projectId) = pair`, checks each element separately.
 
 ## Tag a local with a comment
 
@@ -51,14 +43,11 @@ The comment accepts three forms, written as `/* ... */` or `// ...`:
 
 - Spaces around `=` and `,` are allowed.
 - A tag cannot contain spaces, `=`, or `,`, so a `//` comment cannot continue with other text after the tags.
-- In the dictionary form, `Key` and `Value` can be separated by a space or a comma, either one can be omitted, and each
-  accepts a single tag.
+- In the dictionary form, `Key` and `Value` can be separated by a space or a comma, either one can be omitted, and each accepts a single tag.
 
 ### Block comments
 
-A `/* ... */` comment must be part of the declaration: before the type, after the type, or next to the name. A comment
-before or after the type tags every variable of the declaration. A comment next to a name, or right after the comma
-that precedes it, tags only that variable:
+A `/* ... */` comment must be part of the declaration: before the type, after the type, or next to the name. A comment before or after the type tags every variable of the declaration. A comment next to a name, or right after the comma that precedes it, tags only that variable:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/LocalVariables.cs;region=TaggedValues_LocalBlockComments;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,9 +66,7 @@ var /* ValueTag Key=OrderId Value=ProjectId */ projectIdByOrderId = new Dictiona
 
 ### Line comments
 
-A `//` comment must be on a line before the statement, and tags every variable the statement declares. Other comments
-can sit between the `// ValueTag` comment and the statement, but a comment at the end of the previous line does not
-count. When a variable also has a `/* ... */` comment, that comment wins:
+A `//` comment must be on a line before the statement, and tags every variable the statement declares. Other comments can sit between the `// ValueTag` comment and the statement, but a comment at the end of the previous line does not count. When a variable also has a `/* ... */` comment, that comment wins:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/LocalVariables.cs;region=TaggedValues_LocalLineComments;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,13 +85,11 @@ var projectIdByOrderId = new Dictionary<Guid, Guid>();
 ```
 <!-- endref -->
 
-A comment that another comment overrides for every variable it could tag, with other tags, does not tag anything and is
-reported ([MFTV0005](09-Rules/06-MFTV0005.md)).
+A comment that another comment overrides for every variable it could tag, with other tags, does not tag anything and is reported ([MFTV0005](09-Rules/06-MFTV0005.md)).
 
 ### Other declarations
 
-Comments also work for the variables of `foreach`, `for`, `out var`, patterns, and deconstructions. A `//` comment works
-for `foreach` and `for`, but not for `out var`, patterns, and deconstructions, whose statement is not a declaration:
+Comments also work for the variables of `foreach`, `for`, `out var`, patterns, and deconstructions. A `//` comment works for `foreach` and `for`, but not for `out var`, patterns, and deconstructions, whose statement is not a declaration:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/LocalVariables.cs;region=TaggedValues_LocalOtherDeclarations;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -120,15 +105,11 @@ var (orderId /* ValueTag=OrderId */, projectId) = GetIds();
 
 ### When the comment disagrees with the value
 
-When the comment disagrees with the initializer, the collection of a `foreach`, the parameter of an `out var`, the
-value matched by a pattern, or the deconstructed value, the comment wins and the value is reported
-([MFTV0002](09-Rules/03-MFTV0002.md)). The code fix changes the tag in the comment. When the comment also tags other
-variables of the declaration, the code fix adds a comment next to the name of the variable instead.
+When the comment disagrees with the initializer, the collection of a `foreach`, the parameter of an `out var`, the value matched by a pattern, or the deconstructed value, the comment wins and the value is reported ([MFTV0002](09-Rules/03-MFTV0002.md)). The code fix changes the tag in the comment. When the comment also tags other variables of the declaration, the code fix adds a comment next to the name of the variable instead.
 
 ## Tag type arguments
 
-A `/* ValueTag=... */` comment can also be written in a type argument, to tag the elements of a collection, or the keys
-and the values of a dictionary, without naming them:
+A `/* ValueTag=... */` comment can also be written in a type argument, to tag the elements of a collection, or the keys and the values of a dictionary, without naming them:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/TypeArguments.cs;region=TaggedValues_TypeArguments;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -138,17 +119,11 @@ Dictionary</* ValueTag=OrderId */ Guid, /* ValueTag=ProjectId */ Guid> map = Get
 ```
 <!-- endref -->
 
-- The comment can be placed before or after the type argument: `</* ValueTag=OrderId */ Guid, ...>` and
-  `<Guid /* ValueTag=OrderId */, ...>` are equivalent.
-- The type argument of a collection, a `Nullable<T>`, a `Task<T>`, a `ValueTask<T>`, or a `Lazy<T>` tags its elements
-  or its value. The type arguments of a dictionary or a `KeyValuePair<TKey, TValue>` tag its keys and its values. Type
-  arguments can be nested: `new Dictionary</* ValueTag=OrderId */ Guid, List</* ValueTag=ProjectId */ Guid>>()`.
-- Only the single-tag and union forms are accepted, as the position of the argument already selects the key or the
-  value. `/* ValueTag Key=... */` in a type argument is reported ([MFTV0005](09-Rules/06-MFTV0005.md)).
-- The comment applies to the type of a `new` expression, and to the type of a local variable, including `foreach`,
-  `for`, `using`, `out` and pattern variables. The tag of a `new` expression flows to a `var` local like any initializer.
-- The elements of a collection initializer and the arguments of the constructor are checked:
-  `new List</* ValueTag=OrderId */ Guid> { projectId }` is reported ([MFTV0002](09-Rules/03-MFTV0002.md)).
+- The comment can be placed before or after the type argument: `</* ValueTag=OrderId */ Guid, ...>` and `<Guid /* ValueTag=OrderId */, ...>` are equivalent.
+- The type argument of a collection, a `Nullable<T>`, a `Task<T>`, a `ValueTask<T>`, or a `Lazy<T>` tags its elements or its value. The type arguments of a dictionary or a `KeyValuePair<TKey, TValue>` tag its keys and its values. Type arguments can be nested: `new Dictionary</* ValueTag=OrderId */ Guid, List</* ValueTag=ProjectId */ Guid>>()`.
+- Only the single-tag and union forms are accepted, as the position of the argument already selects the key or the value. `/* ValueTag Key=... */` in a type argument is reported ([MFTV0005](09-Rules/06-MFTV0005.md)).
+- The comment applies to the type of a `new` expression, and to the type of a local variable, including `foreach`, `for`, `using`, `out` and pattern variables. The tag of a `new` expression flows to a `var` local like any initializer.
+- The elements of a collection initializer and the arguments of the constructor are checked: `new List</* ValueTag=OrderId */ Guid> { projectId }` is reported ([MFTV0002](09-Rules/03-MFTV0002.md)).
 - A comment on the variable itself wins over the comments in the type arguments of its declared type.
 
 ## Comments that are ignored or reported
@@ -159,8 +134,4 @@ These comments are ignored:
 - prose that starts with `ValueTag` but contains several words and no `=`, such as `// ValueTag is not used here`,
 - `///` documentation comments.
 
-A `ValueTag` comment that cannot be parsed, or that does not tag a local variable, does not tag anything and is
-reported ([MFTV0005](09-Rules/06-MFTV0005.md)). This includes a comment on a field, inside an initializer, at the end of
-a line, before a statement that declares no variable, in the type arguments of a field, a parameter, or a generic
-method, and in the type arguments of a type that is neither a collection, a dictionary, nor a wrapper, such as
-`Tuple<Guid, Guid>`. Use the [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) attribute on fields, properties, parameters, and return values.
+A `ValueTag` comment that cannot be parsed, or that does not tag a local variable, does not tag anything and is reported ([MFTV0005](09-Rules/06-MFTV0005.md)). This includes a comment on a field, inside an initializer, at the end of a line, before a statement that declares no variable, in the type arguments of a field, a parameter, or a generic method, and in the type arguments of a type that is neither a collection, a dictionary, nor a wrapper, such as `Tuple<Guid, Guid>`. Use the [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) attribute on fields, properties, parameters, and return values.

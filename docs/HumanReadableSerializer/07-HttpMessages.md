@@ -3,8 +3,7 @@ title: HTTP messages
 description: Write HttpRequestMessage and HttpResponseMessage values with their headers and content, and hide the headers that change.
 ---
 
-`HttpRequestMessage`, `HttpResponseMessage`, `HttpContent` and HTTP headers have converters. [AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) writes
-the messages in a compact form, with the members in a fixed order and without the values that change on every call:
+`HttpRequestMessage`, `HttpResponseMessage`, `HttpContent` and HTTP headers have converters. [AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) writes the messages in a compact form, with the members in a fixed order and without the values that change on every call:
 
 <!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_HttpResponse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -35,8 +34,7 @@ Assert.Equal("""
 <!-- endref -->
 
 - The status code is written with its number and its name.
-- The content is written with its headers and its value. A JSON, XML, HTML or form value is formatted when the
-  [formatter of its media type](06-JsonXmlAndHtml.md) is registered.
+- The content is written with its headers and its value. A JSON, XML, HTML or form value is formatted when the [formatter of its media type](06-JsonXmlAndHtml.md) is registered.
 - Empty header collections, `IsSuccessStatusCode` and `ReasonPhrase` are not written.
 - [OmitProtocolVersion](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpMessageOptions.OmitProtocolVersion) (`true` by default) skips the HTTP version when it is 1.1.
 - The response headers `Date` and `Alt-Svc` are excluded by default, as they change on every response.
@@ -89,11 +87,8 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) copies the options. Calling it again replaces the previous configuration, so you can change the
-HTTP options of a snapshot library that already called it.
+[AddHttpConverters](cref:Meziantou.Framework.HumanReadable.Converters.HumanReadableHttpExtensions.AddHttpConverters) copies the options. Calling it again replaces the previous configuration, so you can change the HTTP options of a snapshot library that already called it.
 
 ## Content
 
-The content is written with its headers and its value. A content that can be read as text is written as text, through
-the formatter of its media type when there is one; other content, such as an image, is written as Base64. The parts of
-a multipart content are written as a list.
+The content is written with its headers and its value. A content that can be read as text is written as text, through the formatter of its media type when there is one; other content, such as an image, is written as Base64. The parts of a multipart content are written as a list.

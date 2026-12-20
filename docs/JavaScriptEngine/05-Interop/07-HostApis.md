@@ -3,13 +3,9 @@ title: Console, timers and other host APIs
 description: Give the scripts the globals that browsers and Node.js provide, such as console, setTimeout and queueMicrotask.
 ---
 
-A realm has the built-ins of ECMAScript only. `console`, `setTimeout`, `setInterval`, `queueMicrotask`, `fetch`,
-`require`... are APIs of the *host*, the browser or Node.js, not of the language: a script that uses them throws a
-`ReferenceError` until your application defines them. Define only what your scripts need: each global you add is a
-way for the scripts to reach your application.
+A realm has the built-ins of ECMAScript only. `console`, `setTimeout`, `setInterval`, `queueMicrotask`, `fetch`, `require`... are APIs of the *host*, the browser or Node.js, not of the language: a script that uses them throws a `ReferenceError` until your application defines them. Define only what your scripts need: each global you add is a way for the scripts to reach your application.
 
-To run scripts in HTML documents, with the DOM, `console`, the timers and `fetch`, use `Meziantou.Framework.WebPlatform`
-with `Meziantou.Framework.WebPlatform.JavaScript`: it provides the APIs of a browser on top of this engine.
+To run scripts in HTML documents, with the DOM, `console`, the timers and `fetch`, use `Meziantou.Framework.WebPlatform` with `Meziantou.Framework.WebPlatform.JavaScript`: it provides the APIs of a browser on top of this engine.
 
 ## Provide a console
 
@@ -73,19 +69,12 @@ Assert.Equal("[log] total: 42 [object Array] [object Object]\n[error] failed\n",
 ```
 <!-- endref -->
 
-- `argument.ToString()` formats a value without running code of the script: a string is its text, an object is
-  `[object Array]`, `[object Object]`... `engine.ToString(argument)` calls the `toString` method of an object, as
-  `String(value)` does: it runs code of the script, which can throw or loop. Prefer the first one for untrusted
-  scripts, or read the properties you want to show yourself.
-- Bound the size of the messages: a script can log in a loop. The [limits](../07-LimitsAndSandboxing.md) of the
-  engine stop the loop, not the messages it has written.
+- `argument.ToString()` formats a value without running code of the script: a string is its text, an object is `[object Array]`, `[object Object]`... `engine.ToString(argument)` calls the `toString` method of an object, as `String(value)` does: it runs code of the script, which can throw or loop. Prefer the first one for untrusted scripts, or read the properties you want to show yourself.
+- Bound the size of the messages: a script can log in a loop. The [limits](../07-LimitsAndSandboxing.md) of the engine stop the loop, not the messages it has written.
 
 ## Provide timers and microtasks
 
-The engine runs code only when your application calls it, on the thread that calls it: there is no background thread
-and no timer. `queueMicrotask` is a job of the engine, which [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs with the jobs of the promises. A timer is a
-callback that the host calls later: keep the callbacks and their due times, and call them from your own event loop,
-each followed by [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs):
+The engine runs code only when your application calls it, on the thread that calls it: there is no background thread and no timer. `queueMicrotask` is a job of the engine, which [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs) runs with the jobs of the promises. A timer is a callback that the host calls later: keep the callbacks and their due times, and call them from your own event loop, each followed by [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs):
 
 <!-- ref:../../../samples/Meziantou.Framework.JavaScriptEngine.Samples/HostEventLoop.cs;region=JavaScriptEngine_HostEventLoop;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -194,24 +183,15 @@ Assert.Equal("script,microtask,timer 0 ms,promise of the timer,timer 20 ms", rea
 ```
 <!-- endref -->
 
-- The order is the order of a browser: the script, then its microtasks and promise jobs, then each timer when it is
-  due, followed by the jobs it starts.
-- The loop awaits the delays, but it calls the engine from one place: after an `await`, it can continue on another
-  thread, which is allowed because no other thread uses the engine at the same time. Never call the engine from a
-  `System.Threading.Timer` callback: it would run concurrently with the loop.
-- The [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) of the loop can be the one of the options of the engine, so that `Date.now()` and the timers
-  use the same clock.
-- The loop ends when no timer is left. A script that sets a timer from each timer never ends: cancel the loop, and set
-  the limits of the engine, for untrusted scripts.
+- The order is the order of a browser: the script, then its microtasks and promise jobs, then each timer when it is due, followed by the jobs it starts.
+- The loop awaits the delays, but it calls the engine from one place: after an `await`, it can continue on another thread, which is allowed because no other thread uses the engine at the same time. Never call the engine from a `System.Threading.Timer` callback: it would run concurrently with the loop.
+- The [TimeProvider](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.TimeProvider) of the loop can be the one of the options of the engine, so that `Date.now()` and the timers use the same clock.
+- The loop ends when no timer is left. A script that sets a timer from each timer never ends: cancel the loop, and set the limits of the engine, for untrusted scripts.
 
-To await a .NET `Task` from a script, settle a promise from the same loop: see
-[Async code and promises](../06-AsyncAndPromises.md#await-a-net-task-from-a-script).
+To await a .NET `Task` from a script, settle a promise from the same loop: see [Async code and promises](../06-AsyncAndPromises.md#await-a-net-task-from-a-script).
 
 ## Other APIs
 
-- `structuredClone`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `URL`: implement the ones you need in .NET with
-  [Functions](04-Functions.md), or in JavaScript with a script that you run first in each realm (a polyfill). A
-  [prepared script](../04-RunningCode/02-Scripts.md#reuse-a-compiled-script) avoids parsing it for each realm.
+- `structuredClone`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `URL`: implement the ones you need in .NET with [Functions](04-Functions.md), or in JavaScript with a script that you run first in each realm (a polyfill). A [prepared script](../04-RunningCode/02-Scripts.md#reuse-a-compiled-script) avoids parsing it for each realm.
 - `require`: see [CommonJS modules](../04-RunningCode/06-CommonJsModules.md).
-- `fetch` and the file system: expose the operations that the scripts need, not a general access. Check every URL or
-  path they give, as you would check the input of a user.
+- `fetch` and the file system: expose the operations that the scripts need, not a general access. Check every URL or path they give, as you would check the input of a user.

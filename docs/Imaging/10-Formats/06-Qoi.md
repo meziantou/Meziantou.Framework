@@ -3,9 +3,7 @@ title: QOI
 description: Read and write QOI files, a simple lossless format for one 8-bit RGB or RGBA image.
 ---
 
-QOI (the "Quite OK Image" format) stores one lossless 8-bit RGB or RGBA still image, and nothing else: no animation and
-no metadata. [QoiEncoder](cref:Meziantou.Framework.Imaging.Formats.QoiEncoder) keeps every sample, including the colors of fully transparent pixels, and its output is
-byte-identical to the one of the reference encoder.
+QOI (the "Quite OK Image" format) stores one lossless 8-bit RGB or RGBA still image, and nothing else: no animation and no metadata. [QoiEncoder](cref:Meziantou.Framework.Imaging.Formats.QoiEncoder) keeps every sample, including the colors of fully transparent pixels, and its output is byte-identical to the one of the reference encoder.
 
 ## What is read and written
 
@@ -45,15 +43,8 @@ public static void SaveQoi(string inputPath, string qoiPath, string linearQoiPat
 
 ## Pitfalls
 
-- The channel count of the header is informative: the chunks of a 3-channel file can encode alpha. Load the file as
-  [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) to keep it. An untyped load, whose pixel format has no alpha, throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) when a pixel is not opaque, unless
-  [PixelConversionOptions.BackgroundColor](cref:Meziantou.Framework.Imaging.PixelConversionOptions.BackgroundColor) flattens it.
-- QOI stores one frame: an animation, or an image with a poster frame, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
-  Save one frame with `image.Frames[i].Save`.
-- QOI stores no metadata: an image with an ICC profile, EXIF, XMP, an orientation, a resolution or text entries throws
-  by default. Set [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) to [DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) or [Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip), after [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) if the orientation matters.
-- A colorspace of 1 (linear samples) is a label, never applied: the pixels load as they are stored, labeled
-  [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear). Saving them to a format that cannot store the label follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling).
-  [MetadataHandling.Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) writes a colorspace of 0.
+- The channel count of the header is informative: the chunks of a 3-channel file can encode alpha. Load the file as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) to keep it. An untyped load, whose pixel format has no alpha, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) when a pixel is not opaque, unless [PixelConversionOptions.BackgroundColor](cref:Meziantou.Framework.Imaging.PixelConversionOptions.BackgroundColor) flattens it.
+- QOI stores one frame: an animation, or an image with a poster frame, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Save one frame with `image.Frames[i].Save`.
+- QOI stores no metadata: an image with an ICC profile, EXIF, XMP, an orientation, a resolution or text entries throws by default. Set [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) to [DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) or [Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip), after [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) if the orientation matters.
+- A colorspace of 1 (linear samples) is a label, never applied: the pixels load as they are stored, labeled [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear). Saving them to a format that cannot store the label follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling). [MetadataHandling.Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) writes a colorspace of 0.
 - 16-bit images need [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.QoiEncoder.AllowBitDepthReduction).

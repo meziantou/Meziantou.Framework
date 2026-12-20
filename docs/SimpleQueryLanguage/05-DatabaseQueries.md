@@ -3,9 +3,7 @@ title: Database queries
 description: Build expression trees from queries so Entity Framework Core and other LINQ providers filter in the database.
 ---
 
-[ExpressionQueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}) reads the same syntax as [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}), but its handlers are expressions. The query
-becomes an `Expression<Func<T, bool>>` that Entity Framework Core translates to SQL, so the database does the
-filtering:
+[ExpressionQueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}) reads the same syntax as [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}), but its handlers are expressions. The query becomes an `Expression<Func<T, bool>>` that Entity Framework Core translates to SQL, so the database does the filtering:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/ExpressionQueryBuilderTests.cs;region=ExpressionQueryBuilder_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -49,8 +47,7 @@ internal sealed record Customer(string FullName, string Email, int Age, DateTime
 ```
 <!-- endref -->
 
-[Apply](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Apply) adds a `Where` to any `IQueryable<T>`. On an Entity Framework Core `DbSet`, run the result as usual, for
-instance with `await query.Apply(dbContext.Customers).ToListAsync()`.
+[Apply](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Apply) adds a `Where` to any `IQueryable<T>`. On an Entity Framework Core `DbSet`, run the result as usual, for instance with `await query.Apply(dbContext.Customers).ToListAsync()`.
 
 ## Kinds of handlers
 
@@ -63,16 +60,12 @@ instance with `await query.Apply(dbContext.Customers).ToListAsync()`.
 | `AddHandler(key, value => …)` | The expression your function returns for the value | `:`, `=`, `<>` |
 | `AddHandler(key, op, value => …)` | The expression your function returns, for one operator | The one you give |
 
-- A string handler uses `string.Contains(string)` unless you pick another [match mode](#string-match-modes). Its case
-  sensitivity is the provider's: the collation of the column for Entity Framework Core, ordinal in memory. Passing a
-  `StringComparison` makes the query run in memory only: Entity Framework Core cannot translate those overloads.
-- Numbers, dates (`DateTime`, `DateTimeOffset`, `DateOnly`), `TimeOnly`, `TimeSpan`, `decimal`, [enums](#enums) and
-  the other types that define `<` can be ordered, and their nullable versions. `bool` and `Guid` support equality only.
+- A string handler uses `string.Contains(string)` unless you pick another [match mode](#string-match-modes). Its case sensitivity is the provider's: the collation of the column for Entity Framework Core, ordinal in memory. Passing a `StringComparison` makes the query run in memory only: Entity Framework Core cannot translate those overloads.
+- Numbers, dates (`DateTime`, `DateTimeOffset`, `DateOnly`), `TimeOnly`, `TimeSpan`, `decimal`, [enums](#enums) and the other types that define `<` can be ordered, and their nullable versions. `bool` and `Guid` support equality only.
 - `<>` negates the `:` handler of the key when no handler is registered for `<>` itself.
 - A value that cannot be parsed generates a condition that is always false.
 
-The values of the query are not inserted in the expression as constants. They are read from an object, like a captured
-variable, which LINQ providers such as Entity Framework Core turn into query parameters.
+The values of the query are not inserted in the expression as constants. They are read from an object, like a captured variable, which LINQ providers such as Entity Framework Core turn into query parameters.
 
 ## String match modes
 
@@ -85,9 +78,7 @@ Pass a [StringMatchMode](cref:Meziantou.Framework.SimpleQueryLanguage.StringMatc
 | `StartsWith` | `x.Text != null && x.Text.StartsWith(value)` |
 | `EndsWith` | `x.Text != null && x.Text.EndsWith(value)` |
 
-In memory, `Contains` and `Exact` are ordinal, but `string.StartsWith(string)` and `string.EndsWith(string)` compare
-with the current culture, which ignores some characters such as `\0`: a value made only of them matches every text.
-Pass a `StringComparison` to choose the comparison of a query that runs in memory.
+In memory, `Contains` and `Exact` are ordinal, but `string.StartsWith(string)` and `string.EndsWith(string)` compare with the current culture, which ignores some characters such as `\0`: a value made only of them matches every text. Pass a `StringComparison` to choose the comparison of a query that runs in memory.
 
 Entity Framework Core translates all the modes, to `=` and `LIKE` for most databases:
 
@@ -125,13 +116,11 @@ internal sealed record Ticket(string Title, TicketPriority Priority);
 ```
 <!-- endref -->
 
-`<>` matches the rows that do not match, and the null ones. A string handler does not support `<`, `<=`, `>` and `>=`;
-register a [custom expression](#custom-expressions) for them.
+`<>` matches the rows that do not match, and the null ones. A string handler does not support `<`, `<=`, `>` and `>=`; register a [custom expression](#custom-expressions) for them.
 
 ## Enums
 
-An enum property supports the comparison operators and ranges, like a number. The values are compared by their
-numeric value, the order in which the members are declared unless you give them values:
+An enum property supports the comparison operators and ranges, like a number. The values are compared by their numeric value, the order in which the members are declared unless you give them values:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/ExpressionQueryBuilderTests.cs;region=ExpressionQueryBuilder_EnumComparison;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -155,15 +144,11 @@ Assert.Equal(["Typo in the footer", "Startup is slow"], query.Apply(tickets.AsQu
 ```
 <!-- endref -->
 
-The ordered comparisons convert both sides to the underlying type of the enum, such as `(int)x.Priority < (int)value`,
-which Entity Framework Core translates for a column that stores the number. For a column that stores the name of the
-member (`HasConversion<string>()`), only equality is meaningful: `:` and `<>` compare the enum values without a
-conversion, so they keep working.
+The ordered comparisons convert both sides to the underlying type of the enum, such as `(int)x.Priority < (int)value`, which Entity Framework Core translates for a column that stores the number. For a column that stores the name of the member (`HasConversion<string>()`), only equality is meaningful: `:` and `<>` compare the enum values without a conversion, so they keep working.
 
 ## Custom expressions
 
-For a key that does not map to one property, return the expression yourself. The function runs when the query is
-built, with the value as written in the query:
+For a key that does not map to one property, return the expression yourself. The function runs when the query is built, with the value as written in the query:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/ExpressionQueryBuilderTests.cs;region=ExpressionQueryBuilder_CustomHandler;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -191,17 +176,13 @@ Write expressions the provider can translate: Entity Framework Core cannot trans
 
 ## Free text and unknown keys
 
-- [SetFreeTextHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetFreeTextHandler) receives the text of a term without a key and returns an expression, such as a `Contains` on
-  several columns. Without it, free text matches nothing.
-- [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler) receives the key, the operator and the value of a term whose key has no handler. Return
-  an expression, or `null` to search the term as free text, which is also what happens without this handler.
-- Without [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler), a key without a handler is reported in [Diagnostics](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Diagnostics); see
-  [Malformed queries](03-QuerySyntax.md#malformed-queries).
+- [SetFreeTextHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetFreeTextHandler) receives the text of a term without a key and returns an expression, such as a `Contains` on several columns. Without it, free text matches nothing.
+- [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler) receives the key, the operator and the value of a term whose key has no handler. Return an expression, or `null` to search the term as free text, which is also what happens without this handler.
+- Without [SetUnhandledPropertyHandler](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.SetUnhandledPropertyHandler), a key without a handler is reported in [Diagnostics](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Diagnostics); see [Malformed queries](03-QuerySyntax.md#malformed-queries).
 
 ## The predicate
 
-[Predicate](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Predicate) returns the expression the query built, to combine it with your own filters or to compile it for objects
-in memory. It is `null` for an empty query, which matches everything:
+[Predicate](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQuery{T}.Predicate) returns the expression the query built, to combine it with your own filters or to compile it for objects in memory. It is `null` for an empty query, which matches everything:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/ExpressionQueryBuilderTests.cs;region=ExpressionQuery_Predicate;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -219,5 +200,4 @@ Assert.True(isWorkingAge(new Customer("John Doe", "john@example.com", 30, new Da
 ```
 <!-- endref -->
 
-[Build](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.Build) throws a [QueryTooComplexException](cref:Meziantou.Framework.SimpleQueryLanguage.QueryTooComplexException) for a query too complex to evaluate, as [QueryBuilder\<T\>.Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) does; see
-[Queries from users](04-InMemoryQueries.md#queries-from-users).
+[Build](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.Build) throws a [QueryTooComplexException](cref:Meziantou.Framework.SimpleQueryLanguage.QueryTooComplexException) for a query too complex to evaluate, as [QueryBuilder\<T\>.Build](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.Build) does; see [Queries from users](04-InMemoryQueries.md#queries-from-users).

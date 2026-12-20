@@ -3,8 +3,7 @@ title: Overview
 description: Choose the collection that fits your data, from circular buffers to tries and equatable immutable collections.
 ---
 
-The collections are in the [Meziantou.Framework.Collections](cref:Meziantou.Framework.Collections) namespace. They complement the collections of .NET for
-needs that come up regularly.
+The collections are in the [Meziantou.Framework.Collections](cref:Meziantou.Framework.Collections) namespace. They complement the collections of .NET for needs that come up regularly.
 
 | Collection | Use it to | Page |
 | --- | --- | --- |
@@ -21,6 +20,4 @@ needs that come up regularly.
 | [UnsafeListDictionary\<TKey, TValue\>](cref:Meziantou.Framework.Collections.UnsafeListDictionary{TKey,TValue}) | Build a list of key-value pairs without checking for duplicates | [Dictionaries and tries](04-DictionariesAndTries.md) |
 | [ImmutableEquatableArray\<T\>](cref:Meziantou.Framework.Collections.ImmutableEquatableArray{T}), [ImmutableEquatableSet\<T\>](cref:Meziantou.Framework.Collections.ImmutableEquatableSet{T}), [ImmutableEquatableDictionary\<TKey, TValue\>](cref:Meziantou.Framework.Collections.ImmutableEquatableDictionary{TKey,TValue}) | Compare collections by their content | [Equatable collections](05-EquatableCollections.md) |
 
-The collections are not thread-safe, except [AppendOnlyCollection\<T\>](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}) and the immutable equatable collections. For
-thread-safe collections, see [concurrent collections](../../Threading/06-ConcurrentCollections.md) in
-`Meziantou.Framework.Threading`.
+The collections are not thread-safe, except [AppendOnlyCollection\<T\>](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}) and the immutable equatable collections. For thread-safe collections, see [concurrent collections](../../Threading/06-ConcurrentCollections.md) in `Meziantou.Framework.Threading`.

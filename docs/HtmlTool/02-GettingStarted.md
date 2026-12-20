@@ -13,8 +13,7 @@ The tool needs the ASP.NET Core runtime: the .NET SDK includes it.
 
 ## Run a command
 
-The tool has three commands. Each one takes the file to update, `--single-file`, or a glob pattern,
-`--file-pattern`:
+The tool has three commands. Each one takes the file to update, `--single-file`, or a glob pattern, `--file-pattern`:
 
 ```bash
 meziantou.html append-version --single-file wwwroot/index.html
@@ -37,8 +36,7 @@ For each file, the tool writes the number of nodes it changed:
 Updated 3 nodes in 'wwwroot/index.html'
 ```
 
-It exits with code 0 when it succeeds. A missing required option, an invalid glob pattern or a file that cannot be read
-gives a message on the standard error and a non-zero exit code.
+It exits with code 0 when it succeeds. A missing required option, an invalid glob pattern or a file that cannot be read gives a message on the standard error and a non-zero exit code.
 
 `meziantou.html --help` lists the commands, and `meziantou.html <command> --help` the options of a command.
 

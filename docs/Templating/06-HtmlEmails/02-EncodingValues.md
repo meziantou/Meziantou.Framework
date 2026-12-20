@@ -3,9 +3,7 @@ title: Encoding values
 description: Encode each value for the place it is written to in the HTML, and write template code in an HTML editor.
 ---
 
-A value written into HTML must be encoded for the place it is written to: otherwise, a name such as `<b>` or `A & B`
-breaks the layout of the email, and a value that comes from a user can inject HTML. [HtmlEmailTemplate](cref:Meziantou.Framework.Templating.HtmlEmailTemplate) has one block
-per place:
+A value written into HTML must be encoded for the place it is written to: otherwise, a name such as `<b>` or `A & B` breaks the layout of the email, and a value that comes from a user can inject HTML. [HtmlEmailTemplate](cref:Meziantou.Framework.Templating.HtmlEmailTemplate) has one block per place:
 
 | Place in the HTML | Block |
 | --- | --- |
@@ -30,8 +28,7 @@ Assert.Equal("Hello &lt;Meziantou&gt;!", result);
 ```
 <!-- endref -->
 
-The characters outside ASCII are written as numeric character references. Browsers and mail clients show the original
-characters:
+The characters outside ASCII are written as numeric character references. Browsers and mail clients show the original characters:
 
 <!-- ref:../../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_NonAsciiCharacters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,8 +43,7 @@ Assert.Equal("<p>Hello Zo&#xE9;!</p>", result);
 
 ## Encode an attribute
 
-`{{#attr value}}` encodes every character except the ASCII letters and digits, so the value is safe in a quoted
-attribute and in an unquoted one:
+`{{#attr value}}` encodes every character except the ASCII letters and digits, so the value is safe in a quoted attribute and in an unquoted one:
 
 <!-- ref:../../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_AttributeEncode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -59,8 +55,7 @@ Assert.Equal("Hello <a href=\"Sample&amp;Sample\">Meziantou</a>!", result);
 ```
 <!-- endref -->
 
-Use it to write a complete URL in an `href` or a `src` attribute too: the encoded characters are decoded when the HTML
-is read.
+Use it to write a complete URL in an `href` or a `src` attribute too: the encoded characters are decoded when the HTML is read.
 
 ## Encode a part of a URL
 
@@ -77,13 +72,11 @@ Assert.Equal("<a href=\"https://example.com/search?q=fish%20%26%20chips\">Search
 ```
 <!-- endref -->
 
-It encodes `:`, `/`, `?` and `=` too, so it is not suited to a complete URL: `https://example.com/` would become
-`https%3A%2F%2Fexample.com%2F`. Write the fixed part of the URL in the template, and encode the variable parts only.
+It encodes `:`, `/`, `?` and `=` too, so it is not suited to a complete URL: `https://example.com/` would become `https%3A%2F%2Fexample.com%2F`. Write the fixed part of the URL in the template, and encode the variable parts only.
 
 ## Write code in an HTML editor
 
-An HTML editor encodes the `<`, `>` and `&` characters of the code blocks it shows as text. A `{{html ... }}` block
-decodes its code before compiling it, so a template edited in such an editor still compiles:
+An HTML editor encodes the `<`, `>` and `&` characters of the code blocks it shows as text. A `{{html ... }}` block decodes its code before compiling it, so a template edited in such an editor still compiles:
 
 <!-- ref:../../../tests/Meziantou.Framework.Templating.Html.Tests/EmailTemplateTest.cs;region=HtmlEmailTemplate_HtmlCodeBlock;format=md-fenced-code-block;dedent=true -->
 ```csharp

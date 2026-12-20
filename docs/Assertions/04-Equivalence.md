@@ -3,8 +3,7 @@ title: Equivalence
 description: Compare two objects member by member, whatever their types, including collections, dictionaries and JSON.
 ---
 
-[Equivalent](cref:Meziantou.Framework.Assertions.Assert.Equivalent) compares two objects by walking their public properties and fields, recursively. The two objects do not
-need to have the same type: an anonymous object can describe the expected state of an entity, a DTO or a record.
+[Equivalent](cref:Meziantou.Framework.Assertions.Assert.Equivalent) compares two objects by walking their public properties and fields, recursively. The two objects do not need to have the same type: an anonymous object can describe the expected state of an entity, a DTO or a record.
 
 <!-- ref:../../tests/Meziantou.Framework.Assertions.Tests/AssertEqualByStructureTests.cs;region=Assert_Equivalent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -18,19 +17,12 @@ Assert.Equivalent(expected, actual);
 
 ## How values are compared
 
-- **Objects** are compared member by member, by name. Each member of `expected` must exist in `actual`, and each member
-  of `actual` must exist in `expected`: a missing or an extra member fails the assertion. Private members are ignored.
-- **Collections** are compared item by item, in order. **Dictionaries** are compared by key, and **sets** regardless of
-  order. Multidimensional arrays are compared by their dimensions, then their items.
-- **Scalars** are compared by value: strings, numbers (`42` is equivalent to `42L`), dates, `Uri`, `Version`,
-  `IPAddress`, `CultureInfo`, and reflection objects such as `Type`. Other .NET types that define their own
-  equality, such as `Encoding` or `XName`, are compared with it.
-- Some .NET types are compared by content: a `StringBuilder` by its text, a `FileSystemInfo` by its full name, a
-  `Regex` by its pattern and options, and an `XNode` with `XNode.DeepEquals`.
-- **JSON**: `JsonElement` and `JsonNode` are compared by content: objects as dictionaries of their properties, arrays as
-  collections, strings as strings.
-- Your own types are always walked member by member, even when they override `Equals`: a record or an entity whose
-  equality only compares an identifier is still compared on all its members.
+- **Objects** are compared member by member, by name. Each member of `expected` must exist in `actual`, and each member of `actual` must exist in `expected`: a missing or an extra member fails the assertion. Private members are ignored.
+- **Collections** are compared item by item, in order. **Dictionaries** are compared by key, and **sets** regardless of order. Multidimensional arrays are compared by their dimensions, then their items.
+- **Scalars** are compared by value: strings, numbers (`42` is equivalent to `42L`), dates, `Uri`, `Version`, `IPAddress`, `CultureInfo`, and reflection objects such as `Type`. Other .NET types that define their own equality, such as `Encoding` or `XName`, are compared with it.
+- Some .NET types are compared by content: a `StringBuilder` by its text, a `FileSystemInfo` by its full name, a `Regex` by its pattern and options, and an `XNode` with `XNode.DeepEquals`.
+- **JSON**: `JsonElement` and `JsonNode` are compared by content: objects as dictionaries of their properties, arrays as collections, strings as strings.
+- Your own types are always walked member by member, even when they override `Equals`: a record or an entity whose equality only compares an identifier is still compared on all its members.
 - A property whose getter throws is compared by the type of the exception. Object graphs with cycles are supported.
 
 <!-- ref:../../tests/Meziantou.Framework.Assertions.Tests/AssertEqualByStructureTests.cs;region=Assert_EquivalentJson;format=md-fenced-code-block;dedent=true -->
@@ -94,7 +86,4 @@ Assert.Equivalent(expected, actual, new EquivalentOptions
 
 ## Equivalent or Equal
 
-Use [Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) when the type defines the equality you want to test, such as a value object, a string or a collection of
-numbers. Use [Equivalent](cref:Meziantou.Framework.Assertions.Assert.Equivalent) to check the state of an object whose type has no equality, or when the expected value is
-easier to write as another type, such as an anonymous object. To validate a large object graph and keep the expected
-state in a file, consider [snapshot testing](../SnapshotTesting/01-Introduction.md).
+Use [Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) when the type defines the equality you want to test, such as a value object, a string or a collection of numbers. Use [Equivalent](cref:Meziantou.Framework.Assertions.Assert.Equivalent) to check the state of an object whose type has no equality, or when the expected value is easier to write as another type, such as an anonymous object. To validate a large object graph and keep the expected state in a file, consider [snapshot testing](../SnapshotTesting/01-Introduction.md).

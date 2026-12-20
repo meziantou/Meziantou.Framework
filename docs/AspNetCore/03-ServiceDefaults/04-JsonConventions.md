@@ -3,8 +3,7 @@ title: JSON conventions
 description: How the service defaults configure System.Text.Json for minimal APIs and controllers, and how to change it.
 ---
 
-The service defaults configure the JSON serializer of minimal APIs (`Microsoft.AspNetCore.Http.Json.JsonOptions`) and of
-controllers (`Microsoft.AspNetCore.Mvc.JsonOptions`) the same way. For this endpoint:
+The service defaults configure the JSON serializer of minimal APIs (`Microsoft.AspNetCore.Http.Json.JsonOptions`) and of controllers (`Microsoft.AspNetCore.Mvc.JsonOptions`) the same way. For this endpoint:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.ServiceDefaults.Tests/ServiceDefaultTests.cs;region=ServiceDefaults_JsonConventions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,9 +36,7 @@ Assert.Equal("""{"day":"monday","slotsPerRoom":{"meetingRoom":3}}""", json);
 | `RespectNullableAnnotations` | `true` | Reading `null` into a non-nullable property, or writing `null` from one, fails |
 | `RespectRequiredConstructorParameters` | `true` | Reading an object without a value for a non-optional constructor parameter fails |
 
-The last two settings make the serializer enforce the nullable annotations and constructors of your types: a request
-body with a missing or `null` value where your type does not allow it is rejected instead of producing an object in an
-invalid state.
+The last two settings make the serializer enforce the nullable annotations and constructors of your types: a request body with a missing or `null` value where your type does not allow it is rejected instead of producing an object in an invalid state.
 
 ## Changing the conventions
 
@@ -59,5 +56,4 @@ builder.UseMeziantouConventions(options =>
 ```
 <!-- endref -->
 
-Dictionary keys are camelCased too: a dictionary whose keys are identifiers, such as product codes, is written with
-its first letter lowercased. Set `DictionaryKeyPolicy` to `null` in [ConfigureJsonOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions.ConfigureJsonOptions) to keep the keys unchanged.
+Dictionary keys are camelCased too: a dictionary whose keys are identifiers, such as product codes, is written with its first letter lowercased. Set `DictionaryKeyPolicy` to `null` in [ConfigureJsonOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions.ConfigureJsonOptions) to keep the keys unchanged.

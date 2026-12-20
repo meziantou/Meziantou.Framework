@@ -24,8 +24,7 @@ The C# examples of this documentation omit the `using` directives: they need `us
 
 ## Use it from XAML
 
-Declare an XML namespace for the assembly on the root element of the XAML file, then prefix the types with it. For
-instance, to close a window when the user presses Escape:
+Declare an XML namespace for the assembly on the root element of the XAML file, then prefix the types with it. For instance, to close a window when the user presses Escape:
 
 <!-- ref:../../samples/Meziantou.Framework.WPF.EnumComboBox/Examples/CloseOnEscapeKeyDownExample.xaml;format=md-fenced-code-block;language=xml -->
 ```xml

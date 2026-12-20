@@ -3,10 +3,7 @@ title: Railroad diagrams
 description: Draw the rules of a grammar as syntax diagrams, from EBNF, ABNF or PEG, or from expressions built in C#.
 ---
 
-A [RailroadDiagram](cref:Meziantou.Framework.Diagrams.RailroadDiagram) draws the rules of a grammar as railroad
-diagrams, also called syntax diagrams: each rule is a track from a start marker to an end marker, through terminals and
-nonterminals, with branches for the choices and loops for the repetitions (Mermaid `railroad-beta`,
-`railroad-ebnf-beta`, `railroad-abnf-beta` and `railroad-peg-beta`):
+A [RailroadDiagram](cref:Meziantou.Framework.Diagrams.RailroadDiagram) draws the rules of a grammar as railroad diagrams, also called syntax diagrams: each rule is a track from a start marker to an end marker, through terminals and nonterminals, with branches for the choices and loops for the repetitions (Mermaid `railroad-beta`, `railroad-ebnf-beta`, `railroad-abnf-beta` and `railroad-peg-beta`):
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/RailroadDiagramTests.cs;region=Diagrams_RailroadDiagram;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -23,9 +20,7 @@ diagram.AddRule("digit", RailroadExpression.Special("a digit from 0 to 9"));
 
 ## Expressions
 
-A [RailroadRule](cref:Meziantou.Framework.Diagrams.RailroadRule) has a name and the
-[RailroadExpression](cref:Meziantou.Framework.Diagrams.RailroadExpression) it stands for, which the static methods of
-`RailroadExpression` create:
+A [RailroadRule](cref:Meziantou.Framework.Diagrams.RailroadRule) has a name and the [RailroadExpression](cref:Meziantou.Framework.Diagrams.RailroadExpression) it stands for, which the static methods of `RailroadExpression` create:
 
 | Expression | Drawing |
 | --- | --- |
@@ -37,9 +32,7 @@ A [RailroadRule](cref:Meziantou.Framework.Diagrams.RailroadRule) has a name and 
 | [Repetition](cref:Meziantou.Framework.Diagrams.RailroadRepetition) | A loop below the expression, and a bypass when it can be skipped |
 | [Special](cref:Meziantou.Framework.Diagrams.RailroadSpecial) | A description, `? text ?`, in a box |
 
-A repetition has a [Minimum](cref:Meziantou.Framework.Diagrams.RailroadRepetition.Minimum) and a
-[Maximum](cref:Meziantou.Framework.Diagrams.RailroadRepetition.Maximum); other bounds than zero or one to unbounded,
-such as the `2*4` of ABNF, are written below the loop.
+A repetition has a [Minimum](cref:Meziantou.Framework.Diagrams.RailroadRepetition.Minimum) and a [Maximum](cref:Meziantou.Framework.Diagrams.RailroadRepetition.Maximum); other bounds than zero or one to unbounded, such as the `2*4` of ABNF, are written below the loop.
 
 ## Mermaid syntax
 
@@ -54,8 +47,7 @@ var diagram = (RailroadDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-The keyword sets the [Notation](cref:Meziantou.Framework.Diagrams.RailroadDiagram.Notation), which the writer uses
-too. Every rule ends with a semicolon.
+The keyword sets the [Notation](cref:Meziantou.Framework.Diagrams.RailroadDiagram.Notation), which the writer uses too. Every rule ends with a semicolon.
 
 | Notation | Keyword | Rule | Choice | Optional | Repetition | Comments |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -64,8 +56,4 @@ too. Every rule ends with a semicolon.
 | ABNF | `railroad-abnf-beta` | `name = ... ;` | `a / b` | `[ a ]`, `*1a` | `*a`, `1*a`, `2*4a`, `3a` | `; text` |
 | PEG | `railroad-peg-beta` | `Name <- ... ;` | `a / b` | `a?` | `a*`, `a+` | `# text` |
 
-As in Mermaid, an EBNF exception `a - b` is drawn as a sequence with a `-` terminal, the predicates `&a` and `!a` of PEG
-and its `.` are special sequences, the numeric values of ABNF (`%x30-39`) are terminals, and an identifier cannot start
-with `title`. In ABNF, a semicolon ends a rule only at the end of its line: followed by text, it starts a comment. The
-writer throws an `ArgumentException` for an expression the notation cannot write, such as bounded repetitions out of
-ABNF, or special sequences in ABNF.
+As in Mermaid, an EBNF exception `a - b` is drawn as a sequence with a `-` terminal, the predicates `&a` and `!a` of PEG and its `.` are special sequences, the numeric values of ABNF (`%x30-39`) are terminals, and an identifier cannot start with `title`. In ABNF, a semicolon ends a rule only at the end of its line: followed by text, it starts a comment. The writer throws an `ArgumentException` for an expression the notation cannot write, such as bounded repetitions out of ABNF, or special sequences in ABNF.

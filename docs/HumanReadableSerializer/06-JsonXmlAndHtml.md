@@ -3,9 +3,7 @@ title: JSON, XML and HTML values
 description: Indent and sort the JSON, XML, HTML and URL-encoded form values embedded in the serialized object.
 ---
 
-JSON, XML or HTML embedded in a value is hard to read and compare on one line. Formatters rewrite it: they apply to
-`JsonNode`, `JsonDocument` and `JsonElement` values, to `XmlNode` and `XElement` values, and to the content of HTTP
-messages, according to its media type.
+JSON, XML or HTML embedded in a value is hard to read and compare on one line. Formatters rewrite it: they apply to `JsonNode`, `JsonDocument` and `JsonElement` values, to `XmlNode` and `XElement` values, and to the content of HTTP messages, according to its media type.
 
 ## JSON and XML
 
@@ -41,8 +39,7 @@ Assert.Equal("""
 | `AddXmlFormatter(XmlFormatterOptions?)` | `application/xml`, `text/xml`, `*+xml` | [WriteIndented](cref:Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions.WriteIndented) (default `true`), [OrderAttributes](cref:Meziantou.Framework.HumanReadable.ValueFormatters.XmlFormatterOptions.OrderAttributes) (default `false`) |
 | `AddUrlEncodedFormFormatter(UrlEncodedFormFormatterOptions?)` | `application/x-www-form-urlencoded` | [OrderProperties](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.OrderProperties), [UnescapeValues](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.UnescapeValues) and [PrettyFormat](cref:Meziantou.Framework.HumanReadable.ValueFormatters.UrlEncodedFormFormatterOptions.PrettyFormat) (default `true`) |
 
-Without a formatter, the value is written as it is. A value that cannot be parsed, such as invalid JSON, is written as it
-is too.
+Without a formatter, the value is written as it is. A value that cannot be parsed, such as invalid JSON, is written as it is too.
 
 [FormatAsStandardObject](cref:Meziantou.Framework.HumanReadable.ValueFormatters.JsonFormatterOptions.FormatAsStandardObject) writes the JSON as the serializer writes objects, without braces and quotes:
 
@@ -91,9 +88,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The value is parsed by the HTML parser of `Meziantou.Framework.WebPlatform`, which follows the HTML specification, and
-serialized back, so the output is normalized: attribute values are quoted, character references are decoded and
-escaped again, and `<br/>` becomes `<br>`. Two HTML values that differ only by these details give the same text.
+The value is parsed by the HTML parser of `Meziantou.Framework.WebPlatform`, which follows the HTML specification, and serialized back, so the output is normalized: attribute values are quoted, character references are decoded and escaped again, and `<br/>` becomes `<br>`. Two HTML values that differ only by these details give the same text.
 
 | Option | Description |
 | --- | --- |
@@ -119,12 +114,8 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-Any other value is parsed as the content of a `body` element, and written without the elements the parser adds around
-it. A value that cannot be formatted is written as it is.
+Any other value is parsed as the content of a `body` element, and written without the elements the parser adds around it. A value that cannot be formatted is written as it is.
 
 ## Other media types
 
-`AddFormatter(mediaType, formatter)` registers a [ValueFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter) for any media type. A formatter overrides
-`Format(writer, value, options)` and writes the value with the [HumanReadableTextWriter](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter). The [ValueFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter)
-constants name the media types the serializer recognizes: [JsonMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.JsonMediaTypeName), [XmlMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.XmlMediaTypeName),
-[HtmlMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.HtmlMediaTypeName), [WwwFormUrlEncodedMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.WwwFormUrlEncodedMediaTypeName), [CssMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.CssMediaTypeName) and [JavascriptMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.JavascriptMediaTypeName).
+`AddFormatter(mediaType, formatter)` registers a [ValueFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter) for any media type. A formatter overrides `Format(writer, value, options)` and writes the value with the [HumanReadableTextWriter](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter). The [ValueFormatter](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter) constants name the media types the serializer recognizes: [JsonMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.JsonMediaTypeName), [XmlMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.XmlMediaTypeName), [HtmlMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.HtmlMediaTypeName), [WwwFormUrlEncodedMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.WwwFormUrlEncodedMediaTypeName), [CssMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.CssMediaTypeName) and [JavascriptMediaTypeName](cref:Meziantou.Framework.HumanReadable.ValueFormatters.ValueFormatter.JavascriptMediaTypeName).

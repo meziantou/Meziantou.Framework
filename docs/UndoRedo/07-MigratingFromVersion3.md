@@ -3,8 +3,7 @@ title: Migrating from version 3
 description: The changes of version 4 and how to update code written for version 3.
 ---
 
-Version 4 makes transactions safe by default, reports availability the way a user interface needs it, and checks the
-state of actions. Update your code as follows:
+Version 4 makes transactions safe by default, reports availability the way a user interface needs it, and checks the state of actions. Update your code as follows:
 
 | Version 3 | Version 4 |
 | --- | --- |

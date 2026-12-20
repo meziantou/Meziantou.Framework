@@ -3,9 +3,7 @@ title: Restart Manager
 description: Find the processes that lock a file, describe them, and shut them down and restart them with the Windows Restart Manager.
 ---
 
-When a file cannot be deleted or overwritten because another process has it open, the Windows Restart Manager tells
-which processes use it, and can close them and start them again. Installers use it to update files that running
-applications hold. [RestartManager](cref:Meziantou.Framework.Win32.RestartManager) from the `Meziantou.Framework.Win32.RestartManager` package wraps it.
+When a file cannot be deleted or overwritten because another process has it open, the Windows Restart Manager tells which processes use it, and can close them and start them again. Installers use it to update files that running applications hold. [RestartManager](cref:Meziantou.Framework.Win32.RestartManager) from the `Meziantou.Framework.Win32.RestartManager` package wraps it.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Win32.RestartManager" />
 
@@ -44,8 +42,7 @@ using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 
 The method returns `Process` instances: the caller owns them and should dispose them.
 
-To check several files, pass them all at once. Each check registers the files in a Restart Manager session, which is
-relatively expensive, so one call for all the files is much cheaper than one call per file:
+To check several files, pass them all at once. Each check registers the files in a Restart Manager session, which is relatively expensive, so one call for all the files is much cheaper than one call per file:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.RestartManager.Tests/RestartManagerTests.cs;region=RestartManager_GetProcessesLockingFiles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -64,13 +61,11 @@ using (File.Open(path2, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 ```
 <!-- endref -->
 
-Windows saves the registrations of a session in the registry, so a session can only hold a limited number of paths. A
-very large set fails with a `Win32Exception` for `ERROR_WRITE_FAULT` (29): split it into several calls.
+Windows saves the registrations of a session in the registry, so a session can only hold a limited number of paths. A very large set fails with a `Win32Exception` for `ERROR_WRITE_FAULT` (29): split it into several calls.
 
 ## Use a session
 
-The static methods create a session for each call. Create the session yourself to register files, query them several
-times, or shut the applications down:
+The static methods create a session for each call. Create the session yourself to register files, query them several times, or shut the applications down:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.RestartManager.Tests/RestartManagerTests.cs;region=RestartManager_ManualSession;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,9 +93,7 @@ foreach (var process in processes)
 
 ### Describe the applications
 
-[GetProcessesLockingResources](cref:Meziantou.Framework.Win32.RestartManager.GetProcessesLockingResources) returns `Process` instances. [GetLockingProcesses](cref:Meziantou.Framework.Win32.RestartManager.GetLockingProcesses) returns what the Restart Manager
-knows about each application: its name, its type, its status, and whether it can be restarted. It also reports the
-applications that have already exited:
+[GetProcessesLockingResources](cref:Meziantou.Framework.Win32.RestartManager.GetProcessesLockingResources) returns `Process` instances. [GetLockingProcesses](cref:Meziantou.Framework.Win32.RestartManager.GetLockingProcesses) returns what the Restart Manager knows about each application: its name, its type, its status, and whether it can be restarted. It also reports the applications that have already exited:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.RestartManager.Tests/RestartManagerTests.cs;region=RestartManager_GetLockingProcesses;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -140,8 +133,7 @@ using var session = RestartManager.JoinSession(sessionKey);
 
 ## Shut down and restart the applications
 
-The session can close the applications that use the registered files, so the files can be replaced, and start them
-again. The example closes applications, so it is compiled, not run, by the build of the repository:
+The session can close the applications that use the registered files, so the files can be replaced, and start them again. The example closes applications, so it is compiled, not run, by the build of the repository:
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.RestartManager.Samples/Program.cs;region=RestartManager_ShutdownAndRestart;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -173,15 +165,8 @@ session.Restart(percentComplete =>
 ```
 <!-- endref -->
 
-- Check [RebootReason](cref:Meziantou.Framework.Win32.RestartManager.RebootReason) first. It reflects the last call to [IsResourcesLocked](cref:Meziantou.Framework.Win32.RestartManager.IsResourcesLocked), [GetProcessesLockingResources](cref:Meziantou.Framework.Win32.RestartManager.GetProcessesLockingResources) or
-  [GetLockingProcesses](cref:Meziantou.Framework.Win32.RestartManager.GetLockingProcesses). When it is not [None](cref:Meziantou.Framework.Win32.RestartManagerRebootReason.None), shutting the applications down cannot free the files, for instance
-  because a critical process or a process of another user holds them: ask the user to restart the computer instead.
-- [RestartManagerShutdownType.ForceShutdown](cref:Meziantou.Framework.Win32.RestartManagerShutdownType.ForceShutdown) forces the applications and services that do not respond to shut down
-  after a timeout (30 seconds for the applications, 20 seconds for the services).
-  [RestartManagerShutdownType.ShutdownOnlyRegistered](cref:Meziantou.Framework.Win32.RestartManagerShutdownType.ShutdownOnlyRegistered) only shuts the applications down when all of them registered for
-  restart with `RegisterApplicationRestart`; otherwise nothing is shut down. Pass at least one of them.
+- Check [RebootReason](cref:Meziantou.Framework.Win32.RestartManager.RebootReason) first. It reflects the last call to [IsResourcesLocked](cref:Meziantou.Framework.Win32.RestartManager.IsResourcesLocked), [GetProcessesLockingResources](cref:Meziantou.Framework.Win32.RestartManager.GetProcessesLockingResources) or [GetLockingProcesses](cref:Meziantou.Framework.Win32.RestartManager.GetLockingProcesses). When it is not [None](cref:Meziantou.Framework.Win32.RestartManagerRebootReason.None), shutting the applications down cannot free the files, for instance because a critical process or a process of another user holds them: ask the user to restart the computer instead.
+- [RestartManagerShutdownType.ForceShutdown](cref:Meziantou.Framework.Win32.RestartManagerShutdownType.ForceShutdown) forces the applications and services that do not respond to shut down after a timeout (30 seconds for the applications, 20 seconds for the services). [RestartManagerShutdownType.ShutdownOnlyRegistered](cref:Meziantou.Framework.Win32.RestartManagerShutdownType.ShutdownOnlyRegistered) only shuts the applications down when all of them registered for restart with `RegisterApplicationRestart`; otherwise nothing is shut down. Pass at least one of them.
 - [Restart](cref:Meziantou.Framework.Win32.RestartManager.Restart) starts again the applications that were shut down and that registered for restart.
-- [Shutdown](cref:Meziantou.Framework.Win32.RestartManager.Shutdown) and [Restart](cref:Meziantou.Framework.Win32.RestartManager.Restart) block until they complete. The progress callback receives the percentage completed; it is
-  called by Windows and must not throw. To stop the operation, call [CancelCurrentTask](cref:Meziantou.Framework.Win32.RestartManager.CancelCurrentTask) from another thread. Only the
-  session created with [CreateSession](cref:Meziantou.Framework.Win32.RestartManager.CreateSession) can cancel, not a session joined with [JoinSession](cref:Meziantou.Framework.Win32.RestartManager.JoinSession).
+- [Shutdown](cref:Meziantou.Framework.Win32.RestartManager.Shutdown) and [Restart](cref:Meziantou.Framework.Win32.RestartManager.Restart) block until they complete. The progress callback receives the percentage completed; it is called by Windows and must not throw. To stop the operation, call [CancelCurrentTask](cref:Meziantou.Framework.Win32.RestartManager.CancelCurrentTask) from another thread. Only the session created with [CreateSession](cref:Meziantou.Framework.Win32.RestartManager.CreateSession) can cancel, not a session joined with [JoinSession](cref:Meziantou.Framework.Win32.RestartManager.JoinSession).
 - The methods throw a `Win32Exception` when the Restart Manager fails.

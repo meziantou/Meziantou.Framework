@@ -3,13 +3,11 @@ title: Viewport and devices
 description: Set the size of the viewport and the device pixel ratio, emulate a phone, the print media and the preferences of the user.
 ---
 
-The viewport is the window of a browser in which the page is laid out. Its size is in CSS pixels, 800x600 by default. The
-media queries, the viewport units (`vw`, `vh`), the layout and the screenshots use it.
+The viewport is the window of a browser in which the page is laid out. Its size is in CSS pixels, 800x600 by default. The media queries, the viewport units (`vw`, `vh`), the layout and the screenshots use it.
 
 ## Set the viewport
 
-Set [BrowsingContextOptions.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Viewport) when you create the browsing context, or [BrowsingContext.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Viewport) later: the
-styles and the layout follow the new viewport.
+Set [BrowsingContextOptions.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Viewport) when you create the browsing context, or [BrowsingContext.Viewport](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Viewport) later: the styles and the layout follow the new viewport.
 
 | [ViewportOptions](cref:Meziantou.Framework.WebPlatform.Dom.ViewportOptions) | Effect |
 | --- | --- |
@@ -28,8 +26,7 @@ styles and the layout follow the new viewport.
 
 ## Emulate a device
 
-[DeviceDescriptor](cref:Meziantou.Framework.WebPlatform.Dom.DeviceDescriptor) describes a device with the names of the device descriptors of Playwright, and creates its viewport.
-The library has no list of devices: copy the values of the device you need.
+[DeviceDescriptor](cref:Meziantou.Framework.WebPlatform.Dom.DeviceDescriptor) describes a device with the names of the device descriptors of Playwright, and creates its viewport. The library has no list of devices: copy the values of the device you need.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/CssomViewTests.cs;region=DeviceDescriptor_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -58,16 +55,11 @@ Assert.Equal(iPhone13.UserAgent, document.DefaultView.Navigator.UserAgent);
 ```
 <!-- endref -->
 
-On a mobile device, the `<meta name="viewport">` element of the page sets the width of the layout viewport and the scale
-of the page, as in the mobile emulation of Chromium. The scale is `initial-scale`, or the scale that fits the contents in
-the device, clamped by `minimum-scale` and `maximum-scale`. With `user-scalable=no`, the page is not scaled down to fit wide
-contents. The user can zoom in further with a pinch, up to `maximum-scale`, unless `user-scalable=no` is set (see
-[Pinch zoom](06-UserInput.md#pinch-zoom)).
+On a mobile device, the `<meta name="viewport">` element of the page sets the width of the layout viewport and the scale of the page, as in the mobile emulation of Chromium. The scale is `initial-scale`, or the scale that fits the contents in the device, clamped by `minimum-scale` and `maximum-scale`. With `user-scalable=no`, the page is not scaled down to fit wide contents. The user can zoom in further with a pinch, up to `maximum-scale`, unless `user-scalable=no` is set (see [Pinch zoom](06-UserInput.md#pinch-zoom)).
 
 ## Emulate the preferences of the user
 
-The color scheme, the contrast and the reduced motion are preferences of the user that the pages read with media queries.
-Here, the same page in dark mode:
+The color scheme, the contrast and the reduced motion are preferences of the user that the pages read with media queries. Here, the same page in dark mode:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/DocumentationImageTests.cs;region=WebPlatformImaging_DarkColorScheme;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -99,13 +91,9 @@ using var screenshot = context.TakeScreenshot();
 
 ![A dark page with light text and a dark amber notice about a maintenance on Sunday](images/DarkColorScheme.png)
 
-The `color-scheme` meta element lets the browser colors (the canvas, the text, the form controls, the scrollbars) follow
-the dark scheme, as in a browser.
+The `color-scheme` meta element lets the browser colors (the canvas, the text, the form controls, the scrollbars) follow the dark scheme, as in a browser.
 
-When the `color-scheme` meta element supports a single scheme (`dark`, `light`, `only dark`), `prefers-color-scheme`
-matches that scheme instead of the preference of the user, as in Firefox ([csswg-drafts#13377](https://github.com/w3c/csswg-drafts/issues/13377)).
-A page that supports both schemes follows the preference. When printing, only a scheme with `only` applies, and in the
-forced colors mode the palette decides:
+When the `color-scheme` meta element supports a single scheme (`dark`, `light`, `only dark`), `prefers-color-scheme` matches that scheme instead of the preference of the user, as in Firefox ([csswg-drafts#13377](https://github.com/w3c/csswg-drafts/issues/13377)). A page that supports both schemes follows the preference. When printing, only a scheme with `only` applies, and in the forced colors mode the palette decides:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=PreferredColorScheme_PageColorScheme;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,5 +118,4 @@ Assert.True(window.MatchMedia("(prefers-color-scheme: light)").Matches);
 
 ## Print media
 
-`MediaType = "print"` applies the print styles (`@media print`) to the page in the viewport. To print the pages themselves (the
-`@page` rules, the page breaks, one image or one PDF page per page), see [Printing pages](../07-Rendering/03-PrintingPages.md).
+`MediaType = "print"` applies the print styles (`@media print`) to the page in the viewport. To print the pages themselves (the `@page` rules, the page breaks, one image or one PDF page per page), see [Printing pages](../07-Rendering/03-PrintingPages.md).

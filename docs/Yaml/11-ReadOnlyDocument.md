@@ -3,14 +3,11 @@ title: Read-only document
 description: Parse YAML into a compact read-only document over its UTF-8 bytes, navigate it and read values without allocating a tree.
 ---
 
-[YamlDocument](cref:Meziantou.Framework.Yaml.YamlDocument) parses a YAML stream into one array of rows, one per node, over the UTF-8 input. It
-builds no object per node and decodes no scalar until you read it, so it is the fastest way to look up values in a
-document you do not change. To change a document, use the [document object model](05-DocumentObjectModel.md).
+[YamlDocument](cref:Meziantou.Framework.Yaml.YamlDocument) parses a YAML stream into one array of rows, one per node, over the UTF-8 input. It builds no object per node and decodes no scalar until you read it, so it is the fastest way to look up values in a document you do not change. To change a document, use the [document object model](05-DocumentObjectModel.md).
 
 ## Read a document
 
-[Parse](cref:Meziantou.Framework.Yaml.YamlDocument.Parse) accepts a string, UTF-8 bytes or a stream. [Root](cref:Meziantou.Framework.Yaml.YamlDocument.Root) is the root node of the first document;
-[GetDocumentRoot](cref:Meziantou.Framework.Yaml.YamlDocument.GetDocumentRoot) gives the others:
+[Parse](cref:Meziantou.Framework.Yaml.YamlDocument.Parse) accepts a string, UTF-8 bytes or a stream. [Root](cref:Meziantou.Framework.Yaml.YamlDocument.Root) is the root node of the first document; [GetDocumentRoot](cref:Meziantou.Framework.Yaml.YamlDocument.GetDocumentRoot) gives the others:
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/YamlDocumentTests.cs;region=YamlDocument_Read;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -42,14 +39,11 @@ Assert.Equal("nginx", image.GetRawText());
 ```
 <!-- endref -->
 
-Dispose the document when you are done: it returns its buffers to a pool, and its nodes cannot be used after that. To
-keep a node, [clone it](#keep-a-node). When you parse bytes, the document reads them in place: do not change them
-while you use it.
+Dispose the document when you are done: it returns its buffers to a pool, and its nodes cannot be used after that. To keep a node, [clone it](#keep-a-node). When you parse bytes, the document reads them in place: do not change them while you use it.
 
 ## Nodes
 
-A [YamlElement](cref:Meziantou.Framework.Yaml.YamlElement) is a small struct. [Kind](cref:Meziantou.Framework.Yaml.YamlElement.Kind) tells whether it is a scalar, a mapping, a sequence or an
-alias.
+A [YamlElement](cref:Meziantou.Framework.Yaml.YamlElement) is a small struct. [Kind](cref:Meziantou.Framework.Yaml.YamlElement.Kind) tells whether it is a scalar, a mapping, a sequence or an alias.
 
 | To | Use |
 | --- | --- |
@@ -63,16 +57,11 @@ alias.
 | Write a node | [WriteTo](cref:Meziantou.Framework.Yaml.YamlElement.WriteTo), with a [UTF-8 writer](12-Utf8Writer.md#copy-a-read-only-document) |
 | Keep a node after the document is disposed | [Clone](cref:Meziantou.Framework.Yaml.YamlElement.Clone) |
 
-The number methods read plain scalars in the notation of the core schema; a quoted scalar is a string, and they return
-`false` for it. [ValueEquals](cref:Meziantou.Framework.Yaml.YamlElement.ValueEquals) and [TryGetProperty](cref:Meziantou.Framework.Yaml.YamlElement.TryGetProperty) take a string, a span of
-characters or UTF-8 bytes, and allocate nothing.
+The number methods read plain scalars in the notation of the core schema; a quoted scalar is a string, and they return `false` for it. [ValueEquals](cref:Meziantou.Framework.Yaml.YamlElement.ValueEquals) and [TryGetProperty](cref:Meziantou.Framework.Yaml.YamlElement.TryGetProperty) take a string, a span of characters or UTF-8 bytes, and allocate nothing.
 
 ## Keep a node
 
-[Clone](cref:Meziantou.Framework.Yaml.YamlElement.Clone) copies a node to a document of its own, like `JsonElement.Clone` in System.Text.Json. The copy owns its
-memory, so it stays valid after the document is disposed, and it does not need to be disposed. It holds the lines of
-the node, not the whole input, with the nodes of the anchors that its aliases refer to. It keeps the positions of the
-node in the input. The clone of a copy is the copy itself.
+[Clone](cref:Meziantou.Framework.Yaml.YamlElement.Clone) copies a node to a document of its own, like `JsonElement.Clone` in System.Text.Json. The copy owns its memory, so it stays valid after the document is disposed, and it does not need to be disposed. It holds the lines of the node, not the whole input, with the nodes of the anchors that its aliases refer to. It keeps the positions of the node in the input. The clone of a copy is the copy itself.
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/YamlDocumentTests.cs;region=YamlDocument_Clone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -101,11 +90,7 @@ Assert.Equal(3, settings.Start.Line);
 
 ## Positions
 
-A node has two kinds of positions. [Start](cref:Meziantou.Framework.Yaml.YamlElement.Start) and [End](cref:Meziantou.Framework.Yaml.YamlElement.End) are [Mark](cref:Meziantou.Framework.Yaml.Mark) values, like the errors report:
-the 0-based line and column, and the index in UTF-16 characters, which is the index in the string the document was
-parsed from. [Utf8Offset](cref:Meziantou.Framework.Yaml.YamlElement.Utf8Offset) and [Utf8Length](cref:Meziantou.Framework.Yaml.YamlElement.Utf8Length) count UTF-8 bytes in
-[Utf8Text](cref:Meziantou.Framework.Yaml.YamlDocument.Utf8Text), even when the document was parsed from a string. They differ as soon as the text has a
-character that is not ASCII:
+A node has two kinds of positions. [Start](cref:Meziantou.Framework.Yaml.YamlElement.Start) and [End](cref:Meziantou.Framework.Yaml.YamlElement.End) are [Mark](cref:Meziantou.Framework.Yaml.Mark) values, like the errors report: the 0-based line and column, and the index in UTF-16 characters, which is the index in the string the document was parsed from. [Utf8Offset](cref:Meziantou.Framework.Yaml.YamlElement.Utf8Offset) and [Utf8Length](cref:Meziantou.Framework.Yaml.YamlElement.Utf8Length) count UTF-8 bytes in [Utf8Text](cref:Meziantou.Framework.Yaml.YamlDocument.Utf8Text), even when the document was parsed from a string. They differ as soon as the text has a character that is not ASCII:
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/YamlDocumentTests.cs;region=YamlDocument_Positions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -124,5 +109,4 @@ Assert.Equal("[a, b]"u8, list.GetRawUtf8Text());
 ```
 <!-- endref -->
 
-A position includes the anchor and the tag of the node. The lines are indexed the first time a node is located, so
-the next locations are fast.
+A position includes the anchor and the tag of the node. The lines are indexed the first time a node is located, so the next locations are fast.

@@ -5,8 +5,7 @@ description: Read the time, the clock offset and the delay from an NTP response,
 
 ## Measure the offset of the local clock
 
-[ClockOffset](cref:Meziantou.Framework.Ntp.NtpResponse.ClockOffset) is the difference between the clock of the server and the local clock: positive when the server is
-ahead. Here the server answers from a clock one hour ahead:
+[ClockOffset](cref:Meziantou.Framework.Ntp.NtpResponse.ClockOffset) is the difference between the clock of the server and the local clock: positive when the server is ahead. Here the server answers from a clock one hour ahead:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpClient_ClockOffset;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,9 +27,7 @@ Assert.Equal(serverClock.GetUtcNow(), response.TransmitTimestamp, TimeSpan.FromS
 ```
 <!-- endref -->
 
-The offset is computed from the four timestamps of the exchange, as NTP defines it: it removes the time the packets
-spent on the network, assuming they took as long each way. [RoundTripDelay](cref:Meziantou.Framework.Ntp.NtpResponse.RoundTripDelay) is that network time; an asymmetric route
-makes the offset wrong by up to half of it, so prefer a server with a short delay.
+The offset is computed from the four timestamps of the exchange, as NTP defines it: it removes the time the packets spent on the network, assuming they took as long each way. [RoundTripDelay](cref:Meziantou.Framework.Ntp.NtpResponse.RoundTripDelay) is that network time; an asymmetric route makes the offset wrong by up to half of it, so prefer a server with a short delay.
 
 To get the time of the server from the local clock, add the offset: `DateTimeOffset.UtcNow + response.ClockOffset`.
 
@@ -50,8 +47,7 @@ To get the time of the server from the local clock, add the offset: `DateTimeOff
 | `Version`, [PollInterval](cref:Meziantou.Framework.Ntp.NtpResponse.PollInterval), [Precision](cref:Meziantou.Framework.Ntp.NtpResponse.Precision) | The protocol version of the reply, and information about the server clock (in log2 seconds) |
 | [IsKissOfDeath](cref:Meziantou.Framework.Ntp.NtpResponse.IsKissOfDeath), [KissCode](cref:Meziantou.Framework.Ntp.NtpResponse.KissCode) | A refusal of the server, only returned with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) off. See [Response validation](05-ResponseValidation.md#kiss-o-death-replies). |
 
-The timestamps are `DateTimeOffset` values in UTC. NTP timestamps have 32 bits of seconds, so the client reads them in
-the range from 1968-01-20 to 2104-02-26, following RFC 5905.
+The timestamps are `DateTimeOffset` values in UTC. NTP timestamps have 32 bits of seconds, so the client reads them in the range from 1968-01-20 to 2104-02-26, following RFC 5905.
 
 ## Options
 
@@ -84,9 +80,7 @@ Assert.Equal(NtpVersion.V3, response.Version);
 
 ## Host names with several addresses
 
-A host name is resolved at each [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) call. The client queries its addresses in order, and returns the first
-valid reply. [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) applies to each address, so a name with several addresses that do not answer can take
-[Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) times the number of addresses: pass a `CancellationToken` to bound the whole call, as above.
+A host name is resolved at each [QueryAsync](cref:Meziantou.Framework.Ntp.NtpClient.QueryAsync) call. The client queries its addresses in order, and returns the first valid reply. [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) applies to each address, so a name with several addresses that do not answer can take [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) times the number of addresses: pass a `CancellationToken` to bound the whole call, as above.
 
 ## Errors
 
@@ -115,8 +109,7 @@ await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync());
 
 ## Retries
 
-By default, the client sends one request per address, and a lost request or reply ends in `TimeoutException`. Set
-[RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) to send a new request when no valid reply arrives within [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout):
+By default, the client sends one request per address, and a lost request or reply ends in `TimeoutException`. Set [RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) to send a new request when no valid reply arrives within [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout):
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpClient_Retry;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -131,15 +124,10 @@ var response = await client.QueryAsync();
 ```
 <!-- endref -->
 
-Each attempt is a new request with its own [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout), so an address can take [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) × ([RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) + 1). A late
-reply to an earlier attempt is ignored, as it does not answer the current request. Network errors are not retried, and
-neither are the queries that the server [refuses](05-ResponseValidation.md#kiss-o-death-replies).
+Each attempt is a new request with its own [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout), so an address can take [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout) × ([RetryCount](cref:Meziantou.Framework.Ntp.NtpClientOptions.RetryCount) + 1). A late reply to an earlier attempt is ignored, as it does not answer the current request. Network errors are not retried, and neither are the queries that the server [refuses](05-ResponseValidation.md#kiss-o-death-replies).
 
-Public NTP servers rate-limit their clients: in a long-running process, query a public server every few minutes at most,
-not in a loop. To get a more accurate offset than one query gives, see [Measuring accurately](04-MeasuringAccurately.md).
+Public NTP servers rate-limit their clients: in a long-running process, query a public server every few minutes at most, not in a loop. To get a more accurate offset than one query gives, see [Measuring accurately](04-MeasuringAccurately.md).
 
 ## Tracing
 
-The client emits an `Activity` named `ntp.query` for each call, from the `ActivitySource` named
-`Meziantou.Framework.NtpClient`, with the tags `ntp.server`, `ntp.version`, `ntp.stratum` and `ntp.address_family`, an
-`ntp.response_rejected` event for each reply it rejects, and an `ntp.retry` event for each new attempt.
+The client emits an `Activity` named `ntp.query` for each call, from the `ActivitySource` named `Meziantou.Framework.NtpClient`, with the tags `ntp.server`, `ntp.version`, `ntp.stratum` and `ntp.address_family`, an `ntp.response_rejected` event for each reply it rejects, and an `ntp.retry` event for each new attempt.

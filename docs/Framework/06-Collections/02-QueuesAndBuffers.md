@@ -5,8 +5,7 @@ description: Keep a fixed number of items, add and remove items at both ends, ke
 
 ## Circular buffer
 
-[CircularBuffer\<T\>](cref:Meziantou.Framework.Collections.CircularBuffer{T}) holds at most [Capacity](cref:Meziantou.Framework.Collections.CircularBuffer{T}.Capacity) items. With [AllowOverwrite](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AllowOverwrite), adding to a full buffer removes the item at the
-other end:
+[CircularBuffer\<T\>](cref:Meziantou.Framework.Collections.CircularBuffer{T}) holds at most [Capacity](cref:Meziantou.Framework.Collections.CircularBuffer{T}.Capacity) items. With [AllowOverwrite](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AllowOverwrite), adding to a full buffer removes the item at the other end:
 
 <!-- ref:../../../tests/Meziantou.Framework.Tests/Collections/CircularBufferTests.cs;region=CircularBuffer_AllowOverwrite;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,12 +38,9 @@ Assert.Equal([2, 3], buffer);
 ```
 <!-- endref -->
 
-- [AddLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddLast) and [AddFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddFirst) add an item at one end. When the buffer is full and [AllowOverwrite](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AllowOverwrite) is `true`, [AddLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddLast)
-  overwrites the first item and [AddFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddFirst) the last one.
-- [RemoveFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.RemoveFirst) and [RemoveLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.RemoveLast) remove and return an item, and throw an `InvalidOperationException` when the buffer is
-  empty.
-- The indexer reads an item by its position, from the first item. You can change [Capacity](cref:Meziantou.Framework.Collections.CircularBuffer{T}.Capacity) after the buffer is created, to any
-  value greater than 0 that holds the current items.
+- [AddLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddLast) and [AddFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddFirst) add an item at one end. When the buffer is full and [AllowOverwrite](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AllowOverwrite) is `true`, [AddLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddLast) overwrites the first item and [AddFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.AddFirst) the last one.
+- [RemoveFirst](cref:Meziantou.Framework.Collections.CircularBuffer{T}.RemoveFirst) and [RemoveLast](cref:Meziantou.Framework.Collections.CircularBuffer{T}.RemoveLast) remove and return an item, and throw an `InvalidOperationException` when the buffer is empty.
+- The indexer reads an item by its position, from the first item. You can change [Capacity](cref:Meziantou.Framework.Collections.CircularBuffer{T}.Capacity) after the buffer is created, to any value greater than 0 that holds the current items.
 - [CopyTo](cref:Meziantou.Framework.Collections.CircularBuffer{T}.CopyTo) checks that the destination array has room for all the items before it writes any of them.
 
 Use it for the last N log lines, measurements or events.
@@ -67,8 +63,7 @@ Assert.Equal("c", queue.RemoveLast());
 ```
 <!-- endref -->
 
-The constructor takes the initial capacity. [RemoveFirst](cref:Meziantou.Framework.Collections.DoubleEndedQueue{T}.RemoveFirst) and [RemoveLast](cref:Meziantou.Framework.Collections.DoubleEndedQueue{T}.RemoveLast) throw an `InvalidOperationException` when the
-queue is empty.
+The constructor takes the initial capacity. [RemoveFirst](cref:Meziantou.Framework.Collections.DoubleEndedQueue{T}.RemoveFirst) and [RemoveLast](cref:Meziantou.Framework.Collections.DoubleEndedQueue{T}.RemoveLast) throw an `InvalidOperationException` when the queue is empty.
 
 ## Most recent items
 
@@ -87,17 +82,13 @@ Assert.Equal(["d.txt", "c.txt", "b.txt"], recentFiles);
 ```
 <!-- endref -->
 
-[AddFirst](cref:Meziantou.Framework.Collections.LimitList{T}.AddFirst) drops the last item, and [AddLast](cref:Meziantou.Framework.Collections.LimitList{T}.AddLast) drops the first one. Unlike [CircularBuffer\<T\>](cref:Meziantou.Framework.Collections.CircularBuffer{T}), a full [LimitList\<T\>](cref:Meziantou.Framework.Collections.LimitList{T})
-never throws. It also supports `Remove`, [RemoveAt](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveAt), [RemoveFirst](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveFirst), [RemoveLast](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveLast) and setting an item by index.
+[AddFirst](cref:Meziantou.Framework.Collections.LimitList{T}.AddFirst) drops the last item, and [AddLast](cref:Meziantou.Framework.Collections.LimitList{T}.AddLast) drops the first one. Unlike [CircularBuffer\<T\>](cref:Meziantou.Framework.Collections.CircularBuffer{T}), a full [LimitList\<T\>](cref:Meziantou.Framework.Collections.LimitList{T}) never throws. It also supports `Remove`, [RemoveAt](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveAt), [RemoveFirst](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveFirst), [RemoveLast](cref:Meziantou.Framework.Collections.LimitList{T}.RemoveLast) and setting an item by index.
 
-[LimitList\<T\>](cref:Meziantou.Framework.Collections.LimitList{T}) implements `IList<T>` and `IReadOnlyList<T>`. It stores the items in a ring buffer, so reading an item by index and adding or
-removing an item at either end take constant time. [Insert](cref:Meziantou.Framework.Collections.LimitList{T}.Insert) on a full list drops the last item, except at index [Count](cref:Meziantou.Framework.Collections.LimitList{T}.Count), where it
-behaves like [AddLast](cref:Meziantou.Framework.Collections.LimitList{T}.AddLast) and drops the first one. `foreach` uses a struct enumerator, so it does not allocate.
+[LimitList\<T\>](cref:Meziantou.Framework.Collections.LimitList{T}) implements `IList<T>` and `IReadOnlyList<T>`. It stores the items in a ring buffer, so reading an item by index and adding or removing an item at either end take constant time. [Insert](cref:Meziantou.Framework.Collections.LimitList{T}.Insert) on a full list drops the last item, except at index [Count](cref:Meziantou.Framework.Collections.LimitList{T}.Count), where it behaves like [AddLast](cref:Meziantou.Framework.Collections.LimitList{T}.AddLast) and drops the first one. `foreach` uses a struct enumerator, so it does not allocate.
 
 ## Append-only collection
 
-[AppendOnlyCollection\<T\>](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}) is a collection you can only add to. Adding is thread-safe, and reading — the indexer,
-[Count](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Count), enumeration, [Contains](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Contains), [Find](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Find) and [TryFind](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.TryFind) — needs no lock, even while other threads add items:
+[AppendOnlyCollection\<T\>](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}) is a collection you can only add to. Adding is thread-safe, and reading — the indexer, [Count](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Count), enumeration, [Contains](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Contains), [Find](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.Find) and [TryFind](cref:Meziantou.Framework.Collections.AppendOnlyCollection{T}.TryFind) — needs no lock, even while other threads add items:
 
 <!-- ref:../../../tests/Meziantou.Framework.Tests/Collections/AppendOnlyCollectionTests.cs;region=AppendOnlyCollection_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp

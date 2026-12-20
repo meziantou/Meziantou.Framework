@@ -3,17 +3,11 @@ title: Tooltips in a web page
 description: Show a styled tooltip with several values when the pointer is over a chart value, with an SVG inlined in an HTML page.
 ---
 
-The [Title](cref:Meziantou.Framework.Charts.Mark{T}.Title) channel of a mark writes a `title` element in each shape of
-the SVG. Browsers show it as a plain-text tooltip, with no script. For a styled tooltip that shows several values,
-write the values in `data-*` attributes with the
-[DataAttributes](cref:Meziantou.Framework.Charts.Mark{T}.DataAttributes) channel, then let a script of the page read
-them and draw the tooltip.
+The [Title](cref:Meziantou.Framework.Charts.Mark{T}.Title) channel of a mark writes a `title` element in each shape of the SVG. Browsers show it as a plain-text tooltip, with no script. For a styled tooltip that shows several values, write the values in `data-*` attributes with the [DataAttributes](cref:Meziantou.Framework.Charts.Mark{T}.DataAttributes) channel, then let a script of the page read them and draw the tooltip.
 
 ## Render the chart
 
-Set the `DataAttributes` channel, and keep a readable `Title`: it is the tooltip and the accessible name of the shape
-when the script does not run. Give the mark a [CssClass](cref:Meziantou.Framework.Charts.Mark.CssClass), and render
-the SVG without the `xmlns` attribute and with an identifier prefix of its own, to inline it in the page:
+Set the `DataAttributes` channel, and keep a readable `Title`: it is the tooltip and the accessible name of the shape when the script does not run. Give the mark a [CssClass](cref:Meziantou.Framework.Charts.Mark.CssClass), and render the SVG without the `xmlns` attribute and with an identifier prefix of its own, to inline it in the page:
 
 <!-- ref:../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_RichTooltip;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,17 +37,11 @@ Each bar of the SVG holds the values of its row:
 <rect x="52.78" y="191.93" width="129.87" height="94.18" fill="#efb118" data-amount="135" data-region="North" data-share="0.3333333333333333" data-year="2023"><title>North, 2023: 135</title></rect>
 ```
 
-The names are without the `data-` prefix: lowercase ASCII letters, digits, hyphens, underscores and dots. Other names
-throw an `ArgumentException` when the chart is rendered. The values are formatted with the invariant culture: numbers
-round-trip, times use ISO 8601 (`2024-01-02`, `2024-01-02T03:04:05.0000000Z`), and `null` skips the attribute. Send
-raw numbers rather than formatted texts: the page formats them in the language of the reader.
+The names are without the `data-` prefix: lowercase ASCII letters, digits, hyphens, underscores and dots. Other names throw an `ArgumentException` when the chart is rendered. The values are formatted with the invariant culture: numbers round-trip, times use ISO 8601 (`2024-01-02`, `2024-01-02T03:04:05.0000000Z`), and `null` skips the attribute. Send raw numbers rather than formatted texts: the page formats them in the language of the reader.
 
 ## Draw the tooltip
 
-Insert the SVG in the page as raw HTML (in Razor, `@Html.Raw(svg)`), next to an empty tooltip element. The script
-moves the `title` of each bar to its `aria-label` attribute, so the browser no longer shows its own tooltip, and makes
-the bar reachable with the keyboard. Then one listener per chart shows the tooltip next to the pointer, or next to the
-bar that has the focus. It reads the values with `element.dataset`:
+Insert the SVG in the page as raw HTML (in Razor, `@Html.Raw(svg)`), next to an empty tooltip element. The script moves the `title` of each bar to its `aria-label` attribute, so the browser no longer shows its own tooltip, and makes the bar reachable with the keyboard. Then one listener per chart shows the tooltip next to the pointer, or next to the bar that has the focus. It reads the values with `element.dataset`:
 
 ```html
 <div class="chart">
@@ -143,19 +131,9 @@ The tooltip is built with `textContent`, never `innerHTML`, so the texts of the 
 
 ## Which shapes get the attributes
 
-- A shape drawn for one row gets the attributes of that row: a bar, a dot, a cell, a link of a
-  [SankeyMark\<T\>](cref:Meziantou.Framework.Charts.SankeyMark{T}), a ribbon of a
-  [ChordMark\<T\>](cref:Meziantou.Framework.Charts.ChordMark{T}) or an edge of a
-  [NetworkMark\<T\>](cref:Meziantou.Framework.Charts.NetworkMark{T}).
-- A shape drawn for several rows gets the attributes of the first one. A
-  [LineMark\<T\>](cref:Meziantou.Framework.Charts.LineMark{T}) draws a series as a single path: for values per point,
-  set [MarkerRadius](cref:Meziantou.Framework.Charts.LineMark{T}.MarkerRadius), and each marker gets the attributes of
-  its row. Or add a [DotMark\<T\>](cref:Meziantou.Framework.Charts.DotMark{T}) with its own channel.
-- A shape that counts rows gets none: the bars of a [BinTransform](cref:Meziantou.Framework.Charts.BinTransform),
-  the hexagons of a [HexbinMark\<T\>](cref:Meziantou.Framework.Charts.HexbinMark{T}).
-- The nodes of a tree have their own channel:
-  [HierarchyMark\<T\>.DataAttributes](cref:Meziantou.Framework.Charts.HierarchyMark{T}.DataAttributes). The nodes of
-  the Sankey, chord and network marks have none.
+- A shape drawn for one row gets the attributes of that row: a bar, a dot, a cell, a link of a [SankeyMark\<T\>](cref:Meziantou.Framework.Charts.SankeyMark{T}), a ribbon of a [ChordMark\<T\>](cref:Meziantou.Framework.Charts.ChordMark{T}) or an edge of a [NetworkMark\<T\>](cref:Meziantou.Framework.Charts.NetworkMark{T}).
+- A shape drawn for several rows gets the attributes of the first one. A [LineMark\<T\>](cref:Meziantou.Framework.Charts.LineMark{T}) draws a series as a single path: for values per point, set [MarkerRadius](cref:Meziantou.Framework.Charts.LineMark{T}.MarkerRadius), and each marker gets the attributes of its row. Or add a [DotMark\<T\>](cref:Meziantou.Framework.Charts.DotMark{T}) with its own channel.
+- A shape that counts rows gets none: the bars of a [BinTransform](cref:Meziantou.Framework.Charts.BinTransform), the hexagons of a [HexbinMark\<T\>](cref:Meziantou.Framework.Charts.HexbinMark{T}).
+- The nodes of a tree have their own channel: [HierarchyMark\<T\>.DataAttributes](cref:Meziantou.Framework.Charts.HierarchyMark{T}.DataAttributes). The nodes of the Sankey, chord and network marks have none.
 
-To build a scene by hand, set the attributes of an element with
-[SetDataAttribute](cref:Meziantou.Framework.VectorGraphics.SceneElement.SetDataAttribute).
+To build a scene by hand, set the attributes of an element with [SetDataAttribute](cref:Meziantou.Framework.VectorGraphics.SceneElement.SetDataAttribute).

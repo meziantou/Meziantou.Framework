@@ -3,8 +3,7 @@ title: Values and dates
 description: How values are parsed, the date keywords and relative dates, the time zone of days, the current time in tests, and parsing your own values.
 ---
 
-The handlers that take a `TValue`, in both builders, parse the value of the term before calling your handler. A value
-that cannot be parsed matches nothing.
+The handlers that take a `TValue`, in both builders, parse the value of the term before calling your handler. A value that cannot be parsed matches nothing.
 
 ## Parsed types
 
@@ -22,8 +21,7 @@ Values never depend on the culture of the machine: `1.5` is one and a half every
 
 ## Days
 
-When `TValue` is `DateTime` or `DateTimeOffset`, or their nullable versions, a date written without a time, such as
-`2026-01-31` or `01/31/2026`, is the whole day, from its first instant to the first instant of the next day, excluded:
+When `TValue` is `DateTime` or `DateTimeOffset`, or their nullable versions, a date written without a time, such as `2026-01-31` or `01/31/2026`, is the whole day, from its first instant to the first instant of the next day, excluded:
 
 | Query | Matches |
 | --- | --- |
@@ -34,11 +32,7 @@ When `TValue` is `DateTime` or `DateTimeOffset`, or their nullable versions, a d
 | `created>2026-01-31` | From February 1. |
 | `created<2026-01-31` and `created>=2026-01-31` | Before January 31, and from January 31. |
 
-A value with a time, such as `2026-01-31T10:00` or `2026-01-31T00:00:00Z`, is an instant. So is a
-[relative date](#relative-dates): `@today` is the start of the day. The day is in UTC, like the dates written in a query.
-This applies to [AddRangeHandler](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.AddRangeHandler) and to
-[ExpressionQueryBuilder\<T\>.AddHandler\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.AddHandler). The other handlers of
-[QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive the start of the day.
+A value with a time, such as `2026-01-31T10:00` or `2026-01-31T00:00:00Z`, is an instant. So is a [relative date](#relative-dates): `@today` is the start of the day. The day is in UTC, like the dates written in a query. This applies to [AddRangeHandler](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.AddRangeHandler) and to [ExpressionQueryBuilder\<T\>.AddHandler\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.AddHandler). The other handlers of [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive the start of the day.
 
 ## Date keywords
 
@@ -54,20 +48,15 @@ When `TValue` is `DateTime`, `DateTimeOffset` or `DateOnly`, or their nullable v
 | `this_year` or `"this year"` | The current year. |
 | `last_year` or `"last year"` | The previous year. |
 
-Days, weeks, months and years are in UTC unless you [choose a time zone](#time-zone), and the keywords are case-insensitive. They work with [AddRangeHandler](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.AddRangeHandler) and
-with [ExpressionQueryBuilder\<T\>.AddHandler\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.AddHandler). The other handlers of [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive a single date, not
-a range, so they do not accept them.
+Days, weeks, months and years are in UTC unless you [choose a time zone](#time-zone), and the keywords are case-insensitive. They work with [AddRangeHandler](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}.AddRangeHandler) and with [ExpressionQueryBuilder\<T\>.AddHandler\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}.AddHandler). The other handlers of [QueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.QueryBuilder{T}) receive a single date, not a range, so they do not accept them.
 
 ## Relative dates
 
-`@today` is the start of the current day, in UTC or in the [time zone](#time-zone) of the builder. Follow it with an offset in days (`d`) or weeks (`w`): `@today-3d`,
-`@today+1w`. A relative date is a value like any other date, so it works with every operator and as a bound of a range:
-`created>=@today-1w`, `created:@today-4w..@today-2w`.
+`@today` is the start of the current day, in UTC or in the [time zone](#time-zone) of the builder. Follow it with an offset in days (`d`) or weeks (`w`): `@today-3d`, `@today+1w`. A relative date is a value like any other date, so it works with every operator and as a bound of a range: `created>=@today-1w`, `created:@today-4w..@today-2w`.
 
 ## The current time
 
-The keywords and relative dates use the current time when `Build` runs. Pass a `TimeProvider` to the constructor of
-the builder to choose it, for instance to test a query:
+The keywords and relative dates use the current time when `Build` runs. Pass a `TimeProvider` to the constructor of the builder to choose it, for instance to test a query:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/QueryBuilderTests.cs;region=QueryBuilder_RelativeDates;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,16 +87,13 @@ Assert.Equal(["March 1", "February 20"], Search("created:@today-4w..@today-2w"))
 ```
 <!-- endref -->
 
-`FakeTimeProvider` comes from the `Microsoft.Extensions.TimeProvider.Testing` package. Without a `TimeProvider`, the
-builders use `TimeProvider.System`.
+`FakeTimeProvider` comes from the `Microsoft.Extensions.TimeProvider.Testing` package. Without a `TimeProvider`, the builders use `TimeProvider.System`.
 
 A query built yesterday still means yesterday's `today`: build the query again when it is kept for a long time.
 
 ## Time zone
 
-By default, a day runs from midnight to midnight UTC. For a user in another time zone, the evening already belongs to
-the next UTC day, so `created:today` would miss the issues of their morning. Pass their time zone to the constructor of
-the builder, with the `TimeProvider` (or `null` for `TimeProvider.System`):
+By default, a day runs from midnight to midnight UTC. For a user in another time zone, the evening already belongs to the next UTC day, so `created:today` would miss the issues of their morning. Pass their time zone to the constructor of the builder, with the `TimeProvider` (or `null` for `TimeProvider.System`):
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/QueryBuilderTests.cs;region=QueryBuilder_TimeZone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -126,9 +112,7 @@ Assert.False(new QueryBuilder<Issue>(timeProvider).Build("created:today").Evalua
 ```
 <!-- endref -->
 
-In a web application, read the time zone from the user's settings, for instance with
-`TimeZoneInfo.FindSystemTimeZoneById("America/Los_Angeles")`. The time zone changes how the keywords and relative dates
-are turned into values:
+In a web application, read the time zone from the user's settings, for instance with `TimeZoneInfo.FindSystemTimeZoneById("America/Los_Angeles")`. The time zone changes how the keywords and relative dates are turned into values:
 
 | Type | Value |
 | --- | --- |
@@ -136,14 +120,11 @@ are turned into values:
 | `DateTimeOffset` | The instant the day starts, with the offset of the time zone at that instant. |
 | `DateOnly` | The date in the time zone. |
 
-Days follow the daylight saving time of the zone: a day can last 23 or 25 hours, and when clocks skip midnight the day
-starts at the first time that exists. The dates written in a query, such as `2026-03-18`, are not affected: a value
-without an offset is still read as UTC.
+Days follow the daylight saving time of the zone: a day can last 23 or 25 hours, and when clocks skip midnight the day starts at the first time that exists. The dates written in a query, such as `2026-03-18`, are not affected: a value without an offset is still read as UTC.
 
 ## Parse your own values
 
-Pass a [ScalarParser\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ScalarParser{T}) to a handler to accept values of your own. It works like a `TryParse` method, and is
-also used for the bounds of a range:
+Pass a [ScalarParser\<TValue\>](cref:Meziantou.Framework.SimpleQueryLanguage.ScalarParser{T}) to a handler to accept values of your own. It works like a `TryParse` method, and is also used for the bounds of a range:
 
 <!-- ref:../../tests/Meziantou.Framework.SimpleQueryLanguage.Tests/QueryBuilderTests.cs;region=QueryBuilder_CustomParser;format=md-fenced-code-block;dedent=true -->
 ```csharp

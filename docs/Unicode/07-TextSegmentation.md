@@ -3,8 +3,7 @@ title: Text segmentation
 description: Split a text into grapheme clusters, words and sentences, and cut a text without breaking a character.
 ---
 
-The boundaries are those of [UAX #29](https://www.unicode.org/reports/tr29/) for Unicode 18.0.0. The enumerators are
-`ref struct`s over a `ReadOnlySpan<char>`: they do not allocate, and each segment is a `Range` of the text.
+The boundaries are those of [UAX #29](https://www.unicode.org/reports/tr29/) for Unicode 18.0.0. The enumerators are `ref struct`s over a `ReadOnlySpan<char>`: they do not allocate, and each segment is a `Range` of the text.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_Segmentation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,9 +71,7 @@ The last part of this example, the line breaks, is described in [Line breaking](
 
 ## Grapheme clusters
 
-A grapheme cluster is what a reader perceives as one character: a letter and its combining marks, a Hangul syllable, an
-emoji sequence, a flag. Count, cut and reverse text by grapheme clusters, never by `char`: a `char` can be half of an
-emoji, or an accent without its letter.
+A grapheme cluster is what a reader perceives as one character: a letter and its combining marks, a Hangul syllable, an emoji sequence, a flag. Count, cut and reverse text by grapheme clusters, never by `char`: a `char` can be half of an emoji, or an accent without its letter.
 
 - [Unicode.EnumerateGraphemeClusters](cref:Meziantou.Framework.Unicode.EnumerateGraphemeClusters) enumerates the clusters of a text.
 - [Unicode.GetGraphemeClusterLength](cref:Meziantou.Framework.Unicode.GetGraphemeClusterLength) gives the length of the first cluster of a text, in UTF-16 code units.
@@ -106,19 +103,13 @@ Assert.Equal("Go ", Truncate("Go \U0001F1EB\U0001F1F7", 5)); // not half of the 
 
 ## Words
 
-[Unicode.EnumerateWordBoundaries](cref:Meziantou.Framework.Unicode.EnumerateWordBoundaries) gives the segments between word boundaries: words, numbers, runs of spaces and
-punctuation marks. [CurrentKind](cref:Meziantou.Framework.UnicodeWordEnumerator.CurrentKind) tells whether a segment is a word:
+[Unicode.EnumerateWordBoundaries](cref:Meziantou.Framework.Unicode.EnumerateWordBoundaries) gives the segments between word boundaries: words, numbers, runs of spaces and punctuation marks. [CurrentKind](cref:Meziantou.Framework.UnicodeWordEnumerator.CurrentKind) tells whether a segment is a word:
 
 - [None](cref:Meziantou.Framework.UnicodeWordKind.None) for spaces, punctuation, symbols and emoji;
-- else [Number](cref:Meziantou.Framework.UnicodeWordKind.Number), [Letter](cref:Meziantou.Framework.UnicodeWordKind.Letter), [Kana](cref:Meziantou.Framework.UnicodeWordKind.Kana) or [Ideographic](cref:Meziantou.Framework.UnicodeWordKind.Ideographic), from the last character of the segment that is not a combining mark
-  or a format character. A low line takes the kind of the character before it: `a_` is a letter word, `1_` a number.
+- else [Number](cref:Meziantou.Framework.UnicodeWordKind.Number), [Letter](cref:Meziantou.Framework.UnicodeWordKind.Letter), [Kana](cref:Meziantou.Framework.UnicodeWordKind.Kana) or [Ideographic](cref:Meziantou.Framework.UnicodeWordKind.Ideographic), from the last character of the segment that is not a combining mark or a format character. A low line takes the kind of the character before it: `a_` is a letter word, `1_` a number.
 
-Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces between words: the default rules do not
-find their words. The `Meziantou.Framework.Unicode.Dictionaries` package finds them with word lists: see
-[Word dictionaries](09-WordDictionaries.md).
+Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces between words: the default rules do not find their words. The `Meziantou.Framework.Unicode.Dictionaries` package finds them with word lists: see [Word dictionaries](09-WordDictionaries.md).
 
 ## Sentences
 
-[Unicode.EnumerateSentenceBoundaries](cref:Meziantou.Framework.Unicode.EnumerateSentenceBoundaries) applies the default rules: the spaces after the terminal punctuation belong to
-the sentence. There is no list of abbreviations: `Mr. Smith` is two sentences, while `e.g. the` (a full stop before a
-lowercase word), `U.S.A.` and `3.14` are not broken.
+[Unicode.EnumerateSentenceBoundaries](cref:Meziantou.Framework.Unicode.EnumerateSentenceBoundaries) applies the default rules: the spaces after the terminal punctuation belong to the sentence. There is no list of abbreviations: `Mr. Smith` is two sentences, while `e.g. the` (a full stop before a lowercase word), `U.S.A.` and `3.14` are not broken.

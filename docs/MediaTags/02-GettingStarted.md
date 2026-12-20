@@ -13,8 +13,7 @@ The examples of this documentation omit the `using` directives: they need `using
 
 ## Read the tags of a file
 
-[MediaFile.ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags) detects the format of the file and returns a result. Check [IsSuccess](cref:Meziantou.Framework.MediaTags.MediaTagResult{T}.IsSuccess), then read the tags from
-[Value](cref:Meziantou.Framework.MediaTags.MediaTagResult{T}.Value):
+[MediaFile.ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags) detects the format of the file and returns a result. Check [IsSuccess](cref:Meziantou.Framework.MediaTags.MediaTagResult{T}.IsSuccess), then read the tags from [Value](cref:Meziantou.Framework.MediaTags.MediaTagResult{T}.Value):
 
 <!-- ref:../../tests/Meziantou.Framework.MediaTags.Tests/FlacTests.cs;region=MediaFile_ReadTags;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,8 +32,7 @@ When the file cannot be read, [Error](cref:Meziantou.Framework.MediaTags.MediaTa
 
 ## Change a tag
 
-[MediaFile.WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) replaces all the tags of the file with the ones you give. To change one field, read the tags,
-change them, and write them back:
+[MediaFile.WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) replaces all the tags of the file with the ones you give. To change one field, read the tags, change them, and write them back:
 
 <!-- ref:../../samples/Meziantou.Framework.MediaTags.Samples/ReadmeExamples.cs;region=MediaFile_UpdateTags;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,8 +61,7 @@ if (!writeResult.IsSuccess)
 ```
 <!-- endref -->
 
-Writing a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) instead would remove every field it does not set. See
-[Writing tags](04-WritingTags.md).
+Writing a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) instead would remove every field it does not set. See [Writing tags](04-WritingTags.md).
 
 ## Next steps
 

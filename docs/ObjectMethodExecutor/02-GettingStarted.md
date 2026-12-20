@@ -7,8 +7,7 @@ description: Install the package, create an executor from a MethodInfo, and call
 
 <InstallNuGetPackage Id="Meziantou.Framework.ObjectMethodExecutor" />
 
-[ObjectMethodExecutor](cref:Meziantou.Framework.ObjectMethodExecutor) is in the [Meziantou.Framework](cref:Meziantou.Framework.ObjectMethodExecutor!N:Meziantou.Framework) namespace. The examples of this documentation omit the `using`
-directives, and check their results with assertions such as `Assert.Equal`.
+[ObjectMethodExecutor](cref:Meziantou.Framework.ObjectMethodExecutor) is in the [Meziantou.Framework](cref:Meziantou.Framework.ObjectMethodExecutor!N:Meziantou.Framework) namespace. The examples of this documentation omit the `using` directives, and check their results with assertions such as `Assert.Equal`.
 
 ## Call a method
 
@@ -53,8 +52,7 @@ else
 ```
 <!-- endref -->
 
-- [ObjectMethodExecutor.Create](cref:Meziantou.Framework.ObjectMethodExecutor.Create) inspects the method and compiles a delegate to call it. Create the executor once and
-  reuse it: the creation is the expensive part.
+- [ObjectMethodExecutor.Create](cref:Meziantou.Framework.ObjectMethodExecutor.Create) inspects the method and compiles a delegate to call it. Create the executor once and reuse it: the creation is the expensive part.
 - [IsMethodAsync](cref:Meziantou.Framework.ObjectMethodExecutor.IsMethodAsync) is `true` when the method returns an awaitable type.
 - [Execute](cref:Meziantou.Framework.ObjectMethodExecutor.Execute) calls the method and returns its return value, or `null` for a `void` method.
 - [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) returns an awaitable that completes with the result of the method once it is awaited.

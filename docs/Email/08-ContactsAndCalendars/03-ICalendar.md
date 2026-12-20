@@ -3,8 +3,7 @@ title: iCalendar
 description: Read and write iCalendar objects (.ics), convert their times with their time zones, expand their recurrence rules, and convert them to and from the appointments and tasks of Outlook.
 ---
 
-An iCalendar object (`.ics`, [RFC 5545]) is a calendar of events, to-dos and time zones.
-[VCalendar](cref:Meziantou.Framework.Email.Calendar.VCalendar) reads and writes it:
+An iCalendar object (`.ics`, [RFC 5545]) is a calendar of events, to-dos and time zones. [VCalendar](cref:Meziantou.Framework.Email.Calendar.VCalendar) reads and writes it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/CalendarTests.cs;region=VCalendar_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -32,43 +31,19 @@ var text = created.ToString();
 
 ## Components and properties
 
-A calendar is a tree of [CalendarComponent](cref:Meziantou.Framework.Email.Calendar.CalendarComponent): each one has its
-properties, in their order, and its components. [VEvent](cref:Meziantou.Framework.Email.Calendar.VEvent),
-[VTodo](cref:Meziantou.Framework.Email.Calendar.VTodo) and [VTimeZone](cref:Meziantou.Framework.Email.Calendar.VTimeZone) read and write
-their properties through it (summary, description, location, start, end, duration, attendees, categories, status,
-progress...), so that a calendar written back keeps the properties and the components they do not know, such as the
-alarms (`VALARM`). A calendar read and written without changes keeps its properties as they were; the writer folds the
-lines longer than 75 bytes. A line break (CRLF, LF or a lone CR) cannot end a line early: the writer writes it as `\n`
-in all the values, the ones set with [SetValue](cref:Meziantou.Framework.Email.Calendar.CalendarComponent.SetValue)
-included, and as `^n` in the parameters ([RFC 6868]). The reader decodes the values in quoted-printable (vCard 2.1 and
-vCalendar 1.0) as the vCard reader does: a `=` at the end of a line continues the value on the next line only in these
-values, and stays in the other values.
+A calendar is a tree of [CalendarComponent](cref:Meziantou.Framework.Email.Calendar.CalendarComponent): each one has its properties, in their order, and its components. [VEvent](cref:Meziantou.Framework.Email.Calendar.VEvent), [VTodo](cref:Meziantou.Framework.Email.Calendar.VTodo) and [VTimeZone](cref:Meziantou.Framework.Email.Calendar.VTimeZone) read and write their properties through it (summary, description, location, start, end, duration, attendees, categories, status, progress...), so that a calendar written back keeps the properties and the components they do not know, such as the alarms (`VALARM`). A calendar read and written without changes keeps its properties as they were; the writer folds the lines longer than 75 bytes. A line break (CRLF, LF or a lone CR) cannot end a line early: the writer writes it as `\n` in all the values, the ones set with [SetValue](cref:Meziantou.Framework.Email.Calendar.CalendarComponent.SetValue) included, and as `^n` in the parameters ([RFC 6868]). The reader decodes the values in quoted-printable (vCard 2.1 and vCalendar 1.0) as the vCard reader does: a `=` at the end of a line continues the value on the next line only in these values, and stays in the other values.
 
 ## Dates and time zones
 
-[CalendarDateTime](cref:Meziantou.Framework.Email.Calendar.CalendarDateTime) is a date (an all-day event), a time in UTC, a local
-time in a time zone (`TZID`) or a floating time.
-[ToUtc](cref:Meziantou.Framework.Email.Calendar.CalendarDateTime.ToUtc) converts a local time with the definition of its time zone
-in the calendar ([VTimeZone.GetUtcOffset](cref:Meziantou.Framework.Email.Calendar.VTimeZone.GetUtcOffset)): the observances
-`STANDARD` and `DAYLIGHT`, their offsets and the rules of their onsets. The library does not use the time zones of the
-operating system: a time zone the calendar does not define gives no time in UTC. As [RFC 5545] 3.3.5 requires, a local
-time that a transition skips has the offset before the transition, and a local time that a transition repeats is the
-first one.
+[CalendarDateTime](cref:Meziantou.Framework.Email.Calendar.CalendarDateTime) is a date (an all-day event), a time in UTC, a local time in a time zone (`TZID`) or a floating time. [ToUtc](cref:Meziantou.Framework.Email.Calendar.CalendarDateTime.ToUtc) converts a local time with the definition of its time zone in the calendar ([VTimeZone.GetUtcOffset](cref:Meziantou.Framework.Email.Calendar.VTimeZone.GetUtcOffset)): the observances `STANDARD` and `DAYLIGHT`, their offsets and the rules of their onsets. The library does not use the time zones of the operating system: a time zone the calendar does not define gives no time in UTC. As [RFC 5545] 3.3.5 requires, a local time that a transition skips has the offset before the transition, and a local time that a transition repeats is the first one.
 
-The rules of the onsets have the support of the [recurrences](#recurrences), and also accept `BYHOUR`, `BYMINUTE` and
-`BYSECOND` with the time of the `DTSTART` of the observance. The other rules throw a `NotSupportedException`, rather than
-give a wrong offset. So does a rule with more than 10,000 onsets before the time, such as a daily rule over centuries: the
-onsets are searched from the `DTSTART` of the observance. [EmailMessage.ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) does not throw
-in this case: it creates a message that is not a meeting message.
+The rules of the onsets have the support of the [recurrences](#recurrences), and also accept `BYHOUR`, `BYMINUTE` and `BYSECOND` with the time of the `DTSTART` of the observance. The other rules throw a `NotSupportedException`, rather than give a wrong offset. So does a rule with more than 10,000 onsets before the time, such as a daily rule over centuries: the onsets are searched from the `DTSTART` of the observance. [EmailMessage.ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) does not throw in this case: it creates a message that is not a meeting message.
 
-A [Duration](cref:Meziantou.Framework.Email.Calendar.VEvent.Duration) is an integer number of seconds: setting a duration
-with a fraction of a second throws an `ArgumentException`.
+A [Duration](cref:Meziantou.Framework.Email.Calendar.VEvent.Duration) is an integer number of seconds: setting a duration with a fraction of a second throws an `ArgumentException`.
 
 ## Recurrences
 
-[RecurrenceRule](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule) reads and writes the rules of `RRULE`, and
-[GetOccurrences](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.GetOccurrences) returns their occurrences, as many as
-they are enumerated:
+[RecurrenceRule](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule) reads and writes the rules of `RRULE`, and [GetOccurrences](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.GetOccurrences) returns their occurrences, as many as they are enumerated:
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/CalendarTests.cs;region=RecurrenceRule_GetOccurrences;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -78,43 +53,22 @@ Assert.Equal([new DateTime(2026, 1, 30, 17, 0, 0), new DateTime(2026, 2, 27, 17,
 ```
 <!-- endref -->
 
-- The rules of a frequency of a day or more are supported, with `INTERVAL`, `COUNT`, `UNTIL`, `BYMONTH`, `BYMONTHDAY`,
-  `BYDAY` (with the positions in the month or the year), `BYSETPOS` and `WKST`. The other parts (`BYHOUR`, `BYMINUTE`,
-  `BYSECOND`, `BYYEARDAY`, `BYWEEKNO`) are kept in [OtherParts](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.OtherParts)
-  and written back; their occurrences throw a `NotSupportedException`.
-- A position in `BYDAY` (`1MO`) is for the monthly and yearly rules only: a rule of another frequency that has one is
-  malformed, and [Parse](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.Parse) returns `null`.
-- A rule can have years without an occurrence (February 29 that is a Monday). The occurrences of a rule that can never
-  have another one (February 30) end.
+- The rules of a frequency of a day or more are supported, with `INTERVAL`, `COUNT`, `UNTIL`, `BYMONTH`, `BYMONTHDAY`, `BYDAY` (with the positions in the month or the year), `BYSETPOS` and `WKST`. The other parts (`BYHOUR`, `BYMINUTE`, `BYSECOND`, `BYYEARDAY`, `BYWEEKNO`) are kept in [OtherParts](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.OtherParts) and written back; their occurrences throw a `NotSupportedException`.
+- A position in `BYDAY` (`1MO`) is for the monthly and yearly rules only: a rule of another frequency that has one is malformed, and [Parse](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.Parse) returns `null`.
+- A rule can have years without an occurrence (February 29 that is a Monday). The occurrences of a rule that can never have another one (February 30) end.
 - The start (`DTSTART`) is the first occurrence, as [RFC 5545] 3.8.5.3 requires, even when the rule does not give it.
-- [VEvent.GetOccurrences](cref:Meziantou.Framework.Email.Calendar.VEvent.GetOccurrences) adds the dates of `RDATE`, also those before the start, and removes the
-  dates of `EXDATE`. The occurrences are in the basis of the start: in UTC, local in its time zone, or floating.
-  The dates in UTC or in another time zone are converted to the time zone of the start. They keep their local time when
-  one of the two is floating, or when the calendar does not define its time zone.
+- [VEvent.GetOccurrences](cref:Meziantou.Framework.Email.Calendar.VEvent.GetOccurrences) adds the dates of `RDATE`, also those before the start, and removes the dates of `EXDATE`. The occurrences are in the basis of the start: in UTC, local in its time zone, or floating. The dates in UTC or in another time zone are converted to the time zone of the start. They keep their local time when one of the two is floating, or when the calendar does not define its time zone.
 - An `UNTIL` in UTC is compared with the times of the occurrences in UTC, also around the transitions of the time zone.
 
 ## Appointments and tasks of Outlook
 
-[VCalendar.AddAppointment](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddAppointment) adds a
-[MapiAppointment](cref:Meziantou.Framework.Email.Mapi.MapiAppointment) as an event: its times in UTC, its attendees, its
-reminder as an alarm, and its recurrence as a rule, the dates of its deleted occurrences as `EXDATE`, and an event per
-modified occurrence (`RECURRENCE-ID`). The pattern of Outlook is in local times: the offset of the first occurrence
-converts them to UTC, so the occurrences after a change of daylight saving time are one hour off.
-[VEvent.ToMapiAppointmentBuilder](cref:Meziantou.Framework.Email.Calendar.VEvent.ToMapiAppointmentBuilder) creates the builder of an
-appointment, with a recurrence when Outlook can represent the rule (daily, weekly, monthly on a day or on the nth day of
-the week, yearly). [VCalendar.AddTask](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddTask) and
-[VTodo.ToMapiTaskBuilder](cref:Meziantou.Framework.Email.Calendar.VTodo.ToMapiTaskBuilder) convert the tasks.
+[VCalendar.AddAppointment](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddAppointment) adds a [MapiAppointment](cref:Meziantou.Framework.Email.Mapi.MapiAppointment) as an event: its times in UTC, its attendees, its reminder as an alarm, and its recurrence as a rule, the dates of its deleted occurrences as `EXDATE`, and an event per modified occurrence (`RECURRENCE-ID`). The pattern of Outlook is in local times: the offset of the first occurrence converts them to UTC, so the occurrences after a change of daylight saving time are one hour off. [VEvent.ToMapiAppointmentBuilder](cref:Meziantou.Framework.Email.Calendar.VEvent.ToMapiAppointmentBuilder) creates the builder of an appointment, with a recurrence when Outlook can represent the rule (daily, weekly, monthly on a day or on the nth day of the week, yearly). [VCalendar.AddTask](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddTask) and [VTodo.ToMapiTaskBuilder](cref:Meziantou.Framework.Email.Calendar.VTodo.ToMapiTaskBuilder) convert the tasks.
 
-The `UID` of an event is kept in the global object identifier of the appointment, as Exchange stores it ([MS-OXCICAL]):
-[MapiAppointment.Uid](cref:Meziantou.Framework.Email.Mapi.MapiAppointment.Uid) is the `UID` an event had, or the
-hexadecimal identifier Outlook created, and [Sequence](cref:Meziantou.Framework.Email.Mapi.MapiAppointment.Sequence) is
-its `SEQUENCE`.
+The `UID` of an event is kept in the global object identifier of the appointment, as Exchange stores it ([MS-OXCICAL]): [MapiAppointment.Uid](cref:Meziantou.Framework.Email.Mapi.MapiAppointment.Uid) is the `UID` an event had, or the hexadecimal identifier Outlook created, and [Sequence](cref:Meziantou.Framework.Email.Mapi.MapiAppointment.Sequence) is its `SEQUENCE`.
 
 ## Meeting invitations
 
-An invitation is a calendar with a method (iTIP, [RFC 5546]), sent in an email as a `text/calendar` part (iMIP,
-[RFC 6047]). Outlook stores it as a meeting message ([MS-OXOCAL]), a
-[MapiMeetingMessage](cref:Meziantou.Framework.Email.Mapi.MapiMeetingMessage):
+An invitation is a calendar with a method (iTIP, [RFC 5546]), sent in an email as a `text/calendar` part (iMIP, [RFC 6047]). Outlook stores it as a meeting message ([MS-OXOCAL]), a [MapiMeetingMessage](cref:Meziantou.Framework.Email.Mapi.MapiMeetingMessage):
 
 | Method | Meeting message | Class |
 | --- | --- | --- |
@@ -124,10 +78,7 @@ An invitation is a calendar with a method (iTIP, [RFC 5546]), sent in an email a
 | `REPLY` with `PARTSTAT=TENTATIVE` | A tentative acceptance | `IPM.Schedule.Meeting.Resp.Tent` |
 | `REPLY` with `PARTSTAT=DECLINED` | A refusal | `IPM.Schedule.Meeting.Resp.Neg` |
 
-[VCalendar.ToMapiMeetingMessageBuilder](cref:Meziantou.Framework.Email.Calendar.VCalendar.ToMapiMeetingMessageBuilder)
-converts an invitation to a [MapiMeetingMessageBuilder](cref:Meziantou.Framework.Email.Mapi.MapiMeetingMessageBuilder),
-and [VCalendar.AddMeetingMessage](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddMeetingMessage) converts a meeting
-message back:
+[VCalendar.ToMapiMeetingMessageBuilder](cref:Meziantou.Framework.Email.Calendar.VCalendar.ToMapiMeetingMessageBuilder) converts an invitation to a [MapiMeetingMessageBuilder](cref:Meziantou.Framework.Email.Mapi.MapiMeetingMessageBuilder), and [VCalendar.AddMeetingMessage](cref:Meziantou.Framework.Email.Calendar.VCalendar.AddMeetingMessage) converts a meeting message back:
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/CalendarTests.cs;region=MapiMeetingMessageBuilder_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -167,13 +118,7 @@ Assert.Equal(1, meeting.Sequence);
 ```
 <!-- endref -->
 
-The organizer of an invitation is the sender of the meeting message, and its attendees are the recipients. A response
-is sent by an attendee to the organizer: its sender is the attendee, and its recipient the organizer.
-[EmailMessage.CalendarBody](cref:Meziantou.Framework.Email.EmailMessage.CalendarBody) is the `text/calendar` part of an
-email: [ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) converts an email with an invitation to
-a meeting message, and [FromMapi](cref:Meziantou.Framework.Email.EmailMessage.FromMapi) converts a meeting message to an
-email with its invitation, which [ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) writes as an alternative
-with its method (`text/calendar; method=REQUEST`).
+The organizer of an invitation is the sender of the meeting message, and its attendees are the recipients. A response is sent by an attendee to the organizer: its sender is the attendee, and its recipient the organizer. [EmailMessage.CalendarBody](cref:Meziantou.Framework.Email.EmailMessage.CalendarBody) is the `text/calendar` part of an email: [ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) converts an email with an invitation to a meeting message, and [FromMapi](cref:Meziantou.Framework.Email.EmailMessage.FromMapi) converts a meeting message to an email with its invitation, which [ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) writes as an alternative with its method (`text/calendar; method=REQUEST`).
 
 [RFC 5545]: https://www.rfc-editor.org/rfc/rfc5545
 [RFC 5546]: https://www.rfc-editor.org/rfc/rfc5546

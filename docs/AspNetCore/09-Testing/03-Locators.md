@@ -3,16 +3,11 @@ title: Locators and assertions
 description: Find the elements as a user does, act on them once they are actionable, and assert their state until it is the expected one.
 ---
 
-A [Locator](cref:Meziantou.AspNetCore.Testing.Locator) works like a Playwright locator. It is a query that runs again
-each time you use it, so it still finds the element after a component renders it again. The actions wait until the
-element can receive the input, and the assertions of
-[Expectations.Expect](cref:Meziantou.AspNetCore.Testing.Expectations.Expect) retry until they pass. Together they
-remove the waits and the timing issues from the tests.
+A [Locator](cref:Meziantou.AspNetCore.Testing.Locator) works like a Playwright locator. It is a query that runs again each time you use it, so it still finds the element after a component renders it again. The actions wait until the element can receive the input, and the assertions of [Expectations.Expect](cref:Meziantou.AspNetCore.Testing.Expectations.Expect) retry until they pass. Together they remove the waits and the timing issues from the tests.
 
 ## Find elements
 
-Create locators from a page, from a rendered component (it searches only the elements of the component), or from
-another locator (it searches the descendants of its elements):
+Create locators from a page, from a rendered component (it searches only the elements of the component), or from another locator (it searches the descendants of its elements):
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/LocatorTests.cs;region=Locator_Queries;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -54,20 +49,11 @@ await page.GetByTestId("user").GetByRole("button", "Delete").ClickAsync();
 | [GetByTestId](cref:Meziantou.AspNetCore.Testing.LocatorScope.GetByTestId) | With a test identifier: `data-testid`, or the attribute of [TestPageSettings.TestIdAttribute](cref:Meziantou.AspNetCore.Testing.TestPageSettings.TestIdAttribute) |
 | [Locator](cref:Meziantou.AspNetCore.Testing.LocatorScope.Locator) | That match a CSS selector |
 
-Prefer the queries that a user sees, the role and the text, to the CSS selectors: they don't break when the markup
-changes, and they check that the page is accessible.
+Prefer the queries that a user sees, the role and the text, to the CSS selectors: they don't break when the markup changes, and they check that the page is accessible.
 
-- A text matches a substring, ignoring the case and collapsing the white space. Pass `exact: true` (or
-  [GetByRoleOptions.Exact](cref:Meziantou.AspNetCore.Testing.GetByRoleOptions.Exact)) to match the whole text, with the
-  case, or a `Regex`. The test identifier is always compared as is.
-- The text of a `label` element follows the accessible name computation: the control it labels is not part of it, and
-  the other controls it contains contribute their value instead of their content. `<label>Currency <select>...</select></label>`
-  is found by `GetByLabel("Currency", exact: true)`, whatever the options of the `select`.
-- [GetByRole](cref:Meziantou.AspNetCore.Testing.LocatorScope.GetByRole) ignores the elements hidden from the
-  accessibility tree (`aria-hidden="true"`, `visibility: hidden`), unless
-  [IncludeHidden](cref:Meziantou.AspNetCore.Testing.GetByRoleOptions.IncludeHidden) is true. The role of an element that
-  is not rendered (`display: none`) is `none`: find it with a CSS selector. The other queries find the hidden elements
-  too.
+- A text matches a substring, ignoring the case and collapsing the white space. Pass `exact: true` (or [GetByRoleOptions.Exact](cref:Meziantou.AspNetCore.Testing.GetByRoleOptions.Exact)) to match the whole text, with the case, or a `Regex`. The test identifier is always compared as is.
+- The text of a `label` element follows the accessible name computation: the control it labels is not part of it, and the other controls it contains contribute their value instead of their content. `<label>Currency <select>...</select></label>` is found by `GetByLabel("Currency", exact: true)`, whatever the options of the `select`.
+- [GetByRole](cref:Meziantou.AspNetCore.Testing.LocatorScope.GetByRole) ignores the elements hidden from the accessibility tree (`aria-hidden="true"`, `visibility: hidden`), unless [IncludeHidden](cref:Meziantou.AspNetCore.Testing.GetByRoleOptions.IncludeHidden) is true. The role of an element that is not rendered (`display: none`) is `none`: find it with a CSS selector. The other queries find the hidden elements too.
 - The queries search the open shadow roots of the page, so the internals of web components can be found.
 
 ## Narrow, filter and combine
@@ -98,13 +84,9 @@ Assert.Equal(5, users.Or(page.GetByRole("button")).Count);
 ```
 <!-- endref -->
 
-- [Filter](cref:Meziantou.AspNetCore.Testing.Locator.Filter) keeps the elements that contain a text (`HasText`,
-  `HasNotText`), that contain an element of another locator (`Has`, `HasNot`, evaluated from each element), or that are
-  visible (`Visible`).
-- [First](cref:Meziantou.AspNetCore.Testing.Locator.First), [Last](cref:Meziantou.AspNetCore.Testing.Locator.Last) and
-  [Nth](cref:Meziantou.AspNetCore.Testing.Locator.Nth) pick one element; a negative index counts from the end.
-- [And](cref:Meziantou.AspNetCore.Testing.Locator.And) keeps the elements that both locators find, and
-  [Or](cref:Meziantou.AspNetCore.Testing.Locator.Or) the elements that either finds, in document order.
+- [Filter](cref:Meziantou.AspNetCore.Testing.Locator.Filter) keeps the elements that contain a text (`HasText`, `HasNotText`), that contain an element of another locator (`Has`, `HasNot`, evaluated from each element), or that are visible (`Visible`).
+- [First](cref:Meziantou.AspNetCore.Testing.Locator.First), [Last](cref:Meziantou.AspNetCore.Testing.Locator.Last) and [Nth](cref:Meziantou.AspNetCore.Testing.Locator.Nth) pick one element; a negative index counts from the end.
+- [And](cref:Meziantou.AspNetCore.Testing.Locator.And) keeps the elements that both locators find, and [Or](cref:Meziantou.AspNetCore.Testing.Locator.Or) the elements that either finds, in document order.
 - [GetAll](cref:Meziantou.AspNetCore.Testing.Locator.GetAll) returns a locator per element, to iterate the rows of a list.
 
 ## Act on the elements
@@ -139,37 +121,18 @@ await Expect(form.Locator("#color")).ToHaveTextAsync("r");
 | Enabled: not a disabled form control, no `aria-disabled="true"` | Click, double click, tap, fill, clear, select an option, check, uncheck |
 | Editable: not `readonly` | Fill, clear |
 
-- The actions that use the position of the element (click, hover, tap, drag) scroll it into the viewport first when
-  the point of the action is not in the viewport, for example a button whose center is below the bottom of the
-  viewport. They also scroll it when another element receives the input, as when a scroll container clips it. With
-  [ClickOptions.Position](cref:Meziantou.AspNetCore.Testing.ClickOptions.Position), the page scrolls to that point, not
-  to the center of the element. The action fails when the point is still outside of the viewport after scrolling, as
-  for a `position: fixed` element placed below the viewport.
-- [FillAsync](cref:Meziantou.AspNetCore.Testing.Locator.FillAsync), [CheckAsync](cref:Meziantou.AspNetCore.Testing.Locator.CheckAsync)
-  and [SelectOptionAsync](cref:Meziantou.AspNetCore.Testing.Locator.SelectOptionAsync) act on the control of a `label`
-  when the element is inside the label: `page.GetByText("Accept the terms").CheckAsync()` checks the check box of the
-  label.
-- [SelectOptionAsync](cref:Meziantou.AspNetCore.Testing.Locator.SelectOptionAsync) selects the options by value or by
-  label, and waits until the `select` element has them.
-- [CheckAsync](cref:Meziantou.AspNetCore.Testing.Locator.CheckAsync) clicks only when the element is not checked yet,
-  then checks that the click checked it.
+- The actions that use the position of the element (click, hover, tap, drag) scroll it into the viewport first when the point of the action is not in the viewport, for example a button whose center is below the bottom of the viewport. They also scroll it when another element receives the input, as when a scroll container clips it. With [ClickOptions.Position](cref:Meziantou.AspNetCore.Testing.ClickOptions.Position), the page scrolls to that point, not to the center of the element. The action fails when the point is still outside of the viewport after scrolling, as for a `position: fixed` element placed below the viewport.
+- [FillAsync](cref:Meziantou.AspNetCore.Testing.Locator.FillAsync), [CheckAsync](cref:Meziantou.AspNetCore.Testing.Locator.CheckAsync) and [SelectOptionAsync](cref:Meziantou.AspNetCore.Testing.Locator.SelectOptionAsync) act on the control of a `label` when the element is inside the label: `page.GetByText("Accept the terms").CheckAsync()` checks the check box of the label.
+- [SelectOptionAsync](cref:Meziantou.AspNetCore.Testing.Locator.SelectOptionAsync) selects the options by value or by label, and waits until the `select` element has them.
+- [CheckAsync](cref:Meziantou.AspNetCore.Testing.Locator.CheckAsync) clicks only when the element is not checked yet, then checks that the click checked it.
 
-The action fails after [DefaultTimeout](cref:Meziantou.AspNetCore.Testing.TestPage.DefaultTimeout) (10 seconds): with an
-[ElementNotFoundException](cref:Meziantou.AspNetCore.Testing.ElementNotFoundException) when the locator finds no
-element, and with an [ElementNotInteractableException](cref:Meziantou.AspNetCore.Testing.ElementNotInteractableException)
-that gives the reason (`it is disabled`, `<div id="overlay"> receives the input`...) otherwise. Set
-[ClickOptions.Timeout](cref:Meziantou.AspNetCore.Testing.ClickOptions.Timeout) for one click, or
-[ClickOptions.Force](cref:Meziantou.AspNetCore.Testing.ClickOptions.Force) to skip the checks.
+The action fails after [DefaultTimeout](cref:Meziantou.AspNetCore.Testing.TestPage.DefaultTimeout) (10 seconds): with an [ElementNotFoundException](cref:Meziantou.AspNetCore.Testing.ElementNotFoundException) when the locator finds no element, and with an [ElementNotInteractableException](cref:Meziantou.AspNetCore.Testing.ElementNotInteractableException) that gives the reason (`it is disabled`, `<div id="overlay"> receives the input`...) otherwise. Set [ClickOptions.Timeout](cref:Meziantou.AspNetCore.Testing.ClickOptions.Timeout) for one click, or [ClickOptions.Force](cref:Meziantou.AspNetCore.Testing.ClickOptions.Force) to skip the checks.
 
-A locator that finds more than one element fails at once with a
-[StrictModeViolationException](cref:Meziantou.AspNetCore.Testing.StrictModeViolationException), which lists the elements:
-make the locator more specific, or pick one with `First`, `Last` or `Nth`.
+A locator that finds more than one element fails at once with a [StrictModeViolationException](cref:Meziantou.AspNetCore.Testing.StrictModeViolationException), which lists the elements: make the locator more specific, or pick one with `First`, `Last` or `Nth`.
 
 ## Assert the state of the page
 
-Import the assertions with `using static Meziantou.AspNetCore.Testing.Expectations;`. Each assertion runs the event
-loop of the page until it passes, and fails with an
-[ExpectationFailedException](cref:Meziantou.AspNetCore.Testing.ExpectationFailedException) after the timeout:
+Import the assertions with `using static Meziantou.AspNetCore.Testing.Expectations;`. Each assertion runs the event loop of the page until it passes, and fails with an [ExpectationFailedException](cref:Meziantou.AspNetCore.Testing.ExpectationFailedException) after the timeout:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/LocatorTests.cs;region=Locator_Assertions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -194,20 +157,8 @@ await Expect(counter.GetByText("Current count: 2")).Not.ToBeVisibleAsync();
 | `ToHaveRoleAsync`, `ToHaveAccessibleNameAsync`, `ToHaveAccessibilitySnapshotAsync` | The accessibility tree of the element is the expected one |
 | `ToHaveCountAsync` | The locator finds a number of elements |
 
-`Not` negates an assertion: `Expect(locator).Not.ToBeVisibleAsync()`. The assertions on an element fail, negated or
-not, while the locator finds no element. [PageAssertions](cref:Meziantou.AspNetCore.Testing.PageAssertions) checks the
-URL and the title of a page: `await Expect(page).ToHaveUrlAsync("/profile")`.
+`Not` negates an assertion: `Expect(locator).Not.ToBeVisibleAsync()`. The assertions on an element fail, negated or not, while the locator finds no element. [PageAssertions](cref:Meziantou.AspNetCore.Testing.PageAssertions) checks the URL and the title of a page: `await Expect(page).ToHaveUrlAsync("/profile")`.
 
 ## Read the elements now
 
-A locator also reads the page without waiting:
-[GetElement](cref:Meziantou.AspNetCore.Testing.Locator.GetElement) returns its element (the DOM element of WebPlatform),
-[GetElements](cref:Meziantou.AspNetCore.Testing.Locator.GetElements) and
-[Count](cref:Meziantou.AspNetCore.Testing.Locator.Count) its elements, and
-[TextContent](cref:Meziantou.AspNetCore.Testing.Locator.TextContent),
-[InputValue](cref:Meziantou.AspNetCore.Testing.Locator.InputValue),
-[IsVisible](cref:Meziantou.AspNetCore.Testing.Locator.IsVisible) or
-[IsChecked](cref:Meziantou.AspNetCore.Testing.Locator.IsChecked) the state of its element. `Find`, `FindAll` and
-`FindOrDefault` of the pages and of the components return the elements that match a CSS selector now. Since every
-action waits until the page is idle, these reads are reliable after an action. Use the assertions for a result that
-comes later (a timer, a message from the server).
+A locator also reads the page without waiting: [GetElement](cref:Meziantou.AspNetCore.Testing.Locator.GetElement) returns its element (the DOM element of WebPlatform), [GetElements](cref:Meziantou.AspNetCore.Testing.Locator.GetElements) and [Count](cref:Meziantou.AspNetCore.Testing.Locator.Count) its elements, and [TextContent](cref:Meziantou.AspNetCore.Testing.Locator.TextContent), [InputValue](cref:Meziantou.AspNetCore.Testing.Locator.InputValue), [IsVisible](cref:Meziantou.AspNetCore.Testing.Locator.IsVisible) or [IsChecked](cref:Meziantou.AspNetCore.Testing.Locator.IsChecked) the state of its element. `Find`, `FindAll` and `FindOrDefault` of the pages and of the components return the elements that match a CSS selector now. Since every action waits until the page is idle, these reads are reliable after an action. Use the assertions for a result that comes later (a timer, a message from the server).

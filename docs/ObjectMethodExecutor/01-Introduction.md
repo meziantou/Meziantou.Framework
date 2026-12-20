@@ -3,9 +3,7 @@ title: Introduction
 description: Call a method known only by its MethodInfo, synchronous or asynchronous, and get its result as an object.
 ---
 
-`Meziantou.Framework.ObjectMethodExecutor` calls a method from its `MethodInfo`, like `MethodInfo.Invoke`, and handles
-the asynchronous methods for you: [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) awaits whatever the method returns, a `Task`, a `ValueTask`, an F#
-`Async` or any type with a `GetAwaiter` method, and gives you the result as an `object`.
+`Meziantou.Framework.ObjectMethodExecutor` calls a method from its `MethodInfo`, like `MethodInfo.Invoke`, and handles the asynchronous methods for you: [ExecuteAsync](cref:Meziantou.Framework.ObjectMethodExecutor.ExecuteAsync) awaits whatever the method returns, a `Task`, a `ValueTask`, an F# `Async` or any type with a `GetAwaiter` method, and gives you the result as an `object`.
 
 <!-- ref:../../tests/Meziantou.Framework.ObjectMethodExecutor.Tests/ObjectMethodExecutorTests.cs;region=ObjectMethodExecutor_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,9 +32,7 @@ static async Task<object?> InvokeAsync(ObjectMethodExecutor executor, object ins
 ```
 <!-- endref -->
 
-Use it in frameworks that call user code discovered at run time: command handlers, message handlers, plug-ins, test
-runners... The executor compiles a delegate for the method once, so the calls that follow do not pay the cost of
-reflection again.
+Use it in frameworks that call user code discovered at run time: command handlers, message handlers, plug-ins, test runners... The executor compiles a delegate for the method once, so the calls that follow do not pay the cost of reflection again.
 
 ## Next steps
 

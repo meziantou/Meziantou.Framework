@@ -3,9 +3,7 @@ title: Styling
 description: The CSS classes of the highlighted HTML, how to style them, and how to change their prefix.
 ---
 
-The highlighter writes HTML and no style: each token is a `<span>` with a class, and your CSS gives it a color. Write
-rules for the classes you need, such as `.hljs-keyword { color: #0033b3; }`, or use an existing theme written for the
-`hljs-` class names.
+The highlighter writes HTML and no style: each token is a `<span>` with a class, and your CSS gives it a color. Write rules for the classes you need, such as `.hljs-keyword { color: #0033b3; }`, or use an existing theme written for the `hljs-` class names.
 
 ## The class names
 
@@ -19,9 +17,7 @@ Assert.Equal("""<span class="hljs-keyword">function</span> <span class="hljs-tit
 ```
 <!-- endref -->
 
-- A scope with a sub-scope, such as the name of a function, gives two classes: `hljs-title` and `function_`. Style
-  `.hljs-title` to color every title, or `.hljs-title.function_` to color the functions only. Each level of sub-scope
-  adds one more underscore: `class_`, then `inherited__`.
+- A scope with a sub-scope, such as the name of a function, gives two classes: `hljs-title` and `function_`. Style `.hljs-title` to color every title, or `.hljs-title.function_` to color the functions only. Each level of sub-scope adds one more underscore: `class_`, then `inherited__`.
 - Spans nest: a string can contain an interpolated expression, and a tag contains its name and attributes.
 - Text that is not a token, such as punctuation and whitespace in most languages, is not in a span.
 
@@ -42,8 +38,7 @@ The grammars use these scopes most:
 
 ## Embedded languages
 
-Some languages contain others: CSS and JavaScript in HTML, C# in Razor. The embedded code is wrapped in a
-`<span class="language-…">` with the name of its language, and highlighted with its own grammar:
+Some languages contain others: CSS and JavaScript in HTML, C# in Razor. The embedded code is wrapped in a `<span class="language-…">` with the name of its language, and highlighted with its own grammar:
 
 <!-- ref:../../tests/Meziantou.Framework.SyntaxHighlighting.Tests/HighlighterTests.cs;region=SyntaxHighlighter_EmbeddedLanguage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -53,8 +48,7 @@ Assert.Equal("""<span class="hljs-tag">&lt;<span class="hljs-name">style</span>&
 ```
 <!-- endref -->
 
-The `language-` class has no prefix. Use it to style an embedded language differently, such as
-`.language-css .hljs-attribute`.
+The `language-` class has no prefix. Use it to style an embedded language differently, such as `.language-css .hljs-attribute`.
 
 ## Change the prefix
 
@@ -71,6 +65,4 @@ Assert.Equal("""<span class="syntax-keyword">public</span> <span class="syntax-k
 ```
 <!-- endref -->
 
-The prefix may contain ASCII letters, digits, `-` and `_` only; any other character throws an `ArgumentException`. The
-sub-scope classes, such as `function_`, and the `language-` classes keep their names. A theme written for the `hljs-`
-class names does not apply to another prefix.
+The prefix may contain ASCII letters, digits, `-` and `_` only; any other character throws an `ArgumentException`. The sub-scope classes, such as `function_`, and the `language-` classes keep their names. A theme written for the `hljs-` class names does not apply to another prefix.

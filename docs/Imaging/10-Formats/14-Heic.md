@@ -3,9 +3,7 @@ title: HEIC
 description: Read the photos of phones and cameras, and write HEIC images and image sequences that other devices open.
 ---
 
-HEIC stores HEVC (H.265) images in the HEIF container: it is the format of the photos of Apple devices and of many
-cameras. The library has its own HEVC decoder and encoder. [HeicEncoder](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder) is **lossless by default**, and lossless files
-are large and opened by fewer readers: choose lossy 4:2:0 output for files that other devices must open.
+HEIC stores HEVC (H.265) images in the HEIF container: it is the format of the photos of Apple devices and of many cameras. The library has its own HEVC decoder and encoder. [HeicEncoder](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder) is **lossless by default**, and lossless files are large and opened by fewer readers: choose lossy 4:2:0 output for files that other devices must open.
 
 ## What is read and written
 
@@ -17,14 +15,11 @@ are large and opened by fewer readers: choose lossy 4:2:0 output for files that 
 | Geometry | Clean aperture applied; orientation reported | Orientation of still images |
 | Metadata | ICC profile, EXIF, XMP, CICP color description, content light level, mastering display, pixel aspect ratio | The same |
 
-8-bit files load as [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) with alpha, or [Gray8](cref:Meziantou.Framework.Imaging.Gray8); deeper files load as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) or [Gray16](cref:Meziantou.Framework.Imaging.Gray16), their
-samples scaled to 16 bits exactly.
+8-bit files load as [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) with alpha, or [Gray8](cref:Meziantou.Framework.Imaging.Gray8); deeper files load as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) or [Gray16](cref:Meziantou.Framework.Imaging.Gray16), their samples scaled to 16 bits exactly.
 
 ## Load a phone photo
 
-A camera stores the image as the sensor reads it, and the rotation as a property of the file: it is reported in
-`Metadata.Orientation`, and [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) applies it. The ICC profile (Display P3 on recent phones) and the EXIF block
-are kept:
+A camera stores the image as the sensor reads it, and the rotation as a property of the file: it is reported in `Metadata.Orientation`, and [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) applies it. The ICC profile (Display P3 on recent phones) and the EXIF block are kept:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_LoadHeic;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -45,8 +40,7 @@ public static string ConvertHeic(string heicPath, string jpegPath)
 ```
 <!-- endref -->
 
-See [Handling phone photos](../03-Guides/05-HandlePhonePhotos.md). The thumbnails, depth maps, mattes and gain maps of the photo
-are listed by [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection), which decodes them on request; the other photos of a burst are not read.
+See [Handling phone photos](../03-Guides/05-HandlePhonePhotos.md). The thumbnails, depth maps, mattes and gain maps of the photo are listed by [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection), which decodes them on request; the other photos of a burst are not read.
 
 ## Save a HEIC file
 
@@ -79,9 +73,7 @@ public static void SaveHeic(string photoPath, string heicPath, string losslessPa
 ```
 <!-- endref -->
 
-Lossy 4:2:0 output of 8 or 10 bits uses the profiles of HEVC that every HEIC reader decodes. Everything else (lossless
-output, 4:4:4 and 4:2:2, 12 bits, gray images and alpha planes) uses the range extensions profiles, which fewer readers
-decode.
+Lossy 4:2:0 output of 8 or 10 bits uses the profiles of HEVC that every HEIC reader decodes. Everything else (lossless output, 4:4:4 and 4:2:2, 12 bits, gray images and alpha planes) uses the range extensions profiles, which fewer readers decode.
 
 ## Options
 
@@ -102,31 +94,17 @@ decode.
 
 The quality scale is not the one of [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder): at the same number, a HEIC file is closer to its source and larger.
 
-`OptimizeQuantization` is opt-in and does not change the quality-to-quantizer scale. It can change decoded lossy pixels,
-but never lossless pixels or alpha values. It searches block rounding offsets, not a coefficient trellis, and does not
-provide a target bit rate or file size. Image sequences still use I and P pictures, without B pictures.
+`OptimizeQuantization` is opt-in and does not change the quality-to-quantizer scale. It can change decoded lossy pixels, but never lossless pixels or alpha values. It searches block rounding offsets, not a coefficient trellis, and does not provide a target bit rate or file size. Image sequences still use I and P pictures, without B pictures.
 
-The HEVC profile follows the sample format and coding tools. The level is the lowest one of the Main tier that accommodates
-the coded dimensions and the largest coded picture, subject to the profile's coded-picture-buffer and minimum-compression
-constraints. Only if no Main-tier level suffices does the encoder try the High tier, then unrestricted level 8.5.
-A high level can therefore be necessary even for small dimensions, especially for lossless noise. A still-image grid
-bounds the dimensions of each coded picture; changing the level label alone would not make a constrained decoder compatible.
-Sequence playback rates come from frame durations in the container; this picture-based level selection does not impose
-a bit-rate or luma-sample-rate limit on playback.
+The HEVC profile follows the sample format and coding tools. The level is the lowest one of the Main tier that accommodates the coded dimensions and the largest coded picture, subject to the profile's coded-picture-buffer and minimum-compression constraints. Only if no Main-tier level suffices does the encoder try the High tier, then unrestricted level 8.5. A high level can therefore be necessary even for small dimensions, especially for lossless noise. A still-image grid bounds the dimensions of each coded picture; changing the level label alone would not make a constrained decoder compatible. Sequence playback rates come from frame durations in the container; this picture-based level selection does not impose a bit-rate or luma-sample-rate limit on playback.
 
 ## Pitfalls
 
 - `Save("photo.heic")` is lossless: pass a [HeicEncoder](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder) with `Compression = HeicCompression.Lossy` for photos.
 - HEIC stores at most 12 bits: [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and [Gray16](cref:Meziantou.Framework.Imaging.Gray16) images throw unless [BitDepth](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.BitDepth) or [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.AllowBitDepthReduction) is set.
-- An image sequence needs a seekable destination and a known frame count, and stores no orientation. A still image
-  goes to any stream.
-- Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.Effort) encodes faster. With [GridTileSize](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.GridTileSize) and
-  [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, the tiles are coded concurrently, and the file is identical.
+- An image sequence needs a seekable destination and a known frame count, and stores no orientation. A still image goes to any stream.
+- Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.Effort) encodes faster. With [GridTileSize](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder.GridTileSize) and [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, the tiles are coded concurrently, and the file is identical.
 - A side is at most 65,528 pixels, and a still image at most 4 GiB.
-- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) skips the tiles of a grid that an area does not need, such as
-  most tiles of a phone photo for a crop. An image that is not a grid is decoded down to the rows of coding tree blocks
-  that the area and a margin of 16 pixels need (an image of several columns of HEVC tiles is decoded whole). See
-  [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
-- Premultiplied colors are divided by their alpha when they are read, which can round them. Extended precision
-  processing, inter pictures of more than 12 bits and the screen content, multilayer and 3D extensions of HEVC are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Only the base layer of a layered stream is decoded.
+- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) skips the tiles of a grid that an area does not need, such as most tiles of a phone photo for a crop. An image that is not a grid is decoded down to the rows of coding tree blocks that the area and a margin of 16 pixels need (an image of several columns of HEVC tiles is decoded whole). See [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
+- Premultiplied colors are divided by their alpha when they are read, which can round them. Extended precision processing, inter pictures of more than 12 bits and the screen content, multilayer and 3D extensions of HEVC are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Only the base layer of a layered stream is decoded.
 - HEVC is covered by patents in many countries: check the licensing terms that apply to what you distribute.

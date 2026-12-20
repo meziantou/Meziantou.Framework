@@ -3,13 +3,11 @@ title: Initials
 description: How the one or two characters of an avatar are chosen from the name, and how to choose them yourself.
 ---
 
-The text of an avatar, its bigram, has one or two graphemes. The generator chooses it from the name, unless you set
-[AvatarOptions.Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram).
+The text of an avatar, its bigram, has one or two graphemes. The generator chooses it from the name, unless you set [AvatarOptions.Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram).
 
 ## How the initials are chosen
 
-The name is split into words on whitespace and on the connectors used inside compound names: `-`, `'`, `.`, `_` and
-their typographic variants. Then:
+The name is split into words on whitespace and on the connectors used inside compound names: `-`, `'`, `.`, `_` and their typographic variants. Then:
 
 - **Two words or more**: the first grapheme of the first word, followed by the first grapheme of the last word.
 - **One word**: its first two graphemes.
@@ -30,17 +28,11 @@ Assert.Contains(">山田</text>", japanese);
 ```
 <!-- endref -->
 
-![A round avatar with the initials JD](images/InitialsJohnMichaelDoe.svg)
-![A round avatar with the initials JP](images/InitialsJeanPierre.svg)
-![A round avatar with the initials OB](images/InitialsOBrien.svg)
-![A round avatar with the letters Jo](images/InitialsJohn.svg)
-![A round avatar with the Japanese characters 山田](images/InitialsYamadaTaro.svg)
+![A round avatar with the initials JD](images/InitialsJohnMichaelDoe.svg) ![A round avatar with the initials JP](images/InitialsJeanPierre.svg) ![A round avatar with the initials OB](images/InitialsOBrien.svg) ![A round avatar with the letters Jo](images/InitialsJohn.svg) ![A round avatar with the Japanese characters 山田](images/InitialsYamadaTaro.svg)
 
 The case of the name is kept: `"john doe"` gives `jd`.
 
-The unit is a grapheme, what a reader sees as one character, not a `char`: an emoji, a flag or a letter followed by a
-combining accent counts as one. Characters that display nothing, such as zero-width characters, bidirectional controls
-and combining marks without a base letter, are skipped. A name with nothing visible gives `?`.
+The unit is a grapheme, what a reader sees as one character, not a `char`: an emoji, a flag or a letter followed by a combining accent counts as one. Characters that display nothing, such as zero-width characters, bidirectional controls and combining marks without a base letter, are skipped. A name with nothing visible gives `?`.
 
 ## Choose the initials yourself
 
@@ -61,7 +53,6 @@ static string GetBackground(string svg) => svg.Split("fill=\"")[1].Split('"')[0]
 
 ![A round avatar with the letter A, in the same color as the avatar of Ada Lovelace](images/ExplicitBigram.svg)
 
-- [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) must contain one or two graphemes, without whitespace. Surrounding whitespace is trimmed. Another value
-  throws an `ArgumentException`.
+- [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) must contain one or two graphemes, without whitespace. Surrounding whitespace is trimmed. Another value throws an `ArgumentException`.
 - [Bigram](cref:Meziantou.Framework.AvatarOptions.Bigram) does not change the color: the color always comes from the name. See [Stable colors](06-StableColors.md).
 - By default, screen readers announce the bigram. See [Accessibility](05-Accessibility.md).

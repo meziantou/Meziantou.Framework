@@ -38,14 +38,11 @@ await dictionary.WriteToAsync(stream);
 ```
 <!-- endref -->
 
-The data must hold exactly one value: bytes after it are an error. The asynchronous methods accept a
-`CancellationToken`.
+The data must hold exactly one value: bytes after it are an error. The asynchronous methods accept a `CancellationToken`.
 
 ## Read one token at a time
 
-[BencodeReader](cref:Meziantou.Framework.Bencode.BencodeReader) reads bencode from a stream or a `PipeReader` as the data arrives, and returns its tokens one at
-a time without building the values. Use it to process data larger than you want in memory, or to keep only part of
-it:
+[BencodeReader](cref:Meziantou.Framework.Bencode.BencodeReader) reads bencode from a stream or a `PipeReader` as the data arrives, and returns its tokens one at a time without building the values. Use it to process data larger than you want in memory, or to keep only part of it:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/BencodeDocumentTests.cs;region=BencodeReader_ReadTokens;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,18 +68,13 @@ Assert.Equal(["StartDictionary", "key name", "string Alice", "key scores", "Star
 ```
 <!-- endref -->
 
-- [ReadAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadAsync) moves to the next token, and returns `false` after the root value, once it has checked that the data
-  ends there.
-- [TokenType](cref:Meziantou.Framework.Bencode.BencodeReader.TokenType) tells what the token is. A string that is the key of a dictionary entry is a `Key`, and the token
-  after it is the value of the entry.
-- [GetBytes](cref:Meziantou.Framework.Bencode.BencodeReader.GetBytes) and [GetUtf8String](cref:Meziantou.Framework.Bencode.BencodeReader.GetUtf8String) read a string or a key; [GetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.GetInt64), [TryGetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.TryGetInt64) and [GetBigInteger](cref:Meziantou.Framework.Bencode.BencodeReader.GetBigInteger) read an
-  integer. They throw an `InvalidOperationException` on another kind of token.
+- [ReadAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadAsync) moves to the next token, and returns `false` after the root value, once it has checked that the data ends there.
+- [TokenType](cref:Meziantou.Framework.Bencode.BencodeReader.TokenType) tells what the token is. A string that is the key of a dictionary entry is a `Key`, and the token after it is the value of the entry.
+- [GetBytes](cref:Meziantou.Framework.Bencode.BencodeReader.GetBytes) and [GetUtf8String](cref:Meziantou.Framework.Bencode.BencodeReader.GetUtf8String) read a string or a key; [GetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.GetInt64), [TryGetInt64](cref:Meziantou.Framework.Bencode.BencodeReader.TryGetInt64) and [GetBigInteger](cref:Meziantou.Framework.Bencode.BencodeReader.GetBigInteger) read an integer. They throw an `InvalidOperationException` on another kind of token.
 - [CurrentDepth](cref:Meziantou.Framework.Bencode.BencodeReader.CurrentDepth) is the number of lists and dictionaries around the token, and [BytesConsumed](cref:Meziantou.Framework.Bencode.BencodeReader.BytesConsumed) the position after it.
-- A reader created from a stream closes it when it is disposed, unless you pass `leaveOpen: true`. A reader created
-  from a `PipeReader` does not complete it.
+- A reader created from a stream closes it when it is disposed, unless you pass `leaveOpen: true`. A reader created from a `PipeReader` does not complete it.
 
-[ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) returns the value that starts at the current token as a [BencodeValue](cref:Meziantou.Framework.Bencode.BencodeValue), and [SkipAsync](cref:Meziantou.Framework.Bencode.BencodeReader.SkipAsync) skips the
-content of a list or a dictionary. Both leave the reader on the last token of the value:
+[ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) returns the value that starts at the current token as a [BencodeValue](cref:Meziantou.Framework.Bencode.BencodeValue), and [SkipAsync](cref:Meziantou.Framework.Bencode.BencodeReader.SkipAsync) skips the content of a list or a dictionary. Both leave the reader on the last token of the value:
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/BencodeDocumentTests.cs;region=BencodeReader_ReadValue;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -114,8 +106,7 @@ Assert.Equal(2, version.Value);
 ```
 <!-- endref -->
 
-The reader checks the encoding as it reads and throws a `FormatException` at the first invalid token. It does not keep
-the keys of the dictionaries, so it does not detect a key that appears twice; [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) does.
+The reader checks the encoding as it reads and throws a `FormatException` at the first invalid token. It does not keep the keys of the dictionaries, so it does not detect a key that appears twice; [ReadValueAsync](cref:Meziantou.Framework.Bencode.BencodeReader.ReadValueAsync) does.
 
 ## Navigate the values
 
@@ -183,14 +174,11 @@ Assert.Throws<DecoderFallbackException>(() => value.ToUtf8String());
 
 - `Value` returns the bytes, which is what binary data such as hashes needs.
 - [ToUtf8String](cref:Meziantou.Framework.Bencode.BencodeString.ToUtf8String) decodes UTF-8 and throws a `DecoderFallbackException` when the bytes are not valid UTF-8.
-- `ToString` is for logs and the debugger: it returns the text when the bytes are valid UTF-8, and hexadecimal
-  otherwise, shortened after 32 bytes.
+- `ToString` is for logs and the debugger: it returns the text when the bytes are valid UTF-8, and hexadecimal otherwise, shortened after 32 bytes.
 
 ## Read large integers
 
-Bencode does not bound integers. [Value](cref:Meziantou.Framework.Bencode.BencodeInteger.Value) returns a `long` and throws an `InvalidOperationException` for an integer that
-does not fit in one: check [IsInt64](cref:Meziantou.Framework.Bencode.BencodeInteger.IsInt64), call [TryGetInt64](cref:Meziantou.Framework.Bencode.BencodeInteger.TryGetInt64), or read [BigIntegerValue](cref:Meziantou.Framework.Bencode.BencodeInteger.BigIntegerValue), a `BigInteger`
-(`System.Numerics`):
+Bencode does not bound integers. [Value](cref:Meziantou.Framework.Bencode.BencodeInteger.Value) returns a `long` and throws an `InvalidOperationException` for an integer that does not fit in one: check [IsInt64](cref:Meziantou.Framework.Bencode.BencodeInteger.IsInt64), call [TryGetInt64](cref:Meziantou.Framework.Bencode.BencodeInteger.TryGetInt64), or read [BigIntegerValue](cref:Meziantou.Framework.Bencode.BencodeInteger.BigIntegerValue), a `BigInteger` (`System.Numerics`):
 
 <!-- ref:../../tests/Meziantou.Framework.Bencode.Tests/BencodeDocumentTests.cs;region=BencodeInteger_BigInteger;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -227,18 +215,13 @@ Assert.Throws<FormatException>(() => BencodeDocument.Parse("d1:ai1e1:ai2ee"u8));
 ```
 <!-- endref -->
 
-The parser enforces the rules of the encoding: integers and string lengths without leading zeros, no `-0`, integers
-of at most 4096 digits, no duplicate key in a dictionary. It does not require the keys of a dictionary to be sorted, so
-it reads data that was not encoded canonically.
+The parser enforces the rules of the encoding: integers and string lengths without leading zeros, no `-0`, integers of at most 4096 digits, no duplicate key in a dictionary. It does not require the keys of a dictionary to be sorted, so it reads data that was not encoded canonically.
 
 ## Untrusted data
 
 The parsers are written for data from the network:
 
-- Lists and dictionaries can be nested 64 levels deep. Deeper data throws a `FormatException` instead of overflowing
-  the stack.
+- Lists and dictionaries can be nested 64 levels deep. Deeper data throws a `FormatException` instead of overflowing the stack.
 - Integers have at most 4096 digits. Converting more digits takes time that grows faster than their number.
-- When parsing from a stream or a pipe, the buffer of a string grows with the bytes that arrive, not with the length
-  the data declares, and the digits of an integer or a length are bounded. A peer cannot make the parser allocate a
-  large buffer by declaring a large string.
+- When parsing from a stream or a pipe, the buffer of a string grows with the bytes that arrive, not with the length the data declares, and the digits of an integer or a length are bounded. A peer cannot make the parser allocate a large buffer by declaring a large string.
 - [Parse](cref:Meziantou.Framework.Bencode.BencodeDocument.Parse) reads from memory, so the data is already in memory: limit its size before reading it.

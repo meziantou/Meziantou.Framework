@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Toml` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Toml" />
 
-The package contains the source generator too: there is no other package to add. The examples of this documentation
-omit the `using` directives; see [Namespaces](01-Introduction.md#namespaces) for where each type lives.
+The package contains the source generator too: there is no other package to add. The examples of this documentation omit the `using` directives; see [Namespaces](01-Introduction.md#namespaces) for where each type lives.
 
 ## Write and read an object
 
@@ -38,8 +37,7 @@ Assert.Equal(new Person("Ada", 37), person);
 ```
 <!-- endref -->
 
-- Each property is a key of the document. The keys keep the C# names (`Name`, `Age`) unless you set a naming policy;
-  see [Options](04-Serialization/03-Options.md).
+- Each property is a key of the document. The keys keep the C# names (`Name`, `Age`) unless you set a naming policy; see [Options](04-Serialization/03-Options.md).
 - The record has no parameterless constructor: the values are passed to its constructor, matched by name.
 
 ## Read a configuration file
@@ -56,14 +54,11 @@ TomlSerializer.Serialize(writer, config);
 ```
 <!-- endref -->
 
-Nested objects become tables, and collections of objects become arrays of tables. See
-[Serializing objects](04-Serialization/02-SerializingObjects.md) for the types you can use.
+Nested objects become tables, and collections of objects become arrays of tables. See [Serializing objects](04-Serialization/02-SerializingObjects.md) for the types you can use.
 
 ## Handle invalid input
 
-A document that is not valid TOML, or does not match your type, throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException) that gives the line and the
-column of the error. When invalid input is expected, for example a file written by a user, [TryDeserialize](cref:Meziantou.Framework.Toml.TomlSerializer.TryDeserialize) returns
-`false` instead:
+A document that is not valid TOML, or does not match your type, throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException) that gives the line and the column of the error. When invalid input is expected, for example a file written by a user, [TryDeserialize](cref:Meziantou.Framework.Toml.TomlSerializer.TryDeserialize) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlSerializer_TryDeserialize;format=md-fenced-code-block;dedent=true -->
 ```csharp

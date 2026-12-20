@@ -3,10 +3,7 @@ title: Color values
 description: Convert single colors between RGB, CIELAB, Oklch, HSL and other spaces, read CSS notations and compare colors.
 ---
 
-Single colors have value types of their own, in the [Meziantou.Framework.Imaging](cref:Meziantou.Framework.Imaging) namespace. Use them to build a
-palette, find a lighter tint, measure how different two colors look, or read the colors of a style sheet. They are
-immutable `readonly struct`s of `double` components, and their operations allocate nothing except the strings they
-format.
+Single colors have value types of their own, in the [Meziantou.Framework.Imaging](cref:Meziantou.Framework.Imaging) namespace. Use them to build a palette, find a lighter tint, measure how different two colors look, or read the colors of a style sheet. They are immutable `readonly struct`s of `double` components, and their operations allocate nothing except the strings they format.
 
 ## Convert, compare and mix colors
 
@@ -70,16 +67,11 @@ Each type converts from and to [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32)
 - Create a color space once and reuse it.
 - Alpha is not a color coordinate: `FromRgb` ignores it, and the colors `ToRgba32` and `ToRgba64` give are opaque.
 - A color outside the gamut of the space is clipped component by component (CSS maps it into the gamut instead).
-- [Hsl](cref:Meziantou.Framework.Imaging.Hsl), [Hsv](cref:Meziantou.Framework.Imaging.Hsv), [Hwb](cref:Meziantou.Framework.Imaging.Hwb) and [Cmyk](cref:Meziantou.Framework.Imaging.Cmyk) describe the stored RGB values as they are, whatever their color space: they take no
-  space. [Cmyk](cref:Meziantou.Framework.Imaging.Cmyk) does not describe what a press prints: to prepare colors for print, use an
-  [ICC conversion](03-ColorManagement.md#convert-sample-buffers).
+- [Hsl](cref:Meziantou.Framework.Imaging.Hsl), [Hsv](cref:Meziantou.Framework.Imaging.Hsv), [Hwb](cref:Meziantou.Framework.Imaging.Hwb) and [Cmyk](cref:Meziantou.Framework.Imaging.Cmyk) describe the stored RGB values as they are, whatever their color space: they take no space. [Cmyk](cref:Meziantou.Framework.Imaging.Cmyk) does not describe what a press prints: to prepare colors for print, use an [ICC conversion](03-ColorManagement.md#convert-sample-buffers).
 
 ## The white is D50
 
-[CieXyz](cref:Meziantou.Framework.Imaging.CieXyz) is relative to [CieXyz.D50](cref:Meziantou.Framework.Imaging.CieXyz.D50) in every conversion, as the `lab()` colors of CSS and the connection space of ICC
-profiles are. [CieLab.FromXyz](cref:Meziantou.Framework.Imaging.CieLab.FromXyz) and [CieLuv.FromXyz](cref:Meziantou.Framework.Imaging.CieLuv.FromXyz) take another white, and [CieXyz.Adapt](cref:Meziantou.Framework.Imaging.CieXyz.Adapt) moves a color from a white
-to another with the Bradford transform. The conversions use the numbers of CSS Color 4, and are tested against its
-sample code.
+[CieXyz](cref:Meziantou.Framework.Imaging.CieXyz) is relative to [CieXyz.D50](cref:Meziantou.Framework.Imaging.CieXyz.D50) in every conversion, as the `lab()` colors of CSS and the connection space of ICC profiles are. [CieLab.FromXyz](cref:Meziantou.Framework.Imaging.CieLab.FromXyz) and [CieLuv.FromXyz](cref:Meziantou.Framework.Imaging.CieLuv.FromXyz) take another white, and [CieXyz.Adapt](cref:Meziantou.Framework.Imaging.CieXyz.Adapt) moves a color from a white to another with the Bradford transform. The conversions use the numbers of CSS Color 4, and are tested against its sample code.
 
 ## Compare colors
 
@@ -96,25 +88,17 @@ With CIEDE2000, a difference of about 1 is the smallest one people notice.
 
 ## Mix colors and change hues
 
-[Oklab.Lerp](cref:Meziantou.Framework.Imaging.Oklab.Lerp) and [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp) mix two colors, as the palette of the example above does. The hues of [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp)
-follow the arc a [HueInterpolation](cref:Meziantou.Framework.Imaging.HueInterpolation) selects: [Shorter](cref:Meziantou.Framework.Imaging.HueInterpolation.Shorter) (the default, as in CSS), [Longer](cref:Meziantou.Framework.Imaging.HueInterpolation.Longer), [Increasing](cref:Meziantou.Framework.Imaging.HueInterpolation.Increasing) or
-[Decreasing](cref:Meziantou.Framework.Imaging.HueInterpolation.Decreasing).
+[Oklab.Lerp](cref:Meziantou.Framework.Imaging.Oklab.Lerp) and [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp) mix two colors, as the palette of the example above does. The hues of [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp) follow the arc a [HueInterpolation](cref:Meziantou.Framework.Imaging.HueInterpolation) selects: [Shorter](cref:Meziantou.Framework.Imaging.HueInterpolation.Shorter) (the default, as in CSS), [Longer](cref:Meziantou.Framework.Imaging.HueInterpolation.Longer), [Increasing](cref:Meziantou.Framework.Imaging.HueInterpolation.Increasing) or [Decreasing](cref:Meziantou.Framework.Imaging.HueInterpolation.Decreasing).
 
-Hues are in degrees, in [0, 360). A gray has no hue: when one of the colors is gray, [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp) takes the hue of the
-other one.
+Hues are in degrees, in [0, 360). A gray has no hue: when one of the colors is gray, [Oklch.Lerp](cref:Meziantou.Framework.Imaging.Oklch.Lerp) takes the hue of the other one.
 
 ## Read and write CSS notations
 
-[Rgba32.ParseCss](cref:Meziantou.Framework.Imaging.Rgba32.ParseCss) (and [TryParseCss](cref:Meziantou.Framework.Imaging.Rgba32.TryParseCss)) reads a CSS color and converts it to sRGB: the hexadecimal notation, `rgb()`,
-`rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()` and `oklch()`. [Rgba32.ParseHex](cref:Meziantou.Framework.Imaging.Rgba32.ParseHex) reads the
-hexadecimal notation only.
+[Rgba32.ParseCss](cref:Meziantou.Framework.Imaging.Rgba32.ParseCss) (and [TryParseCss](cref:Meziantou.Framework.Imaging.Rgba32.TryParseCss)) reads a CSS color and converts it to sRGB: the hexadecimal notation, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()` and `oklch()`. [Rgba32.ParseHex](cref:Meziantou.Framework.Imaging.Rgba32.ParseHex) reads the hexadecimal notation only.
 
-- `Parse` and `TryParse` of [CieLab](cref:Meziantou.Framework.Imaging.CieLab), [CieLch](cref:Meziantou.Framework.Imaging.CieLch), [Oklab](cref:Meziantou.Framework.Imaging.Oklab), [Oklch](cref:Meziantou.Framework.Imaging.Oklch), [Hsl](cref:Meziantou.Framework.Imaging.Hsl) and [Hwb](cref:Meziantou.Framework.Imaging.Hwb) read their own notation, with the
-  modern syntax (`/ alpha`, `none`), and for `hsl()` the legacy syntax with commas too. The alpha is returned apart.
+- `Parse` and `TryParse` of [CieLab](cref:Meziantou.Framework.Imaging.CieLab), [CieLch](cref:Meziantou.Framework.Imaging.CieLch), [Oklab](cref:Meziantou.Framework.Imaging.Oklab), [Oklch](cref:Meziantou.Framework.Imaging.Oklch), [Hsl](cref:Meziantou.Framework.Imaging.Hsl) and [Hwb](cref:Meziantou.Framework.Imaging.Hwb) read their own notation, with the modern syntax (`/ alpha`, `none`), and for `hsl()` the legacy syntax with commas too. The alpha is returned apart.
 - Percentages, angles (`deg`, `grad`, `rad`, `turn`) and the clamping of CSS are applied as the specification does.
 - `ToCssString` writes the modern syntax, with the shortest numbers that read back the same values.
-- Named colors (`red`), `calc()`, relative colors and `color()` are not supported. The [Colors](cref:Meziantou.Framework.Imaging.Colors) class has the named
-  colors of CSS as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) values.
+- Named colors (`red`), `calc()`, relative colors and `color()` are not supported. The [Colors](cref:Meziantou.Framework.Imaging.Colors) class has the named colors of CSS as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) values.
 
-The values of a color are sample values: drawn on an image, they are not converted to its color profile. See
-[Color management](03-ColorManagement.md).
+The values of a color are sample values: drawn on an image, they are not converted to its color profile. See [Color management](03-ColorManagement.md).

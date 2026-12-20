@@ -3,24 +3,13 @@ title: Serializers
 description: Configure how values are written in inline snapshots, use JSON, or write your own serializer.
 ---
 
-The serializer converts the value under test to the text of the snapshot. By default, [InlineSnapshot](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot) uses the
-human-readable serializer
-(<NuGetReference Id="Meziantou.Framework.HumanReadableSerializer" />),
-which writes objects as readable, YAML-like text and suits most cases.
+The serializer converts the value under test to the text of the snapshot. By default, [InlineSnapshot](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot) uses the human-readable serializer (<NuGetReference Id="Meziantou.Framework.HumanReadableSerializer" />), which writes objects as readable, YAML-like text and suits most cases.
 
-By default, properties with a default value (`null`, `0`, `false`) are omitted and obsolete members are skipped. JSON
-and XML values are indented, the attributes of XML elements are ordered, and the converters for HTTP messages and their
-headers are registered. Exceptions are written with their type, message, the properties of their derived type, their
-non-empty `Data` and their inner exceptions, but without their stack trace, `TargetSite`, `Source` and `HResult`, so
-the snapshot does not depend on the machine or the build configuration
-([AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)).
-Call `options.AddExceptionConverter(includeStackTrace: true)` in `UseHumanReadableSerializer` to also write the stack
-trace, without the file paths and line numbers of its frames.
+By default, properties with a default value (`null`, `0`, `false`) are omitted and obsolete members are skipped. JSON and XML values are indented, the attributes of XML elements are ordered, and the converters for HTTP messages and their headers are registered. Exceptions are written with their type, message, the properties of their derived type, their non-empty `Data` and their inner exceptions, but without their stack trace, `TargetSite`, `Source` and `HResult`, so the snapshot does not depend on the machine or the build configuration ([AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)). Call `options.AddExceptionConverter(includeStackTrace: true)` in `UseHumanReadableSerializer` to also write the stack trace, without the file paths and line numbers of its frames.
 
 ## Configure the human-readable serializer
 
-[WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSerializer) takes a function that changes the options of the serializer. The options are a copy, so the change only
-applies to this assertion:
+[WithSerializer](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshot.WithSerializer) takes a function that changes the options of the serializer. The options are a copy, so the change only applies to this assertion:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_ConfigureSerializer;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -36,14 +25,11 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-To configure every test, call `UseHumanReadableSerializer(options => ...)` on the settings in your
-[module initializer](03-Settings.md#configure-every-test). The options of the human-readable serializer that is already
-set are kept and changed.
+To configure every test, call `UseHumanReadableSerializer(options => ...)` on the settings in your [module initializer](03-Settings.md#configure-every-test). The options of the human-readable serializer that is already set are kept and changed.
 
 ### Order properties and dictionary keys
 
-Recent versions of .NET return the properties of a type in a deterministic order, but .NET Framework does not. Sort the
-properties and the dictionary keys to get the same snapshot everywhere:
+Recent versions of .NET return the properties of a type in a deterministic order, but .NET Framework does not. Sort the properties and the dictionary keys to get the same snapshot everywhere:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_PropertyOrder;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,8 +58,7 @@ InlineSnapshot
 
 ### Format JSON, XML and form content
 
-Formatters rewrite values in a readable form. Their options are in the [Meziantou.Framework.HumanReadable.ValueFormatters](cref:Meziantou.Framework.HumanReadableSerializer!N:Meziantou.Framework.HumanReadable.ValueFormatters)
-namespace:
+Formatters rewrite values in a readable form. Their options are in the [Meziantou.Framework.HumanReadable.ValueFormatters](cref:Meziantou.Framework.HumanReadableSerializer!N:Meziantou.Framework.HumanReadable.ValueFormatters) namespace:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_Formatters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -188,8 +173,7 @@ InlineSnapshot
 
 ### Write or skip default values
 
-`DefaultIgnoreCondition` decides which values are written. `WhenWritingDefault`, the default of the snapshot serializer,
-skips `null` and default values; `Never` writes every value:
+`DefaultIgnoreCondition` decides which values are written. `WhenWritingDefault`, the default of the snapshot serializer, skips `null` and default values; `Never` writes every value:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_IgnoreDefaultValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -221,8 +205,7 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-Pass `JsonSerializerOptions` to its constructor to change the output. The default options write indented JSON, do not
-escape non-ASCII characters, and show `null` values even where the nullable annotations rule them out.
+Pass `JsonSerializerOptions` to its constructor to change the output. The default options write indented JSON, do not escape non-ASCII characters, and show `null` values even where the nullable annotations rule them out.
 
 ## Write your own serializer
 

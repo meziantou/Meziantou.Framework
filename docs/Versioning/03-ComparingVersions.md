@@ -5,8 +5,7 @@ description: Compare and sort versions with the Semantic Versioning precedence, 
 
 ## Compare and sort versions
 
-[SemanticVersion](cref:Meziantou.Framework.Versioning.SemanticVersion) implements `IComparable<SemanticVersion>`, `IEquatable<SemanticVersion>` and the comparison
-operators:
+[SemanticVersion](cref:Meziantou.Framework.Versioning.SemanticVersion) implements `IComparable<SemanticVersion>`, `IEquatable<SemanticVersion>` and the comparison operators:
 
 <!-- ref:../../tests/Meziantou.Framework.Versioning.Tests/SemanticVersionTests.cs;region=SemanticVersion_Compare;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -26,12 +25,8 @@ The order is the precedence of Semantic Versioning 2.0.0:
 
 1. The major, minor and patch numbers are compared as numbers.
 2. A prerelease version is lower than the release with the same numbers: `1.0.0-rc.1` < `1.0.0`.
-3. Prerelease labels are compared one identifier at a time. Numeric identifiers are compared as numbers, so `beta.2` <
-   `beta.11`; other identifiers are compared as ASCII text, so they are case-sensitive; a numeric identifier is lower
-   than a text one. When all the identifiers are equal, the version with fewer identifiers is lower: `1.0.0-alpha` <
-   `1.0.0-alpha.1`.
-4. Build metadata is ignored: `1.0.0+linux` and `1.0.0+windows` are equal, so a `HashSet<SemanticVersion>` keeps only
-   one of them. Compare `ToString()` when the metadata matters.
+3. Prerelease labels are compared one identifier at a time. Numeric identifiers are compared as numbers, so `beta.2` < `beta.11`; other identifiers are compared as ASCII text, so they are case-sensitive; a numeric identifier is lower than a text one. When all the identifiers are equal, the version with fewer identifiers is lower: `1.0.0-alpha` < `1.0.0-alpha.1`.
+4. Build metadata is ignored: `1.0.0+linux` and `1.0.0+windows` are equal, so a `HashSet<SemanticVersion>` keeps only one of them. Compare `ToString()` when the metadata matters.
 
 `null` is lower than any version.
 
@@ -59,9 +54,7 @@ Assert.Equal("2.0.0", rc.NextMajorVersion().ToString());
 ```
 <!-- endref -->
 
-- [NextPatchVersion](cref:Meziantou.Framework.Versioning.SemanticVersionExtensions.NextPatchVersion) increments the patch number of a stable version, and removes the labels of a prerelease:
-  `1.2.3-beta` is followed by `1.2.3`.
+- [NextPatchVersion](cref:Meziantou.Framework.Versioning.SemanticVersionExtensions.NextPatchVersion) increments the patch number of a stable version, and removes the labels of a prerelease: `1.2.3-beta` is followed by `1.2.3`.
 - [NextMinorVersion](cref:Meziantou.Framework.Versioning.SemanticVersionExtensions.NextMinorVersion) returns the smallest stable version that is greater and whose patch number is 0.
 - [NextMajorVersion](cref:Meziantou.Framework.Versioning.SemanticVersionExtensions.NextMajorVersion) returns the smallest stable version that is greater and whose minor and patch numbers are 0.
-- The result never has prerelease labels or metadata. A number that would exceed `int.MaxValue` throws an
-  `OverflowException`.
+- The result never has prerelease labels or metadata. A number that would exceed `int.MaxValue` throws an `OverflowException`.

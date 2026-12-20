@@ -3,13 +3,11 @@ title: Errors and evaluation modes
 description: Handle invalid queries, choose between lax and strict evaluation, and know what each exception means.
 ---
 
-A query can fail at two moments: when it is parsed, because it is not valid JSONPath, and when it is evaluated, because
-the document does not have the expected shape.
+A query can fail at two moments: when it is parsed, because it is not valid JSONPath, and when it is evaluated, because the document does not have the expected shape.
 
 ## Invalid queries
 
-[JsonPath.Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) throws a `FormatException`, and [JsonPath.TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) returns `false`, for every query that is not
-well-formed and valid, as RFC 9535 requires. Some of them look plausible:
+[JsonPath.Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) throws a `FormatException`, and [JsonPath.TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) returns `false`, for every query that is not well-formed and valid, as RFC 9535 requires. Some of them look plausible:
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_InvalidQueries;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -24,18 +22,14 @@ Assert.False(JsonPath.TryParse("$[?@.name =~ /^A/]", out _));          // use ma
 ```
 <!-- endref -->
 
-The message of the `FormatException` describes the problem. Use [TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) for queries that users type or that come
-from configuration files, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) for queries written in your code. The rules for comparisons and functions are in
-[Filters](04-Filters.md#rules-for-the-queries-in-a-test) and [Functions](05-Functions.md#type-rules).
+The message of the `FormatException` describes the problem. Use [TryParse](cref:Meziantou.Framework.Json.JsonPath.TryParse) for queries that users type or that come from configuration files, and [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) for queries written in your code. The rules for comparisons and functions are in [Filters](04-Filters.md#rules-for-the-queries-in-a-test) and [Functions](05-Functions.md#type-rules).
 
 ## Lax and strict evaluation
 
 [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) and [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) take an optional [JsonPathEvaluationMode](cref:Meziantou.Framework.Json.JsonPathEvaluationMode):
 
-- [JsonPathEvaluationMode.Lax](cref:Meziantou.Framework.Json.JsonPathEvaluationMode.Lax), the default, follows RFC 9535: a selector that does not apply selects nothing. A missing
-  member, an index outside the array or a name on an array is not an error.
-- [JsonPathEvaluationMode.Strict](cref:Meziantou.Framework.Json.JsonPathEvaluationMode.Strict) throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) for these cases instead. Use it when the
-  document must have the shape the query expects, for example to validate a configuration file.
+- [JsonPathEvaluationMode.Lax](cref:Meziantou.Framework.Json.JsonPathEvaluationMode.Lax), the default, follows RFC 9535: a selector that does not apply selects nothing. A missing member, an index outside the array or a name on an array is not an error.
+- [JsonPathEvaluationMode.Strict](cref:Meziantou.Framework.Json.JsonPathEvaluationMode.Strict) throws a [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) for these cases instead. Use it when the document must have the shape the query expects, for example to validate a configuration file.
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_EvaluationModes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,9 +45,7 @@ Assert.Throws<JsonPathEvaluationException>(() => path.EvaluateValue(doc, JsonPat
 
 ## What strict mode checks
 
-Strict mode checks the selectors of the child segments of the query (`.name`, `[0]`, `[*]`, `[1:3]`, `[?...]`), on
-every node they apply to. A filter test or a descendant segment never throws, because looking for something that may
-not be there is what they are for:
+Strict mode checks the selectors of the child segments of the query (`.name`, `[0]`, `[*]`, `[1:3]`, `[?...]`), on every node they apply to. A filter test or a descendant segment never throws, because looking for something that may not be there is what they are for:
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_StrictModeScope;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -79,8 +71,7 @@ In strict mode, a child segment throws when:
 - a wildcard or a filter selector applies to a value that is neither an object nor an array;
 - a slice selector applies to a value that is not an array.
 
-The message gives the normalized path of the node where the selector failed. The whole evaluation fails: no partial
-result is returned.
+The message gives the normalized path of the node where the selector failed. The whole evaluation fails: no partial result is returned.
 
 ## Exceptions
 
@@ -90,5 +81,4 @@ result is returned.
 | `ArgumentNullException` | [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse), [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate), [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) | The query or the navigator is `null` |
 | [JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) | [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate), [EvaluateValue](cref:Meziantou.Framework.Json.JsonPath.EvaluateValue) | A path error in strict mode; in both modes, a descendant segment or a comparison that goes more than 256 levels deep |
 
-[JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) derives from `InvalidOperationException`. The depth limits are described in
-[Limitations](09-Limitations.md#limits).
+[JsonPathEvaluationException](cref:Meziantou.Framework.Json.JsonPathEvaluationException) derives from `InvalidOperationException`. The depth limits are described in [Limitations](09-Limitations.md#limits).

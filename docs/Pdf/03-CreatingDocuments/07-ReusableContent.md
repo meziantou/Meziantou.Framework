@@ -3,8 +3,7 @@ title: Reusable content
 description: Write a logo, a stamp or a symbol once as a form, and paint it as many times as needed, at any position and size.
 ---
 
-A form (a form XObject) is content that is written once in the file and painted as many times as needed: a logo on every
-page, a symbol of a chart, a stamp. Painting it again adds a few bytes, not its content.
+A form (a form XObject) is content that is written once in the file and painted as many times as needed: a logo on every page, a symbol of a chart, a stamp. Painting it again adds a few bytes, not its content.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_DrawReusableContent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,11 +38,7 @@ public static void DrawReusableContent(string outputPath)
 
 ![Five yellow stars with an orange outline, growing in size from the lower left to the upper right](images/DrawReusableContent.png)
 
-- [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm) creates a form with its bounding box, in the coordinates of the form: what is drawn outside of it is
-  clipped. Its content is written with its own content builder ([CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfForm.CreateContentBuilder)), with the same methods as a
-  page.
-- [DrawForm](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawForm) paints the form with the current graphics state: its transformation places and sizes it, its colors are
-  those the form does not set. The optional matrix of [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm) is applied to the form every time it is painted.
+- [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm) creates a form with its bounding box, in the coordinates of the form: what is drawn outside of it is clipped. Its content is written with its own content builder ([CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfForm.CreateContentBuilder)), with the same methods as a page.
+- [DrawForm](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawForm) paints the form with the current graphics state: its transformation places and sizes it, its colors are those the form does not set. The optional matrix of [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm) is applied to the form every time it is painted.
 - A form belongs to the document that created it: painting it in another document throws `ArgumentException`.
-- A form can also be a transparency group (`group` of [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm)), composited as one object, or the source of a soft
-  mask: see [Transparency](08-Transparency.md).
+- A form can also be a transparency group (`group` of [CreateForm](cref:Meziantou.Framework.Pdf.PdfDocument.CreateForm)), composited as one object, or the source of a soft mask: see [Transparency](08-Transparency.md).

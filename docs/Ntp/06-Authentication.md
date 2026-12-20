@@ -3,11 +3,7 @@ title: Authentication
 description: Authenticate the requests and the replies with a symmetric key shared by the client and the server.
 ---
 
-Without authentication, an attacker who can read and inject packets on the path to the server can choose the time the
-client reports (see [Response validation](05-ResponseValidation.md#what-the-checks-do-not-protect-against)). A symmetric
-key shared by the client and the server prevents it: each packet ends with a message authentication code (MAC), computed
-from the packet and the key, and the other side ignores the packets whose MAC is not valid. This is the symmetric key
-authentication of RFC 5905 and RFC 8573, which ntpd and chrony support.
+Without authentication, an attacker who can read and inject packets on the path to the server can choose the time the client reports (see [Response validation](05-ResponseValidation.md#what-the-checks-do-not-protect-against)). A symmetric key shared by the client and the server prevents it: each packet ends with a message authentication code (MAC), computed from the packet and the key, and the other side ignores the packets whose MAC is not valid. This is the symmetric key authentication of RFC 5905 and RFC 8573, which ntpd and chrony support.
 
 ## Share a key
 
@@ -39,9 +35,7 @@ var response = await client.QueryAsync();
 ```
 <!-- endref -->
 
-An [NtpAuthenticationKey](cref:Meziantou.Framework.Ntp.NtpAuthenticationKey) has an identifier, sent in every packet so that the server knows which key to use, an algorithm
-and the secret key. They must be the same on both sides. With ntpd and chrony, they are a line of the keys file: the
-identifier, the algorithm, and the key in hexadecimal.
+An [NtpAuthenticationKey](cref:Meziantou.Framework.Ntp.NtpAuthenticationKey) has an identifier, sent in every packet so that the server knows which key to use, an algorithm and the secret key. They must be the same on both sides. With ntpd and chrony, they are a line of the keys file: the identifier, the algorithm, and the key in hexadecimal.
 
 | Algorithm | Key | Use |
 | --- | --- | --- |
@@ -49,19 +43,13 @@ identifier, the algorithm, and the key in hexadecimal.
 | [Sha1](cref:Meziantou.Framework.Ntp.NtpAuthenticationAlgorithm.Sha1) | Any length | SHA-1 of the key and the packet (`SHA1`), for servers that do not support AES-CMAC. |
 | [Md5](cref:Meziantou.Framework.Ntp.NtpAuthenticationAlgorithm.Md5) | Any length | MD5 of the key and the packet (`MD5`). RFC 8573 deprecates it: use it only with a server that supports nothing else. |
 
-Generate keys with a cryptographic random number generator, such as `RandomNumberGenerator.GetBytes(16)`, and keep them
-secret: anyone who has the key can forge the time.
+Generate keys with a cryptographic random number generator, such as `RandomNumberGenerator.GetBytes(16)`, and keep them secret: anyone who has the key can forge the time.
 
 ## The client
 
-With [AuthenticationKey](cref:Meziantou.Framework.Ntp.NtpClientOptions.AuthenticationKey) set, the client adds a MAC to its requests, and ignores the replies that do not end with a valid
-MAC computed with the same key, even with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) set to `false`. As for other invalid replies, it keeps waiting for
-a valid one until [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout), so a forged reply cannot make the query fail.
+With [AuthenticationKey](cref:Meziantou.Framework.Ntp.NtpClientOptions.AuthenticationKey) set, the client adds a MAC to its requests, and ignores the replies that do not end with a valid MAC computed with the same key, even with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) set to `false`. As for other invalid replies, it keeps waiting for a valid one until [Timeout](cref:Meziantou.Framework.Ntp.NtpClientOptions.Timeout), so a forged reply cannot make the query fail.
 
-A server that cannot authenticate the request, because it does not know the key identifier or the MAC is not valid,
-answers with a crypto-NAK. The client ignores it too, since anyone could forge it, and the query ends with a
-`TimeoutException` whose message names the crypto-NAK: check that the key identifier, the algorithm and the key are the
-same on both sides.
+A server that cannot authenticate the request, because it does not know the key identifier or the MAC is not valid, answers with a crypto-NAK. The client ignores it too, since anyone could forge it, and the query ends with a `TimeoutException` whose message names the crypto-NAK: check that the key identifier, the algorithm and the key are the same on both sides.
 
 ## The server
 
@@ -74,10 +62,8 @@ same on both sides.
 - A request with an unknown key identifier or a MAC that is not valid gets a crypto-NAK, which carries no time.
 - A request without a MAC gets an unauthenticated reply, or nothing when [RequireAuthentication](cref:Meziantou.Framework.Ntp.NtpServerOptions.RequireAuthentication) is `true`.
 
-The rate limit applies before authentication, so a flood of forged requests does not cost the server a MAC computation
-each. Its `RATE` reply is therefore not authenticated: a client with a key ignores it.
+The rate limit applies before authentication, so a flood of forged requests does not cost the server a MAC computation each. Its `RATE` reply is therefore not authenticated: a client with a key ignores it.
 
 ## Network Time Security (NTS)
 
-NTS (RFC 8915) authenticates the server with a TLS certificate, without a shared key. It is not implemented: it derives
-its keys from the TLS session (RFC 5705 key export), which `SslStream` does not expose.
+NTS (RFC 8915) authenticates the server with a TLS certificate, without a shared key. It is not implemented: it derives its keys from the TLS session (RFC 5705 key export), which `SslStream` does not expose.

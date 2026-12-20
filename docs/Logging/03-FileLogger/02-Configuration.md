@@ -29,16 +29,13 @@ builder.Logging.AddFile(options =>
 | `AddFile(configure)` | The configuration, then the delegate |
 | `AddFile(logsDirectory, configure)` | The configuration, then the directory and the delegate |
 
-Calling [AddFile](cref:Meziantou.Extensions.Logging.FileLoggerBuilderExtensions.AddFile) several times registers a single provider; the delegates of every call apply to its options.
-[Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory) is required: the provider throws an `InvalidOperationException` when it is created without it.
+Calling [AddFile](cref:Meziantou.Extensions.Logging.FileLoggerBuilderExtensions.AddFile) several times registers a single provider; the delegates of every call apply to its options. [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory) is required: the provider throws an `InvalidOperationException` when it is created without it.
 
-When a `TimeProvider` is registered in the services, the provider uses it for the timestamps and to roll the files, so
-a test can control the time.
+When a `TimeProvider` is registered in the services, the provider uses it for the timestamps and to roll the files, so a test can control the time.
 
 ## Set the options in the configuration
 
-The options are read from the `Logging:File` section of the configuration, `File` being the alias of the provider. The
-`LogLevel` subsection filters the messages of this provider, as for any other provider:
+The options are read from the `Logging:File` section of the configuration, `File` being the alias of the provider. The `LogLevel` subsection filters the messages of this provider, as for any other provider:
 
 ```json
 {
@@ -69,12 +66,8 @@ builder.Logging.AddFile();
 
 When the configuration changes, the provider uses the new options for the next messages, but only for some of them:
 
-- **Read once**, when the provider is created: everything about the files and the queue. That is [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory),
-  [FileNamePrefix](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNamePrefix), [FileNameExtension](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNameExtension), [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName), [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval),
-  [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles), [UnixCreateMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.UnixCreateMode), the compression options, [MaxQueueLength](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxQueueLength) and
-  [QueueFullMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.QueueFullMode). Restart the application to change them.
-- **Updated**: [MinLevel](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MinLevel), [FlushInterval](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FlushInterval), the formatter, and the options that set the content of the messages (see
-  [Message format](05-MessageFormat.md)).
+- **Read once**, when the provider is created: everything about the files and the queue. That is [Directory](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Directory), [FileNamePrefix](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNamePrefix), [FileNameExtension](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FileNameExtension), [IncludeProcessIdInFileName](cref:Meziantou.Extensions.Logging.FileLoggerOptions.IncludeProcessIdInFileName), [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append), [RollInterval](cref:Meziantou.Extensions.Logging.RollInterval), [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes), [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles), [UnixCreateMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.UnixCreateMode), the compression options, [MaxQueueLength](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxQueueLength) and [QueueFullMode](cref:Meziantou.Extensions.Logging.FileLoggerOptions.QueueFullMode). Restart the application to change them.
+- **Updated**: [MinLevel](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MinLevel), [FlushInterval](cref:Meziantou.Extensions.Logging.FileLoggerOptions.FlushInterval), the formatter, and the options that set the content of the messages (see [Message format](05-MessageFormat.md)).
 
 ## Create the provider without a host
 
@@ -93,6 +86,4 @@ using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(pr
 ```
 <!-- endref -->
 
-The constructors also accept an `IOptionsMonitor<FileLoggerOptions>`, to follow the changes of the options, and a
-`TimeProvider`. Dispose the provider before the application exits: disposing it writes the queued messages. See
-[Queue and flushing](06-QueueAndFlushing.md).
+The constructors also accept an `IOptionsMonitor<FileLoggerOptions>`, to follow the changes of the options, and a `TimeProvider`. Dispose the provider before the application exits: disposing it writes the queued messages. See [Queue and flushing](06-QueueAndFlushing.md).

@@ -3,8 +3,7 @@ title: Template syntax
 description: Write text, values, statements, members and directives in a template, control line breaks, write the delimiters as text and change them.
 ---
 
-A template is text with code blocks. By default, a code block starts with `<%` and ends with `%>`; the character after
-`<%` gives its kind:
+A template is text with code blocks. By default, a code block starts with `<%` and ends with `%>`; the character after `<%` gives its kind:
 
 | Block | Purpose | Example |
 | --- | --- | --- |
@@ -31,10 +30,8 @@ Assert.Equal("2 + 2 = 4", result);
 <!-- endref -->
 
 - A `null` value writes nothing.
-- Nothing is encoded: a value that contains `<` or `&` is written as is. To generate HTML, use
-  [HTML emails](06-HtmlEmails/01-Overview.md), whose blocks encode values.
-- Numbers and dates are formatted with the culture of the writer. [Run](cref:Meziantou.Framework.Templating.Template.Run) writes to a `StringWriter` that uses the current
-  culture of the thread; to get the same text on every machine, write to a writer that uses the invariant culture:
+- Nothing is encoded: a value that contains `<` or `&` is written as is. To generate HTML, use [HTML emails](06-HtmlEmails/01-Overview.md), whose blocks encode values.
+- Numbers and dates are formatted with the culture of the writer. [Run](cref:Meziantou.Framework.Templating.Template.Run) writes to a `StringWriter` that uses the current culture of the thread; to get the same text on every machine, write to a writer that uses the invariant culture:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_RunWithWriter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -50,8 +47,7 @@ Assert.Equal("Total: 1234.5", writer.ToString());
 
 ## Run statements
 
-The code of `<% ... %>` blocks is pasted, in order, into the body of the method that renders the template, between the
-instructions that write the text. A block can open a loop or a condition and a later block can close it:
+The code of `<% ... %>` blocks is pasted, in order, into the body of the method that renders the template, between the instructions that write the text. A block can open a loop or a condition and a later block can close it:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_MixedContent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,13 +67,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-A statement block can also write to the output directly: the output is a parameter named `__output__` (the
-[OutputParameterName](cref:Meziantou.Framework.Templating.Template.OutputParameterName) property), and `__output__.Write(value)` writes a value.
+A statement block can also write to the output directly: the output is a parameter named `__output__` (the [OutputParameterName](cref:Meziantou.Framework.Templating.Template.OutputParameterName) property), and `__output__.Write(value)` writes a value.
 
 ## Declare members
 
-`<%+ ... %>` adds fields, properties or methods to the class generated for the template. The template code runs in a
-static method, so the members it uses must be `static`:
+`<%+ ... %>` adds fields, properties or methods to the class generated for the template. The template code runs in a static method, so the members it uses must be `static`:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_ClassMemberBlock;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,14 +99,11 @@ The `+` must follow the delimiter immediately: `<% + ... %>` is a statement bloc
 | `inherits` | Sets the base class of the generated class ([BaseClassFullTypeName](cref:Meziantou.Framework.Templating.Template.BaseClassFullTypeName)) |
 | `implements` | Adds interfaces, separated by commas, to the generated class |
 
-[Using code and libraries](05-UsingCodeAndLibraries.md) shows each of them. Other directives write nothing and change
-nothing, but your code can read them from [Blocks](cref:Meziantou.Framework.Templating.Template.Blocks); the [command-line tool](07-CommandLineTool.md) reads
-`outputextension` this way.
+[Using code and libraries](05-UsingCodeAndLibraries.md) shows each of them. Other directives write nothing and change nothing, but your code can read them from [Blocks](cref:Meziantou.Framework.Templating.Template.Blocks); the [command-line tool](07-CommandLineTool.md) reads `outputextension` this way.
 
 ## Line breaks
 
-A statement block, a member block or a directive that is alone on its line removes the line break that follows it, so
-the lines that only hold code do not leave empty lines in the output:
+A statement block, a member block or a directive that is alone on its line removes the line break that follows it, so the lines that only hold code do not leave empty lines in the output:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_LineOnlyBlocks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -135,15 +126,13 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- The spaces after the block are removed with the line break, but the spaces before it are kept: put these blocks at the
-  start of their line.
+- The spaces after the block are removed with the line break, but the spaces before it are kept: put these blocks at the start of their line.
 - An expression block (`<%= ... %>`) alone on its line keeps its line, because it writes something.
 - A block that is followed by text on the same line keeps the line break.
 
 ## Blocks that are not closed
 
-A `<%` without a matching `%>` is not an error: the rest of the template, from the `<%`, is written as text. If a part of
-your template appears in the output verbatim, look for a missing `%>`.
+A `<%` without a matching `%>` is not an error: the rest of the template, from the `<%`, is written as text. If a part of your template appears in the output verbatim, look for a missing `%>`.
 
 ## Write a delimiter as text
 
@@ -159,14 +148,11 @@ Assert.Equal("<%= Name %> writes 2", result);
 ```
 <!-- endref -->
 
-- Each pair writes one delimiter: `<%<%<%<%` writes `<%<%`. A delimiter that is not doubled starts a block, so
-  `<%<%<%= 1 %>` writes `<%1`.
+- Each pair writes one delimiter: `<%<%<%<%` writes `<%<%`. A delimiter that is not doubled starts a block, so `<%<%<%= 1 %>` writes `<%1`.
 - The end delimiter needs no escape in text: `%>` outside a block is written as is.
-- Inside a block, the code ends at the first end delimiter, even in a string. Build the delimiter from two strings:
-  `<%= "%" + ">" %>`.
+- Inside a block, the code ends at the first end delimiter, even in a string. Build the delimiter from two strings: `<%= "%" + ">" %>`.
 
-The escape sequence is the start delimiter written twice, whatever the delimiters are: with `{{` and `}}`, `{{{{` writes
-`{{`:
+The escape sequence is the start delimiter written twice, whatever the delimiters are: with `{{` and `}}`, `{{{{` writes `{{`:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_EscapeCustomDelimiter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -203,5 +189,4 @@ Assert.Equal("Hello World!", result);
 
 A delimiter cannot be empty: setting one to an empty string throws an `ArgumentException`.
 
-The character that gives the kind of block (`=`, `+`, `@`) follows the start delimiter, whatever it is. When the text
-contains the delimiters only a few times, [escape them](#write-a-delimiter-as-text) instead of changing them.
+The character that gives the kind of block (`=`, `+`, `@`) follows the start delimiter, whatever it is. When the text contains the delimiters only a few times, [escape them](#write-a-delimiter-as-text) instead of changing them.

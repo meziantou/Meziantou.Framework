@@ -3,14 +3,11 @@ title: Responses
 description: Return objects, raw JSON or XML, status codes and headers, build a response from the request, or forward the request to the real service.
 ---
 
-A handler returns the response as in a minimal API: a string is sent as text, an object is serialized as JSON, and an
-`IResult` from `Results` sets the status code, the headers and the body (`Results.Ok`, `Results.NotFound`,
-`Results.StatusCode(503)`, `Results.Text`, `Results.Redirect`...).
+A handler returns the response as in a minimal API: a string is sent as text, an object is serialized as JSON, and an `IResult` from `Results` sets the status code, the headers and the body (`Results.Ok`, `Results.NotFound`, `Results.StatusCode(503)`, `Results.Text`, `Results.Redirect`...).
 
 ## Raw JSON and XML
 
-To return the exact text the real service returns, without defining a type for it, use `Results.Extensions.RawJson`
-and `Results.Extensions.RawXml`:
+To return the exact text the real service returns, without defining a type for it, use `Results.Extensions.RawJson` and `Results.Extensions.RawXml`:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_RawContent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -57,8 +54,7 @@ A delegate handler can also take the `HttpContext` or the `HttpResponse` as a pa
 
 ## Build the response from the request
 
-The parameters of the handler are bound from the request. The body of a `POST`, `PUT` or `PATCH` request is bound to a
-parameter of a complex type:
+The parameters of the handler are bound from the request. The body of a `POST`, `PUT` or `PATCH` request is bound to a parameter of a complex type:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_ReadRequestBody;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -75,8 +71,7 @@ Assert.Equal("""{"id":1,"title":"Write the documentation"}""", await response.Co
 ```
 <!-- endref -->
 
-A handler can also take the `HttpRequest`, to read headers or the raw body. To check what the client sent, see
-[Verifying calls](05-VerifyingCalls.md).
+A handler can also take the `HttpRequest`, to read headers or the raw body. To check what the client sent, see [Verifying calls](05-VerifyingCalls.md).
 
 ## Forward requests to the real service
 
@@ -103,15 +98,11 @@ Assert.Equal("orders from the upstream server", await httpClient.GetStringAsync(
 ```
 <!-- endref -->
 
-The request is sent to the URL it was sent to, with its method, headers and body, and the response of the upstream
-server is returned to the client. The hop-by-hop headers, such as `Connection` or `Transfer-Encoding`, are not forwarded.
+The request is sent to the URL it was sent to, with its method, headers and body, and the response of the upstream server is returned to the client. The hop-by-hop headers, such as `Connection` or `Transfer-Encoding`, are not forwarded.
 
-The overloads without an argument send the request with an `HttpClient` from the `IHttpClientFactory` of the mock, which
-reaches the network. The overloads that take an `HttpClient` send it with that client instead, as in the example.
+The overloads without an argument send the request with an `HttpClient` from the `IHttpClientFactory` of the mock, which reaches the network. The overloads that take an `HttpClient` send it with that client instead, as in the example.
 
-Forwarded requests go to a real service, which can fail. To retry them, configure resilience on the clients that the
-`IHttpClientFactory` of the mock creates, here with the `Microsoft.Extensions.Http.Resilience` package. This applies to
-the overloads without an `HttpClient` argument:
+Forwarded requests go to a real service, which can fail. To retry them, configure resilience on the clients that the `IHttpClientFactory` of the mock creates, here with the `Microsoft.Extensions.Http.Resilience` package. This applies to the overloads without an `HttpClient` argument:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_ResiliencePolicies;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -122,5 +113,4 @@ await using var mock = new HttpClientMock(configureLogging: null, configureServi
 ```
 <!-- endref -->
 
-`configureServices` configures the services of the mock's application. See
-[Logging and services](07-LoggingAndServices.md).
+`configureServices` configures the services of the mock's application. See [Logging and services](07-LoggingAndServices.md).

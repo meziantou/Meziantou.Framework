@@ -30,9 +30,7 @@ definition.Labels.Add("com.example.suite", "integration");
 
 Each argument is passed as is, without a shell: to use shell syntax (`&&`, variables), run a shell as in the example.
 
-The values of the environment variables are passed to the command lines through a file only the current user can read,
-not on their command line, which every user of the machine can read. `wslc` is the exception, and so is a value that
-spans several lines, which stays on the command line.
+The values of the environment variables are passed to the command lines through a file only the current user can read, not on their command line, which every user of the machine can read. `wslc` is the exception, and so is a value that spans several lines, which stays on the command line.
 
 ## Resource limits
 
@@ -45,13 +43,11 @@ definition.Resources.ReadOnlyRootFilesystem = true;
 <!-- endref -->
 
 - [MemoryLimit](cref:Meziantou.Framework.TemporaryContainers.ContainerResourceOptions.MemoryLimit) is in bytes, and [CpuLimit](cref:Meziantou.Framework.TemporaryContainers.ContainerResourceOptions.CpuLimit) is a number of CPUs, which can be fractional.
-- [ReadOnlyRootFilesystem](cref:Meziantou.Framework.TemporaryContainers.ContainerResourceOptions.ReadOnlyRootFilesystem) makes the file system of the image read-only. Mount a [tmpfs](05-VolumesAndMounts.md) where
-  the service needs to write.
+- [ReadOnlyRootFilesystem](cref:Meziantou.Framework.TemporaryContainers.ContainerResourceOptions.ReadOnlyRootFilesystem) makes the file system of the image read-only. Mount a [tmpfs](05-VolumesAndMounts.md) where the service needs to write.
 
 ## Network
 
-By default, the container uses the default network of the runtime, and you reach it through its
-[published ports](04-Ports.md). To have containers reach each other by name, connect them to the same network:
+By default, the container uses the default network of the runtime, and you reach it through its [published ports](04-Ports.md). To have containers reach each other by name, connect them to the same network:
 
 <!-- ref:../../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_Network;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,11 +56,8 @@ definition.Network.Alias = "database"; // the name the other containers of the n
 ```
 <!-- endref -->
 
-To have the library create the network, and to connect a container to several networks, see [Networks](07-Networks.md).
-Capabilities, shared memory, ulimits and the other less common options are described in
-[Advanced options](08-AdvancedOptions.md).
+To have the library create the network, and to connect a container to several networks, see [Networks](07-Networks.md). Capabilities, shared memory, ulimits and the other less common options are described in [Advanced options](08-AdvancedOptions.md).
 
 ## Runtime differences
 
-Apple's `container` cannot set [Hostname](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.Hostname). See [Container runtimes](../06-Runtimes.md) for the other
-differences.
+Apple's `container` cannot set [Hostname](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.Hostname). See [Container runtimes](../06-Runtimes.md) for the other differences.

@@ -3,8 +3,7 @@ title: Metadata and navigation
 description: Describe a document with its title, author and XMP metadata, help readers find their way with bookmarks and links, and attach files.
 ---
 
-Besides its pages, a document carries what describes it and what helps readers move in it. The members of
-[PdfDocument](cref:Meziantou.Framework.Pdf.PdfDocument) read and write them, for a document you create as for a document you open:
+Besides its pages, a document carries what describes it and what helps readers move in it. The members of [PdfDocument](cref:Meziantou.Framework.Pdf.PdfDocument) read and write them, for a document you create as for a document you open:
 
 | To | Use | Page |
 | --- | --- | --- |
@@ -21,8 +20,7 @@ Besides its pages, a document carries what describes it and what helps readers m
 | Choose the layout of the pages and the panels viewers show | [PageLayout](cref:Meziantou.Framework.Pdf.PdfDocument.PageLayout), [PageMode](cref:Meziantou.Framework.Pdf.PdfDocument.PageMode), [ViewerPreferences](cref:Meziantou.Framework.Pdf.PdfDocument.ViewerPreferences) | [Viewer preferences](09-ViewerPreferences.md) |
 | Show the embedded files as a list with columns | [CreatePortfolio](cref:Meziantou.Framework.Pdf.PdfDocument.CreatePortfolio) | [Portfolios](10-Portfolios.md) |
 
-The changes are written when the document is saved, by a full or an incremental save: see
-[Modifying documents](../05-ReadingAndModifying/04-ModifyingDocuments.md).
+The changes are written when the document is saved, by a full or an incremental save: see [Modifying documents](../05-ReadingAndModifying/04-ModifyingDocuments.md).
 
 ## In this section
 
@@ -30,10 +28,8 @@ The changes are written when the document is saved, by a full or an incremental 
 - [Outline and links](03-OutlineAndLinks.md): bookmarks, destinations and link annotations.
 - [Embedded files](04-EmbeddedFiles.md): attach files to a document or to a page, and read them back.
 - [Page labels](05-PageLabels.md): the labels viewers show instead of the page numbers.
-- [Annotations](06-Annotations.md): notes, text markups, shapes, ink, free texts and stamps, the annotations of a
-  file, replies and pop-ups, flattening, and the flags of the annotations.
+- [Annotations](06-Annotations.md): notes, text markups, shapes, ink, free texts and stamps, the annotations of a file, replies and pop-ups, flattening, and the flags of the annotations.
 - [Actions](07-Actions.md): what viewers do on a click, when the document or a page is opened, and on other events.
 - [Layers](08-Layers.md): optional content groups and their configurations.
-- [Viewer preferences](09-ViewerPreferences.md): the page layout, the page mode, and the preferences of viewers and
-  their print dialog.
+- [Viewer preferences](09-ViewerPreferences.md): the page layout, the page mode, and the preferences of viewers and their print dialog.
 - [Portfolios](10-Portfolios.md): show the embedded files as a list, with fields, sorted and in folders.

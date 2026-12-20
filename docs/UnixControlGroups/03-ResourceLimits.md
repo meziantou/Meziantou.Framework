@@ -3,8 +3,7 @@ title: Resource limits
 description: Limit the CPU time, CPU set, memory, swap, IO, number of processes and huge pages of a control group.
 ---
 
-The limits of a control group apply to all its processes together. A limit needs its controller, which you enable on the
-**parent** of the control group with [SetControllers](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetControllers): see [How control groups work](01-Introduction.md#how-control-groups-work).
+The limits of a control group apply to all its processes together. A limit needs its controller, which you enable on the **parent** of the control group with [SetControllers](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetControllers): see [How control groups work](01-Introduction.md#how-control-groups-work).
 
 <!-- ref:../../tests/Meziantou.Framework.Unix.ControlGroups.Tests/CGroup2Tests.cs;region=CGroup2_ResourceLimits;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -35,8 +34,7 @@ parent.Delete();
 ```
 <!-- endref -->
 
-Passing `null` to a method that sets one limit, such as [SetMemoryMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryMax) or [SetPidsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetPidsMax), removes the limit: the kernel
-file then holds `max`.
+Passing `null` to a method that sets one limit, such as [SetMemoryMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetMemoryMax) or [SetPidsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetPidsMax), removes the limit: the kernel file then holds `max`.
 
 ## CPU
 
@@ -64,8 +62,7 @@ Controller: `memory`. The values are in bytes.
 
 ## Processes
 
-Controller: `pids`. `SetPidsMax(max)` limits the number of processes and threads of the group: once it is reached,
-creating a process fails. It protects the machine from a process that forks without end.
+Controller: `pids`. `SetPidsMax(max)` limits the number of processes and threads of the group: once it is reached, creating a process fails. It protects the machine from a process that forks without end.
 
 ## IO
 
@@ -89,9 +86,7 @@ worker.RemoveIoMax(major: 8, minor: 0);
 ```
 <!-- endref -->
 
-[SetIoMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetIoMax) sets the limits of a device in bytes per second and in operations per second. Each call changes only the
-limits you pass: a limit you leave `null` keeps its current value, which is no limit until you set one. Passing no limit
-at all removes the limits of the device, as [RemoveIoMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.RemoveIoMax) does.
+[SetIoMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetIoMax) sets the limits of a device in bytes per second and in operations per second. Each call changes only the limits you pass: a limit you leave `null` keeps its current value, which is no limit until you set one. Passing no limit at all removes the limits of the device, as [RemoveIoMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.RemoveIoMax) does.
 
 ## CPU set
 
@@ -116,20 +111,14 @@ Console.WriteLine($"Effective CPUs: {string.Join(", ", effectiveCpus)}");
 ```
 <!-- endref -->
 
-- [SetCpusetCpus](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetCpus) and [SetCpusetMems](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetMems) take numbers; [SetCpusetCpusRaw](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetCpusRaw) and [SetCpusetMemsRaw](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetMemsRaw) take the kernel format,
-  such as `0-3,6,8-10`.
-- [GetCpusetCpus](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpus) returns what you set, [GetCpusetCpusEffective](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpusEffective) what the control group can use, which its parent can
-  restrict further. An empty list means the group uses the CPUs of its parent.
+- [SetCpusetCpus](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetCpus) and [SetCpusetMems](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetMems) take numbers; [SetCpusetCpusRaw](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetCpusRaw) and [SetCpusetMemsRaw](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetMemsRaw) take the kernel format, such as `0-3,6,8-10`.
+- [GetCpusetCpus](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpus) returns what you set, [GetCpusetCpusEffective](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetCpusetCpusEffective) what the control group can use, which its parent can restrict further. An empty list means the group uses the CPUs of its parent.
 - [SetCpusetPartition](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetCpusetPartition) sets the partition type: `member`, `root` or `isolated`.
 
 ## Huge pages
 
-Controller: `hugetlb`. The methods take the page size as the kernel names it, such as `2MB` or `1GB`:
-`SetHugeTlbMax(pageSize, bytes)` limits the use of huge pages of that size, [GetHugeTlbCurrent](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbCurrent) and [GetHugeTlbMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbMax) read
-the usage and the limit, and [GetHugeTlbEventsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbEventsMax) counts the allocations the limit refused. The page sizes depend on
-the processor and on the kernel configuration: a size the kernel does not provide is reported as unavailable.
+Controller: `hugetlb`. The methods take the page size as the kernel names it, such as `2MB` or `1GB`: `SetHugeTlbMax(pageSize, bytes)` limits the use of huge pages of that size, [GetHugeTlbCurrent](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbCurrent) and [GetHugeTlbMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbMax) read the usage and the limit, and [GetHugeTlbEventsMax](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.GetHugeTlbEventsMax) counts the allocations the limit refused. The page sizes depend on the processor and on the kernel configuration: a size the kernel does not provide is reported as unavailable.
 
 ## Limits are hierarchical
 
-A control group never gets more than its parent allows: a child of a group limited to 1 GB cannot use 2 GB, whatever its
-own limit. Use the hierarchy to share a budget: limit a parent group, then split it among its children with weights.
+A control group never gets more than its parent allows: a child of a group limited to 1 GB cannot use 2 GB, whatever its own limit. Use the hierarchy to share a budget: limit a parent group, then split it among its children with weights.

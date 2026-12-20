@@ -3,8 +3,7 @@ title: Generated members
 description: The extension methods and the C# 14 static members generated for an enum, and how they format and parse values.
 ---
 
-The examples of this page use two enums listed in `FastEnumAttribute`: `Color`, below, and `Permission`, a `[Flags]`
-enum with the members `None = 0`, `Read = 1`, `Write = 2` and `Execute = 4`.
+The examples of this page use two enums listed in `FastEnumAttribute`: `Color`, below, and `Permission`, a `[Flags]` enum with the members `None = 0`, `Read = 1`, `Write = 2` and `Execute = 4`.
 
 <!-- ref:../../tests/Meziantou.Framework.FastEnumGenerator.GeneratorTests/Color.cs;region=FastEnum_MetadataEnum;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -49,17 +48,13 @@ Assert.False(permission.HasFlagFast(Permission.Execute));
 ```
 <!-- endref -->
 
-A value that is not a declared member is formatted like `Enum.ToString` formats it: a `[Flags]` value is decomposed
-into its members (`Read, Write`), and any other value is formatted as its number. Use `GetName` instead of
-`ToStringFast` to detect undeclared values.
+A value that is not a declared member is formatted like `Enum.ToString` formats it: a `[Flags]` value is decomposed into its members (`Read, Write`), and any other value is formatted as its number. Use `GetName` instead of `ToStringFast` to detect undeclared values.
 
-`HasFlagFast` is not named `HasFlag` on purpose: the members of `System.Enum` win over extension methods, so a method
-named `HasFlag` would never be called. The same applies to `IsDefinedFast` below.
+`HasFlagFast` is not named `HasFlag` on purpose: the members of `System.Enum` win over extension methods, so a method named `HasFlag` would never be called. The same applies to `IsDefinedFast` below.
 
 ## Static members (C# 14)
 
-When the project uses C# 14 or later, the generator also adds static members to the enum type itself, with C# 14
-extension members. You call them like the methods of `System.Enum`, on the enum type:
+When the project uses C# 14 or later, the generator also adds static members to the enum type itself, with C# 14 extension members. You call them like the methods of `System.Enum`, on the enum type:
 
 | Member | Equivalent |
 | --- | --- |
@@ -90,14 +85,10 @@ Assert.Equal([Color.Blue, Color.Red, Color.Green], Color.GetValues().ToArray());
 ```
 <!-- endref -->
 
-- `Parse` and `TryParse` accept what `Enum.Parse` accepts: names, numbers, and comma-separated names, which are
-  combined with a bitwise OR, `[Flags]` or not. `Parse` throws the same exception types.
-- `GetNames` and `GetValues` order the members by value, like `Enum.GetNames` and `Enum.GetValues`, but return a
-  `ReadOnlySpan<T>` instead of a new array. Call `ToArray()` when you need an array.
+- `Parse` and `TryParse` accept what `Enum.Parse` accepts: names, numbers, and comma-separated names, which are combined with a bitwise OR, `[Flags]` or not. `Parse` throws the same exception types.
+- `GetNames` and `GetValues` order the members by value, like `Enum.GetNames` and `Enum.GetValues`, but return a `ReadOnlySpan<T>` instead of a new array. Call `ToArray()` when you need an array.
 
-The members need a target framework with the span-based `Enum.TryParse` overloads (.NET Core 2.1, .NET Standard 2.1
-and later). On a project that uses C# 13 or earlier, only the extension methods are generated, and the analyzer does not
-suggest the static members.
+The members need a target framework with the span-based `Enum.TryParse` overloads (.NET Core 2.1, .NET Standard 2.1 and later). On a project that uses C# 13 or earlier, only the extension methods are generated, and the analyzer does not suggest the static members.
 
 ## Use metadata names
 
@@ -106,8 +97,7 @@ With `useMetadata: true`, the methods use the name given by an attribute on the 
 - `[Display(Name = "...")]` (`System.ComponentModel.DataAnnotations`)
 - `[EnumMember(Value = "...")]` (`System.Runtime.Serialization`)
 
-A member without these attributes keeps its declared name. `Parse` and `TryParse` with `useMetadata: true` read
-the metadata names, and `GetNames(useMetadata: true)` returns them:
+A member without these attributes keeps its declared name. `Parse` and `TryParse` with `useMetadata: true` read the metadata names, and `GetNames(useMetadata: true)` returns them:
 
 <!-- ref:../../tests/Meziantou.Framework.FastEnumGenerator.GeneratorTests/FastEnumGeneratedBehaviorTests.cs;region=FastEnum_MetadataNames;format=md-fenced-code-block;dedent=true -->
 ```csharp

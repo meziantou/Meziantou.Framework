@@ -3,10 +3,7 @@ title: Word dictionaries
 description: Find the words of Chinese, Japanese, Thai, Lao, Khmer and Burmese text, and wrap such text, with the word lists of the Dictionaries package.
 ---
 
-Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces between words. Finding their words needs a
-list of words: the segmentation and line breaking rules of Unicode leave it to a dictionary.
-`Meziantou.Framework.Unicode.Dictionaries` provides the word lists of these languages and the engines that segment text
-with them.
+Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces between words. Finding their words needs a list of words: the segmentation and line breaking rules of Unicode leave it to a dictionary. `Meziantou.Framework.Unicode.Dictionaries` provides the word lists of these languages and the engines that segment text with them.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Unicode.Dictionaries" />
 
@@ -14,8 +11,7 @@ The package depends on `Meziantou.Framework.Unicode`, and its types are in the [
 
 ## Wrap text
 
-[IcuWordDictionary.CreateLineBreakDictionary](cref:Meziantou.Framework.IcuWordDictionary.CreateLineBreakDictionary) gives a [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) with the words of Thai, Lao, Khmer and
-Burmese, for [Unicode.EnumerateLineBreaks](cref:Meziantou.Framework.Unicode.EnumerateLineBreaks):
+[IcuWordDictionary.CreateLineBreakDictionary](cref:Meziantou.Framework.IcuWordDictionary.CreateLineBreakDictionary) gives a [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) with the words of Thai, Lao, Khmer and Burmese, for [Unicode.EnumerateLineBreaks](cref:Meziantou.Framework.Unicode.EnumerateLineBreaks):
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Dictionaries.Tests/IcuDictionaryTests.cs;region=IcuWordDictionary_LineBreaks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,16 +29,11 @@ Assert.Equal([4, 7, 11, 14, 19], breaks); // before each word, and at the end of
 ```
 <!-- endref -->
 
-A [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) segments text with its own rule, described in
-[Line breaking](08-LineBreaking.md#how-the-words-are-chosen): its breaks are close to the ones of the engines below, but
-not always the same. The text layout of [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces)
-uses the engines by default, and breaks its lines as the line break iterator of ICU does; a dictionary given to
-[TextLayoutOptions.LineBreakDictionary](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.LineBreakDictionary) replaces them.
+A [LineBreakDictionary](cref:Meziantou.Framework.LineBreakDictionary) segments text with its own rule, described in [Line breaking](08-LineBreaking.md#how-the-words-are-chosen): its breaks are close to the ones of the engines below, but not always the same. The text layout of [Meziantou.Framework.Imaging](../Imaging/08-Text/04-TextLayout.md#hyphenation-and-scripts-without-spaces) uses the engines by default, and breaks its lines as the line break iterator of ICU does; a dictionary given to [TextLayoutOptions.LineBreakDictionary](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.LineBreakDictionary) replaces them.
 
 ## Find the words of a run
 
-An engine finds the words inside a run of the characters it handles ([Handles](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Handles)). The positions it writes are where the
-words start, other than the start of the run:
+An engine finds the words inside a run of the characters it handles ([Handles](cref:Meziantou.Framework.IcuDictionaryBreakEngine.Handles)). The positions it writes are where the words start, other than the start of the run:
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Dictionaries.Tests/IcuDictionaryTests.cs;region=IcuDictionaryBreakEngine_FindBreaks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -57,9 +48,7 @@ Assert.Equal([4, 7, 11, 14], breaks[..count].ToArray());
 ```
 <!-- endref -->
 
-The engines do not find the runs: apply the rules of your segmentation, such as the word or line breaking rules of
-Unicode, and give each run of the characters of an engine to that engine. [IcuDictionaryBreakEngine.GetEngine](cref:Meziantou.Framework.IcuDictionaryBreakEngine.GetEngine) returns
-the engine of a character, or `null`:
+The engines do not find the runs: apply the rules of your segmentation, such as the word or line breaking rules of Unicode, and give each run of the characters of an engine to that engine. [IcuDictionaryBreakEngine.GetEngine](cref:Meziantou.Framework.IcuDictionaryBreakEngine.GetEngine) returns the engine of a character, or `null`:
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Dictionaries.Tests/IcuDictionaryTests.cs;region=IcuDictionaryBreakEngine_Segment;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -110,8 +99,7 @@ The engines are stateless and can be used by several threads at the same time.
 
 ## Word lists
 
-[IcuWordDictionary.Get](cref:Meziantou.Framework.IcuWordDictionary.Get) gives the list of a language. A list is loaded the first time it is used: an application that
-only segments Thai text only loads the Thai list.
+[IcuWordDictionary.Get](cref:Meziantou.Framework.IcuWordDictionary.Get) gives the list of a language. A list is loaded the first time it is used: an application that only segments Thai text only loads the Thai list.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Dictionaries.Tests/IcuDictionaryTests.cs;region=IcuWordDictionary_Contains;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -126,11 +114,8 @@ Assert.True(cost > 0);
 ```
 <!-- endref -->
 
-The lists take about 2.7 MB in the assembly, and about 1.9 MB once compressed, as in the package. A list is read where
-the assembly is loaded: it is not decompressed or copied, so it takes no memory of its own.
+The lists take about 2.7 MB in the assembly, and about 1.9 MB once compressed, as in the package. A list is read where the assembly is loaded: it is not decompressed or copied, so it takes no memory of its own.
 
 ## Licenses
 
-The word lists and the engines are under the Unicode License v3, and the lists of Chinese and Japanese, Lao and Burmese
-have additional notices: the `THIRD-PARTY-NOTICES.md` file of the package has them. [IcuWordDictionary.IcuVersion](cref:Meziantou.Framework.IcuWordDictionary.IcuVersion)
-gives the version of the data.
+The word lists and the engines are under the Unicode License v3, and the lists of Chinese and Japanese, Lao and Burmese have additional notices: the `THIRD-PARTY-NOTICES.md` file of the package has them. [IcuWordDictionary.IcuVersion](cref:Meziantou.Framework.IcuWordDictionary.IcuVersion) gives the version of the data.

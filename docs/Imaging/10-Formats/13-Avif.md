@@ -3,9 +3,7 @@ title: AVIF
 description: Read and write AVIF images and image sequences, lossless or lossy, at 8, 10 or 12 bits.
 ---
 
-AVIF stores AV1-coded images in the HEIF container: still images, image sequences (animations), alpha, 10 and 12-bit
-samples and HDR color descriptions. The library has its own AV1 decoder and encoder. [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder) is **lossless by
-default**, which makes large files from photos: choose lossy compression for them.
+AVIF stores AV1-coded images in the HEIF container: still images, image sequences (animations), alpha, 10 and 12-bit samples and HDR color descriptions. The library has its own AV1 decoder and encoder. [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder) is **lossless by default**, which makes large files from photos: choose lossy compression for them.
 
 ## What is read and written
 
@@ -18,13 +16,11 @@ default**, which makes large files from photos: choose lossy compression for the
 | Metadata | ICC profile, EXIF, XMP, CICP color description, content light level, mastering display, pixel aspect ratio | The same |
 | Gain maps | Listed and rendered by [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) | With [GainMap](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.GainMap), next to a still image |
 
-8-bit files load as [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) with alpha, or [Gray8](cref:Meziantou.Framework.Imaging.Gray8); 10 and 12-bit files load as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) or
-[Gray16](cref:Meziantou.Framework.Imaging.Gray16), their samples scaled to 16 bits exactly. Premultiplied colors are converted to straight alpha.
+8-bit files load as [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) with alpha, or [Gray8](cref:Meziantou.Framework.Imaging.Gray8); 10 and 12-bit files load as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) or [Gray16](cref:Meziantou.Framework.Imaging.Gray16), their samples scaled to 16 bits exactly. Premultiplied colors are converted to straight alpha.
 
 ## Load an AVIF file
 
-The orientation of the file (`irot` and `imir`) is reported in `Metadata.Orientation`, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient)
-to rotate the pixels. The color description is a label, like an ICC profile:
+The orientation of the file (`irot` and `imir`) is reported in `Metadata.Orientation`, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to rotate the pixels. The color description is a label, like an ICC profile:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_LoadAvif;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -74,8 +70,7 @@ public static void SaveAvif(string photoPath, string avifPath, string losslessPa
 ```
 <!-- endref -->
 
-- Lossless output codes the RGB samples as they are (4:4:4), and gray images as monochrome: every sample is decoded back
-  exactly. Lossy output codes YCbCr samples, 4:2:0 by default.
+- Lossless output codes the RGB samples as they are (4:4:4), and gray images as monochrome: every sample is decoded back exactly. Lossy output codes YCbCr samples, 4:2:0 by default.
 - Alpha is always stored losslessly, as a separate image. An image whose pixels are all opaque has none.
 - An animation is written as an image sequence with its exact durations and its play count.
 
@@ -101,45 +96,19 @@ public static void SaveAvif(string photoPath, string avifPath, string losslessPa
 
 ## Encoding time
 
-Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.Effort) encodes faster, with larger files. The effort 9
-is for the smallest lossy still images, such as images encoded once and downloaded many times: it takes
-much longer than the effort 8. The gain is the largest for comics, drawings and screenshots, whose repeated parts it copies.
-With 4:2:0 or 4:2:2 output, it also keeps the colors at sharp edges better, in particular for an image that comes from a JPEG
-file with subsampled chroma. A large still image with
-[GridTileSize](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.GridTileSize) (512 x 512 is a common tile size) is coded tile by tile, with bounded memory; with
-[ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, the tiles are coded concurrently and the file is identical. Lossy
-output can show the edges of the tiles.
+Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.Effort) encodes faster, with larger files. The effort 9 is for the smallest lossy still images, such as images encoded once and downloaded many times: it takes much longer than the effort 8. The gain is the largest for comics, drawings and screenshots, whose repeated parts it copies. With 4:2:0 or 4:2:2 output, it also keeps the colors at sharp edges better, in particular for an image that comes from a JPEG file with subsampled chroma. A large still image with [GridTileSize](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.GridTileSize) (512 x 512 is a common tile size) is coded tile by tile, with bounded memory; with [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, the tiles are coded concurrently and the file is identical. Lossy output can show the edges of the tiles.
 
-`AutoTiling` splits each frame into up to 8 AV1 tiles of at least 512 x 512 pixels (4x2 tiles for 3840 x 2160), which
-the workers of [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) encode at once, and which the decoder decodes at once. The
-layout depends on the size of the image only, so the file is the same whatever the number of workers. The tiles cost
-size even with one worker: on a 3840 x 2160 photo, the file is 0.3% larger at the default effort (0.6% at effort 0,
-0.04% losslessly); with 8 workers it is encoded about 6.5 times faster (2 times at effort 0) and decoded about 1.9 times
-faster.
+`AutoTiling` splits each frame into up to 8 AV1 tiles of at least 512 x 512 pixels (4x2 tiles for 3840 x 2160), which the workers of [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) encode at once, and which the decoder decodes at once. The layout depends on the size of the image only, so the file is the same whatever the number of workers. The tiles cost size even with one worker: on a 3840 x 2160 photo, the file is 0.3% larger at the default effort (0.6% at effort 0, 0.04% losslessly); with 8 workers it is encoded about 6.5 times faster (2 times at effort 0) and decoded about 1.9 times faster.
 
 ## Pitfalls
 
 - `Save("photo.avif")` is lossless: pass an [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder) with `Compression = AvifCompression.Lossy` for photos.
 - AVIF stores at most 12 bits: [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and [Gray16](cref:Meziantou.Framework.Imaging.Gray16) images throw unless [BitDepth](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.BitDepth) or [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.AllowBitDepthReduction) is set.
-- An image sequence needs a seekable destination and a known frame count ([ImageWriterOptions.ExpectedFrameCount](cref:Meziantou.Framework.Imaging.ImageWriterOptions.ExpectedFrameCount) for
-  a writer), because the index of the images is written last. A still image goes to any stream.
+- An image sequence needs a seekable destination and a known frame count ([ImageWriterOptions.ExpectedFrameCount](cref:Meziantou.Framework.Imaging.ImageWriterOptions.ExpectedFrameCount) for a writer), because the index of the images is written last. A still image goes to any stream.
 - An image sequence of one image cannot store animation settings: it is read back as a still image.
-- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) skips the tiles of a grid that an area does not need. An image
-  that is not a grid is decoded down to the rows of superblocks that the area and a margin of 64 pixels need, and its AV1
-  tiles far from the area are skipped (except those whose loop restoration reaches it); an image of several layers is
-  decoded whole before the area is kept. See
-  [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
+- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) skips the tiles of a grid that an area does not need. An image that is not a grid is decoded down to the rows of superblocks that the area and a margin of 64 pixels need, and its AV1 tiles far from the area are skipped (except those whose loop restoration reaches it); an image of several layers is decoded whole before the area is kept. See [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
 - A side is at most 65,536 pixels (65,535 for an image sequence), and a still image at most 4 GiB.
-- An image built from other images (an overlay, or a grid of derived images) builds a canvas for each use of each of
-  its images, and for each rotation, mirroring or crop of one of them. These canvases, and the coded images, count toward
-  [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels), so such an image needs more than its own pixels.
-- A file without a `colr` box takes its color description from the AV1 bitstream: from the last sequence header before
-  the first frame, the one the image is decoded with, when a bitstream repeats it. A header-only identification reads
-  only the first bytes of the bitstream: when they end before the first frame, the color description and the color
-  model are unknown, never guessed. A full identification or a load reads the whole sequence header, and returns its
-  color description when it has one.
-- The decoder presents the primary image, or the sequence of a file with the `avis` brand. The thumbnails, depth maps
-  and gain maps are listed by [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection), which decodes them on request and renders the HDR version of a
-  photo with a gain map (see [Color management](../09-Color/03-ColorManagement.md)).
-- What the decoder rejects (such as images built from images of several color descriptions) is listed in
-  [Limitations](../12-Limitations.md).
+- An image built from other images (an overlay, or a grid of derived images) builds a canvas for each use of each of its images, and for each rotation, mirroring or crop of one of them. These canvases, and the coded images, count toward [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels), so such an image needs more than its own pixels.
+- A file without a `colr` box takes its color description from the AV1 bitstream: from the last sequence header before the first frame, the one the image is decoded with, when a bitstream repeats it. A header-only identification reads only the first bytes of the bitstream: when they end before the first frame, the color description and the color model are unknown, never guessed. A full identification or a load reads the whole sequence header, and returns its color description when it has one.
+- The decoder presents the primary image, or the sequence of a file with the `avis` brand. The thumbnails, depth maps and gain maps are listed by [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection), which decodes them on request and renders the HDR version of a photo with a gain map (see [Color management](../09-Color/03-ColorManagement.md)).
+- What the decoder rejects (such as images built from images of several color descriptions) is listed in [Limitations](../12-Limitations.md).

@@ -3,8 +3,7 @@ title: Modifying documents
 description: Create, change, move and remove nodes, edit the attributes and the classes, and listen to events.
 ---
 
-The DOM methods change the tree as in a browser. A document parsed by [HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) and a page loaded in a
-browsing context are changed the same way.
+The DOM methods change the tree as in a browser. A document parsed by [HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) and a page loaded in a browsing context are changed the same way.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=WebPlatform_UpdateDom;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -61,11 +60,7 @@ Assert.Equal("""<ul><li><a href=/a>A</a><li><li><a href=/c class=important data-
 
 ## Create elements
 
-[Document.CreateElement\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement) creates the HTML element of an element interface: [CreateElement\<HtmlAnchorElement\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement)
-creates an `a` element. Some interfaces belong to several elements ([HtmlHeadingElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlHeadingElement) is `h1` to `h6`,
-[HtmlTableCellElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlTableCellElement) is `td` and `th`): [CreateElement\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement) throws an `InvalidOperationException` for them, so give the
-name with `CreateElement<HtmlHeadingElement>("h2")`. `CreateElement(name)` and `CreateElementNS(namespace, name)` work as
-in a browser, and [CreateTextNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateTextNode) and [CreateComment](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateComment) create the other nodes.
+[Document.CreateElement\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement) creates the HTML element of an element interface: [CreateElement\<HtmlAnchorElement\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement) creates an `a` element. Some interfaces belong to several elements ([HtmlHeadingElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlHeadingElement) is `h1` to `h6`, [HtmlTableCellElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlTableCellElement) is `td` and `th`): [CreateElement\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateElement) throws an `InvalidOperationException` for them, so give the name with `CreateElement<HtmlHeadingElement>("h2")`. `CreateElement(name)` and `CreateElementNS(namespace, name)` work as in a browser, and [CreateTextNode](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateTextNode) and [CreateComment](cref:Meziantou.Framework.WebPlatform.Dom.Document.CreateComment) create the other nodes.
 
 ## Insert, move and remove nodes
 
@@ -84,29 +79,18 @@ A node belongs to one place of one tree: appending a node that is already in the
 
 ## Attributes, classes and inline styles
 
-- [SetAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetAttribute), [RemoveAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.RemoveAttribute) and [ToggleAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.ToggleAttribute) change the attributes; the typed properties ([Href](cref:Meziantou.Framework.WebPlatform.Dom.HtmlAnchorElement.Href), [Id](cref:Meziantou.Framework.WebPlatform.Dom.Element.Id),
-  `Disabled`, `Value`...) reflect them.
+- [SetAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetAttribute), [RemoveAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.RemoveAttribute) and [ToggleAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.ToggleAttribute) change the attributes; the typed properties ([Href](cref:Meziantou.Framework.WebPlatform.Dom.HtmlAnchorElement.Href), [Id](cref:Meziantou.Framework.WebPlatform.Dom.Element.Id), `Disabled`, `Value`...) reflect them.
 - [ClassList](cref:Meziantou.Framework.WebPlatform.Dom.Element.ClassList) adds, removes, toggles and tests the classes; [Dataset](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Dataset) reads and writes the `data-*` attributes.
-- `Style.SetProperty(name, value)` and `Style.GetPropertyValue(name)` edit the `style` attribute, with the CSS syntax. See
-  [Typed values](../04-Css/04-TypedValues.md) to set values as objects.
+- `Style.SetProperty(name, value)` and `Style.GetPropertyValue(name)` edit the `style` attribute, with the CSS syntax. See [Typed values](../04-Css/04-TypedValues.md) to set values as objects.
 
 ## Events
 
-[AddEventListener](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.AddEventListener) takes a .NET callback, and [DispatchEvent](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) dispatches an event, with the capture and bubble phases of
-the DOM. [HtmlElement.Click()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Click) dispatches a click as `element.click()` does in a browser. To simulate a user (a mouse that
-moves and clicks at a position, the keys of the keyboard), use the input of the browsing context: see
-[User input](../05-LoadingPages/06-UserInput.md).
+[AddEventListener](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.AddEventListener) takes a .NET callback, and [DispatchEvent](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) dispatches an event, with the capture and bubble phases of the DOM. [HtmlElement.Click()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Click) dispatches a click as `element.click()` does in a browser. To simulate a user (a mouse that moves and clicks at a position, the keys of the keyboard), use the input of the browsing context: see [User input](../05-LoadingPages/06-UserInput.md).
 
-Without a browsing context, the events are dispatched synchronously, but nothing is queued: the callbacks of the mutation
-observers are not invoked ([MutationObserver.TakeRecords()](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserver.TakeRecords) still returns the records) and the `load` events are not fired.
+Without a browsing context, the events are dispatched synchronously, but nothing is queued: the callbacks of the mutation observers are not invoked ([MutationObserver.TakeRecords()](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserver.TakeRecords) still returns the records) and the `load` events are not fired.
 
-A mutation observer can also follow the `<template for>` elements that patch content while they are parsed. Set
-[ActiveTemplateAttributeFilter](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserverInit.ActiveTemplateAttributeFilter) to the names of the template attributes to expose. The records of the parser then have
-the status of the template (`start`, `update`, `end` or `abort`) in [ActiveTemplateStatus](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateStatus), and its attributes in
-[ActiveTemplateAttributes](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateAttributes). These members are experimental (`WEBPLATEXP0003`).
+A mutation observer can also follow the `<template for>` elements that patch content while they are parsed. Set [ActiveTemplateAttributeFilter](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserverInit.ActiveTemplateAttributeFilter) to the names of the template attributes to expose. The records of the parser then have the status of the template (`start`, `update`, `end` or `abort`) in [ActiveTemplateStatus](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateStatus), and its attributes in [ActiveTemplateAttributes](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateAttributes). These members are experimental (`WEBPLATEXP0003`).
 
 ## Insert untrusted markup
 
-[InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml) and [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) keep everything, including the `script` elements and the event handler attributes:
-they are for trusted markup. To insert markup that comes from users, use [SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), which removes everything that can run
-scripts: see [Sanitizing HTML](06-SanitizingHtml.md).
+[InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml) and [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) keep everything, including the `script` elements and the event handler attributes: they are for trusted markup. To insert markup that comes from users, use [SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), which removes everything that can run scripts: see [Sanitizing HTML](06-SanitizingHtml.md).

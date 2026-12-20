@@ -3,9 +3,7 @@ title: Display names
 description: Get the names of languages, regions, scripts and calendars in any language, as Intl.DisplayNames does.
 ---
 
-`Meziantou.Framework.Globalization.DisplayNames` gives the names of languages, regions, scripts and calendars in any
-language: "Germany" is "Allemagne" in French and "Deutschland" in German. `CultureInfo.DisplayName` only gives the name
-in the language of the user interface, and `RegionInfo` does not know every region.
+`Meziantou.Framework.Globalization.DisplayNames` gives the names of languages, regions, scripts and calendars in any language: "Germany" is "Allemagne" in French and "Deutschland" in German. `CultureInfo.DisplayName` only gives the name in the language of the user interface, and `RegionInfo` does not know every region.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Globalization.DisplayNames" />
 
@@ -23,22 +21,16 @@ Assert.Equal("calendrier hébraïque", names.GetCalendarName("hebrew"));
 ```
 <!-- endref -->
 
-- [GetLanguageName](cref:Meziantou.Framework.Globalization.DisplayNames.GetLanguageName) takes a language tag, such as
-  `en-GB` or `zh-Hant`, or a `CultureInfo`.
-- [GetRegionName](cref:Meziantou.Framework.Globalization.DisplayNames.GetRegionName) takes a region code: two letters
-  (`DE`) or three digits (`419`, Latin America).
-- [GetScriptName](cref:Meziantou.Framework.Globalization.DisplayNames.GetScriptName) takes a script code of four letters
-  (`Cyrl`).
-- [GetCalendarName](cref:Meziantou.Framework.Globalization.DisplayNames.GetCalendarName) takes a calendar of the CLDR
-  (`gregorian`, `hebrew`, `islamic-civil`...).
+- [GetLanguageName](cref:Meziantou.Framework.Globalization.DisplayNames.GetLanguageName) takes a language tag, such as `en-GB` or `zh-Hant`, or a `CultureInfo`.
+- [GetRegionName](cref:Meziantou.Framework.Globalization.DisplayNames.GetRegionName) takes a region code: two letters (`DE`) or three digits (`419`, Latin America).
+- [GetScriptName](cref:Meziantou.Framework.Globalization.DisplayNames.GetScriptName) takes a script code of four letters (`Cyrl`).
+- [GetCalendarName](cref:Meziantou.Framework.Globalization.DisplayNames.GetCalendarName) takes a calendar of the CLDR (`gregorian`, `hebrew`, `islamic-civil`...).
 
-The codes are not case-sensitive. The methods throw an `ArgumentException` when a code is not well-formed, such as a
-region code of three letters.
+The codes are not case-sensitive. The methods throw an `ArgumentException` when a code is not well-formed, such as a region code of three letters.
 
 ## Options
 
-The [LanguageDisplay](cref:Meziantou.Framework.Globalization.LanguageDisplay) selects how a language with a region is
-named, and the [DisplayNameStyle](cref:Meziantou.Framework.Globalization.DisplayNameStyle) the length of the names:
+The [LanguageDisplay](cref:Meziantou.Framework.Globalization.LanguageDisplay) selects how a language with a region is named, and the [DisplayNameStyle](cref:Meziantou.Framework.Globalization.DisplayNameStyle) the length of the names:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.DisplayNames.Tests/DisplayNamesTests.cs;region=DisplayNames_Options;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,8 +43,7 @@ Assert.Equal("UK", DisplayNames.Get("en", DisplayNameStyle.Short).GetRegionName(
 
 ## Missing names
 
-The methods return `null` when the CLDR has no name for the code, instead of returning the code: choose your own
-fallback.
+The methods return `null` when the CLDR has no name for the code, instead of returning the code: choose your own fallback.
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.DisplayNames.Tests/DisplayNamesTests.cs;region=DisplayNames_Missing;format=md-fenced-code-block;dedent=true -->
 ```csharp

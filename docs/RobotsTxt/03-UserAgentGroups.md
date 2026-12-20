@@ -3,9 +3,7 @@ title: User-agent groups
 description: Find the group of directives that applies to a crawler, and how the parser splits a file into groups.
 ---
 
-A `robots.txt` file is a list of groups. Each group starts with one or more `User-agent` lines and holds the `Allow`,
-`Disallow` and `Crawl-delay` directives that apply to those agents. [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) and [GetCrawlDelay](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetCrawlDelay) first select the
-group of the user agent, then read it.
+A `robots.txt` file is a list of groups. Each group starts with one or more `User-agent` lines and holds the `Allow`, `Disallow` and `Crawl-delay` directives that apply to those agents. [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) and [GetCrawlDelay](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetCrawlDelay) first select the group of the user agent, then read it.
 
 ## Select the group of a crawler
 
@@ -41,15 +39,12 @@ Assert.Equal(["MyCrawler", "OtherCrawler"], group.UserAgents);
 ```
 <!-- endref -->
 
-- A group that names the user agent wins over the `*` group, wherever they are in the file. The comparison is
-  case-insensitive.
+- A group that names the user agent wins over the `*` group, wherever they are in the file. The comparison is case-insensitive.
 - The `*` group applies to every agent that no group names.
-- The user agent must equal a `User-agent` value: pass the product token of your crawler (`MyCrawler`), not the full
-  `User-Agent` header (`MyCrawler/2.1 (+https://example.com/bot)`), which matches no named group.
+- The user agent must equal a `User-agent` value: pass the product token of your crawler (`MyCrawler`), not the full `User-Agent` header (`MyCrawler/2.1 (+https://example.com/bot)`), which matches no named group.
 - [UserAgents](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.UserAgents) lists the agents a group applies to, and [Rules](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.Rules) and [CrawlDelay](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.CrawlDelay) hold its directives.
 
-[RobotsGroup.Matches](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.Matches) tells whether a group applies to a user agent, counting `*` as a match. To find the group that
-[IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) uses, call [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup): it is the one that prefers the exact match.
+[RobotsGroup.Matches](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.Matches) tells whether a group applies to a user agent, counting `*` as a match. To find the group that [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) uses, call [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup): it is the one that prefers the exact match.
 
 ## No matching group
 
@@ -94,10 +89,7 @@ Assert.False(robots.IsAllowed("MyCrawler", "/b/page"));
 ```
 <!-- endref -->
 
-[Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups) still holds the groups as they appear in the file. The merged group that [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns is a new
-instance: it lists the agents of every merged group, their rules in file order, and the first `Crawl-delay` of the
-merged groups. When a single group matches, [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns that instance of [Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups). The `*` groups are merged
-the same way.
+[Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups) still holds the groups as they appear in the file. The merged group that [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns is a new instance: it lists the agents of every merged group, their rules in file order, and the first `Crawl-delay` of the merged groups. When a single group matches, [GetGroup](cref:Meziantou.Framework.RobotsTxt.RobotsFile.GetGroup) returns that instance of [Groups](cref:Meziantou.Framework.RobotsTxt.RobotsFile.Groups). The `*` groups are merged the same way.
 
 ## Where a group starts and ends
 
@@ -125,7 +117,6 @@ Assert.True(robots.IsAllowed("MyCrawler", "/tmp/page"));
 
 - Consecutive `User-agent` lines share one group.
 - A `User-agent` line that follows an `Allow`, `Disallow` or `Crawl-delay` line starts a new group.
-- A blank line ends the group. A line that holds only a comment does not, so a comment between a `User-agent` line
-  and its rules keeps them together.
+- A blank line ends the group. A line that holds only a comment does not, so a comment between a `User-agent` line and its rules keeps them together.
 - Rules before the first `User-agent` line belong to no group and are ignored.
 - `Sitemap` lines and unknown directives do not end a group.

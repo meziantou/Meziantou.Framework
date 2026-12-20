@@ -5,8 +5,7 @@ description: Declare namespaces, classes, structs, records, interfaces, enums, d
 
 ## Compilation units and namespaces
 
-A [CompilationUnit](cref:Meziantou.Framework.CodeDom.CompilationUnit) is a file. It contains `using` directives, namespaces and types. A [NamespaceDeclaration](cref:Meziantou.Framework.CodeDom.NamespaceDeclaration) can also
-have its own `using` directives and nested namespaces:
+A [CompilationUnit](cref:Meziantou.Framework.CodeDom.CompilationUnit) is a file. It contains `using` directives, namespaces and types. A [NamespaceDeclaration](cref:Meziantou.Framework.CodeDom.NamespaceDeclaration) can also have its own `using` directives and nested namespaces:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CompilationUnit_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,8 +45,7 @@ Assert.Contains("class MyClass", code);
 | [EnumerationDeclaration](cref:Meziantou.Framework.CodeDom.EnumerationDeclaration) | An enum, with its [BaseType](cref:Meziantou.Framework.CodeDom.EnumerationDeclaration.BaseType) and its [EnumerationMember](cref:Meziantou.Framework.CodeDom.EnumerationMember) items. |
 | [DelegateDeclaration](cref:Meziantou.Framework.CodeDom.DelegateDeclaration) | A delegate, with its return type and arguments. |
 
-Every type has [Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) and [CustomAttributes](cref:Meziantou.Framework.CodeDom.TypeDeclaration.CustomAttributes). Classes, structs, records and interfaces have [Members](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Members), generic
-[Parameters](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Parameters) and the interfaces they [Implements](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Implements):
+Every type has [Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) and [CustomAttributes](cref:Meziantou.Framework.CodeDom.TypeDeclaration.CustomAttributes). Classes, structs, records and interfaces have [Members](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Members), generic [Parameters](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Parameters) and the interfaces they [Implements](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Implements):
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=ClassDeclaration_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -112,8 +110,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) is a flags enum: combine the values with `|`, such as `Modifiers.Public | Modifiers.Static |
-Modifiers.Partial`.
+[Modifiers](cref:Meziantou.Framework.CodeDom.Modifiers) is a flags enum: combine the values with `|`, such as `Modifiers.Public | Modifiers.Static | Modifiers.Partial`.
 
 ### Enums and delegates
 
@@ -150,8 +147,7 @@ Assert.Equal("""
 
 ### Generic types
 
-A [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) added to [Parameters](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Parameters) declares a type parameter. It converts to a type reference, so it can be used
-as the type of a member:
+A [TypeParameter](cref:Meziantou.Framework.CodeDom.TypeParameter) added to [Parameters](cref:Meziantou.Framework.CodeDom.ClassOrStructDeclaration.Parameters) declares a type parameter. It converts to a type reference, so it can be used as the type of a member:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=InterfaceDeclaration_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -166,9 +162,7 @@ Assert.Contains("Get();", code);
 ```
 <!-- endref -->
 
-The [Constraints](cref:Meziantou.Framework.CodeDom.TypeParameter.Constraints) of a type parameter accept the `class`, `struct`, `unmanaged`, `new()` and base type constraints
-([ClassTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.ClassTypeParameterConstraint), [ValueTypeTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.ValueTypeTypeParameterConstraint), [UnmanagedTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.UnmanagedTypeParameterConstraint),
-[ConstructorParameterConstraint](cref:Meziantou.Framework.CodeDom.ConstructorParameterConstraint) and [BaseTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.BaseTypeParameterConstraint)).
+The [Constraints](cref:Meziantou.Framework.CodeDom.TypeParameter.Constraints) of a type parameter accept the `class`, `struct`, `unmanaged`, `new()` and base type constraints ([ClassTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.ClassTypeParameterConstraint), [ValueTypeTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.ValueTypeTypeParameterConstraint), [UnmanagedTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.UnmanagedTypeParameterConstraint), [ConstructorParameterConstraint](cref:Meziantou.Framework.CodeDom.ConstructorParameterConstraint) and [BaseTypeParameterConstraint](cref:Meziantou.Framework.CodeDom.BaseTypeParameterConstraint)).
 
 ## Members
 
@@ -232,8 +226,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-A property accessor is a [PropertyAccessorDeclaration](cref:Meziantou.Framework.CodeDom.PropertyAccessorDeclaration). A statement converts to an accessor, and an accessor without
-statements is written as an auto-implemented accessor (`get;`):
+A property accessor is a [PropertyAccessorDeclaration](cref:Meziantou.Framework.CodeDom.PropertyAccessorDeclaration). A statement converts to an accessor, and an accessor without statements is written as an auto-implemented accessor (`get;`):
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=PropertyDeclaration_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -261,8 +254,7 @@ Assert.Equal("""
 
 ## Attributes
 
-A [CustomAttribute](cref:Meziantou.Framework.CodeDom.CustomAttribute) has a type and [Arguments](cref:Meziantou.Framework.CodeDom.CustomAttribute.Arguments). A [CustomAttributeArgument](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument) with a [PropertyName](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument.PropertyName) is a named argument.
-Add attributes to the `CustomAttributes` collection of a type, a member, an argument or an accessor:
+A [CustomAttribute](cref:Meziantou.Framework.CodeDom.CustomAttribute) has a type and [Arguments](cref:Meziantou.Framework.CodeDom.CustomAttribute.Arguments). A [CustomAttributeArgument](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument) with a [PropertyName](cref:Meziantou.Framework.CodeDom.CustomAttributeArgument.PropertyName) is a named argument. Add attributes to the `CustomAttributes` collection of a type, a member, an argument or an accessor:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeDom.Tests/CSharpCodeGeneratorTests.cs;region=CustomAttribute_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -14,8 +14,7 @@ The engine does not wrap .NET objects by reflection: you decide what the scripts
 
 ## Generate the class with [JsExport]
 
-Mark a `partial` class with [JsExportAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsExportAttribute). The package contains a source generator that writes its
-JavaScript class at build time: the code uses no reflection, so it works in trimmed and Native AOT applications.
+Mark a `partial` class with [JsExportAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsExportAttribute). The package contains a source generator that writes its JavaScript class at build time: the code uses no reflection, so it works in trimmed and Native AOT applications.
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportClassDeclaration;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -54,8 +53,7 @@ public sealed partial class Counter
 ```
 <!-- endref -->
 
-The generator adds a static `JsClass` property to the class. [GetClass](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.GetClass) creates the constructor of the class in a
-realm, the first time it is called, and returns the same constructor afterward:
+The generator adds a static `JsClass` property to the class. [GetClass](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.GetClass) creates the constructor of the class in a realm, the first time it is called, and returns the same constructor afterward:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_ExportClass;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,25 +90,16 @@ Assert.True(realm.Execute("sameCounter === counter").AsBoolean());
 
 The members of the JavaScript class:
 
-- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new`
-  throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). An abstract class,
-  or a class without public constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its
-  objects can be returned to them.
-- The public instance methods are methods of the prototype, and the public instance properties and fields are
-  accessors of the prototype: a read-only property, an `init` property or a `readonly` field has no setter. As for the
-  members of a JavaScript class, they are not enumerable.
+- The public constructor is the constructor of the class: the scripts call it with `new`, and a call without `new` throws a `TypeError`. With several public constructors, mark one with [JsConstructorAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsConstructorAttribute). An abstract class, or a class without public constructor, cannot be created by the scripts (`new` throws a `TypeError`), but its objects can be returned to them.
+- The public instance methods are methods of the prototype, and the public instance properties and fields are accessors of the prototype: a read-only property, an `init` property or a `readonly` field has no setter. As for the members of a JavaScript class, they are not enumerable.
 - The public static members are properties of the constructor.
-- The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`).
-  [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member. `ToString`,
-  `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
+- The names are converted to camelCase (`IncrementLaterAsync` is `incrementLaterAsync`). [JsNameAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsNameAttribute) sets another name, and [JsIgnoreAttribute](cref:Meziantou.Framework.JavaScriptEngine.JsIgnoreAttribute) hides a member. `ToString`, `Equals` and `GetHashCode` are exposed only with `[JsName]`, as `toString` in the example.
 - The indexers, the operators, the events and the write-only properties are not exposed.
-- The scripts can extend the class with `extends`, and a method called with another `this`
-  (`Counter.prototype.increment.call({})`) throws a `TypeError`.
+- The scripts can extend the class with `extends`, and a method called with another `this` (`Counter.prototype.increment.call({})`) throws a `TypeError`.
 
 ### Arguments and results
 
-The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToDotNet) converts them, and the results as
-[FromDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.FromDotNet) does. See [Converting .NET values](08-DotNetValues.md).
+The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToDotNet) converts them, and the results as [FromDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.FromDotNet) does. See [Converting .NET values](08-DotNetValues.md).
 
 | .NET type | Argument | Result |
 | --- | --- | --- |
@@ -123,12 +112,9 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 | `Task<T>`, `ValueTask<T>` | | a promise of the result |
 | [JsRealm](cref:Meziantou.Framework.JavaScriptEngine.JsRealm) | the realm of the function | |
 
-- A missing argument is `undefined`. A parameter that has a default value gets it when the argument is missing or
-  `undefined`. The `length` of a function counts the parameters before the first one that has a default value.
-- A parameter whose type is a reference type that is not nullable (`string`, not `string?`) requires a value:
-  `undefined` and `null` throw a `TypeError`.
-- An argument that cannot be converted throws a `TypeError` or a `RangeError` to the script, which can catch it. An
-  exception thrown by the .NET code is not a JavaScript error: throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) to throw an error to the script.
+- A missing argument is `undefined`. A parameter that has a default value gets it when the argument is missing or `undefined`. The `length` of a function counts the parameters before the first one that has a default value.
+- A parameter whose type is a reference type that is not nullable (`string`, not `string?`) requires a value: `undefined` and `null` throw a `TypeError`.
+- An argument that cannot be converted throws a `TypeError` or a `RangeError` to the script, which can catch it. An exception thrown by the .NET code is not a JavaScript error: throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) to throw an error to the script.
 - A `JsRealm` parameter is not an argument of the script: it receives the realm of the function, to create objects.
 - A promise settles when the host runs the jobs of the engine. See [Async code and promises](../06-AsyncAndPromises.md).
 
@@ -136,11 +122,8 @@ The arguments are converted as [ToDotNet\<T\>](cref:Meziantou.Framework.JavaScri
 
 The JavaScript object of a .NET object is a [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) whose [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) is the .NET object.
 
-- [FromDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.FromDotNet) converts an object of an exported class to its JavaScript object, and the results of the
-  members do the same: a realm always gives the same JavaScript object for the same .NET object, including the object
-  that a script created with `new`.
-- [ToDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToDotNet) converts the JavaScript object back to the .NET object. The typed functions of
-  [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction) accept the exported classes too.
+- [FromDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.FromDotNet) converts an object of an exported class to its JavaScript object, and the results of the members do the same: a realm always gives the same JavaScript object for the same .NET object, including the object that a script created with `new`.
+- [ToDotNet](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToDotNet) converts the JavaScript object back to the .NET object. The typed functions of [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction) accept the exported classes too.
 - The prototype of the object is the prototype of the class of its runtime type.
 
 ### Static classes
@@ -189,15 +172,11 @@ Assert.Equal("TypeError: A value is required: undefined cannot be converted", re
 ```
 <!-- endref -->
 
-The `Name` of the attribute is the name of the class, or the `Symbol.toStringTag` of the object of a static class
-(`[object App]`).
+The `Name` of the attribute is the name of the class, or the `Symbol.toStringTag` of the object of a static class (`[object App]`).
 
 ### Inheritance
 
-A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of
-the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an
-override runs when a script calls the method of the base class. The public members of the base classes that are not
-exported are members of the derived class: an override with `[JsName]` gives such a member its JavaScript name.
+A class derived from an exported class can be exported too. Its constructor and its prototype inherit from the ones of the base class, so `instanceof` works, and the methods of the base class are defined once, on the base prototype: an override runs when a script calls the method of the base class. The public members of the base classes that are not exported are members of the derived class: an override with `[JsName]` gives such a member its JavaScript name.
 
 ### Build errors
 
@@ -214,9 +193,7 @@ The generator reports what it cannot expose as a build error:
 
 ## Expose a class by hand
 
-Writing the binding yourself lets the JavaScript API differ from the .NET API. A JavaScript class is a constructor
-whose `prototype` property holds the methods of its instances. Each instance is a
-[JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) whose [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) is the .NET object:
+Writing the binding yourself lets the JavaScript API differ from the .NET API. A JavaScript class is a constructor whose `prototype` property holds the methods of its instances. Each instance is a [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) whose [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) is the .NET object:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_ExposeClass;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -260,18 +237,14 @@ Assert.Equal("TypeError", realm.Execute("try { TextBuilder.prototype.append.call
 ```
 <!-- endref -->
 
-- `realm.CreateConstructor` creates a function that the scripts can call with `new`. Its delegate receives
-  `newTarget`: null for a call without `new`, otherwise the constructor that `new` was applied to.
-- The constructor has no `prototype` property: define it, and the `constructor` property of the prototype, with the
-  attributes of a JavaScript class.
+- `realm.CreateConstructor` creates a function that the scripts can call with `new`. Its delegate receives `newTarget`: null for a call without `new`, otherwise the constructor that `new` was applied to.
+- The constructor has no `prototype` property: define it, and the `constructor` property of the prototype, with the attributes of a JavaScript class.
 - Creating the instance with the prototype of `newTarget` lets the scripts extend the class with `extends`.
-- The methods read the .NET object from `this`. A script can call them on any object
-  (`TextBuilder.prototype.append.call({})`), so they check `this` and throw a `TypeError` otherwise.
+- The methods read the .NET object from `this`. A script can call them on any object (`TextBuilder.prototype.append.call({})`), so they check `this` and throw a `TypeError` otherwise.
 
 ## Implement an object in .NET
 
-A class derived from [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) can override the internal methods of the object: how its properties are read,
-written, enumerated and deleted. This object exposes a dictionary, read on each access, as read-only properties:
+A class derived from [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) can override the internal methods of the object: how its properties are read, written, enumerated and deleted. This object exposes a dictionary, read on each access, as read-only properties:
 
 <!-- ref:../../../samples/Meziantou.Framework.JavaScriptEngine.Samples/ReadOnlyDictionaryObject.cs;region=JavaScriptEngine_ReadOnlyDictionaryObject;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -323,32 +296,14 @@ Assert.Equal("TypeError", realm.Execute("'use strict'; try { env.REGION = 'us'; 
 ```
 <!-- endref -->
 
-- The methods to override are the internal methods of the specification: [GetOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetOwnPropertyCore),
-  [DefineOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.DefineOwnPropertyCore), [HasPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.HasPropertyCore), [GetCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetCore), [SetCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.SetCore), [DeleteCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.DeleteCore), [OwnPropertyKeysCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OwnPropertyKeysCore),
-  [GetPrototypeOfCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetPrototypeOfCore), [SetPrototypeOfCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.SetPrototypeOfCore), [IsExtensibleCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.IsExtensibleCore) and [PreventExtensionsCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.PreventExtensionsCore). Their default
-  implementations are the ones of an ordinary object.
-- The ordinary versions stay available to an override: [OrdinaryGetOwnProperty](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryGetOwnProperty), [OrdinaryDefineOwnProperty](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryDefineOwnProperty),
-  [OrdinaryDelete](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryDelete) and [OrdinaryOwnPropertyKeys](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryOwnPropertyKeys).
-- The ordinary `[[Get]]`, `[[Set]]` and `[[HasProperty]]` use [GetOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetOwnPropertyCore): overriding it is often enough to
-  make a property readable.
+- The methods to override are the internal methods of the specification: [GetOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetOwnPropertyCore), [DefineOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.DefineOwnPropertyCore), [HasPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.HasPropertyCore), [GetCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetCore), [SetCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.SetCore), [DeleteCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.DeleteCore), [OwnPropertyKeysCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OwnPropertyKeysCore), [GetPrototypeOfCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetPrototypeOfCore), [SetPrototypeOfCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.SetPrototypeOfCore), [IsExtensibleCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.IsExtensibleCore) and [PreventExtensionsCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.PreventExtensionsCore). Their default implementations are the ones of an ordinary object.
+- The ordinary versions stay available to an override: [OrdinaryGetOwnProperty](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryGetOwnProperty), [OrdinaryDefineOwnProperty](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryDefineOwnProperty), [OrdinaryDelete](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryDelete) and [OrdinaryOwnPropertyKeys](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.OrdinaryOwnPropertyKeys).
+- The ordinary `[[Get]]`, `[[Set]]` and `[[HasProperty]]` use [GetOwnPropertyCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.GetOwnPropertyCore): overriding it is often enough to make a property readable.
 - Set [HasCallInternalMethod](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.HasCallInternalMethod) and override [CallCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.CallCore) to make the object callable (it is then not a constructor).
-- Set [RejectsPrivateElements](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.RejectsPrivateElements) to forbid the private fields, methods and accessors of the classes on the object,
-  as a browser does for its `WindowProxy` and `Location` objects: a class whose constructor returns the object (from a
-  base class) then throws a `TypeError` instead of adding its `#private` elements to it.
-- Call [InitializeErrorData](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.InitializeErrorData) to make the object an error, as the `DOMException` of a browser: `Error.isError` returns
-  true for it, and `Error.prototype.stack` returns the stack trace of the code that ran when you called the method.
-  The argument is the first line of the stack trace, such as `SyntaxError: The value is invalid`.
-- A derived class that overrides none of the methods that read or write properties can pass
-  `hasOrdinaryInternalMethods: true` to the protected constructor: the engine then uses the fast paths of the ordinary
-  objects for its properties.
-- A derived class whose overrides only change the properties whose key is an array index, such as a list that exposes its
-  items as `list[0]`, `list[1]`..., can set [HasOrdinaryNonIndexProperties](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.HasOrdinaryNonIndexProperties) in its constructor: the engine
-  calls the overrides for the array indices only, and uses the fast paths and the inline caches of the ordinary objects
-  for the other properties (`list.length`, the methods of the prototype...). Its `GetPrototypeOfCore` and
-  `IsExtensibleCore` must be the default ones.
-- Override [TryGetIndexedValueCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.TryGetIndexedValueCore) too when such a list is read in loops: the engine reads an element with one
-  call, without its key or its descriptor, including in the array methods (`Array.prototype.indexOf.call(list, item)`)
-  that check that the element exists before they read it. It must agree with the other overrides and run no JavaScript
-  code.
+- Set [RejectsPrivateElements](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.RejectsPrivateElements) to forbid the private fields, methods and accessors of the classes on the object, as a browser does for its `WindowProxy` and `Location` objects: a class whose constructor returns the object (from a base class) then throws a `TypeError` instead of adding its `#private` elements to it.
+- Call [InitializeErrorData](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.InitializeErrorData) to make the object an error, as the `DOMException` of a browser: `Error.isError` returns true for it, and `Error.prototype.stack` returns the stack trace of the code that ran when you called the method. The argument is the first line of the stack trace, such as `SyntaxError: The value is invalid`.
+- A derived class that overrides none of the methods that read or write properties can pass `hasOrdinaryInternalMethods: true` to the protected constructor: the engine then uses the fast paths of the ordinary objects for its properties.
+- A derived class whose overrides only change the properties whose key is an array index, such as a list that exposes its items as `list[0]`, `list[1]`..., can set [HasOrdinaryNonIndexProperties](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.HasOrdinaryNonIndexProperties) in its constructor: the engine calls the overrides for the array indices only, and uses the fast paths and the inline caches of the ordinary objects for the other properties (`list.length`, the methods of the prototype...). Its `GetPrototypeOfCore` and `IsExtensibleCore` must be the default ones.
+- Override [TryGetIndexedValueCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.TryGetIndexedValueCore) too when such a list is read in loops: the engine reads an element with one call, without its key or its descriptor, including in the array methods (`Array.prototype.indexOf.call(list, item)`) that check that the element exists before they read it. It must agree with the other overrides and run no JavaScript code.
 
 A [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) with a [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) keeps the .NET object alive as long as the scripts reference the JavaScript object.

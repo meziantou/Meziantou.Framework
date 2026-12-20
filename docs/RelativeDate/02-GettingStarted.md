@@ -9,9 +9,7 @@ Add the `Meziantou.Framework.RelativeDate` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.RelativeDate" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;` and
-`using System.Globalization;`. They check their results with assertions such as `Assert.Equal`, which show what each
-call returns.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;` and `using System.Globalization;`. They check their results with assertions such as `Assert.Equal`, which show what each call returns.
 
 ## Format a date
 
@@ -29,13 +27,9 @@ Assert.Equal("il y a 5 minutes", relativeDateInFrench);
 ```
 <!-- endref -->
 
-`ToString(format, formatProvider)` takes the culture of the text as its format provider. Without a provider (`null`, or
-[ToString()](cref:Meziantou.Framework.RelativeDate.ToString)), the text uses `CultureInfo.CurrentUICulture`, the culture of the user interface, and not
-`CultureInfo.CurrentCulture`. The only formats are `null`, an empty string and `"G"`, which all give the same text;
-any other format throws a `FormatException`.
+`ToString(format, formatProvider)` takes the culture of the text as its format provider. Without a provider (`null`, or [ToString()](cref:Meziantou.Framework.RelativeDate.ToString)), the text uses `CultureInfo.CurrentUICulture`, the culture of the user interface, and not `CultureInfo.CurrentCulture`. The only formats are `null`, an empty string and `"G"`, which all give the same text; any other format throws a `FormatException`.
 
-[RelativeDate](cref:Meziantou.Framework.RelativeDate) implements `IFormattable`, so `string.Format` and interpolated strings with a culture pass that culture
-to it. See [Languages and custom texts](04-LanguagesAndCustomTexts.md).
+[RelativeDate](cref:Meziantou.Framework.RelativeDate) implements `IFormattable`, so `string.Format` and interpolated strings with a culture pass that culture to it. See [Languages and custom texts](04-LanguagesAndCustomTexts.md).
 
 ## Dates and their kind
 
@@ -60,21 +54,16 @@ Assert.Throws<ArgumentException>(() => _ = RelativeDate.Get(unspecified, timePro
 <!-- endref -->
 
 - A `DateTimeOffset` is an instant, whatever its offset.
-- A `DateTime` must have the `Utc` or the `Local` kind. A local `DateTime` is read in the local time zone of the time
-  provider (`TimeZoneInfo.Local` with the system time provider).
-  - A local time that a clock change repeats keeps its occurrence when the time zone is the system one: the value
-    `ToLocalTime` returns gives the instant it was made from. In another time zone, it is read in standard time.
+- A `DateTime` must have the `Utc` or the `Local` kind. A local `DateTime` is read in the local time zone of the time provider (`TimeZoneInfo.Local` with the system time provider).
+  - A local time that a clock change repeats keeps its occurrence when the time zone is the system one: the value `ToLocalTime` returns gives the instant it was made from. In another time zone, it is read in standard time.
   - A local time that a clock change skips is read with the UTC offset in effect just before the change.
-- A `DateTime` with the `Unspecified` kind throws an `ArgumentException`. Dates read from a database or parsed from
-  text often have this kind: call `DateTime.SpecifyKind` with the kind they really have before you pass them.
+- A `DateTime` with the `Unspecified` kind throws an `ArgumentException`. Dates read from a database or parsed from text often have this kind: call `DateTime.SpecifyKind` with the kind they really have before you pass them.
 
-Two [RelativeDate](cref:Meziantou.Framework.RelativeDate) values are equal, and compare, by their instant. They implement `IComparable<RelativeDate>` and the
-comparison operators, so you can sort them.
+Two [RelativeDate](cref:Meziantou.Framework.RelativeDate) values are equal, and compare, by their instant. They implement `IComparable<RelativeDate>` and the comparison operators, so you can sort them.
 
 ## Use a time provider
 
-By default, now is `TimeProvider.System`. Pass another `TimeProvider` to [RelativeDate.Get](cref:Meziantou.Framework.RelativeDate.Get) to control the clock, for
-instance a `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package in a test:
+By default, now is `TimeProvider.System`. Pass another `TimeProvider` to [RelativeDate.Get](cref:Meziantou.Framework.RelativeDate.Get) to control the clock, for instance a `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package in a test:
 
 <!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,8 +87,7 @@ Assert.Equal("in 3 days", futureDate.ToString(null, CultureInfo.InvariantCulture
 ```
 <!-- endref -->
 
-In an application, pass the `TimeProvider` that the rest of the code uses, often the one registered in dependency
-injection, so the texts and the other time-dependent code agree on the current time.
+In an application, pass the `TimeProvider` that the rest of the code uses, often the one registered in dependency injection, so the texts and the other time-dependent code agree on the current time.
 
 ## Next steps
 

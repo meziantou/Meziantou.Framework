@@ -5,8 +5,7 @@ description: How tags flow through arithmetic, and how to tag the result and the
 
 ## Built-in arithmetic
 
-Built-in arithmetic on numbers keeps the tag, including on the numbers of the framework such as `Int128`, `Half`, and
-`BigInteger`. So `orderNumber + 1 == projectNumber` is still reported:
+Built-in arithmetic on numbers keeps the tag, including on the numbers of the framework such as `Int128`, `Half`, and `BigInteger`. So `orderNumber + 1 == projectNumber` is still reported:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/Arithmetic.cs;region=TaggedValues_Arithmetic;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -30,9 +29,7 @@ _ = speed == seconds;                 // ok
 
 ## User-defined operators and conversions
 
-A user-defined operator or conversion creates a new value, so it does not keep the tag of its operands: `dueDate -
-startDate` is a `TimeSpan`, not a due date. Tag the return value of the operator to tag its result, and its parameters
-to check its operands:
+A user-defined operator or conversion creates a new value, so it does not keep the tag of its operands: `dueDate - startDate` is a `TimeSpan`, not a due date. Tag the return value of the operator to tag its result, and its parameters to check its operands:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/Distance.cs;region=TaggedValues_Operator;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -41,8 +38,4 @@ public static Distance operator +([ValueTag("Meters")] Distance left, [ValueTag(
 ```
 <!-- endref -->
 
-The parameters of an operator check the operands of a comparison operator, the operand of a unary operator such as `-`,
-the target of `++`, `--`, and of a compound assignment such as `+=`, and the operand of a conversion such as `(int)meters`,
-like any other argument. The tagged result of `++`, `--`, and of a compound assignment also flows back to its target, so
-it must have the tag of the target. Untagged parameters, such as the parameters of the operators of the framework, are
-not reported in strict mode.
+The parameters of an operator check the operands of a comparison operator, the operand of a unary operator such as `-`, the target of `++`, `--`, and of a compound assignment such as `+=`, and the operand of a conversion such as `(int)meters`, like any other argument. The tagged result of `++`, `--`, and of a compound assignment also flows back to its target, so it must have the tag of the target. Untagged parameters, such as the parameters of the operators of the framework, are not reported in strict mode.

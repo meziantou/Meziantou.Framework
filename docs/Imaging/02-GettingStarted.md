@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Imaging` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Imaging" />
 
-The examples of this documentation omit the `using` directives. The first ones only need
-`using Meziantou.Framework.Imaging;`; see [Namespaces](01-Introduction.md#namespaces) for the others.
+The examples of this documentation omit the `using` directives. The first ones only need `using Meziantou.Framework.Imaging;`; see [Namespaces](01-Introduction.md#namespaces) for the others.
 
 ## Load, resize and save
 
@@ -24,17 +23,14 @@ image.Save("thumbnail.gif");
 ```
 <!-- endref -->
 
-- [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) detects the format from the content of the file. The input here is an animated GIF: every frame is
-  loaded.
+- [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) detects the format from the content of the file. The input here is an animated GIF: every frame is loaded.
 - [Resize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Resize) resizes every frame. By default, the image fits inside the requested size and keeps its aspect ratio.
-- [Save](cref:Meziantou.Framework.Imaging.Image.Save) chooses the format from the extension of the file. The animation, its frame durations and its loop count are
-  kept.
+- [Save](cref:Meziantou.Framework.Imaging.Image.Save) chooses the format from the extension of the file. The animation, its frame durations and its loop count are kept.
 - [Image](cref:Meziantou.Framework.Imaging.Image) is disposable: the `using` declaration releases its memory.
 
 ## Choose the format and its settings
 
-To choose the format and its options, pass an encoder to [Save](cref:Meziantou.Framework.Imaging.Image.Save). Some formats store one picture only: a JPEG file
-cannot hold an animation, so export the frame you want explicitly instead of letting the library drop the others:
+To choose the format and its options, pass an encoder to [Save](cref:Meziantou.Framework.Imaging.Image.Save). Some formats store one picture only: a JPEG file cannot hold an animation, so export the frame you want explicitly instead of letting the library drop the others:
 
 <!-- ref:../../samples/Meziantou.Framework.Imaging.Samples/ReadmeSnippets.cs;region=Imaging_QuickStartWithEncoders;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,9 +43,7 @@ image.Frames[0].Save("first.jpg",                         // JPEG stores one fra
 ```
 <!-- endref -->
 
-Saving an animation to a JPEG file, or an image with transparency to a format without it, throws an
-[UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) instead of losing information. The settings that allow a conversion, such as
-[BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BackgroundColor) above, are described in [Saving images](05-LoadingAndSaving/04-SavingImages.md).
+Saving an animation to a JPEG file, or an image with transparency to a format without it, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) instead of losing information. The settings that allow a conversion, such as [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BackgroundColor) above, are described in [Saving images](05-LoadingAndSaving/04-SavingImages.md).
 
 ## Create an image and draw on it
 
@@ -91,7 +85,6 @@ public static void DrawLandscape(string outputPath)
 ## Next steps
 
 - [Guides](03-Guides/01-Overview.md): complete solutions to common tasks.
-- [Images, frames and animations](04-Concepts/02-ImagesFramesAndAnimations.md) and
-  [Ownership and lifetimes](04-Concepts/04-OwnershipAndLifetimes.md): the model behind the API.
+- [Images, frames and animations](04-Concepts/02-ImagesFramesAndAnimations.md) and [Ownership and lifetimes](04-Concepts/04-OwnershipAndLifetimes.md): the model behind the API.
 - [Loading images](05-LoadingAndSaving/02-LoadingImages.md) and [Saving images](05-LoadingAndSaving/04-SavingImages.md).
 - [Processing](06-Processing/01-Overview.md), [Drawing](07-Drawing/01-Overview.md) and [Text](08-Text/01-Overview.md).

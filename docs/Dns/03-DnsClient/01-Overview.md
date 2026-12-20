@@ -3,9 +3,7 @@ title: Overview
 description: What DnsClient does, and where to find each task.
 ---
 
-[DnsClient](cref:Meziantou.Framework.DnsClient.DnsClient) sends DNS queries to one server, over the transport you choose, and returns the parsed response. It is a
-client for a resolver or an authoritative server you name: it does not read the DNS configuration of the machine and
-does not resolve names recursively by itself.
+[DnsClient](cref:Meziantou.Framework.DnsClient.DnsClient) sends DNS queries to one server, over the transport you choose, and returns the parsed response. It is a client for a resolver or an authoritative server you name: it does not read the DNS configuration of the machine and does not resolve names recursively by itself.
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsClient.Tests/DnsClientIntegrationTests.cs;region=DnsClient_GettingStarted;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -20,15 +18,12 @@ Assert.Equal([IPAddress.Parse("192.0.2.10")], addresses);
 
 ## Pages
 
-- [Protocols](02-Protocols.md): UDP, TCP, DNS over TLS, DNS over HTTPS and DNS over QUIC, the format of the server
-  address, and the HTTP options.
-- [Querying](03-Querying.md): record types, typed records, response codes, reverse lookups, internationalized names,
-  and custom query messages.
+- [Protocols](02-Protocols.md): UDP, TCP, DNS over TLS, DNS over HTTPS and DNS over QUIC, the format of the server address, and the HTTP options.
+- [Querying](03-Querying.md): record types, typed records, response codes, reverse lookups, internationalized names, and custom query messages.
 - [DNSSEC](04-Dnssec.md): request the signatures, read the resolver's AD flag, or validate the chain of trust locally.
 - [Errors and timeouts](05-ErrorsAndTimeouts.md): the exceptions, the timeout, how responses are checked, and tracing.
 - [Zone transfers](06-ZoneTransfers.md): copy a whole zone (AXFR), or the changes since your version (IXFR).
-- [TSIG and cookies](07-TsigAndCookies.md): sign the queries and authenticate the responses with a shared key, and use
-  DNS cookies.
+- [TSIG and cookies](07-TsigAndCookies.md): sign the queries and authenticate the responses with a shared key, and use DNS cookies.
 
 ## Options
 

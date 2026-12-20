@@ -5,8 +5,7 @@ description: Find the headings, paragraphs, lists, tables and figures of untagge
 
 ## Tag a document
 
-Most documents in circulation are not tagged: screen readers cannot tell their headings from their paragraphs, and
-they cannot be converted to PDF/A level a. [AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) finds the layout of the pages and tags the document:
+Most documents in circulation are not tagged: screen readers cannot tell their headings from their paragraphs, and they cannot be converted to PDF/A level a. [AutoTag](cref:Meziantou.Framework.Pdf.PdfDocument.AutoTag) finds the layout of the pages and tags the document:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_AutoTag;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,24 +18,16 @@ var result = document.AutoTag(new PdfAutoTagOptions
 ```
 <!-- endref -->
 
-- The structure tree gets a `Document` element with the headings (`H1` to `H6`), the paragraphs (`P`), the lists
-  (`L`, `LI`, `LBody`), the tables (`Table`, `TR`, `TH` for the first row, `TD`) and the figures, in reading order.
-- The content of the pages is rewritten: each operator that shows text or an image is in a marked-content sequence of
-  its element. The headers, the footers, the rules and the shapes are artifacts. Only marked-content operators are
-  added: the pages look the same.
-- [FigureAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagOptions.FigureAlternateText) gives the alternate description of each image, which PDF/UA requires; the result counts the
-  figures without one ([FiguresWithoutAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagResult.FiguresWithoutAlternateText)). The images a form paints are one
-  figure, with the descriptions of all of them, and belong to the element of the text when the form also has text.
+- The structure tree gets a `Document` element with the headings (`H1` to `H6`), the paragraphs (`P`), the lists (`L`, `LI`, `LBody`), the tables (`Table`, `TR`, `TH` for the first row, `TD`) and the figures, in reading order.
+- The content of the pages is rewritten: each operator that shows text or an image is in a marked-content sequence of its element. The headers, the footers, the rules and the shapes are artifacts. Only marked-content operators are added: the pages look the same.
+- [FigureAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagOptions.FigureAlternateText) gives the alternate description of each image, which PDF/UA requires; the result counts the figures without one ([FiguresWithoutAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagResult.FiguresWithoutAlternateText)). The images a form paints are one figure, with the descriptions of all of them, and belong to the element of the text when the form also has text.
 - A document that is already tagged throws `InvalidOperationException`.
 
-Then check the result with [PdfAccessibilityInspector](cref:Meziantou.Framework.Pdf.PdfAccessibilityInspector) ([Inspecting accessibility](05-InspectingAccessibility.md)), correct
-the elements of [StructureTree](cref:Meziantou.Framework.Pdf.PdfDocument.StructureTree) when needed, and convert the document to PDF/A level a
-([Converting to PDF/A](04-ConvertingToPdfA.md)).
+Then check the result with [PdfAccessibilityInspector](cref:Meziantou.Framework.Pdf.PdfAccessibilityInspector) ([Inspecting accessibility](05-InspectingAccessibility.md)), correct the elements of [StructureTree](cref:Meziantou.Framework.Pdf.PdfDocument.StructureTree) when needed, and convert the document to PDF/A level a ([Converting to PDF/A](04-ConvertingToPdfA.md)).
 
 ## How the layout is found
 
-[PdfDocument.ExtractLayout](cref:Meziantou.Framework.Pdf.PdfDocument.ExtractLayout) returns the layout without tagging, and [PdfPage.ExtractLayout](cref:Meziantou.Framework.Pdf.PdfPage.ExtractLayout) the layout of one page: its
-[PdfLayoutNode](cref:Meziantou.Framework.Pdf.PdfLayoutNode) objects, in reading order.
+[PdfDocument.ExtractLayout](cref:Meziantou.Framework.Pdf.PdfDocument.ExtractLayout) returns the layout without tagging, and [PdfPage.ExtractLayout](cref:Meziantou.Framework.Pdf.PdfPage.ExtractLayout) the layout of one page: its [PdfLayoutNode](cref:Meziantou.Framework.Pdf.PdfLayoutNode) objects, in reading order.
 
 | Node | Found from |
 | --- | --- |
@@ -51,9 +42,6 @@ the elements of [StructureTree](cref:Meziantou.Framework.Pdf.PdfDocument.Structu
 
 ## Limits
 
-- The layout is a guess from the positions and the fonts of the text: a document whose headings are in the font of the
-  body, or whose tables have no rules, is tagged with paragraphs.
-- A text operator is in one element: a `TJ` operator that shows the text of two blocks is in the element of the first
-  one, and a form XObject is in the element of its first text.
-- The structure follows the reading order; the content is not reordered, so an inspection may report a reading order
-  that differs from the order of the content.
+- The layout is a guess from the positions and the fonts of the text: a document whose headings are in the font of the body, or whose tables have no rules, is tagged with paragraphs.
+- A text operator is in one element: a `TJ` operator that shows the text of two blocks is in the element of the first one, and a form XObject is in the element of its first text.
+- The structure follows the reading order; the content is not reordered, so an inspection may report a reading order that differs from the order of the content.

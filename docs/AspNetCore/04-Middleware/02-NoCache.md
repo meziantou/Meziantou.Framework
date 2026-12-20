@@ -3,8 +3,7 @@ title: Default no-cache header
 description: Make responses non-cacheable unless they set their own Cache-Control header, and place the middleware correctly.
 ---
 
-[UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) adds `Cache-Control: no-cache,no-store,must-revalidate` to the responses that do not define
-`Cache-Control`:
+[UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) adds `Cache-Control: no-cache,no-store,must-revalidate` to the responses that do not define `Cache-Control`:
 
 <!-- ref:../../../samples/Meziantou.AspNetCore.Samples/AspNetCoreExamples.cs;region=NoCacheMiddleware_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,9 +18,7 @@ app.Run();
 ```
 <!-- endref -->
 
-Without a `Cache-Control` header, browsers and proxies may decide on their own to cache a response (heuristic
-caching), and a user can see an outdated page or API result. With this middleware, caching is something an endpoint
-opts into.
+Without a `Cache-Control` header, browsers and proxies may decide on their own to cache a response (heuristic caching), and a user can see an outdated page or API result. With this middleware, caching is something an endpoint opts into.
 
 ## Behavior
 
@@ -31,9 +28,6 @@ opts into.
 
 ## Placement
 
-Register [UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) **after** the middleware that serve cacheable content, such as `UseStaticFiles`. The static file
-middleware sets `ETag` and `Last-Modified` but no `Cache-Control`: when [UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) runs first, every static file
-becomes non-cacheable.
+Register [UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) **after** the middleware that serve cacheable content, such as `UseStaticFiles`. The static file middleware sets `ETag` and `Last-Modified` but no `Cache-Control`: when [UseNoCache](cref:Meziantou.AspNetCore.NoCacheApplicationBuilderExtensions.UseNoCache) runs first, every static file becomes non-cacheable.
 
-To cache an endpoint, set the header in the endpoint, for instance with `context.Response.Headers.CacheControl =
-"public, max-age=3600"`, or with the response caching or output caching features of ASP.NET Core that set it.
+To cache an endpoint, set the header in the endpoint, for instance with `context.Response.Headers.CacheControl = "public, max-age=3600"`, or with the response caching or output caching features of ASP.NET Core that set it.

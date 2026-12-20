@@ -3,16 +3,11 @@ title: Introduction
 description: A fully managed OpenType font reader and text shaper, the font engine of the Imaging, WebPlatform and Pdf libraries.
 ---
 
-`Meziantou.Framework.Fonts` reads font files and turns text into glyphs. It is the font engine that
-[Meziantou.Framework.Imaging](../Imaging/08-Text/01-Overview.md) uses to draw text, and that the WebPlatform and Pdf
-libraries use to lay out and embed text. It is written entirely in C#, without native dependency, and is trimmable and
-compatible with NativeAOT.
+`Meziantou.Framework.Fonts` reads font files and turns text into glyphs. It is the font engine that [Meziantou.Framework.Imaging](../Imaging/08-Text/01-Overview.md) uses to draw text, and that the WebPlatform and Pdf libraries use to lay out and embed text. It is written entirely in C#, without native dependency, and is trimmable and compatible with NativeAOT.
 
 ## Do you need this package?
 
-To draw text on images, use [the text API of Meziantou.Framework.Imaging](../Imaging/08-Text/01-Overview.md): it loads
-fonts, lays out paragraphs in any script and direction, and draws them. Use this package directly when you write your
-own text renderer or document writer and need what is under that API:
+To draw text on images, use [the text API of Meziantou.Framework.Imaging](../Imaging/08-Text/01-Overview.md): it loads fonts, lays out paragraphs in any script and direction, and draws them. Use this package directly when you write your own text renderer or document writer and need what is under that API:
 
 - the names, metrics and tables of a font, and the outlines of its glyphs;
 - the glyphs of a text and their positions, after the substitutions and the positioning of the font;
@@ -40,12 +35,9 @@ The types are in the [Meziantou.Framework.Fonts](cref:Meziantou.Framework.Fonts)
 
 ## Principles
 
-- **Fonts are untrusted input.** Every read is bounds-checked, and the work of loading a font, decoding a glyph and
-  shaping a text is bounded by limits you choose: a hostile font cannot make the application run out of memory or time.
-- **A face is immutable and thread-safe.** It keeps the bytes of its file and reads its tables in place. It has no
-  cache and no state: the working storage of a glyph is yours.
-- **Explicit errors.** A file that is not a font, a malformed font, an unsupported feature and an exceeded limit throw
-  distinct exceptions.
+- **Fonts are untrusted input.** Every read is bounds-checked, and the work of loading a font, decoding a glyph and shaping a text is bounded by limits you choose: a hostile font cannot make the application run out of memory or time.
+- **A face is immutable and thread-safe.** It keeps the bytes of its file and reads its tables in place. It has no cache and no state: the working storage of a glyph is yours.
+- **Explicit errors.** A file that is not a font, a malformed font, an unsupported feature and an exceeded limit throw distinct exceptions.
 
 ## Next steps
 

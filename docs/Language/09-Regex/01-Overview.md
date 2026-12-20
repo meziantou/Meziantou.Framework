@@ -3,9 +3,7 @@ title: Overview
 description: Parse a regular expression pattern into a lossless tree, find its groups and classes, and read its diagnostics.
 ---
 
-`Meziantou.Framework.Language.Regex` parses a regular expression pattern into a tree that keeps every character,
-including the whitespace and comments of extended mode. Use it to analyze a pattern, show its structure in an editor,
-report its mistakes, or rename one of its groups.
+`Meziantou.Framework.Language.Regex` parses a regular expression pattern into a tree that keeps every character, including the whitespace and comments of extended mode. Use it to analyze a pattern, show its structure in an editor, report its mistakes, or rename one of its groups.
 
 It is a parser, not an engine: nothing in it matches text. Use `System.Text.RegularExpressions` for that.
 
@@ -44,8 +42,7 @@ Assert.Equal("REGEX0002 at (0,0)-(0,2): Unterminated group: expected ')'.", $"{d
 ```
 <!-- endref -->
 
-To read a JavaScript regular expression literal, with its slashes and its flags, use [ParseJavaScriptLiteral](cref:Meziantou.Framework.Language.Regex.RegexSyntaxTree.ParseJavaScriptLiteral). The flags
-become the options of the pattern:
+To read a JavaScript regular expression literal, with its slashes and its flags, use [ParseJavaScriptLiteral](cref:Meziantou.Framework.Language.Regex.RegexSyntaxTree.ParseJavaScriptLiteral). The flags become the options of the pattern:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxTreeTests.cs;region=RegexSyntaxTree_JavaScriptLiteral;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -73,9 +70,7 @@ Assert.Equal([@"(?<year>\d{4})"], groups.Select(node => node.ToString()));
 ```
 <!-- endref -->
 
-The body of a pattern is always an alternation of sequences, even with a single branch and no `|`, so you never handle
-two shapes of the same thing. `Alternation.Branches` is a separated list: the branches and the `|` between them share one
-sequence.
+The body of a pattern is always an alternation of sequences, even with a single branch and no `|`, so you never handle two shapes of the same thing. `Alternation.Branches` is a separated list: the branches and the `|` between them share one sequence.
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxTreeTests.cs;region=RegexSyntaxTree_Branches;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -89,12 +84,9 @@ Assert.Equal("|", branches.GetSeparator(0).ToString());
 ```
 <!-- endref -->
 
-Every dialect parses its own syntax into its own node types: a group is a [RegexGroupSyntax](cref:Meziantou.Framework.Language.Regex.RegexGroupSyntax), a named group a
-[RegexNamedGroupSyntax](cref:Meziantou.Framework.Language.Regex.RegexNamedGroupSyntax), a lookaround a [RegexLookaroundSyntax](cref:Meziantou.Framework.Language.Regex.RegexLookaroundSyntax), a quantified atom a [RegexQuantifiedSyntax](cref:Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax), and so on.
+Every dialect parses its own syntax into its own node types: a group is a [RegexGroupSyntax](cref:Meziantou.Framework.Language.Regex.RegexGroupSyntax), a named group a [RegexNamedGroupSyntax](cref:Meziantou.Framework.Language.Regex.RegexNamedGroupSyntax), a lookaround a [RegexLookaroundSyntax](cref:Meziantou.Framework.Language.Regex.RegexLookaroundSyntax), a quantified atom a [RegexQuantifiedSyntax](cref:Meziantou.Framework.Language.Regex.RegexQuantifiedSyntax), and so on.
 
-A literal is one atom per UTF-16 code unit, and a quantifier applies to the atom in front of it, as the engine reads it:
-in `😀*`, the quantifier applies to the low surrogate alone. With the JavaScript `u` or `v` flag, a pattern is a sequence
-of code points instead: the pair is one atom, and [RegexLiteralSyntax.CodePoint](cref:Meziantou.Framework.Language.Regex.RegexLiteralSyntax.CodePoint) gives it.
+A literal is one atom per UTF-16 code unit, and a quantifier applies to the atom in front of it, as the engine reads it: in `😀*`, the quantifier applies to the low surrogate alone. With the JavaScript `u` or `v` flag, a pattern is a sequence of code points instead: the pair is one atom, and [RegexLiteralSyntax.CodePoint](cref:Meziantou.Framework.Language.Regex.RegexLiteralSyntax.CodePoint) gives it.
 
 ## Diagnostics
 
@@ -114,8 +106,7 @@ The message says what was found; test the [Id](cref:Meziantou.Framework.Language
 
 ## Walk a pattern
 
-[RegexSyntaxWalker](cref:Meziantou.Framework.Language.Regex.RegexSyntaxWalker), [RegexSyntaxVisitor](cref:Meziantou.Framework.Language.Regex.RegexSyntaxVisitor), [RegexSyntaxVisitor\<TResult\>](cref:Meziantou.Framework.Language.Regex.RegexSyntaxVisitor{TResult}) and [RegexSyntaxRewriter](cref:Meziantou.Framework.Language.Regex.RegexSyntaxRewriter) cover the node types
-of every dialect, so one walker handles any pattern:
+[RegexSyntaxWalker](cref:Meziantou.Framework.Language.Regex.RegexSyntaxWalker), [RegexSyntaxVisitor](cref:Meziantou.Framework.Language.Regex.RegexSyntaxVisitor), [RegexSyntaxVisitor\<TResult\>](cref:Meziantou.Framework.Language.Regex.RegexSyntaxVisitor{TResult}) and [RegexSyntaxRewriter](cref:Meziantou.Framework.Language.Regex.RegexSyntaxRewriter) cover the node types of every dialect, so one walker handles any pattern:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Regex.Tests/RegexSyntaxVisitorTests.cs;region=RegexSyntaxWalker_LiteralCounter;format=md-fenced-code-block;dedent=true -->
 ```csharp

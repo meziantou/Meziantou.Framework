@@ -3,8 +3,7 @@ title: Overview
 description: The rules of the TaggedValues analyzer, their code fixes, and how to configure them.
 ---
 
-The analyzer of `Meziantou.Framework.TaggedValues` reports its diagnostics with the `MFTV` prefix. Every message names
-both declarations and their tags, so a build log is enough to act on.
+The analyzer of `Meziantou.Framework.TaggedValues` reports its diagnostics with the `MFTV` prefix. Every message names both declarations and their tags, so a build log is enough to act on.
 
 ## Rules
 
@@ -20,8 +19,7 @@ both declarations and their tags, so a build log is enough to act on.
 | [MFTV0008](09-MFTV0008.md) | A method returns tagged values, but its return value is not tagged | Info | Add the tag |
 | [MFTV0009](10-MFTV0009.md) | In strict mode, a tagged value is mixed with an untagged value | Warning | Add the tag |
 
-MFTV0006 and MFTV0007 are only reported when the [naming conventions](../07-NamingConventions.md) are enabled, and
-MFTV0009 only in [strict mode](../08-StrictMode.md).
+MFTV0006 and MFTV0007 are only reported when the [naming conventions](../07-NamingConventions.md) are enabled, and MFTV0009 only in [strict mode](../08-StrictMode.md).
 
 ## The examples of these pages
 
@@ -49,17 +47,12 @@ public sealed class OrderRepository
 
 ## Code fixes
 
-The code fixes change the tag of the target of a flow or of an override, add the suggested tag to a return value or to
-an untagged declaration, and remove invalid or redundant annotations.
+The code fixes change the tag of the target of a flow or of an override, add the suggested tag to a return value or to an untagged declaration, and remove invalid or redundant annotations.
 
 - A code fix that changes a tag changes every part of a partial member.
-- The code fix does not change a tag inherited from a base member, or declared by an `[assembly: ValueTag]` attribute:
-  fix the base member or the assembly attribute yourself.
-- On a local variable, the code fix changes the `ValueTag` comment. When the comment also tags other variables of the
-  declaration, it adds a comment next to the name of the variable instead.
-- The code fixes that change or add a tag support Fix All, in a document, a project, or a solution. When several
-  diagnostics target the same declaration, or the same local variable, Fix All writes the tag once. When they suggest
-  different tags, Fix All leaves the declaration unchanged: fix these diagnostics one by one.
+- The code fix does not change a tag inherited from a base member, or declared by an `[assembly: ValueTag]` attribute: fix the base member or the assembly attribute yourself.
+- On a local variable, the code fix changes the `ValueTag` comment. When the comment also tags other variables of the declaration, it adds a comment next to the name of the variable instead.
+- The code fixes that change or add a tag support Fix All, in a document, a project, or a solution. When several diagnostics target the same declaration, or the same local variable, Fix All writes the tag once. When they suggest different tags, Fix All leaves the declaration unchanged: fix these diagnostics one by one.
 
 ## Configure the analyzer
 
@@ -70,8 +63,7 @@ The analyzer reads two options from the `.editorconfig` file:
 | `taggedvalues.infer_tags_from_names` | `false` | Infers tags from the names of `Id`, `xxxId` and `id` declarations. See [Naming conventions](../07-NamingConventions.md). |
 | `taggedvalues.strict` | `false` | Also reports tagged values mixed with untagged values. See [Strict mode](../08-StrictMode.md). |
 
-The severity of each rule is configured like the severity of any Roslyn rule. For instance, to turn the suggestions to
-tag return values into warnings, and to disable the comparison rule in the tests:
+The severity of each rule is configured like the severity of any Roslyn rule. For instance, to turn the suggestions to tag return values into warnings, and to disable the comparison rule in the tests:
 
 ```editorconfig
 [*.cs]

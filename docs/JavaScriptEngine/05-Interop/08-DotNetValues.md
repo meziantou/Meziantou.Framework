@@ -3,9 +3,7 @@ title: Converting .NET values
 description: Convert .NET values, collections and JSON to JavaScript values and back, and expose typed .NET delegates as functions.
 ---
 
-The engine does not convert .NET objects by itself. The helpers of this page convert the common types: primitives,
-dates, collections, dictionaries and JSON. They test the type of each value instead of using reflection, so they work
-in trimmed and Native AOT applications. Use them inside the scope of the engine.
+The engine does not convert .NET objects by itself. The helpers of this page convert the common types: primitives, dates, collections, dictionaries and JSON. They test the type of each value instead of using reflection, so they work in trimmed and Native AOT applications. Use them inside the scope of the engine.
 
 ## From .NET to JavaScript
 
@@ -51,10 +49,8 @@ Assert.Equal("A-12,2024,7,true", realm.Execute("""
 | Another `IEnumerable` | an array |
 | [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue), [JsObject](cref:Meziantou.Framework.JavaScriptEngine.JsObject) | unchanged |
 
-- Any other type throws a `NotSupportedException`: a class is not converted property by property. Mark it with
-  `[JsExport]`, or expose it with [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) or with functions. See [Exposing .NET objects](05-ExposingDotNetObjects.md).
-- A value that contains itself throws an `InvalidOperationException`. A value that appears twice is converted twice:
-  the scripts get two objects.
+- Any other type throws a `NotSupportedException`: a class is not converted property by property. Mark it with `[JsExport]`, or expose it with [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) or with functions. See [Exposing .NET objects](05-ExposingDotNetObjects.md).
+- A value that contains itself throws an `InvalidOperationException`. A value that appears twice is converted twice: the scripts get two objects.
 
 ## From JavaScript to .NET
 
@@ -81,21 +77,12 @@ Assert.Null(engine.ToDotNet<int?>(JsValue.Undefined));
 ```
 <!-- endref -->
 
-- Without a type, an object becomes a `Dictionary<string, object?>` of its own enumerable properties whose key is a
-  string, and an array becomes a `List<object?>`. The getters run. A function, a symbol, or a value that contains
-  itself cannot be converted. The object of a class marked with `[JsExport]` becomes its .NET object.
-- With a type, the conversion follows the rules of JavaScript (`ToNumber`, `ToString`, `ToBoolean`), then checks the
-  result: an integer type rejects a fraction (a `TypeError`) and a value out of its range (a `RangeError`), as does
-  `decimal`. The floating-point types (`float`, `Half`, and on .NET 11 `BFloat16`, `Decimal32`, `Decimal64` and
-  `Decimal128`) round the number to their precision and keep `NaN` and the infinities. A `Date` outside the years 1 to 9999 cannot be a `DateTimeOffset` or a `DateTime` (a `RangeError`).
-  `undefined` and `null` convert to `null` for a reference type or a nullable type, to `false` for `bool`, and throw for
-  the other value types. A class marked with `[JsExport]` takes the objects of its JavaScript class, and of the classes
-  derived from it: another value is a `TypeError`.
+- Without a type, an object becomes a `Dictionary<string, object?>` of its own enumerable properties whose key is a string, and an array becomes a `List<object?>`. The getters run. A function, a symbol, or a value that contains itself cannot be converted. The object of a class marked with `[JsExport]` becomes its .NET object.
+- With a type, the conversion follows the rules of JavaScript (`ToNumber`, `ToString`, `ToBoolean`), then checks the result: an integer type rejects a fraction (a `TypeError`) and a value out of its range (a `RangeError`), as does `decimal`. The floating-point types (`float`, `Half`, and on .NET 11 `BFloat16`, `Decimal32`, `Decimal64` and `Decimal128`) round the number to their precision and keep `NaN` and the infinities. A `Date` outside the years 1 to 9999 cannot be a `DateTimeOffset` or a `DateTime` (a `RangeError`). `undefined` and `null` convert to `null` for a reference type or a nullable type, to `false` for `bool`, and throw for the other value types. A class marked with `[JsExport]` takes the objects of its JavaScript class, and of the classes derived from it: another value is a `TypeError`.
 
 ## Typed functions
 
-`realm.CreateFunction` also takes a `Func<...>` or an `Action<...>` of up to three arguments. The arguments are
-converted with `ToDotNet<T>`, and the result with `FromDotNet`:
+`realm.CreateFunction` also takes a `Func<...>` or an `Action<...>` of up to three arguments. The arguments are converted with `ToDotNet<T>`, and the result with `FromDotNet`:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_TypedFunctions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -122,9 +109,6 @@ Assert.Equal("TypeError: 1.5 is not an integer", realm.Execute("try { add(1.5, 1
 
 - An argument that the script does not pass is `undefined`: make it nullable (`int?`) to make it optional.
 - A conversion that fails throws a `TypeError` or a `RangeError` to the script, which can catch it.
-- An exception of the delegate is not a JavaScript error, as for the other .NET functions: throw a
-  [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) to throw an error to the script. See [Handling errors](../04-RunningCode/04-HandlingErrors.md).
-- Creating a function whose delegate uses an unsupported type throws a `NotSupportedException` at once. The classes
-  marked with `[JsExport]` are supported.
-- For a function that returns a `Task`, return `realm.CreatePromise(task, ...)`. See
-  [Async code and promises](../06-AsyncAndPromises.md#await-a-net-task-from-a-script).
+- An exception of the delegate is not a JavaScript error, as for the other .NET functions: throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) to throw an error to the script. See [Handling errors](../04-RunningCode/04-HandlingErrors.md).
+- Creating a function whose delegate uses an unsupported type throws a `NotSupportedException` at once. The classes marked with `[JsExport]` are supported.
+- For a function that returns a `Task`, return `realm.CreatePromise(task, ...)`. See [Async code and promises](../06-AsyncAndPromises.md#await-a-net-task-from-a-script).

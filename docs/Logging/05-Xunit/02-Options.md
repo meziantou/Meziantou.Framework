@@ -3,8 +3,7 @@ title: Output options
 description: Add the log level, the category, the scopes and a timestamp to the entries written to the test output.
 ---
 
-By default, an entry is its message, followed by its exception. Every way to create a logger accepts an optional
-[XUnitLoggerOptions](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions) to add more:
+By default, an entry is its message, followed by its exception. Every way to create a logger accepts an optional [XUnitLoggerOptions](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions) to add more:
 
 <!-- ref:../../../tests/Meziantou.Extensions.Logging.Xunit.v3.Tests/XunitLoggerTests.cs;region=XUnitLogger_Options;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -35,5 +34,4 @@ using (logger.BeginScope("TheScope"))
 | [IncludeCategory](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions.IncludeCategory) | `false` | Writes `[CategoryName]` |
 | [IncludeScopes](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions.IncludeScopes) | `false` | Writes the active scopes after the message, one per line, prefixed with ` => ` |
 
-The segments are always in the same order: timestamp, level, category, message, scopes, then the exception on the next
-lines. The scopes come before the exception, so a long stack trace does not push them out of view.
+The segments are always in the same order: timestamp, level, category, message, scopes, then the exception on the next lines. The scopes come before the exception, so a long stack trace does not push them out of view.

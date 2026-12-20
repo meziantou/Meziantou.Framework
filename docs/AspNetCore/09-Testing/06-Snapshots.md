@@ -32,26 +32,15 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- `Markup` is the indented HTML of the elements of the component. Blazor sets the value of the fields as properties, so
-  [MarkupOptions](cref:Meziantou.AspNetCore.Testing.MarkupOptions) writes the state of the fields as
-  attributes (`value`, `checked`, `selected`), and removes the `_bl_` attributes of the element references.
-- `GetAccessibilitySnapshot()` is the accessibility tree, in the YAML format of the ARIA snapshots of Playwright: the
-  roles, the names and the states that assistive technologies see.
-- `TakeScreenshotAsPng()` draws the elements of the component. The fonts are bundled with WebPlatform, so the text has
-  the same size and shape on every machine; only the antialiasing of the edges can differ slightly between CPU
-  architectures.
+- `Markup` is the indented HTML of the elements of the component. Blazor sets the value of the fields as properties, so [MarkupOptions](cref:Meziantou.AspNetCore.Testing.MarkupOptions) writes the state of the fields as attributes (`value`, `checked`, `selected`), and removes the `_bl_` attributes of the element references.
+- `GetAccessibilitySnapshot()` is the accessibility tree, in the YAML format of the ARIA snapshots of Playwright: the roles, the names and the states that assistive technologies see.
+- `TakeScreenshotAsPng()` draws the elements of the component. The fonts are bundled with WebPlatform, so the text has the same size and shape on every machine; only the antialiasing of the edges can differ slightly between CPU architectures.
 
-Pass the style sheets of the application with
-[StyleSheets](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.StyleSheets), or serve them with
-[StaticFiles](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.StaticFiles) (for instance `wwwroot`
-and the bundle of the CSS isolation) and link them from
-[HostPage](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.HostPage).
+Pass the style sheets of the application with [StyleSheets](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.StyleSheets), or serve them with [StaticFiles](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.StaticFiles) (for instance `wwwroot` and the bundle of the CSS isolation) and link them from [HostPage](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHostOptions.HostPage).
 
 ## Compare screenshots with snapshot files
 
-Rather than asserting pixels, compare a screenshot with an image stored next to the test, with
-`Meziantou.Framework.SnapshotTesting.Imaging` (see [Images](../../SnapshotTesting/07-Extensions/02-Images.md)). Register
-the image comparer once for the test assembly, with a threshold that ignores the antialiasing differences:
+Rather than asserting pixels, compare a screenshot with an image stored next to the test, with `Meziantou.Framework.SnapshotTesting.Imaging` (see [Images](../../SnapshotTesting/07-Extensions/02-Images.md)). Register the image comparer once for the test assembly, with a threshold that ignores the antialiasing differences:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/SnapshotConfiguration.cs;region=ComponentTestHost_SnapshotSetup;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -87,5 +76,4 @@ Snapshot.Validate(card.TakeScreenshotAsPng(), SnapshotType.Png);
 ```
 <!-- endref -->
 
-A change of color, size or layout makes the test fail and writes the new screenshot as a `.actual.png` file next to the
-snapshot: compare the two images, then accept the new one with `SNAPSHOTTESTING_STRATEGY=Overwrite`.
+A change of color, size or layout makes the test fail and writes the new screenshot as a `.actual.png` file next to the snapshot: compare the two images, then accept the new one with `SNAPSHOTTESTING_STRATEGY=Overwrite`.

@@ -31,10 +31,6 @@ description: The types of diagrams, and the Mermaid keyword of each.
 | [Wardley map](25-WardleyMaps.md) | [WardleyDiagram](cref:Meziantou.Framework.Diagrams.WardleyDiagram) | `wardley-beta` |
 | [Cynefin diagram](26-CynefinDiagrams.md) | [CynefinDiagram](cref:Meziantou.Framework.Diagrams.CynefinDiagram) | `cynefin-beta` |
 
-Every diagram derives from [Diagram](cref:Meziantou.Framework.Diagrams.Diagram), which gives it a
-[Title](cref:Meziantou.Framework.Diagrams.Diagram.Title), an accessible
-[Description](cref:Meziantou.Framework.Diagrams.Diagram.Description), a [Theme](cref:Meziantou.Framework.Diagrams.Diagram.Theme)
-and the SVG output.
+Every diagram derives from [Diagram](cref:Meziantou.Framework.Diagrams.Diagram), which gives it a [Title](cref:Meziantou.Framework.Diagrams.Diagram.Title), an accessible [Description](cref:Meziantou.Framework.Diagrams.Diagram.Description), a [Theme](cref:Meziantou.Framework.Diagrams.Diagram.Theme) and the SVG output.
 
-The charts of Mermaid (pie, XY, quadrant, sankey, radar charts and treemaps) are drawn with Meziantou.Framework.Charts by
-the `Meziantou.Framework.Mermaid` package: see [Mermaid charts](../../Mermaid/04-Charts/01-Overview.md).
+The charts of Mermaid (pie, XY, quadrant, sankey, radar charts and treemaps) are drawn with Meziantou.Framework.Charts by the `Meziantou.Framework.Mermaid` package: see [Mermaid charts](../../Mermaid/04-Charts/01-Overview.md).

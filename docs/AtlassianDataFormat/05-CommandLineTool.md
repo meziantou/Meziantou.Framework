@@ -3,8 +3,7 @@ title: Command-line tool
 description: Convert ADF documents to Markdown from the command line, from a file or the standard input, with the options of the library.
 ---
 
-`Meziantou.Framework.AtlassianDataFormat.Tool` converts ADF documents to Markdown without writing code: use it in
-scripts, for instance to export the description of a Jira issue.
+`Meziantou.Framework.AtlassianDataFormat.Tool` converts ADF documents to Markdown without writing code: use it in scripts, for instance to export the description of a Jira issue.
 
 The [command reference](07-CommandReference.md) lists every option of the tool.
 
@@ -94,8 +93,7 @@ curl -s -u "$JIRA_USER:$JIRA_TOKEN" "https://example.atlassian.net/rest/api/3/is
 
 ## Options
 
-Every option of the [conversion](03-ConvertingToMarkdown.md#options) is a command-line option with the same default.
-The same document, converted with GitHub alerts and HTML collapsible sections:
+Every option of the [conversion](03-ConvertingToMarkdown.md#options) is a command-line option with the same default. The same document, converted with GitHub alerts and HTML collapsible sections:
 
 ```bash
 Meziantou.Framework.AtlassianDataFormat.Tool --input issue.json --panel-style GitHubAlert --expand-style HtmlDetails
@@ -141,10 +139,8 @@ Version 2.1 on Windows 11
 | `--status-format <format>` | [StatusFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.StatusFormat) |
 | `--date-format <format>` | [DateFormat](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdownOptions.DateFormat) |
 
-`--help` lists the options with their defaults. The media and mention resolvers have no command-line option: media
-stored by Atlassian is written as its alternative text, and a mention without a display name as its identifier.
+`--help` lists the options with their defaults. The media and mention resolvers have no command-line option: media stored by Atlassian is written as its alternative text, and a mention without a display name as its identifier.
 
 ## Errors
 
-The tool exits with code 1, and writes the reason to the standard error, when the input file does not exist or the
-input is not an ADF document. With `--unknown-node-handling Throw`, an unknown node is such an error.
+The tool exits with code 1, and writes the reason to the standard error, when the input file does not exist or the input is not an ADF document. With `--unknown-node-handling Throw`, an unknown node is such an error.

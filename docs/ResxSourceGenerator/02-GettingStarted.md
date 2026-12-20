@@ -19,16 +19,13 @@ The generator processes the `.resx` files that are `AdditionalFiles` of the proj
 </ItemGroup>
 ```
 
-The `.resx` files stay `EmbeddedResource` items, as the SDK declares them by default: the generated class reads the
-resources that MSBuild embeds in the assembly.
+The `.resx` files stay `EmbeddedResource` items, as the SDK declares them by default: the generated class reads the resources that MSBuild embeds in the assembly.
 
-When a project already uses the Visual Studio generator (`ResXFileCodeGenerator` and a `.Designer.cs` file), remove it:
-both would declare the same class.
+When a project already uses the Visual Studio generator (`ResXFileCodeGenerator` and a `.Designer.cs` file), remove it: both would declare the same class.
 
 ## Use the generated class
 
-For a `Sample.resx` file at the root of the project, the generator writes a `Sample` class in the root namespace, and
-a `SampleNames` class with the names of the resources:
+For a `Sample.resx` file at the root of the project, the generator writes a `Sample` class in the root namespace, and a `SampleNames` class with the names of the resources:
 
 ```xml
 <data name="Hello" xml:space="preserve">
@@ -46,8 +43,7 @@ Assert.Equal("Hello meziantou!", Sample.FormatHello("meziantou"));
 - `Sample.Hello` returns the string for the current UI culture.
 - `Sample.FormatHello` exists because the value contains `{0}`: it takes one argument and formats the string.
 
-A file in a folder gets the namespace of the folder: `Resources/Errors.resx` generates the `Errors` class in the
-`<RootNamespace>.Resources` namespace. See [Configuration](05-Configuration.md) to change it.
+A file in a folder gets the namespace of the folder: `Resources/Errors.resx` generates the `Errors` class in the `<RootNamespace>.Resources` namespace. See [Configuration](05-Configuration.md) to change it.
 
 ## See the generated code
 
@@ -60,8 +56,7 @@ The generated code is not written to disk by default. To inspect it, ask the com
 </PropertyGroup>
 ```
 
-Each file starts with a comment that lists the values the generator used (namespace, class name, resource name...),
-which helps when a class does not have the expected name.
+Each file starts with a comment that lists the values the generator used (namespace, class name, resource name...), which helps when a class does not have the expected name.
 
 ## Next steps
 

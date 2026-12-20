@@ -5,15 +5,9 @@ description: Network graphs, laid out with the forces of d3-force.
 
 ## Network graph
 
-A [NetworkMark\<T\>](cref:Meziantou.Framework.Charts.NetworkMark{T}) draws a row per link: the nodes are the names the
-links reference, placed by a force-directed layout where the links are springs of
-[LinkDistance](cref:Meziantou.Framework.Charts.NetworkMark{T}.LinkDistance) and the nodes repel each other with
-[Charge](cref:Meziantou.Framework.Charts.NetworkMark{T}.Charge), as in d3-force. The drawing is then scaled to fit the
-plot area. [NodeFill](cref:Meziantou.Framework.Charts.NetworkMark{T}.NodeFill) colors the nodes with the color scale.
+A [NetworkMark\<T\>](cref:Meziantou.Framework.Charts.NetworkMark{T}) draws a row per link: the nodes are the names the links reference, placed by a force-directed layout where the links are springs of [LinkDistance](cref:Meziantou.Framework.Charts.NetworkMark{T}.LinkDistance) and the nodes repel each other with [Charge](cref:Meziantou.Framework.Charts.NetworkMark{T}.Charge), as in d3-force. The drawing is then scaled to fit the plot area. [NodeFill](cref:Meziantou.Framework.Charts.NetworkMark{T}.NodeFill) colors the nodes with the color scale.
 
-The layout is deterministic: the nodes start on a spiral, the simulation runs a fixed number of
-[Iterations](cref:Meziantou.Framework.Charts.NetworkMark{T}.Iterations), and the random jiggle that separates nodes at
-the same position comes from a seeded generator. The same links always give the same drawing.
+The layout is deterministic: the nodes start on a spiral, the simulation runs a fixed number of [Iterations](cref:Meziantou.Framework.Charts.NetworkMark{T}.Iterations), and the random jiggle that separates nodes at the same position comes from a seeded generator. The same links always give the same drawing.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_Network;format=md-fenced-code-block;dedent=true -->
 ```csharp

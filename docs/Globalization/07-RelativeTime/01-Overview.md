@@ -9,10 +9,7 @@ description: Format relative times such as "in 3 days", "yesterday" or "il y a 2
 
 ## Format a relative time
 
-[RelativeTimeFormatter.Get](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Get) gives the formatter of a
-locale, and [Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) formats a number of
-[RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit): a negative number is in the past, a
-positive number or zero in the future.
+[RelativeTimeFormatter.Get](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Get) gives the formatter of a locale, and [Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) formats a number of [RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit): a negative number is in the past, a positive number or zero in the future.
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs;region=RelativeTimeFormatter_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -26,12 +23,9 @@ Assert.Equal("il y a 2 heures", words.Format(-2, RelativeTimeUnit.Hour));
 ```
 <!-- endref -->
 
-With [RelativeTimeNumeric.Auto](cref:Meziantou.Framework.Globalization.RelativeTimeNumeric.Auto), the formatter uses
-the words of the language when it has some, such as "yesterday", "now" or "next year". By default it always writes a
-number: "1 day ago".
+With [RelativeTimeNumeric.Auto](cref:Meziantou.Framework.Globalization.RelativeTimeNumeric.Auto), the formatter uses the words of the language when it has some, such as "yesterday", "now" or "next year". By default it always writes a number: "1 day ago".
 
-The [RelativeTimeStyle](cref:Meziantou.Framework.Globalization.RelativeTimeStyle) selects the length of the names of
-the units:
+The [RelativeTimeStyle](cref:Meziantou.Framework.Globalization.RelativeTimeStyle) selects the length of the names of the units:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs;region=RelativeTimeFormatter_Styles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,11 +37,7 @@ Assert.Equal("in 3mo", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Narrow)
 
 ## Format a date
 
-[Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) also takes a date, the time between two
-dates, or a `TimeSpan` from now, and chooses the unit itself: the largest one that fits in the time. Create the
-formatter with [RelativeTimeNumeric.Auto](cref:Meziantou.Framework.Globalization.RelativeTimeNumeric.Auto) to get "now", "yesterday" or "next year" instead of "in 0 seconds",
-"1 day ago" or "in 1 year". The current time comes from a `TimeProvider`, `TimeProvider.System` by default, so a test
-can set it:
+[Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) also takes a date, the time between two dates, or a `TimeSpan` from now, and chooses the unit itself: the largest one that fits in the time. Create the formatter with [RelativeTimeNumeric.Auto](cref:Meziantou.Framework.Globalization.RelativeTimeNumeric.Auto) to get "now", "yesterday" or "next year" instead of "in 0 seconds", "1 day ago" or "in 1 year". The current time comes from a `TimeProvider`, `TimeProvider.System` by default, so a test can set it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs;region=RelativeTimeFormatter_Dates;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -64,12 +54,6 @@ Assert.Equal("il y a 2 heures", RelativeTimeFormatter.Get("fr", numeric: Relativ
 ```
 <!-- endref -->
 
-The unit is seconds under a minute, then minutes, hours, days under a week, weeks under a month, months under a year,
-and years. The number is the count of whole units, so 1 hour and 59 minutes is "1 hour ago". A month is a twelfth of
-the average Gregorian year (365.2425 days), and the days are counted in elapsed time, not in calendar days: 23 hours
-before 9 AM is "23 hours ago", not "yesterday".
+The unit is seconds under a minute, then minutes, hours, days under a week, weeks under a month, months under a year, and years. The number is the count of whole units, so 1 hour and 59 minutes is "1 hour ago". A month is a twelfth of the average Gregorian year (365.2425 days), and the days are counted in elapsed time, not in calendar days: 23 hours before 9 AM is "23 hours ago", not "yesterday".
 
-To choose the unit or round the number yourself, compute the number of units and format it with
-[Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) and a
-[RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit). The `Meziantou.Framework.RelativeDate`
-package formats dates too, with its own texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).
+To choose the unit or round the number yourself, compute the number of units and format it with [Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) and a [RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit). The `Meziantou.Framework.RelativeDate` package formats dates too, with its own texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).

@@ -3,13 +3,7 @@ title: OpenEXR
 description: Read and write OpenEXR files of half or float samples, scan lines or tiles with mipmaps, lossless or lossy, the linear-light HDR format of rendering and visual effects.
 ---
 
-OpenEXR stores scene-linear, high dynamic range images in 16-bit (half) or 32-bit floating-point samples, as rendering
-and visual-effects tools produce them. Files load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) or [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) pixels (luminance files as their gray
-formats), values above 1 included, and
-[OpenExrEncoder](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder) compresses the stored samples losslessly by default, as scan lines or as tiles with mipmap or ripmap levels;
-the lossy compressions of OpenEXR (PXR24, B44, B44A, DWAA, DWAB) are used only when they are chosen. Conversion between
-the library's straight colors and OpenEXR's premultiplied colors can round them; this is not a general bit-exact
-source-pixel round-trip guarantee.
+OpenEXR stores scene-linear, high dynamic range images in 16-bit (half) or 32-bit floating-point samples, as rendering and visual-effects tools produce them. Files load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) or [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) pixels (luminance files as their gray formats), values above 1 included, and [OpenExrEncoder](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder) compresses the stored samples losslessly by default, as scan lines or as tiles with mipmap or ripmap levels; the lossy compressions of OpenEXR (PXR24, B44, B44A, DWAA, DWAB) are used only when they are chosen. Conversion between the library's straight colors and OpenEXR's premultiplied colors can round them; this is not a general bit-exact source-pixel round-trip guarantee.
 
 ## What is read and written
 
@@ -22,14 +16,7 @@ source-pixel round-trip guarantee.
 | Compression | NONE, RLE, ZIPS, ZIP, PIZ, PXR24, B44, B44A, DWAA, DWAB, ZSTD; HTJ2K256 and HTJ2K32 of HALF channels | NONE, RLE, ZIPS, ZIP (default) or PIZ, lossless; PXR24, B44, B44A, DWAA or DWAB, lossy, when chosen |
 | Metadata | Chromaticities, the windows | Chromaticities; `dwaCompressionLevel` for DWAA and DWAB |
 
-A file of half samples without an alpha channel loads as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), any other as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), in linear light.
-A luminance file (a `Y` channel) loads in the gray format of the same precision: [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), or
-[LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) with an alpha channel. A luminance file whose data window does not cover the image loads
-with alpha, [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat), since the pixels the data window leaves are transparent black.
-The extra precision is used when dividing colors by alpha. Infinities and samples that are not numbers are kept,
-subject to the alpha conversion. The lossy compressions (PXR24, B44, DWAA, DWAB) decode to the same samples as OpenEXR, bit
-for bit: what they lose is lost when the file is written. HTJ2K256 and HTJ2K32 store each chunk as a high-throughput JPEG
-2000 codestream, which the JPEG 2000 decoder of the library reads, losslessly.
+A file of half samples without an alpha channel loads as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), any other as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), in linear light. A luminance file (a `Y` channel) loads in the gray format of the same precision: [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) with an alpha channel. A luminance file whose data window does not cover the image loads with alpha, [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat), since the pixels the data window leaves are transparent black. The extra precision is used when dividing colors by alpha. Infinities and samples that are not numbers are kept, subject to the alpha conversion. The lossy compressions (PXR24, B44, DWAA, DWAB) decode to the same samples as OpenEXR, bit for bit: what they lose is lost when the file is written. HTJ2K256 and HTJ2K32 store each chunk as a high-throughput JPEG 2000 codestream, which the JPEG 2000 decoder of the library reads, losslessly.
 
 ## Load and save an OpenEXR file
 
@@ -52,16 +39,11 @@ public static Image<Rgba32> ConvertOpenExr(string exrPath, string pizPath)
 ```
 <!-- endref -->
 
-Integer pixels cannot hold values above 1: loading an OpenEXR file as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) rejects them, unless the
-conversion clips them or compresses the highlights with a tone mapping, as in the example. The same applies to saving
-floating-point images to other formats, with [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion). See
-[Pixel formats](../04-Concepts/05-PixelFormats.md).
+Integer pixels cannot hold values above 1: loading an OpenEXR file as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) rejects them, unless the conversion clips them or compresses the highlights with a tone mapping, as in the example. The same applies to saving floating-point images to other formats, with [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion). See [Pixel formats](../04-Concepts/05-PixelFormats.md).
 
 ## Write tiles, mipmaps and lossy files
 
-Renderers read textures by tiles, at the resolution a surface needs: a tiled file with mipmap levels lets them load only
-what they use. Review copies and plates whose exact samples do not matter can be several times smaller with a lossy
-compression:
+Renderers read textures by tiles, at the resolution a surface needs: a tiled file with mipmap levels lets them load only what they use. Review copies and plates whose exact samples do not matter can be several times smaller with a lossy compression:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_OpenExrTiledLossy;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -81,14 +63,7 @@ public static void SaveOpenExrTextureAndPreview(Image hdr, string texturePath, s
 ```
 <!-- endref -->
 
-[Tiling](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder.Tiling) writes tiles instead of scan lines. Each tile is a chunk compressed on its own; the tiles at the
-right and bottom edges are clipped to the image. With [MipmapLevels](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelMode.MipmapLevels), the file also stores the
-image halved again and again down to one pixel; with [RipmapLevels](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelMode.RipmapLevels), every combination of
-halved widths and halved heights. The encoder generates the levels:
-each one is the area average of the samples the file stores for the previous one (colors premultiplied by alpha, so that
-transparent pixels do not darken the edges), rounded to the sample type. [LevelRounding](cref:Meziantou.Framework.Imaging.Formats.OpenExrTiling.LevelRounding) says how odd sizes are halved: a level of 5 pixels is followed by 2 with
-[Down](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelRounding.Down), by 3 with [Up](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelRounding.Up). The library reads the full-resolution level back; renderers and
-OpenImageIO read the others.
+[Tiling](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder.Tiling) writes tiles instead of scan lines. Each tile is a chunk compressed on its own; the tiles at the right and bottom edges are clipped to the image. With [MipmapLevels](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelMode.MipmapLevels), the file also stores the image halved again and again down to one pixel; with [RipmapLevels](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelMode.RipmapLevels), every combination of halved widths and halved heights. The encoder generates the levels: each one is the area average of the samples the file stores for the previous one (colors premultiplied by alpha, so that transparent pixels do not darken the edges), rounded to the sample type. [LevelRounding](cref:Meziantou.Framework.Imaging.Formats.OpenExrTiling.LevelRounding) says how odd sizes are halved: a level of 5 pixels is followed by 2 with [Down](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelRounding.Down), by 3 with [Up](cref:Meziantou.Framework.Imaging.Formats.OpenExrLevelRounding.Up). The library reads the full-resolution level back; renderers and OpenImageIO read the others.
 
 | Compression | Lines per chunk | What is lost |
 | --- | --- | --- |
@@ -98,14 +73,11 @@ OpenImageIO read the others.
 | [Dwaa](cref:Meziantou.Framework.Imaging.Formats.OpenExrCompression.Dwaa) | 32 | The colors, coded as 8×8 DCT blocks of half values after a perceptual curve, at the level of [DwaCompressionLevel](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder.DwaCompressionLevel) (45 by default, as OpenEXR); float colors come back as half values. Alpha is stored without loss |
 | [Dwab](cref:Meziantou.Framework.Imaging.Formats.OpenExrCompression.Dwab) | 256 | As DWAA, in larger chunks: smaller files |
 
-OpenEXR decodes these files to the samples the library decodes, bit for bit. A chunk that a compression does not shrink
-is stored uncompressed.
+OpenEXR decodes these files to the samples the library decodes, bit for bit. A chunk that a compression does not shrink is stored uncompressed.
 
 ## Read a layer of a renderer output
 
-Renderers write depth (`Z`), other outputs in layers (`diffuse.R`, `diffuse.G`...) and often an overscan: a data window
-larger than the display window. The default options reject such a file, since those channels and pixels would be lost.
-[ImageConfiguration.OpenExrDecoding](cref:Meziantou.Framework.Imaging.ImageConfiguration.OpenExrDecoding) selects what is read:
+Renderers write depth (`Z`), other outputs in layers (`diffuse.R`, `diffuse.G`...) and often an overscan: a data window larger than the display window. The default options reject such a file, since those channels and pixels would be lost. [ImageConfiguration.OpenExrDecoding](cref:Meziantou.Framework.Imaging.ImageConfiguration.OpenExrDecoding) selects what is read:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_OpenExrLayers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -144,9 +116,7 @@ public static (Image Image, Point Origin) LoadRenderLayer(string exrPath, string
 
 ## Read a part or deep data
 
-A multi-part file stores several images, such as the two views of a stereo pair or the passes of a renderer. Deep data
-store a list of samples per pixel, each at its own depth, so that renders can be merged by depth. The default options
-reject both, since parts and depths would be lost:
+A multi-part file stores several images, such as the two views of a stereo pair or the passes of a renderer. Deep data store a list of samples per pixel, each at its own depth, so that renders can be merged by depth. The default options reject both, since parts and depths would be lost:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_OpenExrPartsAndDeepData;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -166,17 +136,9 @@ public static (Image RightEye, Image Flattened) LoadStereoAndDeep(string stereoP
 ```
 <!-- endref -->
 
-[Part](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.Part) names the part to decode; the message of the
-[UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) of a multi-part file lists the names of its parts. The other options apply to that part.
-[DeepData](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.DeepData) set to [Flatten](cref:Meziantou.Framework.Imaging.OpenExrDeepDataMode.Flatten) composites the samples of each pixel front to back with the
-*over* operation, as OpenEXR flattens deep data: the samples are taken in the order the file stores them, until the
-accumulated alpha reaches 1. Deep data need a `Z` and an `A` channel, and load as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) pixels.
+[Part](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.Part) names the part to decode; the message of the [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) of a multi-part file lists the names of its parts. The other options apply to that part. [DeepData](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.DeepData) set to [Flatten](cref:Meziantou.Framework.Imaging.OpenExrDeepDataMode.Flatten) composites the samples of each pixel front to back with the *over* operation, as OpenEXR flattens deep data: the samples are taken in the order the file stores them, until the accumulated alpha reaches 1. Deep data need a `Z` and an `A` channel, and load as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) pixels.
 
-The options apply to identification, eager loads, readers and collections alike.
-[ImageMetadata.OpenExrWindows](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.OpenExrWindows) gives the two windows of the file; it is informational, and the encoder
-writes both windows from (0, 0). The decoder never falls back to another layer: a layer without color channel, a layer
-with RGB and luminance channels, a `Y` channel next to an `X` channel (a vector such as `N.X`, `N.Y`, `N.Z`, or CIE XYZ
-colors) and the chroma channels `RY` and `BY` are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+The options apply to identification, eager loads, readers and collections alike. [ImageMetadata.OpenExrWindows](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.OpenExrWindows) gives the two windows of the file; it is informational, and the encoder writes both windows from (0, 0). The decoder never falls back to another layer: a layer without color channel, a layer with RGB and luminance channels, a `Y` channel next to an `X` channel (a vector such as `N.X`, `N.Y`, `N.Z`, or CIE XYZ colors) and the chroma channels `RY` and `BY` are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 
 ## Options
 
@@ -190,43 +152,21 @@ colors) and the chroma channels `RY` and `BY` are rejected with an [UnsupportedI
 | [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder.AllowBitDepthReduction) | Lets [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) and 16-bit pixels be rounded to half samples when [PixelType](cref:Meziantou.Framework.Imaging.Formats.OpenExrEncoder.PixelType) is [Half](cref:Meziantou.Framework.Imaging.Formats.OpenExrPixelType.Half) | `false` |
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | What to do with metadata OpenEXR cannot store | [Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict) |
 
-By default, [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) and 8-bit pixels are written as half samples, and [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) and 16-bit pixels as float samples.
-The gray formats ([Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat)) are written as a luminance channel `Y`,
-and [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) and [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) as `Y` and `A`; the half-precision gray formats are written as half samples.
-Integer pixels are written as their value divided by the largest sample (`v / max`).
+By default, [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) and 8-bit pixels are written as half samples, and [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) and 16-bit pixels as float samples. The gray formats ([Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat)) are written as a luminance channel `Y`, and [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) and [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) as `Y` and `A`; the half-precision gray formats are written as half samples. Integer pixels are written as their value divided by the largest sample (`v / max`).
 
-Nonzero alpha multiplies the colors on encoding and divides them on decoding. Rounding, underflow or overflow can
-change the colors even with the default sample type. A zero alpha keeps its colors without multiplication or division.
-Lossless compression preserves the resulting stored samples, independently of integer normalization, half-sample
-rounding and alpha conversion.
+Nonzero alpha multiplies the colors on encoding and divides them on decoding. Rounding, underflow or overflow can change the colors even with the default sample type. A zero alpha keeps its colors without multiplication or division. Lossless compression preserves the resulting stored samples, independently of integer normalization, half-sample rounding and alpha conversion.
 
 ## Pitfalls
 
-- OpenEXR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with another
-  ICC profile than the one the library makes for the chromaticities of a file follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default: saving an 8-bit PNG as OpenEXR throws. A CICP
-  description with linear transfer characteristics and BT.709, BT.2020, DCI-P3 or Display P3 primaries is written as
-  chromaticities.
-- Chromaticities that are none of these label the image with an ICC profile with linear curves, which the OpenEXR and
-  Radiance HDR encoders store as the values of the source file. A luminance image gets a gray profile of their white
-  point, or the linear label when it is D65.
+- OpenEXR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with another ICC profile than the one the library makes for the chromaticities of a file follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default: saving an 8-bit PNG as OpenEXR throws. A CICP description with linear transfer characteristics and BT.709, BT.2020, DCI-P3 or Display P3 primaries is written as chromaticities.
+- Chromaticities that are none of these label the image with an ICC profile with linear curves, which the OpenEXR and Radiance HDR encoders store as the values of the source file. A luminance image gets a gray profile of their white point, or the linear label when it is D65.
 - Compressed output needs a seekable destination (the offset table precedes the chunks); [None](cref:Meziantou.Framework.Imaging.Formats.OpenExrCompression.None) does not, tiled or not.
-- A lossy compression changes the stored samples: B44 also changes alpha (and so the colors divided by it), and DWA
-  stores float colors as half values. Keep a lossless master.
+- A lossy compression changes the stored samples: B44 also changes alpha (and so the colors divided by it), and DWA stores float colors as half values. Keep a lossless master.
 - [RandomY](cref:Meziantou.Framework.Imaging.Formats.OpenExrLineOrder.RandomY) is only valid for tiles: scan-line output with it throws an [ArgumentException](https://learn.microsoft.com/dotnet/api/system.argumentexception).
 - The levels of a mipmap or a ripmap are always generated from the image; they cannot be given.
 - Half samples are limited to ±65,504: a larger finite value is rejected when it is written as half.
-- EXIF, XMP, an orientation, a resolution and text entries cannot be stored, and the attributes of a file other than its
-  windows and chromaticities are not read. The encoder writes no UINT samples and no preview image.
-- The LJ2K compression, the HTJ2K256 and HTJ2K32 compressions of FLOAT or UINT channels, the chroma channels `RY` and
-  `BY`, and, unless a layer is selected,
-  channels other than `R`, `G`, `B`, `A` and `Y` (layers, depth) are rejected with an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So are multi-part files without
-  [Part](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.Part), and deep data without [DeepData](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.DeepData).
+- EXIF, XMP, an orientation, a resolution and text entries cannot be stored, and the attributes of a file other than its windows and chromaticities are not read. The encoder writes no UINT samples and no preview image.
+- The LJ2K compression, the HTJ2K256 and HTJ2K32 compressions of FLOAT or UINT channels, the chroma channels `RY` and `BY`, and, unless a layer is selected, channels other than `R`, `G`, `B`, `A` and `Y` (layers, depth) are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So are multi-part files without [Part](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.Part), and deep data without [DeepData](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.DeepData).
 - Deep data are only flattened: the samples and their depths are not available.
-- The decoder reads the full-resolution level of mipmaps and ripmaps. [LevelX](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.LevelX) and
-  [LevelY](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.LevelY) decode another level, the image of its data window;
-  [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) lists the levels of a file and its preview image (8-bit
-  RGBA, for display), and decodes them.
-- A file whose writer stopped before patching its offset table (zeros in the table) is rejected by default; the
-  [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) rebuilds the table
-  from the chunks, as OpenEXR does, when they are all there.
+- The decoder reads the full-resolution level of mipmaps and ripmaps. [LevelX](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.LevelX) and [LevelY](cref:Meziantou.Framework.Imaging.OpenExrDecodingOptions.LevelY) decode another level, the image of its data window; [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) lists the levels of a file and its preview image (8-bit RGBA, for display), and decodes them.
+- A file whose writer stopped before patching its offset table (zeros in the table) is rejected by default; the [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) rebuilds the table from the chunks, as OpenEXR does, when they are all there.

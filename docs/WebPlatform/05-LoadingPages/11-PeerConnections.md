@@ -3,34 +3,17 @@ title: Peer connections
 description: Connect the WebRTC peer connections of the pages to each other, exchange data channel messages and tracks, and negotiate the session descriptions.
 ---
 
-The pages create WebRTC connections with `RTCPeerConnection` ([WebRTC](https://w3c.github.io/webrtc-pc/)). The library
-implements the offer/answer negotiation of JSEP: `createOffer()`, `createAnswer()`, `setLocalDescription()` (with or
-without a description), `setRemoteDescription()`, rollbacks, the signaling states, the transceivers and their
-directions, the codecs and the header extensions of the media descriptions, `negotiationneeded`, `track` and the remote
-streams. The session descriptions are SDP documents that the pages exchange, as in a browser.
+The pages create WebRTC connections with `RTCPeerConnection` ([WebRTC](https://w3c.github.io/webrtc-pc/)). The library implements the offer/answer negotiation of JSEP: `createOffer()`, `createAnswer()`, `setLocalDescription()` (with or without a description), `setRemoteDescription()`, rollbacks, the signaling states, the transceivers and their directions, the codecs and the header extensions of the media descriptions, `negotiationneeded`, `track` and the remote streams. The session descriptions are SDP documents that the pages exchange, as in a browser.
 
-The network is emulated in the process: there is no UDP socket, STUN or TURN server. Each connection gathers one host
-candidate on the loopback address, and two connections of the process connect to each other when they have exchanged
-their descriptions and at least one candidate (`icecandidate` events, `addIceCandidate()`, or the candidates of a
-description created after the gathering). A connection whose `iceTransportPolicy` is `relay` gathers no candidate, as
-there is no TURN server:
+The network is emulated in the process: there is no UDP socket, STUN or TURN server. Each connection gathers one host candidate on the loopback address, and two connections of the process connect to each other when they have exchanged their descriptions and at least one candidate (`icecandidate` events, `addIceCandidate()`, or the candidates of a description created after the gathering). A connection whose `iceTransportPolicy` is `relay` gathers no candidate, as there is no TURN server:
 
-- The ICE, DTLS and SCTP transports go through their states (`checking`, `connecting`, `connected`), with their events.
-  The DTLS handshake fails (`fingerprint-failure`) when the fingerprint of the remote description is not the one of the
-  certificate of the remote connection.
-- The data channels open, in-band or negotiated (`negotiated: true` with the same `id`), and their messages (text,
-  `ArrayBuffer`, `Blob`) are delivered to the remote channel by tasks of the event loop. `close()` closes the remote
-  channel too (`closing`, then `close`), as does closing the connection.
-- The tracks are not encoded, unless a script transforms their frames (see
-  [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer
-  sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. The layers of a
-  simulcast sender all carry the full track.
+- The ICE, DTLS and SCTP transports go through their states (`checking`, `connecting`, `connected`), with their events. The DTLS handshake fails (`fingerprint-failure`) when the fingerprint of the remote description is not the one of the certificate of the remote connection.
+- The data channels open, in-band or negotiated (`negotiated: true` with the same `id`), and their messages (text, `ArrayBuffer`, `Blob`) are delivered to the remote channel by tasks of the event loop. `close()` closes the remote channel too (`closing`, then `close`), as does closing the connection.
+- The tracks are not encoded, unless a script transforms their frames (see [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. The layers of a simulcast sender all carry the full track.
 
-The connections can be in different pages or browsing contexts of the process. A connection whose remote peer is not in
-the process connects only through a provider (see below); without one, it does not connect.
+The connections can be in different pages or browsing contexts of the process. A connection whose remote peer is not in the process connects only through a provider (see below); without one, it does not connect.
 
-As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by
-`notRestoredReasons` is `rtc`.
+As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by `notRestoredReasons` is `rtc`.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcDataChannel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -66,27 +49,14 @@ Assert.Equal("HELLO connected", context.Document.Title);
 
 ## Connect to a peer outside of the process
 
-`BrowsingContextOptions.WebRtc` connects the pages to the peers of your application: a WebRTC stack, a media server, or a
-scripted peer in a test. The library still negotiates the descriptions: the page exchanges them with its own signaling, as
-in a browser, so your signaling server sees the offer of the page and returns the answer of your peer. When the remote
-description names a peer that is not in the process and the connection has a remote candidate,
-`RtcNetworkProvider.ConnectAsync` gets the descriptions, the ICE username fragments, the DTLS fingerprints and roles, and
-the remote candidates, and returns the `RtcRemotePeer` that plays the remote end:
+`BrowsingContextOptions.WebRtc` connects the pages to the peers of your application: a WebRTC stack, a media server, or a scripted peer in a test. The library still negotiates the descriptions: the page exchanges them with its own signaling, as in a browser, so your signaling server sees the offer of the page and returns the answer of your peer. When the remote description names a peer that is not in the process and the connection has a remote candidate, `RtcNetworkProvider.ConnectAsync` gets the descriptions, the ICE username fragments, the DTLS fingerprints and roles, and the remote candidates, and returns the `RtcRemotePeer` that plays the remote end:
 
-- The connection is `checking` until the task completes. It is `connected` when the task returns a peer, and `failed` when
-  it returns null or fails. The DTLS fingerprint is not checked: your provider authenticates the peer.
-- The peer gets the data channels of the page (`OnDataChannelOpened`, negotiated channels included), their messages
-  (`OnMessageReceived`) and their closing (`OnDataChannelClosed`), and the closing of the connection (`OnClosed`). These
-  methods run on the thread of the event loop.
-- The peer opens channels (`OpenDataChannel`: the page gets a `datachannel` event), sends text and binary messages
-  (`RtcRemoteDataChannel.Send`), closes channels, and closes the connection (`Close`). These methods can be called from any
-  thread: their effects are queued as tasks of the event loop.
-- `SetMediaSource` sends media on a media description: the remote track of the page whose `mid` matches is unmuted, and its
-  sinks (a `video` element, `ImageCapture`, `MediaRecorder`, Web Audio) pull the frames and samples of your
-  `RtcRemoteMediaSource`.
+- The connection is `checking` until the task completes. It is `connected` when the task returns a peer, and `failed` when it returns null or fails. The DTLS fingerprint is not checked: your provider authenticates the peer.
+- The peer gets the data channels of the page (`OnDataChannelOpened`, negotiated channels included), their messages (`OnMessageReceived`) and their closing (`OnDataChannelClosed`), and the closing of the connection (`OnClosed`). These methods run on the thread of the event loop.
+- The peer opens channels (`OpenDataChannel`: the page gets a `datachannel` event), sends text and binary messages (`RtcRemoteDataChannel.Send`), closes channels, and closes the connection (`Close`). These methods can be called from any thread: their effects are queued as tasks of the event loop.
+- `SetMediaSource` sends media on a media description: the remote track of the page whose `mid` matches is unmuted, and its sinks (a `video` element, `ImageCapture`, `MediaRecorder`, Web Audio) pull the frames and samples of your `RtcRemoteMediaSource`.
 
-The event loop does not wait for the task of the provider: if you run it until it is idle, run it again once the task
-completes. The media that the page sends is not given to the peer.
+The event loop does not wait for the task of the provider: if you run it until it is idle, run it again once the task completes. The media that the page sends is not given to the peer.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcRemotePeerTypes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -177,35 +147,22 @@ Assert.Equal("from-remote: welcome, echo: hello (connected)", context.Document.T
 
 ## Certificates and ICE servers
 
-`RTCPeerConnection.generateCertificate()` creates the certificates of the connections (ECDSA P-256 and RSASSA-PKCS1-v1_5
-with SHA-256). The ICE servers of the configuration are validated (the URLs of RFC 7064 and RFC 7065, the credentials of
-the TURN servers), but they are not contacted.
+`RTCPeerConnection.generateCertificate()` creates the certificates of the connections (ECDSA P-256 and RSASSA-PKCS1-v1_5 with SHA-256). The ICE servers of the configuration are validated (the URLs of RFC 7064 and RFC 7065, the credentials of the TURN servers), but they are not contacted.
 
 ## Statistics and DTMF
 
-`getStats()` of the connections, the senders and the receivers reports the statistics of the emulated network: the
-connection, the transport, the candidates and the certificates, the data channels (their messages and bytes), the codecs, the
-media sources and the RTP streams. No packet is lost or retransmitted, and the members that a browser computes from its
-codecs or from its audio device are missing.
+`getStats()` of the connections, the senders and the receivers reports the statistics of the emulated network: the connection, the transport, the candidates and the certificates, the data channels (their messages and bytes), the codecs, the media sources and the RTP streams. No packet is lost or retransmitted, and the members that a browser computes from its codecs or from its audio device are missing.
 
-`RTCRtpSender.dtmf` plays the tones of `insertDTMF()` with the clock of the event loop and fires the `tonechange` events. The
-tones are not sent to the peer.
+`RTCRtpSender.dtmf` plays the tones of `insertDTMF()` with the clock of the event loop and fires the `tonechange` events. The tones are not sent to the peer.
 
 ## Transports and bundling
 
-Before the negotiation, a connection has one transport for each media description with the `balanced` (the default) and
-`max-compat` bundle policies, and a single one with `max-bundle`. The media that the answer bundles then share the transport
-of the first one. The media of a description without BUNDLE keep their own transports.
+Before the negotiation, a connection has one transport for each media description with the `balanced` (the default) and `max-compat` bundle policies, and a single one with `max-bundle`. The media that the answer bundles then share the transport of the first one. The media of a description without BUNDLE keep their own transports.
 
 ## Encoded transforms
 
-`RTCRtpScriptTransform` gives the encoded frames of a sender or a receiver to a worker, which can change them before they
-are sent or decoded. The frames are encoded and decoded by the codecs of
-[MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs): the video in VP8 and the audio in Opus. Without a
-backend that supports these codecs, the transforms receive no frame. See
-[Audio and video codecs](10-AudioAndVideoCodecs.md).
+`RTCRtpScriptTransform` gives the encoded frames of a sender or a receiver to a worker, which can change them before they are sent or decoded. The frames are encoded and decoded by the codecs of [MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs): the video in VP8 and the audio in Opus. Without a backend that supports these codecs, the transforms receive no frame. See [Audio and video codecs](10-AudioAndVideoCodecs.md).
 
 ## Not implemented
 
-The SFrame transforms and the `createEncodedStreams()` method of Chromium, the ICE failures (consent freshness, unreachable
-candidates) and the media sent to an `RtcRemotePeer` are not implemented.
+The SFrame transforms and the `createEncodedStreams()` method of Chromium, the ICE failures (consent freshness, unreachable candidates) and the media sent to an `RtcRemotePeer` are not implemented.

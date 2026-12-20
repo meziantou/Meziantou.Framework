@@ -3,8 +3,7 @@ title: QR code content
 description: "Build the text of QR codes that phones act on: Wi-Fi networks, contacts, email, phone calls, SMS, places, events, authenticators and payments."
 ---
 
-A phone that scans a QR code acts on its text when it recognizes a format: it joins a Wi-Fi network, adds a contact,
-opens a mail. [QRCodePayload](cref:Meziantou.Framework.Barcodes.QRCodePayload) builds these texts; pass the result to [QRCode.Create](cref:Meziantou.Framework.Barcodes.QRCode.Create):
+A phone that scans a QR code acts on its text when it recognizes a format: it joins a Wi-Fi network, adds a contact, opens a mail. [QRCodePayload](cref:Meziantou.Framework.Barcodes.QRCodePayload) builds these texts; pass the result to [QRCode.Create](cref:Meziantou.Framework.Barcodes.QRCode.Create):
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodePayloadTests.cs;region=QRCodePayload_WifiQRCode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -87,30 +86,19 @@ Assert.StartsWith("BCD\n002\n1\nSCT\n", sepa);
 | [Bitcoin](cref:Meziantou.Framework.Barcodes.QRCodePayload.Bitcoin) | `bitcoin:` | A payment request of BIP 21 |
 | [SepaPayment](cref:Meziantou.Framework.Barcodes.QRCodePayload.SepaPayment) | An EPC QR code | A SEPA credit transfer, in euros |
 
-- The values are escaped for their format: a `;` or a line feed in a name cannot change the fields of a vCard, and a
-  `?` in an email address cannot add parameters to the `mailto:` link.
-- In a vCard or an event, every line ending of a text (CRLF, CR or LF) becomes one escaped new line. The URL of a vCard
-  keeps its `;` and `,`, and its control characters and backslashes are percent-encoded.
-- [Geolocation](cref:Meziantou.Framework.Barcodes.QRCodePayload.Geolocation) follows RFC 5870: the coordinates are
-  decimal numbers without an exponent, with at most 28 decimal places. A coordinate that is out of range, NaN or infinite
-  throws an `ArgumentOutOfRangeException`.
+- The values are escaped for their format: a `;` or a line feed in a name cannot change the fields of a vCard, and a `?` in an email address cannot add parameters to the `mailto:` link.
+- In a vCard or an event, every line ending of a text (CRLF, CR or LF) becomes one escaped new line. The URL of a vCard keeps its `;` and `,`, and its control characters and backslashes are percent-encoded.
+- [Geolocation](cref:Meziantou.Framework.Barcodes.QRCodePayload.Geolocation) follows RFC 5870: the coordinates are decimal numbers without an exponent, with at most 28 decimal places. A coordinate that is out of range, NaN or infinite throws an `ArgumentOutOfRangeException`.
 - [SepaPayment](cref:Meziantou.Framework.Barcodes.QRCodePayload.SepaPayment) follows the limits of the format (EPC069-12):
-  - The amount is from 0.01 to 999,999,999.99, in whole cents. An amount such as `0.015m` throws an
-    `ArgumentOutOfRangeException` instead of being rounded; `10.000m` is accepted.
+  - The amount is from 0.01 to 999,999,999.99, in whole cents. An amount such as `0.015m` throws an `ArgumentOutOfRangeException` instead of being rounded; `10.000m` is accepted.
   - The beneficiary name has 70 characters at most, and the remittance is either a structured reference or a text.
-  - The whole payload is 331 bytes at most in UTF-8, or the method throws an `ArgumentException`. The field limits count
-    characters, but a character outside ASCII, such as `é`, takes several bytes.
-  - A value that contains a control character, which the format cannot escape, throws an `ArgumentException` instead of
-    shifting the fields.
+  - The whole payload is 331 bytes at most in UTF-8, or the method throws an `ArgumentException`. The field limits count characters, but a character outside ASCII, such as `é`, takes several bytes.
+  - A value that contains a control character, which the format cannot escape, throws an `ArgumentException` instead of shifting the fields.
   - The payload ends with the last value you set: the empty fields after it are left out.
 
-  The guidelines also limit the symbol to version 13 with error correction level M: keep the default level of
-  [QRCode.Create](cref:Meziantou.Framework.Barcodes.QRCode.Create). A payload of 331 bytes fits in version 13 at level M.
-- [OneTimePassword](cref:Meziantou.Framework.Barcodes.QRCodePayload.OneTimePassword) rejects a URI that an
-  authenticator app cannot use, following the
-  [Key URI format](https://github.com/google/google-authenticator/wiki/Key-Uri-Format):
+  The guidelines also limit the symbol to version 13 with error correction level M: keep the default level of [QRCode.Create](cref:Meziantou.Framework.Barcodes.QRCode.Create). A payload of 331 bytes fits in version 13 at level M.
+- [OneTimePassword](cref:Meziantou.Framework.Barcodes.QRCodePayload.OneTimePassword) rejects a URI that an authenticator app cannot use, following the [Key URI format](https://github.com/google/google-authenticator/wiki/Key-Uri-Format):
   - The digits are 6, 7 or 8. Google Authenticator documents only 6 and 8.
   - A TOTP period is greater than 0. The period is ignored for HOTP.
-  - A HOTP counter is required and is 0 or more: a missing counter throws an `ArgumentException`, and a negative one an
-    `ArgumentOutOfRangeException`. The counter is ignored for TOTP.
+  - A HOTP counter is required and is 0 or more: a missing counter throws an `ArgumentException`, and a negative one an `ArgumentOutOfRangeException`. The counter is ignored for TOTP.
 - A payload is plain text: you can also write your own, such as a URL.

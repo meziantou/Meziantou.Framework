@@ -3,9 +3,7 @@ title: Kanban diagrams
 description: Draw a kanban board, with columns of cards that have a ticket, an assignee and a priority.
 ---
 
-A [KanbanDiagram](cref:Meziantou.Framework.Diagrams.KanbanDiagram) draws a board of
-[columns](cref:Meziantou.Framework.Diagrams.KanbanColumn) that hold [cards](cref:Meziantou.Framework.Diagrams.KanbanCard)
-(Mermaid `kanban`):
+A [KanbanDiagram](cref:Meziantou.Framework.Diagrams.KanbanDiagram) draws a board of [columns](cref:Meziantou.Framework.Diagrams.KanbanColumn) that hold [cards](cref:Meziantou.Framework.Diagrams.KanbanCard) (Mermaid `kanban`):
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/KanbanDiagramTests.cs;region=Diagrams_KanbanDiagram;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -30,20 +28,13 @@ done.AddCard("model", "Design the model").Priority = KanbanPriority.Low;
 
 ## Columns and cards
 
-A column and a card have an identifier and an optional text, which can be markdown; without text, the identifier is
-written. The text of a card wraps to the width of the column,
-[ColumnWidth](cref:Meziantou.Framework.Diagrams.KanbanDiagram.ColumnWidth). The columns take the colors of the palette
-of the theme.
+A column and a card have an identifier and an optional text, which can be markdown; without text, the identifier is written. The text of a card wraps to the width of the column, [ColumnWidth](cref:Meziantou.Framework.Diagrams.KanbanDiagram.ColumnWidth). The columns take the colors of the palette of the theme.
 
 A card can show:
 
-- a [ticket](cref:Meziantou.Framework.Diagrams.KanbanCard.Ticket), at the bottom left. When
-  [TicketLinkFormat](cref:Meziantou.Framework.Diagrams.KanbanDiagram.TicketLinkFormat) is set, the ticket is a link to
-  this address, where `#TICKET#` is replaced by the ticket. The link is written only when the completed address is an
-  http, https, mailto or relative address, so a ticket cannot turn it into a `javascript:` address;
+- a [ticket](cref:Meziantou.Framework.Diagrams.KanbanCard.Ticket), at the bottom left. When [TicketLinkFormat](cref:Meziantou.Framework.Diagrams.KanbanDiagram.TicketLinkFormat) is set, the ticket is a link to this address, where `#TICKET#` is replaced by the ticket. The link is written only when the completed address is an http, https, mailto or relative address, so a ticket cannot turn it into a `javascript:` address;
 - the person it is [assigned](cref:Meziantou.Framework.Diagrams.KanbanCard.Assigned) to, at the bottom right;
-- a [priority](cref:Meziantou.Framework.Diagrams.KanbanPriority), as a stripe on its left side: red for very high,
-  orange for high, blue for low, light blue for very low, and none for medium.
+- a [priority](cref:Meziantou.Framework.Diagrams.KanbanPriority), as a stripe on its left side: red for very high, orange for high, blue for low, light blue for very low, and none for medium.
 
 ## Mermaid syntax
 
@@ -67,9 +58,4 @@ var diagram = (KanbanDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-The indentation makes the board: the items as indented as the first one are the columns, the items indented more are
-the cards of the column above them. An item is `id`, `id[text]` or `[text]` (the text is then the identifier too), with
-a plain, quoted (`["text"]`) or markdown (`` ["`**text**`"] ``) text; the other shapes of the mind maps (`(text)`,
-`((text))`, `{{text}}`...) are read as rectangles. The metadata `@{ ticket: ..., assigned: ..., priority: ... }` follows
-the item, and a line `:::class1 class2` adds classes to the item above it. The parser reads `ticketBaseUrl` and
-`sectionWidth` in the `kanban` section of the configuration. It ignores the icons (`::icon(...)`), with a warning.
+The indentation makes the board: the items as indented as the first one are the columns, the items indented more are the cards of the column above them. An item is `id`, `id[text]` or `[text]` (the text is then the identifier too), with a plain, quoted (`["text"]`) or markdown (`` ["`**text**`"] ``) text; the other shapes of the mind maps (`(text)`, `((text))`, `{{text}}`...) are read as rectangles. The metadata `@{ ticket: ..., assigned: ..., priority: ... }` follows the item, and a line `:::class1 class2` adds classes to the item above it. The parser reads `ticketBaseUrl` and `sectionWidth` in the `kanban` section of the configuration. It ignores the icons (`::icon(...)`), with a warning.

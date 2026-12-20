@@ -30,8 +30,7 @@ description: Render a table from columns declared in markup, with formats, custo
 ```
 <!-- endref -->
 
-A column displays the value of its [Expression](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Expression), or its content when it has one; the content receives the row as
-`context`. Columns must be inside a [DataGrid](cref:Meziantou.AspNetCore.Components.DataGrid{TRowData}): a column outside one throws an `InvalidOperationException`.
+A column displays the value of its [Expression](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Expression), or its content when it has one; the content receives the row as `context`. Columns must be inside a [DataGrid](cref:Meziantou.AspNetCore.Components.DataGrid{TRowData}): a column outside one throws an `InvalidOperationException`.
 
 ## Columns
 
@@ -42,8 +41,7 @@ A column displays the value of its [Expression](cref:Meziantou.AspNetCore.Compon
 | [Format](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Format) | A .NET format string applied to the value, such as `D` for a date or `0.00` for a number |
 | [ChildContent](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.ChildContent) | Custom cell content. It replaces [Expression](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Expression) for the cell; set [Title](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Title) for the header |
 
-The title can only be inferred from a member access, such as `item => item.Date`. For any other expression, set
-[Title](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Title), or rendering throws a `NotSupportedException`.
+The title can only be inferred from a member access, such as `item => item.Date`. For any other expression, set [Title](cref:Meziantou.AspNetCore.Components.DataGridColumn{TRowData}.Title), or rendering throws a `NotSupportedException`.
 
 `TRowData` must be set on each column, because a column cannot infer it from the grid.
 
@@ -83,9 +81,7 @@ A column can be shown conditionally (`@if`): the table always lists the columns 
 <!-- endref -->
 
 - **[RowClass](cref:Meziantou.AspNetCore.Components.DataGrid{TRowData}.RowClass)** returns the CSS class of a row from the item and its index.
-- **[RowKey](cref:Meziantou.AspNetCore.Components.DataGrid{TRowData}.RowKey)** returns a stable, unique key for each row, used as the `@key` of the `<tr>`. With a key, Blazor keeps the
-  right row elements when items are inserted, removed or reordered. Without it, the row index is used. Keys must be
-  unique: a duplicate key makes the renderer throw.
+- **[RowKey](cref:Meziantou.AspNetCore.Components.DataGrid{TRowData}.RowKey)** returns a stable, unique key for each row, used as the `@key` of the `<tr>`. With a key, Blazor keeps the right row elements when items are inserted, removed or reordered. Without it, the row index is used. Keys must be unique: a duplicate key makes the renderer throw.
 - Any other attribute, such as `class`, is applied to the `<table>` element.
 
 Columns can be added or removed conditionally (`@if` around a column): the grid follows.

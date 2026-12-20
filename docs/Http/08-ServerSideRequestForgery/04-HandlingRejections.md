@@ -5,8 +5,7 @@ description: The exceptions a rejected request throws, the warnings it logs and 
 
 ## Exceptions
 
-A request rejected when its connection is opened throws an `HttpRequestException` whose `InnerException` is a
-[ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
+A request rejected when its connection is opened throws an `HttpRequestException` whose `InnerException` is a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryConnectPipelineTests.cs;region=ServerSideRequestForgery_CatchRejection;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -25,8 +24,7 @@ Assert.NotNull(rejection);
 ```
 <!-- endref -->
 
-A request that may use HTTP/3 is rejected by [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler) before it reaches the
-`SocketsHttpHandler`, so its [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException) is not wrapped:
+A request that may use HTTP/3 is rejected by [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler) before it reaches the `SocketsHttpHandler`, so its [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException) is not wrapped:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryClientHandlerTests.cs;region=ServerSideRequestForgery_RejectHttp3;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -44,8 +42,7 @@ await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => httpClient.Sen
 ```
 <!-- endref -->
 
-Catch both when the URL comes from a user, and report the URL as not allowed. Other `HttpRequestException`s, such as
-a host that does not exist or does not answer, are ordinary network errors.
+Catch both when the URL comes from a user, and report the URL as not allowed. Other `HttpRequestException`s, such as a host that does not exist or does not answer, are ordinary network errors.
 
 ## Reasons
 
@@ -75,15 +72,11 @@ var options = new ServerSideRequestForgeryOptions
 ```
 <!-- endref -->
 
-A rejected request to `https://127.0.0.1/?token=secret` logs "Rejected request to https://127.0.0.1:443. All resolved
-IP addresses were unsafe." The messages give the origin of the request (scheme, host and port) only: the path, the query
-string and credentials in the URL are never logged. The HTTP/3 rejection is not logged.
+A rejected request to `https://127.0.0.1/?token=secret` logs "Rejected request to https://127.0.0.1:443. All resolved IP addresses were unsafe." The messages give the origin of the request (scheme, host and port) only: the path, the query string and credentials in the URL are never logged. The HTTP/3 rejection is not logged.
 
 ## Metrics
 
-Each rejection adds one to the `meziantou.framework.http.server_side_request_forgery.rejected_requests.total` counter of
-the `Meziantou.Framework.Http.ServerSideRequestForgery` meter, with a `reason` tag from the table above. Any metrics
-collector that subscribes to the meter by name receives it; this one uses a `MeterListener`:
+Each rejection adds one to the `meziantou.framework.http.server_side_request_forgery.rejected_requests.total` counter of the `Meziantou.Framework.Http.ServerSideRequestForgery` meter, with a `reason` tag from the table above. Any metrics collector that subscribes to the meter by name receives it; this one uses a `MeterListener`:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryConnectPipelineTests.cs;region=ServerSideRequestForgery_Metrics;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -19,12 +19,9 @@ Assert.Equal([1, 4, 5], StringSearchUtilities.LevenshteinBatch("buid", commands)
 ```
 <!-- endref -->
 
-- [Levenshtein](cref:Meziantou.Framework.StringSearchUtilities.Levenshtein) returns the number of single-character insertions, deletions and substitutions needed to turn one
-  string into the other. Use it to suggest the closest command or option when the user makes a typo.
-- With `maxDistance`, the computation stops as soon as the distance is known to be greater, and returns
-  `maxDistance + 1`. Pass it when you only care about close matches.
-- [LevenshteinBatch](cref:Meziantou.Framework.StringSearchUtilities.LevenshteinBatch) compares a word with many candidates, in parallel, and returns one distance per candidate.
-  `maxDegreeOfParallelism` limits the number of threads (`-1`, the default, lets the runtime decide).
+- [Levenshtein](cref:Meziantou.Framework.StringSearchUtilities.Levenshtein) returns the number of single-character insertions, deletions and substitutions needed to turn one string into the other. Use it to suggest the closest command or option when the user makes a typo.
+- With `maxDistance`, the computation stops as soon as the distance is known to be greater, and returns `maxDistance + 1`. Pass it when you only care about close matches.
+- [LevenshteinBatch](cref:Meziantou.Framework.StringSearchUtilities.LevenshteinBatch) compares a word with many candidates, in parallel, and returns one distance per candidate. `maxDegreeOfParallelism` limits the number of threads (`-1`, the default, lets the runtime decide).
 
 ## Hamming distance
 
@@ -38,8 +35,7 @@ Assert.Equal(2u, StringSearchUtilities.Hamming(0b1010u, 0b0110u));
 ```
 <!-- endref -->
 
-[Hamming](cref:Meziantou.Framework.StringSearchUtilities.Hamming) counts the positions where two sequences of the same length differ: strings, any sequences, or the bits of two
-`uint` values. Sequences of different lengths throw an `ArgumentException`.
+[Hamming](cref:Meziantou.Framework.StringSearchUtilities.Hamming) counts the positions where two sequences of the same length differ: strings, any sequences, or the bits of two `uint` values. Sequences of different lengths throw an `ArgumentException`.
 
 ## Phonetic codes
 
@@ -66,8 +62,7 @@ Store the code next to the name, and search by code.
 
 ## Short names
 
-[ShortName.Create](cref:Meziantou.Framework.ShortName.Create) computes short names that are unique within a collection, for instance to name columns or files with
-a length limit:
+[ShortName.Create](cref:Meziantou.Framework.ShortName.Create) computes short names that are unique within a collection, for instance to name columns or files with a length limit:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/ShortNameUtilitiesTests.cs;region=ShortName_Create;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -80,5 +75,4 @@ Assert.Equal("Custe", shortNames["CustomerAddress"]);
 ```
 <!-- endref -->
 
-The other overloads create one short name that does not collide with a set of existing short names, and return `null`
-when no unique short name fits in the maximum length.
+The other overloads create one short name that does not collide with a set of existing short names, and return `null` when no unique short name fits in the maximum length.

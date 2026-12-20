@@ -3,16 +3,11 @@ title: Typed exports and imports
 description: Generate a strongly typed class from the exports of a module, and the host functions of the imports from .NET methods.
 ---
 
-The package includes a source generator. It writes at build time the code that converts the arguments and the results to
-and from [WasmValue](cref:Meziantou.Framework.WasmEngine.WasmValue): without reflection, so it works with trimming and
-Native AOT.
+The package includes a source generator. It writes at build time the code that converts the arguments and the results to and from [WasmValue](cref:Meziantou.Framework.WasmEngine.WasmValue): without reflection, so it works with trimming and Native AOT.
 
 ## Typed exports
 
-Add a module of the binary format (`.wasm`) or of the text format (`.wat`) to the `AdditionalFiles` items of the
-project, for instance `<AdditionalFiles Include="fib.wat" />`. The generator writes a class named after the file
-(`FibModule`), with a method per exported function. Here `fib.wat` exports a function `fib` whose type is
-`(func (param i32) (result i32))`:
+Add a module of the binary format (`.wasm`) or of the text format (`.wat`) to the `AdditionalFiles` items of the project, for instance `<AdditionalFiles Include="fib.wat" />`. The generator writes a class named after the file (`FibModule`), with a method per exported function. Here `fib.wat` exports a function `fib` whose type is `(func (param i32) (result i32))`:
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmSourceGeneratorTests.cs;region=WasmEngine_TypedExports;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -25,17 +20,9 @@ Assert.Equal(6765, fib.Fib(20));
 ```
 <!-- endref -->
 
-- `Compile` compiles the module embedded in the class. `Instantiate` instantiates a module and wraps the instance, and
-  the constructor wraps an instance you already have. The constructor throws a
-  [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException) when an export is missing or has another
-  type: the class can wrap a module loaded at run time, as long as its exports match the file.
-- The methods are named after the exports in PascalCase (`add_two` is `AddTwo`); a number is appended to a name that is
-  already used. The parameters keep the names of the text format (`(param $count i32)` is `count`), or are named
-  `arg0`, `arg1`... A function with several results returns a tuple.
-- The exported memories, tables, globals and tags are properties of type
-  [WasmMemory](cref:Meziantou.Framework.WasmEngine.WasmMemory), [WasmTable](cref:Meziantou.Framework.WasmEngine.WasmTable),
-  [WasmGlobal](cref:Meziantou.Framework.WasmEngine.WasmGlobal) and [WasmTag](cref:Meziantou.Framework.WasmEngine.WasmTag).
-  `Instance` is the wrapped instance.
+- `Compile` compiles the module embedded in the class. `Instantiate` instantiates a module and wraps the instance, and the constructor wraps an instance you already have. The constructor throws a [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException) when an export is missing or has another type: the class can wrap a module loaded at run time, as long as its exports match the file.
+- The methods are named after the exports in PascalCase (`add_two` is `AddTwo`); a number is appended to a name that is already used. The parameters keep the names of the text format (`(param $count i32)` is `count`), or are named `arg0`, `arg1`... A function with several results returns a tuple.
+- The exported memories, tables, globals and tags are properties of type [WasmMemory](cref:Meziantou.Framework.WasmEngine.WasmMemory), [WasmTable](cref:Meziantou.Framework.WasmEngine.WasmTable), [WasmGlobal](cref:Meziantou.Framework.WasmEngine.WasmGlobal) and [WasmTag](cref:Meziantou.Framework.WasmEngine.WasmTag). `Instance` is the wrapped instance.
 - A call writes its arguments and reads its results on the stack: the calls whose values are numbers do not allocate.
 
 The values have these .NET types:
@@ -60,9 +47,7 @@ An invalid module is reported at build time (MFWASM005), at its position for the
 
 ## Typed imports
 
-Mark the methods of a partial class with
-[WasmImportAttribute](cref:Meziantou.Framework.WasmEngine.WasmImportAttribute) and the module and the name of the import.
-The generator writes a `DefineWasmImports` method, which creates a host function per method:
+Mark the methods of a partial class with [WasmImportAttribute](cref:Meziantou.Framework.WasmEngine.WasmImportAttribute) and the module and the name of the import. The generator writes a `DefineWasmImports` method, which creates a host function per method:
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmSourceGeneratorTests.cs;region=WasmEngine_TypedImportsHost;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -110,25 +95,15 @@ Assert.Equal([1], logger.Values);
 ```
 <!-- endref -->
 
-- `DefineWasmImports` defines the imports in the [WasmImports](cref:Meziantou.Framework.WasmEngine.WasmImports) you
-  give it, or in a new one, and returns them: chain the classes to define the imports of several of them. It is static
-  when all the methods are static, and an instance method otherwise.
-- The parameters and the results are `int` or `uint` (`i32`), `long` or `ulong` (`i64`), `float` (`f32`), `double`
-  (`f64`), `object` (`externref`) and [WasmFunction](cref:Meziantou.Framework.WasmEngine.WasmFunction) (`funcref`). In a
-  nullable context, `object` and `WasmFunction` are the non-nullable references (`(ref extern)`, `(ref func)`), and
-  `object?` and `WasmFunction?` the nullable ones. A method with several results returns a tuple.
-- The type of the host function must match the type of the import, or the instantiation throws a
-  [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException).
+- `DefineWasmImports` defines the imports in the [WasmImports](cref:Meziantou.Framework.WasmEngine.WasmImports) you give it, or in a new one, and returns them: chain the classes to define the imports of several of them. It is static when all the methods are static, and an instance method otherwise.
+- The parameters and the results are `int` or `uint` (`i32`), `long` or `ulong` (`i64`), `float` (`f32`), `double` (`f64`), `object` (`externref`) and [WasmFunction](cref:Meziantou.Framework.WasmEngine.WasmFunction) (`funcref`). In a nullable context, `object` and `WasmFunction` are the non-nullable references (`(ref extern)`, `(ref func)`), and `object?` and `WasmFunction?` the nullable ones. A method with several results returns a tuple.
+- The type of the host function must match the type of the import, or the instantiation throws a [WasmLinkException](cref:Meziantou.Framework.WasmEngine.WasmLinkException).
 - A method can have several attributes: it is then the host function of several imports.
-- The generator reports the methods it cannot convert at build time: a parameter of another type or passed by reference,
-  a generic method, an instance method of a struct (MFWASM003), a class that is not partial (MFWASM001), or two methods
-  of the same import (MFWASM004).
+- The generator reports the methods it cannot convert at build time: a parameter of another type or passed by reference, a generic method, an instance method of a struct (MFWASM003), a class that is not partial (MFWASM001), or two methods of the same import (MFWASM004).
 
 ### The caller
 
-A first parameter of type [WasmCaller](cref:Meziantou.Framework.WasmEngine.WasmCaller) is not a parameter of the
-WebAssembly function: it receives the caller of the host function, such as the instance whose memory holds the data the
-function reads (see [The caller](03-HostFunctions.md#the-caller)):
+A first parameter of type [WasmCaller](cref:Meziantou.Framework.WasmEngine.WasmCaller) is not a parameter of the WebAssembly function: it receives the caller of the host function, such as the instance whose memory holds the data the function reads (see [The caller](03-HostFunctions.md#the-caller)):
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmSourceGeneratorTests.cs;region=WasmEngine_TypedImportsCallerHost;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -170,5 +145,4 @@ Assert.Equal(["Hello"], Printer.Printed);
 
 A `WasmCaller` at another position is reported (MFWASM003).
 
-The strings, the structs and the data in memory are not converted: their layout depends on the toolchain that compiled
-the module. Read and write them in the memory of the instance (see [Memories, tables and globals](04-MemoriesTablesAndGlobals.md)).
+The strings, the structs and the data in memory are not converted: their layout depends on the toolchain that compiled the module. Read and write them in the memory of the instance (see [Memories, tables and globals](04-MemoriesTablesAndGlobals.md)).

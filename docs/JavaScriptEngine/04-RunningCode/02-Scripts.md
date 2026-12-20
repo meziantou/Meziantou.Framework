@@ -23,14 +23,10 @@ Assert.Equal(2, realm.Execute("counter").AsNumber());
 ```
 <!-- endref -->
 
-- The second argument is the URL or the file name of the script. It appears in the stack traces and in the locations
-  of the errors: give one to every script.
-- Declarations have no value: the result of `var x = 1;` alone is `undefined`. End the script with an expression to
-  return a value.
-- The `var` and `function` declarations of a script are properties of the global object; its `let`, `const` and
-  `class` declarations are global bindings, also visible to the next scripts of the realm.
-- [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute) returns when the script ends. The callbacks of the promises it creates run later, from [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs): see
-  [Async code and promises](../06-AsyncAndPromises.md).
+- The second argument is the URL or the file name of the script. It appears in the stack traces and in the locations of the errors: give one to every script.
+- Declarations have no value: the result of `var x = 1;` alone is `undefined`. End the script with an expression to return a value.
+- The `var` and `function` declarations of a script are properties of the global object; its `let`, `const` and `class` declarations are global bindings, also visible to the next scripts of the realm.
+- [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute) returns when the script ends. The callbacks of the promises it creates run later, from [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs): see [Async code and promises](../06-AsyncAndPromises.md).
 
 To read the result, see [Values](../05-Interop/02-Values.md).
 
@@ -38,8 +34,7 @@ To read the result, see [Values](../05-Interop/02-Values.md).
 
 ## Reuse a compiled script
 
-[JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) parses and compiles a script once. The result is immutable: it runs in any realm of any
-engine, on any thread. Use it for the scripts that run many times, such as the same user script for each request:
+[JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) parses and compiles a script once. The result is immutable: it runs in any realm of any engine, on any thread. Use it for the scripts that run many times, such as the same user script for each request:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_PreparedScript;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -64,14 +59,9 @@ Assert.Equal([55, 89, 144, 233], results);
 ```
 <!-- endref -->
 
-[Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) reports the syntax errors of the whole script. The body of a nested function is compiled on its first call,
-once for all the engines.
+[Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) reports the syntax errors of the whole script. The body of a nested function is compiled on its first call, once for all the engines.
 
-`realm.Execute(string)` parses and compiles its code on every call, and keeps no cache. The functions of each call are
-new: the hot ones are [compiled to .NET code](#how-the-code-runs) again, and the .NET JIT optimizes each of them fully,
-which can cost more than the parsing. When the same code runs often, parse it once and keep the
-[JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) yourself, for instance in a field or in
-a dictionary of the scripts of your application. Bound the dictionary when the scripts come from your users: the engine does not evict anything.
+`realm.Execute(string)` parses and compiles its code on every call, and keeps no cache. The functions of each call are new: the hot ones are [compiled to .NET code](#how-the-code-runs) again, and the .NET JIT optimizes each of them fully, which can cost more than the parsing. When the same code runs often, parse it once and keep the [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) yourself, for instance in a field or in a dictionary of the scripts of your application. Bound the dictionary when the scripts come from your users: the engine does not evict anything.
 
 A prepared script holds code, not state. Each run evaluates it again, in the realm that runs it:
 
@@ -101,26 +91,18 @@ Assert.Equal(new JsSourceLocation("https://example.com/total.js", 2, 1), excepti
 ```
 <!-- endref -->
 
-- The global declarations of a run go to the realm that runs it, as for `realm.Execute(string)`. Running the script
-  again in the same realm sees the variables of the previous runs.
-- A realm cannot declare the same `let`, `const` or `class` twice: a second run of a script that declares one throws a
-  `SyntaxError`. Wrap the code in a function, or run it in a new realm, to run it several times.
-- The URL given to [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) is the location of the errors and of the stack traces of every run; it cannot be changed
-  per run.
-- The script can be shared between threads, but each engine stays on one thread at a time: see
-  [Threads](../03-EnginesAndRealms.md#threads).
+- The global declarations of a run go to the realm that runs it, as for `realm.Execute(string)`. Running the script again in the same realm sees the variables of the previous runs.
+- A realm cannot declare the same `let`, `const` or `class` twice: a second run of a script that declares one throws a `SyntaxError`. Wrap the code in a function, or run it in a new realm, to run it several times.
+- The URL given to [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) is the location of the errors and of the stack traces of every run; it cannot be changed per run.
+- The script can be shared between threads, but each engine stays on one thread at a time: see [Threads](../03-EnginesAndRealms.md#threads).
 
-A prepared script keeps only the compiled code: each engine keeps what it learns while it runs the script (the inline
-caches of the property accesses). Keeping a prepared script alive does not keep the engines that ran it alive, and the
-engines that run the same script do not slow each other down.
+A prepared script keeps only the compiled code: each engine keeps what it learns while it runs the script (the inline caches of the property accesses). Keeping a prepared script alive does not keep the engines that ran it alive, and the engines that run the same script do not slow each other down.
 
-When the script is a part of a larger document, such as an inline script of an HTML page, pass its position in the
-document (`lineOffset` and `columnOffset`): the locations of the errors are then positions in the document.
+When the script is a part of a larger document, such as an inline script of an HTML page, pass its position in the document (`lineOffset` and `columnOffset`): the locations of the errors are then positions in the document.
 
 ## Check the syntax of a script
 
-[JsPreparedScript.TryParse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.TryParse) reports a syntax error without throwing, with its position. Use it to validate a script
-before you save it:
+[JsPreparedScript.TryParse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.TryParse) reports a syntax error without throwing, with its position. Use it to validate a script before you save it:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_ValidateScript;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -138,39 +120,18 @@ Assert.Equal(7, error.Column);
 
 - [Line](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException.Line) and [Column](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException.Column) are 1-based; the column counts UTF-16 code units.
 - [JsPreparedScript.Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse) throws the same error as a [JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException).
-- `realm.Execute(string)` does not throw a [JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException): a script that is not valid throws a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException)
-  whose value is a `SyntaxError`, as in JavaScript.
+- `realm.Execute(string)` does not throw a [JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException): a script that is not valid throws a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) whose value is a `SyntaxError`, as in JavaScript.
 
 ## How the code runs
 
-The engine compiles the source to bytecode, which an interpreter runs. A function that runs often, 1,000 calls or loop
-iterations by default, is then compiled to .NET code, which the .NET JIT compiles to machine code. The compiled
-code runs the same instructions without the dispatch of the interpreter. The code that gains the most spends its time
-in JavaScript itself: loops, arithmetic, local variables and property accesses, including optional chaining (`?.`),
-`??`, default values and private members (`#x`). The code that spends its time in the built-ins (JSON, regular
-expressions, Intl...) runs at their speed either way, and a call from a JavaScript function to another one costs the
-same.
+The engine compiles the source to bytecode, which an interpreter runs. A function that runs often, 1,000 calls or loop iterations by default, is then compiled to .NET code, which the .NET JIT compiles to machine code. The compiled code runs the same instructions without the dispatch of the interpreter. The code that gains the most spends its time in JavaScript itself: loops, arithmetic, local variables and property accesses, including optional chaining (`?.`), `??`, default values and private members (`#x`). The code that spends its time in the built-ins (JSON, regular expressions, Intl...) runs at their speed either way, and a call from a JavaScript function to another one costs the same.
 
-- The compilation changes nothing a script can observe: the results, the errors and their locations, the stack traces
-  and the [limits](../07-LimitsAndSandboxing.md) are the same as with the interpreter.
-- The compiled code belongs to the compiled script, like the bytecode: a function of a
-  [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) is compiled once for all the engines
-  and the threads that run it. The same source parsed again, by `realm.Execute(string)` or another
-  [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse), is a new script: its functions are counted
-  and compiled again. Keep the prepared script of the code you run often (see
-  [Reuse a compiled script](#reuse-a-compiled-script)).
-- The engines of the process reuse the .NET code of the functions compiled recently whose bytecode is the same: the
-  scripts that differ only by their values, such as the code that `eval` runs in a loop
-  (`eval("/" + character + "/")`), are compiled once. The values (strings, numbers, regular expressions, nested
-  functions) are read when the code runs, so each script still gets its own.
-- The compilation is skipped with Native AOT, where no code can be generated at run time, for the code compiled for a
-  [debugger](05-Debugging.md), and for the very large functions: their code is interpreted.
+- The compilation changes nothing a script can observe: the results, the errors and their locations, the stack traces and the [limits](../07-LimitsAndSandboxing.md) are the same as with the interpreter.
+- The compiled code belongs to the compiled script, like the bytecode: a function of a [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) is compiled once for all the engines and the threads that run it. The same source parsed again, by `realm.Execute(string)` or another [Parse](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript.Parse), is a new script: its functions are counted and compiled again. Keep the prepared script of the code you run often (see [Reuse a compiled script](#reuse-a-compiled-script)).
+- The engines of the process reuse the .NET code of the functions compiled recently whose bytecode is the same: the scripts that differ only by their values, such as the code that `eval` runs in a loop (`eval("/" + character + "/")`), are compiled once. The values (strings, numbers, regular expressions, nested functions) are read when the code runs, so each script still gets its own.
+- The compilation is skipped with Native AOT, where no code can be generated at run time, for the code compiled for a [debugger](05-Debugging.md), and for the very large functions: their code is interpreted.
 
-[CompilationThreshold](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CompilationThreshold) sets how many
-calls and loop iterations make a function hot. Lower it when your scripts run the same functions many times from the
-start, such as a computation run once per request: they reach their compiled speed sooner. Raise it when the scripts
-run many functions a few times each: fewer functions pay for a compilation they do not recover. The engines that run the
-same [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) count together.
+[CompilationThreshold](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CompilationThreshold) sets how many calls and loop iterations make a function hot. Lower it when your scripts run the same functions many times from the start, such as a computation run once per request: they reach their compiled speed sooner. Raise it when the scripts run many functions a few times each: fewer functions pay for a compilation they do not recover. The engines that run the same [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) count together.
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_CompilationThreshold;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -182,9 +143,7 @@ Assert.Equal(332_833_500, result.AsNumber());
 ```
 <!-- endref -->
 
-Set [EnableCompilation](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.EnableCompilation) to false to only
-interpret the code, for instance when the scripts are short and run once, so that the compilation is not worth its
-time:
+Set [EnableCompilation](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.EnableCompilation) to false to only interpret the code, for instance when the scripts are short and run once, so that the compilation is not worth its time:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_DisableCompilation;format=md-fenced-code-block;dedent=true -->
 ```csharp

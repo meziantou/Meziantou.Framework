@@ -3,8 +3,7 @@ title: Shapes and paths
 description: Draw rectangles, ellipses, polygons, arcs and curves, build paths, read SVG path data, and combine, grow, measure and cut paths.
 ---
 
-The canvas fills and strokes the common shapes directly. Any other shape is a [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath): built once, then drawn,
-transformed, combined or measured as many times as needed.
+The canvas fills and strokes the common shapes directly. Any other shape is a [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath): built once, then drawn, transformed, combined or measured as many times as needed.
 
 ## Draw simple shapes
 
@@ -54,16 +53,12 @@ public static void DrawBasicShapes(string outputPath)
 | Curve through points | [FillClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillClosedCurve) | [StrokeCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeCurve), [StrokeClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeClosedCurve) |
 | Any path | `Fill(brush, path)` | `Stroke(pen, path)` |
 
-- The radius of a rounded rectangle is limited to half its sides. A [CornerRadii](cref:Meziantou.Framework.Imaging.Drawing.CornerRadii) gives each corner its own radius (a
-  tab, a speech bubble; zero for a square corner); when the radii of the two corners of a side add up to more than the
-  side, every radius is reduced by the same factor, as CSS does.
-- A slice or an arc starts at an angle and turns by a sweep, in degrees from the positive x axis, clockwise on the
-  image. A sweep beyond 360 degrees is the whole ellipse.
+- The radius of a rounded rectangle is limited to half its sides. A [CornerRadii](cref:Meziantou.Framework.Imaging.Drawing.CornerRadii) gives each corner its own radius (a tab, a speech bubble; zero for a square corner); when the radii of the two corners of a side add up to more than the side, every radius is reduced by the same factor, as CSS does.
+- A slice or an arc starts at an angle and turns by a sweep, in degrees from the positive x axis, clockwise on the image. A sweep beyond 360 degrees is the whole ellipse.
 
 ## Draw a curve through points
 
-[StrokeCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeCurve) draws a smooth curve that goes through a list of points, such as the line of a chart. [StrokeClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeClosedCurve)
-and [FillClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillClosedCurve) go back from the last point to the first one.
+[StrokeCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeCurve) draws a smooth curve that goes through a list of points, such as the line of a chart. [StrokeClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeClosedCurve) and [FillClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillClosedCurve) go back from the last point to the first one.
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawChart;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,10 +100,7 @@ public static void DrawChart(string outputPath)
 
 ![A chart: a red curve with a dot at each end goes smoothly through five values, above an area hatched with blue diagonal lines, with two gray axes ending in arrow heads](images/DrawChart.png)
 
-The curve is made of cubic Bézier curves from each point to the next one; at each point, it has the direction of the
-line between the points around it. The `tension` says how far it keeps that direction: 0.5 (the default) is a
-Catmull-Rom spline, 0 gives straight segments, and 1 the roundest curve. Where the points turn sharply, the curve can go
-beyond them. [CurveTo](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.CurveTo), [AddCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddCurve) and [AddClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddClosedCurve) add the same curves to a path.
+The curve is made of cubic Bézier curves from each point to the next one; at each point, it has the direction of the line between the points around it. The `tension` says how far it keeps that direction: 0.5 (the default) is a Catmull-Rom spline, 0 gives straight segments, and 1 the roundest curve. Where the points turn sharply, the curve can go beyond them. [CurveTo](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.CurveTo), [AddCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddCurve) and [AddClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddClosedCurve) add the same curves to a path.
 
 ## Build a path
 
@@ -155,18 +147,14 @@ public static void DrawPin(string outputPath)
 | [AddArc](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddArc), [AddPie](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddPie) | An open arc around a center, or the closed slice between an arc and its center |
 | [AddCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddCurve), [AddClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.AddClosedCurve) | A smooth curve through points |
 
-A path holds any number of contours. An open contour is closed by a straight segment when it is filled, and gets the
-caps of the pen when it is stroked.
+A path holds any number of contours. An open contour is closed by a straight segment when it is filled, and gets the caps of the pen when it is stroked.
 
 [ArcTo](cref:Meziantou.Framework.Imaging.Drawing.VectorPathBuilder.ArcTo) comes in two forms:
 
-- The arc of SVG paths: the radii and the rotation of the ellipse, the large-arc and direction flags, and the end
-  point. Radii too small to reach the end point are enlarged.
-- The arc around a center: the radii, the angle of its first point and its sweep. A straight segment joins the current
-  point to the start of the arc.
+- The arc of SVG paths: the radii and the rotation of the ellipse, the large-arc and direction flags, and the end point. Radii too small to reach the end point are enlarged.
+- The arc around a center: the radii, the angle of its first point and its sweep. A straight segment joins the current point to the start of the arc.
 
-An arc is an element of the path like a curve: it ends exactly on its end point, and it stays an arc when the path is
-transformed.
+An arc is an element of the path like a curve: it ends exactly on its end point, and it stays an arc when the path is transformed.
 
 ## Choose what is inside: fill rules
 
@@ -208,8 +196,7 @@ public static void DrawFillRules(string outputPath)
 ![Two orange five-pointed stars outlined in blue: the left one is filled entirely, the right one has an empty pentagon in its middle](images/DrawFillRules.png)
 
 - [FillRule.NonZero](cref:Meziantou.Framework.Imaging.Drawing.FillRule.NonZero) (the default) fills everything the contours wind around.
-- [FillRule.EvenOdd](cref:Meziantou.Framework.Imaging.Drawing.FillRule.EvenOdd) makes a hole wherever an even number of contours overlap. It is the simplest way to cut a hole in
-  a shape, as the map pin above does.
+- [FillRule.EvenOdd](cref:Meziantou.Framework.Imaging.Drawing.FillRule.EvenOdd) makes a hole wherever an even number of contours overlap. It is the simplest way to cut a hole in a shape, as the map pin above does.
 
 [Fill](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.Fill), [FillPolygon](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillPolygon), [FillClosedCurve](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillClosedCurve) and [Clip](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.Clip) take a fill rule.
 
@@ -245,12 +232,9 @@ public static string DrawIcon(string outputPath)
 
 ![A pale pink heart whose red outline is drawn on three quarters of its length](images/DrawIcon.png)
 
-- Every command is supported (`M L H V C S Q T A Z`, absolute and relative), with the grammar of SVG, in the
-  coordinates of the canvas (Y grows downward, as in SVG).
-- The whole text must be valid: an error throws a `FormatException` that gives its position, where a browser would
-  draw what comes before it. [TryParseSvgPathData](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.TryParseSvgPathData) returns `false` instead.
-- [ToSvgPathData](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.ToSvgPathData) writes a path in the same format, with absolute coordinates. Lines and curves read back exactly, arcs
-  to a few units in the last place.
+- Every command is supported (`M L H V C S Q T A Z`, absolute and relative), with the grammar of SVG, in the coordinates of the canvas (Y grows downward, as in SVG).
+- The whole text must be valid: an error throws a `FormatException` that gives its position, where a browser would draw what comes before it. [TryParseSvgPathData](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.TryParseSvgPathData) returns `false` instead.
+- [ToSvgPathData](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.ToSvgPathData) writes a path in the same format, with absolute coordinates. Lines and curves read back exactly, arcs to a few units in the last place.
 
 ## Combine paths
 
@@ -292,18 +276,11 @@ public static void DrawCombinedPaths(string outputPath)
 | [Exclude](cref:Meziantou.Framework.Imaging.Drawing.PathCombineMode.Exclude) | What the first path fills and the second one does not |
 | [Xor](cref:Meziantou.Framework.Imaging.Drawing.PathCombineMode.Xor) | What only one of the paths fills |
 
-What each path fills is decided by a [FillRule](cref:Meziantou.Framework.Imaging.Drawing.FillRule), the same for both paths, or one for each path with the overload
-that takes two: a star drawn as one contour that crosses itself keeps its center with the non-zero rule and loses it
-with the even-odd rule, whatever the rule of the shape it is combined with.
+What each path fills is decided by a [FillRule](cref:Meziantou.Framework.Imaging.Drawing.FillRule), the same for both paths, or one for each path with the overload that takes two: a star drawn as one contour that crosses itself keeps its center with the non-zero rule and loses it with the even-odd rule, whatever the rule of the shape it is combined with.
 
-[Simplify](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Simplify) returns the outline of what one path fills: a path that crosses itself, or whose contours overlap, becomes
-the boundary of its area. The result of both is made of closed contours that do not cross: the outer ones turn
-clockwise on the image and the holes the other way, so both fill rules paint the same pixels.
+[Simplify](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Simplify) returns the outline of what one path fills: a path that crosses itself, or whose contours overlap, becomes the boundary of its area. The result of both is made of closed contours that do not cross: the outer ones turn clockwise on the image and the holes the other way, so both fill rules paint the same pixels.
 
-The result is made of straight segments, so combine paths at the size they are drawn at. The time grows with the number
-of segments and of their crossings: pass a `CancellationToken` for paths that come from untrusted input. Paths whose
-segments cross each other more than 2,097,152 times, plus 16 times for each segment, are not combined: the methods
-throw an `InvalidOperationException`.
+The result is made of straight segments, so combine paths at the size they are drawn at. The time grows with the number of segments and of their crossings: pass a `CancellationToken` for paths that come from untrusted input. Paths whose segments cross each other more than 2,097,152 times, plus 16 times for each segment, are not combined: the methods throw an `InvalidOperationException`.
 
 ## Grow, shrink and round a shape
 
@@ -344,14 +321,8 @@ public static void DrawSticker(string outputPath)
 
 ![A golden star with rounded tips, a white border around it, a soft shadow, and a dashed white seam just inside its edge](images/DrawSticker.png)
 
-- `Offset(distance)` moves the outline of a shape outward by a distance, or inward when it is negative: a margin around
-  a shape, an outline at a distance of it, a shape that fits inside another one. Every side moves by the distance, a
-  hole gets smaller when the shape grows, and what is narrower than twice the distance disappears when it shrinks. The
-  [LineJoin](cref:Meziantou.Framework.Imaging.Drawing.LineJoin) gives the shape of the corners that move away ([Miter](cref:Meziantou.Framework.Imaging.Drawing.LineJoin.Miter) by default; with [Round](cref:Meziantou.Framework.Imaging.Drawing.LineJoin.Round), the result is everything
-  within the distance of the shape). Curves stay round. The result is made of straight segments, as with [Combine](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Combine).
-- `RoundCorners(radius)` replaces each corner between two straight segments by an arc of that radius: a polygon, a star
-  or an arrow with soft corners. Corners where a curve or an arc starts or ends are kept, and the result stays smooth
-  when it is enlarged.
+- `Offset(distance)` moves the outline of a shape outward by a distance, or inward when it is negative: a margin around a shape, an outline at a distance of it, a shape that fits inside another one. Every side moves by the distance, a hole gets smaller when the shape grows, and what is narrower than twice the distance disappears when it shrinks. The [LineJoin](cref:Meziantou.Framework.Imaging.Drawing.LineJoin) gives the shape of the corners that move away ([Miter](cref:Meziantou.Framework.Imaging.Drawing.LineJoin.Miter) by default; with [Round](cref:Meziantou.Framework.Imaging.Drawing.LineJoin.Round), the result is everything within the distance of the shape). Curves stay round. The result is made of straight segments, as with [Combine](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Combine).
+- `RoundCorners(radius)` replaces each corner between two straight segments by an arc of that radius: a polygon, a star or an arrow with soft corners. Corners where a curve or an arc starts or ends are kept, and the result stays smooth when it is enlarged.
 
 ## Measure and cut a path
 
@@ -409,13 +380,6 @@ public static void DrawRoute(string outputPath)
 | `Trim(start, end)` | The part of the path between two distances: a line drawn progressively, the arc of a gauge |
 | `Transform(transform)` | The path moved, turned or scaled: curves stay curves, so it stays smooth when enlarged |
 
-With [Widen](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Widen), the other members answer for a stroke too: the exact bounds of a stroke are the tight bounds of the
-widened path. [StrokeContains](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.StrokeContains) answers what the widened path contains without creating it: only the parts of the path
-near the point are stroked, so a click on a long path stays cheap. The widened path is made of overlapping
-pieces; [Simplify](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Simplify) turns it into one outline. Lengths and positions are measured on the path as it is drawn, with its
-curves replaced by short chords: transform a path before cutting it, not after.
+With [Widen](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Widen), the other members answer for a stroke too: the exact bounds of a stroke are the tight bounds of the widened path. [StrokeContains](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.StrokeContains) answers what the widened path contains without creating it: only the parts of the path near the point are stroked, so a click on a long path stays cheap. The widened path is made of overlapping pieces; [Simplify](cref:Meziantou.Framework.Imaging.Drawing.VectorPath.Simplify) turns it into one outline. Lengths and positions are measured on the path as it is drawn, with its curves replaced by short chords: transform a path before cutting it, not after.
 
-Each of these members walks the whole path. To ask many questions about the same path (a marker that moves along it,
-a pointer that moves over it), create a [VectorPathMeasure](cref:Meziantou.Framework.Imaging.Drawing.VectorPathMeasure) once: it keeps the chords of the path and gives the same
-length, points at a distance and closest points, finding a distance by a binary search and skipping the parts of the
-path that are far from a position. A path cannot change once it is built, so a measure stays valid as long as it is kept.
+Each of these members walks the whole path. To ask many questions about the same path (a marker that moves along it, a pointer that moves over it), create a [VectorPathMeasure](cref:Meziantou.Framework.Imaging.Drawing.VectorPathMeasure) once: it keeps the chords of the path and gives the same length, points at a distance and closest points, finding a distance by a binary search and skipping the parts of the path that are far from a position. A path cannot change once it is built, so a measure stays valid as long as it is kept.

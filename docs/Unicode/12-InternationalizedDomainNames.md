@@ -5,9 +5,7 @@ description: Convert domain names with non-ASCII characters to their ASCII form 
 
 ## Convert a domain name
 
-A domain name with non-ASCII characters, such as `bücher.example`, is sent to DNS in an ASCII form whose labels start
-with `xn--`. [UnicodeIdna](cref:Meziantou.Framework.UnicodeIdna) implements Unicode IDNA Compatibility Processing
-([UTS #46](https://www.unicode.org/reports/tr46/)) and Punycode ([RFC 3492](https://www.rfc-editor.org/rfc/rfc3492)):
+A domain name with non-ASCII characters, such as `bücher.example`, is sent to DNS in an ASCII form whose labels start with `xn--`. [UnicodeIdna](cref:Meziantou.Framework.UnicodeIdna) implements Unicode IDNA Compatibility Processing ([UTS #46](https://www.unicode.org/reports/tr46/)) and Punycode ([RFC 3492](https://www.rfc-editor.org/rfc/rfc3492)):
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_Idna;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -31,19 +29,14 @@ Assert.Equal("b\u00FCcher", decoded);
 
 - [TryToAscii](cref:Meziantou.Framework.UnicodeIdna.TryToAscii) returns `false` when the name is not valid; use it before looking up a name or comparing names.
 - [ToUnicode](cref:Meziantou.Framework.UnicodeIdna.ToUnicode) always gives a result, to display a name, and tells whether it found errors.
-- Both map the name first: uppercase letters become lowercase, and the full-width forms and other variants become their
-  usual characters.
-- [TryEncodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryEncodePunycode) and [TryDecodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryDecodePunycode) convert one label, without the `xn--` prefix.
-  As RFC 3492 specifies, `TryDecodePunycode` accepts a delimiter at the start of the label (`-ca` decodes like `ca`), but
-  `TryToAscii` and `ToUnicode` reject such an ACE label, because it is not the encoding of its decoded form.
+- Both map the name first: uppercase letters become lowercase, and the full-width forms and other variants become their usual characters.
+- [TryEncodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryEncodePunycode) and [TryDecodePunycode](cref:Meziantou.Framework.UnicodeIdna.TryDecodePunycode) convert one label, without the `xn--` prefix. As RFC 3492 specifies, `TryDecodePunycode` accepts a delimiter at the start of the label (`-ca` decodes like `ca`), but `TryToAscii` and `ToUnicode` reject such an ACE label, because it is not the encoding of its decoded form.
 
-Unlike `System.Globalization.IdnMapping`, the conversion does not depend on the globalization library of the platform:
-the results are the same everywhere, including in globalization-invariant mode.
+Unlike `System.Globalization.IdnMapping`, the conversion does not depend on the globalization library of the platform: the results are the same everywhere, including in globalization-invariant mode.
 
 ## Options
 
-The default options are the ones of the standard for registering and looking up a name: every check is enabled, with
-nontransitional processing.
+The default options are the ones of the standard for registering and looking up a name: every check is enabled, with nontransitional processing.
 
 | [UnicodeIdnaOptions](cref:Meziantou.Framework.UnicodeIdnaOptions) | Default | Description |
 | --- | --- | --- |
@@ -55,5 +48,4 @@ nontransitional processing.
 | [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) | `true` | [TryToAscii](cref:Meziantou.Framework.UnicodeIdna.TryToAscii) rejects a name or a label that is empty or too long for DNS |
 | [IgnoreInvalidPunycode](cref:Meziantou.Framework.UnicodeIdnaOptions.IgnoreInvalidPunycode) | `false` | Keep a label that starts with `xn--` but is not valid Punycode as it is, instead of reporting an error |
 
-Turn off [UseStd3AsciiRules](cref:Meziantou.Framework.UnicodeIdnaOptions.UseStd3AsciiRules) and [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) for host names that are not DNS names, such as names with an
-underscore.
+Turn off [UseStd3AsciiRules](cref:Meziantou.Framework.UnicodeIdnaOptions.UseStd3AsciiRules) and [VerifyDnsLength](cref:Meziantou.Framework.UnicodeIdnaOptions.VerifyDnsLength) for host names that are not DNS names, such as names with an underscore.

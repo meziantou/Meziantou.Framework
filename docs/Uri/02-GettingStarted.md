@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Uri` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Uri" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`, and
-`using Microsoft.Extensions.Primitives;` for the examples that use `StringValues`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`, and `using Microsoft.Extensions.Primitives;` for the examples that use `StringValues`.
 
 ## Match a URL against a pattern
 
@@ -64,8 +63,7 @@ See [Query strings](06-QueryStrings.md).
 
 ## Compare two sites
 
-[PublicSuffixList.GetRegistrableDomain](cref:Meziantou.Framework.PublicSuffixList.GetRegistrableDomain) returns the part of a host name that a registrant controls, so two hosts with
-the same registrable domain belong to the same site:
+[PublicSuffixList.GetRegistrableDomain](cref:Meziantou.Framework.PublicSuffixList.GetRegistrableDomain) returns the part of a host name that a registrant controls, so two hosts with the same registrable domain belong to the same site:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/PublicSuffixListTests.cs;region=PublicSuffixList_SameSite;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,7 +86,6 @@ See [Public Suffix List](07-PublicSuffixList.md).
 
 ## Next steps
 
-- [Matching URLs](03-MatchingUrls.md): create patterns, match strings, `Uri` values and URL components, read the
-  result.
+- [Matching URLs](03-MatchingUrls.md): create patterns, match strings, `Uri` values and URL components, read the result.
 - [Pattern collections](05-PatternCollections.md): find which pattern of a list matches a URL.
 - [Limitations](08-Limitations.md): what the library does not do.

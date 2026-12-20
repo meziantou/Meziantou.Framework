@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.JsonPath` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.JsonPath" />
 
-The examples of this documentation omit the `using` directives. They need `using Meziantou.Framework.Json;`,
-`using System.Text.Json;` and `using System.Text.Json.Nodes;`.
+The examples of this documentation omit the `using` directives. They need `using Meziantou.Framework.Json;`, `using System.Text.Json;` and `using System.Text.Json.Nodes;`.
 
 ## Run your first query
 
@@ -35,10 +34,8 @@ Assert.Equal(["$['store']['book'][0]['title']: A", "$['store']['book'][1]['title
 ```
 <!-- endref -->
 
-- A query starts with `$`, the root of the document. `.store` selects the `store` member, `.book` its `book` member,
-  `[*]` every element of the array and `.title` the `title` member of each element.
-- [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) returns every match, in document order. Each match has its [Value](cref:Meziantou.Framework.Json.JsonPathMatch.Value) and its [Path](cref:Meziantou.Framework.Json.JsonPathMatch.Path), the normalized path
-  that leads to it.
+- A query starts with `$`, the root of the document. `.store` selects the `store` member, `.book` its `book` member, `[*]` every element of the array and `.title` the `title` member of each element.
+- [Evaluate](cref:Meziantou.Framework.Json.JsonPath.Evaluate) returns every match, in document order. Each match has its [Value](cref:Meziantou.Framework.Json.JsonPathMatch.Value) and its [Path](cref:Meziantou.Framework.Json.JsonPathMatch.Path), the normalized path that leads to it.
 - [JsonPath](cref:Meziantou.Framework.Json.JsonPath) is immutable and thread-safe: store it in a field and reuse it.
 
 ## Get a single value
@@ -78,8 +75,7 @@ Assert.Equal("A", title?.GetString());
 ```
 <!-- endref -->
 
-This example also shows that `JsonDocument` and `JsonElement` work like `JsonNode`. The extension methods
-(`document.Evaluate(path)`, `element.EvaluateValue(path)`) do the same as the methods of [JsonPath](cref:Meziantou.Framework.Json.JsonPath).
+This example also shows that `JsonDocument` and `JsonElement` work like `JsonNode`. The extension methods (`document.Evaluate(path)`, `element.EvaluateValue(path)`) do the same as the methods of [JsonPath](cref:Meziantou.Framework.Json.JsonPath).
 
 ## Next steps
 

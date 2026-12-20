@@ -5,8 +5,7 @@ description: Declare the layers of an application and the dependencies they may 
 
 ## Layers
 
-A layer is a set of types. Select each layer with LINQ, then forbid the dependencies between them with
-[DoesNotDependOn](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotDependOn). A collection expression combines several layers:
+A layer is a set of types. Select each layer with LINQ, then forbid the dependencies between them with [DoesNotDependOn](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotDependOn). A collection expression combines several layers:
 
 <!-- ref:../../../tests/Meziantou.Framework.Assertions.Tests/Architecture/DocumentationTests.cs;region=Architecture_Layers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,16 +33,12 @@ Assert.StartsWith("""
 <!-- endref -->
 
 - The dependencies inside a layer are always allowed.
-- The types that are in no layer are not checked, and the dependencies on them are allowed. To forbid the use of a
-  library, pass a predicate: `Assert.Architecture.DoesNotDependOn(domain, t => t.IsInNamespaceOrChildren("Microsoft.EntityFrameworkCore"))`.
+- The types that are in no layer are not checked, and the dependencies on them are allowed. To forbid the use of a library, pass a predicate: `Assert.Architecture.DoesNotDependOn(domain, t => t.IsInNamespaceOrChildren("Microsoft.EntityFrameworkCore"))`.
 - A layer that contains no type makes the assertion fail, to catch a typo in a namespace.
 
 ## Slices
 
-[SliceByNamespace](cref:Meziantou.Framework.Assertions.Architecture.TypeElementExtensions.SliceByNamespace) groups types
-into slices, such as the modules of an application. The pattern has one `{slice}` segment whose value names the slice:
-`SampleApp.Modules.{slice}` puts `SampleApp.Modules.Billing` and `SampleApp.Modules.Billing.Data` in the slice
-`Billing`. A `*` segment matches any segment, and the types whose namespace does not match are in no slice.
+[SliceByNamespace](cref:Meziantou.Framework.Assertions.Architecture.TypeElementExtensions.SliceByNamespace) groups types into slices, such as the modules of an application. The pattern has one `{slice}` segment whose value names the slice: `SampleApp.Modules.{slice}` puts `SampleApp.Modules.Billing` and `SampleApp.Modules.Billing.Data` in the slice `Billing`. A `*` segment matches any segment, and the types whose namespace does not match are in no slice.
 
 <!-- ref:../../../tests/Meziantou.Framework.Assertions.Tests/Architecture/DocumentationTests.cs;region=Architecture_Slices;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,9 +55,6 @@ Assert.StartsWith("""
 ```
 <!-- endref -->
 
-- [DoesNotHaveCycles](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotHaveCycles) allows a slice to use another one, but not in a cycle. Each group of
-  slices that depend on each other is reported once, with one of the shortest cycles and the dependencies that make it.
-- [DoesNotDependOnEachOther](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotDependOnEachOther) forbids any dependency between two slices: each type
-  that uses another slice is reported.
-- Both take any `IGrouping<string, TypeElement>` collection, so `GroupBy` slices the types too:
-  `architecture.Types.GroupBy(t => t.Assembly.Name)`. A type must not be in several slices.
+- [DoesNotHaveCycles](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotHaveCycles) allows a slice to use another one, but not in a cycle. Each group of slices that depend on each other is reported once, with one of the shortest cycles and the dependencies that make it.
+- [DoesNotDependOnEachOther](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.DoesNotDependOnEachOther) forbids any dependency between two slices: each type that uses another slice is reported.
+- Both take any `IGrouping<string, TypeElement>` collection, so `GroupBy` slices the types too: `architecture.Types.GroupBy(t => t.Assembly.Name)`. A type must not be in several slices.

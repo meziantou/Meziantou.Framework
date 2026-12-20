@@ -11,13 +11,11 @@ description: Throw, return an error response or call the real service when a req
 | [ReturnDefault](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.ReturnDefault) | Returns a `500 Internal Server Error` response whose body says which request had no recording. |
 | [Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) | Sends the request to the inner handler. In [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode, the response is also recorded; in [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode, it is not. |
 
-When it is not set, the default depends on the mode: [Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) in [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode, so that the missing recording is
-created, and [Throw](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Throw) in [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode. The option is not used in [Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) mode, where every request is sent.
+When it is not set, the default depends on the mode: [Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) in [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode, so that the missing recording is created, and [Throw](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Throw) in [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode. The option is not used in [Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) mode, where every request is sent.
 
 ## Fail on any request that is not recorded
 
-Setting the option also applies to [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode. [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) with [Throw](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Throw) replays what was recorded and fails on anything
-else, without ever sending a request:
+Setting the option also applies to [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) mode. [Auto](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Auto) with [Throw](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Throw) replays what was recorded and fails on anything else, without ever sending a request:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecordingOptions_AutoWithThrowOnMiss;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,9 +27,7 @@ var options = new HttpRecordingOptions
 ```
 <!-- endref -->
 
-[HttpRecordingMissException](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException) derives from `InvalidOperationException`. Its message is safe to log: it contains no
-credentials from the URI and masks every query string value. [Method](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.Method) and [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.RequestUri) give the request as it was
-sent:
+[HttpRecordingMissException](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException) derives from `InvalidOperationException`. Its message is safe to log: it contains no credentials from the URI and masks every query string value. [Method](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.Method) and [RequestUri](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissException.RequestUri) give the request as it was sent:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecording_MissException;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -49,8 +45,7 @@ Assert.Equal("https://example.com/api/items?token=secret", exception.RequestUri)
 
 ## Return an error response
 
-[ReturnDefault](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.ReturnDefault) lets the code under test handle the miss like a server error. The body of the response gives the
-request, with the same redaction as the exception message:
+[ReturnDefault](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.ReturnDefault) lets the code under test handle the miss like a server error. The body of the response gives the request, with the same redaction as the exception message:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecording_ReturnDefaultOnMiss;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -70,5 +65,4 @@ Assert.Equal("No recorded response found for GET https://example.com/api/items/1
 
 ## Call the real service
 
-[Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) needs an inner handler. In [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode, it sends the requests that have no recording to the service
-without recording them, so the store stays as it is.
+[Passthrough](cref:Meziantou.Framework.Http.Recording.HttpRecordingMissBehavior.Passthrough) needs an inner handler. In [Replay](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Replay) mode, it sends the requests that have no recording to the service without recording them, so the store stays as it is.

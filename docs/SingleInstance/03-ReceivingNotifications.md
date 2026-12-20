@@ -5,8 +5,7 @@ description: Handle the arguments that the next instances send to the first one,
 
 ## Send and receive the arguments
 
-The first instance handles the [NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance) event. The next instances call [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) with their
-command-line arguments:
+The first instance handles the [NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance) event. The next instances call [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) with their command-line arguments:
 
 <!-- ref:../../tests/Meziantou.Framework.SingleInstance.Tests/SingleInstanceTests.cs;region=SingleInstance_ReceiveNotification;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,18 +28,14 @@ Assert.Equal(Environment.ProcessId, received.ProcessId);
 
 The [SingleInstanceEventArgs](cref:Meziantou.Framework.SingleInstanceEventArgs) of the event gives:
 
-- [Arguments](cref:Meziantou.Framework.SingleInstanceEventArgs.Arguments): the arguments that the other instance passed to [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance). They are sent as they are: pass
-  the `args` of `Main`, or any other strings, such as full file paths when the arguments are paths relative to the
-  current directory of the other process.
+- [Arguments](cref:Meziantou.Framework.SingleInstanceEventArgs.Arguments): the arguments that the other instance passed to [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance). They are sent as they are: pass the `args` of `Main`, or any other strings, such as full file paths when the arguments are paths relative to the current directory of the other process.
 - [ProcessId](cref:Meziantou.Framework.SingleInstanceEventArgs.ProcessId): the id of the process that sent the notification.
 
 The `sender` of the event is the [SingleInstance](cref:Meziantou.Framework.SingleInstance) object of the first instance.
 
 ## Update the user interface
 
-[NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance) is raised on a thread-pool thread, not on the thread that called [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication). A desktop
-application that updates its windows from the handler must move to the UI thread first. Capture the
-`SynchronizationContext` of the UI thread and post the work to it:
+[NewInstance](cref:Meziantou.Framework.SingleInstance.NewInstance) is raised on a thread-pool thread, not on the thread that called [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication). A desktop application that updates its windows from the handler must move to the UI thread first. Capture the `SynchronizationContext` of the UI thread and post the work to it:
 
 <!-- ref:../../samples/SingleInstanceConsoleAppSample/SingleInstanceExamples.cs;region=SingleInstance_UiThread;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,22 +60,16 @@ void OpenFiles(string[] files)
 ```
 <!-- endref -->
 
-WPF and Windows Forms install their `SynchronizationContext` on the UI thread, so `SynchronizationContext.Current`
-returns it when this code runs on that thread, for instance in the startup code of the application or of its main
-window.
+WPF and Windows Forms install their `SynchronizationContext` on the UI thread, so `SynchronizationContext.Current` returns it when this code runs on that thread, for instance in the startup code of the application or of its main window.
 
 Keep these rules in mind when you write the handler:
 
-- When several instances start at the same time, the handler can run on several threads at once, and the
-  notifications can arrive in any order. Protect the state that the handler shares with the rest of the application.
-- Catch the exceptions in the handler. An exception that escapes it is raised on a thread-pool thread, which terminates
-  the process.
+- When several instances start at the same time, the handler can run on several threads at once, and the notifications can arrive in any order. Protect the state that the handler shares with the rest of the application.
+- Catch the exceptions in the handler. An exception that escapes it is raised on a thread-pool thread, which terminates the process.
 
 ## When the first instance does not answer
 
-[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot
-reach the first instance: no instance is listening, the first instance does not accept the connection in time, or it
-stops listening while the message is being sent.
+[NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) returns `true` when the message was sent. It returns `false`, and never throws, when it cannot reach the first instance: no instance is listening, the first instance does not accept the connection in time, or it stops listening while the message is being sent.
 
 <!-- ref:../../tests/Meziantou.Framework.SingleInstance.Tests/SingleInstanceTests.cs;region=SingleInstance_NotifyFailure;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -95,9 +84,6 @@ Assert.False(singleInstance.NotifyFirstInstance(["open", "report.txt"]));
 ```
 <!-- endref -->
 
-- [ClientConnectionTimeout](cref:Meziantou.Framework.SingleInstance.ClientConnectionTimeout) is the time [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) waits for the first instance to accept the connection.
-  The default is 3 seconds. `Timeout.InfiniteTimeSpan` waits forever.
-- `false` happens, for instance, when the first instance was started with `StartServer = false`, or when it is
-  exiting. Decide what the application does then: show a message, or exit silently.
-- [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) does not need [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) to be called first, and does not tell whether the first
-  instance handled the arguments: it returns once the message is sent.
+- [ClientConnectionTimeout](cref:Meziantou.Framework.SingleInstance.ClientConnectionTimeout) is the time [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) waits for the first instance to accept the connection. The default is 3 seconds. `Timeout.InfiniteTimeSpan` waits forever.
+- `false` happens, for instance, when the first instance was started with `StartServer = false`, or when it is exiting. Decide what the application does then: show a message, or exit silently.
+- [NotifyFirstInstance](cref:Meziantou.Framework.SingleInstance.NotifyFirstInstance) does not need [StartApplication](cref:Meziantou.Framework.SingleInstance.StartApplication) to be called first, and does not tell whether the first instance handled the arguments: it returns once the message is sent.

@@ -219,9 +219,7 @@ plot.XAxis.Grid = true;
 
 ## Bubble chart
 
-The [Size](cref:Meziantou.Framework.Charts.DotMark{T}.Size) channel goes through the size scale: the area of a dot is
-proportional to its value. A legend of nested circles explains the sizes, next to the legend of the colors. A dot whose
-size is missing, zero, negative or infinite is not drawn: an infinite size does not extend the domain of the size scale.
+The [Size](cref:Meziantou.Framework.Charts.DotMark{T}.Size) channel goes through the size scale: the area of a dot is proportional to its value. A legend of nested circles explains the sizes, next to the legend of the colors. A dot whose size is missing, zero, negative or infinite is not drawn: an infinite size does not extend the domain of the size scale.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_BubbleChart;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -241,10 +239,7 @@ plot.SizeScale = new SizeScale { MaxRadius = 20 };
 
 ## Size legend
 
-[Plot.SizeLegend](cref:Meziantou.Framework.Charts.Plot.SizeLegend) sets the title of the legend of the sizes, its values
-(up to three round values of the domain by default) and its visibility. It follows the
-[Position](cref:Meziantou.Framework.Charts.Legend.Position) of the legend of the colors: on the right, the two legends
-are stacked; above or under the chart, they are side by side.
+[Plot.SizeLegend](cref:Meziantou.Framework.Charts.Plot.SizeLegend) sets the title of the legend of the sizes, its values (up to three round values of the domain by default) and its visibility. It follows the [Position](cref:Meziantou.Framework.Charts.Legend.Position) of the legend of the colors: on the right, the two legends are stacked; above or under the chart, they are side by side.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_SizeLegend;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -268,10 +263,7 @@ plot.SizeLegend.Values = [100, 150, 250];
 
 ## Annotations
 
-An [AnnotationMark\<T\>](cref:Meziantou.Framework.Charts.AnnotationMark{T}) draws a text at an offset of
-[DX](cref:Meziantou.Framework.Charts.AnnotationMark{T}.DX) and [DY](cref:Meziantou.Framework.Charts.AnnotationMark{T}.DY)
-pixels from a point, and an arrow from the text to the point. The text is anchored on the side of the offset, a line
-break starts a new line, and [Bend](cref:Meziantou.Framework.Charts.AnnotationMark{T}.Bend) curves the arrow.
+An [AnnotationMark\<T\>](cref:Meziantou.Framework.Charts.AnnotationMark{T}) draws a text at an offset of [DX](cref:Meziantou.Framework.Charts.AnnotationMark{T}.DX) and [DY](cref:Meziantou.Framework.Charts.AnnotationMark{T}.DY) pixels from a point, and an arrow from the text to the point. The text is anchored on the side of the offset, a line break starts a new line, and [Bend](cref:Meziantou.Framework.Charts.AnnotationMark{T}.Bend) curves the arrow.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_Annotations;format=md-fenced-code-block;dedent=true -->
 ```csharp

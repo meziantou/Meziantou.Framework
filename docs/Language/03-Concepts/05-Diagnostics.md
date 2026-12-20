@@ -3,8 +3,7 @@ title: Diagnostics
 description: Read the problems a parser reports, with their identifier, severity, message and position.
 ---
 
-A parser never throws on invalid text: it reports each problem as a [Diagnostic](cref:Meziantou.Framework.Language.Diagnostic) and keeps going. [GetDiagnostics()](cref:Meziantou.Framework.Language.SyntaxTree.GetDiagnostics) on
-a tree returns them:
+A parser never throws on invalid text: it reports each problem as a [Diagnostic](cref:Meziantou.Framework.Language.Diagnostic) and keeps going. [GetDiagnostics()](cref:Meziantou.Framework.Language.SyntaxTree.GetDiagnostics) on a tree returns them:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=Diagnostic_GetDiagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,9 +32,7 @@ Assert.Equal(["XML0001 at (0,6)-(0,13): Missing end tag for 'child'."], messages
 
 ## Errors and warnings
 
-An error is text the language does not allow. A warning is text the language allows but that is likely a mistake, or
-that the parser does not know because it may be newer than the parser, such as a duplicate JSON property name or an
-unknown CSS at-rule:
+An error is text the language does not allow. A warning is text the language allows but that is likely a mistake, or that the parser does not know because it may be newer than the parser, such as a duplicate JSON property name or an unknown CSS at-rule:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxTree_DiagnosticSeverity;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,15 +74,10 @@ See [Source text and positions](04-SourceTextAndPositions.md#lines-and-columns).
 
 ## Diagnostics of a node
 
-`node.ContainsDiagnostics` says whether a node, or anything below it, has a diagnostic, and `node.GetDiagnostics()`
-returns them. A diagnostic belongs to the node it is about, and moves with it when you edit the tree.
+`node.ContainsDiagnostics` says whether a node, or anything below it, has a diagnostic, and `node.GetDiagnostics()` returns them. A diagnostic belongs to the node it is about, and moves with it when you edit the tree.
 
-A few problems depend on the whole document rather than on one node, such as a key defined twice in TOML: the tree
-works them out when you call [GetDiagnostics()](cref:Meziantou.Framework.Language.SyntaxTree.GetDiagnostics). See the page of your language.
+A few problems depend on the whole document rather than on one node, such as a key defined twice in TOML: the tree works them out when you call [GetDiagnostics()](cref:Meziantou.Framework.Language.SyntaxTree.GetDiagnostics). See the page of your language.
 
 ## Diagnostics after an edit
 
-A tree you create from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.SyntaxTree.WithRoot) or `Create`, reports the diagnostics its nodes carry: a node you
-removed takes its diagnostics with it. CSS and TOML go further and parse the text of the new root again, so they also
-report a node built by code that does not read back as itself. To check the text of any edited tree, parse
-`root.ToFullString()` again.
+A tree you create from an edited root, with [WithRoot](cref:Meziantou.Framework.Language.SyntaxTree.WithRoot) or `Create`, reports the diagnostics its nodes carry: a node you removed takes its diagnostics with it. CSS and TOML go further and parse the text of the new root again, so they also report a node built by code that does not read back as itself. To check the text of any edited tree, parse `root.ToFullString()` again.

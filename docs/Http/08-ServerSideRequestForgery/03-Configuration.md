@@ -3,8 +3,7 @@ title: Configuration
 description: Choose the allowed schemes, the blocked and allowed networks, how mixed DNS answers are handled and which address is used.
 ---
 
-[ServerSideRequestForgeryOptions](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions) holds the policy. Its collections start with safe defaults, and the example below
-adds to them rather than replacing them:
+[ServerSideRequestForgeryOptions](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions) holds the policy. Its collections start with safe defaults, and the example below adds to them rather than replacing them:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryOptionsTests.cs;region=ServerSideRequestForgery_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,8 +37,7 @@ The options are read on every connection, after the handler is created.
 
 ## Allowed schemes
 
-[SafeSchemes](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.SafeSchemes) contains `https` and `wss`. A request with another scheme, `http` included, is rejected. Call `Clear()`
-first to define the list from scratch:
+[SafeSchemes](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.SafeSchemes) contains `https` and `wss`. A request with another scheme, `http` included, is rejected. Call `Clear()` first to define the list from scratch:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryOptionsTests.cs;region=ServerSideRequestForgery_ClearDefaults;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,16 +63,13 @@ options.SafeSchemes.Add("https");
 | `192.0.0.0/24`, `192.88.99.0/24`, `198.18.0.0/15`, `240.0.0.0/4` | Reserved, deprecated, benchmarking and experimental ranges |
 | `::ffff:0:0:0/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2001::/32`, `2002::/16` | IPv6 ranges that embed an IPv4 address (IPv4-translated, NAT64, Teredo, 6to4) |
 
-An IPv4 address written as an IPv6 address (`::ffff:127.0.0.1`) is checked as the IPv4 address it maps. An address that
-is neither IPv4 nor IPv6 is always rejected.
+An IPv4 address written as an IPv6 address (`::ffff:127.0.0.1`) is checked as the IPv4 address it maps. An address that is neither IPv4 nor IPv6 is always rejected.
 
-Add the networks of your own infrastructure that are public but must not be reached, such as the public addresses of
-your internal services.
+Add the networks of your own infrastructure that are public but must not be reached, such as the public addresses of your internal services.
 
 ## Allow an internal host
 
-[SafeIpNetworks](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.SafeIpNetworks) takes precedence: an address it contains is allowed even when [UnsafeIpNetworks](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.UnsafeIpNetworks) contains it too. Use
-it to reach one internal service without opening the range around it:
+[SafeIpNetworks](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.SafeIpNetworks) takes precedence: an address it contains is allowed even when [UnsafeIpNetworks](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.UnsafeIpNetworks) contains it too. Use it to reach one internal service without opening the range around it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryClientHandlerTests.cs;region=ServerSideRequestForgery_AllowInternalHost;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -96,10 +91,7 @@ Keep the entries narrow: a broad network in [SafeIpNetworks](cref:Meziantou.Fram
 
 ## Host names with mixed addresses
 
-A host name can resolve to several addresses, some allowed and some blocked. With
-[DisallowMixedSafeAndUnsafeIpAddresses](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.DisallowMixedSafeAndUnsafeIpAddresses) set to `true` (the default), such a host is rejected: a DNS answer that mixes
-a public and a private address can be an attempt to reach an internal host. Set it to `false` to drop the blocked addresses and connect to
-one of the others.
+A host name can resolve to several addresses, some allowed and some blocked. With [DisallowMixedSafeAndUnsafeIpAddresses](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryOptions.DisallowMixedSafeAndUnsafeIpAddresses) set to `true` (the default), such a host is rejected: a DNS answer that mixes a public and a private address can be an attempt to reach an internal host. Set it to `false` to drop the blocked addresses and connect to one of the others.
 
 A host name whose addresses are all blocked is always rejected.
 
@@ -115,18 +107,12 @@ A host name whose addresses are all blocked is always rejected.
 | [IpAddressResolutionStrategy.Random](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.Random) | A random address |
 | [IpAddressResolutionStrategy.RoundRobin](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.RoundRobin) | Each address in turn, one connection after the other |
 
-When the connection to the chosen address fails, the strategy is asked again among the addresses that remain, so its
-constraint holds: [Ipv4Only](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.Ipv4Only) never falls back to IPv6, and [PreferIpv4](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.PreferIpv4) tries IPv6 only once every IPv4 address failed.
+When the connection to the chosen address fails, the strategy is asked again among the addresses that remain, so its constraint holds: [Ipv4Only](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.Ipv4Only) never falls back to IPv6, and [PreferIpv4](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.PreferIpv4) tries IPv6 only once every IPv4 address failed.
 
-To implement another rule, derive from [IpAddressResolutionStrategy](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy) and override [ResolveAsync](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.ResolveAsync). It receives the
-allowed addresses and the options, and returns the address to connect to. Returning an address that is not in the list
-rejects the request, and so does throwing a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException).
+To implement another rule, derive from [IpAddressResolutionStrategy](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy) and override [ResolveAsync](cref:Meziantou.Framework.Http.ServerSideRequestForgery.IpAddressResolutionStrategy.ResolveAsync). It receives the allowed addresses and the options, and returns the address to connect to. Returning an address that is not in the list rejects the request, and so does throwing a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException).
 
 ## Name resolution
 
-The host name of a request is resolved each time a connection is opened, and the results are not cached. A host name
-that resolves to a public address when it is checked and to a private one when it is used (DNS rebinding) is therefore
-validated against the address the connection actually uses. An IP address in the URL is used as is, without a DNS
-query.
+The host name of a request is resolved each time a connection is opened, and the results are not cached. A host name that resolves to a public address when it is checked and to a private one when it is used (DNS rebinding) is therefore validated against the address the connection actually uses. An IP address in the URL is used as is, without a DNS query.
 
 Every connection is validated, including the ones `SocketsHttpHandler` opens to follow a redirect.

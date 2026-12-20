@@ -23,8 +23,7 @@ The examples of this documentation omit the `using` directives.
 
 ## Add a handler to an HttpClient
 
-The caching, HSTS, SSRF and recording features are `DelegatingHandler`s. Create the handler with the handler that sends
-the requests, usually a `SocketsHttpHandler`, and give it to the `HttpClient`:
+The caching, HSTS, SSRF and recording features are `DelegatingHandler`s. Create the handler with the handler that sends the requests, usually a `SocketsHttpHandler`, and give it to the `HttpClient`:
 
 <!-- ref:../../samples/Meziantou.Framework.Http.HstsSample/ReadmeExamples.cs;region=HstsClientHandler_UpgradePreloadedHost;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -36,18 +35,13 @@ using var response = await client.GetAsync("http://github.com");
 ```
 <!-- endref -->
 
-Every request sent by this client goes through [HstsClientHandler](cref:Meziantou.Framework.Http.HstsClientHandler) before it reaches the network. With
-`disposeHandler: true`, disposing the client disposes the handlers.
+Every request sent by this client goes through [HstsClientHandler](cref:Meziantou.Framework.Http.HstsClientHandler) before it reaches the network. With `disposeHandler: true`, disposing the client disposes the handlers.
 
-A handler is a link of a chain: its inner handler can itself be a `DelegatingHandler`. Each page says what a handler
-needs from the handlers below it; for instance, the SSRF protection needs a `SocketsHttpHandler`, and the HSTS handler
-follows the redirects itself.
+A handler is a link of a chain: its inner handler can itself be a `DelegatingHandler`. Each page says what a handler needs from the handlers below it; for instance, the SSRF protection needs a `SocketsHttpHandler`, and the HSTS handler follows the redirects itself.
 
 ## Register a handler with IHttpClientFactory
 
-With `IHttpClientFactory` (the `Microsoft.Extensions.Http` package), register the handler in the container and add it
-to a named or typed client with `AddHttpMessageHandler`. The factory creates the primary handler and sets the
-`InnerHandler`, so use a constructor that takes no inner handler:
+With `IHttpClientFactory` (the `Microsoft.Extensions.Http` package), register the handler in the container and add it to a named or typed client with `AddHttpMessageHandler`. The factory creates the primary handler and sets the `InnerHandler`, so use a constructor that takes no inner handler:
 
 <!-- ref:../../tests/Meziantou.Framework.Http.Hsts.Tests/HstsClientHandlerTests.cs;region=HstsClientHandler_DependencyInjection;format=md-fenced-code-block;dedent=true -->
 ```csharp

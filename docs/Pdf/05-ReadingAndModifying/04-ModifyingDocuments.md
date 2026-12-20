@@ -35,23 +35,15 @@ public static void StampPages(string inputPath, string outputPath)
 
 ![The welcome card with the word APPROVED in translucent red, turned across its center](images/StampPages.png)
 
-- The new content is painted after the content of the page, so over it. The existing content, the content of the
-  builders created before included, is wrapped between a save and a restore of the graphics state first, so that the
-  new content starts with the default graphics state, whatever the existing content left. This relies on the content
-  of each builder being balanced: [Complete](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Complete) checks that every save of the graphics state, text object and marked-content
-  sequence is closed.
-- The fonts and images a builder adds go to the resources of the page: the resources it shares with other pages are
-  copied first, so that the other pages do not change.
-- Use the crop box, not the media box, to place content in the visible area. The coordinates of a page whose [Rotation](cref:Meziantou.Framework.Pdf.PdfPage.Rotation)
-  is set are those of the page before it is turned.
-- Use [DisplayToUserSpace](cref:Meziantou.Framework.Pdf.PdfPage.DisplayToUserSpace) to draw on a rotated or cropped page as on an upright page: see
-  [Managing pages](07-ManagingPages.md#draw-on-a-rotated-or-cropped-page).
+- The new content is painted after the content of the page, so over it. The existing content, the content of the builders created before included, is wrapped between a save and a restore of the graphics state first, so that the new content starts with the default graphics state, whatever the existing content left. This relies on the content of each builder being balanced: [Complete](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Complete) checks that every save of the graphics state, text object and marked-content sequence is closed.
+- The fonts and images a builder adds go to the resources of the page: the resources it shares with other pages are copied first, so that the other pages do not change.
+- Use the crop box, not the media box, to place content in the visible area. The coordinates of a page whose [Rotation](cref:Meziantou.Framework.Pdf.PdfPage.Rotation) is set are those of the page before it is turned.
+- Use [DisplayToUserSpace](cref:Meziantou.Framework.Pdf.PdfPage.DisplayToUserSpace) to draw on a rotated or cropped page as on an upright page: see [Managing pages](07-ManagingPages.md#draw-on-a-rotated-or-cropped-page).
 - Add, remove, move, duplicate and import pages with [Pages](cref:Meziantou.Framework.Pdf.PdfDocument.Pages): see [Managing pages](07-ManagingPages.md).
 
 ## Draw under the content of a page
 
-[CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfPage.CreateContentBuilder) with [PdfContentPlacement.Under](cref:Meziantou.Framework.Pdf.PdfContentPlacement.Under) draws before the content of the page, so
-under it: a background, a letterhead, or a watermark that the text and the images of the page cover.
+[CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfPage.CreateContentBuilder) with [PdfContentPlacement.Under](cref:Meziantou.Framework.Pdf.PdfContentPlacement.Under) draws before the content of the page, so under it: a background, a letterhead, or a watermark that the text and the images of the page cover.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_Underlay;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -64,11 +56,9 @@ page.CreateContentBuilder(PdfContentPlacement.Under)
 ```
 <!-- endref -->
 
-- The new content starts with the default graphics state and is closed by a restore of the graphics state, so the
-  content of the page starts as it did before.
+- The new content starts with the default graphics state and is closed by a restore of the graphics state, so the content of the page starts as it did before.
 - Each new builder under the page draws under the content of the builders created under it before.
-- An opaque page covers what is under it: a scanned page is an image of the whole page, and some documents paint a
-  white rectangle first. Draw over the content, with transparency, to be seen on these pages.
+- An opaque page covers what is under it: a scanned page is an image of the whole page, and some documents paint a white rectangle first. Draw over the content, with transparency, to be seen on these pages.
 
 ## Add a watermark
 
@@ -81,13 +71,9 @@ document.AddWatermark("DRAFT", new PdfWatermarkOptions { Opacity = 0.2 });
 ```
 <!-- endref -->
 
-- The text is centered on the page as it is displayed, cropped and rotated, along the diagonal from the lower-left to
-  the upper-right corner, and sized to fit in 80% of the page. [PdfWatermarkOptions](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions) sets the font, the font
-  size, the color, the opacity, the angle, and whether it is painted over or under the content.
-- The text is drawn once, in a form XObject that each page paints, so a long document stays small.
-  [PdfPage.AddWatermark](cref:Meziantou.Framework.Pdf.PdfPage.AddWatermark) adds a watermark to one page.
-- The watermark is marked as an artifact, so that screen readers skip it in tagged documents. It is part of the content:
-  the text extraction returns it, and it can be removed only by editing the content.
+- The text is centered on the page as it is displayed, cropped and rotated, along the diagonal from the lower-left to the upper-right corner, and sized to fit in 80% of the page. [PdfWatermarkOptions](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions) sets the font, the font size, the color, the opacity, the angle, and whether it is painted over or under the content.
+- The text is drawn once, in a form XObject that each page paints, so a long document stays small. [PdfPage.AddWatermark](cref:Meziantou.Framework.Pdf.PdfPage.AddWatermark) adds a watermark to one page.
+- The watermark is marked as an artifact, so that screen readers skip it in tagged documents. It is part of the content: the text extraction returns it, and it can be removed only by editing the content.
 
 ### Place the watermark in a corner
 
@@ -114,17 +100,13 @@ public static void WatermarkInACorner(string inputPath, string outputPath)
 
 ![The welcome card with the word CONFIDENTIAL in translucent gray in its lower-right corner](images/WatermarkInACorner.png)
 
-- [Margin](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Margin) is the distance, in points, between the box of the text
-  and the edges of the page as it is displayed. The default is 36, half an inch.
-- The text is horizontal unless you set [Rotation](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Rotation); the margin
-  applies to the box of the rotated text.
-- Without a [FontSize](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FontSize), the text is 1/20 of the diagonal of the
-  page.
+- [Margin](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Margin) is the distance, in points, between the box of the text and the edges of the page as it is displayed. The default is 36, half an inch.
+- The text is horizontal unless you set [Rotation](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Rotation); the margin applies to the box of the rotated text.
+- Without a [FontSize](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FontSize), the text is 1/20 of the diagonal of the page.
 
 ### Repeat the watermark over the page
 
-[IsTiled](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.IsTiled) repeats the text over the whole page, which makes
-the watermark harder to crop away:
+[IsTiled](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.IsTiled) repeats the text over the whole page, which makes the watermark harder to crop away:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_TiledWatermark;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -147,24 +129,14 @@ public static void TiledWatermark(string inputPath, string outputPath)
 
 ![The welcome card covered with rows of the word CONFIDENTIAL in translucent gray along its diagonal, each row offset by half a word](images/TiledWatermark.png)
 
-- The copies are in rows along the diagonal of the page, or along
-  [Rotation](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Rotation), and each row is offset by half a copy from the
-  previous one, like the bricks of a wall. One copy is centered on the page.
-- [TileSpacing](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.TileSpacing) is the space, in points, between the
-  copies, horizontally and vertically. The default is the height of the text.
-- Without a [FontSize](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FontSize), the text is 1/20 of the diagonal of the
-  page. A tiled watermark ignores [Position](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Position) and
-  [Margin](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Margin).
-- The page paints a tiling pattern whose cell paints the form of the text, so the document stays small. The pages of
-  the same size and rotation share the pattern. The text extraction does not return the text of a pattern.
+- The copies are in rows along the diagonal of the page, or along [Rotation](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Rotation), and each row is offset by half a copy from the previous one, like the bricks of a wall. One copy is centered on the page.
+- [TileSpacing](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.TileSpacing) is the space, in points, between the copies, horizontally and vertically. The default is the height of the text.
+- Without a [FontSize](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FontSize), the text is 1/20 of the diagonal of the page. A tiled watermark ignores [Position](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Position) and [Margin](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.Margin).
+- The page paints a tiling pattern whose cell paints the form of the text, so the document stays small. The pages of the same size and rotation share the pattern. The text extraction does not return the text of a pattern.
 
 ### Choose the pages
 
-[FirstPageIndex](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FirstPageIndex) and
-[LastPageIndex](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.LastPageIndex) limit
-[PdfDocument.AddWatermark](cref:Meziantou.Framework.Pdf.PdfDocument.AddWatermark) to a range of pages. The indexes start
-at 0, and the last page is included; an index after the last page of the document stands for the last page.
-[PdfPage.AddWatermark](cref:Meziantou.Framework.Pdf.PdfPage.AddWatermark) ignores them.
+[FirstPageIndex](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.FirstPageIndex) and [LastPageIndex](cref:Meziantou.Framework.Pdf.PdfWatermarkOptions.LastPageIndex) limit [PdfDocument.AddWatermark](cref:Meziantou.Framework.Pdf.PdfDocument.AddWatermark) to a range of pages. The indexes start at 0, and the last page is included; an index after the last page of the document stands for the last page. [PdfPage.AddWatermark](cref:Meziantou.Framework.Pdf.PdfPage.AddWatermark) ignores them.
 
 ## Add headers and footers
 
@@ -184,21 +156,15 @@ document.AddHeaderFooter(new PdfHeaderFooterOptions
 ```
 <!-- endref -->
 
-- [PdfHeaderFooterOptions](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions) has three texts for the header and three for the footer: on the left, in the center
-  and on the right of the page as it is displayed, its rotation applied, at [Margin](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Margin) from its edges.
-- The tokens of a text are replaced for each page: `{page}` (from [StartPageNumber](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.StartPageNumber)), `{pages}` (the number
-  of pages, or [PageCount](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.PageCount)), `{label}` (the [page label](../04-MetadataAndNavigation/05-PageLabels.md)), `{date}` and
-  `{bates}`. `{{` and `}}` are braces. An unknown token throws `ArgumentException`.
-- `{date}` is [Date](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Date) in [DateFormat](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.DateFormat): the library never writes the current date by itself, so
-  that a document is saved the same way every time.
+- [PdfHeaderFooterOptions](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions) has three texts for the header and three for the footer: on the left, in the center and on the right of the page as it is displayed, its rotation applied, at [Margin](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Margin) from its edges.
+- The tokens of a text are replaced for each page: `{page}` (from [StartPageNumber](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.StartPageNumber)), `{pages}` (the number of pages, or [PageCount](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.PageCount)), `{label}` (the [page label](../04-MetadataAndNavigation/05-PageLabels.md)), `{date}` and `{bates}`. `{{` and `}}` are braces. An unknown token throws `ArgumentException`.
+- `{date}` is [Date](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Date) in [DateFormat](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.DateFormat): the library never writes the current date by itself, so that a document is saved the same way every time.
 - [FirstPageIndex](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.FirstPageIndex) and [LastPageIndex](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.LastPageIndex) stamp a range of pages, such as all the pages but the cover.
-- The texts are pagination artifacts, which assistive technologies skip. A text the font cannot show throws
-  `ArgumentException` before any page changes.
+- The texts are pagination artifacts, which assistive technologies skip. A text the font cannot show throws `ArgumentException` before any page changes.
 
 ### Bates numbering
 
-Bates numbers identify each page of a legal production with a sequential number. [PdfBates.Apply](cref:Meziantou.Framework.Pdf.PdfBates.Apply) stamps them
-on several documents, the numbers of a document following those of the previous one:
+Bates numbers identify each page of a legal production with a sequential number. [PdfBates.Apply](cref:Meziantou.Framework.Pdf.PdfBates.Apply) stamps them on several documents, the numbers of a document following those of the previous one:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_BatesNumbering;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -210,10 +176,7 @@ var ranges = PdfBates.Apply([first, second], new PdfHeaderFooterOptions
 ```
 <!-- endref -->
 
-[PdfBatesNumbering](cref:Meziantou.Framework.Pdf.PdfBatesNumbering) has the prefix, the suffix, the number of digits and the first number; the `{bates}` token of the
-texts is the number of the page. Each [PdfBatesRange](cref:Meziantou.Framework.Pdf.PdfBatesRange) gives the first and last numbers of a document, for the index of
-the production. For one document, set [Bates](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Bates) and call [AddHeaderFooter](cref:Meziantou.Framework.Pdf.PdfDocument.AddHeaderFooter).
-Numbers greater than `long.MaxValue` throw `ArgumentException` before any document changes.
+[PdfBatesNumbering](cref:Meziantou.Framework.Pdf.PdfBatesNumbering) has the prefix, the suffix, the number of digits and the first number; the `{bates}` token of the texts is the number of the page. Each [PdfBatesRange](cref:Meziantou.Framework.Pdf.PdfBatesRange) gives the first and last numbers of a document, for the index of the production. For one document, set [Bates](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Bates) and call [AddHeaderFooter](cref:Meziantou.Framework.Pdf.PdfDocument.AddHeaderFooter). Numbers greater than `long.MaxValue` throw `ArgumentException` before any document changes.
 
 ## Full and incremental saves
 
@@ -234,29 +197,20 @@ document.SaveIncremental(output);
 ```
 <!-- endref -->
 
-- The incremental update holds the objects that were added or changed: the library notices the changes, whether they are
-  made through the high-level API or the object model.
-- It keeps the kind of cross-reference of the original file (a table or a stream). When the file has cross-reference
-  streams, the objects of the update are written in object streams, which makes the update smaller; set
-  [UseObjectStreams](cref:Meziantou.Framework.Pdf.PdfSaveOptions.UseObjectStreams) to `false` to write them one by one.
-  Streams, signature dictionaries and the objects of a generation other than 0 are never in an object stream.
-- An object removed with `Objects.Remove` is written as a free entry of the update: the object no longer exists in the
-  new revision, while the earlier revisions keep it. Its number is not given to a new object.
+- The incremental update holds the objects that were added or changed: the library notices the changes, whether they are made through the high-level API or the object model.
+- It keeps the kind of cross-reference of the original file (a table or a stream). When the file has cross-reference streams, the objects of the update are written in object streams, which makes the update smaller; set [UseObjectStreams](cref:Meziantou.Framework.Pdf.PdfSaveOptions.UseObjectStreams) to `false` to write them one by one. Streams, signature dictionaries and the objects of a generation other than 0 are never in an object stream.
+- An object removed with `Objects.Remove` is written as a free entry of the update: the object no longer exists in the new revision, while the earlier revisions keep it. Its number is not given to a new object.
 - The private entries of the trailer are kept, by incremental and full saves.
 - When nothing changed, the original file is written as it is, without an empty update.
 - The original file is copied to the output as it is, without being buffered again.
-- It throws `InvalidOperationException` for a document that was not read from a file, or that was repaired
-  ([IsRepaired](cref:Meziantou.Framework.Pdf.PdfDocument.IsRepaired)). It cannot change the encryption of the document either: use a full save.
-- A full save of a document read from an encrypted file keeps its encryption: see
-  [Encryption](../07-Security/02-Encryption.md).
+- It throws `InvalidOperationException` for a document that was not read from a file, or that was repaired ([IsRepaired](cref:Meziantou.Framework.Pdf.PdfDocument.IsRepaired)). It cannot change the encryption of the document either: use a full save.
+- A full save of a document read from an encrypted file keeps its encryption: see [Encryption](../07-Security/02-Encryption.md).
 
-To sign a document, use [PdfSigner](cref:Meziantou.Framework.Pdf.Signing.PdfSigner), which appends the signature as an incremental update itself: see
-[Digital signatures](../07-Security/04-DigitalSignatures.md).
+To sign a document, use [PdfSigner](cref:Meziantou.Framework.Pdf.Signing.PdfSigner), which appends the signature as an incremental update itself: see [Digital signatures](../07-Security/04-DigitalSignatures.md).
 
 ## Revisions
 
-A file saved incrementally keeps its previous versions: [Revisions](cref:Meziantou.Framework.Pdf.PdfDocument.Revisions) lists them, the original file then one per
-incremental update. Each revision opens as a document, and lists the changes made after it:
+A file saved incrementally keeps its previous versions: [Revisions](cref:Meziantou.Framework.Pdf.PdfDocument.Revisions) lists them, the original file then one per incremental update. Each revision opens as a document, and lists the changes made after it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfNavigationTests.cs;region=Pdf_Revisions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -268,8 +222,6 @@ var changes = revisions[0].GetModifications();
 ```
 <!-- endref -->
 
-- A revision is a prefix of the file, which ends at an end-of-file marker (`%%EOF`). The first-page section of a
-  linearized file belongs to the revision of the rest of the file.
+- A revision is a prefix of the file, which ends at an end-of-file marker (`%%EOF`). The first-page section of a linearized file belongs to the revision of the rest of the file.
 - A repaired file is one revision, and a document that was not read from a file has none.
-- [GetModifications](cref:Meziantou.Framework.Pdf.PdfRevision.GetModifications) compares the revision with the document as it is now, the changes not saved yet included, as the
-  verification of the signatures does: see [Digital signatures](../07-Security/04-DigitalSignatures.md).
+- [GetModifications](cref:Meziantou.Framework.Pdf.PdfRevision.GetModifications) compares the revision with the document as it is now, the changes not saved yet included, as the verification of the signatures does: see [Digital signatures](../07-Security/04-DigitalSignatures.md).

@@ -5,8 +5,7 @@ description: The Markdown that headings, paragraphs, emphasis, links, images, li
 
 ## Blocks
 
-Headings (`h1` to `h6`), paragraphs (`p`), block quotes (`blockquote`) and horizontal rules (`hr`) become the Markdown
-blocks of the same kind, separated by an empty line:
+Headings (`h1` to `h6`), paragraphs (`p`), block quotes (`blockquote`) and horizontal rules (`hr`) become the Markdown blocks of the same kind, separated by an empty line:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Blocks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -31,14 +30,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The whitespace of the HTML is collapsed, as a browser displays it: the line breaks and the indentation of the source do
-not reach the Markdown, unless a style preserves them (see [Preserved whitespace](#preserved-whitespace)). A heading is
-written on one line, so a `br` in a heading becomes a space.
+The whitespace of the HTML is collapsed, as a browser displays it: the line breaks and the indentation of the source do not reach the Markdown, unless a style preserves them (see [Preserved whitespace](#preserved-whitespace)). A heading is written on one line, so a `br` in a heading becomes a space.
 
 ## Preserved whitespace
 
-A `white-space` or `white-space-collapse` declaration of a `style` attribute, on the element or on one of its ancestors,
-keeps the whitespace that a browser keeps:
+A `white-space` or `white-space-collapse` declaration of a `style` attribute, on the element or on one of its ancestors, keeps the whitespace that a browser keeps:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_CssWhiteSpace;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -52,27 +48,17 @@ Assert.Equal("Name: Alice Role: admin", collapsed);
 ```
 <!-- endref -->
 
-- `pre`, `pre-wrap`, `break-spaces` (and `white-space-collapse: preserve`) keep the line breaks and the spaces.
-  `pre-line` (`preserve-breaks`) keeps the line breaks only, and `white-space-collapse: preserve-spaces` the spaces
-  only. `normal`, `nowrap` and `collapse` collapse the whitespace again inside a preserved element.
-- A line break becomes a hard line break, written with the [LineBreakStyle](04-FormattingOptions.md#line-breaks), or
-  `<br>` in a table cell.
-- A run of spaces keeps one space and writes the others `&nbsp;`, because a Markdown renderer collapses consecutive
-  spaces: all of them at the start of a line, where Markdown removes the indentation. A tab advances to the next
-  multiple of 8 columns of the line. An empty line between two line breaks is written `&nbsp;`, so that it does not end
-  the paragraph.
+- `pre`, `pre-wrap`, `break-spaces` (and `white-space-collapse: preserve`) keep the line breaks and the spaces. `pre-line` (`preserve-breaks`) keeps the line breaks only, and `white-space-collapse: preserve-spaces` the spaces only. `normal`, `nowrap` and `collapse` collapse the whitespace again inside a preserved element.
+- A line break becomes a hard line break, written with the [LineBreakStyle](04-FormattingOptions.md#line-breaks), or `<br>` in a table cell.
+- A run of spaces keeps one space and writes the others `&nbsp;`, because a Markdown renderer collapses consecutive spaces: all of them at the start of a line, where Markdown removes the indentation. A tab advances to the next multiple of 8 columns of the line. An empty line between two line breaks is written `&nbsp;`, so that it does not end the paragraph.
 - An `!important` declaration wins over the other ones; otherwise the last valid declaration wins.
-- The line breaks at the start and at the end of a block, and the text made only of whitespace between blocks, are
-  removed: they render nothing.
+- The line breaks at the start and at the end of a block, and the text made only of whitespace between blocks, are removed: they render nothing.
 
-The other CSS properties and the style sheets (`style` elements, `class`) are not read. Set
-[UseCssWhiteSpace](cref:Meziantou.Framework.HtmlToMarkdownOptions.UseCssWhiteSpace) to `false` to collapse the whitespace
-whatever the style.
+The other CSS properties and the style sheets (`style` elements, `class`) are not read. Set [UseCssWhiteSpace](cref:Meziantou.Framework.HtmlToMarkdownOptions.UseCssWhiteSpace) to `false` to collapse the whitespace whatever the style.
 
 ## Inline elements
 
-`strong` and `b` become `**`, `em` and `i` become `*`, `del`, `s` and `strike` become `~~`, and `code` becomes a code
-span. `a` becomes a link, with its `title`, and `img` an image, with its `alt` text:
+`strong` and `b` become `**`, `em` and `i` become `*`, `del`, `s` and `strike` become `~~`, and `code` becomes a code span. `a` becomes a link, with its `title`, and `img` an image, with its `alt` text:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Inlines;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -90,28 +76,18 @@ Assert.Equal("""
 <!-- endref -->
 
 - A link without `href` gives its text only, and an image without `src` gives nothing.
-- The spaces, `<`, `>` and backticks of a URL are percent-encoded (`%20`, `%3C`, `%3E`, `%60`), as a renderer writes
-  them in the HTML; the other characters that would end the URL are escaped. The URL stays safe when a renderer does
-  not recognize the link and reads it as text.
+- The spaces, `<`, `>` and backticks of a URL are percent-encoded (`%20`, `%3C`, `%3E`, `%60`), as a renderer writes them in the HTML; the other characters that would end the URL are escaped. The URL stays safe when a renderer does not recognize the link and reads it as text.
 - The text of a link that holds blocks, such as paragraphs or lists, is written on one line: a link cannot span blocks.
 - Nested emphasis of the same kind, such as `<strong><b>text</b></strong>`, gives one marker.
-- A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as
-  a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are
-  escaped.
-- Two code spans that touch, such as `<code>a</code><code>b</code>`, are separated by a space (`` `a` `b` ``): their
-  backticks would make a single run, which closes neither code span, and the code would be read as Markdown.
-- The line breaks of a `title` or of an `alt` text are written as `&#10;`. The characters that could start raw HTML or
-  a code span are written as character references (`&lt;`, `&gt;` and `&#96;`), and a `|`, which could end a table
-  cell, is escaped.
+- A code span uses more backticks than the longest run of backticks of its content. Its line breaks become spaces, as a code span renders them: a line break could end the paragraph, or start another block. In a table cell, its `|` are escaped.
+- Two code spans that touch, such as `<code>a</code><code>b</code>`, are separated by a space (`` `a` `b` ``): their backticks would make a single run, which closes neither code span, and the code would be read as Markdown.
+- The line breaks of a `title` or of an `alt` text are written as `&#10;`. The characters that could start raw HTML or a code span are written as character references (`&lt;`, `&gt;` and `&#96;`), and a `|`, which could end a table cell, is escaped.
 
 `br` becomes a hard line break. [Line breaks](04-FormattingOptions.md#line-breaks) shows both syntaxes.
 
 ## Subscript, superscript, underline and keyboard
 
-CommonMark has no syntax for `sub`, `sup`, `u` and `kbd`, but several Markdown dialects have one. By default, they are
-[unknown elements](05-UnknownElementsAndUntrustedHtml.md). [SubscriptStyle](cref:Meziantou.Framework.SubscriptStyle),
-[SuperscriptStyle](cref:Meziantou.Framework.SuperscriptStyle), [UnderlineStyle](cref:Meziantou.Framework.UnderlineStyle) and
-[KeyboardStyle](cref:Meziantou.Framework.KeyboardStyle) choose the syntax of each element:
+CommonMark has no syntax for `sub`, `sup`, `u` and `kbd`, but several Markdown dialects have one. By default, they are [unknown elements](05-UnknownElementsAndUntrustedHtml.md). [SubscriptStyle](cref:Meziantou.Framework.SubscriptStyle), [SuperscriptStyle](cref:Meziantou.Framework.SuperscriptStyle), [UnderlineStyle](cref:Meziantou.Framework.UnderlineStyle) and [KeyboardStyle](cref:Meziantou.Framework.KeyboardStyle) choose the syntax of each element:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_TextLevelElements;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -144,22 +120,15 @@ Assert.Equal("H<sub>2</sub>O, E = mc<sup>2</sup>, <u>underlined</u>, press <kbd>
 | `u` | [UnknownElement](cref:Meziantou.Framework.UnderlineStyle.UnknownElement) (default), [Html](cref:Meziantou.Framework.UnderlineStyle.Html) (`<u>text</u>`), [PlusSigns](cref:Meziantou.Framework.UnderlineStyle.PlusSigns) (`++text++`, markdown-it-ins), [Text](cref:Meziantou.Framework.UnderlineStyle.Text) |
 | `kbd` | [UnknownElement](cref:Meziantou.Framework.KeyboardStyle.UnknownElement) (default), [Html](cref:Meziantou.Framework.KeyboardStyle.Html) (`<kbd>Ctrl</kbd>`), [CodeSpan](cref:Meziantou.Framework.KeyboardStyle.CodeSpan) (`` `Ctrl` ``), [Text](cref:Meziantou.Framework.KeyboardStyle.Text) |
 
-- `Html` writes the tags without their attributes, around the converted content: unlike an unknown element passed
-  through, the Markdown inside is still converted, whatever [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) is.
+- `Html` writes the tags without their attributes, around the converted content: unlike an unknown element passed through, the Markdown inside is still converted, whatever [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) is.
 - `Text` writes the converted content without any markup, and `CodeSpan` the text of the element.
-- `~` and `^` do not allow spaces: the spaces of the content are escaped (`~a\ b~`). Content that the markers cannot
-  hold, such as a code span, a link or a nested subscript, is written with the HTML tags instead.
-- When a syntax is chosen, the characters of the text that would start it are escaped: every `~` with
-  [Tilde](cref:Meziantou.Framework.SubscriptStyle.Tilde), every `^` with [Caret](cref:Meziantou.Framework.SuperscriptStyle.Caret), and `++` with
-  [PlusSigns](cref:Meziantou.Framework.UnderlineStyle.PlusSigns).
+- `~` and `^` do not allow spaces: the spaces of the content are escaped (`~a\ b~`). Content that the markers cannot hold, such as a code span, a link or a nested subscript, is written with the HTML tags instead.
+- When a syntax is chosen, the characters of the text that would start it are escaped: every `~` with [Tilde](cref:Meziantou.Framework.SubscriptStyle.Tilde), every `^` with [Caret](cref:Meziantou.Framework.SuperscriptStyle.Caret), and `++` with [PlusSigns](cref:Meziantou.Framework.UnderlineStyle.PlusSigns).
 - GitHub reads `~text~` as a strikethrough: use [Html](cref:Meziantou.Framework.SubscriptStyle.Html) for GitHub.
 
 ## Video, audio and iframes
 
-`video`, `audio` and `iframe` elements are unknown elements by default.
-[EmbeddedContentStyle](cref:Meziantou.Framework.EmbeddedContentStyle) writes them as raw HTML whatever
-[UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) is ([Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html)), as a link
-([Link](cref:Meziantou.Framework.EmbeddedContentStyle.Link)), or removes them ([Remove](cref:Meziantou.Framework.EmbeddedContentStyle.Remove)):
+`video`, `audio` and `iframe` elements are unknown elements by default. [EmbeddedContentStyle](cref:Meziantou.Framework.EmbeddedContentStyle) writes them as raw HTML whatever [UnknownElementHandling](cref:Meziantou.Framework.UnknownElementHandling) is ([Html](cref:Meziantou.Framework.EmbeddedContentStyle.Html)), as a link ([Link](cref:Meziantou.Framework.EmbeddedContentStyle.Link)), or removes them ([Remove](cref:Meziantou.Framework.EmbeddedContentStyle.Remove)):
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_EmbeddedContent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -180,14 +149,11 @@ Assert.Equal("Demo:", removed);
 ```
 <!-- endref -->
 
-The URL of the link is the `src` attribute, or, for a `video` or an `audio`, the `src` of its first `source` element.
-Its text is the `title` attribute, or the URL. An element without a URL is removed: the fallback content of a `video`
-("Your browser does not support the video") is not written.
+The URL of the link is the `src` attribute, or, for a `video` or an `audio`, the `src` of its first `source` element. Its text is the `title` attribute, or the URL. An element without a URL is removed: the fallback content of a `video` ("Your browser does not support the video") is not written.
 
 ## Escaped text
 
-The characters of the text that Markdown would read as syntax are escaped with a backslash, so the Markdown renders the
-text of the HTML:
+The characters of the text that Markdown would read as syntax are escaped with a backslash, so the Markdown renders the text of the HTML:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Escaping;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -206,26 +172,13 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash
-escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+`
-and `-` are escaped at the start of a text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start
-an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the
-link does not become an image. The rules are conservative: the output can hold an escape that is
-not needed, such as `\+` after a link, which renders the same.
+`\`, `*`, `_`, `` ` ``, `[`, `]` and `|` are always escaped. `<` and `>` are always written `&lt;` and `&gt;`: a backslash escape has no effect in an HTML block, which an element written as raw HTML can start on the line of the text. `#`, `+` and `-` are escaped at the start of a text, `-` and `~` in runs of two, a number followed by `.` or `)` at the start of a line, and `&` when it could start an entity: it is written `&amp;`, so the text `&copy;` does not become `©`. A `!` before a link is escaped, so that the link does not become an image. The rules are conservative: the output can hold an escape that is not needed, such as `\+` after a link, which renders the same.
 
-The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and
-`tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and
-Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code
-span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several
-elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these
-URLs do not become links there. The text of an element written as raw HTML is escaped too, except when the element is
-alone in its paragraph: it can then be an HTML block, where a backslash is not an escape.
+The URLs of the text stay text: the colon of `http://`, `https://`, `ftp://` (whatever their case), `mailto:` and `tel:`, and the dot of `www.`, are escaped (`https\://example.com`, `www\.example.com`). GitHub Flavored Markdown and Markdig turn such a URL into a link that runs to the next whitespace or `<`, through the backtick that starts a code span after it: the code would be read as Markdown or raw HTML. The URL is escaped even when it is split over several elements, such as `ht<b></b>tps://`. The text of a link, its destination and its title are not escaped, since these URLs do not become links there. The text of an element written as raw HTML is escaped too, except when the element is alone in its paragraph: it can then be an HTML block, where a backslash is not an escape.
 
 ## Lists and task lists
 
-`ul` and `ol` become lists, and the lists nest. An ordered list keeps its `start` number. A checkbox (`input
-type="checkbox"`) that starts a list item, alone or in the paragraph, `label` or `span` that starts it, becomes the
-`[ ]` or `[x]` of a task list, followed by a space:
+`ul` and `ol` become lists, and the lists nest. An ordered list keeps its `start` number. A checkbox (`input type="checkbox"`) that starts a list item, alone or in the paragraph, `label` or `span` that starts it, becomes the `[ ]` or `[x]` of a task list, followed by a space:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Lists;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -251,17 +204,13 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-A checkbox elsewhere is written with escaped brackets, `\[ \]` or `\[x\]`, which render the same text: its brackets would
-make a link with the parentheses that follow them, or a link reference definition with a colon.
+A checkbox elsewhere is written with escaped brackets, `\[ \]` or `\[x\]`, which render the same text: its brackets would make a link with the parentheses that follow them, or a link reference definition with a colon.
 
-A list is tight (no empty line between the items), unless one of its items holds a block other than a nested list,
-such as a `p`: the items are then separated by an empty line. A `start` that is not a valid Markdown list number (negative, or more than nine digits) is replaced by 1. The other
-`input` elements are removed.
+A list is tight (no empty line between the items), unless one of its items holds a block other than a nested list, such as a `p`: the items are then separated by an empty line. A `start` that is not a valid Markdown list number (negative, or more than nine digits) is replaced by 1. The other `input` elements are removed.
 
 ## Code blocks
 
-`pre` becomes a code block. The `language-*` class, or the `data-language` attribute, of the `pre` or of its `code`
-element gives the language of a fenced block:
+`pre` becomes a code block. The `language-*` class, or the `data-language` attribute, of the `pre` or of its `code` element gives the language of a fenced block:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_CodeBlocks;format=md-fenced-code-block;dedent=true -->
 ````csharp
@@ -287,23 +236,15 @@ Assert.Equal("""
 ````
 <!-- endref -->
 
-- The content is the text of the block: the elements of a highlighted block (`<span class="keyword">`) are removed,
-  their text is kept, and nothing is escaped.
+- The content is the text of the block: the elements of a highlighted block (`<span class="keyword">`) are removed, their text is kept, and nothing is escaped.
 - The fence is longer than any run of fence characters in the code, so the code cannot close it.
-- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, or after
-  another indented code block, is fenced: its indented lines would continue the last item of the list, where the code
-  would be read as Markdown, or the other code block.
-- A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot
-  end the fence line.
-- A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a
-  block quote, a list item, or a `div`-like container. Elsewhere, such as in a heading, a table cell, a definition
-  (`dd`), a link, an emphasis or an unknown element, each non-blank line of the code becomes a code span, and the lines
-  are separated by line breaks (`<br>` in a table cell).
+- With [CodeBlockStyle.Indented](cref:Meziantou.Framework.CodeBlockStyle.Indented), a code block after a list, or after another indented code block, is fenced: its indented lines would continue the last item of the list, where the code would be read as Markdown, or the other code block.
+- A language made of other characters than letters, digits, `-`, `+`, `_`, `.` and `#` is dropped, so that it cannot end the fence line.
+- A code block can only be written as a block where the Markdown of its parents is made of blocks: in the body, a block quote, a list item, or a `div`-like container. Elsewhere, such as in a heading, a table cell, a definition (`dd`), a link, an emphasis or an unknown element, each non-blank line of the code becomes a code span, and the lines are separated by line breaks (`<br>` in a table cell).
 
 ## Tables
 
-`table` becomes a pipe table. The first row is the header; the alignment of its cells, from `style="text-align: …"` or
-the `align` attribute, gives the alignment of the columns:
+`table` becomes a pipe table. The first row is the header; the alignment of its cells, from `style="text-align: …"` or the `align` attribute, gives the alignment of the columns:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Tables;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -327,18 +268,13 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- The rows of `thead` come first, then the rows of `tbody` (or the rows directly in the table), then the rows of
-  `tfoot`. Without `thead`, the first row is the header.
+- The rows of `thead` come first, then the rows of `tbody` (or the rows directly in the table), then the rows of `tfoot`. Without `thead`, the first row is the header.
 - A row of a pipe table is one line: a `br`, or several blocks in a cell, become `<br>`.
 - The rows that have fewer cells than the longest row are completed with empty cells.
 
 ### Spanned cells
 
-A pipe table has no spans: by default, `colspan` and `rowspan` are ignored, and the cells after a spanning cell move to
-the left. [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) keeps the columns aligned. A spanning cell fills
-every position it spans, and the following cells skip the positions that the cells of the previous rows span, as in
-HTML. [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells) writes the content in the first position and
-leaves the others empty; [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) repeats it in every position:
+A pipe table has no spans: by default, `colspan` and `rowspan` are ignored, and the cells after a spanning cell move to the left. [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) keeps the columns aligned. A spanning cell fills every position it spans, and the following cells skip the positions that the cells of the previous rows span, as in HTML. [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells) writes the content in the first position and leaves the others empty; [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) repeats it in every position:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_TableSpans;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -369,18 +305,13 @@ Assert.Equal("""
 <!-- endref -->
 
 - The alignment of a spanning header cell applies to every column it spans.
-- As in HTML, `colspan` is at most 1000, and a `rowspan` stops at the end of its `thead`, `tbody` or `tfoot`;
-  `rowspan="0"` spans to that end.
-- A span that would make the table larger than 100,000 cells (rows × columns) is ignored, so that a small document
-  cannot produce a huge table.
-- [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) copies at most 1,000,000 characters in a document:
-  the other positions of a span that would copy more are empty, as with
-  [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells).
+- As in HTML, `colspan` is at most 1000, and a `rowspan` stops at the end of its `thead`, `tbody` or `tfoot`; `rowspan="0"` spans to that end.
+- A span that would make the table larger than 100,000 cells (rows × columns) is ignored, so that a small document cannot produce a huge table.
+- [Duplicate](cref:Meziantou.Framework.TableSpanHandling.Duplicate) copies at most 1,000,000 characters in a document: the other positions of a span that would copy more are empty, as with [EmptyCells](cref:Meziantou.Framework.TableSpanHandling.EmptyCells).
 
 ### Complex tables
 
-[ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) writes the tables that a pipe table cannot
-represent as raw HTML, instead of flattening them:
+[ComplexTableHandling.Html](cref:Meziantou.Framework.ComplexTableHandling.Html) writes the tables that a pipe table cannot represent as raw HTML, instead of flattening them:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_ComplexTables;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -404,16 +335,10 @@ Assert.Equal("""
 A table is complex when:
 
 - it has several header rows (`tr` in `thead`);
-- a cell holds a heading, a list, a code block, a block quote, a table, a horizontal rule, a definition list or several
-  paragraphs;
-- a cell spans several columns or rows, and [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) is
-  [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore). With the other values, the spans are written in the pipe table.
+- a cell holds a heading, a list, a code block, a block quote, a table, a horizontal rule, a definition list or several paragraphs;
+- a cell spans several columns or rows, and [TableSpanHandling](cref:Meziantou.Framework.TableSpanHandling) is [Ignore](cref:Meziantou.Framework.TableSpanHandling.Ignore). With the other values, the spans are written in the pipe table.
 
-The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`,
-`style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted
-HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets
-an empty comment (`<!---->`), which renders nothing. The blank lines of comments, attribute values and `textarea`
-elements are removed. The same applies to the unknown elements and the embedded content written as raw HTML.
+The other tables stay pipe tables. The HTML is the one of the table, with its attributes, without its `script`, `style` and `noscript` elements, as for an [unknown element](05-UnknownElementsAndUntrustedHtml.md): sanitize untrusted HTML first. A blank line would end the HTML block, so a blank line of a text, such as an empty line of a `pre`, gets an empty comment (`<!---->`), which renders nothing. The blank lines of comments, attribute values and `textarea` elements are removed. The same applies to the unknown elements and the embedded content written as raw HTML.
 
 ## Definition lists
 
@@ -443,9 +368,7 @@ The lines that follow the first line of a definition are indented, so a definiti
 
 ## Containers, scripts and styles
 
-The structural elements are replaced by their content: `div`, `article`, `section`, `nav`, `aside`, `header`,
-`footer`, `main`, `details`, `summary`, `figure` and `figcaption` give their blocks, and `span` its inline content.
-`script`, `style` and `noscript` are removed with their content:
+The structural elements are replaced by their content: `div`, `article`, `section`, `nav`, `aside`, `header`, `footer`, `main`, `details`, `summary`, `figure` and `figcaption` give their blocks, and `span` its inline content. `script`, `style` and `noscript` are removed with their content:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_Containers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -464,5 +387,4 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The attributes of these elements (`class`, `id`...) are not kept. Any other element is an unknown element: see
-[Unknown elements and untrusted HTML](05-UnknownElementsAndUntrustedHtml.md).
+The attributes of these elements (`class`, `id`...) are not kept. Any other element is an unknown element: see [Unknown elements and untrusted HTML](05-UnknownElementsAndUntrustedHtml.md).

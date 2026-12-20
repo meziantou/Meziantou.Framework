@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.AnsiFormatting` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.AnsiFormatting" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`. They check
-their results with assertions such as `Assert.Equal`, which show what each call returns.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`. They check their results with assertions such as `Assert.Equal`, which show what each call returns.
 
 ## Remove the escape sequences
 
-[RemoveAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.RemoveAnsiSequences) returns the text without its escape sequences, and [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) tells whether there
-is any:
+[RemoveAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.RemoveAnsiSequences) returns the text without its escape sequences, and [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) tells whether there is any:
 
 <!-- ref:../../tests/Meziantou.Framework.AnsiFormatting.Tests/AnsiTextProcessorTests.cs;region=AnsiTextProcessor_RemoveAnsiSequences;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,8 +26,7 @@ Assert.True(containsAnsi);
 ```
 <!-- endref -->
 
-The output of a tool often mixes colors, cursor sequences and hyperlinks. They are all removed, and the text of a
-hyperlink is kept:
+The output of a tool often mixes colors, cursor sequences and hyperlinks. They are all removed, and the text of a hyperlink is kept:
 
 <!-- ref:../../tests/Meziantou.Framework.AnsiFormatting.Tests/AnsiTextProcessorTests.cs;region=AnsiTextProcessor_CleanProcessOutput;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,9 +44,7 @@ Assert.Equal("✔ Build succeeded\nSee the report", output);
 <!-- endref -->
 
 - Both methods accept a `string` or a `ReadOnlySpan<char>`.
-- `RemoveAnsiSequences(string)` returns the same string instance when there is nothing to remove, so calling it on text
-  without sequences does not allocate. The [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) check in the example is only useful when you need to
-  know whether the text was styled.
+- `RemoveAnsiSequences(string)` returns the same string instance when there is nothing to remove, so calling it on text without sequences does not allocate. The [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) check in the example is only useful when you need to know whether the text was styled.
 
 ## Text that is kept
 
@@ -69,13 +64,11 @@ Assert.Equal("a\u001bb", AnsiTextProcessor.RemoveAnsiSequences("a\u001bb"));
 ```
 <!-- endref -->
 
-- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept, so nothing
-  is silently lost. The complete sequences that follow an OSC sequence without terminator are still removed.
+- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept, so nothing is silently lost. The complete sequences that follow an OSC sequence without terminator are still removed.
 - An escape character that is not followed by `[` or `]` is kept.
 - [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) returns `true` exactly for the texts that [RemoveAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.RemoveAnsiSequences) changes.
 
-When you read the output of a process piece by piece, a sequence can be split between two pieces. Join the pieces, or
-at least the lines, before you remove the sequences.
+When you read the output of a process piece by piece, a sequence can be split between two pieces. Join the pieces, or at least the lines, before you remove the sequences.
 
 ## Next steps
 

@@ -5,15 +5,12 @@ description: Which TOML versions the library reads and writes, and how to produc
 
 The library reads TOML 1.1 and writes documents that TOML 1.0 readers accept. There is no option to choose a version:
 
-- **Reading.** Every document is read and validated with the TOML 1.1 rules. TOML 1.1 accepts every valid TOML 1.0
-  document, so TOML 1.0 files are read too.
-- **Writing.** The output uses no syntax that TOML 1.1 added, so tools that only know TOML 1.0 can read the files you
-  write. The one exception is an option you turn on yourself, described below.
+- **Reading.** Every document is read and validated with the TOML 1.1 rules. TOML 1.1 accepts every valid TOML 1.0 document, so TOML 1.0 files are read too.
+- **Writing.** The output uses no syntax that TOML 1.1 added, so tools that only know TOML 1.0 can read the files you write. The one exception is an option you turn on yourself, described below.
 
 ## Read TOML 1.1 documents
 
-TOML 1.1 lets an inline table span several lines and end with a comma, adds the `\e` and `\xHH` escapes, and makes the
-seconds of a time optional. The library reads all of it, and writes the same values with the TOML 1.0 syntax:
+TOML 1.1 lets an inline table span several lines and end with a comma, adds the `\e` and `\xHH` escapes, and makes the seconds of a time optional. The library reads all of it, and writes the same values with the TOML 1.0 syntax:
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/Toml11ParsingTests.cs;region=TomlSerializer_Toml11;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -44,9 +41,7 @@ Assert.Equal("""
 
 ## Write the TOML 1.1 escapes
 
-By default, control characters in strings and keys are written with `\uXXXX` escapes. Set
-[TomlStringStylePreferences.AllowHexEscapes](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.AllowHexEscapes) to use the shorter TOML 1.1 escapes, `\e` and `\xHH`, when every reader of
-your files supports TOML 1.1:
+By default, control characters in strings and keys are written with `\uXXXX` escapes. Set [TomlStringStylePreferences.AllowHexEscapes](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.AllowHexEscapes) to use the shorter TOML 1.1 escapes, `\e` and `\xHH`, when every reader of your files supports TOML 1.1:
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlStringStylePreferences_AllowHexEscapes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -70,22 +65,16 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`[TomlStringStyle(..., AllowHexEscapes = TomlBooleanPreference.True)]` sets it for one member. See
-[Options](04-Serialization/03-Options.md#string-styles).
+`[TomlStringStyle(..., AllowHexEscapes = TomlBooleanPreference.True)]` sets it for one member. See [Options](04-Serialization/03-Options.md#string-styles).
 
 ## Values that .NET cannot hold
 
-Values are read into .NET types, so a few documents that TOML accepts are rejected. Every parser of the library reports
-them as errors:
+Values are read into .NET types, so a few documents that TOML accepts are rejected. Every parser of the library reports them as errors:
 
 - A float that overflows a `double`, such as `1e400`, is an error rather than infinity.
-- A leap second (`23:59:60`), the year `0000`, an offset further from UTC than ±14:00, and an offset date-time whose UTC
-  instant is before the year 1 or after 9999 are errors, because `DateTime` and `DateTimeOffset` cannot hold them. The
-  message says which limit applies.
-- An integer is a signed 64-bit value, as TOML defines it: a `ulong`, `nuint`, `Int128` or `UInt128` member must hold a
-  value within the range of `long` to be written.
+- A leap second (`23:59:60`), the year `0000`, an offset further from UTC than ±14:00, and an offset date-time whose UTC instant is before the year 1 or after 9999 are errors, because `DateTime` and `DateTimeOffset` cannot hold them. The message says which limit applies.
+- An integer is a signed 64-bit value, as TOML defines it: a `ulong`, `nuint`, `Int128` or `UInt128` member must hold a value within the range of `long` to be written.
 
 ## Read TOML 1.0 only
 
-To reject the TOML 1.1 syntax, for example to check that a file works with a tool that only reads TOML 1.0, use the
-`Meziantou.Framework.Language.Toml` package: its syntax tree reads TOML 1.0 on request.
+To reject the TOML 1.1 syntax, for example to check that a file works with a tool that only reads TOML 1.0, use the `Meziantou.Framework.Language.Toml` package: its syntax tree reads TOML 1.0 on request.

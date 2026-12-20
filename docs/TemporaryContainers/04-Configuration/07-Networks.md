@@ -3,8 +3,7 @@ title: Networks
 description: Create a temporary network, connect containers to several networks, and reach them by alias.
 ---
 
-Containers on the same network reach each other by name, without publishing any port. Create a
-[TemporaryNetwork](cref:Meziantou.Framework.TemporaryContainers.TemporaryNetwork), add it to the containers, and give each container the aliases the others use:
+Containers on the same network reach each other by name, without publishing any port. Create a [TemporaryNetwork](cref:Meziantou.Framework.TemporaryContainers.TemporaryNetwork), add it to the containers, and give each container the aliases the others use:
 
 <!-- ref:../../../samples/Meziantou.Framework.TemporaryContainers.Samples/Examples.cs;region=NetworkDefinition_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -27,11 +26,9 @@ await client.StartAsync();
 ```
 <!-- endref -->
 
-- The network is created when the first container that joins it is created, and removed when you dispose it. Dispose it
-  after the containers: a network a container still uses cannot be removed.
+- The network is created when the first container that joins it is created, and removed when you dispose it. Dispose it after the containers: a network a container still uses cannot be removed.
 - Its name is random, so parallel test runs never share a network. Read it from [Name](cref:Meziantou.Framework.TemporaryContainers.TemporaryNetwork.Name).
-- The network carries the labels of the library, so [CleanupAsync](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.CleanupAsync) and the
-  [reaper](../07-Cleanup.md#remove-the-containers-as-soon-as-the-process-dies) remove it when a test run never disposes it.
+- The network carries the labels of the library, so [CleanupAsync](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.CleanupAsync) and the [reaper](../07-Cleanup.md#remove-the-containers-as-soon-as-the-process-dies) remove it when a test run never disposes it.
 
 ## Configure the network
 
@@ -59,13 +56,11 @@ Console.WriteLine(network.Name); // a random name, removed when the network is d
 | [ReuseId](cref:Meziantou.Framework.TemporaryContainers.NetworkDefinition.ReuseId) | Reuses the network across runs, and keeps it on dispose. |
 | [Labels](cref:Meziantou.Framework.TemporaryContainers.NetworkDefinition.Labels) | Labels added to the network. |
 
-A network that already exists when the library would create it is adopted and left in place on dispose, so pointing a
-definition at an existing network never removes it.
+A network that already exists when the library would create it is adopted and left in place on dispose, so pointing a definition at an existing network never removes it.
 
 ## Join several networks
 
-A container can join several networks, with several aliases on each. Pass the name of an existing network, or a
-[TemporaryNetwork](cref:Meziantou.Framework.TemporaryContainers.TemporaryNetwork):
+A container can join several networks, with several aliases on each. Pass the name of an existing network, or a [TemporaryNetwork](cref:Meziantou.Framework.TemporaryContainers.TemporaryNetwork):
 
 <!-- ref:../../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_SeveralNetworks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -74,9 +69,7 @@ definition.Network.Add("backend", "api", "api-internal");
 ```
 <!-- endref -->
 
-The container is created on the first network and connected to the others before it starts, so it never runs without
-them. [Network](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Network) and [Alias](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Alias) still work: the network they set comes first. Adding the same
-network twice throws: pass all its aliases in one call.
+The container is created on the first network and connected to the others before it starts, so it never runs without them. [Network](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Network) and [Alias](cref:Meziantou.Framework.TemporaryContainers.ContainerNetworkOptions.Alias) still work: the network they set comes first. Adding the same network twice throws: pass all its aliases in one call.
 
 ## Runtime differences
 

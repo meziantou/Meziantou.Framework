@@ -9,9 +9,7 @@ Add the `Meziantou.Framework.TypeConverter` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.TypeConverter" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;` and
-`using System.Globalization;`. They check their results with assertions such as `Assert.Equal`, which show what each
-call returns.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;` and `using System.Globalization;`. They check their results with assertions such as `Assert.Equal`, which show what each call returns.
 
 ## Convert a value
 
@@ -33,14 +31,10 @@ Assert.Equal(3.5, value);
 ```
 <!-- endref -->
 
-- [TryChangeType](cref:Meziantou.Framework.ConvertUtilities.TryChangeType) returns `true` and the converted value, or `false` when the value cannot be converted. Use it when
-  you need to know whether the conversion succeeded, for instance to report an invalid configuration value.
-- [ChangeType](cref:Meziantou.Framework.ConvertUtilities.ChangeType) returns the converted value, or the default value you pass when the conversion fails. Without a default
-  value, it returns the default of the type (`0`, `null`, …).
-- Both have a generic overload, [TryChangeType\<T\>](cref:Meziantou.Framework.ConvertUtilities.TryChangeType) and [ChangeType\<T\>](cref:Meziantou.Framework.ConvertUtilities.ChangeType), and an overload that takes the target type as a
-  `Type`.
-- `null` and `DBNull.Value` convert to `null` for reference types and nullable types. For other value types, the
-  conversion fails.
+- [TryChangeType](cref:Meziantou.Framework.ConvertUtilities.TryChangeType) returns `true` and the converted value, or `false` when the value cannot be converted. Use it when you need to know whether the conversion succeeded, for instance to report an invalid configuration value.
+- [ChangeType](cref:Meziantou.Framework.ConvertUtilities.ChangeType) returns the converted value, or the default value you pass when the conversion fails. Without a default value, it returns the default of the type (`0`, `null`, …).
+- Both have a generic overload, [TryChangeType\<T\>](cref:Meziantou.Framework.ConvertUtilities.TryChangeType) and [ChangeType\<T\>](cref:Meziantou.Framework.ConvertUtilities.ChangeType), and an overload that takes the target type as a `Type`.
+- `null` and `DBNull.Value` convert to `null` for reference types and nullable types. For other value types, the conversion fails.
 
 ## Pass a culture
 
@@ -63,9 +57,7 @@ Assert.Equal(1234.56m, number);
 ```
 <!-- endref -->
 
-Pass `CultureInfo.InvariantCulture` for text written by programs, such as configuration files, URLs or JSON, and the
-user's culture for text typed by a user. The overloads without a provider pass `null`, so the parsing methods use the
-current culture: the same text can then give different values on machines with different regional settings.
+Pass `CultureInfo.InvariantCulture` for text written by programs, such as configuration files, URLs or JSON, and the user's culture for text typed by a user. The overloads without a provider pass `null`, so the parsing methods use the current culture: the same text can then give different values on machines with different regional settings.
 
 ## Read values from a dictionary
 
@@ -97,9 +89,7 @@ Assert.Equal(25, ageValue);
 ```
 <!-- endref -->
 
-The type of the result is the type of the default value, or the type of the `out` variable. The default value is
-returned when the key is missing or when the value cannot be converted. These methods convert without a format
-provider, so they use the current culture.
+The type of the result is the type of the default value, or the type of the `out` variable. The default value is returned when the key is missing or when the value cannot be converted. These methods convert without a format provider, so they use the current culture.
 
 ## Next steps
 

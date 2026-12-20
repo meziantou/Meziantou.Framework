@@ -13,9 +13,7 @@ The types are in the [Meziantou.Framework.Mermaid](cref:Meziantou.Framework.Merm
 
 ## Read and draw a diagram
 
-[MermaidDocument.Parse](cref:Meziantou.Framework.Mermaid.MermaidDocument.Parse) reads a text and returns its
-[Content](cref:Meziantou.Framework.Mermaid.MermaidDocument.Content). Cast it to the type of the diagram, such as
-[FlowchartDiagram](cref:Meziantou.Framework.Diagrams.FlowchartDiagram), to read or change it, and write it as SVG:
+[MermaidDocument.Parse](cref:Meziantou.Framework.Mermaid.MermaidDocument.Parse) reads a text and returns its [Content](cref:Meziantou.Framework.Mermaid.MermaidDocument.Content). Cast it to the type of the diagram, such as [FlowchartDiagram](cref:Meziantou.Framework.Diagrams.FlowchartDiagram), to read or change it, and write it as SVG:
 
 <!-- ref:../../tests/Meziantou.Framework.Mermaid.Tests/MermaidDocumentTests.cs;region=Mermaid_Parse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -41,8 +39,7 @@ To draw it as PNG, WebP or JPEG, see [image rendering](../Diagrams/06-ImageRende
 
 ## Write Mermaid text
 
-[MermaidWriter.Write](cref:Meziantou.Framework.Mermaid.MermaidWriter.Write) writes a diagram as Mermaid text, which
-Mermaid and the parser read back:
+[MermaidWriter.Write](cref:Meziantou.Framework.Mermaid.MermaidWriter.Write) writes a diagram as Mermaid text, which Mermaid and the parser read back:
 
 <!-- ref:../../tests/Meziantou.Framework.Mermaid.Tests/MermaidDocumentTests.cs;region=Mermaid_Write;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -3,8 +3,7 @@ title: Boolean converter
 description: Convert a boolean to a Visibility, a text or any other value in a WPF binding with BooleanToValueConverter.
 ---
 
-[BooleanToValueConverter](cref:Meziantou.Framework.WPF.BooleanToValueConverter) converts a boolean to the value of your choice: declare it as a resource with the values for
-`true` and `false`, then use it in bindings.
+[BooleanToValueConverter](cref:Meziantou.Framework.WPF.BooleanToValueConverter) converts a boolean to the value of your choice: declare it as a resource with the values for `true` and `false`, then use it in bindings.
 
 ## Show or hide a control
 
@@ -21,8 +20,7 @@ description: Convert a boolean to a Visibility, a text or any other value in a W
 ```
 <!-- endref -->
 
-Declare one converter for each pair of values. The values can be of any type: a `Visibility`, a text, a brush, a
-number…
+Declare one converter for each pair of values. The values can be of any type: a `Visibility`, a text, a brush, a number…
 
 ## Handle null values
 

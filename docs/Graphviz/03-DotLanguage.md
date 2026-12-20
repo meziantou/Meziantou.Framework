@@ -8,24 +8,14 @@ description: The statements, attributes, shapes, arrowheads, colors and labels o
 The parser reads the [grammar of DOT](https://graphviz.org/doc/info/lang.html):
 
 - `graph` and `digraph`, `strict` (the edges between the same nodes are merged), and the name of the graph.
-- The node statements (`a [label="A"]`), the edge statements, with chains (`a -> b -> c`) and groups of nodes
-  (`a -> {b c}`, `subgraph s {d e} -> f`), and the attribute statements (`graph [...]`, `node [...]`, `edge [...]`,
-  `name=value`).
-- The subgraphs, anonymous or named. A subgraph whose name starts with `cluster`, or that has `cluster=true`, is a
-  cluster: it becomes a subgraph of the flowchart, drawn as a frame. The other subgraphs only group nodes and
-  attributes. A node of several clusters is drawn in the innermost one.
-- The identifiers, the numbers, the quoted strings joined with `+`, the lines continued with a backslash, and the HTML
-  strings (`<...>`). The keywords are case-insensitive.
+- The node statements (`a [label="A"]`), the edge statements, with chains (`a -> b -> c`) and groups of nodes (`a -> {b c}`, `subgraph s {d e} -> f`), and the attribute statements (`graph [...]`, `node [...]`, `edge [...]`, `name=value`).
+- The subgraphs, anonymous or named. A subgraph whose name starts with `cluster`, or that has `cluster=true`, is a cluster: it becomes a subgraph of the flowchart, drawn as a frame. The other subgraphs only group nodes and attributes. A node of several clusters is drawn in the innermost one.
+- The identifiers, the numbers, the quoted strings joined with `+`, the lines continued with a backslash, and the HTML strings (`<...>`). The keywords are case-insensitive.
 - The comments (`//`, `/* */`) and the lines of the C preprocessor (`#`).
 
-As in Graphviz, the default attributes set by `node [...]` and `edge [...]` apply to the nodes and the edges created
-after them, in the same subgraph and its nested subgraphs. A subgraph starts with the attributes its parent graph has
-when the subgraph is created: a `label` set at the top of the graph is also the title of the clusters that follow, so
-set it after them.
+As in Graphviz, the default attributes set by `node [...]` and `edge [...]` apply to the nodes and the edges created after them, in the same subgraph and its nested subgraphs. A subgraph starts with the attributes its parent graph has when the subgraph is created: a `label` set at the top of the graph is also the title of the clusters that follow, so set it after them.
 
-The edges of a `digraph` are written `->`, and the edges of a `graph` `--`. The edges of an undirected graph have no
-arrowheads, unless their `dir` attribute adds some. The ports of the nodes (`a:port:n`) are read and ignored: the edges
-are attached to the nodes.
+The edges of a `digraph` are written `->`, and the edges of a `graph` `--`. The edges of an undirected graph have no arrowheads, unless their `dir` attribute adds some. The ports of the nodes (`a:port:n`) are read and ignored: the edges are attached to the nodes.
 
 ## Attributes
 
@@ -52,9 +42,7 @@ are attached to the nodes.
 | Nodes and clusters | `URL` (or `href`), `tooltip` | The link and the tooltip of the element in the SVG. A link that is not relative and whose scheme is not `http`, `https` or `mailto` (such as `javascript:`) is ignored, with a warning. |
 | All | `class` | The CSS classes of the element in the SVG. |
 
-The other attributes, such as `fontname`, `width`, `height`, `weight` or `constraint`, are ignored and reported as
-warnings. So is a `layout` other than `dot`, and the `rank` of the subgraphs (`rank=same`): the layered layout places
-the nodes.
+The other attributes, such as `fontname`, `width`, `height`, `weight` or `constraint`, are ignored and reported as warnings. So is a `layout` other than `dot`, and the `rank` of the subgraphs (`rank=same`): the layered layout places the nodes.
 
 ## Styles
 
@@ -62,12 +50,9 @@ The `style` attribute is a list of styles separated by commas:
 
 - `filled` fills a node or a cluster.
 - `rounded` rounds the corners of a box (`shape=box`, `record`).
-- `dashed` and `dotted` draw dashed and dotted lines. An edge that is `dashed` or `dotted` is a
-  [Dotted](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Dotted) edge.
-- `bold` draws a [Thick](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Thick) edge, and the border of a node 2
-  pixels wide. `setlinewidth(n)` sets the width of the lines.
-- `invis` hides the element: an [Invisible](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Invisible) edge, or a
-  node or a cluster whose opacity is 0, which keeps its place in the layout.
+- `dashed` and `dotted` draw dashed and dotted lines. An edge that is `dashed` or `dotted` is a [Dotted](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Dotted) edge.
+- `bold` draws a [Thick](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Thick) edge, and the border of a node 2 pixels wide. `setlinewidth(n)` sets the width of the lines.
+- `invis` hides the element: an [Invisible](cref:Meziantou.Framework.Diagrams.FlowchartLineStyle.Invisible) edge, or a node or a cluster whose opacity is 0, which keeps its place in the layout.
 
 The other styles (`diagonals`, `striped`, `wedged`, `radial`, `tapered`) are ignored and reported as warnings.
 
@@ -99,13 +84,11 @@ Each shape of Graphviz is drawn as the closest shape of the flowcharts:
 | `cds`, `rarrow`, `larrow`, `rpromoter`, `lpromoter` | [Odd](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Odd) |
 | `polygon` | [Triangle](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Triangle) with `sides=3`, [Hexagon](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Hexagon) with 5 sides or more, else [Rectangle](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Rectangle) |
 
-The shapes of synthetic biology (`promoter`, `terminator`...) are drawn as rectangles. A shape Graphviz does not have
-is drawn as a rectangle, with a warning.
+The shapes of synthetic biology (`promoter`, `terminator`...) are drawn as rectangles. A shape Graphviz does not have is drawn as a rectangle, with a warning.
 
 ## Arrowheads
 
-The `dir` attribute chooses the ends of an edge that have an arrowhead: `forward` (the default of a `digraph`), `back`,
-`both` or `none` (the default of a `graph`). `arrowhead` and `arrowtail` choose their shape:
+The `dir` attribute chooses the ends of an edge that have an arrowhead: `forward` (the default of a `digraph`), `back`, `both` or `none` (the default of a `graph`). `arrowhead` and `arrowtail` choose their shape:
 
 | Graphviz | Flowchart |
 |---|---|
@@ -118,17 +101,10 @@ The other arrowheads, such as `diamond`, `box` or `crow`, are drawn as arrows, w
 
 ## Colors
 
-A color is a color name of X11, as Graphviz reads it (`green` is `#00ff00`, `gray` is `#bebebe`), or of CSS, `grayN`
-from 0 to 100, `#rrggbb` or `#rrggbbaa`, or three numbers from 0 to 1 for a color in HSV (`"0.6 0.5 1"`). A list of
-colors (`"red:blue"`) uses its first color, and a scheme other than `x11` (`/accent3/1`) and the numbered colors of
-X11 (`red2`) are ignored, with a warning.
+A color is a color name of X11, as Graphviz reads it (`green` is `#00ff00`, `gray` is `#bebebe`), or of CSS, `grayN` from 0 to 100, `#rrggbb` or `#rrggbbaa`, or three numbers from 0 to 1 for a color in HSV (`"0.6 0.5 1"`). A list of colors (`"red:blue"`) uses its first color, and a scheme other than `x11` (`/accent3/1`) and the numbered colors of X11 (`red2`) are ignored, with a warning.
 
 ## Labels
 
-The labels read the escapes of Graphviz: `\n`, `\l` and `\r` start a new line, `\N` is the name of the node, `\G` the
-name of the graph, `\E` the name of the edge (`tail->head`), and `\T` and `\H` the names of its ends. The line break
-that ends the last line is removed.
+The labels read the escapes of Graphviz: `\n`, `\l` and `\r` start a new line, `\N` is the name of the node, `\G` the name of the graph, `\E` the name of the edge (`tail->head`), and `\T` and `\H` the names of its ends. The line break that ends the last line is removed.
 
-The labels of the `record` and `Mrecord` shapes are drawn as lines: each field is a line, without the separators and
-the ports. The HTML-like labels (`label=<...>`) are drawn as plain text: their line breaks and the rows of their
-tables start new lines, and their fonts, colors and images are ignored, with a warning.
+The labels of the `record` and `Mrecord` shapes are drawn as lines: each field is a line, without the separators and the ports. The HTML-like labels (`label=<...>`) are drawn as plain text: their line breaks and the rows of their tables start new lines, and their fonts, colors and images are ignored, with a warning.

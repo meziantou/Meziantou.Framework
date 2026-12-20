@@ -3,9 +3,7 @@ title: Rendering the Markdown
 description: Render the converted Markdown back to HTML with Meziantou.Framework.Markdown, and enable the extensions it uses.
 ---
 
-The Markdown that the converter writes follows CommonMark, plus four common extensions: pipe tables, task lists,
-strikethrough (`~~`) and definition lists. A renderer that only implements CommonMark shows these as text. With
-[Meziantou.Framework.Markdown](../Markdown/01-Introduction.md), enable them in the parse options:
+The Markdown that the converter writes follows CommonMark, plus four common extensions: pipe tables, task lists, strikethrough (`~~`) and definition lists. A renderer that only implements CommonMark shows these as text. With [Meziantou.Framework.Markdown](../Markdown/01-Introduction.md), enable them in the parse options:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/MarkdownRoundTrippingTests.cs;region=HtmlToMarkdown_RoundTrip;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -22,8 +20,7 @@ Assert.Contains("<td><del>1.50</del> 1.20</td>", html, StringComparison.Ordinal)
 ```
 <!-- endref -->
 
-[MarkdownExtensions.Advanced](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Advanced) enables all four, with
-other extensions: see [Extensions](../Markdown/05-Extensions/01-Overview.md) to enable them one by one.
+[MarkdownExtensions.Advanced](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Advanced) enables all four, with other extensions: see [Extensions](../Markdown/05-Extensions/01-Overview.md) to enable them one by one.
 
 | The converter writes | Extension of Meziantou.Framework.Markdown |
 | --- | --- |
@@ -35,14 +32,11 @@ other extensions: see [Extensions](../Markdown/05-Extensions/01-Overview.md) to 
 
 ## Round trip
 
-Converting HTML to Markdown and rendering it again usually gives an equivalent HTML for the
-[converted elements](03-ConvertedElements.md): the same structure and the same text. It does not give the same markup:
+Converting HTML to Markdown and rendering it again usually gives an equivalent HTML for the [converted elements](03-ConvertedElements.md): the same structure and the same text. It does not give the same markup:
 
-- the attributes that Markdown cannot write (`class`, `id`, `style`...) are lost, and the containers (`div`,
-  `section`...) are replaced by their content;
+- the attributes that Markdown cannot write (`class`, `id`, `style`...) are lost, and the containers (`div`, `section`...) are replaced by their content;
 - the whitespace is collapsed, outside of the code blocks;
 - a list can change between tight and loose, so its items gain or lose their `p` elements;
 - the renderer writes its own markup, such as the `thead` and `tbody` of a table, or the alignment of its cells.
 
-The unknown elements written as raw HTML are rendered again as they are, when the renderer allows raw HTML. Read
-[Security](../Markdown/07-Security.md) before you render Markdown that comes from untrusted HTML.
+The unknown elements written as raw HTML are rendered again as they are, when the renderer allows raw HTML. Read [Security](../Markdown/07-Security.md) before you render Markdown that comes from untrusted HTML.

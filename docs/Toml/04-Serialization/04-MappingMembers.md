@@ -3,8 +3,7 @@ title: Mapping members
 description: Rename, ignore, include and require members, choose the constructor, fill existing values, run callbacks, and keep unknown keys.
 ---
 
-Attributes on your types change how their members map to keys. They are in the [Meziantou.Framework.Toml.Serialization](cref:Meziantou.Framework.Toml.Serialization)
-namespace.
+Attributes on your types change how their members map to keys. They are in the [Meziantou.Framework.Toml.Serialization](cref:Meziantou.Framework.Toml.Serialization) namespace.
 
 ## Rename, ignore and require members
 
@@ -61,19 +60,13 @@ The C# `required` modifier makes a member required too, unless the constructor u
 
 ## Choose the constructor
 
-A type without a parameterless constructor, such as a positional record, is created with its constructor: each
-parameter receives the value of the key with the same name. When a type has several constructors, mark the one to use
-with [\[TomlConstructor\]](cref:Meziantou.Framework.Toml.Serialization.TomlConstructorAttribute), as `Endpoint` does above.
+A type without a parameterless constructor, such as a positional record, is created with its constructor: each parameter receives the value of the key with the same name. When a type has several constructors, mark the one to use with [\[TomlConstructor\]](cref:Meziantou.Framework.Toml.Serialization.TomlConstructorAttribute), as `Endpoint` does above.
 
-A constructor parameter without a default value must be present in the document, unless
-[RespectRequiredConstructorParameters](cref:Meziantou.Framework.Toml.TomlSerializerOptions.RespectRequiredConstructorParameters) is `false`: it then receives the default value of its type.
+A constructor parameter without a default value must be present in the document, unless [RespectRequiredConstructorParameters](cref:Meziantou.Framework.Toml.TomlSerializerOptions.RespectRequiredConstructorParameters) is `false`: it then receives the default value of its type.
 
 ## Fill existing values
 
-By default, reading assigns new values to the members that have a setter, and leaves read-only members untouched
-([TomlObjectCreationHandling.Replace](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Replace)). [Populate](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Populate) reuses the objects and collections the members already hold, and
-appends to collections instead of clearing them. Set it on a type, on a member with [\[TomlObjectCreationHandling\]](cref:Meziantou.Framework.Toml.Serialization.TomlObjectCreationHandlingAttribute), or
-for every type with [PreferredObjectCreationHandling](cref:Meziantou.Framework.Toml.TomlSerializerOptions.PreferredObjectCreationHandling):
+By default, reading assigns new values to the members that have a setter, and leaves read-only members untouched ([TomlObjectCreationHandling.Replace](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Replace)). [Populate](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Populate) reuses the objects and collections the members already hold, and appends to collections instead of clearing them. Set it on a type, on a member with [\[TomlObjectCreationHandling\]](cref:Meziantou.Framework.Toml.Serialization.TomlObjectCreationHandlingAttribute), or for every type with [PreferredObjectCreationHandling](cref:Meziantou.Framework.Toml.TomlSerializerOptions.PreferredObjectCreationHandling):
 
 <!-- ref:../../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlObjectCreationHandling_Populate;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -93,8 +86,7 @@ Assert.Equal(["stable", "beta"], configuration!.Channels);
 ```
 <!-- endref -->
 
-- [Populate](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Populate) on a member that cannot be populated, such as a struct without a setter, throws. On a type or in the
-  options, it is a preference: such members are left unchanged.
+- [Populate](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Populate) on a member that cannot be populated, such as a struct without a setter, throws. On a type or in the options, it is a preference: such members are left unchanged.
 - [Populate](cref:Meziantou.Framework.Toml.TomlObjectCreationHandling.Populate) does not apply to types created with a constructor that has parameters.
 - A member with a converter is always replaced.
 
@@ -156,13 +148,11 @@ Assert.Throws<InvalidOperationException>(() => TomlSerializer.Deserialize<Valida
 ```
 <!-- endref -->
 
-An exception thrown by a callback or a setter is not wrapped: it reaches your code as it is, and [TryDeserialize](cref:Meziantou.Framework.Toml.TomlSerializer.TryDeserialize) does
-not catch it. An exception thrown by a constructor is reported as a [TomlException](cref:Meziantou.Framework.Toml.TomlException).
+An exception thrown by a callback or a setter is not wrapped: it reaches your code as it is, and [TryDeserialize](cref:Meziantou.Framework.Toml.TomlSerializer.TryDeserialize) does not catch it. An exception thrown by a constructor is reported as a [TomlException](cref:Meziantou.Framework.Toml.TomlException).
 
 ## Keep unknown keys
 
-[\[TomlExtensionData\]](cref:Meziantou.Framework.Toml.Serialization.TomlExtensionDataAttribute) collects the keys that match no member. The member is a dictionary with `string` keys, such as
-`IDictionary<string, object?>` or [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable):
+[\[TomlExtensionData\]](cref:Meziantou.Framework.Toml.Serialization.TomlExtensionDataAttribute) collects the keys that match no member. The member is a dictionary with `string` keys, such as `IDictionary<string, object?>` or [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable):
 
 <!-- ref:../../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlExtensionData_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -185,14 +175,8 @@ Assert.Equal(2L, config.Extra!["version"]);
 ```
 <!-- endref -->
 
-The values of an `object` dictionary are `string`, `long`, `double`, `bool` or
-[TomlDateTime](cref:Meziantou.Framework.Toml.TomlDateTime) for a scalar, and nodes of the [document model](../07-DocumentModel.md)
-([TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Nodes.TomlArray) or
-[TomlTableArray](cref:Meziantou.Framework.Toml.Nodes.TomlTableArray)) for a table or an array. In a
-[TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), every value is a node.
+The values of an `object` dictionary are `string`, `long`, `double`, `bool` or [TomlDateTime](cref:Meziantou.Framework.Toml.TomlDateTime) for a scalar, and nodes of the [document model](../07-DocumentModel.md) ([TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Nodes.TomlArray) or [TomlTableArray](cref:Meziantou.Framework.Toml.Nodes.TomlTableArray)) for a table or an array. In a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), every value is a node.
 
 ## Reject unknown keys
 
-Unknown keys are skipped by default. To reject them, set `UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow`
-in the options, or `[TomlUnmappedMemberHandling(TomlUnmappedMemberHandling.Disallow)]` on a type. A typo in a
-configuration file then fails instead of being ignored. Extension data still collects the unknown keys.
+Unknown keys are skipped by default. To reject them, set `UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow` in the options, or `[TomlUnmappedMemberHandling(TomlUnmappedMemberHandling.Disallow)]` on a type. A typo in a configuration file then fails instead of being ignored. Extension data still collects the unknown keys.

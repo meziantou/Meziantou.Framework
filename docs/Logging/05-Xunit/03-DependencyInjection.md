@@ -25,19 +25,13 @@ using var host = new HostBuilder()
 | `AddXunit(testOutputHelper)` | That test |
 | `AddXunit(testOutputHelper, options)` | That test, with output options |
 
-Use the parameterless overload to write to whichever test is running, and pass an `ITestOutputHelper` only when you need
-to target a specific test. Calling [AddXunit()](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerBuilderExtensions.AddXunit) several times registers a single provider, while each call that takes
-an argument registers one more.
+Use the parameterless overload to write to whichever test is running, and pass an `ITestOutputHelper` only when you need to target a specific test. Calling [AddXunit()](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerBuilderExtensions.AddXunit) several times registers a single provider, while each call that takes an argument registers one more.
 
-`ITestOutputHelper` and [XUnitLoggerOptions](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions) are both optional reference types, so `AddXunit(null)` is ambiguous and
-does not compile. Call [AddXunit()](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerBuilderExtensions.AddXunit), or name the argument (`AddXunit(testOutputHelper: null)`) when you pass a variable
-that may be `null`. The same applies to the constructors of [XUnitLoggerProvider](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerProvider), which you can also register yourself
-as a singleton `ILoggerProvider`.
+`ITestOutputHelper` and [XUnitLoggerOptions](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerOptions) are both optional reference types, so `AddXunit(null)` is ambiguous and does not compile. Call [AddXunit()](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerBuilderExtensions.AddXunit), or name the argument (`AddXunit(testOutputHelper: null)`) when you pass a variable that may be `null`. The same applies to the constructors of [XUnitLoggerProvider](cref:Meziantou.Extensions.Logging.Xunit.v3.XUnitLoggerProvider), which you can also register yourself as a singleton `ILoggerProvider`.
 
 ## Filter the entries
 
-The provider alias is `XUnit`. The filters of the logging configuration apply as for any provider, so
-`SetMinimumLevel` sets the levels written to the test output, and the configuration can filter this provider alone:
+The provider alias is `XUnit`. The filters of the logging configuration apply as for any provider, so `SetMinimumLevel` sets the levels written to the test output, and the configuration can filter this provider alone:
 
 ```json
 {
@@ -53,8 +47,7 @@ The provider alias is `XUnit`. The filters of the logging configuration apply as
 
 ## Test an ASP.NET Core application
 
-With a `WebApplicationFactory` (from the `Microsoft.AspNetCore.Mvc.Testing` package), add the logger in the logging
-builder of the application:
+With a `WebApplicationFactory` (from the `Microsoft.AspNetCore.Mvc.Testing` package), add the logger in the logging builder of the application:
 
 <!-- ref:../../../samples/Meziantou.Extensions.Logging.Xunit.v3.Samples/UnitTest1.cs;region=XUnitLogger_WebApplicationFactory;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -84,6 +77,4 @@ public class UnitTest1(ITestOutputHelper testOutputHelper)
 ```
 <!-- endref -->
 
-If the factory outlives the test that created it, for instance when it is shared through a fixture, call
-`builder.AddXunit()` without the helper, so each entry goes to the test that is running when it is logged. To also
-assert on the entries, add the [in-memory logger](../04-InMemory/03-ApplicationTests.md) to the same logging builder.
+If the factory outlives the test that created it, for instance when it is shared through a fixture, call `builder.AddXunit()` without the helper, so each entry goes to the test that is running when it is logged. To also assert on the entries, add the [in-memory logger](../04-InMemory/03-ApplicationTests.md) to the same logging builder.

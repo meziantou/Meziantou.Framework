@@ -5,8 +5,7 @@ description: Serialize IDs as their values with Meziantou.Framework.Toml, and wh
 
 ## Serialize an ID
 
-When the project references Meziantou.Framework.Toml, the generator adds a TOML converter to each ID and registers it
-with `[TomlConverter]`. It writes the value of the ID:
+When the project references Meziantou.Framework.Toml, the generator adds a TOML converter to each ID and registers it with `[TomlConverter]`. It writes the value of the ID:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_JsonModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,15 +45,13 @@ The TOML type of the value depends on the [underlying type](../04-UnderlyingType
 | `DateTime` | An offset date-time with `Z` for a UTC value, with the offset of the machine for a local value, and a local date-time otherwise. A `Z` offset is read as a UTC value, another offset as a local value, and a local date-time or a local date as an unspecified value. |
 | `DateTimeOffset` | An offset date-time. A local date-time, date or time cannot be read. |
 
-TOML has no `null` value. The serializer omits a property whose value is `null`, and the converter throws a
-[TomlException](cref:Meziantou.Framework.Toml.TomlException) when it is asked to write a `null` ID or an ID whose `string` value is `null`.
+TOML has no `null` value. The serializer omits a property whose value is `null`, and the converter throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException) when it is asked to write a `null` ID or an ID whose `string` value is `null`.
 
 The keys of a TOML dictionary are strings: an ID cannot be the key of a dictionary.
 
 ## Source generation and Native AOT
 
-A source-generated [TomlSerializerContext](cref:Meziantou.Framework.Toml.Serialization.TomlSerializerContext) does not see the `[TomlConverter]` attribute that this generator adds to
-the ID: the TOML source generator cannot see the code of other source generators.
+A source-generated [TomlSerializerContext](cref:Meziantou.Framework.Toml.Serialization.TomlSerializerContext) does not see the `[TomlConverter]` attribute that this generator adds to the ID: the TOML source generator cannot see the code of other source generators.
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_TomlSourceGenerationModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,8 +60,7 @@ internal sealed partial class OrderTomlContext : Meziantou.Framework.Toml.Serial
 ```
 <!-- endref -->
 
-Register the [generated converters](01-Overview.md#use-a-converter-directly) in options whose
-[TypeInfoResolver](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TypeInfoResolver) is the context, and get the metadata of the type from these options:
+Register the [generated converters](01-Overview.md#use-a-converter-directly) in options whose [TypeInfoResolver](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TypeInfoResolver) is the context, and get the metadata of the type from these options:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_TomlSourceGeneration;format=md-fenced-code-block;dedent=true -->
 ```csharp

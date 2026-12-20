@@ -29,8 +29,7 @@ TimeSpan elapsedTime = stopwatch.GetElapsedTime();
 
 ## Read the elapsed time several times
 
-The stopwatch never stops. Each call to [GetElapsedTime](cref:Meziantou.Framework.ValueStopwatch.GetElapsedTime) measures the time since [StartNew](cref:Meziantou.Framework.ValueStopwatch.StartNew), so you can read
-intermediate durations, for instance the time to the first byte and the total time of a request:
+The stopwatch never stops. Each call to [GetElapsedTime](cref:Meziantou.Framework.ValueStopwatch.GetElapsedTime) measures the time since [StartNew](cref:Meziantou.Framework.ValueStopwatch.StartNew), so you can read intermediate durations, for instance the time to the first byte and the total time of a request:
 
 <!-- ref:../../tests/Meziantou.Framework.ValueStopwatch.Tests/ValueStopwatchTest.cs;region=ValueStopwatch_ElapsedTimeKeepsGrowing;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -48,9 +47,7 @@ To measure a new interval, assign a new stopwatch: `stopwatch = ValueStopwatch.S
 
 ## A stopwatch that was never started
 
-`default(ValueStopwatch)`, which is also the value of a field that was never assigned, was never started. [IsActive](cref:Meziantou.Framework.ValueStopwatch.IsActive)
-tells whether a stopwatch was created by [StartNew](cref:Meziantou.Framework.ValueStopwatch.StartNew), and [GetElapsedTime](cref:Meziantou.Framework.ValueStopwatch.GetElapsedTime) throws an `InvalidOperationException` on a
-stopwatch that was not:
+`default(ValueStopwatch)`, which is also the value of a field that was never assigned, was never started. [IsActive](cref:Meziantou.Framework.ValueStopwatch.IsActive) tells whether a stopwatch was created by [StartNew](cref:Meziantou.Framework.ValueStopwatch.StartNew), and [GetElapsedTime](cref:Meziantou.Framework.ValueStopwatch.GetElapsedTime) throws an `InvalidOperationException` on a stopwatch that was not:
 
 <!-- ref:../../tests/Meziantou.Framework.ValueStopwatch.Tests/ValueStopwatchTest.cs;region=ValueStopwatch_DefaultValue;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,8 +62,7 @@ Assert.True(stopwatch.GetElapsedTime() >= TimeSpan.Zero);
 ```
 <!-- endref -->
 
-Check [IsActive](cref:Meziantou.Framework.ValueStopwatch.IsActive) before reading a stopwatch that may not have been started, for instance a field set when an
-operation begins and read when it ends.
+Check [IsActive](cref:Meziantou.Framework.ValueStopwatch.IsActive) before reading a stopwatch that may not have been started, for instance a field set when an operation begins and read when it ends.
 
 ## Next steps
 

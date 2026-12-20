@@ -3,8 +3,7 @@ title: Access tokens
 description: Open the access token of a process, check its elevation and groups, enable privileges and work with security identifiers.
 ---
 
-An access token describes the security context of a process: the user, the groups, the privileges and the integrity
-level. [AccessToken](cref:Meziantou.Framework.Win32.AccessToken) from the `Meziantou.Framework.Win32.AccessToken` package opens and reads it.
+An access token describes the security context of a process: the user, the groups, the privileges and the integrity level. [AccessToken](cref:Meziantou.Framework.Win32.AccessToken) from the `Meziantou.Framework.Win32.AccessToken` package opens and reads it.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Win32.AccessToken" />
 
@@ -23,16 +22,12 @@ using var processToken = AccessToken.OpenProcessToken(process, TokenAccessLevels
 ```
 <!-- endref -->
 
-- [TokenAccessLevels.Query](cref:Meziantou.Framework.Win32.TokenAccessLevels.Query) is enough to read the token. Adjusting privileges needs [AdjustPrivileges](cref:Meziantou.Framework.Win32.TokenAccessLevels.AdjustPrivileges), and duplicating
-  the token needs [Duplicate](cref:Meziantou.Framework.Win32.TokenAccessLevels.Duplicate). Ask only for the rights you use: opening the token of a process that belongs to another
-  user, or that runs elevated, can fail with a `Win32Exception` (access denied).
+- [TokenAccessLevels.Query](cref:Meziantou.Framework.Win32.TokenAccessLevels.Query) is enough to read the token. Adjusting privileges needs [AdjustPrivileges](cref:Meziantou.Framework.Win32.TokenAccessLevels.AdjustPrivileges), and duplicating the token needs [Duplicate](cref:Meziantou.Framework.Win32.TokenAccessLevels.Duplicate). Ask only for the rights you use: opening the token of a process that belongs to another user, or that runs elevated, can fail with a `Win32Exception` (access denied).
 - [AccessToken](cref:Meziantou.Framework.Win32.AccessToken) is disposable: it holds a handle to the token.
 
 ## Check whether the process is elevated
 
-When User Account Control (UAC) is enabled, an administrator runs applications with a filtered token: the
-Administrators group is disabled until the user elevates the application. The elevation type tells which token the
-process has:
+When User Account Control (UAC) is enabled, an administrator runs applications with a filtered token: the Administrators group is disabled until the user elevates the application. The elevation type tells which token the process has:
 
 | [TokenElevationType](cref:Meziantou.Framework.Win32.TokenElevationType) | Meaning |
 | --- | --- |
@@ -56,8 +51,7 @@ Assert.Equal(token.GetElevationType() == TokenElevationType.Limited, isLimited);
 
 ## Check whether the user is an administrator
 
-A user is an administrator when the Administrators group is enabled in the token. When the token is limited, the
-group is only enabled in the elevated token that is linked to it, which [GetLinkedToken()](cref:Meziantou.Framework.Win32.AccessToken.GetLinkedToken) returns:
+A user is an administrator when the Administrators group is enabled in the token. When the token is limited, the group is only enabled in the elevated token that is linked to it, which [GetLinkedToken()](cref:Meziantou.Framework.Win32.AccessToken.GetLinkedToken) returns:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.AccessToken.Tests/AccessTokenTests.cs;region=AccessToken_IsAdministrator;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -96,8 +90,7 @@ bool IsAdministrator()
 ```
 <!-- endref -->
 
-- [GetLinkedToken()](cref:Meziantou.Framework.Win32.AccessToken.GetLinkedToken) returns `null` when the token has no linked token. In some logon sessions, such as the network
-  logon of an SSH connection, Windows cannot provide it and the method throws a `Win32Exception`.
+- [GetLinkedToken()](cref:Meziantou.Framework.Win32.AccessToken.GetLinkedToken) returns `null` when the token has no linked token. In some logon sessions, such as the network logon of an SSH connection, Windows cannot provide it and the method throws a `Win32Exception`.
 - The linked token is disposable too.
 
 ## Read the token
@@ -159,9 +152,7 @@ Assert.Contains(token.EnumeratePrivileges(), privilege => privilege.Name == Priv
 
 ## Enable or disable a privilege
 
-A privilege allows an operation that access control does not cover, such as debugging another process or shutting
-down the machine. A token can only enable the privileges it holds, and most of them are disabled by default. Open the
-token with [AdjustPrivileges](cref:Meziantou.Framework.Win32.TokenAccessLevels.AdjustPrivileges):
+A privilege allows an operation that access control does not cover, such as debugging another process or shutting down the machine. A token can only enable the privileges it holds, and most of them are disabled by default. Open the token with [AdjustPrivileges](cref:Meziantou.Framework.Win32.TokenAccessLevels.AdjustPrivileges):
 
 <!-- ref:../../samples/Meziantou.Framework.Win32.AccessTokenConsole/ReadmeExamples.cs;region=AccessToken_ManagePrivileges;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -181,17 +172,14 @@ token.DisableAllPrivileges();
 ```
 <!-- endref -->
 
-- [Privileges](cref:Meziantou.Framework.Win32.Privileges) contains the names of the Windows privileges as constants: [SE\_DEBUG\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_DEBUG_NAME) (`SeDebugPrivilege`),
-  [SE\_BACKUP\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_BACKUP_NAME), [SE\_SHUTDOWN\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_SHUTDOWN_NAME), and so on.
-- The methods throw a `Win32Exception` when the token does not hold the privilege. [SE\_DEBUG\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_DEBUG_NAME) is only granted to
-  administrators, so this example needs an elevated process.
+- [Privileges](cref:Meziantou.Framework.Win32.Privileges) contains the names of the Windows privileges as constants: [SE\_DEBUG\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_DEBUG_NAME) (`SeDebugPrivilege`), [SE\_BACKUP\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_BACKUP_NAME), [SE\_SHUTDOWN\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_SHUTDOWN_NAME), and so on.
+- The methods throw a `Win32Exception` when the token does not hold the privilege. [SE\_DEBUG\_NAME](cref:Meziantou.Framework.Win32.Privileges.SE_DEBUG_NAME) is only granted to administrators, so this example needs an elevated process.
 - [RemovePrivilege](cref:Meziantou.Framework.Win32.AccessToken.RemovePrivilege) removes the privilege from the token: it cannot be enabled again in this process.
 - The changes apply to the token, so to the whole process, not only to the current thread.
 
 ## Work with security identifiers
 
-[SecurityIdentifier](cref:Meziantou.Framework.Win32.SecurityIdentifier) represents a user or a group. Create the identifiers of well-known accounts with
-[FromWellKnown](cref:Meziantou.Framework.Win32.SecurityIdentifier.FromWellKnown), and compare them with `==`:
+[SecurityIdentifier](cref:Meziantou.Framework.Win32.SecurityIdentifier) represents a user or a group. Create the identifiers of well-known accounts with [FromWellKnown](cref:Meziantou.Framework.Win32.SecurityIdentifier.FromWellKnown), and compare them with `==`:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.AccessToken.Tests/AccessTokenTests.cs;region=AccessToken_SecurityIdentifiers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -210,11 +198,8 @@ Assert.Equal("S-1-16-12288", highIntegrity.Sid);
 ```
 <!-- endref -->
 
-- [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) is the string form of the identifier, such as `S-1-5-32-544`. Compare identifiers with it, or with `==`, never
-  with their name.
-- [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name), [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) and [FullName](cref:Meziantou.Framework.Win32.SecurityIdentifier.FullName) (`Domain\Name`) are looked up the first time they are read. The names are localized
-  (the Administrators group has another name on a French Windows), and the lookup may query a domain controller. [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name)
-  and [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) are `null` when the account cannot be resolved.
+- [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) is the string form of the identifier, such as `S-1-5-32-544`. Compare identifiers with it, or with `==`, never with their name.
+- [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name), [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) and [FullName](cref:Meziantou.Framework.Win32.SecurityIdentifier.FullName) (`Domain\Name`) are looked up the first time they are read. The names are localized (the Administrators group has another name on a French Windows), and the lookup may query a domain controller. [Name](cref:Meziantou.Framework.Win32.SecurityIdentifier.Name) and [Domain](cref:Meziantou.Framework.Win32.SecurityIdentifier.Domain) are `null` when the account cannot be resolved.
 - `ToString()` returns the full name when it is available, and the [Sid](cref:Meziantou.Framework.Win32.SecurityIdentifier.Sid) otherwise.
 
 ## Duplicate a token

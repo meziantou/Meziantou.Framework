@@ -14,8 +14,7 @@ description: Scan a folder, a list of files or in-memory content, receive the de
 | `ScanFileAsync(rootDirectory, filePath, options)` | One file |
 | `ScanFileAsync(rootDirectory, filePath, content)` | Content held in memory, as if it were the given file |
 
-Each scanner decides from the path of a file whether it reads it: `package.json` is read by the npm scanner, a `.csproj`
-file by the MSBuild scanner, and a file that no scanner recognizes is skipped without being opened.
+Each scanner decides from the path of a file whether it reads it: `package.json` is read by the npm scanner, a `.csproj` file by the MSBuild scanner, and a file that no scanner recognizes is skipped without being opened.
 
 ## Scan specific files
 
@@ -45,17 +44,11 @@ var allDependencies = await DependencyScanner.ScanFilesAsync(
 ```
 <!-- endref -->
 
-The root directory matters: some scanners only read files at a given place in a repository, such as the workflows of
-`.github/workflows` or the Renovate configuration at the root. This place is relative to the root directory, or to the
-root of a git working tree: a directory that contains a `.git` directory, or the `.git` file of a worktree or a
-submodule. A scan can therefore start from a folder that contains several repositories, and still find the workflows of
-each of them. The root directory and the file paths can be relative or contain `.` and `..` segments: they are made
-absolute before the scanners check them.
+The root directory matters: some scanners only read files at a given place in a repository, such as the workflows of `.github/workflows` or the Renovate configuration at the root. This place is relative to the root directory, or to the root of a git working tree: a directory that contains a `.git` directory, or the `.git` file of a worktree or a submodule. A scan can therefore start from a folder that contains several repositories, and still find the workflows of each of them. The root directory and the file paths can be relative or contain `.` and `..` segments: they are made absolute before the scanners check them.
 
 ## Scan content held in memory
 
-To scan content that is not on the disk, such as a file read from a Git object or an archive, pass its bytes and the path
-it would have. The path chooses the scanners:
+To scan content that is not on the disk, such as a file read from a Git object or an archive, pass its bytes and the path it would have. The path chooses the scanners:
 
 <!-- ref:../../tests/Meziantou.Framework.DependencyScanning.Tests/DependencyScannerTests.cs;region=DependencyScanning_ScanContent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -91,10 +84,7 @@ Assert.False(sdk.VersionLocation?.IsUpdatable);
 
 ## Receive the dependencies as they are found
 
-The overloads of [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) and [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync) that take an `onDependencyFound` callback return nothing:
-they call the callback for each dependency, as soon as it is found. Files are scanned in parallel, so the callback can be
-called concurrently from several threads and must be thread-safe. Use a concurrent collection, a lock, or
-`DegreeOfParallelism = 1`:
+The overloads of [ScanDirectoryAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanDirectoryAsync) and [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync) that take an `onDependencyFound` callback return nothing: they call the callback for each dependency, as soon as it is found. Files are scanned in parallel, so the callback can be called concurrently from several threads and must be thread-safe. Use a concurrent collection, a lock, or `DegreeOfParallelism = 1`:
 
 <!-- ref:../../samples/DependencyScannerSample/ReadmeExamples.cs;region=DependencyScanner_StreamDependencies;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -127,14 +117,10 @@ An exception thrown by the callback stops the scan, and the scan method throws i
 | [Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) | More values found by the scanner, such as the tag of an image pinned by digest. Each scanner documents its keys: see [Supported files](05-SupportedFiles/01-Overview.md) |
 | [Tags](cref:Meziantou.Framework.DependencyScanning.Dependency.Tags) | The full name of the type of the scanner that found the dependency, and the tags the scanner added |
 
-A [Location](cref:Meziantou.Framework.DependencyScanning.Location) has the [FilePath](cref:Meziantou.Framework.DependencyScanning.Location.FilePath) of the file, and [IsUpdatable](cref:Meziantou.Framework.DependencyScanning.Location.IsUpdatable) says whether [UpdateAsync](cref:Meziantou.Framework.DependencyScanning.Location.UpdateAsync) can change the value. The
-locations in text and XML files also implement [ILocationLineInfo](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo), which gives the [LineNumber](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo.LineNumber) and the [LinePosition](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo.LinePosition)
-of the value; the locations in JSON files do not.
+A [Location](cref:Meziantou.Framework.DependencyScanning.Location) has the [FilePath](cref:Meziantou.Framework.DependencyScanning.Location.FilePath) of the file, and [IsUpdatable](cref:Meziantou.Framework.DependencyScanning.Location.IsUpdatable) says whether [UpdateAsync](cref:Meziantou.Framework.DependencyScanning.Location.UpdateAsync) can change the value. The locations in text and XML files also implement [ILocationLineInfo](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo), which gives the [LineNumber](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo.LineNumber) and the [LinePosition](cref:Meziantou.Framework.DependencyScanning.ILocationLineInfo.LinePosition) of the value; the locations in JSON files do not.
 
-The version is the text of the file, not a normalized version, once its properties or variables are resolved: `^1.2.0` for an npm range, `from: "1.0.0"` for a Swift
-requirement, `20-alpine` for an image tag. Compare versions with the rules of each ecosystem.
+The version is the text of the file, not a normalized version, once its properties or variables are resolved: `^1.2.0` for an npm range, `from: "1.0.0"` for a Swift requirement, `20-alpine` for an image tag. Compare versions with the rules of each ecosystem.
 
 ## Sort the dependencies
 
-[OrderByVersionLocation](cref:Meziantou.Framework.DependencyScanning.LocationExtensions.OrderByVersionLocation) and [OrderByVersionLocationDescending](cref:Meziantou.Framework.DependencyScanning.LocationExtensions.OrderByVersionLocationDescending) sort dependencies by file, line and position of their
-version, or of their name when they have no version. Use them to report the dependencies in the order of the files.
+[OrderByVersionLocation](cref:Meziantou.Framework.DependencyScanning.LocationExtensions.OrderByVersionLocation) and [OrderByVersionLocationDescending](cref:Meziantou.Framework.DependencyScanning.LocationExtensions.OrderByVersionLocationDescending) sort dependencies by file, line and position of their version, or of their name when they have no version. Use them to report the dependencies in the order of the files.

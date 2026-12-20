@@ -3,8 +3,7 @@ title: Generating API files in the build
 description: Configure the MSBuild package, generate the API files of single and multi-targeted projects, and check them in CI.
 ---
 
-The `Meziantou.Framework.PublicApiGenerator.MSBuild` package writes the API files of a project after each build, and can
-check them instead of writing them.
+The `Meziantou.Framework.PublicApiGenerator.MSBuild` package writes the API files of a project after each build, and can check them instead of writing them.
 
 ## Set up the project
 
@@ -24,19 +23,15 @@ Reference the package and set `PublicApiGeneratorOutputPath`, the only required 
 </ItemGroup>
 ```
 
-- The path is relative to the project directory. With the default `SingleFile` layout, it is the path of the file;
-  with the other layouts, it is a directory.
-- Exclude the API files from the compilation with `Compile Remove`, or write them outside of the project directory:
-  otherwise the next build compiles the stubs with your code and fails with duplicate declarations.
+- The path is relative to the project directory. With the default `SingleFile` layout, it is the path of the file; with the other layouts, it is a directory.
+- Exclude the API files from the compilation with `Compile Remove`, or write them outside of the project directory: otherwise the next build compiles the stubs with your code and fails with duplicate declarations.
 - A build that generates or checks the API files fails when `PublicApiGeneratorOutputPath` is not set.
 
-The files are written after the `Build` target, from the assembly the build produced. Design-time builds, such as the
-ones of your IDE, do not generate them.
+The files are written after the `Build` target, from the assembly the build produced. Design-time builds, such as the ones of your IDE, do not generate them.
 
 ## Options
 
-Set these properties in the project file, in a `Directory.Build.props` file to configure several projects at once, or
-on the command line with `-p:<Name>=<Value>`:
+Set these properties in the project file, in a `Directory.Build.props` file to configure several projects at once, or on the command line with `-p:<Name>=<Value>`:
 
 | Property | Default | Description |
 | --- | --- | --- |
@@ -52,8 +47,7 @@ on the command line with `-p:<Name>=<Value>`:
 | `PublicApiGeneratorVerifyNoChangeOnBuild` | `false` | Checks the API files instead of writing them. See [Check the API files in CI](#check-the-api-files-in-ci). |
 | `PublicApiGeneratorDeleteUnexpectedFiles` | `false` | Deletes the files of the output directory that the build does not write. See [Files of removed types](#files-of-removed-types). |
 
-When both `PublicApiGeneratorGenerateOnBuild` and `PublicApiGeneratorVerifyNoChangeOnBuild` are `false`, the package
-does nothing. To split the API into one file per namespace:
+When both `PublicApiGeneratorGenerateOnBuild` and `PublicApiGeneratorVerifyNoChangeOnBuild` are `false`, the package does nothing. To split the API into one file per namespace:
 
 ```xml
 <PropertyGroup>
@@ -64,48 +58,35 @@ does nothing. To split the API into one file per namespace:
 
 ## Multithreaded builds
 
-The task supports the multithreaded mode of MSBuild 18.6 and later (`dotnet build -mt`): MSBuild runs it in the build
-process instead of a separate task host. Earlier versions of MSBuild are still supported. Relative paths are resolved
-against the project directory, not the current directory of the process.
+The task supports the multithreaded mode of MSBuild 18.6 and later (`dotnet build -mt`): MSBuild runs it in the build process instead of a separate task host. Earlier versions of MSBuild are still supported. Relative paths are resolved against the project directory, not the current directory of the process.
 
 ## Multi-targeted projects
 
-For a project that sets `TargetFrameworks`, the files are written once, after all the target frameworks are built: the
-assemblies of all the target frameworks are merged into one set of files, with `#if` blocks for the declarations that
-differ. Nothing else to configure. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
+For a project that sets `TargetFrameworks`, the files are written once, after all the target frameworks are built: the assemblies of all the target frameworks are merged into one set of files, with `#if` blocks for the declarations that differ. Nothing else to configure. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
 
 ## Check the API files in CI
 
-Set `PublicApiGeneratorVerifyNoChangeOnBuild` to `true` to compare the API files with the build output instead of
-writing them:
+Set `PublicApiGeneratorVerifyNoChangeOnBuild` to `true` to compare the API files with the build output instead of writing them:
 
 ```bash
 dotnet build -p:PublicApiGeneratorVerifyNoChangeOnBuild=true
 ```
 
-This mode takes precedence over `PublicApiGeneratorGenerateOnBuild`: no file is written. The build fails with one error
-per difference:
+This mode takes precedence over `PublicApiGeneratorGenerateOnBuild`: no file is written. The build fails with one error per difference:
 
 - `File '…' is out of date.`: the public API changed and the file was not regenerated.
 - `Expected file '…' does not exist.`: a file is missing, for instance for a new namespace with `OneFilePerNamespace`.
-- `Unexpected file '…' exists in the output directory.`: with a directory layout, a file that the generator would not
-  write, such as the file of a removed type.
+- `Unexpected file '…' exists in the output directory.`: with a directory layout, a file that the generator would not write, such as the file of a removed type.
 
-Line endings are ignored by the comparison, so a checkout that converts them does not fail the check. To fix an error,
-build without the property, and commit the changes of the API files.
+Line endings are ignored by the comparison, so a checkout that converts them does not fail the check. To fix an error, build without the property, and commit the changes of the API files.
 
-Run the check in the same configuration as the one you generate the files with: when it is not the same, the API can be
-different, for instance when some code is only compiled in `Debug`.
+Run the check in the same configuration as the one you generate the files with: when it is not the same, the API can be different, for instance when some code is only compiled in `Debug`.
 
 ## Files of removed types
 
-With the `OneFilePerNamespace` and `OneFilePerType` layouts, the build writes the files of the current API but does
-not delete a file by default. When you remove or rename a type or a namespace, its old file stays in the directory, and
-the [check](#check-the-api-files-in-ci) reports it as an unexpected file.
+With the `OneFilePerNamespace` and `OneFilePerType` layouts, the build writes the files of the current API but does not delete a file by default. When you remove or rename a type or a namespace, its old file stays in the directory, and the [check](#check-the-api-files-in-ci) reports it as an unexpected file.
 
-Set `PublicApiGeneratorDeleteUnexpectedFiles` to `true` to delete them: the build then deletes every file of the
-directory, subdirectories included, that it does not write, and the directories that are empty after that. Only use it
-when the directory only contains the API files:
+Set `PublicApiGeneratorDeleteUnexpectedFiles` to `true` to delete them: the build then deletes every file of the directory, subdirectories included, that it does not write, and the directories that are empty after that. Only use it when the directory only contains the API files:
 
 ```xml
 <PropertyGroup>

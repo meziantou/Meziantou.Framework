@@ -53,15 +53,11 @@ MIT License
 
 ## Errors
 
-When a reference is invalid, for instance when the file does not exist or cannot be downloaded, or when an option has an
-invalid value, the tool reports an error, leaves the existing content of this reference unchanged, and exits with a
-non-zero exit code.
+When a reference is invalid, for instance when the file does not exist or cannot be downloaded, or when an option has an invalid value, the tool reports an error, leaves the existing content of this reference unchanged, and exits with a non-zero exit code.
 
 ## Files on GitHub
 
-The tool authenticates the HTTPS downloads from `github.com` and `raw.githubusercontent.com`, so it can read private
-repositories. It uses the token of the `GH_TOKEN` environment variable, or the one of the GitHub CLI (`gh auth token`)
-when the variable is not set. It downloads public files without a token.
+The tool authenticates the HTTPS downloads from `github.com` and `raw.githubusercontent.com`, so it can read private repositories. It uses the token of the `GH_TOKEN` environment variable, or the one of the GitHub CLI (`gh auth token`) when the variable is not set. It downloads public files without a token.
 
 ## Next steps
 

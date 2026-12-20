@@ -3,8 +3,7 @@ title: Texts and thresholds
 description: The text RelativeDate writes for each distance between a date and now.
 ---
 
-The text depends on the distance between the date and now. The texts below are the English ones, which the invariant
-culture uses too:
+The text depends on the distance between the date and now. The texts below are the English ones, which the invariant culture uses too:
 
 <!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_Thresholds;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,8 +50,6 @@ Assert.Equal("in 3 days", Format(TimeSpan.FromDays(3)));
 | 365 to 730 days | `one year ago` | `in one year` |
 | 730 days or more | `X years ago` | `in X years` |
 
-- The numbers are whole units, rounded down: 90 seconds is `a minute ago`, and 5 hours and 50 minutes is
-  `5 hours ago`.
-- A month is 30 days and a year is 365 days. The text does not depend on the calendar: `yesterday` means 24 to 48
-  hours ago, not the previous calendar day.
+- The numbers are whole units, rounded down: 90 seconds is `a minute ago`, and 5 hours and 50 minutes is `5 hours ago`.
+- A month is 30 days and a year is 365 days. The text does not depend on the calendar: `yesterday` means 24 to 48 hours ago, not the previous calendar day.
 - The number is formatted with the culture of the text.

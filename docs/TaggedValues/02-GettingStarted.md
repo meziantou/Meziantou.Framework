@@ -9,15 +9,13 @@ Add the `Meziantou.Framework.TaggedValues` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.TaggedValues" />
 
-The package contains the [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) attribute, and a Roslyn analyzer with its code fixes for C#. The analyzer runs
-during the build and in the IDE: there is nothing to register.
+The package contains the [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) attribute, and a Roslyn analyzer with its code fixes for C#. The analyzer runs during the build and in the IDE: there is nothing to register.
 
 The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.TaggedValues;`.
 
 ## Tag your ids
 
-Add [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) to the properties, fields and parameters that hold ids. The analyzer then reports the places where a
-value with one tag meets a value with another tag:
+Add [\[ValueTag\]](cref:Meziantou.Framework.TaggedValues.ValueTagAttribute) to the properties, fields and parameters that hold ids. The analyzer then reports the places where a value with one tag meets a value with another tag:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/Order.cs;region=TaggedValues_Overview;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -57,8 +55,7 @@ Load(order.Id);                         // ok, an OrderId flows to an OrderId
 ```
 <!-- endref -->
 
-Sometimes the value is right and a declaration is tagged incorrectly. The code fix of the warning then changes the tag
-of the declaration the value flows to. Every message names both declarations and their tags, for instance:
+Sometimes the value is right and a declaration is tagged incorrectly. The code fix of the warning then changes the tag of the declaration the value flows to. Every message names both declarations and their tags, for instance:
 
 ```text
 property 'Order.ProjectId' is [ValueTag("ProjectId")] and flows to parameter 'orderId' of 'OrderService.Load' (line 12), which is [ValueTag("OrderId")]
@@ -66,8 +63,7 @@ property 'Order.ProjectId' is [ValueTag("ProjectId")] and flows to parameter 'or
 
 ## Let the tags flow
 
-You do not need to tag every declaration. A local variable takes the tag of the value it is initialized with, and the
-tag follows the value through collections, LINQ, `await` and arithmetic:
+You do not need to tag every declaration. A local variable takes the tag of the value it is initialized with, and the tag follows the value through collections, LINQ, `await` and arithmetic:
 
 <!-- ref:../../samples/Meziantou.Framework.TaggedValues.Samples/LocalVariables.cs;region=TaggedValues_LocalInference;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -81,13 +77,11 @@ Load(pair.Item2);     // MFTV0002
 ```
 <!-- endref -->
 
-When a method returns tagged values but its return value is not tagged, the callers lose the tag. The analyzer
-suggests the missing attribute ([MFTV0008](09-Rules/09-MFTV0008.md)).
+When a method returns tagged values but its return value is not tagged, the callers lose the tag. The analyzer suggests the missing attribute ([MFTV0008](09-Rules/09-MFTV0008.md)).
 
 ## Next steps
 
 - [Tagging values](03-TaggingValues.md): every place a tag can be declared.
-- [Naming conventions](07-NamingConventions.md): let the analyzer infer the tags of `Id`, `OrderId` and `projectId`
-  from their names.
+- [Naming conventions](07-NamingConventions.md): let the analyzer infer the tags of `Id`, `OrderId` and `projectId` from their names.
 - [Strict mode](08-StrictMode.md): also report tagged values mixed with untagged values.
 - [Analyzer rules](09-Rules/01-Overview.md): what each rule reports and how to configure it.

@@ -13,11 +13,7 @@ The examples of this documentation omit the `using` directives: they need `using
 
 ## Open an archive
 
-[ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open) detects the format of an archive from its
-content, so that the extension of the file does not matter. It returns an
-[Archive](cref:Meziantou.Framework.Compression.Archive): its [Entries](cref:Meziantou.Framework.Compression.Archive.Entries)
-are known when the archive is opened, and can be read in any order.
-[ArchiveFile.ExtractToDirectory](cref:Meziantou.Framework.Compression.ArchiveFile.ExtractToDirectory) extracts all of them:
+[ArchiveFile.Open](cref:Meziantou.Framework.Compression.ArchiveFile.Open) detects the format of an archive from its content, so that the extension of the file does not matter. It returns an [Archive](cref:Meziantou.Framework.Compression.Archive): its [Entries](cref:Meziantou.Framework.Compression.Archive.Entries) are known when the archive is opened, and can be read in any order. [ArchiveFile.ExtractToDirectory](cref:Meziantou.Framework.Compression.ArchiveFile.ExtractToDirectory) extracts all of them:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveFile_Open;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,25 +39,15 @@ ArchiveFile.ExtractToDirectory(path, destination);
 ```
 <!-- endref -->
 
-- The other volumes of a multi-volume archive are found next to the first one. Open a stream with
-  [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) to give
-  them yourself.
+- The other volumes of a multi-volume archive are found next to the first one. Open a stream with [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) to give them yourself.
 - A compressed tar archive is decompressed to a temporary file, which is deleted when the archive is disposed.
-- [ArchiveFile.DetectFormat](cref:Meziantou.Framework.Compression.ArchiveFile.DetectFormat) tells the format of a file
-  without opening it, as an [ArchiveFormatInfo](cref:Meziantou.Framework.Compression.ArchiveFormatInfo): the
-  [ArchiveFormat](cref:Meziantou.Framework.Compression.ArchiveFormat) and the
-  [CompressionFormat](cref:Meziantou.Framework.Compression.CompressionFormat) around it.
+- [ArchiveFile.DetectFormat](cref:Meziantou.Framework.Compression.ArchiveFile.DetectFormat) tells the format of a file without opening it, as an [ArchiveFormatInfo](cref:Meziantou.Framework.Compression.ArchiveFormatInfo): the [ArchiveFormat](cref:Meziantou.Framework.Compression.ArchiveFormat) and the [CompressionFormat](cref:Meziantou.Framework.Compression.CompressionFormat) around it.
 
-Every entry is an [ArchiveEntry](cref:Meziantou.Framework.Compression.ArchiveEntry), with its name, its length, its times,
-its attributes and the target of a link. The stream that
-[Open](cref:Meziantou.Framework.Compression.ArchiveEntry.Open) returns checks the CRC or the hash of the content, and throws
-an `InvalidDataException` at its end when they do not match.
+Every entry is an [ArchiveEntry](cref:Meziantou.Framework.Compression.ArchiveEntry), with its name, its length, its times, its attributes and the target of a link. The stream that [Open](cref:Meziantou.Framework.Compression.ArchiveEntry.Open) returns checks the CRC or the hash of the content, and throws an `InvalidDataException` at its end when they do not match.
 
 ## Read an archive from a stream that is not seekable
 
-[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other,
-from a stream that does not need to be seekable, such as the response of an HTTP request. It supports zip, RAR, tar and
-the compressed tar archives; a 7z archive needs to be seekable, so it throws a `NotSupportedException`:
+[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) reads the entries one after the other, from a stream that does not need to be seekable, such as the response of an HTTP request. It supports zip, RAR, tar and the compressed tar archives; a 7z archive needs to be seekable, so it throws a `NotSupportedException`:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/ArchiveFileTests.cs;region=ArchiveReader_ForwardOnly;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -85,14 +71,10 @@ while (archiveReader.MoveToNextEntry())
 ```
 <!-- endref -->
 
-The content of an entry can be read until the reader moves to the next entry, and the content that is not read is
-skipped. In a zip archive read forward only, the length and the CRC of an entry written with a data descriptor are known
-only once its content is read: until then, [Length](cref:Meziantou.Framework.Compression.ArchiveEntry.Length) is -1.
+The content of an entry can be read until the reader moves to the next entry, and the content that is not read is skipped. In a zip archive read forward only, the length and the CRC of an entry written with a data descriptor are known only once its content is read: until then, [Length](cref:Meziantou.Framework.Compression.ArchiveEntry.Length) is -1.
 
 ## Errors
 
 - `InvalidDataException`: the data are not an archive of a supported format, or they are corrupted.
-- [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException): the archive is encrypted,
-  and [ArchiveReaderOptions.Password](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.Password) is missing or wrong.
-- `NotSupportedException`: the archive uses a method that the library does not support (RAR 1.5, the PKWARE strong
-  encryption of zip, ...).
+- [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException): the archive is encrypted, and [ArchiveReaderOptions.Password](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.Password) is missing or wrong.
+- `NotSupportedException`: the archive uses a method that the library does not support (RAR 1.5, the PKWARE strong encryption of zip, ...).

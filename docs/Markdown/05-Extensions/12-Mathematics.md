@@ -3,9 +3,7 @@ title: Mathematics
 description: Write formulas in LaTeX between $ or $$, and render them for MathJax or KaTeX, or as MathML, which browsers draw without a script.
 ---
 
-[Mathematics](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Mathematics) lets technical and scientific documents
-contain formulas written in LaTeX: inline math between `$` or `$$`, and math blocks between `$$` lines. Markdown does
-not change the formulas: emphasis, escapes and HTML are not read in them.
+[Mathematics](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Mathematics) lets technical and scientific documents contain formulas written in LaTeX: inline math between `$` or `$$`, and math blocks between `$$` lines. Markdown does not change the formulas: emphasis, escapes and HTML are not read in them.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_Mathematics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -18,18 +16,13 @@ Assert.Equal("<p>The energy is <span class=\"math\">\\(E = mc^2\\)</span>.</p>\n
 ```
 <!-- endref -->
 
-By default, the renderer writes inline math as `<span class="math">\(...\)</span>` and blocks as `<div class="math">\[...\]</div>`,
-the delimiters that MathJax and KaTeX look for: add one of them to the page to draw the formulas.
+By default, the renderer writes inline math as `<span class="math">\(...\)</span>` and blocks as `<div class="math">\[...\]</div>`, the delimiters that MathJax and KaTeX look for: add one of them to the page to draw the formulas.
 
-Inline math is a [MarkdownMathInlineSyntax](cref:Meziantou.Framework.Markdown.MarkdownMathInlineSyntax) and a block a
-[MarkdownMathBlockSyntax](cref:Meziantou.Framework.Markdown.MarkdownMathBlockSyntax): their `Math` property gives the
-LaTeX.
+Inline math is a [MarkdownMathInlineSyntax](cref:Meziantou.Framework.Markdown.MarkdownMathInlineSyntax) and a block a [MarkdownMathBlockSyntax](cref:Meziantou.Framework.Markdown.MarkdownMathBlockSyntax): their `Math` property gives the LaTeX.
 
 ## Render MathML
 
-Browsers draw MathML without a script. Set
-[MathRendering](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.MathRendering) to write the formulas as
-MathML:
+Browsers draw MathML without a script. Set [MathRendering](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.MathRendering) to write the formulas as MathML:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownHtmlRenderer_MathML;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,18 +40,13 @@ Assert.Equal("<p><math class=\"math\"><mi>x</mi><mo>+</mo><merror><mtext>\\unkno
 
 The blocks have the attribute `display="block"`. Plain text and the descriptions of the images keep the LaTeX.
 
-The size of the parentheses, the roots and the accents depends on the font: use one that has math tables, such as
-Latin Modern Math or STIX Two Math, with `math { font-family: "STIX Two Math", math; }`. Some fonts and browsers do not
-stretch the arrows of `\xrightarrow`.
+The size of the parentheses, the roots and the accents depends on the font: use one that has math tables, such as Latin Modern Math or STIX Two Math, with `math { font-family: "STIX Two Math", math; }`. Some fonts and browsers do not stretch the arrows of `\xrightarrow`.
 
-The alignment of the columns, the rules of the tables, the boxes and the lines of `\cancel` are `style` attributes, as
-MathML Core has no attributes for them. A content security policy without `style-src 'unsafe-inline'` ignores them.
+The alignment of the columns, the rules of the tables, the boxes and the lines of `\cancel` are `style` attributes, as MathML Core has no attributes for them. A content security policy without `style-src 'unsafe-inline'` ignores them.
 
 ## Reject the LaTeX that is not supported
 
-With [MathMLStrict](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.MathMLStrict), a formula that would have an
-error throws a [MarkdownMathException](cref:Meziantou.Framework.Markdown.MarkdownMathException), for example to fail the
-build of a documentation site:
+With [MathMLStrict](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.MathMLStrict), a formula that would have an error throws a [MarkdownMathException](cref:Meziantou.Framework.Markdown.MarkdownMathException), for example to fail the build of a documentation site:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownHtmlRenderer_MathMLStrict;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -73,9 +61,7 @@ Assert.Equal("$x + \\unknown$", text.Substring(exception.FormulaSpan.Start, exce
 ```
 <!-- endref -->
 
-[MathPosition](cref:Meziantou.Framework.Markdown.MarkdownMathException.MathPosition) is in the LaTeX of the formula, and
-[FormulaSpan](cref:Meziantou.Framework.Markdown.MarkdownMathException.FormulaSpan) is in the document. The formulas that a
-[node renderer](../04-Rendering.md#write-some-nodes-yourself) writes are not converted.
+[MathPosition](cref:Meziantou.Framework.Markdown.MarkdownMathException.MathPosition) is in the LaTeX of the formula, and [FormulaSpan](cref:Meziantou.Framework.Markdown.MarkdownMathException.FormulaSpan) is in the document. The formulas that a [node renderer](../04-Rendering.md#write-some-nodes-yourself) writes are not converted.
 
 ## Supported LaTeX
 
@@ -102,6 +88,4 @@ These are errors:
 - `\gdef`, `\global`, `\edef` and the conditions of TeX: a formula does not change the next ones.
 - `\ce` and `\pu` of mhchem, `prooftree`, `\multicolumn`, `\cline`, `\reflectbox` and `\rotatebox`.
 
-A formula has at most 256 nested constructs. A document has at most 1,000 macro expansions and 65,536 characters of
-expanded macros, shared by all its formulas: the output of the macros does not grow with the number of formulas. Past
-them, the rest of the formula is an error, and so is each next formula from its first macro. A length is at most 100 em.
+A formula has at most 256 nested constructs. A document has at most 1,000 macro expansions and 65,536 characters of expanded macros, shared by all its formulas: the output of the macros does not grow with the number of formulas. Past them, the rest of the formula is an error, and so is each next formula from its first macro. A length is at most 100 em.

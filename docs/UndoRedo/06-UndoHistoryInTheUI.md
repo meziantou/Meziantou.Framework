@@ -5,13 +5,9 @@ description: Bind the Undo and Redo commands, show the undo history, limit its s
 
 ## Enable the Undo and Redo commands
 
-[CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo) and [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo) tell whether [UndoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoAsync) and [RedoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoAsync) would do something right now. They are `false` when the
-history is empty, while a transaction is open and while an action runs, so you can bind them to the availability of
-the Undo and Redo commands directly.
+[CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo) and [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo) tell whether [UndoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoAsync) and [RedoAsync](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoAsync) would do something right now. They are `false` when the history is empty, while a transaction is open and while an action runs, so you can bind them to the availability of the Undo and Redo commands directly.
 
-[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) implements `INotifyPropertyChanged`. It raises [PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) for [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo), [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo),
-[UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions), [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions) and [TransactionDepth](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.TransactionDepth), and raises [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) whenever the histories change:
-an action is recorded, undone or redone, a transaction is committed, or the history is cleared.
+[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) implements `INotifyPropertyChanged`. It raises [PropertyChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.PropertyChanged) for [CanUndo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanUndo), [CanRedo](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.CanRedo), [UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions), [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions) and [TransactionDepth](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.TransactionDepth), and raises [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) whenever the histories change: an action is recorded, undone or redone, a transaction is committed, or the history is cleared.
 
 <!-- ref:../../tests/Meziantou.Framework.UndoRedo.Tests/UndoRedoManagerTests.cs;region=UndoRedo_Notifications;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,8 +30,7 @@ A transaction that is rolled back does not raise [HistoryChanged](cref:Meziantou
 
 ## Show the history
 
-[UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions) and [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions) list the actions of each history, the most recent first. Show their
-[Description](cref:Meziantou.Framework.UndoRedo.UndoRedoActionBase.Description) in an undo list or in the tooltip of the Undo button:
+[UndoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.UndoableActions) and [RedoableActions](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.RedoableActions) list the actions of each history, the most recent first. Show their [Description](cref:Meziantou.Framework.UndoRedo.UndoRedoActionBase.Description) in an undo list or in the tooltip of the Undo button:
 
 <!-- ref:../../tests/Meziantou.Framework.UndoRedo.Tests/UndoRedoManagerTests.cs;region=UndoRedo_History;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -52,8 +47,7 @@ Assert.Equal(["Add square"], manager.RedoableActions.Select(action => action.Des
 ```
 <!-- endref -->
 
-Both properties return a snapshot: a list obtained earlier does not change when the history does. Reading the property
-again without a change returns the same instance, so binding to it does not copy the history on every read.
+Both properties return a snapshot: a list obtained earlier does not change when the history does. Reading the property again without a change returns the same instance, so binding to it does not copy the history on every read.
 
 ## Limit the history
 
@@ -71,11 +65,8 @@ var manager = new UndoRedoManager(maxHistoryDepth: 100);
 
 ## Errors in event handlers
 
-When a [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) handler throws, the operation that raised the event has already completed: the action was
-recorded, undone or redone, or the history was cleared. The exception reaches the caller as an
-[UndoRedoNotificationException](cref:Meziantou.Framework.UndoRedo.UndoRedoNotificationException), whose `InnerException` is the exception of the handler. Do not retry the operation.
+When a [HistoryChanged](cref:Meziantou.Framework.UndoRedo.UndoRedoManager.HistoryChanged) handler throws, the operation that raised the event has already completed: the action was recorded, undone or redone, or the history was cleared. The exception reaches the caller as an [UndoRedoNotificationException](cref:Meziantou.Framework.UndoRedo.UndoRedoNotificationException), whose `InnerException` is the exception of the handler. Do not retry the operation.
 
 ## Threads
 
-[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) is not thread-safe. Call it from one logical flow, such as the UI thread, and await each operation
-before starting the next one.
+[UndoRedoManager](cref:Meziantou.Framework.UndoRedo.UndoRedoManager) is not thread-safe. Call it from one logical flow, such as the UI thread, and await each operation before starting the next one.

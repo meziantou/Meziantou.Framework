@@ -24,8 +24,7 @@ Assert.Contains("public static class PublicApi", file.Content);
 ```
 <!-- endref -->
 
-Each [PublicApiFile](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile) has a [RelativePath](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile.RelativePath), which depends on the [file layout](../03-ApiFiles.md#file-layouts), and a
-[Content](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile.Content). Use them to write the files where you want, or to compare them with existing files.
+Each [PublicApiFile](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile) has a [RelativePath](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile.RelativePath), which depends on the [file layout](../03-ApiFiles.md#file-layouts), and a [Content](cref:Meziantou.Framework.PublicApiGenerator.PublicApiFile.Content). Use them to write the files where you want, or to compare them with existing files.
 
 ## Write the files to a directory
 
@@ -42,14 +41,11 @@ Assert.True(File.Exists(Path.Combine(outputDirectory, "Meziantou.Framework.Publi
 ```
 <!-- endref -->
 
-Existing files are overwritten, and files that the generator does not write are left in place. Set
-[DeleteUnexpectedFiles](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.DeleteUnexpectedFiles) to delete them, such as the files of types that no longer exist, when the directory only
-contains the API files.
+Existing files are overwritten, and files that the generator does not write are left in place. Set [DeleteUnexpectedFiles](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.DeleteUnexpectedFiles) to delete them, such as the files of types that no longer exist, when the directory only contains the API files.
 
 ## Read a file or a loaded assembly
 
-Both methods accept the path of a `.dll` or `.exe`, or an `Assembly` that is already loaded. A path is read with its
-metadata only: the assembly is never loaded, and none of its code runs. Both give the same files:
+Both methods accept the path of a `.dll` or `.exe`, or an `Assembly` that is already loaded. A path is read with its metadata only: the assembly is never loaded, and none of its code runs. Both give the same files:
 
 <!-- ref:../../../tests/Meziantou.Framework.PublicApiGenerator.Tests/PublicApiGeneratorTests.cs;region=PublicApi_GenerateFromLoadedAssembly;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,8 +58,7 @@ Assert.Equal(fromMetadata, fromReflection);
 
 ## Multi-targeted libraries
 
-Pass the builds of all the target frameworks to merge them into one set of files, with `#if` blocks for the declarations
-that differ (see [Multi-targeted libraries](../03-ApiFiles.md#multi-targeted-libraries)):
+Pass the builds of all the target frameworks to merge them into one set of files, with `#if` blocks for the declarations that differ (see [Multi-targeted libraries](../03-ApiFiles.md#multi-targeted-libraries)):
 
 <!-- ref:../../../samples/Meziantou.Framework.PublicApiGenerator.Samples/ReadmeSnippets.cs;region=PublicApi_GenerateMultiTarget;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,9 +71,7 @@ var files = PublicApi.Generate(
 ```
 <!-- endref -->
 
-The items are [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) values: a path or an `Assembly` converts to one implicitly. The target framework of each
-build is read from its `TargetFrameworkAttribute`. To set it explicitly, create the [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) with a target
-framework moniker:
+The items are [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) values: a path or an `Assembly` converts to one implicitly. The target framework of each build is read from its `TargetFrameworkAttribute`. To set it explicitly, create the [AssemblySource](cref:Meziantou.Framework.PublicApiGenerator.AssemblySource) with a target framework moniker:
 
 <!-- ref:../../../samples/Meziantou.Framework.PublicApiGenerator.Samples/ReadmeSnippets.cs;region=PublicApi_GenerateMultiTargetWithMonikers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -91,9 +84,7 @@ var files = PublicApi.Generate(
 ```
 <!-- endref -->
 
-When the moniker is `null` or empty, it is inferred from the assembly. [Generate](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.Generate) throws an `ArgumentException` when the
-list is empty, when two builds have the same target framework, or when a target framework cannot be converted to a
-preprocessor symbol.
+When the moniker is `null` or empty, it is inferred from the assembly. [Generate](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.Generate) throws an `ArgumentException` when the list is empty, when two builds have the same target framework, or when a target framework cannot be converted to a preprocessor symbol.
 
 ## Options
 
@@ -110,5 +101,4 @@ preprocessor symbol.
 | [IncludeAllAttributes](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.IncludeAllAttributes) | `false` | Writes `[EditorBrowsable]`, the attributes of other namespaces than `System` and the assembly attributes. See [Attributes](../03-ApiFiles.md#attributes). |
 | [DeleteUnexpectedFiles](cref:Meziantou.Framework.PublicApiGenerator.PublicApiOptions.DeleteUnexpectedFiles) | `false` | Makes [GenerateToDirectory](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.GenerateToDirectory) delete the files of the directory that it does not write. [Generate](cref:Meziantou.Framework.PublicApiGenerator.PublicApi.Generate) ignores it. |
 
-When two files would have the same name, ignoring case, the next ones get a `~2`, `~3`... suffix. See
-[File layouts](../03-ApiFiles.md#file-layouts).
+When two files would have the same name, ignoring case, the next ones get a `~2`, `~3`... suffix. See [File layouts](../03-ApiFiles.md#file-layouts).

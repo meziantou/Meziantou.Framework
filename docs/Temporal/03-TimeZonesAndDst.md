@@ -3,22 +3,14 @@ title: Time zones and daylight saving time
 description: Convert between exact times and wall-clock times, and choose what happens to the times that a time zone skips or repeats.
 ---
 
-A [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone) is an IANA time zone, such as `Europe/Paris`,
-or a fixed offset, such as `+05:30`. The package embeds the IANA time zone database, so the results are the same on every
-operating system and in the browser. [TemporalTimeZone.DatabaseVersion](cref:Meziantou.Framework.Temporal.TemporalTimeZone.DatabaseVersion)
-gives its version.
+A [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone) is an IANA time zone, such as `Europe/Paris`, or a fixed offset, such as `+05:30`. The package embeds the IANA time zone database, so the results are the same on every operating system and in the browser. [TemporalTimeZone.DatabaseVersion](cref:Meziantou.Framework.Temporal.TemporalTimeZone.DatabaseVersion) gives its version.
 
-- [FromId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromId) accepts the identifiers of the database (in any
-  case) and the offsets. [Id](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Id) keeps the identifier it was
-  created with, and [PrimaryId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.PrimaryId) gives the main identifier
-  of a link: `Asia/Calcutta` is `Asia/Kolkata`. Two time zones are equal when their main identifiers are.
-- [Utc](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Utc) is UTC, and
-  [Local](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Local) is the time zone of the system.
+- [FromId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromId) accepts the identifiers of the database (in any case) and the offsets. [Id](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Id) keeps the identifier it was created with, and [PrimaryId](cref:Meziantou.Framework.Temporal.TemporalTimeZone.PrimaryId) gives the main identifier of a link: `Asia/Calcutta` is `Asia/Kolkata`. Two time zones are equal when their main identifiers are.
+- [Utc](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Utc) is UTC, and [Local](cref:Meziantou.Framework.Temporal.TemporalTimeZone.Local) is the time zone of the system.
 
 ## Daylight saving time
 
-On the day of a change, a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) keeps the wall-clock time
-when it adds days, and adds exact time when it adds hours:
+On the day of a change, a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) keeps the wall-clock time when it adds days, and adds exact time when it adds hours:
 
 <!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/ZonedDateTimeTests.cs;region=ZonedDateTime_DaylightSavingTime;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -41,8 +33,7 @@ Assert.Throws<ArgumentOutOfRangeException>(() => skipped.ToZonedDateTime(newYork
 ```
 <!-- endref -->
 
-When a wall-clock time is skipped (the clocks move forward) or repeated (the clocks move back), the
-[TemporalDisambiguation](cref:Meziantou.Framework.Temporal.TemporalDisambiguation) chooses the instant:
+When a wall-clock time is skipped (the clocks move forward) or repeated (the clocks move back), the [TemporalDisambiguation](cref:Meziantou.Framework.Temporal.TemporalDisambiguation) chooses the instant:
 
 | Value | Skipped time | Repeated time |
 | --- | --- | --- |
@@ -51,15 +42,11 @@ When a wall-clock time is skipped (the clocks move forward) or repeated (the clo
 | `Later` | The later instant | The later instant |
 | `Reject` | Throws an `ArgumentException` | Throws an `ArgumentException` |
 
-[GetPossibleInstants](cref:Meziantou.Framework.Temporal.TemporalTimeZone.GetPossibleInstants) returns the instants of
-a wall-clock time: none for a skipped time, two for a repeated time.
+[GetPossibleInstants](cref:Meziantou.Framework.Temporal.TemporalTimeZone.GetPossibleInstants) returns the instants of a wall-clock time: none for a skipped time, two for a repeated time.
 
 ## Offsets in strings
 
-A string such as `2024-11-03T01:30:00-04:00[America/New_York]` has both an offset and a time zone. The offset chooses
-between the two instants of a repeated time. When the rules of the time zone changed after the string was written, the
-offset and the time zone can disagree: the `Offset` of
-[TemporalParseOptions](cref:Meziantou.Framework.Temporal.TemporalParseOptions) chooses what to do.
+A string such as `2024-11-03T01:30:00-04:00[America/New_York]` has both an offset and a time zone. The offset chooses between the two instants of a repeated time. When the rules of the time zone changed after the string was written, the offset and the time zone can disagree: the `Offset` of [TemporalParseOptions](cref:Meziantou.Framework.Temporal.TemporalParseOptions) chooses what to do.
 
 | Value | Result |
 | --- | --- |
@@ -68,8 +55,7 @@ offset and the time zone can disagree: the `Offset` of
 | `Ignore` | Keeps the wall-clock time, with the disambiguation |
 | `Prefer` | Uses the offset when it is valid for the time zone, otherwise ignores it |
 
-[ZonedDateTime.With](cref:Meziantou.Framework.Temporal.ZonedDateTime.With) takes the same option, with `Prefer` as the
-default, as in JavaScript.
+[ZonedDateTime.With](cref:Meziantou.Framework.Temporal.ZonedDateTime.With) takes the same option, with `Prefer` as the default, as in JavaScript.
 
 ## Transitions
 
@@ -85,7 +71,4 @@ Assert.Equal(Instant.Parse("2024-03-31T01:00:00Z"), paris.GetPreviousTransition(
 ```
 <!-- endref -->
 
-[ZonedDateTime.GetTimeZoneTransition](cref:Meziantou.Framework.Temporal.ZonedDateTime.GetTimeZoneTransition) returns
-the next or the previous transition as a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime), and
-[StartOfDay](cref:Meziantou.Framework.Temporal.ZonedDateTime.StartOfDay) the first instant of the day, which is not
-always midnight. [HoursInDay](cref:Meziantou.Framework.Temporal.ZonedDateTime.HoursInDay) gives the length of the day.
+[ZonedDateTime.GetTimeZoneTransition](cref:Meziantou.Framework.Temporal.ZonedDateTime.GetTimeZoneTransition) returns the next or the previous transition as a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime), and [StartOfDay](cref:Meziantou.Framework.Temporal.ZonedDateTime.StartOfDay) the first instant of the day, which is not always midnight. [HoursInDay](cref:Meziantou.Framework.Temporal.ZonedDateTime.HoursInDay) gives the length of the day.

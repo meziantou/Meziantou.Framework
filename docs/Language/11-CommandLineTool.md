@@ -3,9 +3,7 @@ title: Command-line tool
 description: Dump the syntax tree of a CSS, INI, JSON, TOML, XML, regular expression or shell file as JSON, without writing code.
 ---
 
-`Meziantou.Framework.Language.Tool` parses a file with the language packages and writes its syntax tree and its
-diagnostics as JSON. Use it to see how a document is parsed before you write code against its tree, to check a file in a
-script, or to compare two parses.
+`Meziantou.Framework.Language.Tool` parses a file with the language packages and writes its syntax tree and its diagnostics as JSON. Use it to see how a document is parsed before you write code against its tree, to check a file in a script, or to compare two parses.
 
 The [command reference](13-CommandReference/01-Overview.md) lists every command and its options.
 
@@ -17,8 +15,7 @@ Install it as a global tool:
 
 ## Dump a file
 
-The `syntax` command parses `--input` and writes the JSON to the standard output. The language is detected from the
-extension of the file:
+The `syntax` command parses `--input` and writes the JSON to the standard output. The language is detected from the extension of the file:
 
 ```bash
 Meziantou.Framework.Language.Tool syntax --input app.csproj
@@ -47,10 +44,7 @@ echo '{"a":[1,2]}' | Meziantou.Framework.Language.Tool syntax --language json
 | `.ps1`, `.psm1`, `.psd1` | PowerShell 7 and later (`pwsh`) |
 | `.bat`, `.cmd` | cmd |
 
-`--language` overrides the detection. Its values are `css`, `ini`, `json`, `toml`, `xml`, the regular expression
-dialects `regex` (.NET), `regex-dotnet`, `regex-javascript`, `regex-pcre`, `regex-ere` and `regex-bre`, and the shells
-`sh`, `bash`, `zsh`, `powershell`, `pwsh` and `cmd`. A regular expression is never detected from an extension: set
-`--language` to parse one.
+`--language` overrides the detection. Its values are `css`, `ini`, `json`, `toml`, `xml`, the regular expression dialects `regex` (.NET), `regex-dotnet`, `regex-javascript`, `regex-pcre`, `regex-ere` and `regex-bre`, and the shells `sh`, `bash`, `zsh`, `powershell`, `pwsh` and `cmd`. A regular expression is never detected from an extension: set `--language` to parse one.
 
 ```bash
 Meziantou.Framework.Language.Tool syntax --language regex-pcre --input pattern.txt
@@ -158,13 +152,9 @@ gives this tree, formatted here for reading:
 ```
 <!-- endref -->
 
-- `language` is `css`, `ini`, `json`, `toml`, `xml`, `regex` or `shell`, and `dialect` gives the dialect of a regular
-  expression or a script.
-- Each node has its `kind`, its `type` (its class name), its `span` and `fullSpan`, its `text`, and its `children`: its
-  nodes and tokens in the order of the text. A token has the `type` `SyntaxToken`, and its trivia in `leadingTrivia` and
-  `trailingTrivia`.
-- `fullSpan` covers the trivia and `span` does not. The `text` of a node is its full text, with its trivia; the `text` of
-  a token is its text without its trivia.
+- `language` is `css`, `ini`, `json`, `toml`, `xml`, `regex` or `shell`, and `dialect` gives the dialect of a regular expression or a script.
+- Each node has its `kind`, its `type` (its class name), its `span` and `fullSpan`, its `text`, and its `children`: its nodes and tokens in the order of the text. A token has the `type` `SyntaxToken`, and its trivia in `leadingTrivia` and `trailingTrivia`.
+- `fullSpan` covers the trivia and `span` does not. The `text` of a node is its full text, with its trivia; the `text` of a token is its text without its trivia.
 - Empty collections and default values are left out, and `valueText` appears only when it differs from `text`.
 - A regular expression adds its `captures`, and its `patternOptions` when an option is in effect.
 
@@ -233,10 +223,8 @@ Meziantou.Framework.Language.Tool syntax --input MissingValue.json --no-tokens -
 ```
 <!-- endref -->
 
-The missing value is a node with `isMissing`, and the diagnostic gives its identifier, severity and message. With the
-spans, it also gives its `span` and its `lineSpan`, with zero-based lines and characters.
+The missing value is a node with `isMissing`, and the diagnostic gives its identifier, severity and message. With the spans, it also gives its `span` and its `lineSpan`, with zero-based lines and characters.
 
 ## Exit code
 
-A document with errors is not a failure: its diagnostics are in the output, and the exit code is 0. The exit code is not 0
-only for a usage or input/output problem, such as a missing file or a language that cannot be detected.
+A document with errors is not a failure: its diagnostics are in the output, and the exit code is 0. The exit code is not 0 only for a usage or input/output problem, such as a missing file or a language that cannot be detected.

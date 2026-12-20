@@ -26,8 +26,7 @@ Each format has its own options, such as `--jpeg-quality`, `--dpi` or `--layout-
 
 - **Install the tool and convert a first file**. See [Getting started](02-GettingStarted.md).
 - **Convert images** and SVG drawings: choose the format, the quality and the size. See [Images](03-Images.md).
-- **Convert PDF documents** to images, and images to PDF documents; merge and split PDF documents, and save them as
-  PDF/A, smaller, linearized or encrypted. See [PDF documents](04-Pdf.md).
+- **Convert PDF documents** to images, and images to PDF documents; merge and split PDF documents, and save them as PDF/A, smaller, linearized or encrypted. See [PDF documents](04-Pdf.md).
 - **Convert EPUB and Kindle books, and comic book archives**. See [E-books and comic book archives](05-EbooksAndComicBooks.md).
 - **Name the output files** when an input gives several files. See [Output file names](06-OutputNames.md).
 - **Convert Markdown and HTML** documents to each other, and to PDF documents or images. See [Markdown and HTML](08-MarkdownAndHtml.md).
@@ -45,18 +44,13 @@ The tool reads each input as a sequence of pages, then writes the pages in the o
 - A PDF document has its pages.
 - A comic book archive, or any other archive, has its images, sorted by name.
 - An EPUB book has the pages its text is laid out on, or its images when its pages are images (comics).
-- A Kindle book (MOBI, AZW3) has its cover, when its text does not show it, then the pages its text is laid out on, or
-  its images when its pages are images (comics).
+- A Kindle book (MOBI, AZW3) has its cover, when its text does not show it, then the pages its text is laid out on, or its images when its pages are images (comics).
 
 The format of the output decides how many files the tool writes:
 
-- **PDF, comic book archives and TIFF** hold several pages: the pages of all the inputs go to one file, or to one file
-  per input with `--per-input`, or to one file per page with `--per-page`.
+- **PDF, comic book archives and TIFF** hold several pages: the pages of all the inputs go to one file, or to one file per input with `--per-input`, or to one file per page with `--per-page`.
 - **The other image formats** hold one image: each page gives one file.
 - **Archives** (zip, 7z, tar...) are not made of pages: each input archive gives one archive, with the same files.
-- **Mailboxes and email messages** are not made of pages either: each input mailbox gives one mailbox, or a folder of
-  message files, and each input message gives one message, or all the input messages go to one mailbox.
+- **Mailboxes and email messages** are not made of pages either: each input mailbox gives one mailbox, or a folder of message files, and each input message gives one message, or all the input messages go to one mailbox.
 
-The tool detects the format of an input from its content, so a file with a wrong extension is still read. The PDF
-pages are copied into a PDF output as they are, so their text stays text; they are rendered to images for the other
-outputs. The JPEG files are copied into a PDF or comic book output without being decoded, so they keep their quality.
+The tool detects the format of an input from its content, so a file with a wrong extension is still read. The PDF pages are copied into a PDF output as they are, so their text stays text; they are rendered to images for the other outputs. The JPEG files are copied into a PDF or comic book output without being decoded, so they keep their quality.

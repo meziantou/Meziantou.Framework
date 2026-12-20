@@ -5,8 +5,7 @@ description: Move, duplicate, remove and merge pages, read and set the page boxe
 
 ## Move and duplicate pages
 
-[Move](cref:Meziantou.Framework.Pdf.PdfPageCollection.Move) changes the position of a page, and [Insert](cref:Meziantou.Framework.Pdf.PdfPageCollection.Insert) with a page of the document inserts a copy of it
-([Duplicate](cref:Meziantou.Framework.Pdf.PdfPageCollection.Duplicate) inserts it after the page):
+[Move](cref:Meziantou.Framework.Pdf.PdfPageCollection.Move) changes the position of a page, and [Insert](cref:Meziantou.Framework.Pdf.PdfPageCollection.Insert) with a page of the document inserts a copy of it ([Duplicate](cref:Meziantou.Framework.Pdf.PdfPageCollection.Duplicate) inserts it after the page):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_ReorderPages;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -16,20 +15,14 @@ document.Pages.Insert(document.Pages.Count, document.Pages[0]);
 ```
 <!-- endref -->
 
-- A moved page keeps its object: the bookmarks, links and structure elements that go to it stay valid. A page that
-  changes of node in the page tree of the file keeps its attributes: the resources, media box, crop box and rotation it
-  inherited are copied to it first.
-- A copy shares the content streams and the resources of its page. It has its annotations, except the form fields and
-  the pop-up windows, and it is not tagged.
-- A new page ([Add](cref:Meziantou.Framework.Pdf.PdfPageCollection.Add)) has the size it is created with: it does not inherit the rotation nor the crop box of
-  the page tree.
-- The first change repairs a damaged page tree: a page whose `/Parent` is not the node that holds it gets that node (it
-  keeps the attributes it inherited), and a tree whose root is a page gets a new root.
+- A moved page keeps its object: the bookmarks, links and structure elements that go to it stay valid. A page that changes of node in the page tree of the file keeps its attributes: the resources, media box, crop box and rotation it inherited are copied to it first.
+- A copy shares the content streams and the resources of its page. It has its annotations, except the form fields and the pop-up windows, and it is not tagged.
+- A new page ([Add](cref:Meziantou.Framework.Pdf.PdfPageCollection.Add)) has the size it is created with: it does not inherit the rotation nor the crop box of the page tree.
+- The first change repairs a damaged page tree: a page whose `/Parent` is not the node that holds it gets that node (it keeps the attributes it inherited), and a tree whose root is a page gets a new root.
 
 ## Remove pages
 
-[RemoveAt](cref:Meziantou.Framework.Pdf.PdfPageCollection.RemoveAt) removes a page and the references of the document to it, so that a full save does not write it
-anymore:
+[RemoveAt](cref:Meziantou.Framework.Pdf.PdfPageCollection.RemoveAt) removes a page and the references of the document to it, so that a full save does not write it anymore:
 
 - the bookmarks and the links that go to the page lose their destination (they stay, without action);
 - the named destinations of the page, and the open action that goes to it, are removed;
@@ -60,14 +53,10 @@ public static byte[] Merge(IEnumerable<byte[]> files)
 ```
 <!-- endref -->
 
-- The objects are renumbered in the target document. The objects that several pages of a source document use, such as
-  the fonts and the images, are copied once.
-- The source documents must stay open until the result is saved: the objects are read from them. An encrypted source
-  is copied without its encryption: the result has the encryption of its own document.
-- The links go to the copies of their pages, even when the page is imported after the link. A link to a page that is
-  not imported has no destination; a named destination is replaced by the destination it names.
-- The copies are not tagged, and their form fields are left out: the structure tree and the form belong to the source
-  document.
+- The objects are renumbered in the target document. The objects that several pages of a source document use, such as the fonts and the images, are copied once.
+- The source documents must stay open until the result is saved: the objects are read from them. An encrypted source is copied without its encryption: the result has the encryption of its own document.
+- The links go to the copies of their pages, even when the page is imported after the link. A link to a page that is not imported has no destination; a named destination is replaced by the destination it names.
+- The copies are not tagged, and their form fields are left out: the structure tree and the form belong to the source document.
 
 ## Page boxes
 
@@ -79,14 +68,11 @@ public static byte[] Merge(IEnumerable<byte[]> files)
 | The finished page, after trimming | [TrimBox](cref:Meziantou.Framework.Pdf.PdfPage.TrimBox) | The crop box |
 | The meaningful content | [ArtBox](cref:Meziantou.Framework.Pdf.PdfPage.ArtBox) | The crop box |
 
-The media box and the crop box are inherited from the page tree; the other boxes are not. A box must have finite
-coordinates. [UserUnit](cref:Meziantou.Framework.Pdf.PdfPage.UserUnit) is the size of the unit of the page in 1/72 inch: a value that is not a positive number is read
-as 1.
+The media box and the crop box are inherited from the page tree; the other boxes are not. A box must have finite coordinates. [UserUnit](cref:Meziantou.Framework.Pdf.PdfPage.UserUnit) is the size of the unit of the page in 1/72 inch: a value that is not a positive number is read as 1.
 
 ## Draw on a rotated or cropped page
 
-The coordinates of the content builder are those of the page before it is cropped and turned. To draw on the page as it
-is displayed, concatenate [DisplayToUserSpace](cref:Meziantou.Framework.Pdf.PdfPage.DisplayToUserSpace):
+The coordinates of the content builder are those of the page before it is cropped and turned. To draw on the page as it is displayed, concatenate [DisplayToUserSpace](cref:Meziantou.Framework.Pdf.PdfPage.DisplayToUserSpace):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_DisplayCoordinates;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,15 +84,12 @@ page.CreateContentBuilder()
 ```
 <!-- endref -->
 
-- In the display space, the origin is the lower-left corner of the page as it is displayed, y goes up, and the unit is
-  1/72 inch, whatever the [UserUnit](cref:Meziantou.Framework.Pdf.PdfPage.UserUnit) of the page. [DisplaySize](cref:Meziantou.Framework.Pdf.PdfPage.DisplaySize) is the size of the page in that space.
-- [UserSpaceToDisplay](cref:Meziantou.Framework.Pdf.PdfPage.UserSpaceToDisplay) goes the other way: transform the rectangle of an annotation with it to find where it is
-  displayed.
+- In the display space, the origin is the lower-left corner of the page as it is displayed, y goes up, and the unit is 1/72 inch, whatever the [UserUnit](cref:Meziantou.Framework.Pdf.PdfPage.UserUnit) of the page. [DisplaySize](cref:Meziantou.Framework.Pdf.PdfPage.DisplaySize) is the size of the page in that space.
+- [UserSpaceToDisplay](cref:Meziantou.Framework.Pdf.PdfPage.UserSpaceToDisplay) goes the other way: transform the rectangle of an annotation with it to find where it is displayed.
 
 ## Stamp a page on other pages
 
-[CreateFormFromPage](cref:Meziantou.Framework.Pdf.PdfDocument.CreateFormFromPage) makes a form XObject of the content of a page, of the document or of another one, to paint
-it as a letterhead, an overlay or an underlay:
+[CreateFormFromPage](cref:Meziantou.Framework.Pdf.PdfDocument.CreateFormFromPage) makes a form XObject of the content of a page, of the document or of another one, to paint it as a letterhead, an overlay or an underlay:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_StampPage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -119,9 +102,7 @@ foreach (var page in document.Pages)
 ```
 <!-- endref -->
 
-The form is upright, with its lower-left corner at the origin and the size of the page as it is displayed, whatever the
-rotation of the page; paint it after a transformation to place it. It is stored once, however many pages paint it. The
-annotations of the page are not part of it.
+The form is upright, with its lower-left corner at the origin and the size of the page as it is displayed, whatever the rotation of the page; paint it after a transformation to place it. It is stored once, however many pages paint it. The annotations of the page are not part of it.
 
 ## Arrange pages on sheets (N-up)
 
@@ -133,13 +114,10 @@ var sheets = PdfImposition.CreateNUp(source, new PdfNUpOptions { Columns = 2, Ro
 ```
 <!-- endref -->
 
-- [Columns](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Columns) and [Rows](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Rows) make the grid of a sheet; each page is scaled to fit its cell, keeping its
-  proportions, centered and upright whatever its rotation.
+- [Columns](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Columns) and [Rows](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Rows) make the grid of a sheet; each page is scaled to fit its cell, keeping its proportions, centered and upright whatever its rotation.
 - Without [SheetSize](cref:Meziantou.Framework.Pdf.PdfNUpOptions.SheetSize), a sheet is the grid of cells of the size of the first page.
-- [Order](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Order) sets the order of the pages: by rows ([Horizontal](cref:Meziantou.Framework.Pdf.PdfNUpOrder.Horizontal)), by columns ([Vertical](cref:Meziantou.Framework.Pdf.PdfNUpOrder.Vertical)), or by rows
-  from the right ([HorizontalRightToLeft](cref:Meziantou.Framework.Pdf.PdfNUpOrder.HorizontalRightToLeft)).
-- The pages are copied as forms: their annotations, links and form fields are not on the sheets. The source document
-  does not change.
+- [Order](cref:Meziantou.Framework.Pdf.PdfNUpOptions.Order) sets the order of the pages: by rows ([Horizontal](cref:Meziantou.Framework.Pdf.PdfNUpOrder.Horizontal)), by columns ([Vertical](cref:Meziantou.Framework.Pdf.PdfNUpOrder.Vertical)), or by rows from the right ([HorizontalRightToLeft](cref:Meziantou.Framework.Pdf.PdfNUpOrder.HorizontalRightToLeft)).
+- The pages are copied as forms: their annotations, links and form fields are not on the sheets. The source document does not change.
 
 ## Split the spreads of a scanned book
 
@@ -151,9 +129,6 @@ var count = PdfImposition.SplitSpreads(document);
 ```
 <!-- endref -->
 
-- The page keeps its left half, and a copy of it, inserted after it, shows its right half; with
-  [RightToLeft](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.RightToLeft), the right half comes first, for the books bound on the right.
-- Only the pages wider than tall are split, unless [OnlyLandscapePages](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.OnlyLandscapePages) is `false`. [Gutter](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.Gutter) removes a band
-  in the middle.
-- The halves are crop boxes of the page as it is displayed: the content stays in the file, and the text extraction still
-  reads the text of the whole spread.
+- The page keeps its left half, and a copy of it, inserted after it, shows its right half; with [RightToLeft](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.RightToLeft), the right half comes first, for the books bound on the right.
+- Only the pages wider than tall are split, unless [OnlyLandscapePages](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.OnlyLandscapePages) is `false`. [Gutter](cref:Meziantou.Framework.Pdf.PdfSpreadSplitOptions.Gutter) removes a band in the middle.
+- The halves are crop boxes of the page as it is displayed: the content stays in the file, and the text extraction still reads the text of the whole spread.

@@ -12,19 +12,15 @@ The `dumpType` parameter of [Write](cref:Meziantou.Framework.Diagnostics.MemoryD
 | [Triage](cref:Meziantou.Framework.Diagnostics.MemoryDumpType.Triage) | Same as [Normal](cref:Meziantou.Framework.Diagnostics.MemoryDumpType.Normal), with personally identifiable information such as paths and passwords removed | Send the stacks to someone else |
 | [Full](cref:Meziantou.Framework.Diagnostics.MemoryDumpType.Full) | All the memory of the process, including module images | Keep everything, when you cannot reproduce the problem. This is the default |
 
-The types match the `DumpType` enumeration of `Microsoft.Diagnostics.NETCore.Client` and the `--normal`, `--withheap`,
-`--triage` and `--full` options of `createdump`, the tool of the .NET runtime that writes the dumps on Linux and macOS.
+The types match the `DumpType` enumeration of `Microsoft.Diagnostics.NETCore.Client` and the `--normal`, `--withheap`, `--triage` and `--full` options of `createdump`, the tool of the .NET runtime that writes the dumps on Linux and macOS.
 
 ## Size
 
-A full dump is as large as the memory used by the process, often hundreds of megabytes. A heap dump contains most of
-it too. Write the dumps to a disk that has room for them, and delete the old ones. A normal or triage dump is much
-smaller, because it does not contain the heap.
+A full dump is as large as the memory used by the process, often hundreds of megabytes. A heap dump contains most of it too. Write the dumps to a disk that has room for them, and delete the old ones. A normal or triage dump is much smaller, because it does not contain the heap.
 
 ## Share a dump
 
-Any dump can contain sensitive data: what the process had in memory, the paths of its files. A triage dump removes the
-personally identifiable information, at the cost of the heap:
+Any dump can contain sensitive data: what the process had in memory, the paths of its files. A triage dump removes the personally identifiable information, at the cost of the heap:
 
 <!-- ref:../../../samples/Meziantou.Framework.Diagnostics.MemoryDump.Samples/MemoryDumpExamples.cs;region=MemoryDump_WriteTriage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,5 +30,4 @@ MemoryDump.Write(path, MemoryDumpType.Triage);
 ```
 <!-- endref -->
 
-The removal is done by the code that writes the dump, `MiniDumpWriteDump` on Windows and `createdump` on Linux and
-macOS, and only covers what they recognize. Still treat a triage dump as sensitive.
+The removal is done by the code that writes the dump, `MiniDumpWriteDump` on Windows and `createdump` on Linux and macOS, and only covers what they recognize. Still treat a triage dump as sensitive.

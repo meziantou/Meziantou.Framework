@@ -36,28 +36,10 @@ Assert.Equal(0, await waiter);
 ```
 <!-- endref -->
 
-- The bytes of a shared memory are reserved once for its maximum size (limited by
-  [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize)), and never move:
-  [SharedBlock](cref:Meziantou.Framework.WasmEngine.WasmMemory.SharedBlock) gives their address, and
-  [GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) a span that stays valid while the memory is
-  referenced.
-  [Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data) throws a `NotSupportedException`.
-- [AtomicWait](cref:Meziantou.Framework.WasmEngine.WasmMemory.AtomicWait) and
-  [AtomicNotify](cref:Meziantou.Framework.WasmEngine.WasmMemory.AtomicNotify) are the `memory.atomic.wait32`,
-  `memory.atomic.wait64` and `memory.atomic.notify` instructions: they wait for, and notify, the waiters of the
-  instructions of the modules.
-- [GrowTo](cref:Meziantou.Framework.WasmEngine.WasmMemory.GrowTo) grows a memory to a size, never beyond it, when
-  several threads grow it at the same time.
+- The bytes of a shared memory are reserved once for its maximum size (limited by [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize)), and never move: [SharedBlock](cref:Meziantou.Framework.WasmEngine.WasmMemory.SharedBlock) gives their address, and [GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) a span that stays valid while the memory is referenced. [Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data) throws a `NotSupportedException`.
+- [AtomicWait](cref:Meziantou.Framework.WasmEngine.WasmMemory.AtomicWait) and [AtomicNotify](cref:Meziantou.Framework.WasmEngine.WasmMemory.AtomicNotify) are the `memory.atomic.wait32`, `memory.atomic.wait64` and `memory.atomic.notify` instructions: they wait for, and notify, the waiters of the instructions of the modules.
+- [GrowTo](cref:Meziantou.Framework.WasmEngine.WasmMemory.GrowTo) grows a memory to a size, never beyond it, when several threads grow it at the same time.
 
 ## Providing the bytes
 
-By default, on Windows, Linux and macOS, the virtual memory of a memory whose maximum size is 1 MiB or more is reserved
-for its maximum size, and committed as the memory grows: a memory commits its current size, and when it grows, spare
-pages (as many as its size, up to 64 MiB) that use no physical memory until they are written. The bytes
-of the smaller memories, of the memories on the other platforms, and of the memories whose addresses cannot be reserved,
-are a pinned .NET array of the maximum size. Set
-[SharedMemoryAllocator](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.SharedMemoryAllocator) to provide them,
-for instance to share them with the `SharedArrayBuffer` objects of a script engine: it returns a
-[WasmSharedMemoryBlock](cref:Meziantou.Framework.WasmEngine.WasmSharedMemoryBlock) whose address never changes while it
-is alive, and whose bytes grow within its capacity. An exception it throws is thrown by the operation that creates the
-memory.
+By default, on Windows, Linux and macOS, the virtual memory of a memory whose maximum size is 1 MiB or more is reserved for its maximum size, and committed as the memory grows: a memory commits its current size, and when it grows, spare pages (as many as its size, up to 64 MiB) that use no physical memory until they are written. The bytes of the smaller memories, of the memories on the other platforms, and of the memories whose addresses cannot be reserved, are a pinned .NET array of the maximum size. Set [SharedMemoryAllocator](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.SharedMemoryAllocator) to provide them, for instance to share them with the `SharedArrayBuffer` objects of a script engine: it returns a [WasmSharedMemoryBlock](cref:Meziantou.Framework.WasmEngine.WasmSharedMemoryBlock) whose address never changes while it is alive, and whose bytes grow within its capacity. An exception it throws is thrown by the operation that creates the memory.

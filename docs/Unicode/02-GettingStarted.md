@@ -9,14 +9,11 @@ Add the `Meziantou.Framework.Unicode` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Unicode" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`, and
-`using System.Text;` or `using System.Globalization;` for a few types of .NET (`Rune`, `NormalizationForm`,
-`UnicodeCategory`).
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`, and `using System.Text;` or `using System.Globalization;` for a few types of .NET (`Rune`, `NormalizationForm`, `UnicodeCategory`).
 
 ## Split a text into characters
 
-A `string` is a sequence of UTF-16 code units: an accented letter can be two of them, and an emoji four or more. What a
-reader sees as one character is a grapheme cluster:
+A `string` is a sequence of UTF-16 code units: an accented letter can be two of them, and an emoji four or more. What a reader sees as one character is a grapheme cluster:
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_GettingStarted;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,8 +35,7 @@ Assert.Equal("\u00E9\U0001F44D\U0001F3FD", UnicodeNormalization.Normalize(text))
 <!-- endref -->
 
 - [Unicode.EnumerateGraphemeClusters](cref:Meziantou.Framework.Unicode.EnumerateGraphemeClusters) gives the range of each cluster in the text. It does not allocate.
-- [UnicodeNormalization.Normalize](cref:Meziantou.Framework.UnicodeNormalization.Normalize) composes the letter and its accent into one code point. It gives the same result on
-  every platform, including in globalization-invariant mode.
+- [UnicodeNormalization.Normalize](cref:Meziantou.Framework.UnicodeNormalization.Normalize) composes the letter and its accent into one code point. It gives the same result on every platform, including in globalization-invariant mode.
 
 ## Next steps
 

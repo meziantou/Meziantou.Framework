@@ -5,9 +5,7 @@ description: Parse RFC 5545 recurrence rules, enumerate their occurrences, write
 
 ## Parse a rule
 
-[RecurrenceRule.Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) and [RecurrenceRule.TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) read the value of an `RRULE` property, such as
-`FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10`. The parser follows RFC 5545 section 3.3.10 strictly, and [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) tells why a rule
-is rejected:
+[RecurrenceRule.Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) and [RecurrenceRule.TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) read the value of an `RRULE` property, such as `FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10`. The parser follows RFC 5545 section 3.3.10 strictly, and [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) tells why a rule is rejected:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_InvalidRule;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -23,16 +21,12 @@ Assert.StartsWith("RRule value 'FREQ=DAILY;CONUT=3' is invalid: ", exception.Mes
 
 A rule is rejected when:
 
-- a rule part is unknown or misspelled, such as `CONUT=3` or ` COUNT=3`. The extension rule parts of RFC 2445, whose
-  name starts with `X-`, are accepted and ignored by the evaluation;
-- the RFC forbids the combination, such as `BYMONTHDAY` with `FREQ=WEEKLY`, `BYSETPOS` without another `BY…` rule part,
-  or `COUNT` with `UNTIL`;
-- a number does not have the form the RFC defines: `BYHOUR=07` and `BYMONTHDAY=+01` are valid, but `BYHOUR=+7`,
-  `BYHOUR=007`, `COUNT=+5` and `BYMONTH=January` are not;
+- a rule part is unknown or misspelled, such as `CONUT=3` or ` COUNT=3`. The extension rule parts of RFC 2445, whose name starts with `X-`, are accepted and ignored by the evaluation;
+- the RFC forbids the combination, such as `BYMONTHDAY` with `FREQ=WEEKLY`, `BYSETPOS` without another `BY…` rule part, or `COUNT` with `UNTIL`;
+- a number does not have the form the RFC defines: `BYHOUR=07` and `BYMONTHDAY=+01` are valid, but `BYHOUR=+7`, `BYHOUR=007`, `COUNT=+5` and `BYMONTH=January` are not;
 - the value includes the property name, as in `RRULE:FREQ=DAILY`, or is empty.
 
-The RFC 7529 `RSCALE` and `SKIP` rule parts are accepted with the `GREGORIAN` and `OMIT` values, which are the
-behavior of the library.
+The RFC 7529 `RSCALE` and `SKIP` rule parts are accepted with the `GREGORIAN` and `OMIT` values, which are the behavior of the library.
 
 ## The rule parts
 
@@ -96,20 +90,15 @@ Assert.Equal(
 ```
 <!-- endref -->
 
-An occurrence takes the components that the rule does not set from the start date: the time of every occurrence above is
-the time of `dtStart`, 09:00:00. The same goes for the fraction of a second, which a rule cannot express:
-`FREQ=DAILY;BYHOUR=9,10` from `08:15:30.5` gives `09:15:30.5` and `10:15:30.5`.
+An occurrence takes the components that the rule does not set from the start date: the time of every occurrence above is the time of `dtStart`, 09:00:00. The same goes for the fraction of a second, which a rule cannot express: `FREQ=DAILY;BYHOUR=9,10` from `08:15:30.5` gives `09:15:30.5` and `10:15:30.5`.
 
 A date that does not exist, such as February 30 or February 29 of a common year, is skipped.
 
 ## The start of the series
 
-The date passed to [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) is the start of the series, the `DTSTART` of the event, not the date to search
-from. `COUNT` counts the occurrences from it, and `INTERVAL` and the periods are aligned on it. Passing `DateTime.Now`
-starts a new series at every call, so a rule such as `FREQ=WEEKLY;INTERVAL=2;COUNT=10` would give other dates each time.
+The date passed to [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) is the start of the series, the `DTSTART` of the event, not the date to search from. `COUNT` counts the occurrences from it, and `INTERVAL` and the periods are aligned on it. Passing `DateTime.Now` starts a new series at every call, so a rule such as `FREQ=WEEKLY;INTERVAL=2;COUNT=10` would give other dates each time.
 
-To get the occurrences of a series that are after a given date, enumerate from the start of the series and skip the
-earlier ones:
+To get the occurrences of a series that are after a given date, enumerate from the start of the series and skip the earlier ones:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_Upcoming;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,8 +119,7 @@ Assert.Equal(
 ```
 <!-- endref -->
 
-[GetNextOccurrence](cref:Meziantou.Framework.Scheduling.RecurrenceRuleExtensions.GetNextOccurrence) returns the first occurrence, or `null` when the series has none. For the next occurrence after a
-date, filter the occurrences the same way:
+[GetNextOccurrence](cref:Meziantou.Framework.Scheduling.RecurrenceRuleExtensions.GetNextOccurrence) returns the first occurrence, or `null` when the series has none. For the next occurrence after a date, filter the occurrences the same way:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/RecurrenceRuleTests.cs;region=RecurrenceRule_NextOccurrence;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -154,8 +142,7 @@ Assert.Null(rule.GetNextOccurrences(dtStart).Where(occurrence => occurrence > af
 
 ## End the series
 
-`COUNT` ends the series after a number of occurrences, `UNTIL` after a date. A rule with neither never ends: [IsForever](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsForever)
-returns `true`.
+`COUNT` ends the series after a number of occurrences, `UNTIL` after a date. A rule with neither never ends: [IsForever](cref:Meziantou.Framework.Scheduling.RecurrenceRule.IsForever) returns `true`.
 
 `UNTIL` can be a date or a date-time:
 
@@ -179,14 +166,10 @@ returns `true`.
   ```
   <!-- endref -->
 
-- A floating date-time, `UNTIL=20240110T100000`, is a wall-clock time, like a date. Both give an [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) whose `Kind`
-  is `Unspecified`.
+- A floating date-time, `UNTIL=20240110T100000`, is a wall-clock time, like a date. Both give an [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) whose `Kind` is `Unspecified`.
 - A UTC date-time, `UNTIL=20240110T100000Z`, or one with an offset, is an instant: [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) is a `Utc` value.
 
-An instant bounds the occurrences of a start date whose `Kind` is `Utc` or `Local`, or of a `DateTimeOffset`, by
-instant; it bounds the occurrences of an `Unspecified` start date by wall clock. A wall-clock `UNTIL` always bounds them
-by wall clock. `UNTIL` has a precision of one second, so an occurrence within the second of `UNTIL`, such as one that
-takes the fraction of a second of the start date, is included.
+An instant bounds the occurrences of a start date whose `Kind` is `Utc` or `Local`, or of a `DateTimeOffset`, by instant; it bounds the occurrences of an `Unspecified` start date by wall clock. A wall-clock `UNTIL` always bounds them by wall clock. `UNTIL` has a precision of one second, so an occurrence within the second of `UNTIL`, such as one that takes the fraction of a second of the start date, is included.
 
 ## Modify a rule
 
@@ -218,18 +201,12 @@ Assert.Equal(
 | [WeekStart](cref:Meziantou.Framework.Scheduling.RecurrenceRule.WeekStart) | `WKST` |
 | [BySeconds](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySeconds), [ByMinutes](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMinutes), [ByHours](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByHours), [ByMonths](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonths), [ByMonthDays](cref:Meziantou.Framework.Scheduling.RecurrenceRule.ByMonthDays), [BySetPositions](cref:Meziantou.Framework.Scheduling.RecurrenceRule.BySetPositions) | The `BY…` rule parts |
 
-- [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both be set: setting one while the other has a value throws an
-  `InvalidOperationException`.
+- [Occurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Occurrences) and [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) cannot both be set: setting one while the other has a value throws an `InvalidOperationException`.
 - Setting [EndDate](cref:Meziantou.Framework.Scheduling.RecurrenceRule.EndDate) replaces a date with a date-time, which is an exact bound.
-- The values of the `BY…` lists are checked when the enumeration of the occurrences starts, which throws an
-  `InvalidOperationException` for a value such as `ByHours = [24]`.
+- The values of the `BY…` lists are checked when the enumeration of the occurrences starts, which throws an `InvalidOperationException` for a value such as `ByHours = [24]`.
 - The rule is read when the enumeration starts: changing it does not change an enumeration in progress.
 - `Text`, and `ToString`, write the rule with the invariant culture. The `X-` rule parts are written at the end.
 
 ## Weeks of the year
 
-`BYWEEKNO` numbers the weeks as RFC 5545 does: week 1 is the first week, starting on `WKST`, that has at least 4 days of
-the year. A `FREQ=YEARLY` rule with `BYWEEKNO` is evaluated on these week-numbering years, which can start at the end of
-December and end at the beginning of January, so `INTERVAL` and `BYSETPOS` apply to them:
-`FREQ=YEARLY;BYWEEKNO=1;BYSETPOS=-1` from January 1, 2024 gives January 7, 2024, January 5, 2025 and January 4, 2026.
-`BYMONTH`, `BYMONTHDAY` and `BYYEARDAY` still apply to the calendar date of each day.
+`BYWEEKNO` numbers the weeks as RFC 5545 does: week 1 is the first week, starting on `WKST`, that has at least 4 days of the year. A `FREQ=YEARLY` rule with `BYWEEKNO` is evaluated on these week-numbering years, which can start at the end of December and end at the beginning of January, so `INTERVAL` and `BYSETPOS` apply to them: `FREQ=YEARLY;BYWEEKNO=1;BYSETPOS=-1` from January 1, 2024 gives January 7, 2024, January 5, 2025 and January 4, 2026. `BYMONTH`, `BYMONTHDAY` and `BYYEARDAY` still apply to the calendar date of each day.

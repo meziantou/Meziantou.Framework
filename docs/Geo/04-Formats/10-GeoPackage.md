@@ -3,9 +3,7 @@ title: GeoPackage
 description: Read the feature tables of GeoPackage files, the SQLite format of GDAL, QGIS and ArcGIS, whole or one row at a time, and only the features of a region.
 ---
 
-[GeoPackage](https://www.geopackage.org/) is the SQLite database that GDAL, QGIS and ArcGIS use to store layers: each
-layer is a table of features, often with an R-tree spatial index. The reader is in the `Meziantou.Framework.Geo.GeoPackage`
-package, so that the main package does not depend on SQLite:
+[GeoPackage](https://www.geopackage.org/) is the SQLite database that GDAL, QGIS and ArcGIS use to store layers: each layer is a table of features, often with an R-tree spatial index. The reader is in the `Meziantou.Framework.Geo.GeoPackage` package, so that the main package does not depend on SQLite:
 
 ```shell
 dotnet add package Meziantou.Framework.Geo.GeoPackage
@@ -13,9 +11,7 @@ dotnet add package Meziantou.Framework.Geo.GeoPackage
 
 ## Read a table
 
-[GeoPackage.GetTables](cref:Meziantou.Framework.Geo.GeoPackage.GetTables) lists the feature tables of a file, and
-[GeoPackage.Read](cref:Meziantou.Framework.Geo.GeoPackage.Read) reads one. The table name can be omitted when the file
-has a single one:
+[GeoPackage.GetTables](cref:Meziantou.Framework.Geo.GeoPackage.GetTables) lists the feature tables of a file, and [GeoPackage.Read](cref:Meziantou.Framework.Geo.GeoPackage.Read) reads one. The table name can be omitted when the file has a single one:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.GeoPackage.Tests/GeoPackageTests.cs;region=GeoGeoPackage_Read;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,11 +30,7 @@ Both methods also take an open `SqliteConnection`, for a database in memory or a
 
 ## Read a large table or a region
 
-[GeoPackage.ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoPackage.ReadFeaturesAsync) returns the features one at a
-time, as SQLite reads the rows: only the row being read is in memory. Set
-[GeoPackageReaderOptions.Bounds](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.Bounds) to read only the features
-whose bounds intersect a box. When the table has an R-tree spatial index, as the tables GDAL writes have, the index finds
-the rows to read:
+[GeoPackage.ReadFeaturesAsync](cref:Meziantou.Framework.Geo.GeoPackage.ReadFeaturesAsync) returns the features one at a time, as SQLite reads the rows: only the row being read is in memory. Set [GeoPackageReaderOptions.Bounds](cref:Meziantou.Framework.Geo.GeoPackageReaderOptions.Bounds) to read only the features whose bounds intersect a box. When the table has an R-tree spatial index, as the tables GDAL writes have, the index finds the rows to read:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.GeoPackage.Tests/GeoPackageTests.cs;region=GeoGeoPackage_ReadFeaturesAsync;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -59,22 +51,13 @@ Assert.DoesNotContain("Tokyo", names);
 ```
 <!-- endref -->
 
-The features are kept whole: a feature that crosses the edge of the box is not cut. Cut them with
-[Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
+The features are kept whole: a feature that crosses the edge of the box is not cut. Cut them with [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip), see [geometry operations](../06-GeometryOperations.md).
 
 ## What the reader keeps
 
-- **Geometries**: the standard GeoPackage geometries, read as [WellKnownBinary](cref:Meziantou.Framework.Geo.WellKnownBinary)
-  reads them, with their altitudes and measures. An empty or `NULL` geometry gives a feature without
-  geometry. The extended geometries of GeoPackage extensions throw a `FormatException`.
-- **Identifier**: the [Id](cref:Meziantou.Framework.Geo.GeoFeature.Id) of a feature is the text of the primary key of
-  the table, such as `fid`.
-- **Properties**: the other columns, with the type their declared type gives: a `bool` for `BOOLEAN`, an `sbyte`,
-  `short`, `int` or `long` for `TINYINT`, `SMALLINT`, `MEDIUMINT` and `INTEGER`, a `float` for `FLOAT`, a `double` for
-  `DOUBLE` and `REAL`, a `string` for `TEXT`, a `DateOnly` for `DATE`, a `DateTimeOffset` for `DATETIME` and an array
-  of bytes for `BLOB`. A `NULL` value is not a property.
-- **Not kept**: the coordinate system of the table. The coordinates are expected to be longitudes and latitudes
-  (EPSG:4326), and are not converted otherwise.
+- **Geometries**: the standard GeoPackage geometries, read as [WellKnownBinary](cref:Meziantou.Framework.Geo.WellKnownBinary) reads them, with their altitudes and measures. An empty or `NULL` geometry gives a feature without geometry. The extended geometries of GeoPackage extensions throw a `FormatException`.
+- **Identifier**: the [Id](cref:Meziantou.Framework.Geo.GeoFeature.Id) of a feature is the text of the primary key of the table, such as `fid`.
+- **Properties**: the other columns, with the type their declared type gives: a `bool` for `BOOLEAN`, an `sbyte`, `short`, `int` or `long` for `TINYINT`, `SMALLINT`, `MEDIUMINT` and `INTEGER`, a `float` for `FLOAT`, a `double` for `DOUBLE` and `REAL`, a `string` for `TEXT`, a `DateOnly` for `DATE`, a `DateTimeOffset` for `DATETIME` and an array of bytes for `BLOB`. A `NULL` value is not a property.
+- **Not kept**: the coordinate system of the table. The coordinates are expected to be longitudes and latitudes (EPSG:4326), and are not converted otherwise.
 
-The reader opens the file in read-only mode and needs the native SQLite library of `Microsoft.Data.Sqlite`, with its
-R-tree module to read a region.
+The reader opens the file in read-only mode and needs the native SQLite library of `Microsoft.Data.Sqlite`, with its R-tree module to read a region.

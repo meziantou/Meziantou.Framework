@@ -26,21 +26,11 @@ options.CompressionMode = LogFileCompressionMode.Continuous;
 
 Choose according to how you read the current file:
 
-- [Continuous](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.Continuous) needs no extra disk space and never pauses the logging to compress a big file. But the compressed
-  stream is only completed when the file is rolled or when the provider is disposed, so while the application runs,
-  some tools cannot read the end of the current file.
-- [OnRoll](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.OnRoll) keeps the current file readable by the usual text tools. The compression runs on the thread that writes the
-  messages, so rolling a big file delays the next messages. When a file cannot be compressed, the plain text file is
-  kept. An existing compressed file is never overwritten: the name of a plain text file is not reused while its
-  compressed file exists, and when the compressed file appears anyway, for instance created by another process, the
-  plain text file is kept instead. The file being written when the application stops is not rolled, so it stays a
-  plain text file.
+- [Continuous](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.Continuous) needs no extra disk space and never pauses the logging to compress a big file. But the compressed stream is only completed when the file is rolled or when the provider is disposed, so while the application runs, some tools cannot read the end of the current file.
+- [OnRoll](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.OnRoll) keeps the current file readable by the usual text tools. The compression runs on the thread that writes the messages, so rolling a big file delays the next messages. When a file cannot be compressed, the plain text file is kept. An existing compressed file is never overwritten: the name of a plain text file is not reused while its compressed file exists, and when the compressed file appears anyway, for instance created by another process, the plain text file is kept instead. The file being written when the application stops is not rolled, so it stays a plain text file.
 
 ## Interactions with the other options
 
-- [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is ignored in [Continuous](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.Continuous) mode: appending to a compressed file would produce a file that most tools cannot
-  read entirely.
-- [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) is compared with the size of the file on disk, so it accounts for the compression. As the
-  compressed size is only known once the data is flushed, a file may be rolled slightly before the limit.
-- [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) counts the compressed files, whatever their algorithm. See
-  [Files, rolling and retention](03-FilesRollingAndRetention.md#keep-the-last-files).
+- [Append](cref:Meziantou.Extensions.Logging.FileLoggerOptions.Append) is ignored in [Continuous](cref:Meziantou.Extensions.Logging.LogFileCompressionMode.Continuous) mode: appending to a compressed file would produce a file that most tools cannot read entirely.
+- [MaxFileSizeInBytes](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxFileSizeInBytes) is compared with the size of the file on disk, so it accounts for the compression. As the compressed size is only known once the data is flushed, a file may be rolled slightly before the limit.
+- [MaxRetainedFiles](cref:Meziantou.Extensions.Logging.FileLoggerOptions.MaxRetainedFiles) counts the compressed files, whatever their algorithm. See [Files, rolling and retention](03-FilesRollingAndRetention.md#keep-the-last-files).

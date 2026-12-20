@@ -32,14 +32,10 @@ Assert.True(File.Exists(Path.Combine(destination, "sub/dir1/file1.txt")));
 ```
 <!-- endref -->
 
-- [RarFile.OpenRead](cref:Meziantou.Framework.Compression.RarFile.OpenRead) finds the other volumes of a multi-volume
-  archive next to the first one, named `name.part1.rar`, `name.part2.rar`, ... or `name.rar`, `name.r00`, `name.r01`, ...
+- [RarFile.OpenRead](cref:Meziantou.Framework.Compression.RarFile.OpenRead) finds the other volumes of a multi-volume archive next to the first one, named `name.part1.rar`, `name.part2.rar`, ... or `name.rar`, `name.r00`, `name.r01`, ...
 - A self-extracting archive (an executable followed by the archive) is read as an archive.
-- Entries are files, directories, symbolic links ([LinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.LinkTarget)),
-  hard links and file copies ([HardLinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.HardLinkTarget)). The old
-  versions of a file that RAR keeps with `-ver` are named `name;1`, `name;2`, ...
-- The entries of a solid archive are compressed together: read them in the order of the archive, as `ExtractToDirectory`
-  does.
+- Entries are files, directories, symbolic links ([LinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.LinkTarget)), hard links and file copies ([HardLinkTarget](cref:Meziantou.Framework.Compression.ArchiveEntry.HardLinkTarget)). The old versions of a file that RAR keeps with `-ver` are named `name;1`, `name;2`, ...
+- The entries of a solid archive are compressed together: read them in the order of the archive, as `ExtractToDirectory` does.
 
 ## Encrypted archives
 
@@ -58,13 +54,10 @@ foreach (var entry in archive.Entries)
 ```
 <!-- endref -->
 
-RAR5 archives check the password when an entry is opened, or when the archive is opened if its headers are encrypted.
-RAR 4 archives cannot check it: a wrong password is detected at the end of the content of an entry, from its CRC.
-Both throw an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException).
+RAR5 archives check the password when an entry is opened, or when the archive is opened if its headers are encrypted. RAR 4 archives cannot check it: a wrong password is detected at the end of the content of an entry, from its CRC. Both throw an [ArchivePasswordException](cref:Meziantou.Framework.Compression.ArchivePasswordException).
 
 ## Limits
 
 - Creating RAR archives is not supported: the RAR compression format is proprietary.
-- The archives of RAR 1.5 and the encryption of RAR 2.0 throw a `NotSupportedException`, as the RAR 2.9 archives whose
-  filters are not one of the standard filters of WinRAR.
+- The archives of RAR 1.5 and the encryption of RAR 2.0 throw a `NotSupportedException`, as the RAR 2.9 archives whose filters are not one of the standard filters of WinRAR.
 - The NTFS streams, the access lists and the recovery records are ignored.

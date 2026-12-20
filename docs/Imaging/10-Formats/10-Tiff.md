@@ -3,9 +3,7 @@ title: TIFF and BigTIFF
 description: Read and write TIFF documents of one or several pages, compressed without loss, as JPEG or as bilevel scans.
 ---
 
-TIFF is the format of scanned documents, multi-page files and imaging pipelines. [TiffEncoder](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder) writes every page without
-loss by default, compressed with Deflate, in a layout that follows the pixel format. **It needs a seekable
-destination**, except for a page that is not compressed.
+TIFF is the format of scanned documents, multi-page files and imaging pipelines. [TiffEncoder](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder) writes every page without loss by default, compressed with Deflate, in a layout that follows the pixel format. **It needs a seekable destination**, except for a page that is not compressed.
 
 ## What is read and written
 
@@ -17,14 +15,11 @@ destination**, except for a page that is not compressed.
 | Metadata | Resolution, orientation, ICC profile, XMP | The same |
 | Reduced size | The reduced-resolution images of the first page (pyramids) | - |
 
-[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) reads the first page. Floating-point pages load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) (16 bits) or [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), and gray ones as [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf),
-[LaHalf](cref:Meziantou.Framework.Imaging.LaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat). The encoder writes a floating-point image whose pixels are gray as
-one sample (two with alpha).
+[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) reads the first page. Floating-point pages load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) (16 bits) or [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), and gray ones as [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat). The encoder writes a floating-point image whose pixels are gray as one sample (two with alpha).
 
 ## Write a document of several pages
 
-A document is an [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) of pages, whose sizes and pixel formats may differ. [Image.Save](cref:Meziantou.Framework.Imaging.Image.Save) writes a document of
-one page:
+A document is an [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) of pages, whose sizes and pixel formats may differ. [Image.Save](cref:Meziantou.Framework.Imaging.Image.Save) writes a document of one page:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_TiffPages;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,14 +46,11 @@ public static Size WriteAndReadTiffDocument(string inputPath, string documentPat
 ```
 <!-- endref -->
 
-Loading a collection reads the structure of the document only; a page is decoded when you call [Decode](cref:Meziantou.Framework.Imaging.ImageCollectionEntry.Decode). See
-[Pages and representations](../04-Concepts/03-PagesAndRepresentations.md). An animated image is rejected: the pages of a
-document are not animation frames.
+Loading a collection reads the structure of the document only; a page is decoded when you call [Decode](cref:Meziantou.Framework.Imaging.ImageCollectionEntry.Decode). See [Pages and representations](../04-Concepts/03-PagesAndRepresentations.md). An animated image is rejected: the pages of a document are not animation frames.
 
 ## Save a scanned document
 
-A bilevel page stores one bit per pixel, which the CCITT compressions of fax machines code compactly; Group 4 is the
-smallest. Every pixel must be opaque and exactly black or exactly white, so binarize the scan first:
+A bilevel page stores one bit per pixel, which the CCITT compressions of fax machines code compactly; Group 4 is the smallest. Every pixel must be opaque and exactly black or exactly white, so binarize the scan first:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Threshold;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -84,10 +76,7 @@ See [Binarization](../06-Processing/09-Binarization.md). A bilevel page loads ba
 
 ## Write separate planes
 
-By default, the samples of a pixel are stored side by side (chunky, `PlanarConfiguration` 1). [SeparatePlanes](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder.SeparatePlanes) stores
-each sample in a plane of its own (`PlanarConfiguration` 2): the strips or tiles of the red samples, then those of the
-green, blue and alpha samples (or the cyan, magenta, yellow and black inks). Some imaging pipelines expect this layout,
-and it can compress better, because each plane is predicted and compressed on its own:
+By default, the samples of a pixel are stored side by side (chunky, `PlanarConfiguration` 1). [SeparatePlanes](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder.SeparatePlanes) stores each sample in a plane of its own (`PlanarConfiguration` 2): the strips or tiles of the red samples, then those of the green, blue and alpha samples (or the cyan, magenta, yellow and black inks). Some imaging pipelines expect this layout, and it can compress better, because each plane is predicted and compressed on its own:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_TiffSeparatePlanes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,33 +91,20 @@ public static void SaveTiffInSeparatePlanes(string inputPath, string tiffPath)
 ```
 <!-- endref -->
 
-Every layout, compression (but [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg)), predictor, strip and tile setting works with separate planes, in single-page saves and in
-documents. A page of one sample per pixel (gray, bilevel, palette) has a single plane: it is the same file either way,
-and is written as chunky, which more readers accept.
+Every layout, compression (but [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg)), predictor, strip and tile setting works with separate planes, in single-page saves and in documents. A page of one sample per pixel (gray, bilevel, palette) has a single plane: it is the same file either way, and is written as chunky, which more readers accept.
 
 ## Write to a stream that cannot seek
 
-A directory stores the offsets of the strips it describes, so the directory of a compressed page is written after its
-strips, and the pointer to it is patched afterward: a compressed page needs a seekable destination. The strips of an
-uncompressed page ([None](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.None)) have known lengths, so its directory is written before them and nothing is patched: a
-one-page uncompressed document is written forward only, to any stream, such as a network stream or the body of an HTTP
-response. A document of several pages links each directory to the next one, so it still needs a seekable destination.
+A directory stores the offsets of the strips it describes, so the directory of a compressed page is written after its strips, and the pointer to it is patched afterward: a compressed page needs a seekable destination. The strips of an uncompressed page ([None](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.None)) have known lengths, so its directory is written before them and nothing is patched: a one-page uncompressed document is written forward only, to any stream, such as a network stream or the body of an HTTP response. A document of several pages links each directory to the next one, so it still needs a seekable destination.
 
 ## Pyramids
 
-A large image is often stored with reduced-resolution versions of itself, so that a viewer can show it at any zoom
-level: a Cloud Optimized GeoTIFF file stores them after the image (overviews), and slide scanners, OME-TIFF and libvips
-store them in its `SubIFDs` tag. [ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) reads the smallest of them that is still at least the target
-size, and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) the one at that scale, without reading the full image:
+A large image is often stored with reduced-resolution versions of itself, so that a viewer can show it at any zoom level: a Cloud Optimized GeoTIFF file stores them after the image (overviews), and slide scanners, OME-TIFF and libvips store them in its `SubIFDs` tag. [ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) reads the smallest of them that is still at least the target size, and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) the one at that scale, without reading the full image:
 
-- An image is used when it is marked as a reduced-resolution image (`NewSubfileType` bit 0, or `SubfileType` 2) and not
-  as a transparency mask, its size is the size of the page divided by a power of two (rounded down or up), and its pixels
-  have the format and the color model of the page. The other images, those that cannot be read and those beyond the
-  [resource limits](cref:Meziantou.Framework.Imaging.ImageResourceLimits), are ignored.
+- An image is used when it is marked as a reduced-resolution image (`NewSubfileType` bit 0, or `SubfileType` 2) and not as a transparency mask, its size is the size of the page divided by a power of two (rounded down or up), and its pixels have the format and the color model of the page. The other images, those that cannot be read and those beyond the [resource limits](cref:Meziantou.Framework.Imaging.ImageResourceLimits), are ignored.
 - The image has the size of the reduced-resolution image and the metadata of the page (orientation, color profile).
 - A [Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) is in pixels of the full page: the image holds the pixels of the reduced-resolution image that cover it.
-- [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reports the size of the page. An [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) lists every image of the file, the reduced-resolution
-  ones included, and decodes each at full resolution.
+- [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reports the size of the page. An [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) lists every image of the file, the reduced-resolution ones included, and decodes each at full resolution.
 
 See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
 
@@ -150,62 +126,24 @@ See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a
 
 ## Exact or rejected
 
-[TiffEncoder](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder) has no background color, no bit-depth reduction and no color reduction: the bilevel and palette layouts
-store a page exactly or reject it with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) before anything of the page is written.
+[TiffEncoder](cref:Meziantou.Framework.Imaging.Formats.TiffEncoder) has no background color, no bit-depth reduction and no color reduction: the bilevel and palette layouts store a page exactly or reject it with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) before anything of the page is written.
 
-- [Bilevel](cref:Meziantou.Framework.Imaging.Formats.TiffPixelLayout.Bilevel) rejects a pixel that is not opaque and exactly black or white; [Indexed](cref:Meziantou.Framework.Imaging.Formats.TiffPixelLayout.Indexed) rejects a page with more than 256
-  colors or a pixel that is not opaque.
-- The CCITT compressions require `PixelLayout = Bilevel`, and [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg) requires [Auto](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Auto): another combination throws an
-  `ArgumentException`. So does horizontal differencing with another compression than Deflate or LZW or another
-  layout than `Auto`, a tile size without the other one, and tiles or separate planes with [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg).
-- [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg) is the only lossy compression. It stores 8-bit samples without alpha: a 16-bit pixel format or a pixel that is
-  not opaque is rejected.
+- [Bilevel](cref:Meziantou.Framework.Imaging.Formats.TiffPixelLayout.Bilevel) rejects a pixel that is not opaque and exactly black or white; [Indexed](cref:Meziantou.Framework.Imaging.Formats.TiffPixelLayout.Indexed) rejects a page with more than 256 colors or a pixel that is not opaque.
+- The CCITT compressions require `PixelLayout = Bilevel`, and [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg) requires [Auto](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Auto): another combination throws an `ArgumentException`. So does horizontal differencing with another compression than Deflate or LZW or another layout than `Auto`, a tile size without the other one, and tiles or separate planes with [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg).
+- [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg) is the only lossy compression. It stores 8-bit samples without alpha: a 16-bit pixel format or a pixel that is not opaque is rejected.
 
 ## Pitfalls
 
-- The destination must be seekable, unless the document is one uncompressed page: a directory stores the offsets of the
-  strips or tiles it describes, which are only known once they are compressed. A non-seekable stream is rejected before
-  anything is written; paths are always seekable.
+- The destination must be seekable, unless the document is one uncompressed page: a directory stores the offsets of the strips or tiles it describes, which are only known once they are compressed. A non-seekable stream is rejected before anything is written; paths are always seekable.
 - EXIF blocks and text entries are not written: they follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
-- Floating-point pages are written as 32-bit floats with `PixelLayout = Auto` and any compression but [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg). A
-  floating-point page without an ICC profile is read as linear light, so the image must be labeled
-  [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear) (the label of a new floating-point image), be described by a linear CICP description of BT.709 primaries, or have an ICC
-  profile. See
-  [Pixel formats](../04-Concepts/05-PixelFormats.md).
-- CMYK pages without alpha load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with `Image.Load<Cmyk32>`, and CMYK images are written
-  as separated pages (`PhotometricInterpretation` 5, `InkSet` 1) with `PixelLayout = Auto` and a lossless compression.
-  An untyped load, and a page with alpha, need [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts the page to RGB.
-  See [Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images).
-- Associated (premultiplied) alpha (`ExtraSamples` 1) is rejected with an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), as an unspecified extra sample (0) and more than one extra
-  sample are: only unassociated alpha (2) is read.
-- Horizontal differencing (`Predictor` 2) of floating-point samples, which `tiffcp -c lzw:2` writes for them, is rejected
-  the same way: only the floating-point predictor (3) is read for these samples.
-- CIE L\*a\*b\* pages (`CIELab`, `ITULab`, and 8-bit `ICCLab`) load only with
-  [ImageDecodeOptions.CieLabConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CieLabConversion), which converts their colors, relative to the
-  `WhitePoint` of the page (D50 without one), to an RGB profile, sRGB by default. Colors outside its gamut are
-  clipped or mapped, as [CieLabConversionOptions.Transform](cref:Meziantou.Framework.Imaging.CieLabConversionOptions.Transform) says. Identification reports
-  [ImageColorModel.CieLab](cref:Meziantou.Framework.Imaging.ImageColorModel.CieLab). A page that stores only the lightness (one sample, and an optional alpha sample) has
-  neutral colors: a\* and b\* are 0. The samples of `ITULab` (TIFF-FX, RFC 2301) cover the ranges of its `Decode` tag, by
-  default 0 to 100 for L\*, -85 to 85 for a\* and -75 to 125 for b\*; they are read uncompressed, with the lossless
-  compressions, or with JPEG compression, whose components are the samples. 16-bit `ICCLab` pages are rejected: the
-  versions of the ICC specification encode them differently.
-- Old-style JPEG pages (TIFF 6.0 compression 6) are read as libtiff reads them: with the header of
-  `JPEGInterchangeFormat` or with the tables of the `JPEGQTables`, `JPEGDCTables` and `JPEGACTables` tags, each strip or
-  tile is decoded as a JPEG datastream of its own. Only the baseline process is read, with 8-bit or 12-bit samples (12-bit
-  samples are decoded scaled to 16 bits, as with JPEG compression); the lossless process and separate planes with an
-  interchange format are rejected.
-- YCbCr data in separate planes is read uncompressed or with the lossless compressions. The blocks of the chroma planes
-  of subsampled data cover the area of the luma blocks with one sample for each `YCbCrSubSampling` group of pixels, as
-  TIFF 6.0 describes them, and their samples are replicated over the group, as for chunky data. libtiff does not read
-  subsampled planes. JPEG-compressed planes are rejected.
+- Floating-point pages are written as 32-bit floats with `PixelLayout = Auto` and any compression but [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg). A floating-point page without an ICC profile is read as linear light, so the image must be labeled [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear) (the label of a new floating-point image), be described by a linear CICP description of BT.709 primaries, or have an ICC profile. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
+- CMYK pages without alpha load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with `Image.Load<Cmyk32>`, and CMYK images are written as separated pages (`PhotometricInterpretation` 5, `InkSet` 1) with `PixelLayout = Auto` and a lossless compression. An untyped load, and a page with alpha, need [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts the page to RGB. See [Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images).
+- Associated (premultiplied) alpha (`ExtraSamples` 1) is rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), as an unspecified extra sample (0) and more than one extra sample are: only unassociated alpha (2) is read.
+- Horizontal differencing (`Predictor` 2) of floating-point samples, which `tiffcp -c lzw:2` writes for them, is rejected the same way: only the floating-point predictor (3) is read for these samples.
+- CIE L\*a\*b\* pages (`CIELab`, `ITULab`, and 8-bit `ICCLab`) load only with [ImageDecodeOptions.CieLabConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CieLabConversion), which converts their colors, relative to the `WhitePoint` of the page (D50 without one), to an RGB profile, sRGB by default. Colors outside its gamut are clipped or mapped, as [CieLabConversionOptions.Transform](cref:Meziantou.Framework.Imaging.CieLabConversionOptions.Transform) says. Identification reports [ImageColorModel.CieLab](cref:Meziantou.Framework.Imaging.ImageColorModel.CieLab). A page that stores only the lightness (one sample, and an optional alpha sample) has neutral colors: a\* and b\* are 0. The samples of `ITULab` (TIFF-FX, RFC 2301) cover the ranges of its `Decode` tag, by default 0 to 100 for L\*, -85 to 85 for a\* and -75 to 125 for b\*; they are read uncompressed, with the lossless compressions, or with JPEG compression, whose components are the samples. 16-bit `ICCLab` pages are rejected: the versions of the ICC specification encode them differently.
+- Old-style JPEG pages (TIFF 6.0 compression 6) are read as libtiff reads them: with the header of `JPEGInterchangeFormat` or with the tables of the `JPEGQTables`, `JPEGDCTables` and `JPEGACTables` tags, each strip or tile is decoded as a JPEG datastream of its own. Only the baseline process is read, with 8-bit or 12-bit samples (12-bit samples are decoded scaled to 16 bits, as with JPEG compression); the lossless process and separate planes with an interchange format are rejected.
+- YCbCr data in separate planes is read uncompressed or with the lossless compressions. The blocks of the chroma planes of subsampled data cover the area of the luma blocks with one sample for each `YCbCrSubSampling` group of pixels, as TIFF 6.0 describes them, and their samples are replicated over the group, as for chunky data. libtiff does not read subsampled planes. JPEG-compressed planes are rejected.
 - The orientation of a page is reported, never applied: call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient).
-- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) reads only the strips or the tiles that an area meets, each one
-  whole: a page of one strip is still decompressed whole, so write large pages with tiles for viewports. See
-  [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
-- 64-bit floating-point samples are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Compressed data is never repaired: a damaged strip is an
-  [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException), never a page completed with white.
-- Some writers store one `BitsPerSample` value for all the samples, extra values, or no byte counts for a page of one
-  uncompressed strip. These files are rejected by default; the
-  [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) reads them the way
-  libtiff and Apple ImageIO do.
+- [ImageDecodeOptions.Region](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Region) reads only the strips or the tiles that an area meets, each one whole: a page of one strip is still decompressed whole, so write large pages with tiles for viewports. See [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
+- 64-bit floating-point samples are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Compressed data is never repaired: a damaged strip is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException), never a page completed with white.
+- Some writers store one `BitsPerSample` value for all the samples, extra values, or no byte counts for a page of one uncompressed strip. These files are rejected by default; the [lenient decoding](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) reads them the way libtiff and Apple ImageIO do.

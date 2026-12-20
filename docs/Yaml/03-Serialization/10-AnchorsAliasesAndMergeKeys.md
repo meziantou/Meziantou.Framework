@@ -3,8 +3,7 @@ title: Anchors, aliases and merge keys
 description: Write shared and cyclic references as anchors and aliases, read aliases back as the same object, and merge mappings with <<.
 ---
 
-YAML can name a node with an anchor (`&name`) and repeat it with an alias (`*name`). The serializer uses them for
-shared references when [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) asks for it. The examples of this page use this model:
+YAML can name a node with an anchor (`&name`) and repeat it with an alias (`*name`). The serializer uses them for shared references when [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) asks for it. The examples of this page use this model:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlReferenceHandlingTests.cs;region=YamlReferenceHandling_Model;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -26,8 +25,7 @@ internal sealed class Section
 
 ## Write shared references
 
-By default, an object referenced twice is written twice, and a cycle fails when it reaches [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth).
-[ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) changes this:
+By default, an object referenced twice is written twice, and a cycle fails when it reaches [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth). [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) changes this:
 
 | Value | Behavior |
 | --- | --- |
@@ -54,19 +52,13 @@ Assert.Same(config!.First, config.Second);
 ```
 <!-- endref -->
 
-[PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal) gives the more readable output. To find the shared objects, it serializes the value twice: the first
-pass only collects the references, and its output is discarded. The serialization callbacks still run once per object,
-but converters run in both passes: a converter with side effects can check [YamlWriter.IsCollectingReferences](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.IsCollectingReferences), which is
-`true` during the first pass.
+[PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal) gives the more readable output. To find the shared objects, it serializes the value twice: the first pass only collects the references, and its output is discarded. The serialization callbacks still run once per object, but converters run in both passes: a converter with side effects can check [YamlWriter.IsCollectingReferences](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.IsCollectingReferences), which is `true` during the first pass.
 
-A cycle can go through objects, dictionaries, lists, sets, arrays, queues, stacks and concurrent collections. A value that
-is created from its content cannot be read back when its content refers to it: an immutable or frozen collection, or
-an object whose constructor receives the value.
+A cycle can go through objects, dictionaries, lists, sets, arrays, queues, stacks and concurrent collections. A value that is created from its content cannot be read back when its content refers to it: an immutable or frozen collection, or an object whose constructor receives the value.
 
 ## Read aliases
 
-Reading an alias requires [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve) or [PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal). The alias then gives the same
-instance as its anchor:
+Reading an alias requires [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve) or [PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal). The alias then gives the same instance as its anchor:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlReferenceHandlingTests.cs;region=YamlReferenceHandling_Aliases;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -84,15 +76,11 @@ Assert.Same(config!.First, config.Second);
 
 A document can use the same anchor several times: an alias refers to the last node before it that has this anchor.
 
-With the default [None](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.None), a document that contains an alias throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) that says that aliases need
-[ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve). An anchor without alias is always accepted. To reject documents that use anchors
-or aliases at all, see [Reading untrusted YAML](../09-UntrustedInput.md).
+With the default [None](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.None), a document that contains an alias throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) that says that aliases need [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve). An anchor without alias is always accepted. To reject documents that use anchors or aliases at all, see [Reading untrusted YAML](../09-UntrustedInput.md).
 
 ## Merge keys
 
-A merge key (`<<`) copies the entries of other mappings into the current one. Its value is a mapping, an alias to a
-mapping, or a sequence of them. The keys of the mapping itself win over the merged ones, and in a sequence the first
-mappings win over the next ones:
+A merge key (`<<`) copies the entries of other mappings into the current one. Its value is a mapping, an alias to a mapping, or a sequence of them. The keys of the mapping itself win over the merged ones, and in a sequence the first mappings win over the next ones:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlReferenceHandlingTests.cs;region=YamlReferenceHandling_MergeKeys;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -129,9 +117,6 @@ Assert.Equal(2, config["prod"]["retries"]);
 <!-- endref -->
 
 - As for any alias, a merged alias requires [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve) or [PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal).
-- An alias merges the entries of the anchored mapping as written in the document, whatever type that mapping was read
-  into.
-- Merge keys belong to the [Core](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Core) and [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) [schemas](11-Schemas.md); with the [Json](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Json) and [Failsafe](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Failsafe) schemas, `<<`
-  is an ordinary key.
-- Merge keys apply to objects and to dictionaries, whatever the type of their keys: the keys of a merged mapping are
-  read like the other keys of the dictionary, such as `<<: {1: 2}` for a `Dictionary<int, int>`.
+- An alias merges the entries of the anchored mapping as written in the document, whatever type that mapping was read into.
+- Merge keys belong to the [Core](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Core) and [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) [schemas](11-Schemas.md); with the [Json](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Json) and [Failsafe](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Failsafe) schemas, `<<` is an ordinary key.
+- Merge keys apply to objects and to dictionaries, whatever the type of their keys: the keys of a merged mapping are read like the other keys of the dictionary, such as `<<: {1: 2}` for a `Dictionary<int, int>`.

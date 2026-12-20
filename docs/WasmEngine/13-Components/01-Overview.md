@@ -3,15 +3,9 @@ title: Overview
 description: Compile, instantiate and call WebAssembly components, and convert their values to and from .NET.
 ---
 
-A component ([component model](https://github.com/WebAssembly/component-model)) wraps core WebAssembly modules behind
-typed interfaces: its functions take and return strings, lists, records, variants, resources and streams instead of
-numbers and pointers. The canonical ABI converts these values between the memories of the modules and .NET. Toolchains
-such as `cargo component`, `wasm-tools component new`, `jco` and `componentize-py` produce components, and the programs
-of WASI 0.2 and 0.3 are components (see [WASI components](../12-Wasi/04-Components.md)).
+A component ([component model](https://github.com/WebAssembly/component-model)) wraps core WebAssembly modules behind typed interfaces: its functions take and return strings, lists, records, variants, resources and streams instead of numbers and pointers. The canonical ABI converts these values between the memories of the modules and .NET. Toolchains such as `cargo component`, `wasm-tools component new`, `jco` and `componentize-py` produce components, and the programs of WASI 0.2 and 0.3 are components (see [WASI components](../12-Wasi/04-Components.md)).
 
-Compile a component with [CompileComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.CompileComponent),
-instantiate it in a store with [InstantiateComponent](cref:Meziantou.Framework.WasmEngine.WasmStore.InstantiateComponent),
-and call its exported functions:
+Compile a component with [CompileComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.CompileComponent), instantiate it in a store with [InstantiateComponent](cref:Meziantou.Framework.WasmEngine.WasmStore.InstantiateComponent), and call its exported functions:
 
 <!-- ref:../../../tests/Meziantou.Framework.WasmEngine.Tests/WasmComponentTests.cs;region=Component_GettingStarted;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -53,34 +47,19 @@ Assert.Equal("Hello, World", result?.AsString());
 ```
 <!-- endref -->
 
-- [WatToWasm](cref:Meziantou.Framework.WasmEngine.WasmRuntime.WatToWasm) converts the text format of a component, as
-  well as of a module. [IsComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.IsComponent) tells a component
-  from a module by its preamble.
-- [Imports](cref:Meziantou.Framework.WasmEngine.Components.WasmComponent.Imports) and
-  [Exports](cref:Meziantou.Framework.WasmEngine.Components.WasmComponent.Exports) list the names and the kinds of the
-  imports and exports of a component.
-- [GetFunction](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.GetFunction) finds an exported
-  function, or a function of an exported instance (an interface) as `interface#function`, such as
-  `wasi:cli/run@0.2.0#run`. [GetInstance](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.GetInstance)
-  returns an exported instance.
+- [WatToWasm](cref:Meziantou.Framework.WasmEngine.WasmRuntime.WatToWasm) converts the text format of a component, as well as of a module. [IsComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.IsComponent) tells a component from a module by its preamble.
+- [Imports](cref:Meziantou.Framework.WasmEngine.Components.WasmComponent.Imports) and [Exports](cref:Meziantou.Framework.WasmEngine.Components.WasmComponent.Exports) list the names and the kinds of the imports and exports of a component.
+- [GetFunction](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.GetFunction) finds an exported function, or a function of an exported instance (an interface) as `interface#function`, such as `wasi:cli/run@0.2.0#run`. [GetInstance](cref:Meziantou.Framework.WasmEngine.Components.WasmComponentInstance.GetInstance) returns an exported instance.
 
 ## Validation
 
-[CompileComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.CompileComponent) validates the component, and
-throws a [WasmCompileException](cref:Meziantou.Framework.WasmEngine.WasmCompileException) when it is not valid. It
-checks:
+[CompileComponent](cref:Meziantou.Framework.WasmEngine.WasmRuntime.CompileComponent) validates the component, and throws a [WasmCompileException](cref:Meziantou.Framework.WasmEngine.WasmCompileException) when it is not valid. It checks:
 
-- The indices, and the types of the definitions: the instantiations of the nested components and modules get
-  arguments of the types of their imports, and the canonical definitions match the types of their core functions.
-- The names of the imports and the exports: kebab case, interface names and their versions (`@0.2.0`,
-  `version-suffix`), the `[constructor]`, `[method]` and `[static]` functions of the resources, and their uniqueness
-  (`foo-bar` and `FOOBAR` are the same name).
-- The resource types: each resource type definition, each instantiation and each import of an instance type creates new
-  resource types, which are not interchangeable.
-- The canonical options: a function that passes strings or lists needs `memory`, and `realloc` when the strings or the
-  lists go into the component.
-- The names of the types: the types of the functions of the imports and the exports must be imported or exported (the
-  users of the component name them). Export the types that the exported functions use:
+- The indices, and the types of the definitions: the instantiations of the nested components and modules get arguments of the types of their imports, and the canonical definitions match the types of their core functions.
+- The names of the imports and the exports: kebab case, interface names and their versions (`@0.2.0`, `version-suffix`), the `[constructor]`, `[method]` and `[static]` functions of the resources, and their uniqueness (`foo-bar` and `FOOBAR` are the same name).
+- The resource types: each resource type definition, each instantiation and each import of an instance type creates new resource types, which are not interchangeable.
+- The canonical options: a function that passes strings or lists needs `memory`, and `realloc` when the strings or the lists go into the component.
+- The names of the types: the types of the functions of the imports and the exports must be imported or exported (the users of the component name them). Export the types that the exported functions use:
 
 <!-- ref:../../../tests/Meziantou.Framework.WasmEngine.Tests/WasmComponentTests.cs;region=Component_Validation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -115,14 +94,11 @@ Assert.Equal(["point", "f"], component.Exports.Select(export => export.Name));
 ```
 <!-- endref -->
 
-The host does not need to define the type imports that are equal to a type of the component (`(type (eq $t))`): they
-are the types that the component declares. The values and the start definitions of the component model are not
-supported: a component that has them does not compile.
+The host does not need to define the type imports that are equal to a type of the component (`(type (eq $t))`): they are the types that the component declares. The values and the start definitions of the component model are not supported: a component that has them does not compile.
 
 ## Values
 
-A [ComponentValue](cref:Meziantou.Framework.WasmEngine.Components.ComponentValue) is a value of the component model.
-Create the arguments with its `From*` methods, and read the results with its `As*` methods:
+A [ComponentValue](cref:Meziantou.Framework.WasmEngine.Components.ComponentValue) is a value of the component model. Create the arguments with its `From*` methods, and read the results with its `As*` methods:
 
 | Type of the component model | Create | Read |
 | --- | --- | --- |
@@ -138,27 +114,20 @@ Create the arguments with its `From*` methods, and read the results with its `As
 | `own<T>`, `borrow<T>` | `FromResource` | `AsResource` (see [Resources](03-Resources.md)) |
 | `stream<T>`, `future<T>` | the writers of the host (see [Asynchronous functions and streams](04-Concurrency.md)) | `AsStreamReader`, `AsFutureReader` |
 
-A value that does not match the type of the parameter (a string for a `u32`, an unknown case) throws a
-[WasmTypeMismatchException](cref:Meziantou.Framework.WasmEngine.WasmTypeMismatchException).
+A value that does not match the type of the parameter (a string for a `u32`, an unknown case) throws a [WasmTypeMismatchException](cref:Meziantou.Framework.WasmEngine.WasmTypeMismatchException).
 
 ## Traps
 
-A trap of a component, or of the canonical ABI (an invalid string, a pointer out of the bounds of the memory, an
-unknown handle), throws a [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException). After a call
-fails, the components of the store cannot be called anymore: their state is unknown. Create a new store to run them
-again.
+A trap of a component, or of the canonical ABI (an invalid string, a pointer out of the bounds of the memory, an unknown handle), throws a [WasmTrapException](cref:Meziantou.Framework.WasmEngine.WasmTrapException). After a call fails, the components of the store cannot be called anymore: their state is unknown. Create a new store to run them again.
 
 ## Pages
 
 - [Host functions](02-HostFunctions.md): give .NET functions and interfaces to the imports of a component.
 - [Resources](03-Resources.md): give .NET objects to the components as resources, and release them.
-- [Asynchronous functions and streams](04-Concurrency.md): the asynchronous functions of the host, the streams, the
-  futures, and the threads of the components.
+- [Asynchronous functions and streams](04-Concurrency.md): the asynchronous functions of the host, the streams, the futures, and the threads of the components.
 - [Conformance](05-Conformance.md): the pass rate of the tests of the component model.
 
 ## Limitations
 
 - The value definitions and the start definitions (gated features of the component model) are not supported.
-- The asynchronous functions and the threads of the components run on threads of the operating system: they are not
-  supported on the browser (WebAssembly), where they throw a `PlatformNotSupportedException`. The synchronous functions
-  are supported everywhere.
+- The asynchronous functions and the threads of the components run on threads of the operating system: they are not supported on the browser (WebAssembly), where they throw a `PlatformNotSupportedException`. The synchronous functions are supported everywhere.

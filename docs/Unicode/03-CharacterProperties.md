@@ -5,8 +5,7 @@ description: Read the properties of a code point (category, classes, case mappin
 
 ## Read a property
 
-[UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties) gives the properties that text processing needs. Every method takes a code point as an `int` and
-never allocates: the value is read from a table.
+[UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties) gives the properties that text processing needs. Every method takes a code point as an `int` and never allocates: the value is read from a table.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_Properties;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,18 +42,13 @@ Assert.Equal([new UnicodeRange('0', '9'), new UnicodeRange('A', 'F'), new Unicod
 | Case | [ToSimpleLowercase](cref:Meziantou.Framework.UnicodeProperties.ToSimpleLowercase), [ToSimpleUppercase](cref:Meziantou.Framework.UnicodeProperties.ToSimpleUppercase), [ToSimpleTitlecase](cref:Meziantou.Framework.UnicodeProperties.ToSimpleTitlecase), [ToSimpleCaseFold](cref:Meziantou.Framework.UnicodeProperties.ToSimpleCaseFold), [GetLowercaseMapping](cref:Meziantou.Framework.UnicodeProperties.GetLowercaseMapping), [GetUppercaseMapping](cref:Meziantou.Framework.UnicodeProperties.GetUppercaseMapping), [GetTitlecaseMapping](cref:Meziantou.Framework.UnicodeProperties.GetTitlecaseMapping), [IsCased](cref:Meziantou.Framework.UnicodeProperties.IsCased), [IsCaseIgnorable](cref:Meziantou.Framework.UnicodeProperties.IsCaseIgnorable), [IsSoftDotted](cref:Meziantou.Framework.UnicodeProperties.IsSoftDotted) |
 | Binary properties | [HasBinaryProperty](cref:Meziantou.Framework.UnicodeProperties.HasBinaryProperty), [GetBinaryPropertyRanges](cref:Meziantou.Framework.UnicodeProperties.GetBinaryPropertyRanges) |
 
-- [HasBinaryProperty](cref:Meziantou.Framework.UnicodeProperties.HasBinaryProperty) and [GetBinaryPropertyRanges](cref:Meziantou.Framework.UnicodeProperties.GetBinaryPropertyRanges) cover the binary properties of the Unicode Character Database
-  ([Alphabetic](cref:Meziantou.Framework.UnicodeBinaryProperty.Alphabetic), `White_Space`, `Changes_When_Casefolded`, the emoji properties...), except the contributory `Other_*`
-  properties.
-- An unassigned code point has the default value the standard gives to its range, for instance [RightToLeft](cref:Meziantou.Framework.UnicodeBidirectionalCategory.RightToLeft) in the
-  Hebrew block. An integer that is not a code point has the default value of the property.
-- The numeric values of the enumerations ([UnicodeScript](cref:Meziantou.Framework.UnicodeScript), [UnicodeLineBreakClass](cref:Meziantou.Framework.UnicodeLineBreakClass), ...) never change: a later version
-  of the standard only adds values. You can store them.
+- [HasBinaryProperty](cref:Meziantou.Framework.UnicodeProperties.HasBinaryProperty) and [GetBinaryPropertyRanges](cref:Meziantou.Framework.UnicodeProperties.GetBinaryPropertyRanges) cover the binary properties of the Unicode Character Database ([Alphabetic](cref:Meziantou.Framework.UnicodeBinaryProperty.Alphabetic), `White_Space`, `Changes_When_Casefolded`, the emoji properties...), except the contributory `Other_*` properties.
+- An unassigned code point has the default value the standard gives to its range, for instance [RightToLeft](cref:Meziantou.Framework.UnicodeBidirectionalCategory.RightToLeft) in the Hebrew block. An integer that is not a code point has the default value of the property.
+- The numeric values of the enumerations ([UnicodeScript](cref:Meziantou.Framework.UnicodeScript), [UnicodeLineBreakClass](cref:Meziantou.Framework.UnicodeLineBreakClass), ...) never change: a later version of the standard only adds values. You can store them.
 
 ## Map the case of a code point
 
-The simple mappings ([ToSimpleUppercase](cref:Meziantou.Framework.UnicodeProperties.ToSimpleUppercase)...) map a code point to one code point. The full mappings can give several:
-the German sharp s is `SS` in uppercase.
+The simple mappings ([ToSimpleUppercase](cref:Meziantou.Framework.UnicodeProperties.ToSimpleUppercase)...) map a code point to one code point. The full mappings can give several: the German sharp s is `SS` in uppercase.
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_CaseMappings;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,16 +65,11 @@ Assert.Equal<int>(['i', 0x0307], mapping[..length]);
 ```
 <!-- endref -->
 
-The full mappings of a code point are the mappings of `SpecialCasing.txt` that apply everywhere, else the simple
-mappings. The mappings that depend on the language (Turkish, Lithuanian) or on the context (the final sigma of Greek)
-need the text around the code point: convert a whole text with [UnicodeCaseMapping](cref:Meziantou.Framework.UnicodeCaseMapping), described in
-[Case conversion](05-CaseConversion.md). [ToSimpleCaseFold](cref:Meziantou.Framework.UnicodeProperties.ToSimpleCaseFold) is the simple case folding of `CaseFolding.txt`, to compare
-texts without case.
+The full mappings of a code point are the mappings of `SpecialCasing.txt` that apply everywhere, else the simple mappings. The mappings that depend on the language (Turkish, Lithuanian) or on the context (the final sigma of Greek) need the text around the code point: convert a whole text with [UnicodeCaseMapping](cref:Meziantou.Framework.UnicodeCaseMapping), described in [Case conversion](05-CaseConversion.md). [ToSimpleCaseFold](cref:Meziantou.Framework.UnicodeProperties.ToSimpleCaseFold) is the simple case folding of `CaseFolding.txt`, to compare texts without case.
 
 ## Blocks and emoji
 
-[UnicodeBlocks](cref:Meziantou.Framework.UnicodeBlocks) has a property per block of the standard, and [UnicodeEmoji](cref:Meziantou.Framework.UnicodeEmoji) the emoji properties of
-[UTS #51](https://www.unicode.org/reports/tr51/):
+[UnicodeBlocks](cref:Meziantou.Framework.UnicodeBlocks) has a property per block of the standard, and [UnicodeEmoji](cref:Meziantou.Framework.UnicodeEmoji) the emoji properties of [UTS #51](https://www.unicode.org/reports/tr51/):
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_BlocksAndEmoji;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -97,18 +86,13 @@ Assert.Contains("\U0001F1EB\U0001F1F7", flags);
 ```
 <!-- endref -->
 
-- A block is a range of code points with a name. It says where a character was allocated, not what it is: to know the
-  writing system of a character, use its script (see [Scripts](04-Scripts.md)).
-- [UnicodeEmoji.GetSequences](cref:Meziantou.Framework.UnicodeEmoji.GetSequences) lists the emoji that are sequences of code points (flags, keycaps, people with a skin
-  tone, sequences joined with U+200D), from the properties of strings of UTS #51.
-- An emoji is often more than one code point: to count or cut emoji, use grapheme clusters (see
-  [Text segmentation](07-TextSegmentation.md)).
+- A block is a range of code points with a name. It says where a character was allocated, not what it is: to know the writing system of a character, use its script (see [Scripts](04-Scripts.md)).
+- [UnicodeEmoji.GetSequences](cref:Meziantou.Framework.UnicodeEmoji.GetSequences) lists the emoji that are sequences of code points (flags, keycaps, people with a skin tone, sequences joined with U+200D), from the properties of strings of UTS #51.
+- An emoji is often more than one code point: to count or cut emoji, use grapheme clusters (see [Text segmentation](07-TextSegmentation.md)).
 
 ## Get the full record of a character
 
-[Unicode.GetCharacterInfo](cref:Meziantou.Framework.Unicode.GetCharacterInfo) gives everything the Unicode Character Database says about a character, including its name.
-It is meant for inspection tools, such as a character map; to read one property of many code points, prefer
-[UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties).
+[Unicode.GetCharacterInfo](cref:Meziantou.Framework.Unicode.GetCharacterInfo) gives everything the Unicode Character Database says about a character, including its name. It is meant for inspection tools, such as a character map; to read one property of many code points, prefer [UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties).
 
 <!-- ref:../../tests/Meziantou.Framework.Unicode.Tests/UnicodeTests.cs;region=Unicode_GetCharacterInfo;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -122,11 +106,6 @@ Assert.Equal("Basic Latin", info.Value.Block.Name);
 ```
 <!-- endref -->
 
-[GetCharacterInfo](cref:Meziantou.Framework.Unicode.GetCharacterInfo) returns `null` for a code point the Unicode data does not list, and [TryGetCharacterInfo](cref:Meziantou.Framework.Unicode.TryGetCharacterInfo) returns
-`false`. [Unicode.AllCharacters](cref:Meziantou.Framework.Unicode.AllCharacters) lists the records of the Unicode data.
+[GetCharacterInfo](cref:Meziantou.Framework.Unicode.GetCharacterInfo) returns `null` for a code point the Unicode data does not list, and [TryGetCharacterInfo](cref:Meziantou.Framework.Unicode.TryGetCharacterInfo) returns `false`. [Unicode.AllCharacters](cref:Meziantou.Framework.Unicode.AllCharacters) lists the records of the Unicode data.
 
-The names and the text properties of the records ([DecompositionMapping](cref:Meziantou.Framework.UnicodeCharacterInfo.DecompositionMapping), [NumericValue](cref:Meziantou.Framework.UnicodeCharacterInfo.NumericValue),
-[Unicode1Name](cref:Meziantou.Framework.UnicodeCharacterInfo.Unicode1Name), [IsoComment](cref:Meziantou.Framework.UnicodeCharacterInfo.IsoComment)), like every other table of the library, are read in place
-from the assembly: reading them allocates no table, and the operating system loads only the pages of the assembly that
-a program reads. A program that only reads the other properties, or uses [UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties), never loads them, and when the
-application is trimmed or compiled with Native AOT, the tables it never reads are removed from it.
+The names and the text properties of the records ([DecompositionMapping](cref:Meziantou.Framework.UnicodeCharacterInfo.DecompositionMapping), [NumericValue](cref:Meziantou.Framework.UnicodeCharacterInfo.NumericValue), [Unicode1Name](cref:Meziantou.Framework.UnicodeCharacterInfo.Unicode1Name), [IsoComment](cref:Meziantou.Framework.UnicodeCharacterInfo.IsoComment)), like every other table of the library, are read in place from the assembly: reading them allocates no table, and the operating system loads only the pages of the assembly that a program reads. A program that only reads the other properties, or uses [UnicodeProperties](cref:Meziantou.Framework.UnicodeProperties), never loads them, and when the application is trimmed or compiled with Native AOT, the tables it never reads are removed from it.

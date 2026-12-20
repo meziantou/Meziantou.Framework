@@ -3,8 +3,7 @@ title: Flowcharts
 description: Draw flowcharts with nodes of many shapes, edges, subgraphs, styles and classes.
 ---
 
-A [FlowchartDiagram](cref:Meziantou.Framework.Diagrams.FlowchartDiagram) is made of nodes linked by edges, laid out in
-ranks in the direction of the flow (Mermaid `flowchart`).
+A [FlowchartDiagram](cref:Meziantou.Framework.Diagrams.FlowchartDiagram) is made of nodes linked by edges, laid out in ranks in the direction of the flow (Mermaid `flowchart`).
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/FlowchartTests.cs;region=Diagrams_Flowchart;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -26,24 +25,15 @@ var svg = flowchart.ToSvg();
 
 ## Nodes
 
-A [FlowchartNode](cref:Meziantou.Framework.Diagrams.FlowchartNode) has an identifier, a
-[Label](cref:Meziantou.Framework.Diagrams.FlowchartElement.Label) (its identifier when there is none) and a
-[Shape](cref:Meziantou.Framework.Diagrams.FlowchartNode.Shape): the 53 shapes of Mermaid, from
-[Rectangle](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Rectangle) to the shapes of the flowcharts of processes
-(documents, databases, decisions, manual inputs...).
+A [FlowchartNode](cref:Meziantou.Framework.Diagrams.FlowchartNode) has an identifier, a [Label](cref:Meziantou.Framework.Diagrams.FlowchartElement.Label) (its identifier when there is none) and a [Shape](cref:Meziantou.Framework.Diagrams.FlowchartNode.Shape): the 53 shapes of Mermaid, from [Rectangle](cref:Meziantou.Framework.Diagrams.FlowchartNodeShape.Rectangle) to the shapes of the flowcharts of processes (documents, databases, decisions, manual inputs...).
 
 ![Every shape of a flowchart node](../images/FlowchartShapes.svg)
 
-A label is a [DiagramText](cref:Meziantou.Framework.Diagrams.DiagramText): plain text, where a line feed starts a new line,
-or markdown with bold and italic parts ([DiagramText.Markdown](cref:Meziantou.Framework.Diagrams.DiagramText.Markdown)).
-The labels wrap at [WrappingWidth](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.WrappingWidth), 200 pixels by default.
+A label is a [DiagramText](cref:Meziantou.Framework.Diagrams.DiagramText): plain text, where a line feed starts a new line, or markdown with bold and italic parts ([DiagramText.Markdown](cref:Meziantou.Framework.Diagrams.DiagramText.Markdown)). The labels wrap at [WrappingWidth](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.WrappingWidth), 200 pixels by default.
 
 ## Edges
 
-A [FlowchartEdge](cref:Meziantou.Framework.Diagrams.FlowchartEdge) goes from a node or a subgraph to another. Its
-[LineStyle](cref:Meziantou.Framework.Diagrams.FlowchartEdge.LineStyle) is solid, dotted, thick or invisible; its ends
-have an arrow, a circle, a cross or nothing; and its [Length](cref:Meziantou.Framework.Diagrams.FlowchartEdge.Length)
-makes it span more ranks:
+A [FlowchartEdge](cref:Meziantou.Framework.Diagrams.FlowchartEdge) goes from a node or a subgraph to another. Its [LineStyle](cref:Meziantou.Framework.Diagrams.FlowchartEdge.LineStyle) is solid, dotted, thick or invisible; its ends have an arrow, a circle, a cross or nothing; and its [Length](cref:Meziantou.Framework.Diagrams.FlowchartEdge.Length) makes it span more ranks:
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/FlowchartTests.cs;region=Diagrams_FlowchartEdges;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,13 +53,11 @@ flowchart.AddEdge("f", "g", "longer").Length = 2;
 
 ![The kinds of edges](../images/FlowchartEdges.svg)
 
-[Curve](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Curve) sets how the edges go through the points of the
-layout: a smooth B-spline by default, or straight segments, steps, and the other curves of Mermaid.
+[Curve](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Curve) sets how the edges go through the points of the layout: a smooth B-spline by default, or straight segments, steps, and the other curves of Mermaid.
 
 ## Subgraphs
 
-A [FlowchartSubgraph](cref:Meziantou.Framework.Diagrams.FlowchartSubgraph) groups nodes in a frame with a title. Edges can
-link a subgraph itself:
+A [FlowchartSubgraph](cref:Meziantou.Framework.Diagrams.FlowchartSubgraph) groups nodes in a frame with a title. Edges can link a subgraph itself:
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/FlowchartTests.cs;region=Diagrams_FlowchartSubgraphs;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,16 +76,11 @@ flowchart.AddEdge(api, database);
 
 ![A flowchart with a subgraph](../images/FlowchartSubgraphs.svg)
 
-A subgraph can have its own [Direction](cref:Meziantou.Framework.Diagrams.FlowchartSubgraph.Direction). As in Mermaid, it
-applies only when no edge links a node of the subgraph to a node outside of it: the subgraph is then laid out on its own.
+A subgraph can have its own [Direction](cref:Meziantou.Framework.Diagrams.FlowchartSubgraph.Direction). As in Mermaid, it applies only when no edge links a node of the subgraph to a node outside of it: the subgraph is then laid out on its own.
 
 ## Styles and classes
 
-A [DiagramStyle](cref:Meziantou.Framework.Diagrams.DiagramStyle) changes the fill, the outline, the text and the opacity
-of a node, a subgraph or an edge. Define named styles in
-[ClassDefinitions](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.ClassDefinitions) and add their names to the
-[CssClasses](cref:Meziantou.Framework.Diagrams.FlowchartElement.CssClasses) of the elements; the class `default`
-applies to every node. The style of an element takes precedence over the styles of its classes:
+A [DiagramStyle](cref:Meziantou.Framework.Diagrams.DiagramStyle) changes the fill, the outline, the text and the opacity of a node, a subgraph or an edge. Define named styles in [ClassDefinitions](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.ClassDefinitions) and add their names to the [CssClasses](cref:Meziantou.Framework.Diagrams.FlowchartElement.CssClasses) of the elements; the class `default` applies to every node. The style of an element takes precedence over the styles of its classes:
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/FlowchartTests.cs;region=Diagrams_FlowchartStyles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,15 +100,8 @@ flowchart.AddEdge(alert, done);
 
 ![A flowchart with styled nodes](../images/FlowchartStyles.svg)
 
-The classes are also CSS classes of the SVG, and every node has a `data-id` attribute with its identifier, for the
-styles and the scripts of a web page. A node or a subgraph links to an address with
-[Link](cref:Meziantou.Framework.Diagrams.FlowchartElement.Link), and shows a
-[Tooltip](cref:Meziantou.Framework.Diagrams.FlowchartElement.Tooltip) when hovered.
+The classes are also CSS classes of the SVG, and every node has a `data-id` attribute with its identifier, for the styles and the scripts of a web page. A node or a subgraph links to an address with [Link](cref:Meziantou.Framework.Diagrams.FlowchartElement.Link), and shows a [Tooltip](cref:Meziantou.Framework.Diagrams.FlowchartElement.Tooltip) when hovered.
 
 ## Mermaid syntax
 
-The parser reads the whole syntax of the flowcharts of Mermaid: the shapes (`A[text]`, `A{text}`, `A@{ shape: cyl }`...),
-the edges (`-->`, `---`, `-.->`, `==>`, `~~~`, `<-->`, `--o`, `--x`, with more dashes for longer edges, and a text
-`-- text -->` or `-->|text|`), chains (`A & B --> C`), subgraphs and their `direction`, `classDef`, `class`, `:::class`,
-`style`, `linkStyle` (with `interpolate`), `click` with `href`, and the identifiers and the data of the edges
-(`e1@-->`, `e1@{ curve: linear }`). The labels decode the entity codes (`#quot;`), `<br>` and the markdown strings.
+The parser reads the whole syntax of the flowcharts of Mermaid: the shapes (`A[text]`, `A{text}`, `A@{ shape: cyl }`...), the edges (`-->`, `---`, `-.->`, `==>`, `~~~`, `<-->`, `--o`, `--x`, with more dashes for longer edges, and a text `-- text -->` or `-->|text|`), chains (`A & B --> C`), subgraphs and their `direction`, `classDef`, `class`, `:::class`, `style`, `linkStyle` (with `interpolate`), `click` with `href`, and the identifiers and the data of the edges (`e1@-->`, `e1@{ curve: linear }`). The labels decode the entity codes (`#quot;`), `<br>` and the markdown strings.

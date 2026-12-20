@@ -56,6 +56,26 @@ public sealed class MsQuicInteropTests
         }
     }
 
+    // The libmsquic package installs the library in a default path of the dynamic linker, which AssemblyDirectory alone
+    // does not search
+    [Fact]
+    public void LibraryCandidates_LinuxSearchesTheDynamicLinkerPaths()
+    {
+        var candidates = MsQuicApi.GetLibraryCandidates(isWindows: false, isMacOS: false, runtimeDirectory: "/runtime", applicationDirectory: "/app").ToList();
+        Assert.Contains(candidates, candidate => candidate.Name == "libmsquic.so.2");
+        foreach (var (name, searchPath) in candidates)
+        {
+            Assert.True(searchPath is { } path && path.HasFlag(DllImportSearchPath.SafeDirectories), name);
+        }
+
+        // libc.so.6 is in a default path of the dynamic linker, as the libmsquic package installs libmsquic.so.2
+        global::Xunit.Assert.SkipUnless(OperatingSystem.IsLinux() && NativeLibrary.TryLoad("libc.so.6", out _), "The test loads libc.so.6 from the default paths of the dynamic linker");
+        foreach (var (_, searchPath) in candidates)
+        {
+            Assert.True(NativeLibrary.TryLoad("libc.so.6", typeof(MsQuicApi).Assembly, searchPath, out _), searchPath.ToString());
+        }
+    }
+
     [Fact]
     public void LibraryCandidates_MacOSLoadsTheHomebrewLibrary()
     {

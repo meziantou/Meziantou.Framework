@@ -166,8 +166,11 @@ internal sealed class MsQuicApi
         }
         else
         {
-            yield return ("libmsquic.so.2", DllImportSearchPath.AssemblyDirectory);
-            yield return ("libmsquic.so", DllImportSearchPath.AssemblyDirectory);
+            // AssemblyDirectory alone searches only the folder of the assembly: SafeDirectories adds the default paths of
+            // the dynamic linker, where the libmsquic package installs the library
+            const DllImportSearchPath SearchPath = DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories;
+            yield return ("libmsquic.so.2", SearchPath);
+            yield return ("libmsquic.so", SearchPath);
         }
     }
 

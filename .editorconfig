@@ -246,3 +246,12 @@ dotnet_diagnostic.CS0649.severity = none
 dotnet_diagnostic.CA1720.severity = none
 # CA5351: MD5 is required by the specification: the file identifiers (14.4) and the keys of the standard security handler (7.6.4).
 dotnet_diagnostic.CA5351.severity = none
+
+# The inputs of the fuzz targets are raw files: their bytes are the input, so the editors must not change them.
+[fuzz/*/{Regressions,Seeds}/**]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset

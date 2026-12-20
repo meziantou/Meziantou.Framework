@@ -342,7 +342,7 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   could define the property on the receiver) or an exotic object of the chain takes the steps of the spec.
   `CreateListFromArrayLike` (`apply`, `Reflect.apply`...) copies the dense elements of the arrays and of the ordinary
   objects; it counts each element as work (the limits stop a long list of a sparse object) and rejects a list longer than
-  500,000 elements (`PropertyOperations.MaxListLength`, the limit of SpiderMonkey) with a RangeError. A spread argument (`f(...a)`) of an array without holes copies its elements at once
+  500,000 elements (`PropertyOperations.MaxArgumentListLength`, the limit of SpiderMonkey) with a RangeError. A spread argument (`f(...a)`) of an array without holes copies its elements at once
   (`JsObject.CopyPackedDenseElements`).
 - Inline caches (`Runtime/InlineCache.cs`, `Interpreter/JsInterpreter.InlineCaches.cs`): GetProperty, GetMethod,
   SetProperty, DefineField, LoadGlobal and LoadGlobalOrUndefined have the index of their cache as last operand

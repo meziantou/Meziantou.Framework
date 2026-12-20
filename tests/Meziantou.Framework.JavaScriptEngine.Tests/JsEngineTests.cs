@@ -2205,6 +2205,17 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void ProxyOwnKeysAcceptsMoreKeysThanTheArgumentLimit()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal(600_000, realm.Execute("""
+            const keys = Array.from({ length: 600000 }, (_, i) => 'k' + i);
+            Reflect.ownKeys(new Proxy({}, { ownKeys: () => keys })).length
+            """).AsNumber());
+    }
+
+    [Fact]
     public void SyntaxErrorsHaveTheirLocation()
     {
         using var engine = new JsEngine();

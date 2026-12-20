@@ -1291,11 +1291,19 @@ public sealed class Av1EncoderRoundTripTests
     [Fact]
     public void ThePaletteColorContextIsTheOneOfTheSpecification()
     {
-        // Every palette size, every color of the three neighbors, and the positions on the first row and column
+        // Every palette size, every color of the three neighbors, and the positions on the first row and column. The rate
+        // that the smoothing of the color maps of the encoder gives a color is the one of its context and of its index in
+        // the color order: each rate of the table is its own position, plus one
         const int Stride = 64;
         var colorMap = new byte[2 * Stride];
+        var sampleMap = new byte[2 * Stride];
         var expectedOrder = new byte[Av1Constants.PaletteColors];
         var actualOrder = new byte[Av1Constants.PaletteColors];
+        var rates = new int[Av1Constants.PaletteColorContexts * Av1Constants.PaletteColors];
+        for (var i = 0; i < rates.Length; i++)
+        {
+            rates[i] = i + 1;
+        }
         for (var n = 2; n <= Av1Constants.PaletteColors; n++)
         {
             for (var left = 0; left < n; left++)
@@ -1313,11 +1321,24 @@ public sealed class Av1EncoderRoundTripTests
                             var actualHash = Av1TileCoder.GetPaletteColorContext(colorMap, r, c, actualOrder);
                             Assert.Equal(expectedHash, actualHash);
                             Assert.Equal(expectedOrder, actualOrder);
+                            for (var color = 0; color < n; color++)
+                            {
+                                colorMap.CopyTo(sampleMap, 0);
+                                sampleMap[(r * Stride) + c] = (byte)color;
+                                expectedHash = GetPaletteColorContext(sampleMap, r, c, n, expectedOrder);
+                                var expectedRate = rates[(Av1Tables.PaletteColorContext[expectedHash] * Av1Constants.PaletteColors) + Array.IndexOf(expectedOrder, (byte)color)];
+                                Assert.Equal(expectedRate, Av1TileCoder.GetColorRate(sampleMap, c, r, width: 2, height: 2, rates));
+                            }
                         }
                     }
                 }
             }
         }
+
+        // The first sample has no context, and the samples outside the block are not coded: neither costs a bit
+        Assert.Equal(0, Av1TileCoder.GetColorRate(sampleMap, 0, 0, width: 2, height: 2, rates));
+        Assert.Equal(0, Av1TileCoder.GetColorRate(sampleMap, 2, 1, width: 2, height: 2, rates));
+        Assert.Equal(0, Av1TileCoder.GetColorRate(sampleMap, 1, 2, width: 2, height: 2, rates));
 
         // Section 5.11.50 "Palette color context function", as written
         static int GetPaletteColorContext(byte[] colorMap, int r, int c, int n, byte[] colorOrder)

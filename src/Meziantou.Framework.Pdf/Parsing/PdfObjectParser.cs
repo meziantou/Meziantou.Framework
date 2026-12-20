@@ -216,9 +216,10 @@ internal sealed class PdfObjectParser
                 return;
             }
 
-            // The endstream keyword is missing, but the data ends where the object or the next object starts: the length
-            // is right, and the search of a keyword below would read the objects that follow
-            if (after.StartsWith("endobj"u8) || IsObjectHeader(after))
+            // The endstream keyword is missing, but the data ends where the object, the next object or the cross-reference
+            // section starts: the length is right, and the search of a keyword below would read the objects that follow
+            // (a cross-reference stream followed by startxref would end at the endobj keyword of an incremental update)
+            if (after.StartsWith("endobj"u8) || IsObjectHeader(after) || after.StartsWith("startxref"u8) || after.StartsWith("xref"u8) || after.StartsWith("trailer"u8))
             {
                 Note(PdfDiagnosticKind.MissingEndStream, "The stream has no endstream keyword: its data ends at its /Length", (int)Math.Min(end, int.MaxValue));
                 SetStreamData(stream, start, (int)declaredLength);

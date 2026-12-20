@@ -33,6 +33,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     private readonly ObjectStreamCache _objectStreams = new(MaxCachedObjectStreams, MaxCachedObjectStreamBytes);
     private readonly PdfNameCache _names = new();
     private readonly HashSet<int> _objectsAffectedByAppendedBytes = [];
+    private bool _crossReferenceAffectedByAppendedBytes;
     private PdfRecoveryScanner? _scanner;
     private int _encryptObjectNumber = -1;
 
@@ -83,9 +84,10 @@ internal sealed class PdfFileReader : IPdfObjectLoader
 
     /// <summary>
     /// Gets a value indicating whether an object that was read can change when bytes are appended to the file (an
-    /// incremental update), although its cross-reference entry does not: see <see cref="IsAffectedByAppendedBytes"/>.
+    /// incremental update), although its cross-reference entry does not: see <see cref="IsAffectedByAppendedBytes"/>. A
+    /// cross-reference stream whose data reaches the end of the file is such an object too.
     /// </summary>
-    public bool HasObjectsAffectedByAppendedBytes => _objectsAffectedByAppendedBytes.Count > 0;
+    public bool HasObjectsAffectedByAppendedBytes => _objectsAffectedByAppendedBytes.Count > 0 || _crossReferenceAffectedByAppendedBytes;
 
     /// <summary>Gets the offset of the last cross-reference section, the <c>/Prev</c> of an incremental update.</summary>
     public long LastXrefOffset { get; private set; } = -1;
@@ -518,8 +520,16 @@ internal sealed class PdfFileReader : IPdfObjectLoader
 
     private XrefSection? ReadStreamSection(long offset)
     {
-        if (Parse(offset, _input.Length, parser => parser.ParseIndirectObject(out _, out _)) is not PdfStream stream)
+        var (value, reachesEnd) = Parse(offset, _input.Length, parser =>
+        {
+            var value = parser.ParseIndirectObject(out _, out _);
+            return (value, parser.Lexer.ReachedEnd || parser.StreamLengthPastEnd);
+        });
+        if (value is not PdfStream stream)
             return null;
+
+        // The data of the stream reads the end of the file: the bytes of an incremental update would change it
+        _crossReferenceAffectedByAppendedBytes |= reachesEnd;
 
         var dictionary = stream.Dictionary;
         if (!dictionary.IsType(PdfNames.XRef) && !dictionary.ContainsKey(PdfNames.W))

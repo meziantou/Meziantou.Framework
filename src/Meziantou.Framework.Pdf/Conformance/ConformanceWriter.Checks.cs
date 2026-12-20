@@ -119,7 +119,8 @@ internal static partial class ConformanceWriter
             errors.Add($"PDF/A needs an output profile of a printer or a monitor in gray, RGB or CMYK: the profile of the output intents is a '{deviceClass.TrimEnd()}' profile in '{colorSpace.TrimEnd()}'");
         }
 
-        if (part == 1 ? data[8] >= 3 : data[8] >= 5)
+        // A profile of another version (0, 1 or 3 do not exist) is not one a renderer reads: its tags are not validated
+        if (part == 1 ? data[8] is not 2 : data[8] is not (2 or 4))
         {
             errors.Add(part == 1
                 ? $"PDF/A-1 needs an output profile of version 2 (PDF 1.4): the profile of the output intents is of version {data[8]}"

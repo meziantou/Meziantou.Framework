@@ -86,12 +86,17 @@ internal static class Jbig2SymbolDictionary
         var aggregateInstancesContexts = new byte[512];
         var height = 0;
         var decoded = 0;
+        var emptyHeightClasses = 0L;
         while (decoded < newCount)
         {
             var deltaHeight = huffman ? deltaHeightTable!.DecodeValue(bits!) : decoder!.DecodeInteger(deltaHeightContexts) ?? throw OutOfBand();
             height += deltaHeight;
             if (height < 0)
                 throw new InvalidPdfContentException("A JBIG2 height class has a negative height");
+
+            // A height class is work even without symbols: the arithmetic decoder decodes empty height classes forever past
+            // the end of its data (fuzz regression). An encoder writes none: more of them than symbols is not a dictionary
+            budget.ChargeWork(1);
 
             var width = 0;
             var totalWidth = 0L;
@@ -131,6 +136,9 @@ internal static class Jbig2SymbolDictionary
 
                 decoded++;
             }
+
+            if (decoded == firstSymbolOfClass && ++emptyHeightClasses > newCount)
+                throw new InvalidPdfContentException("A JBIG2 symbol dictionary has more height classes without symbols than symbols");
 
             // Huffman coding without refinement: the symbols of the height class are one collective bitmap (6.5.9)
             if (huffman && !refineAggregate)

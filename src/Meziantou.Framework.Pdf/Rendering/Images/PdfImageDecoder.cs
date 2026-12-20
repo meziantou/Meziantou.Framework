@@ -70,7 +70,33 @@ internal static class PdfImageDecoder
         return DecodeSamples(data, dictionary, resources, cache);
     }
 
+    /// <summary>
+    /// Decodes a JPEG or JPEG 2000 image with Imaging: the errors of Imaging are those of the content of the document, so
+    /// that the callers (the redaction, the color conversion, <see cref="PdfImageOccurrence.Decode"/>) get the exceptions of
+    /// the library (fuzz regression: the 3 bytes of a JPXDecode inline image escaped the redaction).
+    /// </summary>
     private static DecodedImage? DecodeCompressed(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool isJpx)
+    {
+        var filter = isJpx ? "JPXDecode" : "DCTDecode";
+        try
+        {
+            return DecodeCompressedCore(data, dictionary, resources, cache, isJpx);
+        }
+        catch (UnsupportedImageFeatureException ex)
+        {
+            throw new UnsupportedPdfFeatureException($"The {filter} image uses a feature the library does not support: {ex.Message}", ex);
+        }
+        catch (ImageResourceLimitException ex)
+        {
+            throw new PdfResourceLimitException($"The {filter} image exceeds a limit: {ex.Message}", ex);
+        }
+        catch (ImageException ex)
+        {
+            throw new InvalidPdfContentException($"The {filter} data is not a valid image: {ex.Message}", ex);
+        }
+    }
+
+    private static DecodedImage? DecodeCompressedCore(byte[] data, PdfDictionary dictionary, PdfDictionary? resources, RenderCache cache, bool isJpx)
     {
         var options = new ImageDecodeOptions
         {

@@ -5,23 +5,34 @@ namespace Meziantou.Framework;
 internal sealed class ProcessInputPump
 {
     private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly Stream _inputStream;
+    private readonly CancellationToken _executionCancellationToken;
+    private Exception? _exception;
 
-    public ProcessInputPump(InputSource inputSource, Stream inputStream)
+    /// <param name="inputSource">The source returned by <see cref="InputSource.OpenForExecution"/>. The pump calls its <see cref="InputSource.NotifyProcessCompleted"/> method once it stops reading it.</param>
+    /// <param name="inputStream">The standard input of the process.</param>
+    /// <param name="executionCancellationToken">The token that cancels the execution, and kills the process.</param>
+    public ProcessInputPump(InputSource inputSource, Stream inputStream, CancellationToken executionCancellationToken)
     {
-        // The wrapper, its clones and the commands of a pipeline share the source, and can be executed
-        // several times, even concurrently. Read the source through a reader owned by this execution.
-        inputSource = inputSource.OpenForExecution();
+        _inputStream = inputStream;
+        _executionCancellationToken = executionCancellationToken;
 
         // Reading some sources blocks or completes synchronously, such as a FileStream opened for synchronous
         // access or Console.In, so never read on the thread of the caller. Do not pass a cancellation token to
         // Task.Run: it would not run the delegate when the token is canceled before the delegate starts, and
         // the source would never be notified.
         var cancellationToken = _cancellationTokenSource.Token;
-        Completion = Task.Run(() => PumpAsync(inputSource, inputStream, cancellationToken), CancellationToken.None);
+        Completion = Task.Run(() => PumpAsync(inputSource, cancellationToken), CancellationToken.None);
     }
 
-    /// <summary>Gets the task that completes once the source is notified and the standard input is closed.</summary>
+    /// <summary>Gets the task that completes once the source is notified and the standard input is closed. It never faults: see <see cref="Exception"/>.</summary>
     public Task Completion { get; }
+
+    /// <summary>
+    /// Gets the exception thrown while reading the source, or <see langword="null"/>. It is set before the
+    /// standard input is closed, so it is visible once the process has exited because its input ended.
+    /// </summary>
+    public Exception? Exception => Volatile.Read(ref _exception);
 
     /// <summary>
     /// Stops the copy without waiting for it, so the source is released even if it has no data to give.
@@ -37,23 +48,37 @@ internal sealed class ProcessInputPump
         _ = _cancellationTokenSource.CancelAsync();
     }
 
-    private static async Task PumpAsync(InputSource inputSource, Stream inputStream, CancellationToken cancellationToken)
+    /// <summary>Closes the standard input. Call it only once the process has exited.</summary>
+    public void CloseInput()
+    {
+        TryClose(_inputStream);
+    }
+
+    private async Task PumpAsync(InputSource inputSource, CancellationToken cancellationToken)
     {
         try
         {
             var buffer = new byte[4096];
             while (true)
             {
+                // A source that ignores the cancellation still ends the copy at the next read
+                cancellationToken.ThrowIfCancellationRequested();
                 var bytesRead = await inputSource.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
                 if (bytesRead <= 0)
                     break;
 
-                if (!await TryWriteAsync(inputStream, buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false))
+                if (!await TryWriteAsync(_inputStream, buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false))
                     break;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+        }
+        catch (Exception ex)
+        {
+            // The process sees the end of its input, as the consumer of a failed command in a shell pipeline does,
+            // and the exception is thrown when the instance is awaited.
+            SetException(ex);
         }
         finally
         {
@@ -61,11 +86,25 @@ internal sealed class ProcessInputPump
             {
                 inputSource.NotifyProcessCompleted();
             }
-            finally
+            catch (Exception ex)
             {
-                await TryCloseAsync(inputStream).ConfigureAwait(false);
+                SetException(ex);
+            }
+
+            // When the execution is canceled, the source may have ended only because the cancellation stopped the
+            // process that writes to it, and the process may not be killed yet: the processes of a pipeline are
+            // killed one after the other. Closing the standard input would let it take a truncated input for a
+            // complete one, so the instance closes it once the process has exited.
+            if (!_executionCancellationToken.IsCancellationRequested)
+            {
+                TryClose(_inputStream);
             }
         }
+    }
+
+    private void SetException(Exception exception)
+    {
+        _ = Interlocked.CompareExchange(ref _exception, exception, comparand: null);
     }
 
     // A process that stops reading its standard input closes the pipe, so the remaining writes fail.
@@ -92,11 +131,11 @@ internal sealed class ProcessInputPump
         }
     }
 
-    private static async ValueTask TryCloseAsync(Stream stream)
+    private static void TryClose(Stream stream)
     {
         try
         {
-            await stream.DisposeAsync().ConfigureAwait(false);
+            stream.Dispose();
         }
         catch (IOException)
         {

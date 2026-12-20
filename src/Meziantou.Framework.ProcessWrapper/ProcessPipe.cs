@@ -12,6 +12,7 @@ public sealed class ProcessPipe
     private readonly Lock _writerLock = new();
     private bool _isWriterDisposed;
     private bool _isReaderDisposed;
+    private int _writerCount;
 
     public ProcessPipe(long? maxBufferSize = null)
     {
@@ -105,6 +106,33 @@ public sealed class ProcessPipe
         DisposeWriterCore();
     }
 
+    /// <summary>Registers a stream that writes to the pipe. The pipe ends once every registered stream is released.</summary>
+    internal void AcquireWriter()
+    {
+        lock (_stateLock)
+        {
+            if (!_isWriterDisposed)
+            {
+                _writerCount++;
+            }
+        }
+    }
+
+    internal void ReleaseWriter()
+    {
+        lock (_stateLock)
+        {
+            if (_writerCount == 0)
+                return;
+
+            _writerCount--;
+            if (_writerCount > 0)
+                return;
+        }
+
+        DisposeWriterCore();
+    }
+
     private void ThrowIfWriterDisposed()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _isWriterDisposed), this);
@@ -135,7 +163,11 @@ public sealed class ProcessPipe
 
         if (shouldDispose)
         {
-            _outputStream.Dispose();
+            // Wait for a write in progress, which would fail on a completed writer
+            lock (_writerLock)
+            {
+                _outputStream.Dispose();
+            }
         }
     }
 }

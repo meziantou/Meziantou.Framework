@@ -8,7 +8,7 @@ public abstract class InputSource
 
     /// <summary>Creates a source that reads a <see cref="Stream"/>.</summary>
     /// <param name="stream">The stream. It is read while the process consumes its input, so it must not be disposed before the process completes. The source does not dispose it.</param>
-    /// <remarks>The stream is read only once: the first execution consumes it, and the next executions get what remains, usually nothing.</remarks>
+    /// <remarks>The stream is read only once: the first execution consumes it, and the next executions get what remains, usually nothing. Executions that run at the same time cannot share it: starting a second one throws an <see cref="InvalidOperationException"/>.</remarks>
     public static InputSource FromStream(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -34,7 +34,7 @@ public abstract class InputSource
 
     /// <summary>Creates a source that reads a <see cref="TextReader"/> and encodes its content in UTF-8.</summary>
     /// <param name="reader">The reader. It is read while the process consumes its input, so it must not be disposed before the process completes. The source does not dispose it.</param>
-    /// <remarks>The reader is read only once: the first execution consumes it, and the next executions get what remains, usually nothing.</remarks>
+    /// <remarks>The reader is read only once: the first execution consumes it, and the next executions get what remains, usually nothing. Executions that run at the same time cannot share it: starting a second one throws an <see cref="InvalidOperationException"/>.</remarks>
     public static InputSource FromTextReader(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -82,6 +82,7 @@ public abstract class InputSource
     /// returns a new reader, so every execution, and every clone of a <see cref="ProcessWrapper"/>, sends the whole input.
     /// A source that can be read only once, such as a stream, returns itself.
     /// </summary>
+    /// <remarks>Each call is followed by a call to <see cref="NotifyProcessCompleted"/> on the returned source, once the execution no longer reads it.</remarks>
     internal virtual InputSource OpenForExecution()
     {
         return this;
@@ -91,7 +92,29 @@ public abstract class InputSource
     {
     }
 
-    private sealed class StreamInputSource(Stream stream) : InputSource
+    /// <summary>
+    /// A source that can be read only once. Executions that run at the same time would split its content
+    /// between them at random, and corrupt the state of the reader, so the second one is rejected.
+    /// </summary>
+    private abstract class ReadOnceInputSource : InputSource
+    {
+        private int _isInUse;
+
+        internal sealed override InputSource OpenForExecution()
+        {
+            if (Interlocked.Exchange(ref _isInUse, 1) != 0)
+                throw new InvalidOperationException("The input source is already read by an execution that is running. A source created from a Stream or a TextReader can be read only once, so executions that run at the same time cannot share it: call WithInputStream with a new source before each execution.");
+
+            return this;
+        }
+
+        internal sealed override void NotifyProcessCompleted()
+        {
+            Volatile.Write(ref _isInUse, 0);
+        }
+    }
+
+    private sealed class StreamInputSource(Stream stream) : ReadOnceInputSource
     {
         public override int Read(byte[] buffer)
         {
@@ -139,7 +162,7 @@ public abstract class InputSource
         }
     }
 
-    private sealed class TextReaderInputSource(TextReader reader) : InputSource
+    private sealed class TextReaderInputSource(TextReader reader) : ReadOnceInputSource
     {
         private const int CharBufferLength = 2048;
 

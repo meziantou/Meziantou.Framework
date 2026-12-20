@@ -7,6 +7,7 @@ namespace Meziantou.Framework.ProcessWrapperFuzz;
 /// <list type="bullet">
 /// <item><description><c>processwrapper-output</c>: the text targets split and decode an output written in chunks as <see cref="StringReader"/> and <see cref="Encoding"/> do with the whole output;</description></item>
 /// <item><description><c>processwrapper-output-max-line-length</c>: with a maximum line length, the line targets split each line of <see cref="StringReader"/> into lines of at most that length, without separating a surrogate pair;</description></item>
+/// <item><description><c>processwrapper-output-two-streams</c>: two streams written in alternating chunks to one target, as standard output and standard error, or two executions that run at the same time, give each line of each stream whole, as if each stream had its own target;</description></item>
 /// <item><description><c>processwrapper-text-reader</c>: the source of a <see cref="TextReader"/> that returns its text in chunks gives the bytes of the whole text, whatever the size of the buffers.</description></item>
 /// <item><description><c>processwrapper-batch-arguments</c>: the command line of cmd.exe that runs a batch file expands no variable, leaves no metacharacter outside quotes, gives each argument to the batch file as one argument (<c>%1</c>), and gives the original arguments to a program that receives <c>%*</c>.</description></item>
 /// </list>
@@ -14,6 +15,7 @@ namespace Meziantou.Framework.ProcessWrapperFuzz;
 /// <remarks>
 /// The inputs of the output and text-reader targets start with two bytes that give the sizes of the chunks, followed by the output or the text.
 /// The input of <c>processwrapper-output-max-line-length</c> starts with one more byte, before them: the maximum line length minus 1.
+/// The input of <c>processwrapper-output-two-streams</c> starts with one more byte, before them: the position where the output is split into the two streams, from 0 (all in the second stream) to 255 (all in the first one).
 /// The input of <c>processwrapper-batch-arguments</c> is a text: the path of the batch file, then each argument, separated by <c>U+001E</c>.
 /// </remarks>
 public static class ProcessWrapperFuzzTargets
@@ -97,21 +99,7 @@ public static class ProcessWrapperFuzzTargets
         var otherChunkSize = FuzzReader.ReadByte(ref data) + 1;
 
         var text = Encoding.UTF8.GetString(data);
-        var expected = new List<string>();
-        using (var reader = new StringReader(text))
-        {
-            while (reader.ReadLine() is { } line)
-            {
-                if (maxLineLength is { } max)
-                {
-                    SplitLine(expected, line, max);
-                }
-                else
-                {
-                    expected.Add(line);
-                }
-            }
-        }
+        var expected = GetExpectedLines(text, maxLineLength);
 
         var lines = new List<string>();
         var builder = new StringBuilder();
@@ -155,6 +143,81 @@ public static class ProcessWrapperFuzzTargets
                 FuzzAssert.True(line.Length <= maxLength, $"The line {FuzzAssert.Format(line)} is longer than {maxLength} characters");
             }
         }
+    }
+
+    [FuzzTarget("processwrapper-output-two-streams", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetOutputTwoStreamsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OutputTwoStreams(byte splitByte, byte firstChunkSizeByte, byte secondChunkSizeByte, ReadOnlySpan<byte> data)
+    {
+        var split = data.Length * splitByte / 255;
+        var first = data[..split];
+        var second = data[split..];
+        var firstChunkSize = firstChunkSizeByte + 1;
+        var secondChunkSize = secondChunkSizeByte + 1;
+
+        // One target object for both streams, as WithOutputStream(target).WithErrorStream(target) does. Each stream writes
+        // through the target it opens, which decodes its text and splits its lines.
+        var lines = new List<string>();
+        var sharedTarget = OutputTarget.ToTextDelegate(lines.Add);
+        var collection = new ProcessOutputCollection();
+        var collectionTarget = OutputTarget.ToProcessOutputCollection(collection);
+        OutputTarget[] firstTargets = [sharedTarget.OpenForStream(maxLineLength: null), collectionTarget.ForOutputType(ProcessOutputType.StandardOutput).OpenForStream(maxLineLength: null)];
+        OutputTarget[] secondTargets = [sharedTarget.OpenForStream(maxLineLength: null), collectionTarget.ForOutputType(ProcessOutputType.StandardError).OpenForStream(maxLineLength: null)];
+        foreach (var target in firstTargets.Concat(secondTargets))
+        {
+            target.SetEncoding(Encoding.UTF8);
+        }
+
+        while (!first.IsEmpty || !second.IsEmpty)
+        {
+            WriteChunk(firstTargets, ref first, firstChunkSize);
+            WriteChunk(secondTargets, ref second, secondChunkSize);
+        }
+
+        foreach (var target in firstTargets.Concat(secondTargets))
+        {
+            target.NotifyProcessCompleted();
+        }
+
+        var firstExpected = GetExpectedLines(Encoding.UTF8.GetString(data[..split]), maxLineLength: null);
+        var secondExpected = GetExpectedLines(Encoding.UTF8.GetString(data[split..]), maxLineLength: null);
+        FuzzAssert.True(firstExpected.SequenceEqual(collection.StandardOutput.Select(line => line.Text)), "The lines of the first stream are different");
+        FuzzAssert.True(secondExpected.SequenceEqual(collection.StandardError.Select(line => line.Text)), "The lines of the second stream are different");
+        FuzzAssert.True(firstExpected.Concat(secondExpected).Order(StringComparer.Ordinal).SequenceEqual(lines.Order(StringComparer.Ordinal)), "The shared target does not receive each line of each stream whole");
+
+        static void WriteChunk(OutputTarget[] targets, ref ReadOnlySpan<byte> data, int chunkSize)
+        {
+            var chunk = data[..Math.Min(chunkSize, data.Length)];
+            if (chunk.IsEmpty)
+                return;
+
+            foreach (var target in targets)
+            {
+                target.Write(chunk);
+            }
+
+            data = data[chunk.Length..];
+        }
+    }
+
+    private static List<string> GetExpectedLines(string text, int? maxLineLength)
+    {
+        var expected = new List<string>();
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } line)
+        {
+            if (maxLineLength is { } max)
+            {
+                SplitLine(expected, line, max);
+            }
+            else
+            {
+                expected.Add(line);
+            }
+        }
+
+        return expected;
     }
 
     // Splits a line into lines of at most maxLineLength characters, moving a high surrogate to the next line when the next
@@ -457,6 +520,19 @@ public static class ProcessWrapperFuzzTargets
             foreach (var seed in GetOutputSeeds())
                 yield return ($"max-{maxLineLength + 1}-{seed.Name}", [maxLineLength, .. seed.Data]);
         }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOutputTwoStreamsSeeds()
+    {
+        // The whole output in the second stream, split in the middle, and the whole output in the first stream
+        byte[] splits = [0, 128, 255];
+        foreach (var split in splits)
+        {
+            foreach (var seed in GetOutputSeeds())
+                yield return ($"split-{split}-{seed.Name}", [split, .. seed.Data]);
+        }
+
+        yield return FuzzSeed.FromText("partial-lines", [128, 2, 3], "out-\u00e9\u20acend\nerr\ud83d\ude00\r\nlast");
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()

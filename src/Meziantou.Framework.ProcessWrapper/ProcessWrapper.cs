@@ -529,9 +529,7 @@ public sealed class ProcessWrapper
     public ProcessInstance ExecuteAsync(CancellationToken cancellationToken = default)
     {
         ApplyProcessWrapperInterceptors();
-        return StartProcess(_outputTargets, _errorTargets,
-            (processHandle, inputPump, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new ProcessInstance(processHandle, inputPump, outputTask, registration, limiter, _validationMode, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
-            cancellationToken);
+        return StartProcess(_outputTargets, _errorTargets, static execution => new ProcessInstance(execution), cancellationToken);
     }
 
     /// <summary>
@@ -547,9 +545,7 @@ public sealed class ProcessWrapper
         var outputTargets = _outputTargets.Add(OutputTarget.ToProcessOutputCollection(output).ForOutputType(ProcessOutputType.StandardOutput));
         var errorTargets = _errorTargets.Add(OutputTarget.ToProcessOutputCollection(output).ForOutputType(ProcessOutputType.StandardError));
 
-        return StartProcess(outputTargets, errorTargets,
-            (processHandle, inputPump, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new BufferedProcessInstance(processHandle, inputPump, outputTask, registration, limiter, _validationMode, output, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
-            cancellationToken);
+        return StartProcess(outputTargets, errorTargets, execution => new BufferedProcessInstance(execution, output), cancellationToken);
     }
 
 #if NET11_0_OR_GREATER
@@ -587,15 +583,22 @@ public sealed class ProcessWrapper
 #endif
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ProcessInstance will dispose it")]
-    private T StartProcess<T>(ImmutableArray<OutputTarget> outputTargets, ImmutableArray<OutputTarget> errorTargets, Func<IProcessHandle, ProcessInputPump?, Task, CancellationTokenRegistration, IDisposable?, Func<bool>, Activity?, string, IReadOnlyList<string>, ProcessLogVerbosity, CancellationToken, T> factory, CancellationToken cancellationToken)
+    private T StartProcess<T>(ImmutableArray<OutputTarget> outputTargets, ImmutableArray<OutputTarget> errorTargets, Func<ProcessExecution, T> factory, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // Read the settings once: the interceptors and the caller can change the wrapper while the process starts,
+        // and an execution must use the settings it started with, such as the validation mode that decides whether
+        // the standard error is redirected.
+        var validationMode = _validationMode;
+        var inputSource = _inputSource;
+        var maxLineLength = _maxLineLength;
+        var logVerbosity = _logVerbosity;
+
         var hasOutputHandlers = !outputTargets.IsEmpty;
-        var shouldValidateErrorOutput = (_validationMode & ProcessValidationMode.FailIfStdError) == ProcessValidationMode.FailIfStdError;
+        var shouldValidateErrorOutput = (validationMode & ProcessValidationMode.FailIfStdError) == ProcessValidationMode.FailIfStdError;
         var hasErrorHandlers = !errorTargets.IsEmpty || shouldValidateErrorOutput;
-        var hasInputStream = _inputSource is not null;
-        var hasStandardErrorOutput = 0;
+        var hasInputStream = inputSource is not null;
 
         var startInfo = CloneStartInfo(_startInfo);
         var resolvedFileName = ResolveFileName(startInfo.FileName, GetExecutableSearchDirectory(startInfo));
@@ -604,6 +607,7 @@ public sealed class ProcessWrapper
         startInfo.RedirectStandardInput = hasInputStream;
         startInfo.FileName = resolvedFileName;
         ApplyProcessStartInfoInterceptors(startInfo);
+        ValidateRedirections(startInfo, hasInputStream, hasOutputHandlers, hasErrorHandlers);
         var processFileName = startInfo.FileName;
         var arguments = (IReadOnlyList<string>)[.. startInfo.ArgumentList];
 
@@ -616,12 +620,31 @@ public sealed class ProcessWrapper
             shouldResumeProcess = true;
         }
 #endif
-        var processFactory = _processFactory ?? DefaultProcessFactory;
-        var processHandle = processFactory.Create(startInfo);
-
+        var previousActivity = Activity.Current;
+        var executionInputSource = default(InputSource);
+        var outputStreamTargets = Array.Empty<OutputTarget>();
+        var errorStreamTargets = Array.Empty<OutputTarget>();
+        var processHandle = default(IProcessHandle);
         var processStarted = false;
+        var outputPump = default(ProcessOutputPump);
+        var inputPump = default(ProcessInputPump);
+        var registration = default(CancellationTokenRegistration);
+        var activity = default(Activity);
         try
         {
+            // Open the source and the targets before the process starts: a source that is already read by another
+            // execution throws, and a target written by several streams, such as a ProcessPipe on both standard output
+            // and standard error, must count every stream before the first one ends.
+            executionInputSource = inputSource?.OpenForExecution();
+            if (hasOutputHandlers)
+            {
+                outputStreamTargets = OpenTargets(outputTargets, maxLineLength);
+            }
+
+            errorStreamTargets = OpenTargets(errorTargets, maxLineLength);
+
+            var processFactory = _processFactory ?? DefaultProcessFactory;
+            processHandle = processFactory.Create(startInfo);
             if (!processHandle.Start())
             {
                 throw new Win32Exception("Cannot start the process");
@@ -637,51 +660,125 @@ public sealed class ProcessWrapper
                 safeProcessHandle.Resume();
             }
 #endif
+
+            var outputStream = hasOutputHandlers ? processHandle.OutputStream : null;
+            var outputEncoding = hasOutputHandlers ? GetStreamEncoding(processHandle, startInfo.StandardOutputEncoding, ProcessOutputType.StandardOutput) : Encoding.UTF8;
+            var errorStream = hasErrorHandlers ? processHandle.ErrorStream : null;
+            var errorEncoding = hasErrorHandlers ? GetStreamEncoding(processHandle, startInfo.StandardErrorEncoding, ProcessOutputType.StandardError) : Encoding.UTF8;
+            var inputStream = executionInputSource is null ? null : processHandle.InputStream;
+            outputPump = ProcessOutputPump.Start(outputStream, outputEncoding, outputStreamTargets, errorStream, errorEncoding, errorStreamTargets);
+
+            if (executionInputSource is not null)
+            {
+                inputPump = new ProcessInputPump(executionInputSource, inputStream!, cancellationToken);
+            }
+
+            if (cancellationToken.CanBeCanceled && !processHandle.HasExited)
+            {
+                registration = cancellationToken.Register(static state => ProcessInstance.KillProcess((IProcessHandle)state!, entireProcessTree: true), processHandle);
+            }
+
+            // StartActivity makes the new activity ambient on this thread, but it is stopped later from the
+            // completion task. Activity.Stop only restores Activity.Current where it runs, so the caller
+            // would keep a stopped activity as its ambient one and parent everything it does next to it.
+            activity = ProcessWrapperTelemetry.ActivitySource.StartActivity("process.execute");
+            if (activity is not null)
+            {
+                activity.SetTag("process.executable.path", resolvedFileName);
+                Activity.Current = previousActivity;
+            }
+
+            return factory(new ProcessExecution
+            {
+                Process = processHandle,
+                InputPump = inputPump,
+                OutputPump = outputPump,
+                CancellationRegistration = registration,
+                ProcessLimiter = processLimiter,
+                ValidationMode = validationMode,
+                Activity = activity,
+                ProcessFileName = processFileName,
+                Arguments = arguments,
+                LogVerbosity = logVerbosity,
+                CancellationToken = cancellationToken,
+            });
         }
         catch
         {
+            // Nobody can reach the process once this method throws, so do not leave it running
+            Activity.Current = previousActivity;
+            registration.Dispose();
             if (processStarted)
             {
-                ProcessInstance.KillProcess(processHandle, entireProcessTree: true);
+                ProcessInstance.KillProcess(processHandle!, entireProcessTree: true);
             }
 
-            processHandle.Dispose();
+            // The pumps notify the source and the targets once they end. When they were not started, notify them here, as a
+            // shell closes the end of the pipes of a command that cannot start: the process that reads a ProcessPipe target
+            // gets the end of its input, and the process that writes to a ProcessPipe source gets a broken pipe.
+            if (outputPump is null)
+            {
+                _ = ProcessOutputPump.NotifyProcessCompleted(outputStreamTargets);
+                _ = ProcessOutputPump.NotifyProcessCompleted(errorStreamTargets);
+            }
+
+            if (inputPump is null)
+            {
+                try
+                {
+                    executionInputSource?.NotifyProcessCompleted();
+                }
+                catch (Exception)
+                {
+                    // The exception of the start is more relevant
+                }
+            }
+
+            // Disposing the process closes its streams, which ends the pumps
+            processHandle?.Dispose();
             processLimiter?.Dispose();
+            activity?.Stop();
+            activity?.Dispose();
+            throw;
+        }
+    }
+
+    // An interceptor can change the redirections, but the input source and the targets need the streams. Without them,
+    // the pumps would fail once the process is running.
+    private static void ValidateRedirections(ProcessStartInfo startInfo, bool hasInputStream, bool hasOutputHandlers, bool hasErrorHandlers)
+    {
+        if (hasInputStream && !startInfo.RedirectStandardInput)
+            throw new InvalidOperationException("An input source is configured, but an interceptor disabled the redirection of the standard input (ProcessStartInfo.RedirectStandardInput).");
+
+        if (hasOutputHandlers && !startInfo.RedirectStandardOutput)
+            throw new InvalidOperationException("Output targets are configured, but an interceptor disabled the redirection of the standard output (ProcessStartInfo.RedirectStandardOutput).");
+
+        if (hasErrorHandlers && !startInfo.RedirectStandardError)
+            throw new InvalidOperationException("Error targets or the validation of the standard error are configured, but an interceptor disabled the redirection of the standard error (ProcessStartInfo.RedirectStandardError).");
+    }
+
+    private static OutputTarget[] OpenTargets(ImmutableArray<OutputTarget> targets, int? maxLineLength)
+    {
+        if (targets.IsEmpty)
+            return [];
+
+        var result = new OutputTarget[targets.Length];
+        var count = 0;
+        try
+        {
+            foreach (var target in targets)
+            {
+                result[count] = target.OpenForStream(maxLineLength);
+                count++;
+            }
+        }
+        catch
+        {
+            _ = ProcessOutputPump.NotifyProcessCompleted(result[..count]);
             throw;
         }
 
-        var outputStreamTask = Task.CompletedTask;
-        if (hasOutputHandlers)
-        {
-            outputStreamTask = PumpStreamAsync(processHandle.OutputStream, GetStreamEncoding(processHandle, startInfo.StandardOutputEncoding, ProcessOutputType.StandardOutput), _maxLineLength, outputTargets, onDataRead: null);
-        }
-
-        var errorStreamTask = Task.CompletedTask;
-        if (hasErrorHandlers)
-        {
-            errorStreamTask = PumpStreamAsync(processHandle.ErrorStream, GetStreamEncoding(processHandle, startInfo.StandardErrorEncoding, ProcessOutputType.StandardError), _maxLineLength, errorTargets, onDataRead: () => Interlocked.Exchange(ref hasStandardErrorOutput, 1));
-        }
-
-        var inputPump = _inputSource is null ? null : new ProcessInputPump(_inputSource, processHandle.InputStream);
-
-        var registration = default(CancellationTokenRegistration);
-        if (cancellationToken.CanBeCanceled && !processHandle.HasExited)
-        {
-            registration = cancellationToken.Register(static state => ProcessInstance.KillProcess((IProcessHandle)state!, entireProcessTree: true), processHandle);
-        }
-
-        // StartActivity makes the new activity ambient on this thread, but it is stopped later from the
-        // completion task. Activity.Stop only restores Activity.Current where it runs, so the caller
-        // would keep a stopped activity as its ambient one and parent everything it does next to it.
-        var previousActivity = Activity.Current;
-        var activity = ProcessWrapperTelemetry.ActivitySource.StartActivity("process.execute");
-        if (activity is not null)
-        {
-            activity.SetTag("process.executable.path", resolvedFileName);
-            Activity.Current = previousActivity;
-        }
-
-        return factory(processHandle, inputPump, Task.WhenAll(outputStreamTask, errorStreamTask), registration, processLimiter, () => Volatile.Read(ref hasStandardErrorOutput) != 0, activity, processFileName, arguments, _logVerbosity, cancellationToken);
+        return result;
     }
 
     private void ApplyProcessWrapperInterceptors()
@@ -721,96 +818,6 @@ public sealed class ProcessWrapper
         foreach (var interceptor in _processStartInfoInterceptors)
         {
             interceptor.Intercept(this, processStartInfo);
-        }
-    }
-
-    private static async Task PumpStreamAsync(Stream stream, Encoding encoding, int? maxLineLength, ImmutableArray<OutputTarget> targets, Action? onDataRead)
-    {
-        InitializeTargets(targets, encoding, maxLineLength);
-        try
-        {
-            var buffer = new byte[4096];
-            while (true)
-            {
-                var bytesRead = await ReadBufferAsync(stream, buffer.AsMemory()).ConfigureAwait(false);
-                if (bytesRead == 0)
-                {
-                    break;
-                }
-
-                onDataRead?.Invoke();
-                if (!TryWriteToTargets(targets, buffer.AsSpan(0, bytesRead)))
-                {
-                    // The process reading this output stopped reading it. Close the stream, so the
-                    // process gets a broken pipe (EPIPE or SIGPIPE) on its next write, as in a shell.
-                    TryCloseProcessOutput(stream);
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            foreach (var target in targets)
-            {
-                target.NotifyProcessCompleted();
-            }
-        }
-    }
-
-    private static bool TryWriteToTargets(ImmutableArray<OutputTarget> targets, ReadOnlySpan<byte> data)
-    {
-        try
-        {
-            foreach (var target in targets)
-            {
-                target.Write(data);
-            }
-
-            return true;
-        }
-        catch (ProcessPipeBrokenException)
-        {
-            return false;
-        }
-    }
-
-    private static void TryCloseProcessOutput(Stream stream)
-    {
-        try
-        {
-            stream.Dispose();
-        }
-        catch (IOException)
-        {
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
-
-    private static async ValueTask<int> ReadBufferAsync(Stream stream, Memory<byte> buffer)
-    {
-        try
-        {
-            return await stream.ReadAsync(buffer).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            // Match Process.AsyncStreamReader behavior and treat cancellation-related read failures as EOF.
-            return 0;
-        }
-        catch (OperationCanceledException)
-        {
-            return 0;
-        }
-    }
-
-    private static void InitializeTargets(ImmutableArray<OutputTarget> targets, Encoding encoding, int? maxLineLength)
-    {
-        foreach (var target in targets)
-        {
-            target.SetEncoding(encoding);
-            target.SetMaxLineLength(maxLineLength);
         }
     }
 

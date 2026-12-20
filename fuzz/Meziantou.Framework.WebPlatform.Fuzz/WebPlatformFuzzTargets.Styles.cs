@@ -216,8 +216,9 @@ public static partial class WebPlatformFuzzTargets
     private static BrowsingContextOptions StyleOptions => new() { TimeProvider = FrozenTimeProvider.Instance, Random = new ConstantRandom() };
 
     /// <summary>
-    /// A generator that always draws the same value: random() gives the same values in the documents of the style target,
-    /// whatever the order in which they are drawn (the documents compute the styles of their elements in different orders).
+    /// A generator that always draws the same value: random() gives the same values in the documents of the style target. A
+    /// seeded generator would also work today, but only as long as every document draws its values in the same order, which
+    /// the target does not control (the pseudo-elements it checks first in one document, the other users of the generator...).
     /// </summary>
     private sealed class ConstantRandom : Random
     {

@@ -61,7 +61,8 @@ internal struct Av1EncoderDecisions
     /// <summary>
     /// Whether a block is searched with palettes of every number of colors, rather than with the one that has the most: a
     /// lossy frame codes the difference with the source, which may cost less than another color. Each palette is searched
-    /// with the closest color for every sample, then with a map of colors that costs less to code.
+    /// with the closest color for every sample, then with a map of colors that costs less to code. A block that is mostly
+    /// outside the frame is searched with the palette that has the most colors only.
     /// </summary>
     public bool PaletteSizes;
 

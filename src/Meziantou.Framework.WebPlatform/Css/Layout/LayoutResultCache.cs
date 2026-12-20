@@ -29,7 +29,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// (e.g. a grid item measured, then laid out in its grid area, see <see cref="CanReuseInPass"/>): a parent keeps the offsets
 /// of its child fragments in them, and a fragment has one parent. The parents set the offsets of
 /// the fragments they place, and some change the offsets of the children of the fragments (e.g. the alignment of the contents
-/// of a table cell): the offsets of the children of a fragment are restored when it is used again.
+/// of a table cell): the offsets of the children of a fragment are restored when it is used again. A fragment is not returned
+/// again in a pass once a fragment of its subtree below its children was placed in another parent in that pass (e.g. the list
+/// items of a flex item, returned again under a new list by the measure of the item).
 /// </para>
 /// </remarks>
 internal static class LayoutResultCache
@@ -56,6 +58,24 @@ internal static class LayoutResultCache
 
         if (entry.Pass == context.Pass && !CanReuseInPass(context, entry))
             return false;
+
+        // A fragment whose subtree lost a fragment below its children in this pass is not returned: it would bring back a
+        // fragment placed in another parent (its parent restores the parent and the offset of its children only)
+        if (entry.Fragment.DescendantTakenPass == context.Pass)
+            return false;
+
+        // The fragment leaves its previous parent: the ancestors of that parent lose a fragment of their subtree (once a
+        // fragment is marked, its ancestors are too)
+        for (var ancestor = entry.Fragment.Parent?.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is BoxFragment ancestorBox)
+            {
+                if (ancestorBox.DescendantTakenPass == context.Pass)
+                    break;
+
+                ancestorBox.DescendantTakenPass = context.Pass;
+            }
+        }
 
         entry.Pass = context.Pass;
         entry.Fragment.PrepareForReuse(entry.FragmentState);

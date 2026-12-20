@@ -818,6 +818,33 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<div id=a></div><div id=b></div>")]
+    [InlineData("<div id=a></div><div id=b></div><div id=c style='height: 20px'></div>")]
+    [InlineData("<div id=a></div><div id=b></div><div id=c></div>")]
+    public void Pages_EmptyBlocksAfterTheRestOfABlockOnAPageOfAnotherWidthArePrinted(string html)
+    {
+        // The break crosses the 400px block: its rest (100px) starts the second page, laid out in its width (400px), followed by the
+        // empty blocks. Only an empty block at the break stays in the previous page: these ones are after the rest of the block.
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } @page :first { margin-right: 100px } body { margin: 0 }</style>
+            <div><div id=tall style='height: 400px'></div>{{html}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var tall = GetPageRects(pages, document.GetElementById("tall")!);
+        Assert.Equal(2, tall.Count);
+        Assert.Equal((1, 100d, 400d), (tall[1].Page, tall[1].Rect.Height, tall[1].Rect.Width));
+        foreach (var id in (string[])["a", "b", "c"])
+        {
+            if (document.GetElementById(id) is { } element)
+            {
+                var (page, rect) = GetPageRects(pages, element).Single();
+                Assert.Equal((1, 100d, 400d), (page, rect.Y, rect.Width));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("html, body { height: 100% }")]
     [InlineData("html, body { height: 100% } p { margin: 10px 0 }")]

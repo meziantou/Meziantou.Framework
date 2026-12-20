@@ -121,6 +121,18 @@ public sealed class EmailMessageTests
         Assert.Null(copy.Sender);
     }
 
+    [Fact]
+    public void FromMapi_SenderWithSameNameAndAddressInOtherCase_KeepsAddressOfAuthor()
+    {
+        // https://github.com/meziantou/Meziantou.Framework/issues/6749
+        var email = new EmailMessage { Subject = "Same", From = new MailboxAddress("Alice", "Alice@example.com"), Sender = new MailboxAddress("Alice", "alice@example.com") };
+
+        var copy = EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(email.ToMapiBuilder())));
+
+        Assert.Equal("Alice <Alice@example.com>", copy.From?.ToString());
+        Assert.Null(copy.Sender);
+    }
+
     internal static List<string> Describe(EmailMessage email, bool rtf = true)
     {
         var result = new List<string>

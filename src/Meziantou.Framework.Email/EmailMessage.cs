@@ -329,9 +329,10 @@ public sealed class EmailMessage
         var authorAddress = message.SentRepresentingSmtpAddress ?? message.SentRepresentingEmailAddress;
         var isSameUser = authorAddress is null || IsSameUser(message.SentRepresentingName, authorAddress, sender);
         var author = authorAddress is null ? sender
-            : !isSameUser ? new MailboxAddress(message.SentRepresentingName, authorAddress)
-            // The same user: the sender, which has an SMTP address rather than an Exchange one, unless the author has another name
-            : string.Equals(message.SentRepresentingName, sender!.Name, StringComparison.Ordinal) ? sender : new MailboxAddress(message.SentRepresentingName, authorAddress);
+            // The same user under another address, such as an Exchange one: the sender, which has the SMTP address. Otherwise the
+            // author as written: the local part of an address is case-sensitive, so the address of the sender may differ in case.
+            : isSameUser && !string.Equals(authorAddress, sender!.Address, StringComparison.OrdinalIgnoreCase) ? sender
+            : new MailboxAddress(message.SentRepresentingName, authorAddress);
         var result = new EmailMessage
         {
             Subject = message.Subject,

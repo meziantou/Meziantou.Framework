@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # The branch is pushed with the token of the GitHub App ($/.github/actions/open-pull-request)
+          # The commit is merged to main with the token of the GitHub App ($/.github/actions/push-to-main)
           persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
@@ -38,35 +38,40 @@ jobs:
           dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate --configuration Release -- update publicsuffix
           if ($LASTEXITCODE -ne 0) { throw "The download of the public suffix list failed with exit code $LASTEXITCODE" }
 
-          # Exit code 1 means that the list changed
-          dotnet run --project tools/Meziantou.Framework.Uri.PublicSuffix.Generator
-          if ($LASTEXITCODE -gt 1) { throw "The generation of the public suffix rules failed with exit code $LASTEXITCODE" }
-          if ($LASTEXITCODE -eq 1) {
-            $branch = "update-public-suffix-list"
-            $title = "Update public suffix list"
-            git config --global user.email "git@meziantou.net"
-            git config --global user.name "meziantou"
-            git add .
-            git commit -m $title
-            $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-            $body = "$title`n`nCreated by: $runUrl"
+          # Built first and run with --no-build: `dotnet run` exits 1 for a build or restore failure, which is also how
+          # the generator reports that the list changed, so a broken build would otherwise be merged to main
+          dotnet build tools/Meziantou.Framework.Uri.PublicSuffix.Generator --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw "The public suffix generator failed to build (exit code $LASTEXITCODE)" }
 
-            $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
-            "updated=true" >> $env:GITHUB_OUTPUT
-            "branch=$branch" >> $env:GITHUB_OUTPUT
-            "title=$title" >> $env:GITHUB_OUTPUT
-            "draft=false" >> $env:GITHUB_OUTPUT
-          }
+          # Exit code 1 means that the list changed
+          dotnet run --project tools/Meziantou.Framework.Uri.PublicSuffix.Generator --configuration Release --no-build
+          if ($LASTEXITCODE -gt 1) { throw "The generation of the public suffix rules failed with exit code $LASTEXITCODE" }
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+
+          git config --global user.email "git@meziantou.net"
+          git config --global user.name "meziantou"
+          # Staged explicitly: `git add .` would also pick up anything else the build left in the tree
+          git add `
+            common/PublicSuffixRules.g.cs `
+            src/Meziantou.Framework.Uri/Meziantou.Framework.Uri.csproj `
+            tests/Meziantou.Framework.Uri.Tests/files/public_suffix_tests.txt `
+            tests/Meziantou.Framework.WebPlatform.SpecData/publicsuffix/public_suffix_list.dat `
+            tests/Meziantou.Framework.WebPlatform.SpecData/versions.json
+          if ($LASTEXITCODE -ne 0) { throw "git add failed with exit code $LASTEXITCODE" }
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { throw "The generator reported an update but nothing changed in the tracked files" }
+
+          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          git commit -m "Update public suffix list" -m "Created by: $runUrl"
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
+          "updated=true" >> $env:GITHUB_OUTPUT
         env:
           # The tools read the GitHub API with it: anonymous calls share the rate limit of the runner
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Open a pull request
+      - name: Push to main
         if: steps.update.outputs.updated == 'true'
-        uses: $/.github/actions/open-pull-request
+        uses: $/.github/actions/push-to-main
         with:
-          branch: ${{ steps.update.outputs.branch }}
-          title: ${{ steps.update.outputs.title }}
-          body-file: ${{ runner.temp }}/pull-request-body.md
-          draft: ${{ steps.update.outputs.draft }}
+          branch: generated/update-public-suffix-list
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

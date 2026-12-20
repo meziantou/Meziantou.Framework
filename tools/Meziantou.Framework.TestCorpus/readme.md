@@ -71,8 +71,9 @@ with its other paths when it has one.
 ### Publishing from CI
 
 The `publish-test-corpora` workflow (`.github/workflows/publish-test-corpora.yml`) runs on main after a change of a pin,
-and can be run manually on main. It publishes the snapshots that the mirrors do not have, and pushes the lock files to
-main with the GitHub App of the repository (the `APP_CLIENT_ID` variable and the `APP_PRIVATE_KEY` secret). So a pull
+and can be run manually on main. It publishes the snapshots that the mirrors do not have, and merges the lock files to
+main in a pull request, with the GitHub App of the repository (the `APP_CLIENT_ID` variable and the `APP_PRIVATE_KEY`
+secret), which bypasses the checks of main. So a pull
 request that changes a pin without publishing (from a fork, or by someone who cannot push to the mirrors) falls back to
 upstream only until the workflow has run on main. The weekly update of the WebPlatform
 specifications (`update-webplatform-specs.yml`) publishes the snapshots of the pins it changes, so its pull request has

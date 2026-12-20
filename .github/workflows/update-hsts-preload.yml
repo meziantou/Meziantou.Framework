@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # The commit is pushed with the token of the GitHub App ($/.github/actions/push-to-main)
+          # The commit is merged to main with the token of the GitHub App ($/.github/actions/push-to-main)
           persist-credentials: false
       - name: Setup .NET
         uses: $/.github/actions/setup-dotnet
@@ -72,5 +72,6 @@ jobs:
         if: steps.update.outputs.updated == 'true'
         uses: $/.github/actions/push-to-main
         with:
+          branch: generated/update-hsts-preload
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

@@ -1,9 +1,10 @@
-# Publishes the snapshots of the pinned test corpora that the mirror repositories do not have, and pushes the lock files
-# that list them to main (tools/Meziantou.Framework.TestCorpus/readme.md). It runs on main after a change of a pin, so a
-# pull request that changed a pin without publishing (from a fork, for example) only falls back to upstream until this
-# workflow pushes the lock files. A manual run on another branch does nothing: the snapshots of a branch are
-# published with its change (--publish), or by this workflow once the change is merged. The fetchers fetch the corpora
-# that have a snapshot from the mirror, so a run does not depend on the upstream of the pins that did not change.
+# Publishes the snapshots of the pinned test corpora that the mirror repositories do not have, and merges the lock files
+# that list them to main in a pull request (tools/Meziantou.Framework.TestCorpus/readme.md). It runs on main after a
+# change of a pin, so a pull request that changed a pin without publishing (from a fork, for example) only falls back to
+# upstream until this workflow merges the lock files. A manual run on another branch does nothing: the snapshots of a
+# branch are published with its change (--publish), or by this workflow once the change is merged. The fetchers fetch
+# the corpora that have a snapshot from the mirror, so a run does not depend on the upstream of the pins that did not
+# change.
 #
 # The snapshots and the lock files are pushed with tokens of the GitHub App of the repository (the APP_CLIENT_ID variable
 # and the APP_PRIVATE_KEY secret), installed on this repository and on the mirror repositories. The token of a publish
@@ -51,8 +52,9 @@ defaults:
 jobs:
   publish:
     name: publish (${{ matrix.id }})
-    # The push of the lock files by this workflow changes the paths above: it must not run the workflow again
-    if: github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Update the lock files of the mirrors of the test corpora')
+    # The merge of the lock files by this workflow changes the paths above: it must not run the workflow again. The
+    # message of the merge commit holds the title of the pull request, which is the title of the commit.
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'Update the lock files of the mirrors of the test corpora')
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
@@ -121,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # The commit is pushed with the token of the GitHub App ($/.github/actions/push-to-main)
+          # The commit is merged to main with the token of the GitHub App ($/.github/actions/push-to-main)
           persist-credentials: false
       - uses: actions/download-artifact@v8.0.2
         with:
@@ -147,7 +149,7 @@ jobs:
             exit 0
           }
 
-          # The publish jobs skip the push whose commit has this title
+          # The publish jobs skip the merge whose commit message contains this title
           $title = "Update the lock files of the mirrors of the test corpora"
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           git config --global user.email "git@meziantou.net"
@@ -159,5 +161,6 @@ jobs:
         if: steps.commit.outputs.updated == 'true'
         uses: $/.github/actions/push-to-main
         with:
+          branch: generated/test-corpora-lock-files
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

@@ -1,12 +1,23 @@
 name: 'Push to main'
 description: >-
-  Pushes the commits of HEAD to main, with a token of the GitHub App (APP_CLIENT_ID variable, APP_PRIVATE_KEY secret),
-  which can bypass the ruleset of main. The push runs the workflows of main: a push made with GITHUB_TOKEN runs none.
-  When main changed during the run, the commits are rebased on it first. The token is created here, right before it is
-  used, because it expires after one hour. The repository must be checked out with persist-credentials: false,
-  otherwise git sends GITHUB_TOKEN instead of the token of the app.
+  Pushes the commits of HEAD to a branch of the repository, opens a pull request from it to main (or updates the one
+  that is open), and merges it right away, so that the change shows in the pull requests of the repository. It uses a
+  token of the GitHub App (APP_CLIENT_ID variable, APP_PRIVATE_KEY secret), which can bypass the ruleset of main: the
+  pull request is merged without waiting for its checks. The merge runs the workflows of main: a merge made with
+  GITHUB_TOKEN runs none. The token is created here, right before it is used, because it expires after one hour. The
+  repository must be checked out with persist-credentials: false, otherwise git sends GITHUB_TOKEN instead of the token
+  of the app.
 
 inputs:
+  branch:
+    description: >-
+      The branch of the pull request. It is reused by every run, so it is force-pushed, and deleted when the pull
+      request is merged.
+    required: true
+  title:
+    description: The title of the pull request. Default, the subject of the commit of HEAD.
+    required: false
+    default: ''
   client-id:
     description: The client ID of the GitHub App (the APP_CLIENT_ID variable)
     required: true
@@ -17,7 +28,7 @@ inputs:
 runs:
   using: "composite"
   steps:
-    # On another branch, the rebase would replay the commits of the branch that main does not have, and push them to main
+    # On another branch, the pull request would also merge the commits of the branch that main does not have
     - name: Check the branch
       shell: pwsh
       run: |
@@ -31,35 +42,57 @@ runs:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
         permission-contents: write
-    - name: Push to main
+        permission-pull-requests: write
+    - name: Push the branch, open the pull request and merge it
       shell: pwsh
       env:
-        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        BRANCH: ${{ inputs.branch }}
+        TITLE: ${{ inputs.title }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         # The token is given to git by a credential helper, for this step only: it is not written to the git
         # configuration
         GIT_CONFIG_COUNT: '1'
         GIT_CONFIG_KEY_0: credential.https://github.com.helper
-        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$APP_TOKEN"; }; f'
+        GIT_CONFIG_VALUE_0: '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f'
       run: |
         # git sends the header that actions/checkout persists without asking the credential helper
         if (git config --get-regexp '^http\..*\.extraheader$') {
           throw "The repository is checked out with the credentials of GITHUB_TOKEN: set persist-credentials: false on actions/checkout"
         }
 
-        # Another push can land between the fetch and the push: try again on the new main
+        $head = git rev-parse HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Cannot read the commit of HEAD (exit code $LASTEXITCODE)" }
+        $title = $env:TITLE
+        if (-not $title) { $title = git log -1 --format=%s HEAD }
+        $bodyFile = Join-Path $env:RUNNER_TEMP "push-to-main-body.md"
+        "Created by: $env:RUN_URL" | Set-Content -Path $bodyFile
+
+        git push origin "HEAD:refs/heads/$env:BRANCH" --force
+        if ($LASTEXITCODE -ne 0) { throw "Cannot push to $env:BRANCH (exit code $LASTEXITCODE)" }
+
+        # --head also matches the pull requests from forks that use the same branch name
+        $pr = gh pr list --head $env:BRANCH --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty'
+        if ($LASTEXITCODE -ne 0) { throw "Cannot list the pull requests (exit code $LASTEXITCODE)" }
+
+        if ($pr) {
+          gh pr edit $pr --title $title --body-file $bodyFile
+          if ($LASTEXITCODE -ne 0) { throw "Cannot edit the pull request $pr (exit code $LASTEXITCODE)" }
+        } else {
+          $url = gh pr create --title $title --body-file $bodyFile --base main --head $env:BRANCH
+          if ($LASTEXITCODE -ne 0) { throw "Cannot create the pull request (exit code $LASTEXITCODE)" }
+          $pr = ($url -split '/')[-1]
+        }
+
+        # GitHub computes the mergeability of a new pull request in the background, and another merge can land on main
+        # meanwhile: try again. --admin bypasses the ruleset of main (required checks and reviews); --match-head-commit
+        # merges only the commit pushed here.
         for ($attempt = 1; ; $attempt++) {
-          git fetch origin main
-          if ($LASTEXITCODE -ne 0) { throw "Cannot fetch main (exit code $LASTEXITCODE)" }
-
-          git rebase origin/main
-          if ($LASTEXITCODE -ne 0) {
-            git rebase --abort
-            throw "The commits conflict with the changes of main"
-          }
-
-          git push origin HEAD:refs/heads/main
+          gh pr merge $pr --merge --admin --match-head-commit $head
           if ($LASTEXITCODE -eq 0) { break }
-          if ($attempt -ge 5) { throw "Cannot push to main (exit code $LASTEXITCODE)" }
+          if ($attempt -ge 5) { throw "Cannot merge the pull request $pr (exit code $LASTEXITCODE)" }
 
           Start-Sleep -Seconds (10 * $attempt)
         }
+
+        Write-Output "Merged $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/pull/$pr"

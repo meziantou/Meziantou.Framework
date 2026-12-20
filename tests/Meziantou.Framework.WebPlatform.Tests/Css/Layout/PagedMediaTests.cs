@@ -565,6 +565,28 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(72, pages.Sum(page => CountWords(page.Content)));
     }
 
+    [Fact]
+    public void Pages_ParagraphResumedAtTheTopOfAPageOfAnotherWidthIsNotPrintedAgain()
+    {
+        // The pages are 383px wide (the first one), 349px (the left ones) and 400px (the others). The second page has the rest of
+        // the float f2, broken by its break: it keeps the layout of the first page until the first line of p3, and p3 continues
+        // after that line in its width. The page breaks before the rest of p3 (its orphans), at its top: the third page continues
+        // p3 after the same line, and does not print it from its start again
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+        var document = Parse($$"""
+            <style>@page { size: 400px 132px; margin: 0 } @page :first { margin-right: 17px } @page :left { margin-left: 51px }</style>
+            <div id=f0 style='float: left; width: 110px; height: 67px; break-inside: avoid'></div><p id=p0 style='margin: 0 0 14px'>{{Words(20)}}</p>
+            <div id=f1 style='float: left; width: 40px; height: 67px'></div><p id=p1 style='margin: 0 0 2px'>{{Words(15)}}</p>
+            <div id=f2 style='float: left; width: 110px; height: 67px; break-inside: avoid'></div><p id=p2 style='margin: 0 0 14px'>{{Words(15)}}</p>
+            <div id=f3 style='float: left; width: 110px; height: 67px; break-inside: avoid'></div><p id=p3 style='margin: 0 0 14px'>{{Words(29)}}</p>
+            """);
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 132 });
+        var pages = session.GetPages();
+        Assert.Equal(3, pages.Count);
+        Assert.Single(GetPageRects(pages, document.GetElementById("f3")!));
+        Assert.Equal(79, pages.Sum(page => CountWords(page.Content)));
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("html { height: 100% }", "")]

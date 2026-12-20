@@ -2089,7 +2089,10 @@ internal sealed partial class LayoutEngine
                     continue;
                 }
 
-                return new BreakAnchor(box.Box, position - top) { StartAfterEmptyRest = emptyEnd > position + BreakAnchorEpsilon ? top : null };
+                // (a block container whose line boxes start at a position of its inline content in the strip of this segment, see
+                // LayoutContext.InlineResumes: the content after the break starts at that position, the content before it is
+                // printed in the previous pages)
+                return new BreakAnchor(box.Box, position - top, GetResumedStart(box)) { StartAfterEmptyRest = emptyEnd > position + BreakAnchorEpsilon ? top : null };
             }
 
             if (bottom > position + BreakAnchorEpsilon)
@@ -2130,6 +2133,29 @@ internal sealed partial class LayoutEngine
     }
 
     private const double BreakAnchorEpsilon = 0.01;
+
+    /// <summary>
+    /// Returns the position of the inline content of a block container where its first line box starts, when it is not the start
+    /// of that content (the block container is laid out from that position, see <see cref="LayoutContext.InlineResumes"/>), or null.
+    /// </summary>
+    private static InlineResume? GetResumedStart(BoxFragment box)
+    {
+        var children = box.ChildrenSpan;
+        for (var i = 0; i < box.InFlowChildCount && i < children.Length; i++)
+        {
+            switch (children[i])
+            {
+                case BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true }:
+                    continue;
+                case LineBoxFragment { StartPosition: { } start } when start.Item != 0 || start.Position != 0:
+                    return start;
+                default:
+                    return null;
+            }
+        }
+
+        return null;
+    }
 
     private static BreakAnchor? FindBreakAnchorInOnNewStack(BoxFragment box, WritingDirection writingDirection, double position, double top, bool isParallelFlow)
         => StackGuard.RunOnNewStack(() => FindBreakAnchorIn(box, writingDirection, position, top, isParallelFlow));

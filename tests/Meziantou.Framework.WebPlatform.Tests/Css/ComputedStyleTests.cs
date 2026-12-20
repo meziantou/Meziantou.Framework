@@ -1425,6 +1425,11 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("color: hsl(0 50% 1e999%)", "color", "rgb(255, 255, 255)")]
     [InlineData("color: hsl(0 50% -1e999%)", "color", "rgb(0, 0, 0)")]
     [InlineData("color: hwb(from red h calc(infinity) b)", "color", "color(srgb 1 1 1)")]
+    // The finite components are not changed: only an infinite one is replaced, with a value much larger than the other one
+    [InlineData("color: hwb(0 1e16% 2e16%)", "color", "rgb(85, 85, 85)")]
+    [InlineData("color: hsl(0 1e16% 1e-12%)", "color", "rgb(255, 0, 0)")]
+    [InlineData("color: hwb(0 1e999% 1e16%)", "color", "rgb(255, 255, 255)")]
+    [InlineData("color: hwb(0 1e16% 1e999%)", "color", "rgb(0, 0, 0)")]
     [InlineData("color: transparent", "color", "rgba(0, 0, 0, 0)")]
     [InlineData("color: CanvasText", "color", "rgb(0, 0, 0)")]
     [InlineData("color: light-dark(green, red)", "color", "rgb(0, 128, 0)")]

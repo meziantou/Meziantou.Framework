@@ -527,6 +527,42 @@ public sealed partial class WasmSourceGeneratorTests
     }
 
     [Fact]
+    public void Generator_TextModule_TypeIndexOfAnImplicitType()
+    {
+        // The type uses without a type index add their types after the types of the module, in the order of the text
+        const string Text = """
+            (module
+              (type $t (func (param i64) (result i64)))
+              (import "env" "log" (func (param $value i32)))
+              (table 1 funcref)
+              (func (param i64) (result i64) (local.get 0))
+              (func (result i32 i64)
+                (if (result i32) (i32.const 1) (then (i32.const 2)) (else (i32.const 3)))
+                drop
+                (call_indirect (param f64) (result i32) (f64.const 1) (i32.const 0))
+                (i64.const 2)
+                (block (param i32 i64) (result i32 i64)))
+              (func (export "first") (type 1))
+              (func (export "second") (type 2) unreachable)
+              (func (export "third") (type 3) unreachable)
+              (func (export "fourth") (type 4) unreachable)
+              (func (export "fifth") (type 0) unreachable))
+            """;
+        var module = Runtime.Compile(WasmRuntime.WatToWasm(Text));
+        Assert.Equal(5, module.Exports.Count);
+
+        var result = RunGenerator("", [("/project/implicit.wat", Text, null)]);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.Sources);
+        Assert.Contains("public void First(int arg0)", source);
+        Assert.Contains("public (int, long) Second()", source);
+        Assert.Contains("public int Third(double arg0)", source);
+        Assert.Contains("public (int, long) Fourth(int arg0, long arg1)", source);
+        Assert.Contains("public long Fifth(long arg0)", source);
+    }
+
+    [Fact]
     public void Generator_Metadata()
     {
         var result = RunGenerator(

@@ -662,8 +662,9 @@ public class HtmlSanitizerTests
     }
 
     // Compares two sizes instead of using a fixed time limit, which depends on the speed of the machine: four times the
-    // input is about four times slower when the time is linear, and sixteen times when it is quadratic. The fastest of two
-    // runs of each size reduces the noise of a busy machine, and a large size that runs fast enough passes anyway.
+    // input is about four times slower when the time is linear, and sixteen times when it is quadratic. The CPU time of the
+    // thread does not include the time spent waiting for a core on a busy CI runner, the fastest of two runs of each size
+    // reduces the remaining noise, and a large size that runs fast enough passes anyway.
     private static void AssertLinearTime(int size, Action<int> action)
     {
         action(size / 4);
@@ -673,7 +674,7 @@ public class HtmlSanitizerTests
 
         TimeSpan Measure(int size)
         {
-            var stopwatch = Stopwatch.StartNew();
+            var stopwatch = ThreadCpuStopwatch.StartNew();
             action(size);
             return stopwatch.Elapsed;
         }

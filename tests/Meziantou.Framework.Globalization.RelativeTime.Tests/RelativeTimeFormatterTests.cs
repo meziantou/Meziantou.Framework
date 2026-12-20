@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.Globalization.Tests;
 
@@ -57,6 +58,91 @@ public sealed class RelativeTimeFormatterTests
         Assert.Equal("in 1.235 years", formatter.Format(1.23456, RelativeTimeUnit.Year));
         Assert.Equal("now", RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto).Format(0, RelativeTimeUnit.Second));
         Assert.Equal("in 2 days", RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto).Format(2, RelativeTimeUnit.Day));
+    }
+
+    [Fact]
+    public void Dates()
+    {
+        #region RelativeTimeFormatter_Dates
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero));
+        var formatter = RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto);
+        Assert.Equal("now", formatter.Format(timeProvider.GetUtcNow(), timeProvider));
+        Assert.Equal("5 minutes ago", formatter.Format(new DateTimeOffset(2026, 12, 19, 11, 55, 0, TimeSpan.Zero), timeProvider));
+        Assert.Equal("yesterday", formatter.Format(new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero), timeProvider));
+        Assert.Equal("in 3 weeks", formatter.Format(new DateTimeOffset(2027, 1, 10, 0, 0, 0, TimeSpan.Zero), timeProvider));
+
+        // The time between two dates, or a time from now
+        Assert.Equal("next year", formatter.Format(new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero), relativeTo: new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero)));
+        Assert.Equal("il y a 2 heures", RelativeTimeFormatter.Get("fr", numeric: RelativeTimeNumeric.Auto).Format(TimeSpan.FromHours(-2)));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(0L, "in 0 seconds")]
+    [InlineData(-1L, "0 seconds ago")]
+    [InlineData(-5_000_000L, "0 seconds ago")]
+    [InlineData(9_999_999L, "in 0 seconds")]
+    [InlineData(10_000_000L, "in 1 second")]
+    [InlineData(-599_999_999L, "59 seconds ago")]
+    [InlineData(600_000_000L, "in 1 minute")]
+    [InlineData(-35_999_999_999L, "59 minutes ago")]
+    [InlineData(36_000_000_000L, "in 1 hour")]
+    [InlineData(71_999_999_999L, "in 1 hour")]
+    [InlineData(-863_999_999_999L, "23 hours ago")]
+    [InlineData(864_000_000_000L, "in 1 day")]
+    [InlineData(-6_047_999_999_999L, "6 days ago")]
+    [InlineData(6_048_000_000_000L, "in 1 week")]
+    [InlineData(25_920_000_000_000L, "in 4 weeks")] // 30 days
+    [InlineData(-26_297_459_999_999L, "4 weeks ago")]
+    [InlineData(26_297_460_000_000L, "in 1 month")] // 30.436875 days
+    [InlineData(-314_496_000_000_000L, "11 months ago")] // 364 days
+    [InlineData(315_569_520_000_000L, "in 1 year")] // 365.2425 days
+    [InlineData(-3_155_695_200_000_000L, "10 years ago")]
+    public void Format_TimeSpan(long ticks, string expected)
+    {
+        Assert.Equal(expected, RelativeTimeFormatter.Get("en").Format(TimeSpan.FromTicks(ticks)));
+    }
+
+    [Fact]
+    public void Format_TimeSpan_Limits()
+    {
+        var formatter = RelativeTimeFormatter.Get("en");
+        Assert.Equal("in 29,227 years", formatter.Format(TimeSpan.MaxValue));
+        Assert.Equal("29,227 years ago", formatter.Format(TimeSpan.MinValue));
+        Assert.Equal("in 9,998 years", formatter.Format(DateTimeOffset.MaxValue, DateTimeOffset.MinValue));
+    }
+
+    [Fact]
+    public void Format_Dates()
+    {
+        var formatter = RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto);
+        var relativeTo = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+
+        // The offsets of the dates are taken into account: 13:00 at UTC+2 is 11:00 UTC
+        Assert.Equal("1 hour ago", formatter.Format(new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.FromHours(2)), relativeTo));
+        Assert.Equal("in 1 hour", formatter.Format(new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero), relativeTo.ToOffset(TimeSpan.FromHours(-5))));
+        Assert.Equal("last week", formatter.Format(relativeTo.AddDays(-10), relativeTo));
+        Assert.Equal("next month", formatter.Format(relativeTo.AddDays(45), relativeTo));
+        Assert.Equal("in 0 seconds", RelativeTimeFormatter.Get("en").Format(relativeTo, relativeTo));
+
+        // The system time provider is used when none is given
+        Assert.Equal("next year", formatter.Format(DateTimeOffset.UtcNow.AddDays(400)));
+        Assert.Equal("last year", formatter.Format(DateTime.UtcNow.AddDays(-400)));
+    }
+
+    [Fact]
+    public void Format_DateTime()
+    {
+        var formatter = RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto);
+        var timeZone = TimeZoneInfo.CreateCustomTimeZone("UTC+3", TimeSpan.FromHours(3), "UTC+3", "UTC+3");
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero));
+        timeProvider.SetLocalTimeZone(timeZone);
+
+        Assert.Equal("tomorrow", formatter.Format(new DateTime(2026, 12, 20, 13, 0, 0, DateTimeKind.Utc), timeProvider));
+
+        // 14:00 in UTC+3 is 11:00 UTC
+        Assert.Equal("1 hour ago", formatter.Format(new DateTime(2026, 12, 19, 14, 0, 0, DateTimeKind.Local), timeProvider));
+        Assert.Throws<ArgumentException>(() => formatter.Format(new DateTime(2026, 12, 19, 14, 0, 0, DateTimeKind.Unspecified), timeProvider));
     }
 
     [Theory]

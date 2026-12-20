@@ -41,9 +41,34 @@ Assert.Equal("in 3mo", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Narrow)
 ```
 <!-- endref -->
 
-## Choose the unit
+## Format a date
 
-The formatter formats the number it receives: it does not compute the time between two dates, and it does not choose the
-unit. To display "3 hours ago" from two dates, compute the difference and choose the unit yourself. The
-`Meziantou.Framework.RelativeDate` package does both, with its own texts in 15 languages: see
-[RelativeDate](../../RelativeDate/01-Introduction.md).
+[Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) also takes a date, the time between two
+dates, or a `TimeSpan` from now, and chooses the unit itself: the largest one that fits in the time. Create the
+formatter with `RelativeTimeNumeric.Auto` to get "now", "yesterday" or "next year" instead of "in 0 seconds",
+"1 day ago" or "in 1 year". The current time comes from a `TimeProvider`, `TimeProvider.System` by default, so a test
+can set it:
+
+<!-- ref:../../../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/RelativeTimeFormatterTests.cs;region=RelativeTimeFormatter_Dates;format=md-fenced-code-block;dedent=true -->
+```csharp
+var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero));
+var formatter = RelativeTimeFormatter.Get("en", numeric: RelativeTimeNumeric.Auto);
+Assert.Equal("now", formatter.Format(timeProvider.GetUtcNow(), timeProvider));
+Assert.Equal("5 minutes ago", formatter.Format(new DateTimeOffset(2026, 12, 19, 11, 55, 0, TimeSpan.Zero), timeProvider));
+Assert.Equal("yesterday", formatter.Format(new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero), timeProvider));
+Assert.Equal("in 3 weeks", formatter.Format(new DateTimeOffset(2027, 1, 10, 0, 0, 0, TimeSpan.Zero), timeProvider));
+
+// The time between two dates, or a time from now
+Assert.Equal("next year", formatter.Format(new DateTimeOffset(2028, 3, 1, 0, 0, 0, TimeSpan.Zero), relativeTo: new DateTimeOffset(2026, 12, 19, 0, 0, 0, TimeSpan.Zero)));
+Assert.Equal("il y a 2 heures", RelativeTimeFormatter.Get("fr", numeric: RelativeTimeNumeric.Auto).Format(TimeSpan.FromHours(-2)));
+```
+<!-- endref -->
+
+The unit is seconds under a minute, then minutes, hours, days under a week, weeks under a month, months under a year,
+and years. The number is the count of whole units, so 1 hour and 59 minutes is "1 hour ago". A month is a twelfth of
+the average Gregorian year (365.2425 days), and the days are counted in elapsed time, not in calendar days: 23 hours
+before 9 AM is "23 hours ago", not "yesterday".
+
+To choose the unit or round the number yourself, compute the number of units and format it with
+`Format(double, RelativeTimeUnit)`. The `Meziantou.Framework.RelativeDate` package formats dates too, with its own
+texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).

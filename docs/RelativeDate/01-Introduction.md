@@ -19,6 +19,9 @@ long ago it was.
 - **Test your code** with a fixed clock, by passing a `TimeProvider`. See
   [Getting started](02-GettingStarted.md#use-a-time-provider).
 
+For the other languages, `Meziantou.Framework.Globalization.RelativeTime` formats a date in hundreds of locales, with
+the texts of the Unicode CLDR: see [Relative time](../Globalization/07-RelativeTime/01-Overview.md#format-a-date).
+
 ## When the text is computed
 
 [RelativeDate.Get](cref:Meziantou.Framework.RelativeDate.Get) stores the date, not the text. The text is computed each time you call [ToString](cref:Meziantou.Framework.RelativeDate.ToString), from the current

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Threading;
 
@@ -92,15 +93,39 @@ internal sealed class KeyedEntryTable<TKey, TEntry>
     /// <summary>Removes a reference added by <see cref="Reserve"/>, evicting the entry along with the last reference.</summary>
     /// <param name="key">The key the entry was reserved for.</param>
     /// <param name="entry">The entry returned by <see cref="Reserve"/>.</param>
+    /// <remarks>
+    /// The reference is always removed, even when the thread is interrupted while it waits for the bookkeeping lock:
+    /// the caller has already given up the per-key lock, so nothing could remove the reference afterwards and the
+    /// entry would never be evicted. The <see cref="ThreadInterruptedException"/> is thrown once the reference is
+    /// removed, so the interrupt is still reported.
+    /// </remarks>
     public void Release(TKey key, TEntry entry)
     {
         var shard = GetShard(key);
-        lock (shard)
+        ThreadInterruptedException? interrupted = null;
+        while (true)
         {
-            if (--entry.ReferenceCount == 0)
+            try
             {
-                shard.Remove(key);
+                lock (shard)
+                {
+                    if (--entry.ReferenceCount == 0)
+                    {
+                        shard.Remove(key);
+                    }
+                }
+
+                break;
             }
+            catch (ThreadInterruptedException ex)
+            {
+                interrupted ??= ex;
+            }
+        }
+
+        if (interrupted is not null)
+        {
+            ExceptionDispatchInfo.Throw(interrupted);
         }
     }
 

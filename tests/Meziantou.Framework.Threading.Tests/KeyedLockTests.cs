@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 
 namespace Meziantou.Framework.Threading.Tests;
 
@@ -207,6 +208,133 @@ public sealed class KeyedLockTests
     }
 
     [Fact]
+    public void Dispose_InterruptedWhileReleasing_EvictsTheEntry()
+    {
+        using var shard = new ContendedShard();
+        var locks = new KeyedLock<int>(shard);
+        using var acquired = new ManualResetEventSlim(initialState: false);
+
+        Exception? captured = null;
+        Exception? unexpected = null;
+        var owner = new Thread(() =>
+        {
+            try
+            {
+                var lease = locks.Lock(1);
+                acquired.Set();
+                shard.WaitForRelease();
+                try
+                {
+                    lease.Dispose();
+                }
+                catch (ThreadInterruptedException ex)
+                {
+                    captured = ex;
+                }
+
+                lease.Dispose();
+            }
+            catch (Exception ex)
+            {
+                unexpected = ex;
+            }
+        });
+
+        owner.Start();
+        Assert.True(acquired.Wait(TimeSpan.FromMinutes(1)));
+        shard.Hold(() =>
+        {
+            using (locks.Lock(2))
+            {
+            }
+        });
+        shard.InterruptWhileReleasing(owner);
+        Assert.True(owner.Join(TimeSpan.FromMinutes(1)));
+
+        Assert.Null(unexpected);
+        Assert.NotNull(captured);
+        Assert.Equal(0, locks.EntryCount);
+    }
+
+    [Fact]
+    public void Dispose_NestedLeaseInterruptedWhileReleasing_KeepsTheOuterLeaseHeld()
+    {
+        using var shard = new ContendedShard();
+        var locks = new KeyedLock<int>(shard);
+        using var acquired = new ManualResetEventSlim(initialState: false);
+        using var innerDisposed = new ManualResetEventSlim(initialState: false);
+        using var disposeOuter = new ManualResetEventSlim(initialState: false);
+
+        Exception? captured = null;
+        Exception? unexpected = null;
+        var owner = new Thread(() =>
+        {
+            try
+            {
+                var outer = locks.Lock(1);
+                var inner = locks.Lock(1);
+                acquired.Set();
+                shard.WaitForRelease();
+                try
+                {
+                    inner.Dispose();
+                }
+                catch (ThreadInterruptedException ex)
+                {
+                    captured = ex;
+                }
+
+                // The retry must not exit the lock a second time, which would release the outer acquisition.
+                inner.Dispose();
+                innerDisposed.Set();
+
+                disposeOuter.Wait();
+                outer.Dispose();
+            }
+            catch (Exception ex)
+            {
+                unexpected = ex;
+                innerDisposed.Set();
+            }
+        });
+
+        owner.Start();
+        Assert.True(acquired.Wait(TimeSpan.FromMinutes(1)));
+        shard.Hold(() =>
+        {
+            using (locks.Lock(2))
+            {
+            }
+        });
+        shard.InterruptWhileReleasing(owner);
+        Assert.True(innerDisposed.Wait(TimeSpan.FromMinutes(1)));
+
+        Assert.Null(unexpected);
+        Assert.NotNull(captured);
+        Assert.Equal(1, locks.EntryCount);
+
+        using var otherAcquired = new ManualResetEventSlim(initialState: false);
+        var other = new Thread(() =>
+        {
+            using (locks.Lock(1))
+            {
+                otherAcquired.Set();
+            }
+        });
+        other.Start();
+
+        Assert.False(otherAcquired.Wait(200), "Another thread acquired the key while the outer lease was held");
+
+        disposeOuter.Set();
+        Assert.True(owner.Join(TimeSpan.FromMinutes(1)));
+        Assert.True(other.Join(TimeSpan.FromMinutes(1)));
+
+        Assert.Null(unexpected);
+        Assert.True(otherAcquired.IsSet);
+        Assert.Equal(0, locks.EntryCount);
+    }
+
+    [Fact]
     public void Dispose_IsIdempotent()
     {
         var locks = new KeyedLock<int>();
@@ -231,5 +359,80 @@ public sealed class KeyedLockTests
 
     private sealed class TestEntry : KeyedEntry
     {
+    }
+
+    /// <summary>
+    /// Puts every key in the same shard, and lets a helper thread block in <see cref="Equals(int, int)"/> while it holds
+    /// the shard's monitor, so that a lease disposal waits for the monitor and can be interrupted there.
+    /// </summary>
+    internal sealed class ContendedShard : IEqualityComparer<int>, IDisposable
+    {
+        private readonly ManualResetEventSlim _holding = new(initialState: false);
+        private readonly ManualResetEventSlim _letGo = new(initialState: false);
+        private Thread? _holder;
+        private int _armed;
+        private int _releaseRequested;
+
+        public bool Equals(int x, int y)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                _holding.Set();
+                _letGo.Wait();
+            }
+
+            return x == y;
+        }
+
+        public int GetHashCode(int obj) => 0;
+
+        /// <summary>Runs <paramref name="reserveAnotherKey"/> on a new thread and returns once that thread holds the shard's monitor.</summary>
+        /// <remarks>A key must already be tracked, so that looking up another key compares it with the tracked one.</remarks>
+        public void Hold(Action reserveAnotherKey)
+        {
+            Volatile.Write(ref _armed, 1);
+            _holder = new Thread(() => reserveAnotherKey());
+            _holder.Start();
+            Assert.True(_holding.Wait(TimeSpan.FromMinutes(1)));
+        }
+
+        /// <summary>Spins, without blocking, until <see cref="InterruptWhileReleasing"/> is called.</summary>
+        public void WaitForRelease()
+        {
+            while (Volatile.Read(ref _releaseRequested) == 0)
+            {
+                Thread.SpinWait(10);
+            }
+        }
+
+        /// <summary>
+        /// Interrupts <paramref name="thread"/>, which spins in <see cref="WaitForRelease"/> and then disposes a lease, and
+        /// lets the holder go once the disposal is blocked on the shard's monitor.
+        /// </summary>
+        public void InterruptWhileReleasing(Thread thread)
+        {
+            // An interrupt requested before the thread blocks is delivered when it does. The thread does not block
+            // before the disposal waits for the monitor, which the holder keeps until the thread is seen blocked (or,
+            // when the disposal gives up after the interrupt instead of waiting again, until the thread ends).
+            thread.Interrupt();
+            Volatile.Write(ref _releaseRequested, 1);
+
+            var stopwatch = Stopwatch.StartNew();
+            while (thread.IsAlive && !thread.ThreadState.HasFlag(System.Threading.ThreadState.WaitSleepJoin))
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The disposal did not block on the shard's monitor");
+                Thread.Sleep(1);
+            }
+
+            _letGo.Set();
+            Assert.True(_holder is not null && _holder.Join(TimeSpan.FromMinutes(1)));
+        }
+
+        public void Dispose()
+        {
+            _letGo.Set();
+            _holding.Dispose();
+            _letGo.Dispose();
+        }
     }
 }

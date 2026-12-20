@@ -22,8 +22,17 @@ internal enum IntegrityLevel
 /// </summary>
 internal static class PropertyOperations
 {
-    /// <summary>The maximum number of elements of a list created by CreateListFromArrayLike (the arguments of a call).</summary>
-    public const int MaxListLength = 1 << 24;
+    /// <summary>
+    /// The maximum number of elements of a list created by CreateListFromArrayLike (the arguments of a call): the limit of
+    /// SpiderMonkey (ARGS_LENGTH_MAX), the largest of the browsers. V8 and JavaScriptCore throw a RangeError for fewer.
+    /// </summary>
+    public const int MaxArgumentListLength = 500_000;
+
+    /// <summary>
+    /// The maximum number of elements of a list of property keys created by CreateListFromArrayLike (the result of the
+    /// ownKeys trap of a proxy): the browsers have no such limit for the keys, so it only bounds the size of the list.
+    /// </summary>
+    public const int MaxPropertyKeyListLength = 1 << 24;
 
     private static readonly PropertyKey ValueKey = new("value");
     private static readonly PropertyKey WritableKey = new("writable");
@@ -335,7 +344,7 @@ internal static class PropertyOperations
         if (value.Cell is not JsObject obj)
             return ThrowHelper.ThrowTypeError<JsValue[]>("CreateListFromArrayLike called on non-object");
 
-        var length = GetListLength(obj);
+        var length = GetListLength(obj, MaxArgumentListLength, "Too many arguments in function call");
         if (length == 0)
             return [];
 
@@ -353,7 +362,7 @@ internal static class PropertyOperations
         if (value.Cell is not JsObject obj)
             return ThrowHelper.ThrowTypeError<JsValue[]>("CreateListFromArrayLike called on non-object");
 
-        var length = GetListLength(obj);
+        var length = GetListLength(obj, MaxArgumentListLength, "Too many arguments in function call");
         var list = length <= buffer.Length ? buffer[..length] : new JsValue[length];
         ReadListElements(obj, list);
         return list;
@@ -361,10 +370,11 @@ internal static class PropertyOperations
 
     private static void ReadListElements(JsObject obj, Span<JsValue> list)
     {
+        // An own dense element is the result of [[Get]] (no code runs): an array, an arguments object of a strict function...
+        // The reads count as work: the limits of the script can stop a long list of the properties of a sparse object
         for (var i = 0; i < list.Length; i++)
         {
-            // An own dense element is the result of [[Get]] (no code runs): an array, an arguments object of a strict function...
-            list[i] = ArrayOperations.TryGetDenseElement(obj, i, out var element) ? element : obj.Get(new PropertyKey((uint)i));
+            list[i] = ArrayOperations.GetElement(obj, i);
         }
     }
 
@@ -374,11 +384,11 @@ internal static class PropertyOperations
         if (value.Cell is not JsObject obj)
             return ThrowHelper.ThrowTypeError<List<PropertyKey>>("CreateListFromArrayLike called on non-object");
 
-        var length = GetListLength(obj);
+        var length = GetListLength(obj, MaxPropertyKeyListLength, "Too many property keys");
         var list = new List<PropertyKey>(length);
         for (var i = 0; i < length; i++)
         {
-            var element = obj.Get(new PropertyKey((uint)i));
+            var element = ArrayOperations.GetElement(obj, i);
             switch (element.Cell)
             {
                 case JsString str:
@@ -395,12 +405,12 @@ internal static class PropertyOperations
         return list;
     }
 
-    private static int GetListLength(JsObject obj)
+    private static int GetListLength(JsObject obj, int maxLength, string message)
     {
         var length = JsOperations.LengthOfArrayLike(obj);
-        if (length > MaxListLength)
+        if (length > maxLength)
         {
-            ThrowHelper.ThrowRangeError("Too many arguments in function call");
+            ThrowHelper.ThrowRangeError(message);
         }
 
         return (int)length;

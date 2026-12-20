@@ -8,7 +8,8 @@ namespace Meziantou.Framework.WasmEngine.SourceGeneration;
 /// <summary>
 /// Reads the exports of a module of the text format, and the types of its exported functions
 /// (https://webassembly.github.io/spec/core/text/modules.html). It reads the types, the imports, the definitions and
-/// the exports, and skips the bodies of the functions and the other fields: it does not validate the module.
+/// the exports, and skips the other fields: it does not validate the module. It reads the type uses of the bodies of
+/// the functions (block types and call_indirect) only for the types that they add to the module.
 /// </summary>
 internal static class WatDescriptionReader
 {
@@ -100,7 +101,9 @@ internal static class WatDescriptionReader
 
     private static WasmModuleDescription ReadFields(List<Node> fields, int start)
     {
-        var module = new ModuleState(fields, start);
+        var module = new ModuleState();
+
+        // The types of the module precede the implicit types, which the type uses add in the order of the text
         for (var f = start; f < fields.Count; f++)
         {
             var field = fields[f];
@@ -108,21 +111,30 @@ internal static class WatDescriptionReader
                 throw new WasmDescriptionException("malformed module field", field.Position);
 
             var items = field.Items!;
+            if (head == "type")
+            {
+                DeclareType(module, field, singleton: true);
+            }
+            else if (head == "rec")
+            {
+                for (var i = 1; i < items.Count; i++)
+                {
+                    if (!items[i].IsListOf("type"))
+                        throw new WasmDescriptionException("expected a type definition", items[i].Position);
+
+                    DeclareType(module, items[i], singleton: items.Count == 2);
+                }
+            }
+        }
+
+        for (var f = start; f < fields.Count; f++)
+        {
+            var field = fields[f];
+            var head = field.Head!;
+            var items = field.Items!;
             switch (head)
             {
-                case "type":
-                    DeclareType(module, field, inRecGroup: false);
-                    break;
-
-                case "rec":
-                    for (var i = 1; i < items.Count; i++)
-                    {
-                        if (!items[i].IsListOf("type"))
-                            throw new WasmDescriptionException("expected a type definition", items[i].Position);
-
-                        DeclareType(module, items[i], inRecGroup: true);
-                    }
-
+                case "type" or "rec":
                     break;
 
                 case "import":
@@ -134,6 +146,11 @@ internal static class WatDescriptionReader
                     var index = 1;
                     var entity = new Entity(GetId(descriptor, ref index), descriptor, index);
                     module.GetSpace(kind, items[3].Position).Add(entity, imported: true);
+                    if (kind is "func" or "tag")
+                    {
+                        DeclareTypeUse(module, descriptor, index);
+                    }
+
                     break;
                 }
 
@@ -175,6 +192,20 @@ internal static class WatDescriptionReader
                     foreach (var (exportName, position) in exportNames)
                     {
                         module.Exports.Add(new PendingExport(exportName, space.Kind, entity, Reference: null, position));
+                    }
+
+                    if (head is "func" or "tag")
+                    {
+                        var end = DeclareTypeUse(module, items, index);
+                        if (head == "func" && !imported)
+                        {
+                            while (end < items.Count && items[end].IsListOf("local"))
+                            {
+                                end++;
+                            }
+
+                            DeclareInstructionTypes(module, items, end);
+                        }
                     }
 
                     break;
@@ -219,7 +250,8 @@ internal static class WatDescriptionReader
         return new WasmModuleDescription(exports);
     }
 
-    private static void DeclareType(ModuleState module, Node node, bool inRecGroup)
+    /// <param name="singleton">Whether the type is the only type of its recursive group.</param>
+    private static void DeclareType(ModuleState module, Node node, bool singleton)
     {
         var items = node.Items!;
         var index = 1;
@@ -228,14 +260,15 @@ internal static class WatDescriptionReader
             throw new WasmDescriptionException("malformed type definition", node.Position);
 
         var definition = items[index];
-        var plain = !inRecGroup;
+        var plain = singleton;
         if (definition.IsListOf("sub"))
         {
-            plain = false;
             var subItems = definition.Items!;
             if (subItems.Count < 2 || !subItems[subItems.Count - 1].IsList)
                 throw new WasmDescriptionException("malformed sub type", definition.Position);
 
+            // (sub final (func ...)) is the type (func ...): a final type without supertype
+            plain &= subItems.Count == 3 && subItems[1].IsKeyword("final");
             definition = subItems[subItems.Count - 1];
         }
 
@@ -247,7 +280,7 @@ internal static class WatDescriptionReader
             _ => throw new WasmDescriptionException("malformed composite type", definition.Position),
         };
 
-        var type = new TypeDefinition(kind, definition, plain && kind == WasmHeapTypeKind.ConcreteFunc);
+        var type = new TypeDefinition(kind, definition) { IsPlain = plain && kind == WasmHeapTypeKind.ConcreteFunc };
         if (name is not null)
         {
             if (module.TypeNames.ContainsKey(name))
@@ -259,192 +292,126 @@ internal static class WatDescriptionReader
         module.Types.Add(type);
     }
 
-    /// <summary>Reads a type use: <c>(type x)? (param ...)* (result ...)*</c>; the parameters and the results define the type when they are present.</summary>
-    private static WasmFunctionSignature ReadTypeUse(ModuleState module, List<Node> items, int index)
+    /// <summary>
+    /// Declares the implicit type of a type use, <c>(type x)? (param ...)* (result ...)*</c>, and returns the index of the item
+    /// after it: without <c>(type x)</c>, the type use is the first function type of the module with these parameters and
+    /// results that is final, without supertype and alone in its recursive group, or else a type added after the types of the module
+    /// (https://webassembly.github.io/spec/core/text/modules.html#type-uses).
+    /// </summary>
+    private static int DeclareTypeUse(ModuleState module, List<Node> items, int index, bool isBlockType = false)
     {
-        TypeDefinition? referenced = null;
-        ImplicitType? implicitType = null;
         if (index < items.Count && items[index].IsListOf("type"))
         {
-            var typeItems = items[index].Items!;
-            if (typeItems.Count != 2)
-                throw new WasmDescriptionException("malformed type use", items[index].Position);
-
-            referenced = ResolveType(module, typeItems[1]);
-            if (referenced is null)
-            {
-                // An index after the types of the module: a type that a type use of the module adds
-                var implicitIndex = ParseIndex(typeItems[1]) - (uint)module.Types.Count;
-                var implicitTypes = GetImplicitTypes(module);
-                if (implicitIndex >= (uint)implicitTypes.Count)
-                    throw new WasmDescriptionException("unknown type " + typeItems[1], typeItems[1].Position);
-
-                implicitType = implicitTypes[(int)implicitIndex];
-            }
-            else if (referenced.Kind != WasmHeapTypeKind.ConcreteFunc)
-            {
-                throw new WasmDescriptionException("type " + typeItems[1] + " is not a function type", typeItems[1].Position);
-            }
-
             index++;
-        }
-
-        var parameters = new List<WasmTypeInfo>();
-        var parameterNames = new List<string?>();
-        var results = new List<WasmTypeInfo>();
-        ReadParametersAndResults(module, items, index, parameters, parameterNames, results);
-        if (parameters.Count == 0 && results.Count == 0)
-        {
-            if (referenced is not null)
+            while (index < items.Count && (items[index].IsListOf("param") || items[index].IsListOf("result")))
             {
-                // The parameters and the results of the referenced type
-                var definition = referenced.Definition.Items!;
-                ReadParametersAndResults(module, definition, 1, parameters, parameterNames, results);
+                index++;
             }
-            else if (implicitType is not null)
-            {
-                parameters.AddRange(implicitType.Parameters);
-                parameterNames.AddRange(new string?[implicitType.Parameters.Count]);
-                results.AddRange(implicitType.Results);
-            }
-        }
 
-        return new WasmFunctionSignature(parameters, parameterNames, results);
-    }
-
-    /// <summary>
-    /// Returns the types that the type uses without a type index add after the types of the module
-    /// (https://webassembly.github.io/spec/core/text/modules.html#abbreviations), in the order of the text: the types of
-    /// the imported and the defined functions and tags, then the types of the blocks and of <c>call_indirect</c> in the
-    /// bodies. A type use reuses a function type of the module that is not in a recursion group and has no supertype, or a
-    /// type that a previous type use added.
-    /// </summary>
-    private static List<ImplicitType> GetImplicitTypes(ModuleState module)
-    {
-        if (module.ImplicitTypes is { } cached)
-            return cached;
-
-        var types = new List<ImplicitType>();
-        for (var f = module.FieldsStart; f < module.Fields.Count; f++)
-        {
-            var items = module.Fields[f].Items!;
-            var index = 1;
-            switch (module.Fields[f].Head)
-            {
-                case "import" when items.Count == 4 && items[3].Head is "func" or "tag":
-                {
-                    var descriptor = items[3].Items!;
-                    GetId(descriptor, ref index);
-                    AddTypeUse(module, types, descriptor, index, isBlockType: false);
-                    break;
-                }
-
-                case "func" or "tag":
-                {
-                    GetId(items, ref index);
-                    var imported = false;
-                    while (index < items.Count && (items[index].IsListOf("export") || items[index].IsListOf("import")))
-                    {
-                        imported |= items[index].IsListOf("import");
-                        index++;
-                    }
-
-                    index = AddTypeUse(module, types, items, index, isBlockType: false);
-                    if (!imported && module.Fields[f].IsListOf("func"))
-                    {
-                        AddInstructionTypes(module, types, items, index);
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        module.ImplicitTypes = types;
-        return types;
-    }
-
-    /// <summary>Adds the types of the blocks and of <c>call_indirect</c> of the instructions, plain or folded.</summary>
-    private static void AddInstructionTypes(ModuleState module, List<ImplicitType> types, List<Node> items, int index)
-    {
-        while (index < items.Count)
-        {
-            var item = items[index++];
-            if (item.IsList)
-            {
-                AddInstructionTypes(module, types, item.Items!, 0);
-            }
-            else if (item.Kind == TokenKind.Keyword)
-            {
-                switch (item.Text)
-                {
-                    case "block" or "loop" or "if" or "try_table" or "try":
-                        GetId(items, ref index);
-                        index = AddTypeUse(module, types, items, index, isBlockType: true);
-                        break;
-
-                    case "call_indirect" or "return_call_indirect":
-                        if (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Id or TokenKind.Number })
-                        {
-                            index++;
-                        }
-
-                        index = AddTypeUse(module, types, items, index, isBlockType: false);
-                        break;
-                }
-            }
-        }
-    }
-
-    /// <summary>Reads a type use, and adds its type when it has no type index. A block type with no parameters and at most one result adds no type.</summary>
-    private static int AddTypeUse(ModuleState module, List<ImplicitType> types, List<Node> items, int index, bool isBlockType)
-    {
-        var hasTypeIndex = index < items.Count && items[index].IsListOf("type");
-        if (hasTypeIndex)
-        {
-            index++;
+            return index;
         }
 
         var parameters = new List<Node>();
         var results = new List<Node>();
         index = ReadSignatureTypes(items, index, parameters, results);
-        if (hasTypeIndex || (isBlockType && parameters.Count == 0 && results.Count <= 1))
+
+        // A block type without parameters and with at most one result is not a type index
+        if (isBlockType && parameters.Count == 0 && results.Count <= 1)
             return index;
 
         var key = GetSignatureKey(module, parameters, results);
-        for (var i = 0; i < module.Types.Count; i++)
+        foreach (var type in module.Types)
         {
-            var type = module.Types[i];
-            if (type.IsPlain)
-            {
-                var typeParameters = new List<Node>();
-                var typeResults = new List<Node>();
-                ReadSignatureTypes(type.Definition.Items!, 1, typeParameters, typeResults);
-                if (GetSignatureKey(module, typeParameters, typeResults) == key)
-                    return index;
-            }
-        }
-
-        foreach (var type in types)
-        {
-            if (type.Key == key)
+            if (type.IsPlain && GetSignatureKey(module, type) == key)
                 return index;
         }
 
-        types.Add(new ImplicitType(key, parameters.ConvertAll(node => ReadValueType(module, node)), results.ConvertAll(node => ReadValueType(module, node))));
+        foreach (var type in module.ImplicitTypes)
+        {
+            if (GetSignatureKey(module, type) == key)
+                return index;
+        }
+
+        var position = index < items.Count ? items[index].Position : items[0].Position;
+        var definition = new List<Node> { new(position, TokenKind.Keyword, "func") };
+        foreach (var parameter in parameters)
+        {
+            definition.Add(new Node(parameter.Position, [new Node(parameter.Position, TokenKind.Keyword, "param"), parameter]));
+        }
+
+        foreach (var result in results)
+        {
+            definition.Add(new Node(result.Position, [new Node(result.Position, TokenKind.Keyword, "result"), result]));
+        }
+
+        module.ImplicitTypes.Add(new TypeDefinition(WasmHeapTypeKind.ConcreteFunc, new Node(position, definition)) { SignatureKey = key });
         return index;
     }
 
-    /// <summary>Reads the value types of <c>(param ...)* (result ...)*</c>, and returns the index after them.</summary>
+    /// <summary>Declares the implicit types of the block types and of the type uses of call_indirect, in the order of the text.</summary>
+    private static void DeclareInstructionTypes(ModuleState module, List<Node> items, int index)
+    {
+        while (index < items.Count)
+        {
+            var node = items[index++];
+            if (node.IsList)
+            {
+                var children = node.Items!;
+                var childIndex = 1;
+                if (node.Head is { } head)
+                {
+                    childIndex = DeclareImmediateTypes(module, head, children, childIndex);
+                }
+
+                DeclareInstructionTypes(module, children, childIndex);
+            }
+            else if (node.Kind == TokenKind.Keyword)
+            {
+                index = DeclareImmediateTypes(module, node.Text, items, index);
+            }
+        }
+    }
+
+    private static int DeclareImmediateTypes(ModuleState module, string instruction, List<Node> items, int index)
+    {
+        switch (instruction)
+        {
+            case "block" or "loop" or "if" or "try_table" or "try":
+                GetId(items, ref index);
+                return DeclareTypeUse(module, items, index, isBlockType: true);
+
+            case "call_indirect" or "return_call_indirect":
+                if (index < items.Count && items[index] is { IsList: false, Kind: TokenKind.Id or TokenKind.Number })
+                {
+                    index++;
+                }
+
+                return DeclareTypeUse(module, items, index);
+
+            default:
+                return index;
+        }
+    }
+
+    /// <summary>Reads the types of <c>(param ...)* (result ...)*</c>, and returns the index of the item after them.</summary>
     private static int ReadSignatureTypes(List<Node> items, int index, List<Node> parameters, List<Node> results)
     {
         while (index < items.Count && items[index].IsListOf("param"))
         {
             var parameter = items[index].Items!;
-            var first = parameter.Count >= 2 && parameter[1] is { IsList: false, Kind: TokenKind.Id } ? 2 : 1;
-            for (var i = first; i < parameter.Count; i++)
+            if (parameter.Count >= 2 && parameter[1] is { IsList: false, Kind: TokenKind.Id })
             {
-                parameters.Add(parameter[i]);
+                if (parameter.Count != 3)
+                    throw new WasmDescriptionException("malformed parameter", items[index].Position);
+
+                parameters.Add(parameter[2]);
+            }
+            else
+            {
+                for (var i = 1; i < parameter.Count; i++)
+                {
+                    parameters.Add(parameter[i]);
+                }
             }
 
             index++;
@@ -464,35 +431,114 @@ internal static class WatDescriptionReader
         return index;
     }
 
-    /// <summary>A key that is equal for the signatures that have the same encoding: a concrete reference type is its type index.</summary>
+    private static string GetSignatureKey(ModuleState module, TypeDefinition type)
+    {
+        if (type.SignatureKey is null)
+        {
+            var parameters = new List<Node>();
+            var results = new List<Node>();
+            ReadSignatureTypes(type.Definition.Items!, 1, parameters, results);
+            type.SignatureKey = GetSignatureKey(module, parameters, results);
+        }
+
+        return type.SignatureKey;
+    }
+
+    /// <summary>A text that is the same for two lists of parameters and results only when they have the same types.</summary>
     private static string GetSignatureKey(ModuleState module, List<Node> parameters, List<Node> results)
     {
         var builder = new StringBuilder();
         foreach (var parameter in parameters)
         {
-            AppendTypeKey(module, parameter, builder);
+            AppendValueTypeKey(module, parameter, builder);
         }
 
         builder.Append("->");
         foreach (var result in results)
         {
-            AppendTypeKey(module, result, builder);
+            AppendValueTypeKey(module, result, builder);
         }
 
         return builder.ToString();
     }
 
-    private static void AppendTypeKey(ModuleState module, Node node, StringBuilder builder)
+    private static void AppendValueTypeKey(ModuleState module, Node node, StringBuilder builder)
     {
-        var type = ReadValueType(module, node);
-        builder.Append('(').Append((int)type.Kind).Append(',').Append((int)type.Heap).Append(',').Append(type.Nullable ? '1' : '0');
-        if (node.IsList && node.Items![node.Items.Count - 1] is { IsList: false } heapType && !(heapType.Kind == TokenKind.Keyword && AbstractHeapTypes.ContainsKey(heapType.Text)))
+        if (!node.IsList && node.Kind == TokenKind.Keyword)
         {
-            var index = heapType.Kind == TokenKind.Id ? (uint)module.Types.IndexOf(module.TypeNames[heapType.Text]) : ParseIndex(heapType);
-            builder.Append(',').Append(index.ToString(CultureInfo.InvariantCulture));
+            if (node.Text is "i32" or "i64" or "f32" or "f64" or "v128")
+            {
+                builder.Append(node.Text).Append(' ');
+                return;
+            }
+
+            // funcref is (ref null func)
+            if (ShorthandReferenceTypes.TryGetValue(node.Text, out var shorthand))
+            {
+                builder.Append("ref null ").Append(shorthand).Append(' ');
+                return;
+            }
+        }
+        else if (node.IsListOf("ref"))
+        {
+            var items = node.Items!;
+            var nullable = items.Count == 3 && items[1].IsKeyword("null");
+            if (items.Count == (nullable ? 3 : 2))
+            {
+                var heapType = items[items.Count - 1];
+                builder.Append(nullable ? "ref null " : "ref ");
+                if (heapType is { IsList: false, Kind: TokenKind.Keyword } && AbstractHeapTypes.TryGetValue(heapType.Text, out var heap))
+                {
+                    builder.Append(heap).Append(' ');
+                }
+                else if (heapType is { IsList: false, Kind: TokenKind.Id })
+                {
+                    if (!module.TypeNames.TryGetValue(heapType.Text, out var named))
+                        throw new WasmDescriptionException("unknown type $" + heapType.Text, heapType.Position);
+
+                    builder.Append(module.Types.IndexOf(named).ToString(CultureInfo.InvariantCulture)).Append(' ');
+                }
+                else
+                {
+                    builder.Append(ParseIndex(heapType).ToString(CultureInfo.InvariantCulture)).Append(' ');
+                }
+
+                return;
+            }
         }
 
-        builder.Append(')');
+        throw new WasmDescriptionException("malformed value type", node.Position);
+    }
+
+    /// <summary>Reads a type use: <c>(type x)? (param ...)* (result ...)*</c>; the parameters and the results define the type when they are present.</summary>
+    private static WasmFunctionSignature ReadTypeUse(ModuleState module, List<Node> items, int index)
+    {
+        TypeDefinition? referenced = null;
+        if (index < items.Count && items[index].IsListOf("type"))
+        {
+            var typeItems = items[index].Items!;
+            if (typeItems.Count != 2)
+                throw new WasmDescriptionException("malformed type use", items[index].Position);
+
+            referenced = ResolveType(module, typeItems[1]);
+            if (referenced is null || referenced.Kind != WasmHeapTypeKind.ConcreteFunc)
+                throw new WasmDescriptionException("type " + typeItems[1] + " is not a function type", typeItems[1].Position);
+
+            index++;
+        }
+
+        var parameters = new List<WasmTypeInfo>();
+        var parameterNames = new List<string?>();
+        var results = new List<WasmTypeInfo>();
+        ReadParametersAndResults(module, items, index, parameters, parameterNames, results);
+        if (referenced is not null && parameters.Count == 0 && results.Count == 0)
+        {
+            // The parameters and the results of the referenced type
+            var definition = referenced.Definition.Items!;
+            ReadParametersAndResults(module, definition, 1, parameters, parameterNames, results);
+        }
+
+        return new WasmFunctionSignature(parameters, parameterNames, results);
     }
 
     private static void ReadParametersAndResults(ModuleState module, List<Node> items, int index, List<WasmTypeInfo> parameters, List<string?> parameterNames, List<WasmTypeInfo> results)
@@ -584,8 +630,8 @@ internal static class WatDescriptionReader
     }
 
     /// <summary>
-    /// The type of an index: a name, or the index of a type. The types that the type uses add (see <see cref="GetImplicitTypes"/>)
-    /// follow the types of the module, and are function types: an index after the types of the module returns null.
+    /// The type of an index: a name, or the index of a type. The implicit types that the type uses add follow the types
+    /// of the module, and are function types: an index after them returns null.
     /// </summary>
     private static TypeDefinition? ResolveType(ModuleState module, Node node)
     {
@@ -598,7 +644,11 @@ internal static class WatDescriptionReader
         }
 
         var index = ParseIndex(node);
-        return index < (uint)module.Types.Count ? module.Types[(int)index] : null;
+        if (index < (uint)module.Types.Count)
+            return module.Types[(int)index];
+
+        index -= (uint)module.Types.Count;
+        return index < (uint)module.ImplicitTypes.Count ? module.ImplicitTypes[(int)index] : null;
     }
 
     private static uint ParseIndex(Node node)
@@ -649,23 +699,17 @@ internal static class WatDescriptionReader
 
     private sealed class ModuleState
     {
-        public ModuleState(List<Node> fields, int fieldsStart)
+        public ModuleState()
         {
-            Fields = fields;
-            FieldsStart = fieldsStart;
             Spaces = [new(WasmExportKind.Function), new(WasmExportKind.Table), new(WasmExportKind.Memory), new(WasmExportKind.Global), new(WasmExportKind.Tag)];
         }
 
-        public List<Node> Fields { get; }
-
-        public int FieldsStart { get; }
-
         public List<TypeDefinition> Types { get; } = [];
 
-        /// <summary>The types that the type uses add, computed when a type use references one.</summary>
-        public List<ImplicitType>? ImplicitTypes { get; set; }
-
         public Dictionary<string, TypeDefinition> TypeNames { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The types that the type uses add after the types of the module.</summary>
+        public List<TypeDefinition> ImplicitTypes { get; } = [];
 
         public IndexSpace[] Spaces { get; }
 
@@ -682,23 +726,16 @@ internal static class WatDescriptionReader
         };
     }
 
-    private sealed class TypeDefinition(WasmHeapTypeKind kind, Node definition, bool isPlain)
+    private sealed class TypeDefinition(WasmHeapTypeKind kind, Node definition)
     {
         public WasmHeapTypeKind Kind { get; } = kind;
 
         public Node Definition { get; } = definition;
 
-        /// <summary>Whether the type is a function type outside of a recursion group and without <c>sub</c>: a type use without a type index can reuse it.</summary>
-        public bool IsPlain { get; } = isPlain;
-    }
+        /// <summary>Whether the type is a function type that is final, without supertype and alone in its recursive group: a type use without index can be this type.</summary>
+        public bool IsPlain { get; init; }
 
-    private sealed class ImplicitType(string key, List<WasmTypeInfo> parameters, List<WasmTypeInfo> results)
-    {
-        public string Key { get; } = key;
-
-        public List<WasmTypeInfo> Parameters { get; } = parameters;
-
-        public List<WasmTypeInfo> Results { get; } = results;
+        public string? SignatureKey { get; set; }
     }
 
     /// <summary>A function, a table, a memory, a global or a tag: <see cref="Items"/> are the items of its definition, and its type starts at <see cref="Start"/>.</summary>

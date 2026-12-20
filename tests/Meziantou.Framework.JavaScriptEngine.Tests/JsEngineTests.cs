@@ -1458,6 +1458,8 @@ public sealed class JsEngineTests
         Assert.Equal((1 << 20) + 2, realm.Execute("('a'.repeat(1 << 20) + '\\u00E9').normalize('NFD').length").AsNumber());
         Assert.Equal(1 << 22, realm.Execute("'ab'.repeat(1 << 20).padEnd(1 << 22, 'xy').length").AsNumber());
         Assert.Equal((1 << 20) * 2, realm.Execute("'a'.repeat(1 << 20).replaceAll('a', 'bc').length").AsNumber());
+        Assert.Equal(((1 << 20) * 2) + 1, realm.Execute("'a'.repeat(1 << 20).replaceAll('', '-').length").AsNumber());
+        Assert.Equal("-a-b-c-,.a.b.,a,b,", realm.Execute("['abc'.replaceAll('', '-'), 'ab'.replaceAll('', () => '.'), 'a,b,'.split(',')].join()").AsString());
         Assert.Equal(((1 << 18) * 5) - 2, realm.Execute("Array(1 << 18).fill('abc').join(', ').length").AsNumber());
         Assert.Equal(1 << 20, realm.Execute("let s = 'a'; for (let i = 0; i < 20; i++) s += s; s.length").AsNumber());
         Assert.Equal(1_000_000, realm.Execute("BigInt('7'.repeat(1_000_000)).toString().length").AsNumber());
@@ -1670,6 +1672,8 @@ public sealed class JsEngineTests
     [InlineData("letters.includes(undefined)")]
     [InlineData("mixed.lastIndexOf('b')")]
     [InlineData("mixed.includes('b')")]
+    [InlineData("Math.max.apply(null, { length: 400000 })")]
+    [InlineData("Reflect.apply(Math.max, null, new Array(400000))")]
     public void ExecutionLimits_LongBuiltinsCheckTheCancellation(string code)
     {
         using var engine = new JsEngine();
@@ -2176,6 +2180,39 @@ public sealed class JsEngineTests
         thread.Join();
         Assert.Null(error);
         Assert.Equal("RangeError", result);
+    }
+
+    // The list of arguments of apply has at most 500,000 elements, the limit of SpiderMonkey (fuzz regression: 16,777,215
+    // reads of a sparse object took seconds)
+    [Fact]
+    public void ApplyWithTooManyArgumentsThrowsARangeError()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal("NaN,5,RangeError,RangeError,RangeError,RangeError", realm.Execute("""
+            const r = [Math.max.apply(null, { length: 500000, 0: 1 }), Reflect.apply(Math.max, null, Array(500000).fill(5))];
+            const calls = [
+              () => Math.max.apply(null, { length: 16777215, 0: 1 }),
+              () => Math.max.apply(null, { length: 500001 }),
+              () => Reflect.apply(Math.max, null, new Array(500001)),
+              () => Reflect.construct(Array, { length: 500001 }),
+            ];
+            for (const call of calls) {
+              try { call(); r.push('no error'); } catch (e) { r.push(e.name); }
+            }
+            r.join()
+            """).AsString());
+    }
+
+    [Fact]
+    public void ProxyOwnKeysAcceptsMoreKeysThanTheArgumentLimit()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        Assert.Equal(600_000, realm.Execute("""
+            const keys = Array.from({ length: 600000 }, (_, i) => 'k' + i);
+            Reflect.ownKeys(new Proxy({}, { ownKeys: () => keys })).length
+            """).AsNumber());
     }
 
     [Fact]

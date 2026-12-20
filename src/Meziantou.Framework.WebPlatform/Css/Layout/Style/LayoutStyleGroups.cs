@@ -320,8 +320,10 @@ internal sealed record TextLayoutStyle
         TextJustify = LayoutKeywords.ParseTextJustify(style.GetComputedValue("text-justify"));
 
         // https://drafts.csswg.org/css-text-3/#text-indent-property: <length-percentage> && hanging? && each-line?
+        // (the initial value is a single length: it is not split)
         var indent = LengthPercentage.Zero;
-        foreach (var part in CssValueComputer.SplitComponents(style.GetComputedValue("text-indent")))
+        var textIndent = style.GetComputedValue("text-indent");
+        foreach (var part in textIndent == "0px" ? [textIndent] : CssValueComputer.SplitComponents(textIndent))
         {
             switch (part)
             {

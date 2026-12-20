@@ -660,7 +660,11 @@ internal static class YamlSourceEditor
                     current++;
                 }
 
-                previousEnd = BlockEndOf(mapping[current].Value ?? keys[k], source, isEmitted: false);
+                // The empty value of an explicit key without a ':' is at the end of the key, which ends the entry
+                var value = mapping[current].Value;
+                var isEmptyValueOfKey = ReferenceEquals(value, values[k]) && value is not null && SnapshotOf(value) is { } valueSnapshot
+                    && valueSnapshot.Start.Index == valueSnapshot.End.Index && valueSnapshot.End.Index <= EndOf(keys[k]).Index;
+                previousEnd = BlockEndOf(isEmptyValueOfKey ? keys[k] : value ?? keys[k], source, isEmitted: false);
             }
             else
             {

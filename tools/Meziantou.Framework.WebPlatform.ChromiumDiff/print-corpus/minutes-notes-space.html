@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board meeting minutes</title>
+<style>
+  /* Meeting minutes that leave a blank space for handwritten notes after each item: the space of the first item, a block of a fixed height that paints nothing, is taller than what remains of the narrow first page. Its rest starts the second page, which is wider, followed by the empty clearfix and anchor blocks that end the item: they are printed on the second page, and the items after them are not lost. https://github.com/meziantou/Meziantou.Framework/pull/6776 */
+  @page { size: 520px 400px; margin: 20px }
+  @page :first { margin-right: 180px }
+  body { margin: 0; font-size: 12px; line-height: 16px }
+  h1 { font-size: 18px; line-height: 24px; margin: 0 0 6px }
+  h2 { font-size: 14px; line-height: 20px; margin: 12px 0 6px }
+  p { margin: 0 0 6px }
+  .notes { height: 380px }
+  .clear { clear: both }
+</style>
+</head>
+<body>
+<h1>Board meeting, 12 March</h1>
+<section>
+<h2>1. Budget of the spring festival</h2>
+<p>The treasurer presented the budget of the spring festival. The board approved it, with a reserve for the hire of a second stage if the weather allows it.</p>
+<div class="notes"></div>
+<div class="clear"></div>
+<div id="item-1-end"></div>
+</section>
+<section>
+<h2>2. Volunteers</h2>
+<p>Forty volunteers have signed up so far. The coordinator will send the schedule of the shifts two weeks before the festival, and a reminder the day before each shift.</p>
+<p>The board thanked the volunteers of last year, who will be invited to a dinner after the festival.</p>
+</section>
+<section>
+<h2>3. Next meeting</h2>
+<p>The next meeting will take place on 9 April in the meeting room of the town hall. The agenda will be sent one week before.</p>
+</section>
+</body>
+</html>

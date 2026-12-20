@@ -2082,8 +2082,9 @@ internal sealed partial class LayoutEngine
                     return null;
 
                 // (an empty box at the break that paints nothing, such as an empty block whose margins collapse through it: the content
-                // after the break starts with the box after it, the empty box stays in the previous page)
-                if (bottom - top <= BreakAnchorEpsilon && i + 1 < inFlowCount && IsEmptyBox(box))
+                // after the break starts with the box after it, the empty box stays in the previous page; not an empty box after the
+                // rest of a box that the break crosses, which is in the next page)
+                if (bottom - top <= BreakAnchorEpsilon && top <= position + BreakAnchorEpsilon && i + 1 < inFlowCount && IsEmptyBox(box))
                 {
                     emptyEnd = Math.Max(emptyEnd, bottom);
                     continue;

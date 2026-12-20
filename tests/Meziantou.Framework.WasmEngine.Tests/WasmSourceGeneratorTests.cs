@@ -526,6 +526,30 @@ public sealed partial class WasmSourceGeneratorTests
         Assert.Contains("public global::Meziantou.Framework.WasmEngine.WasmTag Tag { get; }", source);
     }
 
+    // A type use without (type x) is a type of the module with the same parameters and results, or a type added after the types of the module
+    [Theory]
+    [InlineData("""(module (import "env" "log" (func (param i32))) (import "env" "e" (tag (param))) (func (export "f") (type 0)))""", "i32->", "public void F(int arg0)")]
+    [InlineData("""(module (func unreachable (block (param i32) (result i64) unreachable) unreachable) (func (export "f") (type 1) unreachable))""", "i32->i64", "public long F(int arg0)")]
+    [InlineData("""(module (func (block (result i64) unreachable) (if (result f32) (i32.const 0) (then unreachable) (else unreachable)) unreachable) (func (param i32)) (func (export "f") (type 1) unreachable))""", "i32->", "public void F(int arg0)")]
+    [InlineData("""(module (table 1 funcref) (func (call_indirect (param f32) (result f64) (unreachable)) unreachable) (func (export "f") (type 1) unreachable))""", "f32->f64", "public double F(float arg0)")]
+    [InlineData("""(module (table 1 funcref) (func unreachable call_indirect 0 (result f64) unreachable) (func (export "f") (type 1) unreachable))""", "->f64", "public double F()")]
+    [InlineData("""(module (type (sub final (func (param i64)))) (func (param i64)) (func (param f32)) (func (export "f") (type 1) unreachable))""", "f32->", "public void F(float arg0)")]
+    [InlineData("""(module (rec (type (func (param i64)))) (func (param i64)) (func (param f32)) (func (export "f") (type 1) unreachable))""", "f32->", "public void F(float arg0)")]
+    [InlineData("""(module (type (sub (func (param i64)))) (func (param i64)) (func (param f32)) (func (export "f") (type 1) unreachable))""", "i64->", "public void F(long arg0)")]
+    [InlineData("""(module (type (func (param (ref null func)))) (func (param funcref)) (func (param i32)) (func (export "f") (type 1) unreachable))""", "i32->", "public void F(int arg0)")]
+    [InlineData("""(module (import "env" "g" (func (type $t))) (func (export "f") (type $t) unreachable) (type $t (func (param i32))))""", "i32->", "public void F(int arg0)")]
+    public void Generator_TextModule_ImplicitTypes(string text, string expectedType, string expectedSignature)
+    {
+        var module = Runtime.Compile(WasmRuntime.WatToWasm(text));
+        var type = Assert.IsType<WasmFunctionType>(Assert.Single(module.Exports, export => export.Name == "f").Type);
+        Assert.Equal(expectedType, string.Join(' ', type.Parameters) + "->" + string.Join(' ', type.Results));
+
+        var result = RunGenerator("", [("/project/implicit.wat", text, null)]);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Contains(expectedSignature, Assert.Single(result.Sources));
+    }
+
     [Fact]
     public void Generator_Metadata()
     {

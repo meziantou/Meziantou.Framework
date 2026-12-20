@@ -34,7 +34,7 @@ internal sealed partial class WatParser
         /// <summary>The declared supertypes (more than one is valid text, but not a valid module).</summary>
         public List<SNode> Supers { get; init; } = [];
 
-        /// <summary>Whether the type is a function type of its own (not in a rec group, final, without supertype): an implicit type use can reuse it.</summary>
+        /// <summary>Whether the type is a final function type without supertype: an implicit type use can reuse it when it is alone in its recursive group.</summary>
         public bool IsPlain { get; init; }
 
         public Dictionary<string, int> FieldNames { get; } = new(StringComparer.Ordinal);
@@ -387,10 +387,8 @@ internal sealed partial class WatParser
         var definition = items[index];
         var final = true;
         var supers = new List<SNode>();
-        var plain = !inRecGroup;
         if (definition.IsListOf("sub"))
         {
-            plain = false;
             var subItems = definition.Items!;
             var subIndex = 1;
             final = false;
@@ -411,7 +409,7 @@ internal sealed partial class WatParser
             definition = subItems[subIndex];
         }
 
-        var type = new TypeDefinition { Name = name, Composite = definition, Final = final, Supers = supers, IsPlain = plain && definition.IsListOf("func") };
+        var type = new TypeDefinition { Name = name, Composite = definition, Final = final, Supers = supers, IsPlain = final && supers.Count == 0 && definition.IsListOf("func") };
         if (definition.IsListOf("struct"))
         {
             var fieldIndex = 0;
@@ -739,12 +737,30 @@ internal sealed partial class WatParser
         return (parameters, results, names);
     }
 
+    /// <summary>A text that is the same for two lists of parameters and results only when they have the same types (funcref is (ref null func)).</summary>
     private string SignatureKey(List<SNode> parameters, List<SNode> results)
     {
         var writer = new ByteWriter();
-        WriteTypes(parameters, writer);
-        WriteTypes(results, writer);
+        WriteKeyTypes(parameters, writer);
+        writer.Byte(0x60);
+        WriteKeyTypes(results, writer);
         return Convert.ToHexString(writer.ToArray());
+    }
+
+    private void WriteKeyTypes(List<SNode> types, ByteWriter writer)
+    {
+        foreach (var type in types)
+        {
+            if (!type.IsList && type.Kind == TokenKind.Keyword && ReferenceShorthands.TryGetValue(type.Text, out var heapType))
+            {
+                writer.Byte(0x63);
+                writer.Byte(heapType);
+            }
+            else
+            {
+                WriteValType(type, writer);
+            }
+        }
     }
 
     private void WriteTypes(List<SNode> types, ByteWriter writer)
@@ -765,7 +781,7 @@ internal sealed partial class WatParser
         for (var i = 0; i < _types.Count; i++)
         {
             var type = _types[i];
-            if (type.IsPlain && !IsInRecGroup(i))
+            if (type.IsPlain && !IsInLargerRecGroup(i))
             {
                 var items = type.Composite.Items!;
                 var (typeParameters, typeResults, _) = ParseSignature(items, 1, allowNames: true, out _);
@@ -788,12 +804,13 @@ internal sealed partial class WatParser
         return _types.Count + _implicitTypes.Count - 1;
     }
 
-    private bool IsInRecGroup(int typeIndex)
+    /// <summary>Whether the type is in a recursive group with other types: (rec (type ...)) is the type (type ...).</summary>
+    private bool IsInLargerRecGroup(int typeIndex)
     {
-        foreach (var (start, count, isRec) in _recGroups)
+        foreach (var (start, count, _) in _recGroups)
         {
             if (typeIndex >= start && typeIndex < start + count)
-                return isRec || count != 1;
+                return count != 1;
         }
 
         return false;

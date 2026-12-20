@@ -2185,6 +2185,8 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("opacity: progress(50px, 0px, 200px)", "opacity", "calc(0.25)", "0.25")]
     [InlineData("margin-left: clamp(none, 2px, 3em)", "margin-left", "min(2px, 3em)", "2px")]
     [InlineData("scale: calc-mix(1 25%, 3 25%, 5, 7)", "scale", "calc(4)", "4")]
+    [InlineData("scale: calc-mix(2 * calc-mix(1, 3), 0)", "scale", "calc(2)", "2")] // The last math function of a product is not a weight
+    [InlineData("width: calc-mix(2 * 25%, 10%)", "width", "calc(30%)", "235.2px")] // The last percentage of a product is not a weight
     [InlineData("z-index: sibling-index()", "z-index", "sibling-index()", "1")]
     [InlineData("width: calc(NaN * 1px)", "width", "calc(NaN * 1px)", "0px")]
     [InlineData("width: min(1% + 1px)", "width", "calc(1% + 1px)", "8.84px")]
@@ -2264,6 +2266,21 @@ public sealed class ComputedStyleTests : IDisposable
         var element = (HtmlElement)document.GetElementById("target")!;
         Assert.Equal(specified, element.Style.GetPropertyValue(property));
         Assert.Equal(computed, GetStyle(document, "#target").GetPropertyValue(property));
+    }
+
+    // Each math function is parsed once: parsing the last function of a product as a weight, then as a value of the sum, made
+    // the parsing exponential in the depth of the nested functions (fuzz regression)
+    [Fact]
+    public void CalcMix_DeeplyNestedProducts()
+    {
+        var value = "1";
+        for (var i = 0; i < 40; i++)
+        {
+            value = "calc-mix(1 * " + value + ")";
+        }
+
+        var document = Parse("<div id=target style='scale: " + value + "'></div>");
+        Assert.Equal("1", GetStyle(document, "#target").GetPropertyValue("scale"));
     }
 
     // The parsed link parameters are cached for the process: the long values are not kept

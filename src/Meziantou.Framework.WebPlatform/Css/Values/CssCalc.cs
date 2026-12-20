@@ -649,7 +649,10 @@ internal static class CssCalc
 
                 double? weight = null;
                 CssCalcNode? weightNode = null;
-                if (argument[end] is CssPreservedToken { Type: CssTokenType.Percentage } percentage && ValueMatcher.RemoveWhitespace(argument).Count > 1)
+
+                // The weight follows a value: the last value of "1px * 50%" or "1px * calc(50%)" is an operand of the sum
+                var isWeightPosition = IsAfterValue(argument, end);
+                if (isWeightPosition && argument[end] is CssPreservedToken { Type: CssTokenType.Percentage } percentage)
                 {
                     if (percentage.NumericValue is < 0 or > 100)
                         return null;
@@ -657,9 +660,14 @@ internal static class CssCalc
                     weight = percentage.NumericValue;
                     weightNode = new CssCalcNumericNode(weight.Value, "%");
                 }
-                else if (argument[end] is CssFunction weightFunction && GetKind(weightFunction.Name) is { } weightKind and not CssCalcFunctionKind.CalcSize && ValueMatcher.RemoveWhitespace(argument).Count > 1
-                    && ParseWeight(weightFunction, weightKind, depth) is { } parsedWeight)
+                else if (isWeightPosition && argument[end] is CssFunction weightFunction && GetKind(weightFunction.Name) is { } weightKind and not CssCalcFunctionKind.CalcSize)
                 {
+                    // A math function that follows a value is the weight, or the argument is invalid (a sum has an operator between
+                    // its values). It is not parsed again as a value of the sum: the nested functions would be parsed once for each
+                    // way to read the functions that contain them, which is exponential in their depth (fuzz regression)
+                    if (ParseWeight(weightFunction, weightKind, depth) is not { } parsedWeight)
+                        return null;
+
                     // A <percentage [0,100]> math function: it is clamped when it is known (at computed-value time)
                     weightNode = parsedWeight;
                     if (parsedWeight is CssCalcNumericNode { Value: var weightValue } && (!_keepRelativeUnits || weightValue is >= 0 and <= 100))
@@ -742,6 +750,18 @@ internal static class CssCalc
             }
 
             return new CssCalcFunctionNode(CssCalcFunctionKind.CalcMix, CssCalcRoundingStrategy.Nearest, items, type) { Weights = itemWeights };
+        }
+
+        /// <summary>Whether a value precedes the value at the index, without an operator between them.</summary>
+        private static bool IsAfterValue(List<CssComponentValue> values, int index)
+        {
+            for (var i = index - 1; i >= 0; i--)
+            {
+                if (values[i] is not CssPreservedToken { Type: CssTokenType.Whitespace })
+                    return !IsDelim(values[i], '+') && !IsDelim(values[i], '-') && !IsDelim(values[i], '*') && !IsDelim(values[i], '/');
+            }
+
+            return false;
         }
 
         /// <summary>Parses a weight of calc-mix(), a &lt;percentage&gt; math function (the percentages are their own type there).</summary>

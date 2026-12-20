@@ -133,9 +133,11 @@ public sealed partial class CssMinifyFormatter : CssFormatter
             {
                 Output.Write(value);
             }
-            else if (CssSubstitution.MayContainSubstitution(value))
+            else if (CssSubstitution.MayContainSubstitution(value) || (rule is CssFunctionRule or CssFunctionDeclarations && name == "result"))
             {
-                // A value with var() is kept as specified: only its whitespace is removed, its numbers and colors are written as is
+                // A value with var() and the result descriptor of @function, which is parsed like a custom property
+                // (https://drafts.csswg.org/css-mixins-1/#the-result-descriptor), are kept as specified: only their whitespace is
+                // removed, their numbers and colors are written as is
                 WriteCompacted(Output, value, CssTextKind.Value, shortenColors: false, removeLeadingZeros: false);
             }
             else

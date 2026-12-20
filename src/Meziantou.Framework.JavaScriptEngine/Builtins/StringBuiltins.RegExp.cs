@@ -314,6 +314,8 @@ internal static class StringRegExpBuiltins
         if (fromIndex > input.Length)
             return -1;
 
-        return input.AsSpan(fromIndex).IndexOf(searchValue, StringComparison.Ordinal) is var index && index >= 0 ? index + fromIndex : -1;
+        // Not a slice of the input: replaceAll and split call this once per match, and the comparison hooks of the fuzzer
+        // copy a whole span operand (a string operand is truncated), which allocated gigabytes for a long input (#6698)
+        return input.IndexOf(searchValue, fromIndex, StringComparison.Ordinal);
     }
 }

@@ -3060,17 +3060,9 @@ internal sealed partial class BoxTreeBuilder
     private void FixupRubyChildren(ContainerBox box, bool isRuby)
     {
         var display = box.Display;
-        bool IsImproperlyContained(LayoutBox child) => child is ContainerBox { Display.Internal: var type } && type switch
+        if (box.Kind != ContainerBoxKind.TableGrid && HasRubyChild(box))
         {
-            DisplayInternal.RubyBase => !IsRubyContainer(box) && display.Internal != DisplayInternal.RubyBaseContainer,
-            DisplayInternal.RubyText => !IsRubyContainer(box) && display.Internal != DisplayInternal.RubyTextContainer,
-            DisplayInternal.RubyBaseContainer or DisplayInternal.RubyTextContainer => !IsRubyContainer(box),
-            _ => false,
-        };
-
-        if (box.Kind != ContainerBoxKind.TableGrid)
-        {
-            WrapRubySequences(box, IsImproperlyContained, new Display(DisplayBox.Normal, DisplayOutside.Inline, DisplayInside.Ruby));
+            WrapImproperlyContainedRubyBoxes(box);
         }
 
         if (!isRuby)
@@ -3153,6 +3145,33 @@ internal sealed partial class BoxTreeBuilder
             anonymous.AppendChild(child);
             child = next;
         }
+    }
+
+    /// <summary>Returns whether a child of a box is a ruby base, annotation or level container (most boxes have none: <see cref="WrapImproperlyContainedRubyBoxes"/> then wraps nothing).</summary>
+    private static bool HasRubyChild(ContainerBox box)
+    {
+        for (var child = box.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child is ContainerBox { Display.Internal: DisplayInternal.RubyBase or DisplayInternal.RubyText or DisplayInternal.RubyBaseContainer or DisplayInternal.RubyTextContainer })
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Wraps the improperly contained ruby bases, annotations and level containers of a box in an anonymous ruby container (see <see cref="FixupRubyChildren"/>).</summary>
+    private void WrapImproperlyContainedRubyBoxes(ContainerBox box)
+    {
+        var display = box.Display;
+        bool IsImproperlyContained(LayoutBox child) => child is ContainerBox { Display.Internal: var type } && type switch
+        {
+            DisplayInternal.RubyBase => !IsRubyContainer(box) && display.Internal != DisplayInternal.RubyBaseContainer,
+            DisplayInternal.RubyText => !IsRubyContainer(box) && display.Internal != DisplayInternal.RubyTextContainer,
+            DisplayInternal.RubyBaseContainer or DisplayInternal.RubyTextContainer => !IsRubyContainer(box),
+            _ => false,
+        };
+
+        WrapRubySequences(box, IsImproperlyContained, new Display(DisplayBox.Normal, DisplayOutside.Inline, DisplayInside.Ruby));
     }
 
     private void WrapRubySequences(ContainerBox box, Func<LayoutBox, bool> predicate, Display display)

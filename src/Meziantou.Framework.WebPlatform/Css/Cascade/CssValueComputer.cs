@@ -163,6 +163,62 @@ internal static partial class CssValueComputer
 
             value = CssSerializer.SerializeValue(substituted, property);
         }
+
+        return ComputeSpecific(style, property, value, baseUrl) ?? ComputeGenericValue(style, property, value, baseUrl);
+    }
+
+    /// <summary>
+    /// Computes the initial value of a longhand (the value of a property that is not inherited and has no cascaded value). The
+    /// values that do not depend on the element (most of them: none, auto, normal, 0px...) are computed once per style engine:
+    /// the styles compute the initial values of most properties.
+    /// </summary>
+    public static string ComputeInitialValue(ComputedStyle style, CssPropertyDefinition property)
+    {
+        if (s_keepsInfiniteCalculations || CssPropertyRegistry.GetEntry(property.Name) is not { } entry || !ReferenceEquals(entry.Definition, property))
+            return Compute(style, property, GetInitialValue(property), baseUrl: null);
+
+        var engine = style.Engine;
+        var initialValues = engine.InitialValues;
+        if (initialValues[entry.Index] is { } cached)
+            return ReferenceEquals(cached, NotCachedInitialValue) ? Compute(style, property, GetInitialValue(property), baseUrl: null) : cached;
+
+        // The anchor functions depend on the position of the element (an initial value has none)
+        var value = GetInitialValue(property);
+        if (value.Contains("anchor", StringComparison.Ordinal))
+            return Compute(style, property, value, baseUrl: null);
+
+        // A value that a specific computation computes may depend on the element: it is not cached (whether a specific
+        // computation computes it only depends on the property and the value, see ComputeSpecific)
+        if (ComputeSpecific(style, property, value, baseUrl: null) is { } specific)
+        {
+            initialValues[entry.Index] = NotCachedInitialValue;
+            return specific;
+        }
+
+        var contextReads = engine.ComputationContextReads;
+        var result = ComputeGenericValue(style, property, value, baseUrl: null);
+        initialValues[entry.Index] = engine.ComputationContextReads == contextReads ? result : NotCachedInitialValue;
+        return result;
+    }
+
+    /// <summary>Returns the computed initial value of a property when the engine computed it and it does not depend on the element (see <see cref="ComputeInitialValue"/>), else null.</summary>
+    public static string? GetCachedInitialValue(StyleEngine engine, CssPropertyEntry property)
+        => engine.InitialValues[property.DefinitionIndex] is { } value && !ReferenceEquals(value, NotCachedInitialValue) ? value : null;
+
+    /// <summary>The value of <see cref="StyleEngine.InitialValues"/> for a property whose computed initial value may depend on the element (a string that no computation returns).</summary>
+    private static readonly string NotCachedInitialValue = new('\0', 1);
+
+    /// <summary>
+    /// Computes a value with the computation that is specific to the property, or returns null when the property has none for
+    /// the value (see <see cref="ComputeGenericValue"/>).
+    /// </summary>
+    /// <remarks>
+    /// Whether a case computes the value only depends on the property and the value, not on the element: a <c>when</c> clause
+    /// only tests the value (the initial values that no case computes are cached by style engine, see <see cref="ComputeInitialValue"/>).
+    /// </remarks>
+    private static string? ComputeSpecific(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl)
+    {
+        var name = property.Name;
         switch (name)
         {
             case "font-size":
@@ -207,6 +263,9 @@ internal static partial class CssValueComputer
             case "border-image-outset":
                 // https://drafts.csswg.org/css-backgrounds-3/#border-image-outset: the math functions are clamped to non-negative values
                 return NegativeLength().Replace(ComputeGeneric(style, property, value, baseUrl), "0px");
+            case "box-shadow" or "filter" or "backdrop-filter" when value == "none":
+                // (the initial value of most elements, without parsing it)
+                return value;
             case "box-shadow":
                 return CssPropertyRules.ComputeBoxShadow(ComputeGeneric(style, property, value, baseUrl));
             case "box-shadow-offset":
@@ -234,6 +293,9 @@ internal static partial class CssValueComputer
             case "scroll-marker-group" when value is "before" or "after":
                 // https://drafts.csswg.org/css-overflow-5/#scroll-marker-group-property: the omitted mode is links
                 return value + " links";
+            case "overflow-clip-margin-top" or "overflow-clip-margin-right" or "overflow-clip-margin-bottom" or "overflow-clip-margin-left" when value == "0px":
+                // (the initial value, without parsing it)
+                return value;
             case "overflow-clip-margin-top" or "overflow-clip-margin-right" or "overflow-clip-margin-bottom" or "overflow-clip-margin-left":
                 // An explicit padding-box is kept: the box defaults to content-box on the replaced elements (the resolved value omits it)
                 return CssPropertyRules.CanonicalizeOverflowClipMargin(ComputeGeneric(style, property, value, baseUrl), keepPaddingBox: true);
@@ -251,14 +313,18 @@ internal static partial class CssValueComputer
                 // https://drafts.csswg.org/css-ui-4/#outline-color: "When outline-style is auto, outline-color: auto computes to
                 // auto and represents the accent color. Otherwise, outline-color: auto computes to currentcolor."
                 return style.GetComputedValue("outline-style") == "auto" ? "auto" : "currentcolor";
-            case "position" when value is not ("absolute" or "fixed") && IsInTopLayer(style):
+            case "position":
                 // https://drafts.csswg.org/css-position-4/#top-styling: "If its specified position property is not absolute or
                 // fixed, it computes to absolute"
-                return "absolute";
-            case "position" when value != "static" && IsChildOfDrawableCanvas(style):
+                if (value is not ("absolute" or "fixed") && IsInTopLayer(style))
+                    return "absolute";
+
                 // https://github.com/WICG/html-in-canvas: the children of a canvas whose content is drawable "are laid out with
                 // static positioning", also the ones whose parent is display: contents (the children of its box)
-                return "static";
+                if (value != "static" && IsChildOfDrawableCanvas(style))
+                    return "static";
+
+                return ComputeGenericValue(style, property, value, baseUrl);
             case "border-top-width" or "border-right-width" or "border-bottom-width" or "border-left-width" or "outline-width":
                 // https://drafts.csswg.org/css-backgrounds/#border-width: the width is 0 when the style is none or hidden, but
                 // this is the used value (see ComputedStyle.GetUsedBorderWidth), not the computed value; the width of outline
@@ -272,6 +338,9 @@ internal static partial class CssValueComputer
             case "background-position-x" or "background-position-y" or "mask-position" or "object-position" or "perspective-origin":
             case "offset-position" or "offset-anchor" when value is not ("normal" or "auto"):
                 return ComputePosition(style, property, value, baseUrl);
+            case "clip-path" or "shape-outside" or "offset-path" when value == "none":
+                // (the initial value, without parsing it)
+                return value;
             case "clip-path" or "shape-outside" or "offset-path":
             {
                 // The logical keywords of the positions and of the lines of shape() are the physical ones of the writing mode
@@ -330,24 +399,32 @@ internal static partial class CssValueComputer
             case "text-fit" when value.Contains(" consistent", StringComparison.Ordinal):
                 // The default fitting target is omitted (as Blink, which serializes the computed value in its shortest form)
                 return ComputeGeneric(style, property, value, baseUrl).Replace(" consistent", "", StringComparison.Ordinal);
-            case "content" when value == "normal" && style.PseudoElement is "before" or "after":
-                return "none";
+            case "content":
+                return value == "normal" && style.PseudoElement is "before" or "after" ? "none" : ComputeGenericValue(style, property, value, baseUrl);
             case "color":
                 return ComputeColorProperty(style, property, value);
             case "text-shadow" when value != "none":
                 return ComputeTextShadow(style, property, value, baseUrl);
             case "zoom":
                 return ComputeZoom(style, value);
-            case "contain" when style.PseudoElement == Layout.ScrollControls.MarkerGroup:
-                return ComputeScrollMarkerGroupContain(style, value);
-            case "contain" when value is "layout style paint" or "size layout style paint":
+            case "contain":
+                if (style.PseudoElement == Layout.ScrollControls.MarkerGroup)
+                    return ComputeScrollMarkerGroupContain(style, value);
+
                 // https://drafts.csswg.org/css-contain-2/#contain-property: the computed value uses the shorthand keywords, as in
                 // the browsers (https://drafts.csswg.org/cssom/#serializing-css-values: the shortest serialization)
-                return value == "layout style paint" ? "content" : "strict";
-            case "contain-intrinsic-width" or "contain-intrinsic-height" when !value.StartsWith("auto", StringComparison.Ordinal) && style.GetComputedValue("content-visibility") == "auto":
+                return value switch
+                {
+                    "layout style paint" => "content",
+                    "size layout style paint" => "strict",
+                    _ => ComputeGenericValue(style, property, value, baseUrl),
+                };
+            case "contain-intrinsic-width" or "contain-intrinsic-height":
                 // https://github.com/w3c/csswg-drafts/issues/8407: content-visibility: auto makes contain-intrinsic-size gain the
                 // auto keyword, so that the element remembers its size (as in the browsers)
-                return "auto " + ComputeGeneric(style, property, value, baseUrl);
+                return !value.StartsWith("auto", StringComparison.Ordinal) && style.GetComputedValue("content-visibility") == "auto"
+                    ? "auto " + ComputeGeneric(style, property, value, baseUrl)
+                    : ComputeGenericValue(style, property, value, baseUrl);
             // https://drafts.csswg.org/css-size-adjust/#propdef-text-size-adjust: none disables the inflation, as 100% does
             // (WPT css/css-size-adjust/parsing/text-size-adjust-computed.html)
             case "text-size-adjust" when value == "none":
@@ -366,10 +443,17 @@ internal static partial class CssValueComputer
         if (OpacityProperties.Contains(name))
             return ComputeOpacity(style, value);
 
+        return null;
+    }
+
+    /// <summary>Computes a value of a property that has no specific computation for it (see <see cref="ComputeSpecific"/>).</summary>
+    private static string ComputeGenericValue(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl)
+    {
         // The values that do not depend on the element (e.g. 0px, a color, an absolute length) are computed once per style engine
-        // (a keyword is its own computed value: it is not worth a lookup)
-        if (IsLowercaseIdentifier(value))
-            return ComputeGenericProperty(style, property, value, baseUrl);
+        // (a keyword is its own computed value: it is not worth a lookup, unless it may be a color, which is parsed: e.g. the
+        // none of the image properties, whose grammar has the colors of the gradients)
+        if (IsLowercaseIdentifier(value) && !HasColorType(property))
+            return ComputeGenericProperty(style, property, value, baseUrl, hasColors: false);
 
         if (s_keepsInfiniteCalculations)
             return ComputeGenericProperty(style, property, value, baseUrl);
@@ -409,10 +493,10 @@ internal static partial class CssValueComputer
         return path + CssSerializer.SerializeValue(rest, property: null);
     }
 
-    private static string ComputeGenericProperty(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl)
+    private static string ComputeGenericProperty(ComputedStyle style, CssPropertyDefinition property, string value, string? baseUrl, bool? hasColors = null)
     {
         var name = property.Name;
-        var result = ClampMathFunctionResult(property, value, ComputeGeneric(style, property, value, baseUrl));
+        var result = ClampMathFunctionResult(property, value, ComputeGeneric(style, property, value, baseUrl, hasColors));
         if (IntegerProperties.Contains(name) && TryParseNumber(result, out var number))
             return SerializeNumber(Math.Floor(number + 0.5));
 
@@ -449,7 +533,12 @@ internal static partial class CssValueComputer
         if (!value.Contains('(', StringComparison.Ordinal) || CssPropertyRegistry.GetGrammar(property) is not { } grammar)
             return computed;
 
+        // Only a component that is a math function is clamped: most values with a function have none (url(), rgb(), var()...),
+        // and the computed value is not parsed for them
         var specified = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
+        if (!specified.Exists(static component => component is CssFunction function && CssCalc.IsMathFunction(function.Name)))
+            return computed;
+
         var components = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(computed));
         var parts = SplitComponents(computed);
         if (specified.Count == 0 || specified.Count != components.Count || parts.Length != components.Count)
@@ -2222,6 +2311,10 @@ internal static partial class CssValueComputer
     /// <summary>https://drafts.csswg.org/css-color-4/#transparency: a number clamped to [0, 1].</summary>
     private static string ComputeOpacity(ComputedStyle style, string value)
     {
+        // (the initial value, without parsing it)
+        if (value == "1")
+            return value;
+
         var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value));
         double? number = values switch
         {
@@ -2378,7 +2471,13 @@ internal static partial class CssValueComputer
             case CssPreservedToken { Type: CssTokenType.Hash }:
                 return true;
             case CssPreservedToken { Type: CssTokenType.Ident } ident:
-                return ident.IsIdent("transparent") || CssColor.IsNamedColor(ident.Value);
+            {
+                // A keyword that is not a color (e.g. the none of an image property) is not resolved against the element either:
+                // only currentcolor and the system colors depend on it
+                var name = InfraAscii.ToAsciiLowercase(ident.Value);
+                return name == "transparent" || CssColor.IsNamedColor(name) || (name != "currentcolor" && GetSystemColorKeyword(name) is null);
+            }
+
             case CssFunction function when InfraAscii.ToAsciiLowercase(function.Name) is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch":
                 foreach (var argument in function.Value)
                 {

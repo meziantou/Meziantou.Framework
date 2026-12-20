@@ -23,13 +23,16 @@ internal sealed record CssPropertyDefinition(string Name, string Grammar, string
 /// A supported property name (a legacy alias has its own entry): its index in [0, <see cref="CssPropertyRegistry.PropertyNameCount"/>)
 /// and its definition (the one of the property it is an alias of), which one lookup of the name gives (see <see cref="CssPropertyRegistry.GetEntry"/>).
 /// </summary>
-internal sealed class CssPropertyEntry(string name, int index, CssPropertyDefinition definition)
+internal sealed class CssPropertyEntry(string name, int index, CssPropertyDefinition definition, int definitionIndex)
 {
     public string Name { get; } = name;
 
     public int Index { get; } = index;
 
     public CssPropertyDefinition Definition { get; } = definition;
+
+    /// <summary>The index of the entry of <see cref="Definition"/>: the index of the property a legacy alias is an alias of, else <see cref="Index"/>.</summary>
+    public int DefinitionIndex { get; } = definitionIndex;
 }
 
 /// <summary>A descriptor of an at-rule (https://drafts.csswg.org/css-syntax-3/#descriptor), e.g. font-family in @font-face or a media feature.</summary>
@@ -427,6 +430,9 @@ internal static partial class CssPropertyRegistry
         return map.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
+    /// <summary>The entries of the names that were looked up recently, by a hash of a few characters and of the length of the name (see <see cref="GetEntry"/>).</summary>
+    private static readonly CssPropertyEntry?[] RecentEntries = new CssPropertyEntry?[1024];
+
     /// <summary>
     /// The entry of each property name (including the aliases): its index, to store values by property in arrays, and its definition
     /// (see <see cref="GetEntry"/>). Declared after <see cref="ByName"/>, which it uses.
@@ -435,11 +441,17 @@ internal static partial class CssPropertyRegistry
 
     private static FrozenDictionary<string, CssPropertyEntry> CreateEntries()
     {
+        var indexes = new Dictionary<string, int>(ByName.Count, StringComparer.Ordinal);
+        foreach (var name in ByName.Keys)
+        {
+            indexes.Add(name, indexes.Count);
+        }
+
         var entries = new Dictionary<string, CssPropertyEntry>(ByName.Count, StringComparer.Ordinal);
         foreach (var (name, property) in ByName)
         {
             var definition = property.AliasOf is { } alias && ByName.TryGetValue(alias, out var target) ? target : property;
-            entries.Add(name, new CssPropertyEntry(name, entries.Count, definition));
+            entries.Add(name, new CssPropertyEntry(name, indexes[name], definition, indexes[definition.Name]));
         }
 
         return entries.ToFrozenDictionary(StringComparer.Ordinal);
@@ -455,16 +467,37 @@ internal static partial class CssPropertyRegistry
     /// Returns the entry of a property name (ASCII lowercase), or null when it is not a supported property: its index and its
     /// definition, the legacy aliases being resolved, in one lookup of the name.
     /// </summary>
-    public static CssPropertyEntry? GetEntry(string name) => EntriesByName.GetValueOrDefault(name);
+    public static CssPropertyEntry? GetEntry(string name)
+    {
+        // Most names are string literals, the same strings as the names of the entries: they are looked up by reference in a
+        // small table, without hashing the name (the styles look up hundreds of names each)
+        if (name.Length == 0)
+            return null;
+
+        ref var recent = ref RecentEntries[GetRecentEntrySlot(name)];
+        if (recent is { } cached && ReferenceEquals(cached.Name, name))
+            return cached;
+
+        var entry = EntriesByName.GetValueOrDefault(name);
+        if (entry is not null && ReferenceEquals(entry.Name, name))
+        {
+            recent = entry;
+        }
+
+        return entry;
+    }
+
+    private static int GetRecentEntrySlot(string name)
+        => (int)(((uint)name.Length * 0x9E3779B1u) ^ (name[^1] * 0x85EBCA77u) ^ (name[name.Length >> 1] * 0xC2B2AE3Du) ^ (name[name.Length / 3] * 0x27D4EB2Fu)) >>> 22;
 
     /// <summary>Returns the index of a property name (in [0, <see cref="PropertyNameCount"/>)), or -1 when it is not a supported property.</summary>
-    public static int GetIndex(string name) => EntriesByName.TryGetValue(name, out var entry) ? entry.Index : -1;
+    public static int GetIndex(string name) => GetEntry(name) is { } entry ? entry.Index : -1;
 
     /// <summary>All the supported properties (https://drafts.csswg.org/cssom/#supported-css-property).</summary>
     public static IEnumerable<CssPropertyDefinition> Properties => ByName.Values;
 
     /// <summary>Returns the property with the name (ASCII lowercase), resolving the legacy aliases.</summary>
-    public static CssPropertyDefinition? Get(string name) => EntriesByName.TryGetValue(name, out var entry) ? entry.Definition : null;
+    public static CssPropertyDefinition? Get(string name) => GetEntry(name)?.Definition;
 
     /// <summary>Returns whether the name is a custom property (https://drafts.csswg.org/css-variables/#custom-property).</summary>
     public static bool IsCustomProperty(string name) => name.Length > 2 && name.StartsWith("--", StringComparison.Ordinal);

@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
@@ -1026,12 +1027,34 @@ internal sealed partial class ComputedStyle
         if (physical is not null)
         {
             result = GetComputedValue(physical);
-            return _computed.Set(entry, result, Engine.ComputedValueTable);
+            return _computed.Set(entry, result, Engine);
         }
 
         var definition = entry.Definition;
         if (definition.IsShorthand)
             return "";
+
+        // Most values of a style are the values of the properties that have no cascaded value: the initial value of a property
+        // that is not inherited, which the engine computes once when it does not depend on the element (see
+        // CssValueComputer.ComputeInitialValue), or the value of the parent, when it is computed. This is the value that
+        // ComputeProperty returns, without its other cases.
+        if (!IsHighlight && UnvisitedStyle is null && _effects is null && _smilAnimations is null && !Environment.ForcedColors)
+        {
+            if (definition.Inherited)
+            {
+                // (an inherited font-size also inherits its origin, and a ::marker does not inherit the indent and the alignment
+                // of its list item, see ComputeUnanimatedCascadedProperty)
+                if (property is not ("font-size" or "text-indent" or "text-align-all" or "text-align-last") && GetInheritanceSource(entry) is { } source
+                    && source._computed.TryGetValue(entry, out var inherited) && !TryGetCascadedValue(property, out _))
+                {
+                    return _computed.Set(entry, inherited, Engine);
+                }
+            }
+            else if (CssValueComputer.GetCachedInitialValue(Engine, entry) is { } initial && !HasUserAgentImportantOverlay(property) && !TryGetCascadedValue(property, out _))
+            {
+                return _computed.Set(entry, initial, Engine);
+            }
+        }
 
         // The value often depends on the same property of the parent (inheritance, display, font-size...): it is computed
         // for the ancestors first, from the topmost one, so the recursion does not go as deep as the tree.
@@ -1061,7 +1084,7 @@ internal sealed partial class ComputedStyle
             computing.Remove(this, property);
         }
 
-        return _computed.Set(entry, result, Engine.ComputedValueTable);
+        return _computed.Set(entry, result, Engine);
     }
 
     /// <summary>Returns whether the computed value of the property is being computed (a dependency cycle when it is needed again).</summary>
@@ -1441,7 +1464,7 @@ internal sealed partial class ComputedStyle
         if (inherit && IsHighlight && property.Name == "color")
             return "currentcolor";
 
-        return CssValueComputer.Compute(this, property, CssValueComputer.GetInitialValue(property), baseUrl: null);
+        return CssValueComputer.ComputeInitialValue(this, property);
     }
 
     /// <summary>Substitutes the functions of the value of a longhand and validates the result against its grammar.</summary>
@@ -2380,7 +2403,7 @@ internal sealed partial class ComputedStyle
         public readonly bool TryGetValue(CssPropertyEntry property, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value)
         {
             if (_packed is { } packed)
-                return packed.TryGetValue(property.Index, out value);
+                return packed.TryGetValue(property, out value);
 
             var array = _array;
             for (var i = 0; i < _count; i++)
@@ -2400,13 +2423,19 @@ internal sealed partial class ComputedStyle
         public readonly bool ContainsKey(CssPropertyEntry property) => TryGetValue(property, out _);
 
         /// <summary>Sets the value of a property, and returns the value that is stored: an equal string shared by the styles when there is one.</summary>
-        /// <param name="table">The values shared by the styles of the engine (see <see cref="StyleEngine.ComputedValueTable"/>).</param>
-        public string Set(CssPropertyEntry property, string value, ComputedValueTable table)
+        /// <param name="engine">The engine of the style, whose values are shared by its styles (see <see cref="StyleEngine.ComputedValueTable"/> and <see cref="StyleEngine.InitialValues"/>).</param>
+        public string Set(CssPropertyEntry property, string value, StyleEngine engine)
         {
             if (_packed is { } packed)
-                return packed.Set(property.Index, value);
+                return packed.Set(property, value);
 
-            value = table.Share(value);
+            // (the initial value of the engine is already shared: it is kept, so that the packed values recognize it)
+            var table = engine.ComputedValueTable;
+            if (!ReferenceEquals(value, engine.InitialValues[property.DefinitionIndex]))
+            {
+                value = table.Share(value);
+            }
+
             for (var i = 0; i < _count; i++)
             {
                 if (ReferenceEquals(_array![i].Property, property))
@@ -2418,16 +2447,16 @@ internal sealed partial class ComputedStyle
 
             if (_count == MaxArrayLength)
             {
-                packed = new PackedValues(table);
+                packed = new PackedValues(table, engine.InitialValues);
                 foreach (var (existingProperty, existingValue) in _array!)
                 {
-                    packed.Set(existingProperty.Index, existingValue);
+                    packed.Set(existingProperty, existingValue);
                 }
 
                 _packed = packed;
                 _array = null;
                 _count = 0;
-                return packed.Set(property.Index, value);
+                return packed.Set(property, value);
             }
 
             // The array has its maximum length from the start: a style computes more than a few values (e.g. a value depends on
@@ -2445,8 +2474,10 @@ internal sealed partial class ComputedStyle
     /// unlike a dictionary, it has no buckets, no hash codes and no names, unlike an array indexed by property, it does not have a
     /// slot for each of the hundreds of properties, and a value takes 2 bytes instead of a reference. The values that are not in
     /// the table are stored in <see cref="_ownValues"/> (their index has <see cref="OwnValueFlag"/>).
+    /// The properties whose value is the initial value of the engine (see <see cref="StyleEngine.InitialValues"/>), most of the
+    /// values of a style, have a bit in <see cref="_initial"/> instead: they are not inserted between the other values.
     /// </summary>
-    private sealed class PackedValues(ComputedValueTable table)
+    private sealed class PackedValues(ComputedValueTable table, string?[] initialValues)
     {
         private const int OwnValueFlag = 1 << 15;
 
@@ -2454,6 +2485,12 @@ internal sealed partial class ComputedStyle
         private static readonly int WordCount = (CssPropertyRegistry.PropertyNameCount + 63) / 64;
 
         private readonly ComputedValueTable _table = table;
+
+        /// <summary>The initial values of the engine, by property index (see <see cref="StyleEngine.InitialValues"/>).</summary>
+        private readonly string?[] _initialValues = initialValues;
+
+        /// <summary>The bit of the index of each property whose value is its initial value in <see cref="_initialValues"/> (and that has no bit in <see cref="_present"/>).</summary>
+        private readonly ulong[] _initial = new ulong[WordCount];
 
         /// <summary>The bit of the index of each property that has a value.</summary>
         private readonly ulong[] _present = new ulong[WordCount];
@@ -2463,17 +2500,29 @@ internal sealed partial class ComputedStyle
         /// value is known without counting the bits of all the previous words), then, from <see cref="WordCount"/>, the indexes of
         /// the values of the properties of <see cref="_present"/>, in the order of the property indexes.
         /// </summary>
-        private ushort[] _indexes = new ushort[WordCount + 16];
+        /// <remarks>
+        /// A style that computes more values than the small array holds is usually laid out: the layout reads about a hundred
+        /// properties, of which a few dozen do not have their initial value (see <see cref="_initial"/>). The array has room for
+        /// them from the start, instead of growing three times.
+        /// </remarks>
+        private ushort[] _indexes = new ushort[WordCount + 32];
         private int _count;
 
         /// <summary>The values that are not in <see cref="_table"/>.</summary>
         private string[]? _ownValues;
         private int _ownValueCount;
 
-        public bool TryGetValue(int index, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value)
+        public bool TryGetValue(CssPropertyEntry property, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out string value)
         {
+            var index = property.Index;
             if (!IsPresent(index))
             {
+                if ((_initial[index >> 6] & (1UL << index)) != 0)
+                {
+                    value = _initialValues[property.DefinitionIndex]!;
+                    return true;
+                }
+
                 value = null;
                 return false;
             }
@@ -2484,8 +2533,17 @@ internal sealed partial class ComputedStyle
         }
 
         /// <summary>Sets the value of a property, and returns the value that is stored (the string of the table when the value is in the table).</summary>
-        public string Set(int index, string value)
+        public string Set(CssPropertyEntry property, string value)
         {
+            var index = property.Index;
+            ref var initial = ref _initial[index >> 6];
+            if (ReferenceEquals(value, _initialValues[property.DefinitionIndex]) && !IsPresent(index))
+            {
+                initial |= 1UL << index;
+                return value;
+            }
+
+            initial &= ~(1UL << index);
             var position = GetPosition(index);
             if (IsPresent(index))
             {
@@ -2544,20 +2602,28 @@ internal sealed partial class ComputedStyle
         }
 
         /// <summary>
-        /// Moves the values from a position one slot to the right. Array.Copy moves overlapping ranges with a call to the native
-        /// memmove, whose transition costs more than moving the few values that follow a new value: a style inserts dozens of
-        /// values, and the documents compute thousands of styles.
+        /// Moves the values from a position one slot to the right. Array.Copy and Span.CopyTo move overlapping ranges with a call
+        /// to the native memmove, whose transition costs more than moving the few values that follow a new value: a style inserts
+        /// dozens of values, and the documents compute thousands of styles. The values are moved by vectors from the end instead
+        /// (each vector is read before the vector on its left is written).
         /// </summary>
         private static void ShiftRight(ushort[] indexes, int position, int count)
         {
-            if (count > 64)
+            if (count > 256)
             {
                 Array.Copy(indexes, position, indexes, position + 1, count);
                 return;
             }
 
             var values = indexes.AsSpan(position, count + 1);
-            for (var i = count; i > 0; i--)
+            var i = count;
+            while (i >= Vector128<ushort>.Count)
+            {
+                i -= Vector128<ushort>.Count;
+                Vector128.Create<ushort>(values.Slice(i, Vector128<ushort>.Count)).CopyTo(values.Slice(i + 1, Vector128<ushort>.Count));
+            }
+
+            for (; i > 0; i--)
             {
                 values[i] = values[i - 1];
             }

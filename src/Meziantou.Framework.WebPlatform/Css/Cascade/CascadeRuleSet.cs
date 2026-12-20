@@ -255,6 +255,9 @@ internal sealed class CascadeRuleSet
 
     private StyleInvalidationFeatures? _invalidationFeatures;
 
+    /// <summary>The rules of <see cref="_contentPseudoElementRules"/>, indexed as the rules of the set (see <see cref="MayHaveContentRulesFor"/>), or null when there is none.</summary>
+    private CascadeRuleSet? _contentRules;
+
     public List<CascadeRule> HostRules { get; } = [];
 
     public List<CascadeRule> SlottedRules { get; } = [];
@@ -376,9 +379,16 @@ internal sealed class CascadeRuleSet
             if (pseudoElement is "before" or "after" && rule.Declarations.Exists(declaration => declaration.Name == "content"))
             {
                 _contentPseudoElementRules.Add(rule);
+                (_contentRules ??= new()).Index(rule);
             }
         }
 
+        Index(rule);
+    }
+
+    /// <summary>Adds a rule to the lists of candidates (see <see cref="GetCandidates"/>), by the rightmost compound selector of its selector.</summary>
+    private void Index(CascadeRule rule)
+    {
         string? id = null, className = null, tag = null, attribute = null;
         foreach (var simple in rule.Selector.Compounds[^1].Selectors)
         {
@@ -626,8 +636,27 @@ internal sealed class CascadeRuleSet
         return false;
     }
 
-    /// <summary>Whether a rule of the ::before or ::after pseudo-element declares <c>content</c> (see <see cref="DeclaresContent"/>).</summary>
-    public bool HasContentPseudoElementRules => _contentPseudoElementRules.Count > 0;
+    /// <summary>
+    /// Returns whether a candidate rule of the element (see <see cref="GetCandidates"/>) has the pseudo-element (::before or
+    /// ::after) and declares <c>content</c> (its selector is not matched). The rules that declare it have their own lists of
+    /// candidates: the many candidate rules of an element that do not are not enumerated.
+    /// </summary>
+    public bool MayHaveContentRulesFor(Element element, string pseudoElement)
+    {
+        if (_contentRules is not { } contentRules)
+            return false;
+
+        foreach (var rules in contentRules.GetCandidates(element))
+        {
+            foreach (var rule in rules)
+            {
+                if (string.Equals(rule.PseudoElement, pseudoElement, StringComparison.Ordinal))
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Returns whether a rule of the ::before or ::after pseudo-element declares <c>content</c> (<c>all</c> is stored as its

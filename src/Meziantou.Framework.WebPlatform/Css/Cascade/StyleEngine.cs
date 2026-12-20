@@ -148,6 +148,13 @@ internal sealed partial class StyleEngine
     /// <summary>The computed values that do not depend on the element, by property and specified value (see <see cref="CssValueComputer.Compute"/>).</summary>
     internal ContextFreeValueCache ContextFreeValues { get; } = new();
 
+    /// <summary>
+    /// The computed initial values that do not depend on the element, by property index (see <see cref="CssPropertyEntry.DefinitionIndex"/>),
+    /// once computed: <see cref="CssValueComputer.ComputeInitialValue"/> computes them, and the styles refer to them instead of
+    /// storing them (see <see cref="ComputedStyle"/>).
+    /// </summary>
+    internal string?[] InitialValues { get; } = new string?[CssPropertyRegistry.PropertyNameCount];
+
     private readonly Dictionary<ShadowRoot, PartElementMap> _partElementMaps = new(ReferenceEqualityComparer.Instance);
     private int _domVersion = -1;
     private int _elementStateVersion = -1;
@@ -510,26 +517,9 @@ internal sealed partial class StyleEngine
         if (element.GetRoot() is not Dom.Document || element.AttachedShadowRoot is not null || element.Slottable?.AssignedSlot is not null)
             return true;
 
-        return MayHaveContentRules(GetUserAgentRuleSet(_document, _environment!), element, pseudoElement) || MayHaveContentRules(GetTreeStyles(_document).Rules, element, pseudoElement);
-    }
-
-    private bool MayHaveContentRules(CascadeRuleSet ruleSet, Element element, string pseudoElement)
-    {
-        if (!ruleSet.HasContentPseudoElementRules)
-            return false;
-
-        foreach (var rules in ruleSet.GetCandidates(element))
-        {
-            foreach (var rule in rules)
-            {
-                // (the selectors are not matched: the boxes of an element whose pseudo-elements have no style are not rebuilt
-                // when only the style of an ancestor or the state of the element changes, so the result must not depend on them)
-                if (string.Equals(rule.PseudoElement, pseudoElement, StringComparison.Ordinal) && ruleSet.DeclaresContent(rule))
-                    return true;
-            }
-        }
-
-        return false;
+        // (the selectors are not matched: the boxes of an element whose pseudo-elements have no style are not rebuilt when only
+        // the style of an ancestor or the state of the element changes, so the result must not depend on them)
+        return GetUserAgentRuleSet(_document, _environment!).MayHaveContentRulesFor(element, pseudoElement) || GetTreeStyles(_document).Rules.MayHaveContentRulesFor(element, pseudoElement);
     }
 
     /// <summary>
@@ -3908,9 +3898,12 @@ internal sealed partial class StyleEngine
             context = context with { PseudoElement = pseudoElement };
         }
 
+        // (the name and the argument of the pseudo-element are the same for all the rules)
+        var name = GetPseudoElementName(pseudoElement);
+        var argument = GetPseudoElementArgument(pseudoElement);
         foreach (var rule in rules)
         {
-            if (!MatchesPseudoElement(rule, element, pseudoElement) || (rule.StartingStyle && !_includeStartingStyle))
+            if (!string.Equals(rule.PseudoElement, name, StringComparison.Ordinal) || !MatchesPseudoElement(rule, element, pseudoElement, name, argument) || (rule.StartingStyle && !_includeStartingStyle))
                 continue;
 
             if (rule.Scope is { } scope)
@@ -3964,11 +3957,13 @@ internal sealed partial class StyleEngine
     /// <c>::scroll-button(*)</c> matches the four scroll buttons, and a physical direction matches the button of the corresponding
     /// flow-relative direction in the writing mode of the originating element (https://drafts.csswg.org/css-overflow-5/#scroll-buttons).
     /// </remarks>
-    private bool MatchesPseudoElement(CascadeRule rule, Element element, string? pseudoElement)
+    /// <param name="name">The name of the pseudo-element (see <see cref="GetPseudoElementName"/>), which is the one of the rule.</param>
+    /// <param name="argument">The argument of the pseudo-element (see <see cref="GetPseudoElementArgument"/>).</param>
+    private bool MatchesPseudoElement(CascadeRule rule, Element element, string? pseudoElement, string? name, string? argument)
     {
-        var name = GetPseudoElementName(pseudoElement);
-        if (!string.Equals(rule.PseudoElement, name, StringComparison.Ordinal))
-            return false;
+        System.Diagnostics.Debug.Assert(string.Equals(rule.PseudoElement, name, StringComparison.Ordinal));
+        if (name is null)
+            return rule.PseudoElementArgument is null;
 
         // The ::column::scroll-marker rules style the scroll marker of every column
         if (name == Layout.ScrollControls.ColumnMarkerRuleName)
@@ -3980,14 +3975,14 @@ internal sealed partial class StyleEngine
             {
                 "*" => true,
                 "up" or "right" or "down" or "left" => Layout.ScrollControls.GetButton(rule.PseudoElementArgument, Layout.WritingDirection.FromStyle(GetStyle(element).Layout)) == pseudoElement,
-                var argument => Layout.ScrollControls.GetButton(argument, default) == pseudoElement,
+                var direction => Layout.ScrollControls.GetButton(direction, default) == pseudoElement,
             };
         }
 
-        if (name is not null && name.StartsWith("view-transition-", StringComparison.Ordinal))
+        if (name.StartsWith("view-transition-", StringComparison.Ordinal))
             return MatchesViewTransitionPseudoElement(rule, element, pseudoElement!);
 
-        return string.Equals(rule.PseudoElementArgument, GetPseudoElementArgument(pseudoElement), StringComparison.Ordinal) || (name is "highlight" or "picker::highlight" && rule.PseudoElementArgument == "*");
+        return string.Equals(rule.PseudoElementArgument, argument, StringComparison.Ordinal) || (name is "highlight" or "picker::highlight" && rule.PseudoElementArgument == "*");
     }
 
     /// <summary>

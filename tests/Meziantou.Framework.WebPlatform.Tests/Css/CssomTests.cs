@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Formatting;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -417,6 +418,34 @@ public sealed class CssomTests
         // In a media query, 0e0 is not an <integer>: it is written 0.0
         sheet.ReplaceSync("@media (0e0e1) { a { color: red } }");
         Assert.Equal("(0.0\\65 1)", ((CssMediaRule)sheet.CssRules[0]).Media.MediaText);
+    }
+
+    [Theory]
+    [InlineData("conic-gradient(in \\  , red, blue)", "conic-gradient(in \\ , red, blue)")]
+    [InlineData("linear-gradient(in \\  , red, blue)", "linear-gradient(in \\ , red, blue)")]
+    [InlineData("color-mix(in \\  , red, blue)", "color-mix(in \\ , red, blue)")]
+    [InlineData("color-mix(in srgb \\  hue, red, blue)", "color-mix(in srgb \\  hue, red, blue)")]
+    [InlineData("radial-gradient(at>in, red, blue)", "radial-gradient(at>in, red, blue)")]
+    public void Serialization_InvalidGradientOrColorMixInUrlModifier_IsReadBackAsTheSameValue(string value, string expected)
+    {
+        // The argument of a url() modifier is not validated: the color space of an interpolation method may be any identifier,
+        // such as a space ("\ "), which is written escaped, and the first argument of a gradient may be invalid, which is
+        // written as is, so that the text is read back as the same value
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync("a { background: url(\"a.svg\" param(--x: " + value + ")) }");
+        var text = sheet.CssRules[0].CssText;
+
+        Assert.Contains("param(--x: " + expected + ")", text, StringComparison.Ordinal);
+        var reparsed = new CssStyleSheet();
+        reparsed.ReplaceSync(text);
+        Assert.Equal(text, reparsed.CssRules[0].CssText);
+
+        // The minified style sheet is minified: minifying it again does not change it
+        var minify = new CssMinifyFormatter();
+        var minified = sheet.ToCss(minify);
+        var minifiedSheet = new CssStyleSheet();
+        minifiedSheet.ReplaceSync(minified);
+        Assert.Equal(minified, minifiedSheet.ToCss(minify));
     }
 
     [Theory]

@@ -22,6 +22,7 @@ internal static partial class CssSerializer
         if (segments.Count < 2 || segments.Exists(s => s.Count == 0))
             return false;
 
+
         var first = segments[0];
         var hasPrelude = kind == "conic-gradient"
             ? first.Exists(v => GetIdent(v) is "from" or "at" or "in")
@@ -68,6 +69,13 @@ internal static partial class CssSerializer
                         break;
                 }
             }
+
+            // The canonical form puts the parts in another order: an "in" that is not followed by a color space (possible in a
+            // value that is not validated, e.g. the argument of a url() modifier) would be read as another part when the text is
+            // parsed again ("at > in" would be "in at >", then "> in at"), so the function is serialized as written (fuzz
+            // regression)
+            if (other.Exists(static v => GetIdent(v) == "in"))
+                return false;
 
             // The default gradient line, size and position are omitted (as in the browsers): to bottom, farthest-corner and at
             // center; the horizontal side of a corner comes first (to top left is to left top)
@@ -171,7 +179,9 @@ internal static partial class CssSerializer
         if (hue is null && space == (AreLegacyColors(segments) ? "srgb" : "oklab"))
             return null;
 
-        return hue is null ? "in " + space : "in " + space + " " + hue + " hue";
+        // The color space is escaped: in a value that is not validated (e.g. the argument of a url() modifier), it may not be a
+        // keyword (e.g. "in \ ", whose identifier is a space)
+        return hue is null ? "in " + SerializeIdentifier(space) : "in " + SerializeIdentifier(space) + " " + hue + " hue";
     }
 
     /// <summary>Returns whether all the colors of the color stops are legacy colors (https://drafts.csswg.org/css-color-4/#legacy-color-syntax).</summary>

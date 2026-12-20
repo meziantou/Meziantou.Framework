@@ -22,10 +22,10 @@ internal sealed class ParsedValueCache
     [ThreadStatic]
     private static ParsedValueCache? s_serializedShorthands;
 
-    private readonly Dictionary<Key, List<CssLonghandValue>?> _values;
+    private readonly Dictionary<Key, CachedValue?> _values;
 
     /// <summary>Looks up the values by a span of text, so that a hit does not allocate the text.</summary>
-    private readonly Dictionary<Key, List<CssLonghandValue>?>.AlternateLookup<SpanKey> _lookup;
+    private readonly Dictionary<Key, CachedValue?>.AlternateLookup<SpanKey> _lookup;
 
     private ParsedValueCache()
     {
@@ -42,20 +42,39 @@ internal sealed class ParsedValueCache
     /// <summary>The values of the shorthands serialized from their longhands, parsed back to check that they round-trip, by text.</summary>
     public static ParsedValueCache SerializedShorthands => s_serializedShorthands ??= new ParsedValueCache();
 
-    public bool TryGetValue(string? atRule, string name, ReadOnlySpan<char> text, out List<CssLonghandValue>? longhands) => _lookup.TryGetValue(new SpanKey(atRule, name, text), out longhands);
+    public bool TryGetValue(string? atRule, string name, ReadOnlySpan<char> text, out List<CssLonghandValue>? longhands)
+    {
+        var found = _lookup.TryGetValue(new SpanKey(atRule, name, text), out var value);
+        longhands = value?.Longhands;
+        return found;
+    }
 
-    public void Add(string? atRule, string name, string text, List<CssLonghandValue>? longhands)
+    /// <summary>Gets the value of a text, null when it is invalid.</summary>
+    public bool TryGetCachedValue(string? atRule, string name, ReadOnlySpan<char> text, out CachedValue? value) => _lookup.TryGetValue(new SpanKey(atRule, name, text), out value);
+
+    /// <summary>Adds the value of a text, and returns it (null when it is invalid).</summary>
+    public CachedValue? Add(string? atRule, string name, string text, List<CssLonghandValue>? longhands)
     {
         if (_values.Count >= MaxCount)
         {
             _values.Clear();
         }
 
-        _values[new Key(atRule, name, text)] = longhands;
+        var value = longhands is null ? null : new CachedValue(longhands);
+        _values[new Key(atRule, name, text)] = value;
+        return value;
     }
 
     /// <summary>Removes the values (the fuzz targets compare the values parsed with and without the cache).</summary>
     public void Clear() => _values.Clear();
+
+    /// <summary>The longhands of a value, and their snapshots, which the declarations of the value share (created when the first declaration is).</summary>
+    internal sealed class CachedValue(List<CssLonghandValue> longhands)
+    {
+        public List<CssLonghandValue> Longhands { get; } = longhands;
+
+        public CssLonghandSnapshot[] Snapshots => field ??= [.. Longhands.Select(static longhand => new CssLonghandSnapshot(longhand))];
+    }
 
     private readonly record struct Key(string? AtRule, string Name, string Text);
 

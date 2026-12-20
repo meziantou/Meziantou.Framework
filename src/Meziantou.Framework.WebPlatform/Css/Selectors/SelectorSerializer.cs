@@ -15,6 +15,28 @@ internal static class SelectorSerializer
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Serializes the list, as <see cref="Serialize(SelectorList)"/> does, and adds to <paramref name="unparsedRanges"/> the
+    /// ranges of the text of the invalid selectors of its forgiving selector lists, which are serialized as written.
+    /// </summary>
+    public static string Serialize(SelectorList list, List<Range> unparsedRanges)
+    {
+        var previous = s_unparsedRanges;
+        s_unparsedRanges = unparsedRanges;
+        try
+        {
+            return Serialize(list);
+        }
+        finally
+        {
+            s_unparsedRanges = previous;
+        }
+    }
+
+    /// <summary>The ranges of the text of the invalid selectors, when <see cref="Serialize(SelectorList, List{Range})"/> collects them.</summary>
+    [ThreadStatic]
+    private static List<Range>? s_unparsedRanges;
+
     /// <summary>https://drafts.csswg.org/cssom/#serialize-a-selector</summary>
     public static string Serialize(ComplexSelector selector)
     {
@@ -54,7 +76,9 @@ internal static class SelectorSerializer
 
             if (unparsedIndex < unparsed.Length && unparsed[unparsedIndex].Index == i)
             {
+                var start = builder.Length;
                 builder.Append(unparsed[unparsedIndex++].Text);
+                s_unparsedRanges?.Add(start..builder.Length);
             }
             else
             {

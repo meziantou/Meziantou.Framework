@@ -10,26 +10,30 @@ using Meziantou.Framework.WebPlatform.Infra;
 namespace Meziantou.Framework.WebPlatform.Css.Om;
 
 /// <summary>A CSS declaration (https://drafts.csswg.org/cssom/#css-declaration).</summary>
-internal sealed class CssDeclarationEntry(CssLonghandValue value, bool important)
+internal sealed class CssDeclarationEntry(CssLonghandSnapshot snapshot, bool important)
 {
-    private CssLonghandValue _value = value;
-    private CssLonghandSnapshot? _snapshot;
+    /// <summary>
+    /// The value. It is immutable, so the declarations parsed from the same text share it (see <see cref="ParsedValueCache"/>):
+    /// there is one declaration per longhand of the style sheets, so its size matters.
+    /// </summary>
+    private CssLonghandSnapshot _snapshot = snapshot;
 
     /// <summary>The base URL, only set for the declarations of the style attributes: there is one declaration per longhand of the style sheets, so its size matters.</summary>
     private DeclarationBaseUrl? _baseUrl;
 
+    public CssDeclarationEntry(CssLonghandValue value, bool important)
+        : this(new CssLonghandSnapshot(value), important)
+    {
+    }
+
     public CssLonghandValue Value
     {
-        get => _value;
-        set
-        {
-            _value = value;
-            _snapshot = null;
-        }
+        get => _snapshot.Value;
+        set => _snapshot = new CssLonghandSnapshot(value);
     }
 
     /// <summary>An immutable copy of the value, shared by the cascaded values of the elements the declaration applies to (a new one is created when the value changes).</summary>
-    public CssLonghandSnapshot Snapshot => _snapshot ??= new CssLonghandSnapshot(_value);
+    public CssLonghandSnapshot Snapshot => _snapshot;
 
     public string Name => Value.Name;
 
@@ -1296,15 +1300,19 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         // The parsed value only depends on the text of the value: the declarations repeated in the style sheets and the style
         // attributes (e.g. display: none) are parsed once. The text is only allocated when the value is not cached.
         List<CssLonghandValue>? longhands;
+        CssLonghandSnapshot[]? snapshots = null;
         if (cacheable)
         {
             var cache = ParsedValueCache.Declarations;
-            if (!cache.TryGetValue(atRule, name, text, out longhands))
+            if (!cache.TryGetCachedValue(atRule, name, text, out var cached))
             {
                 originalText ??= text.ToString();
-                longhands = ParseValue(atRule, name, declaration.Value, originalText, source);
-                cache.Add(atRule, name, originalText, longhands);
+                cached = cache.Add(atRule, name, originalText, ParseValue(atRule, name, declaration.Value, originalText, source));
             }
+
+            // The declarations of the same value share its immutable snapshots
+            longhands = cached?.Longhands;
+            snapshots = cached?.Snapshots;
         }
         else
         {
@@ -1321,15 +1329,16 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
         if (longhands is null)
             return;
 
-        foreach (var longhand in longhands)
+        for (var i = 0; i < longhands.Count; i++)
         {
+            var entry = snapshots is not null ? new CssDeclarationEntry(snapshots[i], declaration.Important) : new CssDeclarationEntry(longhands[i], declaration.Important);
             if (index is not null)
             {
-                index.Add(declarations, new CssDeclarationEntry(longhand, declaration.Important));
+                index.Add(declarations, entry);
             }
             else
             {
-                AddDeclaration(declarations, new CssDeclarationEntry(longhand, declaration.Important));
+                AddDeclaration(declarations, entry);
             }
         }
     }

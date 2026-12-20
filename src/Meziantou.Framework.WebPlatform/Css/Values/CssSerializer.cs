@@ -566,16 +566,34 @@ internal static partial class CssSerializer
                 builder.Insert(start, "/**/");
             }
             else if (!pendingSpace && adjacent && value is CssPreservedToken { Type: CssTokenType.Number or CssTokenType.Percentage or CssTokenType.Dimension }
-                && start > 0 && start < builder.Length && char.IsAsciiDigit(builder[start]) && (WouldMergeWithFollowingName(builder[start - 1]) || IsEscaped(builder, start - 1)))
+                && start > 0 && StartsWithNameCodePoint(builder, start) && (WouldMergeWithFollowingName(builder[start - 1]) || IsEscaped(builder, start - 1)))
             {
-                // A number serialized with a leading digit (".5" written "0.5", "+5" written "5") is parsed with the name or the
-                // number before it ("a" followed by ".5" written "a0.5", "1px" followed by "+5" written "1px5")
+                // A number serialized with a leading digit (".5" written "0.5", "+5" written "5") or a minus sign, which is a name
+                // code point, is parsed with the name or the number before it ("a" followed by ".5" written "a0.5", "1px"
+                // followed by "+5" written "1px5", "a" followed by "-.2" written "a-0.2") (fuzz regression)
+                builder.Insert(start, "/**/");
+            }
+            else if (!pendingSpace && adjacent && start > 0 && start < builder.Length && char.IsAsciiDigit(builder[start - 1]) && ContinuesNumber(builder, start))
+            {
+                // A value serialized after a number is parsed as a part of it: its unit ("2%" written ".02" followed by "V" is the
+                // dimension ".02V"), its exponent or its fraction (fuzz regression)
                 builder.Insert(start, "/**/");
             }
 
             pendingSpace = false;
             componentEnd = builder.Length;
         }
+
+        // Whether the text appended at start would continue a number before it: a name code point (a unit, "e" of an
+        // exponent), "%", an escape, or a fraction (".5")
+        static bool ContinuesNumber(StringBuilder builder, int start)
+        {
+            var c = builder[start];
+            return c >= '\u0080' || char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '%' or '\\' || (c == '.' && start + 1 < builder.Length && char.IsAsciiDigit(builder[start + 1]));
+        }
+
+        // Whether the number serialized at start starts with a digit or a minus sign, which continue a name before it
+        static bool StartsWithNameCodePoint(StringBuilder builder, int start) => start < builder.Length && (char.IsAsciiDigit(builder[start]) || builder[start] == '-');
 
         // Whether the text appended at start would be parsed with the delimiter before it as a number
         static bool StartsWithDigits(StringBuilder builder, int start, string delimiter)

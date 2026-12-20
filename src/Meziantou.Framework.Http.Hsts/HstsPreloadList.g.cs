@@ -5,8 +5,8 @@ namespace Meziantou.Framework.Http;
 
 partial class HstsPreloadList
 {
-    // HSTS preload data source: https://raw.githubusercontent.com/chromium/chromium/7792218f5ab155a10b702ffc4e12a9f6f5c13ba0/net/http/transport_security_state_static.json
-    // Commit date: 2026-11-25T19:25:08.0000000+00:00
+    // HSTS preload data source: https://raw.githubusercontent.com/chromium/chromium/1fad90b6937e4cdab096e8bb9fc93f425771a590/net/http/transport_security_state_static.json
+    // Commit date: 2026-12-14T15:12:38.0000000+00:00
     // See preload-hosts.txt for the host names themselves.
-    private const int ExpectedEntryCount = 97081;
+    private const int ExpectedEntryCount = 98069;
 }

@@ -808,9 +808,9 @@ internal ref partial struct Av1TileCoder
         return codedCost;
     }
 
-    // Whether at least half of a block of bw4 x bh4 4x4 blocks at (r, c) is inside the frame
-    private readonly bool IsMostlyInFrame(int r, int c, int bw4, int bh4)
-        => Math.Min(bw4, _miCols - c) * Math.Min(bh4, _miRows - r) * 2 >= bw4 * bh4;
+    // Whether at least half of a block of bw4 x bh4 4x4 blocks at (r, c) is inside a frame of miRows x miCols 4x4 blocks
+    internal static bool IsMostlyInFrame(int r, int c, int bw4, int bh4, int miRows, int miCols)
+        => Math.Min(bw4, miCols - c) * Math.Min(bh4, miRows - r) * 2 >= bw4 * bh4;
 
     // The search of section 5.11.5 "Decode block syntax" for a block that is not inter: its luma mode, then its chroma
     // mode. On return the frame holds the block, whose record ends at _recordPosition
@@ -825,7 +825,7 @@ internal ref partial struct Av1TileCoder
 
         // A block that is mostly outside the frame is searched with the palette of the most colors only: its samples outside
         // the frame repeat the last row or column, and the partitions of the edge search the smaller blocks inside it as well
-        var searchesPaletteSizes = _decisions.PaletteSizes && IsMostlyInFrame(r, c, bw4, bh4);
+        var searchesPaletteSizes = _decisions.PaletteSizes && IsMostlyInFrame(r, c, bw4, bh4, _miRows, _miCols);
         var start = _recordPosition;
         workspace.EnsureRecords(start, RecordHeaderLength);
         var contexts = workspace.GetContextSnapshot(level, block: true);

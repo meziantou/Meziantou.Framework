@@ -1392,7 +1392,33 @@ public sealed class Av1EncoderRoundTripTests
             }
         }
 
+        // The effort that searches the palettes of every number of colors, on lossy frames whose 64x64 blocks of the right
+        // and bottom edges are less than half, half, or more than half inside the frame (7, 8 or 9 of their 16 columns or
+        // rows of 4x4 blocks), and whose bottom right block is a quarter inside the frame or less
+        data.Add(100, 92, 8, "422", 40, 9);
+        data.Add(96, 96, 10, "422", 60, 9);
+        data.Add(92, 100, 8, "444", 40, 9);
+        data.Add(100, 92, 8, "420", 85, 9);
         return data;
+    }
+
+    [Theory]
+    [InlineData(0, 0, 16, 16, 16, 16, true)]
+    [InlineData(16, 0, 16, 16, 23, 25, false)]
+    [InlineData(16, 0, 16, 16, 24, 25, true)]
+    [InlineData(0, 16, 16, 16, 23, 23, false)]
+    [InlineData(0, 16, 16, 16, 23, 24, true)]
+    [InlineData(0, 16, 16, 16, 23, 25, true)]
+    [InlineData(16, 16, 16, 16, 24, 24, false)]
+    [InlineData(16, 16, 16, 16, 32, 24, true)]
+    [InlineData(16, 16, 16, 16, 27, 24, false)]
+    [InlineData(16, 16, 16, 8, 21, 32, true)]
+    [InlineData(16, 16, 16, 8, 19, 32, false)]
+    [InlineData(4, 8, 4, 2, 5, 9, false)]
+    [InlineData(4, 8, 4, 2, 5, 12, true)]
+    public void OnlyBlocksAtLeastHalfInsideTheFrameAreSearchedWithEveryPaletteSize(int r, int c, int bw4, int bh4, int miRows, int miCols, bool expected)
+    {
+        Assert.Equal(expected, Av1TileCoder.IsMostlyInFrame(r, c, bw4, bh4, miRows, miCols));
     }
 
     [Theory]

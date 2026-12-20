@@ -664,10 +664,34 @@ internal sealed class CssColor
         return result < 0 ? result + 360 : result;
     }
 
+    /// <summary>
+    /// Replaces the infinite values of two components of a color (the saturation and the lightness, or the whiteness and the
+    /// blackness, as fractions: 1 is 100%) with finite values, so that the conversions to sRGB give the limit of the channels
+    /// instead of NaN channels (infinity minus infinity, infinity divided by infinity), which are serialized as calc(NaN) and
+    /// read back as other colors (fuzz regression). The finite components are not changed: an infinite one is replaced with a
+    /// value much larger than the other component (e.g. hwb(0 1e999% 0%) is white, and hwb(0 1e999% 1e999%) is gray). The
+    /// finite component of a pair that has an infinite one is limited, so that the products of the conversions do not overflow.
+    /// </summary>
+    private static (double First, double Second) ReplaceInfiniteComponents(double first, double second)
+    {
+        if (!double.IsInfinity(first) && !double.IsInfinity(second))
+            return (first, second);
+
+        const double MaxFiniteMagnitude = 1e100;
+        first = double.IsInfinity(first) ? first : Math.Clamp(first, -MaxFiniteMagnitude, MaxFiniteMagnitude);
+        second = double.IsInfinity(second) ? second : Math.Clamp(second, -MaxFiniteMagnitude, MaxFiniteMagnitude);
+        var finiteMagnitude = Math.Max(double.IsInfinity(first) ? 0 : Math.Abs(first), double.IsInfinity(second) ? 0 : Math.Abs(second));
+        var infiniteMagnitude = 1e12 * Math.Max(1, finiteMagnitude);
+        return (Replace(first), Replace(second));
+
+        double Replace(double value) => double.IsInfinity(value) ? Math.CopySign(infiniteMagnitude, value) : value;
+    }
+
     /// <summary>https://drafts.csswg.org/css-color-4/#hsl-to-rgb</summary>
     internal static (double R, double G, double B) HslToRgb(double hue, double saturation, double lightness)
     {
         hue = NormalizeHue(hue);
+        (saturation, lightness) = ReplaceInfiniteComponents(saturation, lightness);
         double F(double n)
         {
             var k = (n + (hue / 30)) % 12;
@@ -681,6 +705,7 @@ internal sealed class CssColor
     /// <summary>https://drafts.csswg.org/css-color-4/#hwb-to-rgb</summary>
     internal static (double R, double G, double B) HwbToRgb(double hue, double white, double black)
     {
+        (white, black) = ReplaceInfiniteComponents(white, black);
         if (white + black >= 1)
         {
             var gray = white / (white + black);

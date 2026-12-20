@@ -1003,7 +1003,11 @@ internal sealed class HtmlTokenizer
                     {
                         _characters.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        // The stop character is consumed below instead of in the next step: the next step would search for it
+                        // again. A run that ends at the limit has no stop character.
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1048,7 +1052,9 @@ internal sealed class HtmlTokenizer
                     {
                         _characters.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1094,7 +1100,9 @@ internal sealed class HtmlTokenizer
                     {
                         _characters.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1135,7 +1143,9 @@ internal sealed class HtmlTokenizer
                     {
                         _characters.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1250,7 +1260,9 @@ internal sealed class HtmlTokenizer
                     {
                         _tagName.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1694,7 +1706,9 @@ internal sealed class HtmlTokenizer
                     {
                         _attributeName.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1801,7 +1815,9 @@ internal sealed class HtmlTokenizer
                     {
                         _attributeValue.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -1850,7 +1866,9 @@ internal sealed class HtmlTokenizer
                     {
                         _attributeValue.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 
@@ -2077,7 +2095,9 @@ internal sealed class HtmlTokenizer
                     {
                         _commentData.Append(_input, _position, index);
                         _position += index;
-                        return;
+
+                        if (index == remaining.Length)
+                            return;
                     }
                 }
 

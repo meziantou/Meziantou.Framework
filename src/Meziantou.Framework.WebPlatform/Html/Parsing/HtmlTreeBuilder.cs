@@ -693,11 +693,12 @@ internal sealed partial class HtmlTreeBuilder
         {
             obj.OnPoppedOffStackOfOpenElements();
         }
-        else if (element is HtmlMediaElement media)
+        else if (element is HtmlAudioElement or HtmlVideoElement)
         {
             // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser: the automatic text track selection is
-            // performed when a media element is popped off the stack of open elements
-            media.OnPoppedOffStackOfOpenElements();
+            // performed when a media element is popped off the stack of open elements (the media elements are the audio and
+            // video elements: the type tests of their sealed classes are cheaper than the one of HtmlMediaElement)
+            ((HtmlMediaElement)element).OnPoppedOffStackOfOpenElements();
         }
         else if (element is HtmlStyleElement or SvgStyleElement)
         {
@@ -1191,7 +1192,8 @@ internal sealed partial class HtmlTreeBuilder
             element.ElementRareData.InlineSourcePosition = _tokenizer.GetCurrentLineAndColumn();
         }
 
-        if (element is MathMLElement mathElement && mathElement.TagId == TagId.AnnotationXml)
+        // (the tag is tested first: a type test that fails on a class that is not sealed walks the whole class hierarchy)
+        if (element.TagId == TagId.AnnotationXml && element is MathMLElement mathElement)
         {
             mathElement.IsHtmlIntegrationPoint = IsHtmlEncoding(token.GetAttribute("encoding"));
         }
@@ -1212,7 +1214,11 @@ internal sealed partial class HtmlTreeBuilder
 
         // https://html.spec.whatwg.org/multipage/media.html#blocked-on-parser: the flag of a media element created by a parser
         // is set until the element is popped off the stack of open elements
-        (element as HtmlMediaElement)?.OnCreatedByParser();
+        // (the media elements are the audio and video elements, whose classes are sealed: their type tests are cheap)
+        if (element is HtmlAudioElement or HtmlVideoElement)
+        {
+            ((HtmlMediaElement)element).OnCreatedByParser();
+        }
 
         if (element is HtmlElement htmlElement && !htmlElement.IsFormAssociatedCustomElement)
         {

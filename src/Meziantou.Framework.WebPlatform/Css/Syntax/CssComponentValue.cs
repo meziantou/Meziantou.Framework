@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WebPlatform.Css.Syntax;
 
 /// <summary>A component value (https://drafts.csswg.org/css-syntax-3/#component-value): a preserved token, a function or a simple block.</summary>
@@ -106,13 +108,34 @@ internal static partial class CssParser
     {
         var tokenizer = new CssTokenizer(input);
         preprocessedInput = tokenizer.Input;
-        while (true)
-        {
-            var token = tokenizer.ConsumeToken();
-            if (token.Type == CssTokenType.EndOfFile)
-                return;
 
-            result.Add(ConsumeComponentValue(tokenizer, token));
+        // The values are written through a span over the items of the list, as in ConsumeUntil: List.Add checks the type of
+        // each element (the array is covariant)
+        var count = result.Count;
+        CollectionsMarshal.SetCount(result, result.Capacity);
+        var items = CollectionsMarshal.AsSpan(result);
+        try
+        {
+            while (true)
+            {
+                var token = tokenizer.ConsumeToken();
+                if (token.Type == CssTokenType.EndOfFile)
+                    return;
+
+                var value = ConsumeComponentValue(tokenizer, token);
+                if (count == items.Length)
+                {
+                    result.Capacity = Math.Max(16, count * 2);
+                    CollectionsMarshal.SetCount(result, result.Capacity);
+                    items = CollectionsMarshal.AsSpan(result);
+                }
+
+                items[count++] = value;
+            }
+        }
+        finally
+        {
+            CollectionsMarshal.SetCount(result, count);
         }
     }
 
@@ -164,11 +187,14 @@ internal static partial class CssParser
             return;
         }
 
-        // The component values are collected in a list that the blocks and functions of the same depth reuse, then copied to a
-        // list of their final size: a list that grows by doubling its capacity allocates about as much again in discarded arrays
-        var scratchLists = s_scratchLists ??= new List<CssComponentValue>?[MaxNestingDepth + 1];
-        var scratch = scratchLists[depth] ??= [];
-        scratch.Clear();
+        // The component values are collected in an array that the blocks and functions of the same depth reuse, then copied to a
+        // list of their final size: a list that grows by doubling its capacity allocates about as much again in discarded arrays.
+        // The array is written through a span: a store in a List<CssComponentValue> checks the type of the element (the array
+        // is covariant), and there is one per token of a style sheet.
+        var scratchArrays = s_scratchArrays ??= new CssComponentValue[]?[MaxNestingDepth + 1];
+        var buffer = scratchArrays[depth] ??= new CssComponentValue[16];
+        var scratch = buffer.AsSpan();
+        var count = 0;
         while (true)
         {
             var next = tokenizer.ConsumeToken();
@@ -180,26 +206,37 @@ internal static partial class CssParser
                 break;
             }
 
-            scratch.Add(ConsumeComponentValue(tokenizer, next, depth));
+            var value = ConsumeComponentValue(tokenizer, next, depth);
+            if (count == scratch.Length)
+            {
+                Array.Resize(ref buffer, buffer.Length * 2);
+                scratchArrays[depth] = buffer;
+                scratch = buffer.AsSpan();
+            }
+
+            scratch[count++] = value;
         }
 
-        values.Capacity = values.Count + scratch.Count;
-        values.AddRange(scratch);
-        scratch.Clear();
+        var used = scratch[..count];
+        var start = values.Count;
+        values.Capacity = start + count;
+        CollectionsMarshal.SetCount(values, start + count);
+        used.CopyTo(CollectionsMarshal.AsSpan(values)[start..]);
+        used.Clear();
 
-        // The large lists are not kept: the memory of a thread does not depend on the largest block it parsed
-        if (scratch.Capacity > MaxScratchListCapacity)
+        // The large arrays are not kept: the memory of a thread does not depend on the largest block it parsed
+        if (buffer.Length > MaxScratchArrayLength)
         {
-            scratchLists[depth] = null;
+            scratchArrays[depth] = null;
         }
     }
 
-    /// <summary>The capacity above which a list of <see cref="s_scratchLists"/> is not kept.</summary>
-    private const int MaxScratchListCapacity = 1024;
+    /// <summary>The length above which an array of <see cref="s_scratchArrays"/> is not kept.</summary>
+    private const int MaxScratchArrayLength = 1024;
 
-    /// <summary>The lists that <see cref="ConsumeUntil"/> collects the component values of the blocks and functions in, by depth.</summary>
+    /// <summary>The arrays that <see cref="ConsumeUntil"/> collects the component values of the blocks and functions in, by depth.</summary>
     [ThreadStatic]
-    private static List<CssComponentValue>?[]? s_scratchLists;
+    private static CssComponentValue[]?[]? s_scratchArrays;
 
     /// <summary>Consumes the content of a block or a function without creating its component values, with the same block matching as <see cref="ConsumeUntil"/>.</summary>
     private static void SkipUntil(CssTokenizer tokenizer, CssTokenType ending, CssComponentValue owner)

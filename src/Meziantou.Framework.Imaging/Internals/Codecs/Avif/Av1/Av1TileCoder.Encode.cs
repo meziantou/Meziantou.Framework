@@ -808,6 +808,10 @@ internal ref partial struct Av1TileCoder
         return codedCost;
     }
 
+    // Whether at least half of a block of bw4 x bh4 4x4 blocks at (r, c) is inside a frame of miRows x miCols 4x4 blocks
+    internal static bool IsMostlyInFrame(int r, int c, int bw4, int bh4, int miRows, int miCols)
+        => Math.Min(bw4, miCols - c) * Math.Min(bh4, miRows - r) * 2 >= bw4 * bh4;
+
     // The search of section 5.11.5 "Decode block syntax" for a block that is not inter: its luma mode, then its chroma
     // mode. On return the frame holds the block, whose record ends at _recordPosition
     private long SearchIntraBlock(int r, int c, int subSize, int level)
@@ -818,6 +822,10 @@ internal ref partial struct Av1TileCoder
         _txSize = _lossless ? Av1Constants.Tx4x4 : Av1Tables.MaxTxSizeRect[subSize];
         var bw4 = Av1Tables.Num4x4BlocksWide[subSize];
         var bh4 = Av1Tables.Num4x4BlocksHigh[subSize];
+
+        // A block that is mostly outside the frame is searched with the palette of the most colors only: its samples outside
+        // the frame repeat the last row or column, and the partitions of the edge search the smaller blocks inside it as well
+        var searchesPaletteSizes = _decisions.PaletteSizes && IsMostlyInFrame(r, c, bw4, bh4, _miRows, _miCols);
         var start = _recordPosition;
         workspace.EnsureRecords(start, RecordHeaderLength);
         var contexts = workspace.GetContextSnapshot(level, block: true);
@@ -868,7 +876,7 @@ internal ref partial struct Av1TileCoder
             if (paletteSize > 0)
                 TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, paletteSize);
 
-            if (_decisions.PaletteSizes && paletteSize > 0)
+            if (searchesPaletteSizes && paletteSize > 0)
             {
                 // A map of colors that costs less, then fewer colors, which cost less too: both leave a residual
                 var heldPalette = paletteSize;
@@ -1066,7 +1074,7 @@ internal ref partial struct Av1TileCoder
             var chromaPaletteSize = IsPaletteAllowed() ? FindChromaPalette() : 0;
             var bestAngleUv = 0;
             var heldPalette = chromaPaletteSize;
-            var paletteCount = chromaPaletteSize is 0 ? 0 : _decisions.PaletteSizes ? 2 * (chromaPaletteSize - 1) : 1;
+            var paletteCount = chromaPaletteSize is 0 ? 0 : searchesPaletteSizes ? 2 * (chromaPaletteSize - 1) : 1;
             var palette = 0;
             var candidateCount = chromaCount + paletteCount + (_decisions.ChromaFromLuma && IsCflAllowed() ? 1 : 0);
             candidates.Clear();

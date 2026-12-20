@@ -490,7 +490,7 @@ internal ref partial struct Av1TileCoder
     // The bits of the color of a sample: none outside the block, and none for the first one, which has no context. The
     // context and the index of the color in the color order are those of GetPaletteColorContext, found from the neighbors
     // without the whole order: the colors with a score come first, then the others in increasing order
-    private static int GetColorRate(ReadOnlySpan<byte> map, int x, int y, int width, int height, scoped ReadOnlySpan<int> rates)
+    internal static int GetColorRate(ReadOnlySpan<byte> map, int x, int y, int width, int height, scoped ReadOnlySpan<int> rates)
     {
         if (x >= width || y >= height || (x | y) is 0)
             return 0;

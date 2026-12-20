@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Pdf.TrustedLists</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Description>Reads the trusted lists of the European Union (ETSI TS 119 612) for Meziantou.Framework.Pdf: the list of trusted lists and the lists of the member states, their XAdES signatures checked against pinned certificates, and the qualified trust services that issued the certificates of the signatures of the documents.</Description>
     <PackageTags>pdf;signature;pades;eidas;trusted-list;etsi;xades;qualified-signature</PackageTags>
 

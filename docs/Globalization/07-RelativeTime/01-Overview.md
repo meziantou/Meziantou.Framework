@@ -45,7 +45,7 @@ Assert.Equal("in 3mo", RelativeTimeFormatter.Get("en", RelativeTimeStyle.Narrow)
 
 [Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) also takes a date, the time between two
 dates, or a `TimeSpan` from now, and chooses the unit itself: the largest one that fits in the time. Create the
-formatter with `RelativeTimeNumeric.Auto` to get "now", "yesterday" or "next year" instead of "in 0 seconds",
+formatter with [RelativeTimeNumeric.Auto](cref:Meziantou.Framework.Globalization.RelativeTimeNumeric.Auto) to get "now", "yesterday" or "next year" instead of "in 0 seconds",
 "1 day ago" or "in 1 year". The current time comes from a `TimeProvider`, `TimeProvider.System` by default, so a test
 can set it:
 
@@ -70,5 +70,6 @@ the average Gregorian year (365.2425 days), and the days are counted in elapsed 
 before 9 AM is "23 hours ago", not "yesterday".
 
 To choose the unit or round the number yourself, compute the number of units and format it with
-`Format(double, RelativeTimeUnit)`. The `Meziantou.Framework.RelativeDate` package formats dates too, with its own
-texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).
+[Format](cref:Meziantou.Framework.Globalization.RelativeTimeFormatter.Format) and a
+[RelativeTimeUnit](cref:Meziantou.Framework.Globalization.RelativeTimeUnit). The `Meziantou.Framework.RelativeDate`
+package formats dates too, with its own texts in 15 languages: see [RelativeDate](../../RelativeDate/01-Introduction.md).

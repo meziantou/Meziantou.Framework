@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.HumanReadableSerializer` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.HumanReadableSerializer" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.HumanReadable;`.
-They check their results with assertions such as `Assert.Equal`, which show the text the serializer writes.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.HumanReadable;`. They check their results with assertions such as `Assert.Equal`, which show the text the serializer writes.
 
 ## Serialize an object
 
@@ -73,8 +72,7 @@ Assert.Equal("Name: John Doe", output);
 ```
 <!-- endref -->
 
-An options instance becomes read-only the first time it is used. Create it once, configure it, and reuse it: it caches
-what it learns about each type. See [Options](08-Options.md).
+An options instance becomes read-only the first time it is used. Create it once, configure it, and reuse it: it caches what it learns about each type. See [Options](08-Options.md).
 
 ## Next steps
 

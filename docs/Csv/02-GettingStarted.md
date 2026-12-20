@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.Csv` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Csv" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Csv;`, and
-`using Meziantou.Framework.Csv.Serialization;` for the serializer.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Csv;`, and `using Meziantou.Framework.Csv.Serialization;` for the serializer.
 
 ## Read a file
 
-[CsvReader.CreateFromFile](cref:Meziantou.Framework.Csv.CsvReader.CreateFromFile) opens a file. Call [ReadAsync](cref:Meziantou.Framework.Csv.CsvReader.ReadAsync) or [Read](cref:Meziantou.Framework.Csv.CsvReader.Read) until it returns `false`, and get the values of the
-[Current](cref:Meziantou.Framework.Csv.CsvReader.Current) record by column name:
+[CsvReader.CreateFromFile](cref:Meziantou.Framework.Csv.CsvReader.CreateFromFile) opens a file. Call [ReadAsync](cref:Meziantou.Framework.Csv.CsvReader.ReadAsync) or [Read](cref:Meziantou.Framework.Csv.CsvReader.Read) until it returns `false`, and get the values of the [Current](cref:Meziantou.Framework.Csv.CsvReader.Current) record by column name:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_ReadFile;format=md-fenced-code-block;dedent=true -->
 ```csharp

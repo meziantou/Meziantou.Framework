@@ -9,8 +9,7 @@ Add the `Meziantou.Xunit` package to a test project that uses xUnit.v3:
 
 <InstallNuGetPackage Id="Meziantou.Xunit" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Xunit;` and
-`using Xunit;`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Xunit;` and `using Xunit;`.
 
 ## Run a test only in some environments
 
@@ -52,11 +51,9 @@ public sealed class SampleTests
 ```
 <!-- endref -->
 
-- `RunIf(TestOperatingSystems.Windows | TestOperatingSystems.Linux)` runs the test on Windows or Linux, and skips it on
-  macOS. [TestOperatingSystems](cref:Meziantou.Xunit.TestOperatingSystems) is a flags enumeration: combine the values with `|`.
+- `RunIf(TestOperatingSystems.Windows | TestOperatingSystems.Linux)` runs the test on Windows or Linux, and skips it on macOS. [TestOperatingSystems](cref:Meziantou.Xunit.TestOperatingSystems) is a flags enumeration: combine the values with `|`.
 - `SkipIf(WindowsGroups.Administrator)` does the opposite: the test runs, unless the condition matches.
-- The conditions without a constructor parameter, such as [ContinuousIntegration](cref:Meziantou.Xunit.ConditionalTestAttributeBase.ContinuousIntegration), are set as named properties of the
-  attribute.
+- The conditions without a constructor parameter, such as [ContinuousIntegration](cref:Meziantou.Xunit.ConditionalTestAttributeBase.ContinuousIntegration), are set as named properties of the attribute.
 
 The attributes work with `[Fact]` and `[Theory]` tests.
 
@@ -72,10 +69,7 @@ A skipped test is reported with a reason that says which condition decided:
 
 ## When the conditions are evaluated
 
-The conditions are evaluated when the test is about to run, after the test class instance has been created. Class
-fixtures, the constructor of the test class and `IAsyncLifetime.InitializeAsync` therefore run even when the test ends
-up being skipped. Keep them cheap, or make them work in every environment: an exception in a fixture or a constructor
-fails the test instead of skipping it.
+The conditions are evaluated when the test is about to run, after the test class instance has been created. Class fixtures, the constructor of the test class and `IAsyncLifetime.InitializeAsync` therefore run even when the test ends up being skipped. Keep them cheap, or make them work in every environment: an exception in a fixture or a constructor fails the test instead of skipping it.
 
 ## Next steps
 

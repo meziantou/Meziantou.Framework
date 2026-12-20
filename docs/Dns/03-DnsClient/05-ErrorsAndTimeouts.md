@@ -5,9 +5,7 @@ description: The exceptions of a query, the timeout and cancellation, how respon
 
 ## Exceptions
 
-A DNS error code (NXDOMAIN, SERVFAIL, REFUSED, ...) is a response, not an exception: see
-[Response codes](03-Querying.md#response-codes). [QueryAsync](cref:Meziantou.Framework.DnsClient.DnsClient.QueryAsync), [ReverseLookupAsync](cref:Meziantou.Framework.DnsClient.DnsClient.ReverseLookupAsync) and [SendAsync](cref:Meziantou.Framework.DnsClient.DnsClient.SendAsync) throw when there
-is no usable response, and so does the enumeration of [TransferZoneAsync](cref:Meziantou.Framework.DnsClient.DnsClient.TransferZoneAsync):
+A DNS error code (NXDOMAIN, SERVFAIL, REFUSED, ...) is a response, not an exception: see [Response codes](03-Querying.md#response-codes). [QueryAsync](cref:Meziantou.Framework.DnsClient.DnsClient.QueryAsync), [ReverseLookupAsync](cref:Meziantou.Framework.DnsClient.DnsClient.ReverseLookupAsync) and [SendAsync](cref:Meziantou.Framework.DnsClient.DnsClient.SendAsync) throw when there is no usable response, and so does the enumeration of [TransferZoneAsync](cref:Meziantou.Framework.DnsClient.DnsClient.TransferZoneAsync):
 
 | Exception | Cause |
 | --- | --- |
@@ -21,9 +19,7 @@ is no usable response, and so does the enumeration of [TransferZoneAsync](cref:M
 
 ## Timeout and cancellation
 
-[Timeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.Timeout) (5 seconds by default) bounds each call, including the retry over TCP of a truncated answer and the queries
-of [local DNSSEC validation](04-Dnssec.md#validate-locally). When it elapses, the call throws `TimeoutException`; when
-your token is canceled, it throws `OperationCanceledException`, so you can tell them apart:
+[Timeout](cref:Meziantou.Framework.DnsClient.DnsClientOptions.Timeout) (5 seconds by default) bounds each call, including the retry over TCP of a truncated answer and the queries of [local DNSSEC validation](04-Dnssec.md#validate-locally). When it elapses, the call throws `TimeoutException`; when your token is canceled, it throws `OperationCanceledException`, so you can tell them apart:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsClient.Tests/DnsClientIntegrationTests.cs;region=DnsClient_Timeout;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,25 +33,17 @@ await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync("slow.example
 ```
 <!-- endref -->
 
-`Timeout.InfiniteTimeSpan` disables the timeout; a zero or negative value throws `ArgumentOutOfRangeException` from the
-constructor. The client does not retry a query that timed out: catch `TimeoutException` to retry, or to try another
-server.
+`Timeout.InfiniteTimeSpan` disables the timeout; a zero or negative value throws `ArgumentOutOfRangeException` from the constructor. The client does not retry a query that timed out: catch `TimeoutException` to retry, or to try another server.
 
 ## Response checks
 
-Every response is checked against the query it answers: the transaction ID (always 0 over QUIC), the QR (response)
-flag, the opcode and the question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). Over UDP, the socket is also connected to the server,
-so the operating system drops datagrams that come from another address. A stray or forged datagram cannot be taken for
-the answer.
+Every response is checked against the query it answers: the transaction ID (always 0 over QUIC), the QR (response) flag, the opcode and the question must match, or the call throws [DnsProtocolException](cref:Meziantou.Framework.DnsClient.DnsProtocolException). Over UDP, the socket is also connected to the server, so the operating system drops datagrams that come from another address. A stray or forged datagram cannot be taken for the answer.
 
-These checks do not authenticate the server. Use an encrypted transport ([Protocols](02-Protocols.md)), a
-[TSIG key](07-TsigAndCookies.md) or [DNSSEC](04-Dnssec.md) when the answer must be trusted.
+These checks do not authenticate the server. Use an encrypted transport ([Protocols](02-Protocols.md)), a [TSIG key](07-TsigAndCookies.md) or [DNSSEC](04-Dnssec.md) when the answer must be trusted.
 
 ## Tracing
 
-The client emits an `Activity` named `dns.query` for each query, from the `ActivitySource` named
-`Meziantou.Framework.DnsClient`. Add the source to your OpenTelemetry configuration to trace the queries. The activity
-has the tags:
+The client emits an `Activity` named `dns.query` for each query, from the `ActivitySource` named `Meziantou.Framework.DnsClient`. Add the source to your OpenTelemetry configuration to trace the queries. The activity has the tags:
 
 | Tag | Value |
 | --- | --- |
@@ -66,5 +54,4 @@ has the tags:
 
 The status of the activity is `Error` for an exception or a response code other than [NoError](cref:Meziantou.Framework.DnsClient.Response.DnsResponseCode.NoError).
 
-A [zone transfer](06-ZoneTransfers.md) emits one `Activity` named `dns.zone_transfer`, with the same tags and
-`dns.zone_transfer.message_count`, the number of messages of a complete transfer.
+A [zone transfer](06-ZoneTransfers.md) emits one `Activity` named `dns.zone_transfer`, with the same tags and `dns.zone_transfer.message_count`, the number of messages of a complete transfer.

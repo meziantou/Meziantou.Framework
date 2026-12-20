@@ -3,12 +3,7 @@ title: Small multiples
 description: Grids of small charts that share their scales, one per value of a facet, with wrapped and two-way layouts.
 ---
 
-Facets split a chart into a grid of small charts, one per value of the `FacetX` channel (the columns) and of the
-`FacetY` channel (the rows) of the marks ([Mark\<T\>.FacetX](cref:Meziantou.Framework.Charts.Mark{T}.FacetX),
-[Mark\<T\>.FacetY](cref:Meziantou.Framework.Charts.Mark{T}.FacetY)). The charts share the scales, so they compare at a
-glance. The rows of each facet are prepared apart: stacks, bins and pie totals apply to each facet. A mark without facet
-channels, such as a reference line, is drawn in every chart. The axes are drawn on the outer charts, and the facets are
-the headers of the columns and the labels of the rows.
+Facets split a chart into a grid of small charts, one per value of the `FacetX` channel (the columns) and of the `FacetY` channel (the rows) of the marks ([Mark\<T\>.FacetX](cref:Meziantou.Framework.Charts.Mark{T}.FacetX), [Mark\<T\>.FacetY](cref:Meziantou.Framework.Charts.Mark{T}.FacetY)). The charts share the scales, so they compare at a glance. The rows of each facet are prepared apart: stacks, bins and pie totals apply to each facet. A mark without facet channels, such as a reference line, is drawn in every chart. The axes are drawn on the outer charts, and the facets are the headers of the columns and the labels of the rows.
 
 ## Facets
 

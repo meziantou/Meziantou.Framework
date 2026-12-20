@@ -3,9 +3,7 @@ title: Client rules
 description: Apply rules to some clients only, by IP address, network, name or tag, with the $client and $ctag modifiers.
 ---
 
-The same list can apply different rules to different clients: block more for the children's devices, or exempt a
-server. The engine does not know the clients: pass what you know about the one that sent the query, in a
-[DnsClientInfo](cref:Meziantou.Framework.DnsFilter.DnsClientInfo), to [Evaluate](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Evaluate).
+The same list can apply different rules to different clients: block more for the children's devices, or exempt a server. The engine does not know the clients: pass what you know about the one that sent the query, in a [DnsClientInfo](cref:Meziantou.Framework.DnsFilter.DnsClientInfo), to [Evaluate](cref:Meziantou.Framework.DnsFilter.DnsFilterEngine.Evaluate).
 
 | [DnsClientInfo](cref:Meziantou.Framework.DnsFilter.DnsClientInfo) property | Used by |
 | --- | --- |
@@ -13,8 +11,7 @@ server. The engine does not know the clients: pass what you know about the one t
 | [Name](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Name) | `$client` with a name |
 | [Tags](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Tags) | `$ctag` |
 
-A rule scoped on clients does not match when the client information it needs is missing: with
-`engine.Evaluate(domain)`, `$client` and `$ctag` rules never apply.
+A rule scoped on clients does not match when the client information it needs is missing: with `engine.Evaluate(domain)`, `$client` and `$ctag` rules never apply.
 
 ## By address or network
 
@@ -37,8 +34,7 @@ Assert.False(engine.Evaluate("example.com", DnsFilterQueryType.A, otherClient).I
 
 ## By name
 
-`$client` also takes names. The engine compares them with [DnsClientInfo.Name](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Name); it does not resolve them. Quote a name
-that contains spaces or separators, and separate the values with `|`:
+`$client` also takes names. The engine compares them with [DnsClientInfo.Name](cref:Meziantou.Framework.DnsFilter.DnsClientInfo.Name); it does not resolve them. Quote a name that contains spaces or separators, and separate the values with `|`:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_ClientName;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,8 +56,7 @@ Assert.False(engine.Evaluate("video.example.com").IsMatched);
 
 ## Tags
 
-`$ctag` matches the tags of the client. Tags are strings you choose, such as `device_phone`, `os_android` or
-`user_child`, and a client can have several:
+`$ctag` matches the tags of the client. Tags are strings you choose, such as `device_phone`, `os_android` or `user_child`, and a client can have several:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_ClientTag;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -80,8 +75,7 @@ Assert.False(engine.Evaluate("example.com", DnsFilterQueryType.A, pcClient).IsMa
 
 ## Exclusions
 
-`~` before a value excludes it, in `$client`, `$ctag` and `$dnstype`. The rule then applies to every client, tag or
-type except those:
+`~` before a value excludes it, in `$client`, `$ctag` and `$dnstype`. The rule then applies to every client, tag or type except those:
 
 <!-- ref:../../../tests/Meziantou.Framework.DnsFilter.Tests/DnsFilterEngineTests.cs;region=DnsFilter_Exclusions;format=md-fenced-code-block;dedent=true -->
 ```csharp

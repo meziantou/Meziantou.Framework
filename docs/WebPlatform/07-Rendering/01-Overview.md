@@ -3,10 +3,7 @@ title: Rendering
 description: Take screenshots of pages and elements, print pages as images or PDF, draw on canvases, and choose the fonts.
 ---
 
-The library lays the pages out and paints them, but it draws no pixel by itself: the core package has no graphics
-dependency. A rendering backend draws the pages. The `Meziantou.Framework.WebPlatform.Imaging` package provides one, with
-[Meziantou.Framework.Imaging](../../Imaging/01-Introduction.md): fully managed, with no native dependency, so the same
-page gives the same pixels on every platform.
+The library lays the pages out and paints them, but it draws no pixel by itself: the core package has no graphics dependency. A rendering backend draws the pages. The `Meziantou.Framework.WebPlatform.Imaging` package provides one, with [Meziantou.Framework.Imaging](../../Imaging/01-Introduction.md): fully managed, with no native dependency, so the same page gives the same pixels on every platform.
 
 <InstallNuGetPackage Id="Meziantou.Framework.WebPlatform.Imaging" />
 
@@ -36,13 +33,10 @@ Give an [ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.I
 
 - the screenshots of the pages and of the elements, and the pages printed as images;
 - the 2D canvases (`canvas.getContext("2d")`, [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas)) and the images of the paint worklets;
-- the decoding of the images of the pages: PNG (and animated PNG), JPEG, GIF, WebP, AVIF, JPEG XL, BMP and ICO, with their
-  EXIF orientation and their color profile, also for the `ImageDecoder` of WebCodecs;
+- the decoding of the images of the pages: PNG (and animated PNG), JPEG, GIF, WebP, AVIF, JPEG XL, BMP and ICO, with their EXIF orientation and their color profile, also for the `ImageDecoder` of WebCodecs;
 - the encoding of the canvases as JPEG and WebP (`toDataURL()`, `toBlob()`).
 
-Without a backend, the layout and the geometry work the same, but the images are not decoded (only their size is read),
-`getContext("2d")` returns null, and the documents do not keep the bytes of their images. A backend can be shared by
-several browsing contexts.
+Without a backend, the layout and the geometry work the same, but the images are not decoded (only their size is read), `getContext("2d")` returns null, and the documents do not keep the bytes of their images. A backend can be shared by several browsing contexts.
 
 ## In this section
 

@@ -48,12 +48,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- [ToIcs()](cref:Meziantou.Framework.Scheduling.InternetCalendar.ToIcs) returns a `string`; `ToIcs(TextWriter)` and `ToIcs(Stream)` write to a writer or, in UTF-8, to a stream,
-  such as a file or an HTTP response.
-- RFC 5545 requires `DTSTAMP` in an event. Set [DateTimeStamp](cref:Meziantou.Framework.Scheduling.Event.DateTimeStamp), for instance to `DateTime.UtcNow`: the library never
-  reads the clock, so its output only depends on the model.
-- `CREATED`, `LAST-MODIFIED`, `DTSTAMP`, `DTSTART`, `DTEND`, `STATUS` and `DESCRIPTION` are not written when they are not
-  set. An organizer or an attendee without an [Address](cref:Meziantou.Framework.Scheduling.Attendee.Address) is not written.
+- [ToIcs()](cref:Meziantou.Framework.Scheduling.InternetCalendar.ToIcs) returns a `string`; `ToIcs(TextWriter)` and `ToIcs(Stream)` write to a writer or, in UTF-8, to a stream, such as a file or an HTTP response.
+- RFC 5545 requires `DTSTAMP` in an event. Set [DateTimeStamp](cref:Meziantou.Framework.Scheduling.Event.DateTimeStamp), for instance to `DateTime.UtcNow`: the library never reads the clock, so its output only depends on the model.
+- `CREATED`, `LAST-MODIFIED`, `DTSTAMP`, `DTSTART`, `DTEND`, `STATUS` and `DESCRIPTION` are not written when they are not set. An organizer or an attendee without an [Address](cref:Meziantou.Framework.Scheduling.Attendee.Address) is not written.
 - [InternetCalendarUserAddress](cref:Meziantou.Framework.Scheduling.InternetCalendarUserAddress) takes an email address, written as a `mailto:` URI, or an absolute `Uri`.
 
 The calendar can be read back:
@@ -85,9 +82,7 @@ How [Start](cref:Meziantou.Framework.Scheduling.Event.Start) and [End](cref:Mezi
 | The `Kind` is `Utc` or `Local` | `DTSTART:20240610T070000Z`, in UTC |
 | The `Kind` is `Unspecified` | `DTSTART:20240610T090000`, a floating time |
 
-With a time zone, an `Unspecified` value is a wall-clock time in that time zone, and a `Utc` or `Local` value is an instant,
-converted to it. The calendar gets a `VTIMEZONE` component that describes the time zone, which calendar applications need
-to read the times:
+With a time zone, an `Unspecified` value is a wall-clock time in that time zone, and a `Utc` or `Local` value is an instant, converted to it. The calendar gets a `VTIMEZONE` component that describes the time zone, which calendar applications need to read the times:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/InternetCalendarTests.cs;region=InternetCalendar_WriteWithTimeZone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,14 +100,9 @@ Assert.Contains("DTSTART;TZID=America/New_York:20240102T080000\r\n", ics);
 ```
 <!-- endref -->
 
-A time zone read from the `VTIMEZONE` component of a calendar is written back with each of its offsets, including one that
-lasts less than a day, such as when two sub-components change the offset on the same day. Such a short offset is kept when
-it comes from the daylight saving period of a rule, or from the standard period between two such periods. It is not kept
-when it starts or ends at a change that falls on January 1, as the runtime may report another offset for a few hours around
-these changes.
+A time zone read from the `VTIMEZONE` component of a calendar is written back with each of its offsets, including one that lasts less than a day, such as when two sub-components change the offset on the same day. Such a short offset is kept when it comes from the daylight saving period of a rule, or from the standard period between two such periods. It is not kept when it starts or ends at a change that falls on January 1, as the runtime may report another offset for a few hours around these changes.
 
-An all-day event ignores the time zone. As in RFC 5545, its [End](cref:Meziantou.Framework.Scheduling.Event.End) is excluded: an event on June 10, 11 and 12 ends on
-June 13:
+An all-day event ignores the time zone. As in RFC 5545, its [End](cref:Meziantou.Framework.Scheduling.Event.End) is excluded: an event on June 10, 11 and 12 ends on June 13:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/InternetCalendarTests.cs;region=InternetCalendar_AllDayEvent;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -135,16 +125,13 @@ Assert.Contains("LOCATION:Paris\r\n", ics);
 ```
 <!-- endref -->
 
-`CREATED`, `LAST-MODIFIED` and `DTSTAMP` are always written in UTC: a `Local` value is converted, and an `Unspecified`
-value is taken as UTC.
+`CREATED`, `LAST-MODIFIED` and `DTSTAMP` are always written in UTC: a `Local` value is converted, and an `Unspecified` value is taken as UTC.
 
-The `UNTIL` of the recurrence rule is written with the form of `DTSTART`, as RFC 5545 requires, without changing the rule:
-a date for an all-day event, a floating time for a floating start, and UTC for any other start.
+The `UNTIL` of the recurrence rule is written with the form of `DTSTART`, as RFC 5545 requires, without changing the rule: a date for an all-day event, a floating time for a floating start, and UTC for any other start.
 
 ## Properties of your own
 
-- [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties) writes a property from a name and a value. The value of a text property, such as `LOCATION` or
-  an `X-` property, is escaped; the value of another property, such as `URL` or `GEO`, is written as is.
+- [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties) writes a property from a name and a value. The value of a text property, such as `LOCATION` or an `X-` property, is escaped; the value of another property, such as `URL` or `GEO`, is written as is.
 - [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties) writes an [InternetCalendarProperty](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty) as is, with its parameters, after the [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties):
 
   <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/InternetCalendarTests.cs;region=InternetCalendar_RawProperties;format=md-fenced-code-block;dedent=true -->
@@ -155,12 +142,10 @@ a date for an all-day event, a floating time for a floating start, and UTC for a
   ```
   <!-- endref -->
 
-- A property named after one the writer emits itself, such as `UID`, `DTSTART` or `SUMMARY`, is not written. The
-  exception is `RRULE` in [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties), which is written after the rule of [RecurrenceRule](cref:Meziantou.Framework.Scheduling.RecurrenceRule).
+- A property named after one the writer emits itself, such as `UID`, `DTSTART` or `SUMMARY`, is not written. The exception is `RRULE` in [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties), which is written after the rule of [RecurrenceRule](cref:Meziantou.Framework.Scheduling.RecurrenceRule).
 - A `TZID` parameter of any written property gets a `VTIMEZONE` component too, when the identifier resolves.
 
-The parameters of [Organizer](cref:Meziantou.Framework.Scheduling.Organizer), [Attendees](cref:Meziantou.Framework.Scheduling.Event.Attendees) and the `…Parameters` collections of the event are written with their
-property:
+The parameters of [Organizer](cref:Meziantou.Framework.Scheduling.Organizer), [Attendees](cref:Meziantou.Framework.Scheduling.Event.Attendees) and the `…Parameters` collections of the event are written with their property:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/InternetCalendarTests.cs;region=InternetCalendar_AttendeeParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -173,14 +158,11 @@ var @event = new Event();
 ```
 <!-- endref -->
 
-A value that is a list of values, such as `"Doe, Jane"` with its quotes, is written as such; any other value is written
-between quotes when it needs them, with `^`, line feeds and `"` encoded as RFC 6868 defines.
+A value that is a list of values, such as `"Doe, Jane"` with its quotes, is written as such; any other value is written between quotes when it needs them, with `^`, line feeds and `"` encoded as RFC 6868 defines.
 
 ## Safe output
 
 - Lines longer than 75 bytes are folded, never inside a character.
 - Text values drop the control characters other than tabs; line feeds are escaped as `\n`.
-- [InternetCalendarProperty](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty), [Organizer.Parameters](cref:Meziantou.Framework.Scheduling.Organizer.Parameters), [Attendee.Parameters](cref:Meziantou.Framework.Scheduling.Attendee.Parameters) and the parameter collections of [Event](cref:Meziantou.Framework.Scheduling.Event)
-  check names, parameters and values when they are created or added, so a value cannot inject a line into the file.
-- The calendar is formatted before anything is written: a value that cannot be written, such as a [Status](cref:Meziantou.Framework.Scheduling.Event.Status) that is not a
-  member of [EventStatus](cref:Meziantou.Framework.Scheduling.EventStatus), throws an `InvalidOperationException`, and nothing reaches the `TextWriter` or the `Stream`.
+- [InternetCalendarProperty](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty), [Organizer.Parameters](cref:Meziantou.Framework.Scheduling.Organizer.Parameters), [Attendee.Parameters](cref:Meziantou.Framework.Scheduling.Attendee.Parameters) and the parameter collections of [Event](cref:Meziantou.Framework.Scheduling.Event) check names, parameters and values when they are created or added, so a value cannot inject a line into the file.
+- The calendar is formatted before anything is written: a value that cannot be written, such as a [Status](cref:Meziantou.Framework.Scheduling.Event.Status) that is not a member of [EventStatus](cref:Meziantou.Framework.Scheduling.EventStatus), throws an `InvalidOperationException`, and nothing reaches the `TextWriter` or the `Stream`.

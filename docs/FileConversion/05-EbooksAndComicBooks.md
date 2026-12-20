@@ -5,9 +5,7 @@ description: Convert EPUB, MOBI and AZW3 books to PDF documents, comic book arch
 
 ## Convert an EPUB book to a PDF document
 
-The text of the book is laid out with its style sheets on pages of `--layout-page-size`, A5 by default. Each document of
-the book (usually a chapter) starts a new page. The text of the PDF document stays text, so it can be searched and
-selected, and the title and author of the book are the metadata of the document:
+The text of the book is laid out with its style sheets on pages of `--layout-page-size`, A5 by default. Each document of the book (usually a chapter) starts a new page. The text of the PDF document stays text, so it can be searched and selected, and the title and author of the book are the metadata of the document:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool book.epub --output-format pdf
@@ -21,14 +19,11 @@ Meziantou.Framework.FileConversion.Tool book.epub --output book.pdf --layout-pag
 | `--layout-font-size` | The size of the text, in points. By default, the size the style sheets of the book set |
 | `--epub-mode` | `Auto` (the default), `Render` or `Images`: see below |
 
-The book is read on its own: the tool loads its style sheets, images and fonts from the book, and never from the
-network. Scripts do not run. The `--layout-*` options also lay out [Markdown and HTML documents](08-MarkdownAndHtml.md).
+The book is read on its own: the tool loads its style sheets, images and fonts from the book, and never from the network. Scripts do not run. The `--layout-*` options also lay out [Markdown and HTML documents](08-MarkdownAndHtml.md).
 
 ## Books whose pages are images
 
-The pages of a comic or a manga are images: each document of the book shows one image. With `--epub-mode Auto`, the
-default, the tool detects these books and uses their images as the pages, at their own size. `--epub-mode Images`
-requires such a book, and `--epub-mode Render` lays it out like a book of text.
+The pages of a comic or a manga are images: each document of the book shows one image. With `--epub-mode Auto`, the default, the tool detects these books and uses their images as the pages, at their own size. `--epub-mode Images` requires such a book, and `--epub-mode Render` lays it out like a book of text.
 
 To get a comic book archive from such a book, convert it to CBZ. The images are copied as they are:
 
@@ -38,9 +33,7 @@ Meziantou.Framework.FileConversion.Tool comic.epub --output-format cbz
 
 ## Convert an EPUB book to images
 
-A book of text gives one image per page, rendered at `--dpi` (150 dots per inch by default). The number of pages is
-only known once the book is laid out, so the numbers in the names of the files have 4 digits: `book-0001.png`,
-`book-0002.png`...
+A book of text gives one image per page, rendered at `--dpi` (150 dots per inch by default). The number of pages is only known once the book is laid out, so the numbers in the names of the files have 4 digits: `book-0001.png`, `book-0002.png`...
 
 ```bash
 Meziantou.Framework.FileConversion.Tool book.epub --output-format png --dpi 100
@@ -48,10 +41,7 @@ Meziantou.Framework.FileConversion.Tool book.epub --output-format png --dpi 100
 
 ## Convert a Kindle book (MOBI, AZW3)
 
-The tool reads the books of Mobipocket and of the Kindle readers: MOBI books (`.mobi`, `.prc`, `.azw`) and KF8 books
-(`.azw3`). They convert like an EPUB book: the text is laid out with its images, style sheets and fonts on pages of
-`--layout-page-size`, A5 by default. The text of a PDF document stays text, and the title and author of the book are the
-metadata of the document.
+The tool reads the books of Mobipocket and of the Kindle readers: MOBI books (`.mobi`, `.prc`, `.azw`) and KF8 books (`.azw3`). They convert like an EPUB book: the text is laid out with its images, style sheets and fonts on pages of `--layout-page-size`, A5 by default. The text of a PDF document stays text, and the title and author of the book are the metadata of the document.
 
 ```bash
 Meziantou.Framework.FileConversion.Tool book.azw3 --output-format pdf
@@ -64,12 +54,9 @@ Meziantou.Framework.FileConversion.Tool book.azw --output-format png --dpi 100
 - The `--layout-*` options apply as they do to an EPUB book.
 - The tool detects a Kindle book from its content, whatever its extension.
 
-Most `.mobi` files that kindlegen or Calibre write hold two versions of the book: a MOBI version, for the first Kindle
-readers, and a KF8 version. The tool reads the KF8 version, and the MOBI version when the KF8 version cannot be read.
+Most `.mobi` files that kindlegen or Calibre write hold two versions of the book: a MOBI version, for the first Kindle readers, and a KF8 version. The tool reads the KF8 version, and the MOBI version when the KF8 version cannot be read.
 
-The pages of a comic or a manga in the KF8 format, such as the books of Kindle Comic Converter, are images: when each
-document of the book shows one image, the tool uses the images as the pages, at their own size. To get a comic book
-archive from such a book, convert it to CBZ. The images are copied as they are:
+The pages of a comic or a manga in the KF8 format, such as the books of Kindle Comic Converter, are images: when each document of the book shows one image, the tool uses the images as the pages, at their own size. To get a comic book archive from such a book, convert it to CBZ. The images are copied as they are:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool comic.azw3 --output-format cbz
@@ -79,8 +66,7 @@ A book protected by DRM, such as most books bought from a store, cannot be read:
 
 ## Comic book archives
 
-A comic book archive is an archive of images: the tool reads the images it contains, sorted by name in natural order
-(`page2` before `page10`), and skips the other files.
+A comic book archive is an archive of images: the tool reads the images it contains, sorted by name in natural order (`page2` before `page10`), and skips the other files.
 
 | Format | Extensions | Container | Read | Write |
 | --- | --- | --- | --- | --- |
@@ -89,13 +75,9 @@ A comic book archive is an archive of images: the tool reads the images it conta
 | CB7 | `.cb7`, `.c7z` | 7z | Yes | Yes |
 | CBT | `.cbt` | tar | Yes | Yes |
 
-The extension tells that a file is a comic book archive, and its content tells the container: a `.cbz` file that is a
-RAR archive, as some downloads are, is read as a CBR file. Any other archive of images, such as a `.zip` or a `.7z`
-file, converts to a PDF document or images the same way.
+The extension tells that a file is a comic book archive, and its content tells the container: a `.cbz` file that is a RAR archive, as some downloads are, is read as a CBR file. Any other archive of images, such as a `.zip` or a `.7z` file, converts to a PDF document or images the same way.
 
-The tool writes the images as `0001.jpg`, `0002.png`... without compression, since the images are already compressed.
-`--archive-compression-level` and the options of the container (such as `--zip-compression-method`) compress them
-anyway: see [Archives](07-Archives.md).
+The tool writes the images as `0001.jpg`, `0002.png`... without compression, since the images are already compressed. `--archive-compression-level` and the options of the container (such as `--zip-compression-method`) compress them anyway: see [Archives](07-Archives.md).
 
 ```bash
 Meziantou.Framework.FileConversion.Tool "pages/*.jpg" --output comic.cbz
@@ -104,12 +86,8 @@ Meziantou.Framework.FileConversion.Tool comic.cbr --output-format cb7
 Meziantou.Framework.FileConversion.Tool document.pdf --output-format cbz --comic-image-format jpeg --jpeg-quality 85
 ```
 
-Converting a comic book archive to another comic book format writes its pages again, renumbered, and leaves out the
-other files, such as `ComicInfo.xml`. To keep every file as it is, convert it to an archive format (`--output-format
-zip`) and rename the file.
+Converting a comic book archive to another comic book format writes its pages again, renumbered, and leaves out the other files, such as `ComicInfo.xml`. To keep every file as it is, convert it to an archive format (`--output-format zip`) and rename the file.
 
-`--comic-image-format` sets the format of the images of a comic book archive output. `Keep`, the default, copies the
-JPEG, PNG, GIF and WebP images as they are and writes the other pages (such as the pages of a PDF document) as PNG.
-`Jpeg`, `Png` and `WebP` write every image in that format.
+`--comic-image-format` sets the format of the images of a comic book archive output. `Keep`, the default, copies the JPEG, PNG, GIF and WebP images as they are and writes the other pages (such as the pages of a PDF document) as PNG. `Jpeg`, `Png` and `WebP` write every image in that format.
 
 A comic book archive protected by a password is read with `--archive-password`.

@@ -3,9 +3,7 @@ title: User input
 description: Move the mouse, click, tap, scroll and type in a page as a user does, with the trusted events and the default actions of a browser.
 ---
 
-There is no window and no user: your application plays the user with [BrowsingContext.Input](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Input). The library fires the
-trusted events that a browser fires (pointer, mouse, touch, wheel, keyboard, input) and runs their default actions: the
-focus, the clicks, the text typed in the fields, the form submissions, the scrolling, the drag and drop.
+There is no window and no user: your application plays the user with [BrowsingContext.Input](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Input). The library fires the trusted events that a browser fires (pointer, mouse, touch, wheel, keyboard, input) and runs their default actions: the focus, the clicks, the text typed in the fields, the form submissions, the scrolling, the drag and drop.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/UserInputTests.cs;region=WebPlatform_UserInput;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,8 +36,7 @@ Assert.Equal("Ad", name.Value);
 
 ## Pointers
 
-The positions are in CSS pixels, in the viewport of the top-level browsing context: the element at the position (found by
-the hit testing of the layout) gets the events, also in the document of an `iframe`.
+The positions are in CSS pixels, in the viewport of the top-level browsing context: the element at the position (found by the hit testing of the layout) gets the events, also in the document of an `iframe`.
 
 | Member | Effect |
 | --- | --- |
@@ -50,28 +47,15 @@ the hit testing of the layout) gets the events, also in the document of an `ifra
 | `Input.Modifiers` | The modifier keys ([InputModifiers.Shift](cref:Meziantou.Framework.WebPlatform.Dom.InputModifiers.Shift), [Control](cref:Meziantou.Framework.WebPlatform.Dom.InputModifiers.Control)...) of the next events |
 | `Input.HitTest(x, y)` | The element at a position, without firing anything |
 
-The pen and touch events can be given to `navigator.ink` (the [Delegated Ink Trail API](https://wicg.github.io/ink-enhancement/)):
-`requestPresenter()` and `updateInkTrailStartPoint()` validate their arguments as in Chromium (a trusted pointer event, a
-valid CSS color, a diameter greater than 0). The screenshots draw the trail as the compositor of a browser does: a line
-of the color and the diameter of the style, with round ends, from the start point through the positions of the later
-`pointermove` events of the same pointer, clipped to the presentation area (or to the viewport). The trail is removed by
-the second rendering update after `updateInkTrailStartPoint()`: the page draws its own trail in its next frame.
+The pen and touch events can be given to `navigator.ink` (the [Delegated Ink Trail API](https://wicg.github.io/ink-enhancement/)): `requestPresenter()` and `updateInkTrailStartPoint()` validate their arguments as in Chromium (a trusted pointer event, a valid CSS color, a diameter greater than 0). The screenshots draw the trail as the compositor of a browser does: a line of the color and the diameter of the style, with round ends, from the start point through the positions of the later `pointermove` events of the same pointer, clipped to the presentation area (or to the viewport). The trail is removed by the second rendering update after `updateInkTrailStartPoint()`: the page draws its own trail in its next frame.
 
-A press of the primary button puts the caret at the pointer, and a drag selects the text from the press to the pointer
-(with Shift, a press extends the selection). A double click selects a word and a triple click a paragraph. The same
-works in the text fields. The `selectstart` and `selectionchange` events are fired, and nothing is selected in an element
-whose `user-select` is `none`.
+A press of the primary button puts the caret at the pointer, and a drag selects the text from the press to the pointer (with Shift, a press extends the selection). A double click selects a word and a triple click a paragraph. The same works in the text fields. The `selectstart` and `selectionchange` events are fired, and nothing is selected in an element whose `user-select` is `none`.
 
-To click an element, click the center of its [GetBoundingClientRect()](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetBoundingClientRect). `Input.MapToTopLevel(document, x, y)` converts a
-position of the viewport of an `iframe` to the top-level viewport.
+To click an element, click the center of its [GetBoundingClientRect()](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetBoundingClientRect). `Input.MapToTopLevel(document, x, y)` converts a position of the viewport of an `iframe` to the top-level viewport.
 
 ## Pinch zoom
 
-[Input.Pinch(x, y, scale)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.Pinch) zooms the page as a touchpad pinch does. Two touch pointers that move apart or closer do the same,
-unless `touch-action` prevents it (for instance, `pan-x pan-y`). As in a browser, the pinch zoom does not change the
-layout. It magnifies the visual viewport of the top-level document: `visualViewport.scale` grows, its size shrinks, and
-its `offsetLeft` and `offsetTop` move it in the layout viewport. Its `resize`, `scroll` and `scrollend` events are fired,
-and the screenshots of the viewport show the magnified area.
+[Input.Pinch(x, y, scale)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.Pinch) zooms the page as a touchpad pinch does. Two touch pointers that move apart or closer do the same, unless `touch-action` prevents it (for instance, `pan-x pan-y`). As in a browser, the pinch zoom does not change the layout. It magnifies the visual viewport of the top-level document: `visualViewport.scale` grows, its size shrinks, and its `offsetLeft` and `offsetTop` move it in the layout viewport. Its `resize`, `scroll` and `scrollend` events are fired, and the screenshots of the viewport show the magnified area.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/UserInputTests.cs;region=WebPlatform_SelectAndPinchZoom;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,11 +87,7 @@ Assert.Equal((210, 155), input.MapFromVisualViewport(20, 10));
 ```
 <!-- endref -->
 
-For a pinch of the touch screen, create a touch pointer for each finger and move them. Each finger in contact is a
-pointer with its own `pointerId` (the first one is the primary pointer), and the `touches` of the touch events are the
-fingers in contact in the document of the event: as in Blink, a finger that started in another document (an iframe, or
-the parent of an iframe) is not exposed. When the fingers start to pinch, their pointers get `pointercancel`; the `scrollend` event of the
-visual viewport is fired when the last finger is released.
+For a pinch of the touch screen, create a touch pointer for each finger and move them. Each finger in contact is a pointer with its own `pointerId` (the first one is the primary pointer), and the `touches` of the touch events are the fingers in contact in the document of the event: as in Blink, a finger that started in another document (an iframe, or the parent of an iframe) is not exposed. When the fingers start to pinch, their pointers get `pointercancel`; the `scrollend` event of the visual viewport is fired when the last finger is released.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/UserInputTests.cs;region=WebPlatform_TwoFingers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -145,30 +125,15 @@ finger1.Up();
 ```
 <!-- endref -->
 
-The zoom is between 1 and 5. The `maximum-scale` of the viewport `meta` element lowers this limit, and a page with
-`user-scalable=no` cannot be zoomed. On a mobile device ([ViewportOptions.IsMobile](cref:Meziantou.Framework.WebPlatform.Dom.ViewportOptions.IsMobile)), the pinch zoom multiplies the scale of the page.
-While the page is zoomed in, the wheel, the keys, a touch pan and `scrollIntoView()` scroll the visual viewport to the edge
-of the layout viewport first, then the layout viewport. `window.scrollTo()` and the other scroll methods of the window
-only scroll the layout viewport.
+The zoom is between 1 and 5. The `maximum-scale` of the viewport `meta` element lowers this limit, and a page with `user-scalable=no` cannot be zoomed. On a mobile device ([ViewportOptions.IsMobile](cref:Meziantou.Framework.WebPlatform.Dom.ViewportOptions.IsMobile)), the pinch zoom multiplies the scale of the page. While the page is zoomed in, the wheel, the keys, a touch pan and `scrollIntoView()` scroll the visual viewport to the edge of the layout viewport first, then the layout viewport. `window.scrollTo()` and the other scroll methods of the window only scroll the layout viewport.
 
-The positions of the input stay in the layout viewport, so the coordinates of `GetBoundingClientRect()` can still be
-clicked. To click a position of a screenshot taken while the page is zoomed in, convert it with
-[Input.MapFromVisualViewport(x, y)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.MapFromVisualViewport).
+The positions of the input stay in the layout viewport, so the coordinates of `GetBoundingClientRect()` can still be clicked. To click a position of a screenshot taken while the page is zoomed in, convert it with [Input.MapFromVisualViewport(x, y)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.MapFromVisualViewport).
 
 ## Drag and drop
 
-A move of the mouse with the primary button pressed on a draggable element (`draggable="true"`, a link, an image) or on
-the selection drags it, as in a browser: `dragstart` is fired at the element, then each move fires `drag`, `dragenter`,
-`dragleave` and `dragover`, and the release fires `drop` (when the `dragover` event of the target was canceled) and
-`dragend`. The selected text of a text field is dragged too: a press in its selection keeps it, and the field is the
-source of the drag. The pointer and mouse events are suppressed during the drag, and Escape cancels it. The events are trusted,
-the `DataTransfer` object follows the modes of the specification (the data set in `dragstart` can only be read in
-`drop`), and a text dropped in a text field or in editable content is inserted (not in a disabled or read-only field).
+A move of the mouse with the primary button pressed on a draggable element (`draggable="true"`, a link, an image) or on the selection drags it, as in a browser: `dragstart` is fired at the element, then each move fires `drag`, `dragenter`, `dragleave` and `dragover`, and the release fires `drop` (when the `dragover` event of the target was canceled) and `dragend`. The selected text of a text field is dragged too: a press in its selection keeps it, and the field is the source of the drag. The pointer and mouse events are suppressed during the drag, and Escape cancels it. The events are trusted, the `DataTransfer` object follows the modes of the specification (the data set in `dragstart` can only be read in `drop`), and a text dropped in a text field or in editable content is inserted (not in a disabled or read-only field).
 
-To drop files and folders from outside the page, as when the user drags them from the file manager, describe them with
-a [DragData](cref:Meziantou.Framework.WebPlatform.Dom.DragData), then start the drag with
-[Mouse.BeginDrag(data)](cref:Meziantou.Framework.WebPlatform.Dom.PointerInput.BeginDrag) or drop them at once with
-[Input.Drop(x, y, data)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.Drop):
+To drop files and folders from outside the page, as when the user drags them from the file manager, describe them with a [DragData](cref:Meziantou.Framework.WebPlatform.Dom.DragData), then start the drag with [Mouse.BeginDrag(data)](cref:Meziantou.Framework.WebPlatform.Dom.PointerInput.BeginDrag) or drop them at once with [Input.Drop(x, y, data)](cref:Meziantou.Framework.WebPlatform.Dom.UserInput.Drop):
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/DragAndDropTests.cs;region=WebPlatform_DropFiles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -218,18 +183,11 @@ Assert.Equal(["notes.txt", "photos", "notes.txt", "photos"], dropped);
 | `SetString(type, data)` | A string, such as the `text/plain` of a text dragged from another application |
 | `EffectAllowed` | The operations that the source allows (`all` by default) |
 
-A drag from outside the page fires `dragenter`, `dragover`, `dragleave` and `drop`, but no `dragstart`, `drag` or
-`dragend`. As in a browser, the page reads the files with `dataTransfer.files` and `items`, and the folders with the
-File and Directory Entries API (`item.webkitGetAsEntry()`, `createReader().readEntries()`, `getFile()`,
-`getDirectory()`) or with `item.getAsFileSystemHandle()`, which returns a handle to a copy of the dropped files: the page
-can change the copy, never your files. A drop on a file input selects the files (all of them with `multiple`, the files
-of the folders with `webkitdirectory`, with their `webkitRelativePath`) and fires `input` and `change`. A drop that the
-page does not accept does nothing: a browser would open the file.
+A drag from outside the page fires `dragenter`, `dragover`, `dragleave` and `drop`, but no `dragstart`, `drag` or `dragend`. As in a browser, the page reads the files with `dataTransfer.files` and `items`, and the folders with the File and Directory Entries API (`item.webkitGetAsEntry()`, `createReader().readEntries()`, `getFile()`, `getDirectory()`) or with `item.getAsFileSystemHandle()`, which returns a handle to a copy of the dropped files: the page can change the copy, never your files. A drop on a file input selects the files (all of them with `multiple`, the files of the folders with `webkitdirectory`, with their `webkitRelativePath`) and fires `input` and `change`. A drop that the page does not accept does nothing: a browser would open the file.
 
 ## Keyboard
 
-`Input.Keyboard` sends the keys to the focused element, with the key values of the browsers (a character, or the name of
-a key such as `Enter`, `Tab`, `Backspace`, `ArrowLeft`, `Shift`) and the layout of a US keyboard:
+`Input.Keyboard` sends the keys to the focused element, with the key values of the browsers (a character, or the name of a key such as `Enter`, `Tab`, `Backspace`, `ArrowLeft`, `Shift`) and the layout of a US keyboard:
 
 | Method | Effect |
 | --- | --- |
@@ -238,46 +196,23 @@ a key such as `Enter`, `Tab`, `Backspace`, `ArrowLeft`, `Shift`) and the layout 
 | `Down(key)`, `Up(key)` | Presses or releases a key: hold `Shift` or [Control](cref:Meziantou.Framework.WebPlatform.Dom.InputModifiers.Control) while pressing other keys |
 | `InsertText(text)` | Inserts a text as an input method does, without keyboard events |
 
-The default actions run: the text is inserted in the text fields and the editable content, Tab moves the focus, Enter
-and Space activate the focused element (Enter submits the form of a text field), the arrow keys move the caret, and
-Escape closes the dialogs and the popovers. Outside of the editable content, the arrow keys, `PageUp`, `PageDown`, Space,
-`Home` and `End` scroll the focused scroll container (or the viewport). As in the browsers, a scroll container that the
-user can scroll and that has no focusable descendant can be focused by Tab and by `focus()` (not by a click).
+The default actions run: the text is inserted in the text fields and the editable content, Tab moves the focus, Enter and Space activate the focused element (Enter submits the form of a text field), the arrow keys move the caret, and Escape closes the dialogs and the popovers. Outside of the editable content, the arrow keys, `PageUp`, `PageDown`, Space, `Home` and `End` scroll the focused scroll container (or the viewport). As in the browsers, a scroll container that the user can scroll and that has no focusable descendant can be focused by Tab and by `focus()` (not by a click).
 
-Tab follows the `reading-flow` property of the flex, grid and grid lanes containers: the visual order of the items
-instead of the order of the document. A grid lanes container (`display: grid-lanes`) accepts `source-order`,
-`grid-lanes-order` (the `order` property, then the order of the document), `grid-lanes-track` (one track after the
-other, each from its start edge) and `grid-lanes-flow` (across the tracks, row by row of items). The way
-`grid-lanes-flow` groups the items into rows is not specified yet: the library groups them as Chromium does.
+Tab follows the `reading-flow` property of the flex, grid and grid lanes containers: the visual order of the items instead of the order of the document. A grid lanes container (`display: grid-lanes`) accepts `source-order`, `grid-lanes-order` (the `order` property, then the order of the document), `grid-lanes-track` (one track after the other, each from its start edge) and `grid-lanes-flow` (across the tracks, row by row of items). The way `grid-lanes-flow` groups the items into rows is not specified yet: the library groups them as Chromium does.
 
-The text inserted by a key (a character, Enter in a `textarea` or in editable content) fires the legacy `textInput`
-event after `beforeinput`, as in the browsers: canceling it cancels the insertion.
+The text inserted by a key (a character, Enter in a `textarea` or in editable content) fires the legacy `textInput` event after `beforeinput`, as in the browsers: canceling it cancels the insertion.
 
-The date and time fields (`<input type=date>`, `month`, `week`, `time`, `datetime-local`) are edited field by field, in
-the order of their US format (month, day, year, hour, minute, AM/PM): the typed digits fill the focused field and move to
-the next one when it is full, Tab and Shift+Tab move between the fields before leaving the control, the left and right
-arrow keys move between them too, the up and down arrow keys step the focused field, and Backspace or Delete clears it.
-The value is set, and `input` and `change` are fired, when every field has a value (the value is empty otherwise).
+The date and time fields (`<input type=date>`, `month`, `week`, `time`, `datetime-local`) are edited field by field, in the order of their US format (month, day, year, hour, minute, AM/PM): the typed digits fill the focused field and move to the next one when it is full, Tab and Shift+Tab move between the fields before leaving the control, the left and right arrow keys move between them too, the up and down arrow keys step the focused field, and Backspace or Delete clears it. The value is set, and `input` and `change` are fired, when every field has a value (the value is empty otherwise).
 
 ## User activation
 
-A press of a mouse button or of a key (except Escape), or the end of a touch, gives the window a user activation, as in
-the browsers: the APIs that need a user gesture (popups, fullscreen, clipboard, ...) work for 5 seconds, and
-`navigator.userActivation.hasBeenActive` stays true. The events that a script or
-[DispatchEvent()](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) fires give no activation.
+A press of a mouse button or of a key (except Escape), or the end of a touch, gives the window a user activation, as in the browsers: the APIs that need a user gesture (popups, fullscreen, clipboard, ...) work for 5 seconds, and `navigator.userActivation.hasBeenActive` stays true. The events that a script or [DispatchEvent()](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) fires give no activation.
 
-The sticky activation (`hasBeenActive`, not the transient one) follows the page when it moves to another document of its
-origin: a navigation, a reload or a back/forward traversal, when the navigation is started by a document of that origin
-(any reload counts) and no redirect crosses origins. A navigation that your application starts with
-[Navigate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Navigate) or [NavigateAsync](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.NavigateAsync) has no initiator: the new
-document starts without activation, and a later traversal back to it does not carry the activation over either.
+The sticky activation (`hasBeenActive`, not the transient one) follows the page when it moves to another document of its origin: a navigation, a reload or a back/forward traversal, when the navigation is started by a document of that origin (any reload counts) and no redirect crosses origins. A navigation that your application starts with [Navigate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Navigate) or [NavigateAsync](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.NavigateAsync) has no initiator: the new document starts without activation, and a later traversal back to it does not carry the activation over either.
 
 ## Pending input
 
-A long script can call `navigator.scheduling.isInputPending()` to yield when the user is waiting. The library dispatches
-the input you send at once, so nothing is pending by default. When your application queues input before sending it (for
-instance from a UI thread while a script runs), answer the question with
-[BrowsingContextOptions.PendingInput](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.PendingInput):
+A long script can call `navigator.scheduling.isInputPending()` to yield when the user is waiting. The library dispatches the input you send at once, so nothing is pending by default. When your application queues input before sending it (for instance from a UI thread while a script runs), answer the question with [BrowsingContextOptions.PendingInput](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.PendingInput):
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_PendingInput;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -294,14 +229,10 @@ var options = new BrowsingContextOptions
 ```
 <!-- endref -->
 
-The callback runs while the script runs, on the thread of the event loop: return quickly. Return false for the input of
-a cross-origin frame, and when you are not sure the input targets the window. The documents that are not fully active
-always get false.
+The callback runs while the script runs, on the thread of the event loop: return quickly. Return false for the input of a cross-origin frame, and when you are not sure the input targets the window. The documents that are not fully active always get false.
 
 ## Without input
 
-[HtmlElement.Click()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Click), [Focus()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Focus) and [DispatchEvent()](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) act on an element directly, as the same methods of a script: the
-events they fire are not trusted, and no hit testing is done. Use them when you do not need to simulate a user.
+[HtmlElement.Click()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Click), [Focus()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.Focus) and [DispatchEvent()](cref:Meziantou.Framework.WebPlatform.Dom.EventTarget.DispatchEvent) act on an element directly, as the same methods of a script: the events they fire are not trusted, and no hit testing is done. Use them when you do not need to simulate a user.
 
-To automate pages with a higher-level API (locators, auto-waiting, assertions), drive the engine with Playwright over the
-Chrome DevTools Protocol: see [DevTools protocol](../08-DevTools/01-Overview.md).
+To automate pages with a higher-level API (locators, auto-waiting, assertions), drive the engine with Playwright over the Chrome DevTools Protocol: see [DevTools protocol](../08-DevTools/01-Overview.md).

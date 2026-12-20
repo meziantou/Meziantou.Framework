@@ -3,9 +3,7 @@ title: Argon2
 description: Hash passwords and derive keys with Argon2id, choose the memory, the passes and the parallelism, and store the parameters.
 ---
 
-Argon2 (RFC 9106) hashes a password, or derives a key from it. Its cost is set by an amount of memory as well as a
-number of passes, which makes guessing passwords on dedicated hardware expensive. RFC 9106 recommends the Argon2id
-variant.
+Argon2 (RFC 9106) hashes a password, or derives a key from it. Its cost is set by an amount of memory as well as a number of passes, which makes guessing passwords on dedicated hardware expensive. RFC 9106 recommends the Argon2id variant.
 
 ## Hash a password
 
@@ -23,14 +21,9 @@ Assert.True(CryptographicOperations.FixedTimeEquals(hash, other));
 ```
 <!-- endref -->
 
-[Argon2.DeriveBytes](cref:Meziantou.Framework.Hashing.Argon2.DeriveBytes) returns the tag (the hash) as a new array of `outputLength` bytes. An overload writes it into a
-`Span<byte>` instead: the length of the span is the length of the tag.
+[Argon2.DeriveBytes](cref:Meziantou.Framework.Hashing.Argon2.DeriveBytes) returns the tag (the hash) as a new array of `outputLength` bytes. An overload writes it into a `Span<byte>` instead: the length of the span is the length of the tag.
 
-Unlike [BCrypt](03-Bcrypt.md), the result is only the tag: the package has no string format that also contains the
-parameters. Store the salt, the variant, the parameters and the tag together, so a password can be verified after you
-change the parameters for new hashes. To verify a password, compute the tag again with the stored values and compare
-the two tags with `CryptographicOperations.FixedTimeEquals`, which takes the same time whatever the position of the
-first difference.
+Unlike [BCrypt](03-Bcrypt.md), the result is only the tag: the package has no string format that also contains the parameters. Store the salt, the variant, the parameters and the tag together, so a password can be verified after you change the parameters for new hashes. To verify a password, compute the tag again with the stored values and compare the two tags with `CryptographicOperations.FixedTimeEquals`, which takes the same time whatever the position of the first difference.
 
 ## Parameters
 
@@ -49,17 +42,12 @@ first difference.
 
 A parameter outside its range throws an `ArgumentOutOfRangeException`.
 
-RFC 9106 (section 4) gives recommended settings, such as 2 GiB of memory with 1 pass, or 64 MiB of memory with 3
-passes, both with 4 lanes. Choose the memory size from what your servers can afford for each concurrent sign-in: each
-call allocates the whole memory, and throws an `OutOfMemoryException` when it cannot.
+RFC 9106 (section 4) gives recommended settings, such as 2 GiB of memory with 1 pass, or 64 MiB of memory with 3 passes, both with 4 lanes. Choose the memory size from what your servers can afford for each concurrent sign-in: each call allocates the whole memory, and throws an `OutOfMemoryException` when it cannot.
 
 ## Parallelism
 
-The lanes are computed one after the other, on the calling thread: `parallelism` changes the result, not the number of
-threads used. Use the value your other systems use, or the one RFC 9106 recommends, and keep it to verify the existing
-hashes.
+The lanes are computed one after the other, on the calling thread: `parallelism` changes the result, not the number of threads used. Use the value your other systems use, or the one RFC 9106 recommends, and keep it to verify the existing hashes.
 
 ## Derive a key
 
-The tag can be used as a key, for instance to encrypt data with a password: pass the length of the key as
-`outputLength`, and store the salt and the parameters with the encrypted data so the key can be derived again.
+The tag can be used as a key, for instance to encrypt data with a password: pass the length of the key as `outputLength`, and store the salt and the parameters with the encrypted data so the key can be derived again.

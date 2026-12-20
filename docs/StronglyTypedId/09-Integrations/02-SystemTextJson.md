@@ -25,9 +25,7 @@ Assert.Equal(line, deserialized);
 ```
 <!-- endref -->
 
-The JSON type of the value depends on the [underlying type](../04-UnderlyingTypes.md#supported-types): a number for the
-numeric types, a string for `Guid`, `string`, the dates and `ObjectId`, and `true` or `false` for `bool`.
-`Int128`, `UInt128` and `BigInteger` are written as numbers with all their digits, and also read from strings.
+The JSON type of the value depends on the [underlying type](../04-UnderlyingTypes.md#supported-types): a number for the numeric types, a string for `Guid`, `string`, the dates and `ObjectId`, and `true` or `false` for `bool`. `Int128`, `UInt128` and `BigInteger` are written as numbers with all their digits, and also read from strings.
 
 A `null` ID of a class type is written as `null` and read back as `null`.
 
@@ -63,10 +61,7 @@ An object without a `Value` property gives an ID with the default value. The con
 
 ## Source generation and Native AOT
 
-A source-generated `JsonSerializerContext` does not see the `[JsonConverter]` attribute that this generator adds to the
-ID: the System.Text.Json source generator cannot see the code of other source generators. Without configuration, an ID
-is written as an empty object (`{}`). Register the [generated converters](01-Overview.md#use-a-converter-directly) in
-the options of the context instead:
+A source-generated `JsonSerializerContext` does not see the `[JsonConverter]` attribute that this generator adds to the ID: the System.Text.Json source generator cannot see the code of other source generators. Without configuration, an ID is written as an empty object (`{}`). Register the [generated converters](01-Overview.md#use-a-converter-directly) in the options of the context instead:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_SystemTextJsonSourceGenerationModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -96,5 +91,4 @@ Assert.Equal(line, deserialized);
 ```
 <!-- endref -->
 
-Add one converter per ID type that the serialized types contain. The converters also handle the IDs used as dictionary
-keys.
+Add one converter per ID type that the serialized types contain. The converters also handle the IDs used as dictionary keys.

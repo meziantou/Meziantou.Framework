@@ -3,13 +3,11 @@ title: Shaping
 description: Turn a run of text into the glyphs of a font and their positions, with the features of the font, in any script and direction.
 ---
 
-Shaping turns characters into positioned glyphs: the font chooses the forms of the letters that join, makes ligatures,
-places the marks and kerns the pairs. A renderer draws the glyphs of shaping, not the glyphs of the character map.
+Shaping turns characters into positioned glyphs: the font chooses the forms of the letters that join, makes ligatures, places the marks and kerns the pairs. A renderer draws the glyphs of shaping, not the glyphs of the character map.
 
 ## Shape a run
 
-[TextShaper.AddText](cref:Meziantou.Framework.Fonts.TextShaper.AddText) puts the characters of a text in a [GlyphBuffer](cref:Meziantou.Framework.Fonts.GlyphBuffer), and [TextShaper.Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) replaces them with the
-glyphs of the font and their positions:
+[TextShaper.AddText](cref:Meziantou.Framework.Fonts.TextShaper.AddText) puts the characters of a text in a [GlyphBuffer](cref:Meziantou.Framework.Fonts.GlyphBuffer), and [TextShaper.Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) replaces them with the glyphs of the font and their positions:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/TextShaperTests.cs;region=Fonts_Shape;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,25 +37,14 @@ Assert.Equal("34@0+639 55@1+600", Shape(face, "AV", new ShapingFeature("kern", 0
 
 For each glyph, the buffer has:
 
-- `Info[i].Glyph`, the glyph to draw, and `Info[i].Cluster`, the index of the first character of its cluster in the text.
-  The glyphs that shaping ties together (a ligature, a letter and its marks) share a cluster: a caret, a selection or a
-  line break never separates them. A cluster always starts at a character of its own: when shaping moves a character
-  into the cluster before it (an Indic syllable that draws a joiner before its anusvara), the glyphs of the characters
-  that followed it in its cluster join that cluster too.
-- `Positions[i].XAdvance` and [YAdvance](cref:Meziantou.Framework.Fonts.GlyphPosition.YAdvance), how far the pen moves after the glyph, and [XOffset](cref:Meziantou.Framework.Fonts.GlyphPosition.XOffset) and [YOffset](cref:Meziantou.Framework.Fonts.GlyphPosition.YOffset), where the
-  glyph is drawn from the pen. They are in font units.
+- `Info[i].Glyph`, the glyph to draw, and `Info[i].Cluster`, the index of the first character of its cluster in the text. The glyphs that shaping ties together (a ligature, a letter and its marks) share a cluster: a caret, a selection or a line break never separates them. A cluster always starts at a character of its own: when shaping moves a character into the cluster before it (an Indic syllable that draws a joiner before its anusvara), the glyphs of the characters that followed it in its cluster join that cluster too.
+- `Positions[i].XAdvance` and [YAdvance](cref:Meziantou.Framework.Fonts.GlyphPosition.YAdvance), how far the pen moves after the glyph, and [XOffset](cref:Meziantou.Framework.Fonts.GlyphPosition.XOffset) and [YOffset](cref:Meziantou.Framework.Fonts.GlyphPosition.YOffset), where the glyph is drawn from the pen. They are in font units.
 
-`Info[i].IsUnsafeToBreak` marks the glyphs before which the text cannot be broken without shaping both parts again:
-what the font did there depends on the characters on both sides, such as joined letters, a kerned pair, a mark placed
-on the glyph before it, the digits of a fraction or the forms of a syllable. Where a line can end before the first
-glyph of a cluster that is not marked, shaping the text before it and the text from it apart gives the same glyphs and
-positions: a layout can cut the glyphs there instead of shaping the two parts again.
+`Info[i].IsUnsafeToBreak` marks the glyphs before which the text cannot be broken without shaping both parts again: what the font did there depends on the characters on both sides, such as joined letters, a kerned pair, a mark placed on the glyph before it, the digits of a fraction or the forms of a syllable. Where a line can end before the first glyph of a cluster that is not marked, shaping the text before it and the text from it apart gives the same glyphs and positions: a layout can cut the glyphs there instead of shaping the two parts again.
 
 ## Draw the glyphs
 
-Draw each glyph at the pen position plus its offset, then move the pen by its advance. This example shapes Arabic text,
-and draws its glyphs with the drawing API of [Meziantou.Framework.Imaging](../Imaging/07-Drawing/01-Overview.md),
-through an [OutlineSink](cref:Meziantou.Framework.Fonts.OutlineSink) that adds the outlines to a path (see [Glyphs](04-Glyphs.md#decode-an-outline)):
+Draw each glyph at the pen position plus its offset, then move the pen by its advance. This example shapes Arabic text, and draws its glyphs with the drawing API of [Meziantou.Framework.Imaging](../Imaging/07-Drawing/01-Overview.md), through an [OutlineSink](cref:Meziantou.Framework.Fonts.OutlineSink) that adds the outlines to a path (see [Glyphs](04-Glyphs.md#decode-an-outline)):
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/Documentation/DocumentationImageTests.cs;region=Fonts_PathSink;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -121,8 +108,7 @@ The glyphs of a right-to-left run are given in the order they are drawn, from th
 
 ## Runs
 
-A run has one font, one script, one language and one direction. [TextShaper.SplitRuns](cref:Meziantou.Framework.Fonts.TextShaper.SplitRuns) splits a line of text into
-[ShapingRun](cref:Meziantou.Framework.Fonts.ShapingRun) values of one script and one level of the bidirectional algorithm, in the order they are displayed from left to right:
+A run has one font, one script, one language and one direction. [TextShaper.SplitRuns](cref:Meziantou.Framework.Fonts.TextShaper.SplitRuns) splits a line of text into [ShapingRun](cref:Meziantou.Framework.Fonts.ShapingRun) values of one script and one level of the bidirectional algorithm, in the order they are displayed from left to right:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/TextShaperTests.cs;region=Fonts_SplitRuns;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -160,18 +146,13 @@ Split the runs further by the characters the font has: give the others to anothe
 | `cache` | A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) the runs of a layout share; [Trim](cref:Meziantou.Framework.Fonts.ShapingCache.Trim) it before keeping it for the next layout |
 | `areCharactersMirrored` | The characters of a right-to-left run are already replaced by their mirrored forms |
 
-When a run is a part of a longer text, give the characters around it with [GlyphBuffer.SetContext](cref:Meziantou.Framework.Fonts.GlyphBuffer.SetContext): the letters of a
-joining script take the forms they have in the whole text.
+When a run is a part of a longer text, give the characters around it with [GlyphBuffer.SetContext](cref:Meziantou.Framework.Fonts.GlyphBuffer.SetContext): the letters of a joining script take the forms they have in the whole text.
 
 ## Features
 
-The features applied to every horizontal run are the ones the OpenType specification asks for by default: `ccmp`,
-`locl`, `rlig`, `calt`, `clig`, `liga`, `rclt`, the direction features, the fractions around a fraction slash, and
-`abvm`, `blwm`, `mark`, `mkmk`, `curs`, `dist` and `kern` for positioning. Complex scripts add the features of their
-shaping model.
+The features applied to every horizontal run are the ones the OpenType specification asks for by default: `ccmp`, `locl`, `rlig`, `calt`, `clig`, `liga`, `rclt`, the direction features, the fractions around a fraction slash, and `abvm`, `blwm`, `mark`, `mkmk`, `curs`, `dist` and `kern` for positioning. Complex scripts add the features of their shaping model.
 
-A [ShapingFeature](cref:Meziantou.Framework.Fonts.ShapingFeature) turns a feature on (1) or off (0), or selects an alternate (a larger value), for the whole run or for
-the clusters between [Start](cref:Meziantou.Framework.Fonts.ShapingFeature.Start) and [End](cref:Meziantou.Framework.Fonts.ShapingFeature.End):
+A [ShapingFeature](cref:Meziantou.Framework.Fonts.ShapingFeature) turns a feature on (1) or off (0), or selects an alternate (a larger value), for the whole run or for the clusters between [Start](cref:Meziantou.Framework.Fonts.ShapingFeature.Start) and [End](cref:Meziantou.Framework.Fonts.ShapingFeature.End):
 
 - `new ShapingFeature("liga", 0)` turns the ligatures off;
 - `new ShapingFeature("smcp")` turns the small capitals on;
@@ -179,29 +160,15 @@ the clusters between [Start](cref:Meziantou.Framework.Fonts.ShapingFeature.Start
 
 ## Fonts of Apple systems
 
-The fonts made for macOS and iOS often shape text with the tables of Apple Advanced Typography instead of `GSUB` and
-`GPOS`. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) uses them without any setting:
+The fonts made for macOS and iOS often shape text with the tables of Apple Advanced Typography instead of `GSUB` and `GPOS`. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) uses them without any setting:
 
-- `morx`: the substitutions, ligatures, insertions and reorderings of the font. A font that has this table is shaped
-  with it, whatever its `GSUB` table has; the shaping models of the scripts are not applied, as the table does their
-  work. The marks keep the advances the font gives them; without positioning table, they are placed from the shapes of
-  the glyphs, as for any font, unless the font places them itself.
-- `kerx`: the kerning of pairs, in context, and the placement of a glyph by an anchor point (`ankr`). It is used
-  instead of `GPOS` when the font has no `GSUB` table or is shaped with `morx`.
-- `feat`: the features the font has. An OpenType feature you give to [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) selects the matching setting of the font
-  (`liga` the common ligatures, `smcp` the small capitals, `ss01` the first stylistic set, `-liga` turns them off),
-  when the font lists that feature. The features applied by default select nothing: what the font does by default is
-  what it was made to do.
-- `trak`: the spacing of the size of the text. Give the size in points with the `pointSize` argument of
-  [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape): every glyph that takes room gets the space the font asks for at that size. Without size, the text has no
-  tracking.
+- `morx`: the substitutions, ligatures, insertions and reorderings of the font. A font that has this table is shaped with it, whatever its `GSUB` table has; the shaping models of the scripts are not applied, as the table does their work. The marks keep the advances the font gives them; without positioning table, they are placed from the shapes of the glyphs, as for any font, unless the font places them itself.
+- `kerx`: the kerning of pairs, in context, and the placement of a glyph by an anchor point (`ankr`). It is used instead of `GPOS` when the font has no `GSUB` table or is shaped with `morx`.
+- `feat`: the features the font has. An OpenType feature you give to [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) selects the matching setting of the font (`liga` the common ligatures, `smcp` the small capitals, `ss01` the first stylistic set, `-liga` turns them off), when the font lists that feature. The features applied by default select nothing: what the font does by default is what it was made to do.
+- `trak`: the spacing of the size of the text. Give the size in points with the `pointSize` argument of [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape): every glyph that takes room gets the space the font asks for at that size. Without size, the text has no tracking.
 
 ## Limits
 
-The glyphs of a shaped text are bounded by [FontResourceLimits.MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs), and the work of the lookups of the font
-is in proportion with the text: a font cannot make shaping run without end. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) throws [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) for a
-malformed layout table, and [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) when the glyphs exceed the limit.
+The glyphs of a shaped text are bounded by [FontResourceLimits.MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs), and the work of the lookups of the font is in proportion with the text: a font cannot make shaping run without end. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) throws [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) for a malformed layout table, and [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) when the glyphs exceed the limit.
 
-A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) is bounded too, even when it is never trimmed: what it computes from each layout table of a font
-takes a work in proportion with the size of the table and at most 8 MiB, and it keeps at most 256 plans of a font
-(one per settings of its runs). Beyond them, the lookups are tried at more glyphs, with the same results.
+A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) is bounded too, even when it is never trimmed: what it computes from each layout table of a font takes a work in proportion with the size of the table and at most 8 MiB, and it keeps at most 256 plans of a font (one per settings of its runs). Beyond them, the lookups are tried at more glyphs, with the same results.

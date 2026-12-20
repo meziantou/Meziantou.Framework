@@ -19,9 +19,7 @@ Assert.True(missing.EqualsOrdinal(null));
 ```
 <!-- endref -->
 
-[EqualsIgnoreCase](cref:Meziantou.Framework.StringExtensions.EqualsIgnoreCase) and [ContainsIgnoreCase](cref:Meziantou.Framework.StringExtensions.ContainsIgnoreCase) use `StringComparison.OrdinalIgnoreCase`, and [EqualsOrdinal](cref:Meziantou.Framework.StringExtensions.EqualsOrdinal) uses
-`StringComparison.Ordinal`. The comparison is the same whatever the current culture, which is what identifiers, file
-extensions, HTTP headers or configuration keys need.
+[EqualsIgnoreCase](cref:Meziantou.Framework.StringExtensions.EqualsIgnoreCase) and [ContainsIgnoreCase](cref:Meziantou.Framework.StringExtensions.ContainsIgnoreCase) use `StringComparison.OrdinalIgnoreCase`, and [EqualsOrdinal](cref:Meziantou.Framework.StringExtensions.EqualsOrdinal) uses `StringComparison.Ordinal`. The comparison is the same whatever the current culture, which is what identifiers, file extensions, HTTP headers or configuration keys need.
 
 ## Remove a prefix or a suffix
 
@@ -38,9 +36,7 @@ Assert.Equal("Home", "HomeCONTROLLER".RemoveSuffix("Controller", StringCompariso
 ```
 <!-- endref -->
 
-[RemovePrefix](cref:Meziantou.Framework.StringExtensions.RemovePrefix) and [RemoveSuffix](cref:Meziantou.Framework.StringExtensions.RemoveSuffix) remove one occurrence, only when the string starts or ends with it. The overloads
-without a `StringComparison` use an ordinal comparison. With a culture-sensitive comparison, the part removed is the
-part that matched, which can be longer or shorter than the value you pass.
+[RemovePrefix](cref:Meziantou.Framework.StringExtensions.RemovePrefix) and [RemoveSuffix](cref:Meziantou.Framework.StringExtensions.RemoveSuffix) remove one occurrence, only when the string starts or ends with it. The overloads without a `StringComparison` use an ordinal comparison. With a culture-sensitive comparison, the part removed is the part that matched, which can be longer or shorter than the value you pass.
 
 ## Turn empty strings into null
 
@@ -56,8 +52,7 @@ Assert.Equal("value", "  value  ".Nullify(trim: true));
 ```
 <!-- endref -->
 
-[Nullify](cref:Meziantou.Framework.StringExtensions.Nullify) returns `null` for `null` and empty strings. With `trim: true`, it trims the string first, so a string that
-contains only white space also gives `null`, and any other string is returned trimmed.
+[Nullify](cref:Meziantou.Framework.StringExtensions.Nullify) returns `null` for `null` and empty strings. With `trim: true`, it trims the string first, so a string that contains only white space also gives `null`, and any other string is returned trimmed.
 
 ## Remove diacritics
 
@@ -67,8 +62,7 @@ Assert.Equal("Creme brulee a l'Ile-de-France", "Crème brûlée à l'Île-de-Fra
 ```
 <!-- endref -->
 
-[RemoveDiacritics](cref:Meziantou.Framework.StringExtensions.RemoveDiacritics) removes the accents and other combining marks, for instance to build a URL slug or to search without
-accents. It also works when the application runs in invariant globalization mode. A string that contains only ASCII characters is returned as is, without allocating.
+[RemoveDiacritics](cref:Meziantou.Framework.StringExtensions.RemoveDiacritics) removes the accents and other combining marks, for instance to build a URL slug or to search without accents. It also works when the application runs in invariant globalization mode. A string that contains only ASCII characters is returned as is, without allocating.
 
 ## Replace several characters
 
@@ -79,9 +73,7 @@ Assert.Equal("reports_2024_q1_draft_", @"reports/2024\q1:draft?".ReplaceAny(inva
 ```
 <!-- endref -->
 
-[ReplaceAny](cref:Meziantou.Framework.StringExtensions.ReplaceAny) replaces every character of a `SearchValues<char>` with the same character, and returns the original
-string when there is nothing to replace. Create the `SearchValues<char>` once, in a `static readonly` field, when you
-call it often.
+[ReplaceAny](cref:Meziantou.Framework.StringExtensions.ReplaceAny) replaces every character of a `SearchValues<char>` with the same character, and returns the original string when there is nothing to replace. Create the `SearchValues<char>` once, in a `static readonly` field, when you call it often.
 
 ## Split lines
 
@@ -100,9 +92,7 @@ Assert.Equal(["\r\n", "\n", ""], separators);
 ```
 <!-- endref -->
 
-[SplitLines](cref:Meziantou.Framework.StringExtensions.SplitLines) enumerates the lines of a `string` or a `ReadOnlySpan<char>` without allocating: each line is a
-`ReadOnlySpan<char>`, with the line break that ended it (empty for the last line). Call `ToString` on a line only when
-you need to keep it. A text that ends with a line break does not produce an empty last line.
+[SplitLines](cref:Meziantou.Framework.StringExtensions.SplitLines) enumerates the lines of a `string` or a `ReadOnlySpan<char>` without allocating: each line is a `ReadOnlySpan<char>`, with the line break that ended it (empty for the last line). Call `ToString` on a line only when you need to keep it. A text that ends with a line break does not produce an empty last line.
 
 `\r\n` is one line break. Choose the other characters that end a line with [LineBreakMode](cref:Meziantou.Framework.LineBreakMode):
 
@@ -152,12 +142,8 @@ Assert.True(sb.StartsWith("apple"));
 ```
 <!-- endref -->
 
-[StartsWith](cref:Meziantou.Framework.StringBuilderExtensions.StartsWith) and [EndsWith](cref:Meziantou.Framework.StringBuilderExtensions.EndsWith) check the content of a `StringBuilder` without creating a string, and [TrimStart](cref:Meziantou.Framework.StringBuilderExtensions.TrimStart),
-[TrimEnd](cref:Meziantou.Framework.StringBuilderExtensions.TrimEnd) and [Trim](cref:Meziantou.Framework.StringBuilderExtensions.Trim) remove a repeated character at its ends. A builder that contains only this character becomes empty. To append values formatted with the invariant culture,
-see [Formatting and cultures](04-FormattingAndCultures.md#append-invariant-values).
+[StartsWith](cref:Meziantou.Framework.StringBuilderExtensions.StartsWith) and [EndsWith](cref:Meziantou.Framework.StringBuilderExtensions.EndsWith) check the content of a `StringBuilder` without creating a string, and [TrimStart](cref:Meziantou.Framework.StringBuilderExtensions.TrimStart), [TrimEnd](cref:Meziantou.Framework.StringBuilderExtensions.TrimEnd) and [Trim](cref:Meziantou.Framework.StringBuilderExtensions.Trim) remove a repeated character at its ends. A builder that contains only this character becomes empty. To append values formatted with the invariant culture, see [Formatting and cultures](04-FormattingAndCultures.md#append-invariant-values).
 
 ## Escape Markdown
 
-[MarkdownBuilder](cref:Meziantou.Framework.MarkdownBuilder) is obsolete. Use [MarkdownEscaper](cref:Meziantou.Framework.Markdown.MarkdownEscaper) from the `Meziantou.Framework.Markdown` package instead: it
-escapes text, code, links and table cells, and its output is checked against the Markdown parser. See
-[Write Markdown](../Markdown/03-SyntaxTree.md#write-markdown).
+[MarkdownBuilder](cref:Meziantou.Framework.MarkdownBuilder) is obsolete. Use [MarkdownEscaper](cref:Meziantou.Framework.Markdown.MarkdownEscaper) from the `Meziantou.Framework.Markdown` package instead: it escapes text, code, links and table cells, and its output is checked against the Markdown parser. See [Write Markdown](../Markdown/03-SyntaxTree.md#write-markdown).

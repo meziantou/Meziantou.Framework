@@ -3,21 +3,15 @@ title: Brushes and pens
 description: Paint shapes with colors, gradients, images and patterns, and draw outlines with widths, joins, caps, dashes and arrow heads.
 ---
 
-A brush says how the inside of a shape is painted; a pen says how its outline is drawn. Both are immutable: create
-them once and reuse them.
+A brush says how the inside of a shape is painted; a pen says how its outline is drawn. Both are immutable: create them once and reuse them.
 
 ## Paint with a color
 
-An [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or an [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) converts to a [SolidBrush](cref:Meziantou.Framework.Imaging.Drawing.SolidBrush), so a color can be passed wherever a brush is expected. Colors
-come from the [Colors](cref:Meziantou.Framework.Imaging.Colors) class (the named colors of CSS), from a constructor (`new Rgba32(255, 200, 0, 128)`, the last
-value being the alpha), or from `Rgba32.ParseHex("#E63946")`.
+An [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or an [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) converts to a [SolidBrush](cref:Meziantou.Framework.Imaging.Drawing.SolidBrush), so a color can be passed wherever a brush is expected. Colors come from the [Colors](cref:Meziantou.Framework.Imaging.Colors) class (the named colors of CSS), from a constructor (`new Rgba32(255, 200, 0, 128)`, the last value being the alpha), or from `Rgba32.ParseHex("#E63946")`.
 
-Every brush has an [Opacity](cref:Meziantou.Framework.Imaging.Drawing.Brush.Opacity), as `globalAlpha` of the HTML canvas: it multiplies the alpha of the paint at each pixel.
-A brush also has a [BlendMode](cref:Meziantou.Framework.Imaging.Drawing.BlendMode) and a [CompositeMode](cref:Meziantou.Framework.Imaging.Drawing.CompositeMode), which say how its paint is mixed with the pixels under it: see
-[Layers, masks and filters](05-LayersMasksAndFilters.md).
+Every brush has an [Opacity](cref:Meziantou.Framework.Imaging.Drawing.Brush.Opacity), as `globalAlpha` of the HTML canvas: it multiplies the alpha of the paint at each pixel. A brush also has a [BlendMode](cref:Meziantou.Framework.Imaging.Drawing.BlendMode) and a [CompositeMode](cref:Meziantou.Framework.Imaging.Drawing.CompositeMode), which say how its paint is mixed with the pixels under it: see [Layers, masks and filters](05-LayersMasksAndFilters.md).
 
-The color of a brush is a set of sample values of the image: no color profile is applied, unless the drawing says what
-its colors are (see [Rendering quality](06-RenderingQuality.md)).
+The color of a brush is a set of sample values of the image: no color profile is applied, unless the drawing says what its colors are (see [Rendering quality](06-RenderingQuality.md)).
 
 ## Paint with a gradient
 
@@ -69,25 +63,16 @@ public static void DrawGradients(string outputPath)
 | [PathGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.PathGradientBrush) | Across a polygon, from the color of each corner to the color of a center |
 | [MeshGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush) | Across patches with curved sides, from the color of each of their corners (see [below](#paint-with-a-mesh-gradient)) |
 
-- A [GradientStop](cref:Meziantou.Framework.Imaging.Drawing.GradientStop) is an offset from 0 to 1 and a color. Two stops with the same offset make a hard edge. Stops are
-  mixed on alpha-premultiplied values, so a transparent stop does not tint its neighbors.
-- Gradients are placed in the coordinates of the canvas, whatever the shape they fill. Their [Transform](cref:Meziantou.Framework.Imaging.Drawing.GradientBrush.Transform) places them
-  differently: a rotation turns a gradient, and a scaling that differs on both axes makes a radial gradient
-  elliptical.
-- [SpreadMode](cref:Meziantou.Framework.Imaging.Drawing.GradientBrush.SpreadMode) gives the colors beyond the first and the last stops: `Pad` (the default) extends them, `Repeat` and
-  `Reflect` repeat the gradient, and `Transparent` paints nothing there.
-- A radial gradient can spread from a [FocalPoint](cref:Meziantou.Framework.Imaging.Drawing.RadialGradientBrush.FocalPoint) that is not its center, a highlight on a sphere. With a
-  [FocalRadius](cref:Meziantou.Framework.Imaging.Drawing.RadialGradientBrush.FocalRadius), it starts on a circle around that point instead, as the radial gradients of SVG 2 and of the HTML
-  canvas do.
+- A [GradientStop](cref:Meziantou.Framework.Imaging.Drawing.GradientStop) is an offset from 0 to 1 and a color. Two stops with the same offset make a hard edge. Stops are mixed on alpha-premultiplied values, so a transparent stop does not tint its neighbors.
+- Gradients are placed in the coordinates of the canvas, whatever the shape they fill. Their [Transform](cref:Meziantou.Framework.Imaging.Drawing.GradientBrush.Transform) places them differently: a rotation turns a gradient, and a scaling that differs on both axes makes a radial gradient elliptical.
+- [SpreadMode](cref:Meziantou.Framework.Imaging.Drawing.GradientBrush.SpreadMode) gives the colors beyond the first and the last stops: `Pad` (the default) extends them, `Repeat` and `Reflect` repeat the gradient, and `Transparent` paints nothing there.
+- A radial gradient can spread from a [FocalPoint](cref:Meziantou.Framework.Imaging.Drawing.RadialGradientBrush.FocalPoint) that is not its center, a highlight on a sphere. With a [FocalRadius](cref:Meziantou.Framework.Imaging.Drawing.RadialGradientBrush.FocalRadius), it starts on a circle around that point instead, as the radial gradients of SVG 2 and of the HTML canvas do.
 - The colors of a sweep gradient change abruptly at its start angle, unless it ends on the color it starts with.
-- A [PathGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.PathGradientBrush) mixes its colors across the triangles from the center to each side, and paints nothing outside
-  them. The center is the mean of the points unless one is given. Its cost grows with the number of points.
+- A [PathGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.PathGradientBrush) mixes its colors across the triangles from the center to each side, and paints nothing outside them. The center is the mean of the points unless one is given. Its cost grows with the number of points.
 
 ## Paint with a mesh gradient
 
-A [MeshGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush) paints free-form gradients: a mesh of patches, each bounded by four cubic Bézier curves
-with a color at each corner, mixed smoothly across its surface. These are the mesh gradients of SVG 2 and the shadings
-of types 6 and 7 of PDF:
+A [MeshGradientBrush](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush) paints free-form gradients: a mesh of patches, each bounded by four cubic Bézier curves with a color at each corner, mixed smoothly across its surface. These are the mesh gradients of SVG 2 and the shadings of types 6 and 7 of PDF:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/DrawingExamples.cs;region=Imaging_DrawMeshGradient;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -122,23 +107,12 @@ public static void DrawMeshGradient(string outputPath)
 
 ![Two patches side by side with wavy sides: the left one goes from crimson at its top left to gold, sea green and royal blue at its other corners, the right one from gold to white, dark violet and sea green](images/DrawMeshGradient.png)
 
-- [MeshGradientPatch.CreateCoons](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientPatch.CreateCoons) makes a patch from the 12 points of its boundary, from its top-left corner: the top
-  side from left to right, then the right, bottom and left sides, each a Bézier curve of 4 points that shares its ends
-  with its neighbors. A straight side has its control points at a third and two thirds of it. It is the order of a
-  patch of a PDF type 6 shading and of an SVG `meshpatch`.
-- [MeshGradientPatch.CreateTensorProduct](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientPatch.CreateTensorProduct) takes the 16 control points of the surface, row by row, whose four inner
-  points shape the inside of the patch (PDF type 7).
-- The corner colors go around the patch from its top-left corner: top-left, top-right, bottom-right, bottom-left. The
-  color of a point is the bilinear mix of the corners in the parameters of the surface, on alpha-premultiplied values.
-- The patches are painted in order, so a later patch covers an earlier one. Where a patch folds over itself, the part
-  with the largest parameters is shown, as PDF specifies.
-- Nothing is painted outside the patches, whatever the shape that is filled: fill the canvas or the outline of the
-  mesh. A pixel takes the color of its center, so the outline of the mesh is not antialiased; fill a path that follows
-  it, or a shape inside it, for smooth edges. [Transform](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush.Transform) places the mesh on the canvas.
-- Each patch is cut into small triangles, less than a tenth of a pixel away from its surface, before the shape is
-  painted; their memory is charged to the allocation limit of the image. A mesh of many patches stacked on each other,
-  where each pixel would test too many of them, is not painted: the draw call throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+- [MeshGradientPatch.CreateCoons](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientPatch.CreateCoons) makes a patch from the 12 points of its boundary, from its top-left corner: the top side from left to right, then the right, bottom and left sides, each a Bézier curve of 4 points that shares its ends with its neighbors. A straight side has its control points at a third and two thirds of it. It is the order of a patch of a PDF type 6 shading and of an SVG `meshpatch`.
+- [MeshGradientPatch.CreateTensorProduct](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientPatch.CreateTensorProduct) takes the 16 control points of the surface, row by row, whose four inner points shape the inside of the patch (PDF type 7).
+- The corner colors go around the patch from its top-left corner: top-left, top-right, bottom-right, bottom-left. The color of a point is the bilinear mix of the corners in the parameters of the surface, on alpha-premultiplied values.
+- The patches are painted in order, so a later patch covers an earlier one. Where a patch folds over itself, the part with the largest parameters is shown, as PDF specifies.
+- Nothing is painted outside the patches, whatever the shape that is filled: fill the canvas or the outline of the mesh. A pixel takes the color of its center, so the outline of the mesh is not antialiased; fill a path that follows it, or a shape inside it, for smooth edges. [Transform](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush.Transform) places the mesh on the canvas.
+- Each patch is cut into small triangles, less than a tenth of a pixel away from its surface, before the shape is painted; their memory is charged to the allocation limit of the image. A mesh of many patches stacked on each other, where each pixel would test too many of them, is not painted: the draw call throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 
 ## Choose how the colors of a gradient mix
 
@@ -182,9 +156,7 @@ The stops are taken as sRGB colors. From blue to yellow, [Oklab](cref:Meziantou.
 
 ## Draw an image
 
-[DrawImage](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.DrawImage) draws a frame of another image: at a position (its pixels as they are), stretched to a rectangle, a region
-of it stretched to a rectangle (a sprite of a sheet), or placed by an [AffineTransform](cref:Meziantou.Framework.Imaging.AffineTransform) (turned, skewed, mirrored), with
-an optional opacity:
+[DrawImage](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.DrawImage) draws a frame of another image: at a position (its pixels as they are), stretched to a rectangle, a region of it stretched to a rectangle (a sprite of a sheet), or placed by an [AffineTransform](cref:Meziantou.Framework.Imaging.AffineTransform) (turned, skewed, mirrored), with an optional opacity:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawCard;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -222,8 +194,7 @@ public static void ComposeCard(string photoPath, string outputPath)
 
 - An image drawn on whole pixels without scaling keeps its pixels exactly. A quarter turn or a mirror keeps them too.
 - Its pixels are converted to the pixel format of the canvas, and no color profile is applied.
-- The frame cannot be one of the frames the canvas draws on. It can be another frame of the same image when the drawing
-  is on one frame ([ImageFrame.Draw](cref:Meziantou.Framework.Imaging.ImageFrame.Draw)).
+- The frame cannot be one of the frames the canvas draws on. It can be another frame of the same image when the drawing is on one frame ([ImageFrame.Draw](cref:Meziantou.Framework.Imaging.ImageFrame.Draw)).
 
 The [ImageSampling](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling) says how the image is read when it is not drawn on whole pixels:
 
@@ -235,19 +206,13 @@ The [ImageSampling](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling) says
 | [Smooth](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling.Smooth) | Every pixel of the image a pixel of the canvas covers: a photo drawn as a thumbnail has no aliasing |
 | [Box](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling.Box) | The average of what a pixel of the canvas covers: sharper on stripes reduced by a whole factor |
 
-With the first three, an image drawn much smaller than it is skips pixels. Each pixel of the canvas reads as many pixels
-of the image as it covers: [Resize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Resize) an image that is drawn many times (see
-[Resizing](../06-Processing/03-Resizing.md)).
+With the first three, an image drawn much smaller than it is skips pixels. Each pixel of the canvas reads as many pixels of the image as it covers: [Resize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Resize) an image that is drawn many times (see [Resizing](../06-Processing/03-Resizing.md)).
 
-An [ImageBrush](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush) paints any shape, or a text, with an image. Its [Transform](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Transform) places the image on the canvas, and
-[WrapMode](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapMode) gives the colors around it: `Transparent` (the default), `Pad`, `Repeat` (tiles) or `Reflect`. [WrapModeX](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapModeX)
-and [WrapModeY](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapModeY) set each direction (a row of tiles), [SourceRegion](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.SourceRegion) uses a part of the image, and [Sampling](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Sampling) and
-[Opacity](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Opacity) work as above.
+An [ImageBrush](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush) paints any shape, or a text, with an image. Its [Transform](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Transform) places the image on the canvas, and [WrapMode](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapMode) gives the colors around it: `Transparent` (the default), `Pad`, `Repeat` (tiles) or `Reflect`. [WrapModeX](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapModeX) and [WrapModeY](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.WrapModeY) set each direction (a row of tiles), [SourceRegion](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.SourceRegion) uses a part of the image, and [Sampling](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Sampling) and [Opacity](cref:Meziantou.Framework.Imaging.Drawing.ImageBrush.Opacity) work as above.
 
 ## Draw an image in perspective
 
-[DrawImage](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.DrawImage) with four points draws an image on a quadrilateral, as a plane seen in perspective: a screenshot on the
-screen of a photo, a label on a wall.
+[DrawImage](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.DrawImage) with four points draws an image on a quadrilateral, as a plane seen in perspective: a screenshot on the screen of a photo, a label on a wall.
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawPerspective;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -273,11 +238,7 @@ public static void DrawOnScreen(string photoPath, string screenshotPath, string 
 
 ![A landscape picture drawn in perspective on a brown background: its right side is shorter than its left side, as a screen turned away](images/DrawOnScreen.png)
 
-The four corners of the image go to the four points, in the order top-left, top-right, bottom-right, bottom-left.
-The points must be the corners of a convex quadrilateral, in order around it (the other way around mirrors the image).
-Straight lines stay straight, and what is further away is smaller. With [ImageSampling.Smooth](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling.Smooth), each pixel reads what it
-covers of the image, which changes from the near side to the far side. A [ProjectiveTransform](cref:Meziantou.Framework.Imaging.ProjectiveTransform) can place an image the
-same way: see [Transformations](04-Transformations.md).
+The four corners of the image go to the four points, in the order top-left, top-right, bottom-right, bottom-left. The points must be the corners of a convex quadrilateral, in order around it (the other way around mirrors the image). Straight lines stay straight, and what is further away is smaller. With [ImageSampling.Smooth](cref:Meziantou.Framework.Imaging.Drawing.ImageSampling.Smooth), each pixel reads what it covers of the image, which changes from the near side to the far side. A [ProjectiveTransform](cref:Meziantou.Framework.Imaging.ProjectiveTransform) can place an image the same way: see [Transformations](04-Transformations.md).
 
 ## Paint with a pattern
 
@@ -316,19 +277,10 @@ public static void DrawPatterns(string outputPath)
 
 ![Three rounded squares: a blue diagonal cross-hatch on white, a fine dark gray and light gray checkerboard, and red dots in diagonal rows on pale pink](images/DrawPatterns.png)
 
-- A [HatchStyle](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle) and two colors make a tile of 8 by 8 pixels: lines ([Horizontal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Horizontal), [Vertical](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Vertical), [Cross](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Cross),
-  [ForwardDiagonal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.ForwardDiagonal), [BackwardDiagonal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.BackwardDiagonal), [DiagonalCross](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.DiagonalCross)) or a fraction of the pixels ([Percent10](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Percent10) to [Percent90](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Percent90)). The
-  tile starts at the origin of the canvas, so shapes painted with the same hatch line up, and on whole pixels each pixel
-  has exactly the color of the tile.
-- A tile drawn by a callback is a rectangle of the coordinates of the pattern. It is drawn once at the size it has on
-  the canvas, then repeated: an enlarged pattern stays sharp. What the callback draws outside the tile is not painted.
-- The callback must draw the same thing every time: it runs again when the size of the tile changes. It can use any
-  brush but its own pattern. The pixels of every tile a drawing draws, at least 1,024 for each tile, those of the
-  patterns inside the tiles included, count toward [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels): patterns that paint other patterns can draw a
-  number of tiles that grows exponentially with their depth.
-- [Transform](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.Transform) places and turns the tiles, [SpacingX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingX) and [SpacingY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingY) leave a gap after each tile, and [WrapModeX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeX) and
-  [WrapModeY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeY) say how tiles are laid in each direction (`Repeat` by default; `Transparent` paints one tile in that
-  direction).
+- A [HatchStyle](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle) and two colors make a tile of 8 by 8 pixels: lines ([Horizontal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Horizontal), [Vertical](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Vertical), [Cross](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Cross), [ForwardDiagonal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.ForwardDiagonal), [BackwardDiagonal](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.BackwardDiagonal), [DiagonalCross](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.DiagonalCross)) or a fraction of the pixels ([Percent10](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Percent10) to [Percent90](cref:Meziantou.Framework.Imaging.Drawing.HatchStyle.Percent90)). The tile starts at the origin of the canvas, so shapes painted with the same hatch line up, and on whole pixels each pixel has exactly the color of the tile.
+- A tile drawn by a callback is a rectangle of the coordinates of the pattern. It is drawn once at the size it has on the canvas, then repeated: an enlarged pattern stays sharp. What the callback draws outside the tile is not painted.
+- The callback must draw the same thing every time: it runs again when the size of the tile changes. It can use any brush but its own pattern. The pixels of every tile a drawing draws, at least 1,024 for each tile, those of the patterns inside the tiles included, count toward [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels): patterns that paint other patterns can draw a number of tiles that grows exponentially with their depth.
+- [Transform](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.Transform) places and turns the tiles, [SpacingX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingX) and [SpacingY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingY) leave a gap after each tile, and [WrapModeX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeX) and [WrapModeY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeY) say how tiles are laid in each direction (`Repeat` by default; `Transparent` paints one tile in that direction).
 
 ## Choose the width, the joins and the caps of a pen
 
@@ -379,9 +331,7 @@ public static void DrawJoinsAndCaps(string outputPath)
 | [ScalesWithTransform](cref:Meziantou.Framework.Imaging.Drawing.Pen.ScalesWithTransform) | `true` by default: see [Transformations](04-Transformations.md) |
 
 - The parts of a stroke that overlap are painted once, also with a translucent paint.
-- [PenAlignment.Inside](cref:Meziantou.Framework.Imaging.Drawing.PenAlignment.Inside) keeps an outline inside its shape, so that it does not make the shape larger or go over what is
-  next to it, as the border of the chart in [Shapes and paths](02-ShapesAndPaths.md) does. [Outside](cref:Meziantou.Framework.Imaging.Drawing.PenAlignment.Outside) keeps it outside,
-  so that it does not cover the shape: the outline of a text.
+- [PenAlignment.Inside](cref:Meziantou.Framework.Imaging.Drawing.PenAlignment.Inside) keeps an outline inside its shape, so that it does not make the shape larger or go over what is next to it, as the border of the chart in [Shapes and paths](02-ShapesAndPaths.md) does. [Outside](cref:Meziantou.Framework.Imaging.Drawing.PenAlignment.Outside) keeps it outside, so that it does not cover the shape: the outline of a text.
 - A pen of width 0 is a hairline: one pixel of the canvas wide, whatever the transformation.
 
 ## Draw dashes, dots and arrow heads
@@ -418,15 +368,8 @@ public static void DrawDashes(string outputPath)
 
 ![Three blue lines: dashed, dotted, and alternating long and short dashes; below, a red curve with a dot at its start and an arrow head at its end](images/DrawDashes.png)
 
-- [DashPattern](cref:Meziantou.Framework.Imaging.Drawing.Pen.DashPattern) is a list of lengths in pixels, alternately of a dash and of a gap, repeated along each contour. A
-  pattern of an odd number of lengths is used twice: `[4]` is dashes of 4 and gaps of 4. [DashOffset](cref:Meziantou.Framework.Imaging.Drawing.Pen.DashOffset) is where a
-  contour starts in the pattern.
-- Each dash gets the caps of the pen at both ends. A dash of length 0 is drawn by its caps alone: `[0, 5]` with round
-  caps is a dotted line, and nothing with butt caps.
+- [DashPattern](cref:Meziantou.Framework.Imaging.Drawing.Pen.DashPattern) is a list of lengths in pixels, alternately of a dash and of a gap, repeated along each contour. A pattern of an odd number of lengths is used twice: `[4]` is dashes of 4 and gaps of 4. [DashOffset](cref:Meziantou.Framework.Imaging.Drawing.Pen.DashOffset) is where a contour starts in the pattern.
+- Each dash gets the caps of the pen at both ends. A dash of length 0 is drawn by its caps alone: `[0, 5]` with round caps is a dotted line, and nothing with butt caps.
 - On a closed contour, the last dash continues with the first one when the contour ends in the middle of a dash.
-- [StartMarker](cref:Meziantou.Framework.Imaging.Drawing.Pen.StartMarker) and [EndMarker](cref:Meziantou.Framework.Imaging.Drawing.Pen.EndMarker) draw a shape at the ends of open contours: [LineMarker.Arrow](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Arrow) (whose tip is exactly the
-  end of the path), [Circle](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Circle), [Square](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Square) and [Diamond](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Diamond). A marker is scaled by the width of the pen and turned to the
-  direction of the path. Closed contours have no marker; a dashed contour has them at its ends.
-- `new LineMarker(shape, inset)` makes a marker of any [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath), in units of the width of the pen, with the end of
-  the contour at its origin and the direction of the contour along its x axis. The inset shortens the stroke so that it
-  does not show beyond a marker that narrows to a point.
+- [StartMarker](cref:Meziantou.Framework.Imaging.Drawing.Pen.StartMarker) and [EndMarker](cref:Meziantou.Framework.Imaging.Drawing.Pen.EndMarker) draw a shape at the ends of open contours: [LineMarker.Arrow](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Arrow) (whose tip is exactly the end of the path), [Circle](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Circle), [Square](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Square) and [Diamond](cref:Meziantou.Framework.Imaging.Drawing.LineMarker.Diamond). A marker is scaled by the width of the pen and turned to the direction of the path. Closed contours have no marker; a dashed contour has them at its ends.
+- `new LineMarker(shape, inset)` makes a marker of any [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath), in units of the width of the pen, with the end of the contour at its origin and the direction of the contour along its x axis. The inset shortens the stroke so that it does not show beyond a marker that narrows to a point.

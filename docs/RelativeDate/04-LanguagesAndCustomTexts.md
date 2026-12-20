@@ -5,8 +5,7 @@ description: Write relative dates in the included languages, add a language, or 
 
 ## Choose the language
 
-The texts are included in Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian,
-Simplified Chinese, Spanish, Traditional Chinese and Turkish. Pass the culture to [ToString](cref:Meziantou.Framework.RelativeDate.ToString):
+The texts are included in Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish. Pass the culture to [ToString](cref:Meziantou.Framework.RelativeDate.ToString):
 
 <!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_Cultures;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -27,21 +26,16 @@ Assert.Equal("Modifié il y a 3 jours", string.Create(CultureInfo.GetCultureInfo
 <!-- endref -->
 
 - A specific culture uses the texts of its language: `fr-FR` and `fr-CA` use the French texts.
-- For Chinese, the region selects the script: `zh-TW`, `zh-HK` and `zh-MO` use the Traditional Chinese texts, `zh-CN` and
-  `zh-SG` the Simplified Chinese ones.
+- For Chinese, the region selects the script: `zh-TW`, `zh-HK` and `zh-MO` use the Traditional Chinese texts, `zh-CN` and `zh-SG` the Simplified Chinese ones.
 - A culture without texts uses the English ones, as does the invariant culture.
-- Without a culture, the text uses `CultureInfo.CurrentUICulture`. In ASP.NET Core, the request localization middleware
-  sets it for each request.
-- The format provider can be a `CultureInfo`, or any `IFormatProvider` that returns a `CultureInfo` from
-  `GetFormat(typeof(CultureInfo))`.
+- Without a culture, the text uses `CultureInfo.CurrentUICulture`. In ASP.NET Core, the request localization middleware sets it for each request.
+- The format provider can be a `CultureInfo`, or any `IFormatProvider` that returns a `CultureInfo` from `GetFormat(typeof(CultureInfo))`.
 
-The translations are .NET satellite resource assemblies. If your project sets the `SatelliteResourceLanguages`
-MSBuild property to keep only some languages, add the languages you display, or they fall back to English.
+The translations are .NET satellite resource assemblies. If your project sets the `SatelliteResourceLanguages` MSBuild property to keep only some languages, add the languages you display, or they fall back to English.
 
 ## Change the texts
 
-The texts come from [LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current), an [ILocalizationProvider](cref:Meziantou.Framework.ILocalizationProvider) used by every [RelativeDate](cref:Meziantou.Framework.RelativeDate). Its
-`GetString(name, culture)` method returns the text of a resource for a culture.
+The texts come from [LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current), an [ILocalizationProvider](cref:Meziantou.Framework.ILocalizationProvider) used by every [RelativeDate](cref:Meziantou.Framework.RelativeDate). Its `GetString(name, culture)` method returns the text of a resource for a culture.
 
 To change some texts, write a provider that returns your texts and asks the previous provider for the others:
 
@@ -79,22 +73,13 @@ Assert.Equal("il y a 20 secondes", date.ToString(format: null, CultureInfo.GetCu
 ```
 <!-- endref -->
 
-[LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current) is global, and setting it to `null` throws an `ArgumentNullException`. Keep the previous
-provider to restore it: the built-in provider is not public, so [LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current), read before you replace
-it, is the only way to reach it. In tests that change the provider, restore it in a `finally` block and do not run
-these tests in parallel with the others.
+[LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current) is global, and setting it to `null` throws an `ArgumentNullException`. Keep the previous provider to restore it: the built-in provider is not public, so [LocalizationProvider.Current](cref:Meziantou.Framework.LocalizationProvider.Current), read before you replace it, is the only way to reach it. In tests that change the provider, restore it in a `finally` block and do not run these tests in parallel with the others.
 
-The same approach adds a language: return your translations when `culture` is that language, and the previous
-provider's texts otherwise.
+The same approach adds a language: return your translations when `culture` is that language, and the previous provider's texts otherwise.
 
 ### Plural forms
 
-In some languages, the form of a unit depends on the count: Russian writes `2 дня назад`, `5 дней назад` and
-`21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name followed by the
-[plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of the count in the
-Unicode CLDR: `_Zero`, `_One`, `_Two`, `_Few` or `_Many`. The category comes from the
-[PluralRules](cref:Meziantou.Framework.Globalization.PluralRules) of the culture, from the `Meziantou.Framework.Globalization.PluralRules`
-package (see [Plural forms](../Globalization/03-PluralRules/02-SelectingAForm.md)). For instance:
+In some languages, the form of a unit depends on the count: Russian writes `2 дня назад`, `5 дней назад` and `21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name followed by the [plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of the count in the Unicode CLDR: `_Zero`, `_One`, `_Two`, `_Few` or `_Many`. The category comes from the [PluralRules](cref:Meziantou.Framework.Globalization.PluralRules) of the culture, from the `Meziantou.Framework.Globalization.PluralRules` package (see [Plural forms](../Globalization/03-PluralRules/02-SelectingAForm.md)). For instance:
 
 | Language | `_One` | `_Two` | `_Few` | `_Many` | No suffix |
 | --- | --- | --- | --- | --- | --- |
@@ -104,10 +89,7 @@ package (see [Plural forms](../Globalization/03-PluralRules/02-SelectingAForm.md
 | Arabic | | 2 | 3 to 10 | 11 to 99 | 100 to 102 |
 | Romanian | | | 2 to 19, 101 to 119 | | 20 to 100 |
 
-The suffixes apply to the names that start with `Many` or `InMany`, such as `ManyDaysAgo_Few`. When the provider returns
-an empty string, [RelativeDate](cref:Meziantou.Framework.RelativeDate) asks for the name without the suffix, so the most common form needs no suffix, and a unit with
-a single form needs a single text. In the languages that use the same form for all the counts above 1, such as English
-and French, the provider never receives a name with a suffix.
+The suffixes apply to the names that start with `Many` or `InMany`, such as `ManyDaysAgo_Few`. When the provider returns an empty string, [RelativeDate](cref:Meziantou.Framework.RelativeDate) asks for the name without the suffix, so the most common form needs no suffix, and a unit with a single form needs a single text. In the languages that use the same form for all the counts above 1, such as English and French, the provider never receives a name with a suffix.
 
 A custom provider can add a language with its plural forms:
 
@@ -149,8 +131,7 @@ Assert.Equal("21 день тому", Format(21));
 ```
 <!-- endref -->
 
-A provider that replaces `ManyDaysAgo` in Czech, Polish or Russian must also replace the names with a
-suffix, such as `ManyDaysAgo_Few`. Otherwise, the included texts are still used for these counts.
+A provider that replaces `ManyDaysAgo` in Czech, Polish or Russian must also replace the names with a suffix, such as `ManyDaysAgo_Few`. Otherwise, the included texts are still used for these counts.
 
 ### Resource names
 

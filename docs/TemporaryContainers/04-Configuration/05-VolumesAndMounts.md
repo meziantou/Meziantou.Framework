@@ -21,8 +21,7 @@ definition.Mounts.AddTmpfs("/scratch");
 | `AddVolume(volume, containerPath, readOnly)` | A [TemporaryVolume](cref:Meziantou.Framework.TemporaryContainers.TemporaryVolume), created before the container (see below). |
 | `AddTmpfs(containerPath)` | A file system in memory, empty at every start. Use it for scratch space, or with a read-only root file system. |
 
-A tmpfs mount takes no more than half of the memory of the host by default. Pass a size, in bytes, and the permissions
-of its root to limit it:
+A tmpfs mount takes no more than half of the memory of the host by default. Pass a size, in bytes, and the permissions of its root to limit it:
 
 <!-- ref:../../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_TmpfsOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -36,8 +35,7 @@ The [BindMount](cref:Meziantou.Framework.TemporaryContainers.BindMount), [Volume
 
 ## Create a volume for the test
 
-A [TemporaryVolume](cref:Meziantou.Framework.TemporaryContainers.TemporaryVolume) creates a volume and removes it when disposed, so a test can keep data across two containers without
-leaving anything behind:
+A [TemporaryVolume](cref:Meziantou.Framework.TemporaryContainers.TemporaryVolume) creates a volume and removes it when disposed, so a test can keep data across two containers without leaving anything behind:
 
 <!-- ref:../../../samples/Meziantou.Framework.TemporaryContainers.Samples/ReadmeExamples.cs;region=TemporaryContainers_TemporaryVolume;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,10 +49,8 @@ await container.StartAsync(); // creates the volume if needed, then the containe
 ```
 <!-- endref -->
 
-- [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) creates the volume when it does not exist yet, then the container, so the mount never resolves to an
-  empty volume the runtime created on its own.
-- Declare the volume before the containers that mount it, so it is disposed last: a runtime refuses to remove a volume
-  that a container still references.
+- [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) creates the volume when it does not exist yet, then the container, so the mount never resolves to an empty volume the runtime created on its own.
+- Declare the volume before the containers that mount it, so it is disposed last: a runtime refuses to remove a volume that a container still references.
 - Several containers can mount the same [TemporaryVolume](cref:Meziantou.Framework.TemporaryContainers.TemporaryVolume) and start at the same time.
 
 ## Volume settings
@@ -74,17 +70,14 @@ await using var volume = volumeDefinition.CreateVolume();
 
 - Without a [Name](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.Name), the volume gets a random name.
 - The volume is only removed when the library created it. A [Name](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.Name) that already exists is adopted and left behind.
-- A volume with a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.ReuseId) is kept on dispose, so the next run reuses it. See
-  [Reusing a container](../08-ReusingContainers.md).
+- A volume with a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.ReuseId) is kept on dispose, so the next run reuses it. See [Reusing a container](../08-ReusingContainers.md).
 - [CreateVolume](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.CreateVolume) copies the definition: the volume owns a read-only copy, as containers do.
 
 ## Anonymous volumes
 
-Some images declare volumes of their own (a `VOLUME` instruction in the Dockerfile). The runtime creates an anonymous
-volume for each one, and the library removes them with the container, except with `wslc`, which has no option for it.
+Some images declare volumes of their own (a `VOLUME` instruction in the Dockerfile). The runtime creates an anonymous volume for each one, and the library removes them with the container, except with `wslc`, which has no option for it.
 
 ## Runtime differences
 
 - `wslc` has no volume commands: a [TemporaryVolume](cref:Meziantou.Framework.TemporaryContainers.TemporaryVolume) throws a `NotSupportedException` there.
-- Apple's `container` has no volume driver, and its mount descriptors cannot contain a comma. As of version 1.1.0, it
-  hangs on a container that mounts a volume a deleted container used, so keep a volume to a single container there.
+- Apple's `container` has no volume driver, and its mount descriptors cannot contain a comma. As of version 1.1.0, it hangs on a container that mounts a volume a deleted container used, so keep a volume to a single container there.

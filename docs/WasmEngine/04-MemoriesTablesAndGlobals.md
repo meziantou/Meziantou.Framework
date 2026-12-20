@@ -3,9 +3,7 @@ title: Memories, tables and globals
 description: Read and write the memories of the instances, grow them, and access their tables and globals.
 ---
 
-The host gets the bytes of a memory as a .NET array: read and write them with
-[GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) or
-[Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data).
+The host gets the bytes of a memory as a .NET array: read and write them with [GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) or [Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data).
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmRuntimeTests.cs;region=WasmEngine_Memory;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,20 +31,10 @@ Assert.Equal(1, changes);
 <!-- endref -->
 
 - The sizes are in pages of 64 KiB ([PageSize](cref:Meziantou.Framework.WasmEngine.WasmMemoryType.PageSize)).
-- The array is replaced when the memory grows, by [Grow](cref:Meziantou.Framework.WasmEngine.WasmMemory.Grow) or by a
-  `memory.grow` instruction: do not keep it, or a span of it, across calls into WebAssembly.
-  [DataChanged](cref:Meziantou.Framework.WasmEngine.WasmMemory.DataChanged) is raised after it is replaced.
-- The engine allocates the memory of an instance outside of the .NET heap, where a large memory only uses the pages that
-  the module reads or writes. The first use of [GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) or
-  [Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data) copies it to the array, which replaces it from then on.
-  The next instances of the same module use an array from the start. Creating many short-lived instances is faster when
-  the host does not read their memories.
-- Dispose the store to release its memories immediately. Read the bytes before: a memory whose bytes were never read
-  can throw an `ObjectDisposedException` afterwards. An array that you got before stays valid.
-- A memory cannot grow beyond its maximum size or
-  [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize): `memory.grow` returns -1, and
-  [Grow](cref:Meziantou.Framework.WasmEngine.WasmMemory.Grow) throws a
-  [WasmAllocationException](cref:Meziantou.Framework.WasmEngine.WasmAllocationException).
+- The array is replaced when the memory grows, by [Grow](cref:Meziantou.Framework.WasmEngine.WasmMemory.Grow) or by a `memory.grow` instruction: do not keep it, or a span of it, across calls into WebAssembly. [DataChanged](cref:Meziantou.Framework.WasmEngine.WasmMemory.DataChanged) is raised after it is replaced.
+- The engine allocates the memory of an instance outside of the .NET heap, where a large memory only uses the pages that the module reads or writes. The first use of [GetSpan](cref:Meziantou.Framework.WasmEngine.WasmMemory.GetSpan) or [Data](cref:Meziantou.Framework.WasmEngine.WasmMemory.Data) copies it to the array, which replaces it from then on. The next instances of the same module use an array from the start. Creating many short-lived instances is faster when the host does not read their memories.
+- Dispose the store to release its memories immediately. Read the bytes before: a memory whose bytes were never read can throw an `ObjectDisposedException` afterwards. An array that you got before stays valid.
+- A memory cannot grow beyond its maximum size or [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize): `memory.grow` returns -1, and [Grow](cref:Meziantou.Framework.WasmEngine.WasmMemory.Grow) throws a [WasmAllocationException](cref:Meziantou.Framework.WasmEngine.WasmAllocationException).
 
 The bytes of a shared memory never move: see [Shared memories](07-SharedMemories.md).
 
@@ -80,9 +68,5 @@ Assert.Equal(40, counter.Get().I32);
 ```
 <!-- endref -->
 
-- A [WasmTable](cref:Meziantou.Framework.WasmEngine.WasmTable) contains references of its element type. An index out
-  of its bounds throws a [WasmAllocationException](cref:Meziantou.Framework.WasmEngine.WasmAllocationException), and so
-  does a growth beyond its maximum size or
-  [MaxTableElements](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxTableElements).
-- Setting an immutable [WasmGlobal](cref:Meziantou.Framework.WasmEngine.WasmGlobal), or a value of another type, throws
-  a [WasmTypeMismatchException](cref:Meziantou.Framework.WasmEngine.WasmTypeMismatchException).
+- A [WasmTable](cref:Meziantou.Framework.WasmEngine.WasmTable) contains references of its element type. An index out of its bounds throws a [WasmAllocationException](cref:Meziantou.Framework.WasmEngine.WasmAllocationException), and so does a growth beyond its maximum size or [MaxTableElements](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxTableElements).
+- Setting an immutable [WasmGlobal](cref:Meziantou.Framework.WasmEngine.WasmGlobal), or a value of another type, throws a [WasmTypeMismatchException](cref:Meziantou.Framework.WasmEngine.WasmTypeMismatchException).

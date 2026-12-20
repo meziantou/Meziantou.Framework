@@ -35,13 +35,9 @@ else
 ```
 <!-- endref -->
 
-- [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) returns `false` and the reason in `error` when the rule is not valid. [Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) throws a `FormatException`
-  instead.
-- The date you pass to [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) is the start of the series, the `DTSTART` of an iCalendar event: the first
-  occurrences are computed from it, and the time of the occurrences comes from it. It is not "now": see
-  [The start of the series](03-RecurrenceRules.md#the-start-of-the-series).
-- `COUNT=10` ends the series after 10 occurrences. A rule without `COUNT` or `UNTIL` never ends: take the occurrences you
-  need with `Take` or `TakeWhile`.
+- [TryParse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.TryParse) returns `false` and the reason in `error` when the rule is not valid. [Parse](cref:Meziantou.Framework.Scheduling.RecurrenceRule.Parse) throws a `FormatException` instead.
+- The date you pass to [GetNextOccurrences](cref:Meziantou.Framework.Scheduling.RecurrenceRule.GetNextOccurrences) is the start of the series, the `DTSTART` of an iCalendar event: the first occurrences are computed from it, and the time of the occurrences comes from it. It is not "now": see [The start of the series](03-RecurrenceRules.md#the-start-of-the-series).
+- `COUNT=10` ends the series after 10 occurrences. A rule without `COUNT` or `UNTIL` never ends: take the occurrences you need with `Take` or `TakeWhile`.
 
 ## The next run of a cron expression
 
@@ -59,8 +55,7 @@ Assert.Equal(new DateTime(2024, 01, 01, 10, 30, 00), occurrences[1]);
 ```
 <!-- endref -->
 
-`0 */15 * * * *` has six fields, the first one being the seconds: second 0 of every 15th minute. The occurrences are on or
-after the date you pass; replace the fixed date with `DateTime.Now` in your application.
+`0 */15 * * * *` has six fields, the first one being the seconds: second 0 of every 15th minute. The occurrences are on or after the date you pass; replace the fixed date with `DateTime.Now` in your application.
 
 ## Next steps
 

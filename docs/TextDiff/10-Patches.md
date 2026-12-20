@@ -3,8 +3,7 @@ title: Patches
 description: Read unified diffs, such as the output of git diff, and apply them to a text.
 ---
 
-[UnifiedDiff](cref:Meziantou.Framework.UnifiedDiff) reads and applies diffs in the unified format, the format of `diff -u` and `git diff`. To write one,
-see [Write a unified diff](09-DisplayingADiff.md#write-a-unified-diff).
+[UnifiedDiff](cref:Meziantou.Framework.UnifiedDiff) reads and applies diffs in the unified format, the format of `diff -u` and `git diff`. To write one, see [Write a unified diff](09-DisplayingADiff.md#write-a-unified-diff).
 
 ## Apply a patch
 
@@ -22,13 +21,10 @@ Assert.Equal("zero\none\n2\nthree\n", patched);
 <!-- endref -->
 
 - The context and deleted lines of a hunk must match the text exactly, line terminators included.
-- When a hunk does not match at the line its header gives, it is applied at the closest line where it matches, as
-  `patch` does when lines were added or removed elsewhere. The hunks apply in order, each after the previous one.
-- `\ No newline at end of file` is honored both ways: the hunk matches only a text whose last line has no line feed, and
-  writes one without it.
+- When a hunk does not match at the line its header gives, it is applied at the closest line where it matches, as `patch` does when lines were added or removed elsewhere. The hunks apply in order, each after the previous one.
+- `\ No newline at end of file` is honored both ways: the hunk matches only a text whose last line has no line feed, and writes one without it.
 
-When a hunk matches nowhere, [Apply](cref:Meziantou.Framework.UnifiedDiff.Apply) throws a [UnifiedDiffApplyException](cref:Meziantou.Framework.UnifiedDiffApplyException) whose [HunkIndex](cref:Meziantou.Framework.UnifiedDiffApplyException.HunkIndex) is the
-failing hunk; the text is not changed:
+When a hunk matches nowhere, [Apply](cref:Meziantou.Framework.UnifiedDiff.Apply) throws a [UnifiedDiffApplyException](cref:Meziantou.Framework.UnifiedDiffApplyException) whose [HunkIndex](cref:Meziantou.Framework.UnifiedDiffApplyException.HunkIndex) is the failing hunk; the text is not changed:
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextDiff_ApplyPatchConflict;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -43,8 +39,7 @@ Assert.Equal(0, exception.HunkIndex);
 
 ## Read a patch
 
-[UnifiedDiff.Parse](cref:Meziantou.Framework.UnifiedDiff.Parse) reads every file of a patch. The lines outside the files, such as the `diff --git` and `index` lines of
-git, are skipped:
+[UnifiedDiff.Parse](cref:Meziantou.Framework.UnifiedDiff.Parse) reads every file of a patch. The lines outside the files, such as the `diff --git` and `index` lines of git, are skipped:
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextDiff_ParsePatch;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -75,14 +70,9 @@ Assert.Equal("Hello\nThere\n", file.Apply("Hello\nWorld\n"));
 ```
 <!-- endref -->
 
-- A file starts at a `---` line followed by a `+++` line. The names exclude the timestamp `diff` writes after a tab.
-  Match them against your files yourself: the `a/` and `b/` prefixes of git are kept.
-- [UnifiedDiffFile.Apply](cref:Meziantou.Framework.UnifiedDiffFile.Apply) applies one file of a multi-file patch; [UnifiedDiff.Apply](cref:Meziantou.Framework.UnifiedDiff.Apply) throws an `ArgumentException` when the
-  patch does not hold exactly one file.
+- A file starts at a `---` line followed by a `+++` line. The names exclude the timestamp `diff` writes after a tab. Match them against your files yourself: the `a/` and `b/` prefixes of git are kept.
+- [UnifiedDiffFile.Apply](cref:Meziantou.Framework.UnifiedDiffFile.Apply) applies one file of a multi-file patch; [UnifiedDiff.Apply](cref:Meziantou.Framework.UnifiedDiff.Apply) throws an `ArgumentException` when the patch does not hold exactly one file.
 - [OldStart](cref:Meziantou.Framework.UnifiedDiffHunk.OldStart) and [NewStart](cref:Meziantou.Framework.UnifiedDiffHunk.NewStart) are 1-based. For an empty range, they give the line before it, as in the `@@` line.
-- Each [UnifiedDiffLine](cref:Meziantou.Framework.UnifiedDiffLine) has an [Operation](cref:Meziantou.Framework.UnifiedDiffLine.Operation) ([Equal](cref:Meziantou.Framework.TextDiffOperation.Equal) for context) and a [Text](cref:Meziantou.Framework.UnifiedDiffLine.Text) that ends with `\n`, unless it is
-  marked `\ No newline at end of file`.
+- Each [UnifiedDiffLine](cref:Meziantou.Framework.UnifiedDiffLine) has an [Operation](cref:Meziantou.Framework.UnifiedDiffLine.Operation) ([Equal](cref:Meziantou.Framework.TextDiffOperation.Equal) for context) and a [Text](cref:Meziantou.Framework.UnifiedDiffLine.Text) that ends with `\n`, unless it is marked `\ No newline at end of file`.
 - `ToString` writes a file or a hunk back in the unified format.
-- A malformed hunk throws a `FormatException` that gives the line number: an invalid `@@` line, a line with an unknown
-  prefix, or fewer lines than the header gives. A patch with CRLF line terminators is read: the `\r` belongs to the
-  lines of the hunks, as in the files it patches.
+- A malformed hunk throws a `FormatException` that gives the line number: an invalid `@@` line, a line with an unknown prefix, or fewer lines than the header gives. A patch with CRLF line terminators is read: the `\r` belongs to the lines of the hunks, as in the files it patches.

@@ -3,13 +3,11 @@ title: Settings
 description: Configure every snapshot test of a project in one place, or change the settings of a single assertion.
 ---
 
-[SnapshotSettings](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings) holds everything that controls an assertion: the serializers, the comparers, the scrubbers, the file
-names and the update strategy. [Snapshot.Validate](cref:Meziantou.Framework.SnapshotTesting.Snapshot.Validate) uses [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) unless you pass settings.
+[SnapshotSettings](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings) holds everything that controls an assertion: the serializers, the comparers, the scrubbers, the file names and the update strategy. [Snapshot.Validate](cref:Meziantou.Framework.SnapshotTesting.Snapshot.Validate) uses [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) unless you pass settings.
 
 ## Configure every test
 
-Configure [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) once, before any test runs. A module initializer runs when the test assembly is
-loaded (`ModuleInitializer` is in the `System.Runtime.CompilerServices` namespace):
+Configure [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) once, before any test runs. A module initializer runs when the test assembly is loaded (`ModuleInitializer` is in the `System.Runtime.CompilerServices` namespace):
 
 <!-- ref:../../samples/Meziantou.Framework.SnapshotTesting.Samples/SnapshotConfiguration.cs;region=Snapshot_ModuleInitializer;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -27,14 +25,11 @@ internal static class SnapshotConfiguration
 ```
 <!-- endref -->
 
-[SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) is shared by every test of the process, and tests usually run in parallel. Do not change it
-from a test: the change would apply to the tests running at the same time, and registering a serializer or a scrubber
-from a test adds it again every time the test runs.
+[SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) is shared by every test of the process, and tests usually run in parallel. Do not change it from a test: the change would apply to the tests running at the same time, and registering a serializer or a scrubber from a test adds it again every time the test runs.
 
 ## Change the settings of one assertion
 
-[SnapshotSettings](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings) is a record: `with` creates a copy with its own serializers, comparers and scrubbers, which you can
-change without affecting the other tests. [Clone()](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsCloneExtensions.Clone) does the same. Pass the copy to [Snapshot.Validate](cref:Meziantou.Framework.SnapshotTesting.Snapshot.Validate):
+[SnapshotSettings](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings) is a record: `with` creates a copy with its own serializers, comparers and scrubbers, which you can change without affecting the other tests. [Clone()](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsCloneExtensions.Clone) does the same. Pass the copy to [Snapshot.Validate](cref:Meziantou.Framework.SnapshotTesting.Snapshot.Validate):
 
 <!-- ref:../../tests/Meziantou.Framework.SnapshotTesting.Tests/SnapshotTests.cs;region=Snapshot_Customization;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,8 +67,7 @@ Snapshot.Validate(value, SnapshotType.Default, settings);
 | [ScrubLines](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubLines), [ScrubLinesContaining](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubLinesContaining), [ScrubLinesMatching](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubLinesMatching), [ScrubLinesWithReplace](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubLinesWithReplace), [ScrubUserName](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubUserName), [ScrubMachineName](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsScrubberExtensions.ScrubMachineName) | Add a scrubber |
 | [Clone()](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettingsCloneExtensions.Clone) | Returns a copy of the settings |
 
-The extension packages add their own methods, such as [AddImaging()](cref:Meziantou.Framework.SnapshotTesting.Imaging.SnapshotSettingsImagingExtensions.AddImaging), [AddPdf()](cref:Meziantou.Framework.SnapshotTesting.Pdf.SnapshotSettingsPdfExtensions.AddPdf) and [AddRoslyn()](cref:Meziantou.Framework.SnapshotTesting.Roslyn.SnapshotSettingsRoslynExtensions.AddRoslyn). See
-[Extensions](07-Extensions/01-Overview.md).
+The extension packages add their own methods, such as [AddImaging()](cref:Meziantou.Framework.SnapshotTesting.Imaging.SnapshotSettingsImagingExtensions.AddImaging), [AddPdf()](cref:Meziantou.Framework.SnapshotTesting.Pdf.SnapshotSettingsPdfExtensions.AddPdf) and [AddRoslyn()](cref:Meziantou.Framework.SnapshotTesting.Roslyn.SnapshotSettingsRoslynExtensions.AddRoslyn). See [Extensions](07-Extensions/01-Overview.md).
 
 ## Environment variables
 
@@ -84,5 +78,4 @@ The extension packages add their own methods, such as [AddImaging()](cref:Mezian
 | `DiffEngine_Tool` | The merge tool to try first, as the case-insensitive name of a [MergeTool](cref:Meziantou.Framework.SnapshotTesting.MergeTool) property |
 | `DiffEngine_Disabled` | `true` or `1` disables every merge tool |
 
-The first two variables are read when settings are created, and [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) is created the first time it
-is used: set them before the tests run, for example in your shell.
+The first two variables are read when settings are created, and [SnapshotSettings.Default](cref:Meziantou.Framework.SnapshotTesting.SnapshotSettings.Default) is created the first time it is used: set them before the tests run, for example in your shell.

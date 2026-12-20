@@ -9,10 +9,7 @@ Add the `Meziantou.Framework.FastEnumGenerator` package to the project that decl
 
 <InstallNuGetPackage Id="Meziantou.Framework.FastEnumGenerator" />
 
-The package contains the source generator, the analyzer and its code fixes. The generator also adds
-`FastEnumAttribute` to the project, in the `Meziantou.Framework.Annotations` namespace. When the project enables implicit
-usings (`<ImplicitUsings>enable</ImplicitUsings>`), the package adds `global using Meziantou.Framework.Annotations;`;
-otherwise, add the `using` directive yourself.
+The package contains the source generator, the analyzer and its code fixes. The generator also adds `FastEnumAttribute` to the project, in the `Meziantou.Framework.Annotations` namespace. When the project enables implicit usings (`<ImplicitUsings>enable</ImplicitUsings>`), the package adds `global using Meziantou.Framework.Annotations;`; otherwise, add the `using` directive yourself.
 
 ## Choose the enums
 
@@ -40,13 +37,11 @@ The attribute takes the type of the enum and two optional properties:
 | `ExtensionMethodNamespace` | The namespace of the enum | Namespace of the generated class. |
 | `IsPublic` | `true` | Makes the generated methods `public` when the enum is visible outside the assembly. `false` keeps them `internal`. |
 
-The generated methods of a `public` enum are `public` by default, so other assemblies can call them. They are always
-`internal` when the enum is `internal`, whatever `IsPublic` says.
+The generated methods of a `public` enum are `public` by default, so other assemblies can call them. They are always `internal` when the enum is `internal`, whatever `IsPublic` says.
 
 ## Call the generated methods
 
-The generated methods are extension methods of a class in the namespace of the enum, or in `ExtensionMethodNamespace`.
-Call sites need that namespace in scope:
+The generated methods are extension methods of a class in the namespace of the enum, or in `ExtensionMethodNamespace`. Call sites need that namespace in scope:
 
 <!-- ref:../../samples/Meziantou.Framework.FastEnumGenerator.Samples/Program.cs;region=FastEnumGenerator_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -56,14 +51,11 @@ var name = Color.Blue.ToStringFast();
 ```
 <!-- endref -->
 
-The class has a generated name that starts with `FastEnumExtensions_` and is hidden from IntelliSense: you never use it
-directly.
+The class has a generated name that starts with `FastEnumExtensions_` and is hidden from IntelliSense: you never use it directly.
 
 ## Find the calls to update
 
-Once an enum is listed, the analyzer reports the `System.Enum` calls on it that have a generated equivalent, such as
-`value.ToString()` ([MFEG0008](05-Diagnostics.md)), and a code fix rewrites them. To keep your code unchanged, enable
-[interceptors](04-Interceptors.md) instead.
+Once an enum is listed, the analyzer reports the `System.Enum` calls on it that have a generated equivalent, such as `value.ToString()` ([MFEG0008](05-Diagnostics.md)), and a code fix rewrites them. To keep your code unchanged, enable [interceptors](04-Interceptors.md) instead.
 
 ## Next steps
 

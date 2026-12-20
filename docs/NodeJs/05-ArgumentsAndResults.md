@@ -3,13 +3,11 @@ title: Arguments and results
 description: Pass arguments, get typed results, compatible with trimming and Native AOT, and exchange the values that JSON cannot represent.
 ---
 
-Arguments and results cross the process boundary as JSON. This page describes how .NET values become JavaScript values,
-and back.
+Arguments and results cross the process boundary as JSON. This page describes how .NET values become JavaScript values, and back.
 
 ## Get a typed result
 
-Each call has overloads that return a `JsonElement`, and generic overloads that deserialize the result. `MyJsonContext`
-is a `JsonSerializerContext` declared with `[JsonSerializable(typeof(Person))]`:
+Each call has overloads that return a `JsonElement`, and generic overloads that deserialize the result. `MyJsonContext` is a `JsonSerializerContext` declared with `[JsonSerializable(typeof(Person))]`:
 
 <!-- ref:../../samples/Meziantou.Framework.NodeJs.Samples/ReadmeExamples.cs;region=NodeJs_TypedResults;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -21,35 +19,22 @@ Person? samePerson = await node.InvokeAsync<Person>("./people.mjs", "get", [42])
 ```
 <!-- endref -->
 
-- The overloads that take a `JsonTypeInfo<T>` use the source-generated serializer: they work with trimming and Native
-  AOT.
-- The other generic overloads serialize the arguments and deserialize the result using reflection. Without
-  `JsonSerializerOptions`, they use the web defaults (`JsonSerializerDefaults.Web`), as JavaScript code uses camelCase
-  names: properties are written in camelCase and read case-insensitively, numbers can be read from strings, and `NaN`
-  and infinities can be read as numbers. Options that you provide are used as is.
-- A result that cannot be deserialized to the requested type throws the exception of `System.Text.Json`, usually a
-  `JsonException`.
+- The overloads that take a `JsonTypeInfo<T>` use the source-generated serializer: they work with trimming and Native AOT.
+- The other generic overloads serialize the arguments and deserialize the result using reflection. Without `JsonSerializerOptions`, they use the web defaults (`JsonSerializerDefaults.Web`), as JavaScript code uses camelCase names: properties are written in camelCase and read case-insensitively, numbers can be read from strings, and `NaN` and infinities can be read as numbers. Options that you provide are used as is.
+- A result that cannot be deserialized to the requested type throws the exception of `System.Text.Json`, usually a `JsonException`.
 
 ## Pass arguments
 
 There are two kinds of arguments:
 
-- **A list of `JsonNode` values**, used by the overloads that do not serialize using reflection, including the ones
-  that take a `JsonTypeInfo<T>`. Strings, numbers and booleans convert implicitly to `JsonNode`, so a collection expression such as
-  `["hello", 42, true]` works. Use a `JsonObject` or a `JsonArray` for objects and arrays. This kind works with trimming
-  and Native AOT.
-- **An array of objects**, used by the reflection-based overloads and by the overloads that take
-  `JsonSerializerOptions`. Each object is serialized using reflection, so you can pass your own types, such as the items
-  of the cart in [Calling modules](04-CallingModules.md#call-an-export), which become
-  `{ price: 3, quantity: 2 }`.
+- **A list of `JsonNode` values**, used by the overloads that do not serialize using reflection, including the ones that take a `JsonTypeInfo<T>`. Strings, numbers and booleans convert implicitly to `JsonNode`, so a collection expression such as `["hello", 42, true]` works. Use a `JsonObject` or a `JsonArray` for objects and arrays. This kind works with trimming and Native AOT.
+- **An array of objects**, used by the reflection-based overloads and by the overloads that take `JsonSerializerOptions`. Each object is serialized using reflection, so you can pass your own types, such as the items of the cart in [Calling modules](04-CallingModules.md#call-an-export), which become `{ price: 3, quantity: 2 }`.
 
-A call receives the arguments in order: as the parameters of the function for [InvokeAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeAsync), and in the `args` array for
-[EvaluateAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync).
+A call receives the arguments in order: as the parameters of the function for [InvokeAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeAsync), and in the `args` array for [EvaluateAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync).
 
 ## Pass values that JSON cannot represent
 
-Use [JSValue](cref:Meziantou.Framework.NodeJs.JSValue) for a value that JSON cannot represent. It converts implicitly to `JsonNode`, so it can be an argument, or
-be nested in a `JsonObject` or a `JsonArray` argument:
+Use [JSValue](cref:Meziantou.Framework.NodeJs.JSValue) for a value that JSON cannot represent. It converts implicitly to `JsonNode`, so it can be an argument, or be nested in a `JsonObject` or a `JsonArray` argument:
 
 <!-- ref:../../tests/Meziantou.Framework.NodeJs.Tests/NodeJsHostTests.cs;region=JSValue_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,15 +61,13 @@ Assert.True(types[2].GetBoolean());
 | `JSValue.Date(DateTimeOffset)`, `JSValue.Date(DateTime)` | `Date`, truncated to the millisecond. A local or unspecified `DateTime` is a local time. |
 | `JSValue.Uint8Array(ReadOnlyMemory<byte>)` | `Uint8Array` |
 
-A [JSValue](cref:Meziantou.Framework.NodeJs.JSValue) can only be used in the arguments of a call. It cannot be a member of an object serialized using
-reflection, and a `JsonNode` created from it cannot be serialized or cloned.
+A [JSValue](cref:Meziantou.Framework.NodeJs.JSValue) can only be used in the arguments of a call. It cannot be a member of an object serialized using reflection, and a `JsonNode` created from it cannot be serialized or cloned.
 
 To pass a function, wrap a .NET delegate in a [JSCallback](cref:Meziantou.Framework.NodeJs.JSCallback). See [Calling .NET from JavaScript](07-CallingDotNet.md).
 
 ## Read the values that JSON cannot represent
 
-A result is serialized with `JSON.stringify`, after converting the values that JSON does not support, or supports with
-a loss of information:
+A result is serialized with `JSON.stringify`, after converting the values that JSON does not support, or supports with a loss of information:
 
 <!-- ref:../../tests/Meziantou.Framework.NodeJs.Tests/NodeJsHostTests.cs;region=NodeJs_ResultConversions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -120,23 +103,15 @@ Assert.True(double.IsNaN(ratio));
 | `undefined` | `null` | |
 | A string or a key that contains a lone surrogate (e.g. a string cut in the middle of an emoji) | string, the lone surrogate replaced by `U+FFFD` | `string` |
 
-- When you deserialize with a `JsonTypeInfo<T>` or with your own `JsonSerializerOptions`, set
-  `NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals` to read `NaN` and infinities as numbers.
-- Before Node.js 21, a result that contains a `BigInt` cannot be serialized, so the call fails, and `-0` is returned as
-  `0`.
-- A function or a `Symbol` returned by the call, or a value whose `toJSON` method returns `undefined`, cannot be
-  serialized, so the call fails. Keep it in the process with a reference (see
-  [Keeping values in Node.js](06-References.md)), or ignore it with a void call such as [InvokeVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeVoidAsync). Functions and
-  `Symbol`s nested in the result are omitted, as `JSON.stringify` does.
+- When you deserialize with a `JsonTypeInfo<T>` or with your own `JsonSerializerOptions`, set `NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals` to read `NaN` and infinities as numbers.
+- Before Node.js 21, a result that contains a `BigInt` cannot be serialized, so the call fails, and `-0` is returned as `0`.
+- A function or a `Symbol` returned by the call, or a value whose `toJSON` method returns `undefined`, cannot be serialized, so the call fails. Keep it in the process with a reference (see [Keeping values in Node.js](06-References.md)), or ignore it with a void call such as [InvokeVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeVoidAsync). Functions and `Symbol`s nested in the result are omitted, as `JSON.stringify` does.
 - The depth of a result is only limited by the stack of the Node.js process, as `JSON.stringify` is recursive.
 
 ## Ignore the result
 
-[InvokeVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeVoidAsync) and [EvaluateVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateVoidAsync) wait for the call to complete, but do not serialize its result, so the result
-does not need to be serializable. Use them when you do not need the result: they also skip the cost of serializing it.
+[InvokeVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeVoidAsync) and [EvaluateVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateVoidAsync) wait for the call to complete, but do not serialize its result, so the result does not need to be serializable. Use them when you do not need the result: they also skip the cost of serializing it.
 
 ## Size of the messages
 
-A message, the arguments or the result of a call, cannot exceed the maximum length of a JavaScript string (about 512
-million UTF-16 characters). A larger message fails its call. To process large data, pass a file path and let the
-JavaScript code read the file, or split the work into several calls.
+A message, the arguments or the result of a call, cannot exceed the maximum length of a JavaScript string (about 512 million UTF-16 characters). A larger message fails its call. To process large data, pass a file path and let the JavaScript code read the file, or split the work into several calls.

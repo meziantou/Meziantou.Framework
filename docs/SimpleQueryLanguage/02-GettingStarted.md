@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.SimpleQueryLanguage` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.SimpleQueryLanguage" />
 
-The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework.SimpleQueryLanguage;`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.SimpleQueryLanguage;`.
 
 ## Filter a list
 
@@ -55,8 +54,7 @@ Assert.Equal(["Crash on startup"], issues.Where(query.Evaluate).Select(issue => 
 
 ## Filter a database query
 
-To filter an Entity Framework Core `DbSet`, use [ExpressionQueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}): its handlers are expressions that the
-database can run. See [Database queries](05-DatabaseQueries.md).
+To filter an Entity Framework Core `DbSet`, use [ExpressionQueryBuilder\<T\>](cref:Meziantou.Framework.SimpleQueryLanguage.ExpressionQueryBuilder{T}): its handlers are expressions that the database can run. See [Database queries](05-DatabaseQueries.md).
 
 ## Next steps
 

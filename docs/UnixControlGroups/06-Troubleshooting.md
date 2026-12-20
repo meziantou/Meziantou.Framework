@@ -14,9 +14,6 @@ The library reads and writes the files of `/sys/fs/cgroup`, so the kernel report
 | `IOException` from [Delete](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Delete) | The control group still has processes or children | Kill the processes, wait for them to exit, and delete the children first |
 | `DirectoryNotFoundException` when reading | The control group no longer exists | Create it again, or drop the stale [CGroup2](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2) instance |
 
-- Reading a value of a controller that is not enabled does not throw: the value is [Unavailable](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Unavailable). See
-  [Reading values](04-ReadingValues.md).
-- A control group that no longer exists is not reported as a group without controllers: reading it throws a
-  `DirectoryNotFoundException`, so a stale instance is noticed.
-- The library supports cgroups v2 only. On a machine that still mounts cgroups v1, `/sys/fs/cgroup` does not have the
-  files the library uses.
+- Reading a value of a controller that is not enabled does not throw: the value is [Unavailable](cref:Meziantou.Framework.Unix.ControlGroups.CGroupValueState.Unavailable). See [Reading values](04-ReadingValues.md).
+- A control group that no longer exists is not reported as a group without controllers: reading it throws a `DirectoryNotFoundException`, so a stale instance is noticed.
+- The library supports cgroups v2 only. On a machine that still mounts cgroups v1, `/sys/fs/cgroup` does not have the files the library uses.

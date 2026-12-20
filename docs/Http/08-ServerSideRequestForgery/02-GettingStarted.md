@@ -11,8 +11,7 @@ The examples omit the `using` directives: they need `using Meziantou.Framework.H
 
 ## Protect an HttpClient
 
-Wrap a `SocketsHttpHandler` in a [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler), and send the requests that target
-user-supplied URLs through it:
+Wrap a `SocketsHttpHandler` in a [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler), and send the requests that target user-supplied URLs through it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryClientHandlerTests.cs;region=ServerSideRequestForgeryClientHandler_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -26,18 +25,13 @@ Assert.IsType<ServerSideRequestForgeryException>(exception.InnerException);
 ```
 <!-- endref -->
 
-- The default options block the loopback, private, link-local and reserved networks, and allow the `https` and `wss`
-  schemes only. See [Configuration](03-Configuration.md).
-- `UseProxy = false` matters: a request sent through a proxy cannot be validated, so it is rejected. `SocketsHttpHandler`
-  uses the proxy of the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` environment variables by default. See
-  [Proxies and HTTP/3](05-ProxiesAndHttp3.md).
-- The constructor configures the `SocketsHttpHandler` you pass: create one for this purpose, and do not share it with a
-  client that must reach internal hosts.
+- The default options block the loopback, private, link-local and reserved networks, and allow the `https` and `wss` schemes only. See [Configuration](03-Configuration.md).
+- `UseProxy = false` matters: a request sent through a proxy cannot be validated, so it is rejected. `SocketsHttpHandler` uses the proxy of the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` environment variables by default. See [Proxies and HTTP/3](05-ProxiesAndHttp3.md).
+- The constructor configures the `SocketsHttpHandler` you pass: create one for this purpose, and do not share it with a client that must reach internal hosts.
 
 ## Catch a rejected request
 
-A rejected connection surfaces as an `HttpRequestException` whose `InnerException` is a
-[ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException), because the runtime wraps what the connection callback throws:
+A rejected connection surfaces as an `HttpRequestException` whose `InnerException` is a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException), because the runtime wraps what the connection callback throws:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryConnectPipelineTests.cs;region=ServerSideRequestForgery_CatchRejection;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -56,13 +50,11 @@ Assert.NotNull(rejection);
 ```
 <!-- endref -->
 
-An HTTP/3 request is rejected before it reaches the `SocketsHttpHandler`, so that one arrives as a
-[ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException) directly. See [Handling rejections](04-HandlingRejections.md).
+An HTTP/3 request is rejected before it reaches the `SocketsHttpHandler`, so that one arrives as a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException) directly. See [Handling rejections](04-HandlingRejections.md).
 
 ## Configure a SocketsHttpHandler directly
 
-[ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) applies the same validation to a `SocketsHttpHandler` without the wrapping handler, and returns the
-handler:
+[ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) applies the same validation to a `SocketsHttpHandler` without the wrapping handler, and returns the handler:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryConnectPipelineTests.cs;region=ServerSideRequestForgery_ConfigureSsrf;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,11 +63,9 @@ handler.ConfigureSsrf(options);
 ```
 <!-- endref -->
 
-Prefer [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler): [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) alone does not reject the requests that may use HTTP/3,
-which are not validated at all. See [Proxies and HTTP/3](05-ProxiesAndHttp3.md).
+Prefer [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler): [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) alone does not reject the requests that may use HTTP/3, which are not validated at all. See [Proxies and HTTP/3](05-ProxiesAndHttp3.md).
 
-Both work by setting `SocketsHttpHandler.ConnectCallback`. A handler that already has a `ConnectCallback` throws an
-`InvalidOperationException`, rather than losing the callback silently.
+Both work by setting `SocketsHttpHandler.ConnectCallback`. A handler that already has a `ConnectCallback` throws an `InvalidOperationException`, rather than losing the callback silently.
 
 ## Next steps
 

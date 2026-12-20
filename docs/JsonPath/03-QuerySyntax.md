@@ -3,8 +3,7 @@ title: Query syntax
 description: Select values by member name, index, slice and wildcard, several at once, or at any depth.
 ---
 
-A query starts with `$`, the root of the document, followed by segments. Each segment applies its selectors to every
-node the previous segment selected:
+A query starts with `$`, the root of the document, followed by segments. Each segment applies its selectors to every node the previous segment selected:
 
 | Query | Selects |
 | --- | --- |
@@ -16,9 +15,7 @@ node the previous segment selected:
 | `$..name` | The `name` member of the root and of every node below it |
 | `$[?@.price < 10]` | The elements that pass a test: see [Filters](04-Filters.md) |
 
-The examples of this page use a small helper, `Select`, that returns the matches as a JSON array, like the examples
-of RFC 9535. A selector that does not apply to a node, such as an index on an object, selects nothing; see
-[Errors and evaluation modes](07-ErrorsAndEvaluationModes.md) to throw instead.
+The examples of this page use a small helper, `Select`, that returns the matches as a JSON array, like the examples of RFC 9535. A selector that does not apply to a node, such as an index on an object, selects nothing; see [Errors and evaluation modes](07-ErrorsAndEvaluationModes.md) to throw instead.
 
 ## Select a member by name
 
@@ -39,10 +36,8 @@ Assert.Equal("[]", Select("$.phone"));
 ```
 <!-- endref -->
 
-- The dot notation, `.name`, accepts names made of letters, digits and `_` that do not start with a digit (non-ASCII
-  letters are allowed too).
-- The bracket notation, `['name']` or `["name"]`, accepts any name. Escape the quote and the backslash with a
-  backslash: `['it\'s']`.
+- The dot notation, `.name`, accepts names made of letters, digits and `_` that do not start with a digit (non-ASCII letters are allowed too).
+- The bracket notation, `['name']` or `["name"]`, accepts any name. Escape the quote and the backslash with a backslash: `['it\'s']`.
 - Names are case-sensitive, regardless of the lookup options of a `JsonObject`.
 
 ## Select every child
@@ -104,15 +99,13 @@ Assert.Equal("[5,4,3,2,1,0]", Select("$[::-1]"));
 ```
 <!-- endref -->
 
-- Each part is optional: `start` defaults to the first element, `end` to the end of the array, `step` to 1. With a
-  negative step, the defaults are reversed: `[::-1]` walks the whole array backward.
+- Each part is optional: `start` defaults to the first element, `end` to the end of the array, `step` to 1. With a negative step, the defaults are reversed: `[::-1]` walks the whole array backward.
 - Negative `start` and `end` count from the end, like indexes.
 - Bounds outside the array are clamped, so a slice never fails. A step of 0 selects nothing.
 
 ## Use several selectors at once
 
-Separate selectors with commas inside the brackets. The result has the matches of the first selector, then those of
-the second, and so on:
+Separate selectors with commas inside the brackets. The result has the matches of the first selector, then those of the second, and so on:
 
 <!-- ref:../../tests/Meziantou.Framework.JsonPath.Tests/JsonPathEvaluateTests.cs;region=JsonPath_MultipleSelectors;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -154,10 +147,8 @@ Assert.Equal("""[{"price":8},{"price":5}]""", Select("$..[0]"));
 
 - `$..name`, `$..*`, `$..[0]` and `$..[?...]` are all valid: `..` takes any selector, or several in brackets.
 - A parent comes before its children in the result.
-- `..` visits the whole document below the node. On a large document, prefer a precise path when you know where the
-  values are.
+- `..` visits the whole document below the node. On a large document, prefer a precise path when you know where the values are.
 
 ## Blank space
 
-Spaces, tabs and line breaks are allowed between segments and around the operators of a filter
-(`$ .store [?@.price < 10]`), but not at the start or the end of the query: [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) rejects `" $.a"`.
+Spaces, tabs and line breaks are allowed between segments and around the operators of a filter (`$ .store [?@.price < 10]`), but not at the start or the end of the query: [Parse](cref:Meziantou.Framework.Json.JsonPath.Parse) rejects `" $.a"`.

@@ -3,8 +3,7 @@ title: Command-line tool
 description: Render template files from the command line, to the console or to files, with arguments, glob patterns and the default or T4 delimiters.
 ---
 
-`Meziantou.Framework.Templating.Tool` renders template files without writing code: use it in scripts and builds to
-generate source code or configuration files.
+`Meziantou.Framework.Templating.Tool` renders template files without writing code: use it in scripts and builds to generate source code or configuration files.
 
 The [command reference](11-CommandReference.md) lists every option of the tool.
 
@@ -28,13 +27,11 @@ Add `--output` to write it to a file instead. The folder of the file is created 
 Meziantou.Framework.Templating.Tool --input template.txt --output generated/result.txt
 ```
 
-The template uses the [syntax](03-TemplateSyntax.md) of the library. `--root-directory` sets the folder that relative
-input paths are read from; by default, the current folder.
+The template uses the [syntax](03-TemplateSyntax.md) of the library. `--root-directory` sets the folder that relative input paths are read from; by default, the current folder.
 
 ## Generate a file next to the template
 
-A template can name the extension of the file it generates. Here, the `outputextension` directive asks for a `.g.cs`
-file:
+A template can name the extension of the file it generates. Here, the `outputextension` directive asks for a `.g.cs` file:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tool.Tests/Examples/Weekdays.template;format=md-fenced-code-block;language=text -->
 ```text
@@ -55,8 +52,7 @@ public static class Weekdays
 Meziantou.Framework.Templating.Tool --input Weekdays.template
 ```
 
-The tool writes `Weekdays.g.cs` in the folder of the template. Its name is the name of the template with the extension
-replaced:
+The tool writes `Weekdays.g.cs` in the folder of the template. Its name is the name of the template with the extension replaced:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tool.Tests/Examples/Weekdays.g.cs;format=md-fenced-code-block;language=csharp -->
 ```csharp
@@ -76,13 +72,11 @@ public static class Weekdays
 ```
 <!-- endref -->
 
-The lines that only hold a directive or a statement block leave no empty line; see
-[Line breaks](03-TemplateSyntax.md#line-breaks). `--output` takes precedence over the directive.
+The lines that only hold a directive or a statement block leave no empty line; see [Line breaks](03-TemplateSyntax.md#line-breaks). `--output` takes precedence over the directive.
 
 ## Pass arguments
 
-The template receives values through [arguments](04-PassingArguments.md). `--arg name=value` passes a string; repeat it
-for each argument. `--arguments-file` reads the arguments from the properties of a JSON object:
+The template receives values through [arguments](04-PassingArguments.md). `--arg name=value` passes a string; repeat it for each argument. `--arguments-file` reads the arguments from the properties of a JSON object:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tool.Tests/Examples/Release.json;format=md-fenced-code-block;language=json -->
 ```json
@@ -131,46 +125,32 @@ The type of an argument comes from its JSON value:
 | `null` | `object` |
 | object, array | `System.Text.Json.JsonElement` |
 
-`--arg` values come after the file: an `--arg` replaces the property of the same name, and the last `--arg` of a name
-wins. A name must be a valid C# identifier and not a C# keyword, because it becomes the name of a parameter. The JSON
-file can contain comments and trailing commas.
+`--arg` values come after the file: an `--arg` replaces the property of the same name, and the last `--arg` of a name wins. A name must be a valid C# identifier and not a C# keyword, because it becomes the name of a parameter. The JSON file can contain comments and trailing commas.
 
 Every template of the run receives every argument, and ignores the ones it does not use.
 
 ## Render several templates
 
-Repeat `--input`, or pass a glob pattern, to render several templates in one run. This is faster than one run per
-template, and the templates are compiled in parallel:
+Repeat `--input`, or pass a glob pattern, to render several templates in one run. This is faster than one run per template, and the templates are compiled in parallel:
 
 ```bash
 Meziantou.Framework.Templating.Tool --input "templates/**/*.tt" --output-directory generated --output-extension .txt
 ```
 
-The patterns use the syntax of MSBuild: `*` and `?` match a part of a name, `**` matches any number of folders, and
-both `/` and `\` separate folders. A value that names an existing file is that file, even when it contains `*` or `?`.
-A template matched by several values is rendered once.
+The patterns use the syntax of MSBuild: `*` and `?` match a part of a name, `**` matches any number of folders, and both `/` and `\` separate folders. A value that names an existing file is that file, even when it contains `*` or `?`. A template matched by several values is rendered once.
 
-Each template generates its own file, so the standard output cannot be used. The name of the file is the name of the
-template with the extension of its output directive, or `--output-extension` when it has none. A template without a
-directive and without `--output-extension` is an error. The file is written:
+Each template generates its own file, so the standard output cannot be used. The name of the file is the name of the template with the extension of its output directive, or `--output-extension` when it has none. A template without a directive and without `--output-extension` is an error. The file is written:
 
-- in `--output-directory`, when you set it. A template matched by a glob pattern keeps its path relative to the part
-  of the pattern before the first wildcard: with `templates/**/*.tt`, `templates/emails/welcome.tt` generates
-  `generated/emails/welcome.txt`. A template passed by its path is written at the root of the folder.
+- in `--output-directory`, when you set it. A template matched by a glob pattern keeps its path relative to the part of the pattern before the first wildcard: with `templates/**/*.tt`, `templates/emails/welcome.tt` generates `generated/emails/welcome.txt`. A template passed by its path is written at the root of the folder.
 - next to the template otherwise.
 
-A glob pattern always follows these rules, even when it matches a single template. `--output` names the file of a single
-template, so it cannot be used with several templates.
+A glob pattern always follows these rules, even when it matches a single template. `--output` names the file of a single template, so it cannot be used with several templates.
 
-Before it renders anything, the tool checks the inputs: a pattern that matches no file, a template whose output file is
-unknown, two templates that generate the same file, and a generated file that would replace its template are reported,
-and no file is written. A template that fails to compile or to run does not stop the others: the tool renders them and
-exits with code 1.
+Before it renders anything, the tool checks the inputs: a pattern that matches no file, a template whose output file is unknown, two templates that generate the same file, and a generated file that would replace its template are reported, and no file is written. A template that fails to compile or to run does not stop the others: the tool renders them and exits with code 1.
 
 ## Use T4-style templates
 
-The tool also reads templates written with the delimiters of T4, `<#` and `#>`, and the `output` directive of T4. It
-detects them when the file contains a complete `<# … #>` block and no `<%`:
+The tool also reads templates written with the delimiters of T4, `<#` and `#>`, and the `output` directive of T4. It detects them when the file contains a complete `<# … #>` block and no `<%`:
 
 <!-- ref:../../tests/Meziantou.Framework.Templating.Tool.Tests/Examples/Greeting.tt;format=md-fenced-code-block;language=text -->
 ```text
@@ -190,9 +170,7 @@ Hello Grace!
 ```
 <!-- endref -->
 
-Only the delimiters and the `extension` of the `output` directive come from T4: the code blocks and the other
-directives follow the syntax of the library. The T4 `import`, `assembly` and `template` directives are ignored; use
-`<#@ using Namespace #>` and `<#@ reference path #>` instead. `include` adds a C# file, not a template.
+Only the delimiters and the `extension` of the `output` directive come from T4: the code blocks and the other directives follow the syntax of the library. The T4 `import`, `assembly` and `template` directives are ignored; use `<#@ using Namespace #>` and `<#@ reference path #>` instead. `include` adds a C# file, not a template.
 
 ## Choose other delimiters
 
@@ -202,8 +180,7 @@ directives follow the syntax of the library. The T4 `import`, `assembly` and `te
 Meziantou.Framework.Templating.Tool --input template.txt --start-code-block-delimiter "{{" --end-code-block-delimiter "}}"
 ```
 
-Pass both, unless you choose one of the known pairs: `--start-code-block-delimiter "<#"` alone implies `#>`, and
-`<%` implies `%>`.
+Pass both, unless you choose one of the known pairs: `--start-code-block-delimiter "<#"` alone implies `#>`, and `<%` implies `%>`.
 
 ## Options
 
@@ -228,8 +205,6 @@ Pass both, unless you choose one of the known pairs: `--start-code-block-delimit
 The tool exits with code 0 when it succeeds, and 1 when it fails, with a message on the standard error:
 
 - a missing input file, an empty delimiter, a single unknown delimiter, an unknown line ending or encoding;
-- an invalid argument or arguments file, or a problem with the inputs of a run of several templates (see
-  [Render several templates](#render-several-templates));
+- an invalid argument or arguments file, or a problem with the inputs of a run of several templates (see [Render several templates](#render-several-templates));
 - a compilation error of the template, reported with the path of the template, the line and the column of the error;
-- an exception thrown by the code of the template, reported as `path(line,column): error: message`, at the position of
-  the code that threw it.
+- an exception thrown by the code of the template, reported as `path(line,column): error: message`, at the position of the code that threw it.

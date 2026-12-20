@@ -27,12 +27,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[TomlSerializerOptions](cref:Meziantou.Framework.Toml.TomlSerializerOptions) is an immutable record: use a `with` expression to derive an instance from another one. It
-caches the metadata of your types on first use, so create an instance once, for example in a `static readonly` field,
-and reuse it.
+[TomlSerializerOptions](cref:Meziantou.Framework.Toml.TomlSerializerOptions) is an immutable record: use a `with` expression to derive an instance from another one. It caches the metadata of your types on first use, so create an instance once, for example in a `static readonly` field, and reuse it.
 
-With the source generator, set the options with [\[TomlSourceGenerationOptions\]](cref:Meziantou.Framework.Toml.Serialization.TomlSourceGenerationOptionsAttribute) on the context instead: see
-[Source generation](../05-SourceGeneration.md#set-the-options).
+With the source generator, set the options with [\[TomlSourceGenerationOptions\]](cref:Meziantou.Framework.Toml.Serialization.TomlSourceGenerationOptionsAttribute) on the context instead: see [Source generation](../05-SourceGeneration.md#set-the-options).
 
 ## Name the keys
 
@@ -42,9 +39,7 @@ With the source generator, set the options with [\[TomlSourceGenerationOptions\]
 | [DictionaryKeyPolicy](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DictionaryKeyPolicy) | `null` | Converts dictionary keys when they are written. |
 | [PropertyNameCaseInsensitive](cref:Meziantou.Framework.Toml.TomlSerializerOptions.PropertyNameCaseInsensitive) | `false` | Matches keys to members ignoring case when reading. |
 
-The naming policies are [TomlNamingPolicy.CamelCase](cref:Meziantou.Framework.Toml.TomlNamingPolicy.CamelCase), [PascalCase](cref:Meziantou.Framework.Toml.TomlNamingPolicy.PascalCase), [SnakeCaseLower](cref:Meziantou.Framework.Toml.TomlNamingPolicy.SnakeCaseLower), [SnakeCaseUpper](cref:Meziantou.Framework.Toml.TomlNamingPolicy.SnakeCaseUpper),
-[KebabCaseLower](cref:Meziantou.Framework.Toml.TomlNamingPolicy.KebabCaseLower) and [KebabCaseUpper](cref:Meziantou.Framework.Toml.TomlNamingPolicy.KebabCaseUpper). To write your own, derive from [TomlNamingPolicy](cref:Meziantou.Framework.Toml.TomlNamingPolicy). [\[TomlPropertyName\]](cref:Meziantou.Framework.Toml.Serialization.TomlPropertyNameAttribute) sets
-the key of one member and wins over the policy.
+The naming policies are [TomlNamingPolicy.CamelCase](cref:Meziantou.Framework.Toml.TomlNamingPolicy.CamelCase), [PascalCase](cref:Meziantou.Framework.Toml.TomlNamingPolicy.PascalCase), [SnakeCaseLower](cref:Meziantou.Framework.Toml.TomlNamingPolicy.SnakeCaseLower), [SnakeCaseUpper](cref:Meziantou.Framework.Toml.TomlNamingPolicy.SnakeCaseUpper), [KebabCaseLower](cref:Meziantou.Framework.Toml.TomlNamingPolicy.KebabCaseLower) and [KebabCaseUpper](cref:Meziantou.Framework.Toml.TomlNamingPolicy.KebabCaseUpper). To write your own, derive from [TomlNamingPolicy](cref:Meziantou.Framework.Toml.TomlNamingPolicy). [\[TomlPropertyName\]](cref:Meziantou.Framework.Toml.Serialization.TomlPropertyNameAttribute) sets the key of one member and wins over the policy.
 
 ## Choose what is written
 
@@ -55,8 +50,7 @@ the key of one member and wins over the policy.
 | [IgnoreReadOnlyProperties](cref:Meziantou.Framework.Toml.TomlSerializerOptions.IgnoreReadOnlyProperties) | `false` | Skips properties without a public setter when writing. An `init` property is not read-only. |
 | [IgnoreReadOnlyFields](cref:Meziantou.Framework.Toml.TomlSerializerOptions.IgnoreReadOnlyFields) | `false` | Skips `readonly` fields when writing. |
 
-TOML has no null: a `null` member that is not skipped throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException). `[TomlIgnore(Condition = ...)]`
-overrides [DefaultIgnoreCondition](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DefaultIgnoreCondition) for one member, including with [Never](cref:Meziantou.Framework.Toml.TomlInlineTablePolicy.Never).
+TOML has no null: a `null` member that is not skipped throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException). `[TomlIgnore(Condition = ...)]` overrides [DefaultIgnoreCondition](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DefaultIgnoreCondition) for one member, including with [Never](cref:Meziantou.Framework.Toml.TomlInlineTablePolicy.Never).
 
 ## Choose how strict reading is
 
@@ -70,12 +64,9 @@ overrides [DefaultIgnoreCondition](cref:Meziantou.Framework.Toml.TomlSerializerO
 | [MaxInputLength](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxInputLength) | `0` (no limit) | Maximum length of the input: characters for a string or a `TextReader`, bytes for a `Stream`. |
 | [MaxDepth](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxDepth) | `0` (64) | Maximum nesting depth of tables and arrays. |
 
-[RespectNullableAnnotations](cref:Meziantou.Framework.Toml.TomlSerializerOptions.RespectNullableAnnotations) applies before [DefaultIgnoreCondition](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DefaultIgnoreCondition): a `null` in a non-nullable member throws instead of
-being skipped, unless the member itself has `[TomlIgnore(Condition = TomlIgnoreCondition.WhenWritingNull)]` or
-[WhenWritingDefault](cref:Meziantou.Framework.Toml.TomlIgnoreCondition.WhenWritingDefault).
+[RespectNullableAnnotations](cref:Meziantou.Framework.Toml.TomlSerializerOptions.RespectNullableAnnotations) applies before [DefaultIgnoreCondition](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DefaultIgnoreCondition): a `null` in a non-nullable member throws instead of being skipped, unless the member itself has `[TomlIgnore(Condition = TomlIgnoreCondition.WhenWritingNull)]` or [WhenWritingDefault](cref:Meziantou.Framework.Toml.TomlIgnoreCondition.WhenWritingDefault).
 
-For the limits to set for files you don't trust, see
-[Handling errors](07-ErrorHandling.md#read-untrusted-input).
+For the limits to set for files you don't trust, see [Handling errors](07-ErrorHandling.md#read-untrusted-input).
 
 ## Layout of the output
 
@@ -91,8 +82,7 @@ For the limits to set for files you don't trust, see
 
 Declaration order lists the members of the base types first, then, in each type, the fields and then the properties.
 
-[DottedKeyHandling](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DottedKeyHandling) does not change reading: with [Expand](cref:Meziantou.Framework.Toml.TomlDottedKeyHandling.Expand), the keys are read back as nested tables, so such a model does
-not round-trip. The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) are always written as they are.
+[DottedKeyHandling](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DottedKeyHandling) does not change reading: with [Expand](cref:Meziantou.Framework.Toml.TomlDottedKeyHandling.Expand), the keys are read back as nested tables, so such a model does not round-trip. The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) are always written as they are.
 
 ### String styles
 
@@ -100,8 +90,7 @@ not round-trip. The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.To
 
 - [DefaultStyle](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.DefaultStyle): [Basic](cref:Meziantou.Framework.Toml.TomlStringStyle.Basic) (`"text"`, the default), [Literal](cref:Meziantou.Framework.Toml.TomlDottedKeyHandling.Literal) (`'text'`), [MultilineBasic](cref:Meziantou.Framework.Toml.TomlStringStyle.MultilineBasic) or [MultilineLiteral](cref:Meziantou.Framework.Toml.TomlStringStyle.MultilineLiteral).
 - [PreferLiteralWhenNoEscapes](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.PreferLiteralWhenNoEscapes): writes a literal string when the value needs no escape.
-- [AllowHexEscapes](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.AllowHexEscapes): escapes control characters with the TOML 1.1 `\e` and `\xHH` instead of `\uXXXX`. TOML 1.0
-  readers reject them; see [TOML 1.0 and 1.1](../03-TomlVersions.md#write-the-toml-11-escapes).
+- [AllowHexEscapes](cref:Meziantou.Framework.Toml.TomlStringStylePreferences.AllowHexEscapes): escapes control characters with the TOML 1.1 `\e` and `\xHH` instead of `\uXXXX`. TOML 1.0 readers reject them; see [TOML 1.0 and 1.1](../03-TomlVersions.md#write-the-toml-11-escapes).
 
 ### Formatting attributes
 
@@ -168,5 +157,4 @@ Assert.Equal("""
 | [MetadataStore](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MetadataStore) | `null` | Keeps the comments, the blank lines and the source locations of what is read, and writes the comments and the blank lines back. See [Document model](../07-DocumentModel.md#comments-and-source-locations). |
 | [SourceName](cref:Meziantou.Framework.Toml.TomlSerializerOptions.SourceName) | `null` | The file name shown in the [TomlException](cref:Meziantou.Framework.Toml.TomlException) messages. |
 
-`options.GetTypeInfo<T>()` returns the metadata the options resolve for a type, from the converters, the
-[TypeInfoResolver](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TypeInfoResolver), the built-in types or reflection. [TryGetTypeInfo\<T\>()](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TryGetTypeInfo) returns `false` when there is none.
+`options.GetTypeInfo<T>()` returns the metadata the options resolve for a type, from the converters, the [TypeInfoResolver](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TypeInfoResolver), the built-in types or reflection. [TryGetTypeInfo\<T\>()](cref:Meziantou.Framework.Toml.TomlSerializerOptions.TryGetTypeInfo) returns `false` when there is none.

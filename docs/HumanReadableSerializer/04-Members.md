@@ -58,9 +58,7 @@ Assert.Equal("""
 | `[HumanReadableDefaultValue(value)]` | Sets the default value used by the [WhenWritingDefault](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefault) conditions |
 | `[HumanReadableConverter(typeof(MyConverter))]` | Writes the member, or every value of the type, with a converter. See [Converters](05-Converters.md) |
 
-By default, the serializer writes the public properties that have a public getter. It skips fields unless
-[IncludeFields](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeFields) is `true` (public fields only), and members marked `[Obsolete]` unless [IncludeObsoleteMembers](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeObsoleteMembers) is
-`true`.
+By default, the serializer writes the public properties that have a public getter. It skips fields unless [IncludeFields](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeFields) is `true` (public fields only), and members marked `[Obsolete]` unless [IncludeObsoleteMembers](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.IncludeObsoleteMembers) is `true`.
 
 ## Skip default and empty values
 
@@ -89,9 +87,7 @@ Assert.Equal("Name: Ada", HumanReadableSerializer.Serialize(user, options));
 | [WhenWritingDefaultOrEmptyCollection](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.WhenWritingDefaultOrEmptyCollection) | The value is the default or an empty collection |
 | [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom) | [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) returns `true` |
 
-With [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom), [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) is a `Func<HumanReadableIgnoreData, bool>` that receives the [Value](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Value) of the member,
-and the [Exception](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Exception) thrown by its getter, if any. Use it with [AddAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddAttribute) (below), as an attribute argument cannot
-be a lambda.
+With [Custom](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition.Custom), [CustomCondition](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreAttribute.CustomCondition) is a `Func<HumanReadableIgnoreData, bool>` that receives the [Value](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Value) of the member, and the [Exception](cref:Meziantou.Framework.HumanReadable.HumanReadableIgnoreData.Exception) thrown by its getter, if any. Use it with [AddAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddAttribute) (below), as an attribute argument cannot be a lambda.
 
 ## Configure types you do not own
 
@@ -112,23 +108,16 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- `IgnoreMember<T>(x => x.Member)` skips a member; `x => new { x.A, x.B }` skips several. Overloads take the member
-  names, a `Type`, a `PropertyInfo` or a `FieldInfo`.
-- `AddAttribute(type, memberName, attribute)` adds any attribute to a member, and `AddAttribute<T>(x => x.Member,
-  attribute)` does the same with an expression. `AddAttribute(type, attribute)` adds an attribute, such as a converter,
-  to a type.
-- [AddPropertyAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddPropertyAttribute), [AddFieldAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFieldAttribute) and [AddTypeAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddTypeAttribute) add an attribute to every property, field or type
-  that matches a condition.
-- [IgnoreMembersWithType\<T\>()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersWithType) skips every member of type `T`, for instance a `CancellationToken` or a service
-  reference.
+- `IgnoreMember<T>(x => x.Member)` skips a member; `x => new { x.A, x.B }` skips several. Overloads take the member names, a `Type`, a `PropertyInfo` or a `FieldInfo`.
+- `AddAttribute(type, memberName, attribute)` adds any attribute to a member, and `AddAttribute<T>(x => x.Member, attribute)` does the same with an expression. `AddAttribute(type, attribute)` adds an attribute, such as a converter, to a type.
+- [AddPropertyAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddPropertyAttribute), [AddFieldAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddFieldAttribute) and [AddTypeAttribute](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.AddTypeAttribute) add an attribute to every property, field or type that matches a condition.
+- [IgnoreMembersWithType\<T\>()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersWithType) skips every member of type `T`, for instance a `CancellationToken` or a service reference.
 
 The attributes added by the options take precedence over the attributes declared in the code.
 
 ## Members that throw
 
-By default, an exception thrown by a getter stops the serialization. [IgnoreMembersThatThrow()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) skips the members whose
-getter throws, and [IgnoreMembersThatThrow\<TException\>()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) only those that throw a given exception type, such as
-`NotSupportedException`.
+By default, an exception thrown by a getter stops the serialization. [IgnoreMembersThatThrow()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) skips the members whose getter throws, and [IgnoreMembersThatThrow\<TException\>()](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMembersThatThrow) only those that throw a given exception type, such as `NotSupportedException`.
 
 ## Order members and dictionary keys
 
@@ -157,10 +146,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- [PropertyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.PropertyOrder) sorts the members by name. Without it, the members are written in the order that reflection returns
-  them, which is the declaration order on recent versions of .NET. Members with [\[HumanReadablePropertyOrder\]](cref:Meziantou.Framework.HumanReadable.HumanReadablePropertyOrderAttribute) still come
-  first.
-- [DictionaryKeyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.DictionaryKeyOrder) sorts the keys of dictionaries. Without it, the keys are written in enumeration order, except
-  for the unordered collections listed in [Output format](03-OutputFormat.md#dictionaries-and-sets).
+- [PropertyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.PropertyOrder) sorts the members by name. Without it, the members are written in the order that reflection returns them, which is the declaration order on recent versions of .NET. Members with [\[HumanReadablePropertyOrder\]](cref:Meziantou.Framework.HumanReadable.HumanReadablePropertyOrderAttribute) still come first.
+- [DictionaryKeyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.DictionaryKeyOrder) sorts the keys of dictionaries. Without it, the keys are written in enumeration order, except for the unordered collections listed in [Output format](03-OutputFormat.md#dictionaries-and-sets).
 
 Sort both with `StringComparer.Ordinal` when the text must be the same on every runtime, as in snapshot tests.

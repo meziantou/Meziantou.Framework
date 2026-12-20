@@ -3,11 +3,7 @@ title: Resources
 description: Give .NET objects to the components as resources, and release them when the components drop them.
 ---
 
-A resource is an object that a component holds through handles: `own<T>` owns it, `borrow<T>` lends it for the time of
-a call. A resource of the host is a .NET object, its representation. Create its type with
-[ComponentResourceType](cref:Meziantou.Framework.WasmEngine.Components.ComponentResourceType), give the type to the
-import of the resource type, and wrap the objects in a
-[ComponentResource](cref:Meziantou.Framework.WasmEngine.Components.ComponentResource):
+A resource is an object that a component holds through handles: `own<T>` owns it, `borrow<T>` lends it for the time of a call. A resource of the host is a .NET object, its representation. Create its type with [ComponentResourceType](cref:Meziantou.Framework.WasmEngine.Components.ComponentResourceType), give the type to the import of the resource type, and wrap the objects in a [ComponentResource](cref:Meziantou.Framework.WasmEngine.Components.ComponentResource):
 
 <!-- ref:../../../tests/Meziantou.Framework.WasmEngine.Tests/WasmComponentTests.cs;region=Component_Resources;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,13 +59,8 @@ Assert.Equal(1, dropped);
 ```
 <!-- endref -->
 
-- The functions of a resource are the imports named `[constructor]T`, `[method]T.name` and `[static]T.name`. The
-  first parameter of a method is the `borrow<T>` of the resource.
-- [AsResource](cref:Meziantou.Framework.WasmEngine.Components.ComponentValue.AsResource) returns the resource of a
-  handle, and [Representation](cref:Meziantou.Framework.WasmEngine.Components.ComponentResource.Representation) its
-  object.
-- The destructor of the type runs when the component drops the last owning handle of a resource: release its objects
-  there, such as files or connections.
+- The functions of a resource are the imports named `[constructor]T`, `[method]T.name` and `[static]T.name`. The first parameter of a method is the `borrow<T>` of the resource.
+- [AsResource](cref:Meziantou.Framework.WasmEngine.Components.ComponentValue.AsResource) returns the resource of a handle, and [Representation](cref:Meziantou.Framework.WasmEngine.Components.ComponentResource.Representation) its object.
+- The destructor of the type runs when the component drops the last owning handle of a resource: release its objects there, such as files or connections.
 
-The resources that a component defines (`(resource (rep i32))`) are given to the host as their handles: the host
-gives them back to the functions of the component, which can drop them.
+The resources that a component defines (`(resource (rep i32))`) are given to the host as their handles: the host gives them back to the functions of the component, which can drop them.

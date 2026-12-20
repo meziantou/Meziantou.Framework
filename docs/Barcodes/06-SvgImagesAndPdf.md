@@ -5,9 +5,7 @@ description: Render QR codes and barcodes as SVG documents, PNG or other images,
 
 ## One drawing for every format
 
-Every renderer draws the same drawing: a vector scene of
-[Meziantou.Framework.VectorGraphics](../VectorGraphics/01-Introduction.md). [CreateScene](cref:Meziantou.Framework.Barcodes.QRCodeRenderer.CreateScene) lays out the symbol once,
-with its quiet zone, its modules, its logo and its text, and each format draws that scene:
+Every renderer draws the same drawing: a vector scene of [Meziantou.Framework.VectorGraphics](../VectorGraphics/01-Introduction.md). [CreateScene](cref:Meziantou.Framework.Barcodes.QRCodeRenderer.CreateScene) lays out the symbol once, with its quiet zone, its modules, its logo and its text, and each format draws that scene:
 
 | Format | Method | Package |
 | --- | --- | --- |
@@ -16,8 +14,7 @@ with its quiet zone, its modules, its logo and its text, and each format draws t
 | PDF | [ToPdf](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfRenderer.ToPdf) | `Meziantou.Framework.Pdf.VectorGraphics` |
 | Anything else | [CreateScene](cref:Meziantou.Framework.Barcodes.QRCodeRenderer.CreateScene) | `Meziantou.Framework.Barcodes` |
 
-The options are the same for every format: one options class for each kind of symbol. A logo or a line of text is
-drawn in every format, at the same place.
+The options are the same for every format: one options class for each kind of symbol. A logo or a line of text is drawn in every format, at the same place.
 
 ## Render as SVG
 
@@ -59,17 +56,13 @@ Assert.Contains("viewBox=\"0 0 286 80\"", barcodeSvg);
 ```
 <!-- endref -->
 
-- The document has a `viewBox`, and a size in CSS pixels. The sizes of the options set the proportions and the units
-  of the coordinates.
+- The document has a `viewBox`, and a size in CSS pixels. The sizes of the options set the proportions and the units of the coordinates.
 - The dark modules are one path, drawn on a rectangle of the light color.
-- The second parameter takes the options of the SVG writer
-  ([SvgRenderOptions](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions)): set [IncludeNamespace](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.IncludeNamespace) to `false` for an SVG inlined in
-  HTML, or [EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts) to embed the font of the text.
+- The second parameter takes the options of the SVG writer ([SvgRenderOptions](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions)): set [IncludeNamespace](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.IncludeNamespace) to `false` for an SVG inlined in HTML, or [EmbedFonts](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.EmbedFonts) to embed the font of the text.
 
 ## Render as PNG and other images
 
-[ToImage](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.ToImage) of `Meziantou.Framework.Imaging.Barcodes` draws the scene as an image, which you save as PNG, WebP, JPEG or
-any format of `Meziantou.Framework.Imaging`. The sizes are in pixels, times the [Scale](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.Scale) of the image options:
+[ToImage](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.ToImage) of `Meziantou.Framework.Imaging.Barcodes` draws the scene as an image, which you save as PNG, WebP, JPEG or any format of `Meziantou.Framework.Imaging`. The sizes are in pixels, times the [Scale](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions.Scale) of the image options:
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodePngRendererTests.cs;region=QRCode_ToPng;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -107,13 +100,11 @@ Assert.Equal(160, barcodeImage.Height); // 80 units high, at 2 pixels per unit
 ```
 <!-- endref -->
 
-With the default [SnapToPixels](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.SnapToPixels), the modules are whole pixels: the image has the two colors of the options, with no
-antialiasing at the edges. To draw the code on an existing image, see [Images](08-Images.md).
+With the default [SnapToPixels](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.SnapToPixels), the modules are whole pixels: the image has the two colors of the options, with no antialiasing at the edges. To draw the code on an existing image, see [Images](08-Images.md).
 
 ## Render as PDF
 
-The scene is a vector drawing: [ToPdf](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfRenderer.ToPdf) of `Meziantou.Framework.Pdf.VectorGraphics` writes it in a PDF document, where
-the bars stay vectors and print sharply at any size. The fonts of the text are embedded:
+The scene is a vector drawing: [ToPdf](cref:Meziantou.Framework.Pdf.VectorGraphics.ScenePdfRenderer.ToPdf) of `Meziantou.Framework.Pdf.VectorGraphics` writes it in a PDF document, where the bars stay vectors and print sharply at any size. The fonts of the text are embedded:
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeSvgRendererTests.cs;region=Barcode_ToPdf;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -158,9 +149,7 @@ Scanners need a quiet zone: reduce it only when the code is already surrounded b
 
 ## Colors
 
-The paints are those of `Meziantou.Framework.VectorGraphics`:
-[SceneColor](cref:Meziantou.Framework.VectorGraphics.SceneColor) converts to a paint, and
-[SceneColor.Parse](cref:Meziantou.Framework.VectorGraphics.SceneColor.Parse) reads the CSS forms (`#rrggbb`, `rgb()`, `hsl()`, the color names...):
+The paints are those of `Meziantou.Framework.VectorGraphics`: [SceneColor](cref:Meziantou.Framework.VectorGraphics.SceneColor) converts to a paint, and [SceneColor.Parse](cref:Meziantou.Framework.VectorGraphics.SceneColor.Parse) reads the CSS forms (`#rrggbb`, `rgb()`, `hsl()`, the color names...):
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodePngRendererTests.cs;region=QRCode_Colors;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -180,18 +169,11 @@ using var image = qrCode.ToImage(options);
 
 ![A dark blue QR code on a light blue background](images/Colors.png)
 
-Keep a strong contrast, with dark modules on a light background: many scanners do not read light modules on a dark
-background. A gradient is in the coordinates of the scene, where (0, 0) is the top-left corner of the quiet zone: see
-[Images](08-Images.md) for an example. The dark modules are painted over the background, so a translucent dark paint
-shows the light paint through it.
+Keep a strong contrast, with dark modules on a light background: many scanners do not read light modules on a dark background. A gradient is in the coordinates of the scene, where (0, 0) is the top-left corner of the quiet zone: see [Images](08-Images.md) for an example. The dark modules are painted over the background, so a translucent dark paint shows the light paint through it.
 
 ## Add a logo
 
-[Logo](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.Logo) draws an image in the middle of a QR code, in every format. The
-[BarcodeLogo](cref:Meziantou.Framework.Barcodes.BarcodeLogo) takes the bytes of a PNG, JPEG, GIF or WebP file: the SVG embeds them as a data URI,
-and the image and PDF renderers decode them. The image keeps its proportions, centered in a square of [SizePercent](cref:Meziantou.Framework.Barcodes.BarcodeLogo.SizePercent)
-of the side of the code (20 by default). The modules under the logo are not drawn, so the logo sits on a clean area
-instead of over half-visible modules:
+[Logo](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.Logo) draws an image in the middle of a QR code, in every format. The [BarcodeLogo](cref:Meziantou.Framework.Barcodes.BarcodeLogo) takes the bytes of a PNG, JPEG, GIF or WebP file: the SVG embeds them as a data URI, and the image and PDF renderers decode them. The image keeps its proportions, centered in a square of [SizePercent](cref:Meziantou.Framework.Barcodes.BarcodeLogo.SizePercent) of the side of the code (20 by default). The modules under the logo are not drawn, so the logo sits on a clean area instead of over half-visible modules:
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeSvgRendererTests.cs;region=QRCode_Logo;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -221,42 +203,24 @@ using var image = qrCode.ToImage(options);
 
 ![A QR code with a blue disc in its middle, on a square of light modules](images/QRCodeLogo.png)
 
-The cleared area is the smallest rectangle of whole modules around the logo, grown by
-[MarginModules](cref:Meziantou.Framework.Barcodes.BarcodeLogo.MarginModules) on each side (0 by default). A wide or tall logo clears only the band
-of its square it covers, except an image with Exif metadata, whose orientation can turn it in a viewer. The scanner recovers its modules with the
-error correction, so rendering checks that it can, and throws an `ArgumentOutOfRangeException` when:
+The cleared area is the smallest rectangle of whole modules around the logo, grown by [MarginModules](cref:Meziantou.Framework.Barcodes.BarcodeLogo.MarginModules) on each side (0 by default). A wide or tall logo clears only the band of its square it covers, except an image with Exif metadata, whose orientation can turn it in a viewer. The scanner recovers its modules with the error correction, so rendering checks that it can, and throws an `ArgumentOutOfRangeException` when:
 
-- the area covers a finder pattern, a timing pattern, the format information or the version information, which locate
-  and describe the code: the logo is too large for a small code;
-- an error correction block of the code has more codewords in the area than its level recovers. The logo can make
-  any module of the area read wrong, so every codeword with a module in the area counts as an error. Level L recovers
-  about 7% of the codewords, M 15%, Q 25% and H 30%, minus a few codewords in the smallest codes.
+- the area covers a finder pattern, a timing pattern, the format information or the version information, which locate and describe the code: the logo is too large for a small code;
+- an error correction block of the code has more codewords in the area than its level recovers. The logo can make any module of the area read wrong, so every codeword with a module in the area counts as an error. Level L recovers about 7% of the codewords, M 15%, Q 25% and H 30%, minus a few codewords in the smallest codes.
 
-For example, for 120 characters (versions 6 to 11) and a margin of 1 module, the largest logo accepted among 10, 15, 20,
-25 and 30 percent:
+For example, for 120 characters (versions 6 to 11) and a margin of 1 module, the largest logo accepted among 10, 15, 20, 25 and 30 percent:
 
 | Level | L | M | Q | H |
 | --- | --- | --- | --- | --- |
 | Largest [SizePercent](cref:Meziantou.Framework.Barcodes.BarcodeLogo.SizePercent) | 10 | 20 | 30 | 30 |
 
-Create the code with [ErrorCorrectionLevel.H](cref:Meziantou.Framework.Barcodes.ErrorCorrectionLevel.H) and keep the logo small: the check is
-for a perfect print, and a scanner also has to deal with blur, glare and distortion. The alignment patterns under the
-logo are cleared too: scanners read the code with the others. A Micro QR code or an rMQR code is too small to lose a
-centered area, so most logos are rejected on them.
+Create the code with [ErrorCorrectionLevel.H](cref:Meziantou.Framework.Barcodes.ErrorCorrectionLevel.H) and keep the logo small: the check is for a perfect print, and a scanner also has to deal with blur, glare and distortion. The alignment patterns under the logo are cleared too: scanners read the code with the others. A Micro QR code or an rMQR code is too small to lose a centered area, so most logos are rejected on them.
 
-[BackdropPaint](cref:Meziantou.Framework.Barcodes.BarcodeLogo.BackdropPaint) paints the cleared area, under the logo, with
-[BackdropCornerRadius](cref:Meziantou.Framework.Barcodes.BarcodeLogo.BackdropCornerRadius) rounded corners, in modules: set it when the code has no
-light paint, or to draw the logo on a color of its own. Keep it light, as dark areas read as dark modules. Set
-[ClearModules](cref:Meziantou.Framework.Barcodes.BarcodeLogo.ClearModules) to `false` to draw the modules under the logo instead, without the
-check: then check that the result scans. Data that is not one of these formats throws an `ArgumentException`.
+[BackdropPaint](cref:Meziantou.Framework.Barcodes.BarcodeLogo.BackdropPaint) paints the cleared area, under the logo, with [BackdropCornerRadius](cref:Meziantou.Framework.Barcodes.BarcodeLogo.BackdropCornerRadius) rounded corners, in modules: set it when the code has no light paint, or to draw the logo on a color of its own. Keep it light, as dark areas read as dark modules. Set [ClearModules](cref:Meziantou.Framework.Barcodes.BarcodeLogo.ClearModules) to `false` to draw the modules under the logo instead, without the check: then check that the result scans. Data that is not one of these formats throws an `ArgumentException`.
 
 ## Print the text under a barcode
 
-[Text](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.Text) prints the human-readable text ([Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text)) under the
-bars, in every format. The default font is OCR-B ([BarcodeFonts.OcrB](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrB)), the font usually
-printed under EAN and UPC barcodes; [BarcodeFonts.OcrA](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrA) and any font loaded with
-[SceneFontCollection](cref:Meziantou.Framework.VectorGraphics.SceneFontCollection) work too. The text is measured with the metrics of its font, so a viewer that draws the SVG
-with another font draws it at another width: embed the font.
+[Text](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.Text) prints the human-readable text ([Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text)) under the bars, in every format. The default font is OCR-B ([BarcodeFonts.OcrB](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrB)), the font usually printed under EAN and UPC barcodes; [BarcodeFonts.OcrA](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrA) and any font loaded with [SceneFontCollection](cref:Meziantou.Framework.VectorGraphics.SceneFontCollection) work too. The text is measured with the metrics of its font, so a viewer that draws the SVG with another font draws it at another width: embed the font.
 
 <!-- ref:../../tests/Meziantou.Framework.Barcodes.Tests/QRCodeSvgRendererTests.cs;region=Barcode_TextInSvg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -279,16 +243,9 @@ using var image = barcode.ToImage(options);
 
 EAN-8, EAN-13, UPC-A and UPC-E print their digits as the GS1 General Specifications do:
 
-- The guard bars (start, center and end) extend 5 modules below the other bars, and the digits are printed between
-  them: 4 and 4 digits for EAN-8, 6 and 6 for EAN-13, 5 and 5 for UPC-A, and 6 for UPC-E.
-- The digits that have no bars of their own are printed outside the bars: the first digit of EAN-13 on the left, the
-  number system digit of UPC-A and UPC-E on the left and their check digit on the right, smaller. The bars of the
-  first and last characters of UPC-A extend like the guards.
+- The guard bars (start, center and end) extend 5 modules below the other bars, and the digits are printed between them: 4 and 4 digits for EAN-8, 6 and 6 for EAN-13, 5 and 5 for UPC-A, and 6 for UPC-E.
+- The digits that have no bars of their own are printed outside the bars: the first digit of EAN-13 on the left, the number system digit of UPC-A and UPC-E on the left and their check digit on the right, smaller. The bars of the first and last characters of UPC-A extend like the guards.
 - The digits of an add-on are printed above its bars, which start lower and end with the guard bars.
-- The quiet zone widens when it is too narrow for the digits outside the bars, and the font shrinks when a group of
-  digits is wider than the bars it is printed under: the font size is a maximum.
+- The quiet zone widens when it is too narrow for the digits outside the bars, and the font shrinks when a group of digits is wider than the bars it is printed under: the font size is a maximum.
 
-The other symbologies print the text on one line, centered under the bars. A text wider than the bars widens the
-drawing, and the bars are centered above it. The [BarcodeTextOptions](cref:Meziantou.Framework.Barcodes.BarcodeTextOptions) also set the size of the font
-(14), the space between the bars and the text (2; for EAN and UPC, between the shorter bars and the digits), and the
-paint of the text (the paint of the bars by default).
+The other symbologies print the text on one line, centered under the bars. A text wider than the bars widens the drawing, and the bars are centered above it. The [BarcodeTextOptions](cref:Meziantou.Framework.Barcodes.BarcodeTextOptions) also set the size of the font (14), the space between the bars and the text (2; for EAN and UPC, between the shorter bars and the digits), and the paint of the text (the paint of the bars by default).

@@ -9,8 +9,7 @@ Add the `Meziantou.Framework` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework" />
 
-The examples of this documentation omit the `using` directives. Most of them need `using Meziantou.Framework;`, and
-the collections need `using Meziantou.Framework.Collections;`.
+The examples of this documentation omit the `using` directives. Most of them need `using Meziantou.Framework;`, and the collections need `using Meziantou.Framework.Collections;`.
 
 ## Compare and clean strings
 
@@ -34,8 +33,7 @@ See [Strings](03-Strings.md) for the other string helpers.
 
 ## Format values for machines
 
-`ToStringInvariant` formats numbers and dates with the invariant culture, for file names, logs, protocols and anything
-that must not depend on the culture of the user:
+`ToStringInvariant` formats numbers and dates with the invariant culture, for file names, logs, protocols and anything that must not depend on the culture of the user:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/CultureInfoUtilitiesTests.cs;region=FormattableExtensions_ToStringInvariant;format=md-fenced-code-block;dedent=true -->
 ```csharp

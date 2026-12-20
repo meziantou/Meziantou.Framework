@@ -121,6 +121,9 @@ The page body does not repeat the title as a `#` heading: the site shows the `ti
 
 - Task first: start with what the reader wants to do and the code that does it, then the options, then the details
   and pitfalls. One topic per page; split a page that covers two.
+- Do not wrap the text of a page: write each paragraph, list item and blockquote on a single line, however long, and
+  start a new line only where Markdown needs one (a new paragraph, list item, heading, table row or code block).
+  Soft line breaks make diffs noisy when a sentence changes.
 - Facts must match the library. The library's `readme.md` (for Imaging, `src/Meziantou.Framework.Imaging/readme.md`)
   and its XML documentation are the reference: check every statement against them, and never promise more than they
   do. When the behavior of a library changes, its pages change in the same change.

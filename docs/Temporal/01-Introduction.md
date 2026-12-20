@@ -3,8 +3,7 @@ title: Introduction
 description: The types of Meziantou.Framework.Temporal, and which one to use for each kind of date and time.
 ---
 
-`Meziantou.Framework.Temporal` brings the model of the JavaScript [Temporal](https://tc39.es/proposal-temporal/docs/)
-API to .NET. Each kind of date and time has its own type, so the type of a value says what it means:
+`Meziantou.Framework.Temporal` brings the model of the JavaScript [Temporal](https://tc39.es/proposal-temporal/docs/) API to .NET. Each kind of date and time has its own type, so the type of a value says what it means:
 
 | Type | What it is | Example |
 | --- | --- | --- |
@@ -20,10 +19,7 @@ API to .NET. Each kind of date and time has its own type, so the type of a value
 ## When to use which type
 
 - Store and compare the time of an event with an [Instant](cref:Meziantou.Framework.Temporal.Instant).
-- Show or compute a time as the people of a place see it, across daylight saving time changes, with a
-  [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime). Adding a day to a
-  [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) keeps the time of the day, even when the day has 23
-  or 25 hours.
+- Show or compute a time as the people of a place see it, across daylight saving time changes, with a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime). Adding a day to a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) keeps the time of the day, even when the day has 23 or 25 hours.
 - Use a "plain" type when there is no time zone: a date of birth is not an instant.
 
 ## Compared with the .NET types
@@ -41,20 +37,10 @@ API to .NET. Each kind of date and time has its own type, so the type of a value
 
 ## Differences with JavaScript
 
-The types follow the JavaScript API: the same names (with a `Temporal` prefix for
-[TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone),
-[TemporalCalendar](cref:Meziantou.Framework.Temporal.TemporalCalendar) and
-[TemporalNow](cref:Meziantou.Framework.Temporal.TemporalNow)), the same results and the same strings. They differ in a
-few ways:
+The types follow the JavaScript API: the same names (with a `Temporal` prefix for [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone), [TemporalCalendar](cref:Meziantou.Framework.Temporal.TemporalCalendar) and [TemporalNow](cref:Meziantou.Framework.Temporal.TemporalNow)), the same results and the same strings. They differ in a few ways:
 
-- The types are immutable structs, and `default` is a valid value: `1970-01-01`, midnight, the Unix epoch in UTC, or a
-  zero duration.
-- The options are named parameters (`date.With(day: 1)`) or option records
-  ([TemporalDifferenceOptions](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions),
-  [TemporalRoundingOptions](cref:Meziantou.Framework.Temporal.TemporalRoundingOptions), ...).
-- A `RangeError` is an `ArgumentException` (often an `ArgumentOutOfRangeException`), and a string that is not valid
-  throws a `FormatException`.
-- The fields of a [Duration](cref:Meziantou.Framework.Temporal.Duration) are `long` values, which are exact. JavaScript
-  stores them as numbers, which lose precision above 2^53: a difference of more than about 104 days in nanoseconds
-  differs. A field that does not fit in a `long` throws an `OverflowException`.
+- The types are immutable structs, and `default` is a valid value: `1970-01-01`, midnight, the Unix epoch in UTC, or a zero duration.
+- The options are named parameters (`date.With(day: 1)`) or option records ([TemporalDifferenceOptions](cref:Meziantou.Framework.Temporal.TemporalDifferenceOptions), [TemporalRoundingOptions](cref:Meziantou.Framework.Temporal.TemporalRoundingOptions), ...).
+- A `RangeError` is an `ArgumentException` (often an `ArgumentOutOfRangeException`), and a string that is not valid throws a `FormatException`.
+- The fields of a [Duration](cref:Meziantou.Framework.Temporal.Duration) are `long` values, which are exact. JavaScript stores them as numbers, which lose precision above 2^53: a difference of more than about 104 days in nanoseconds differs. A field that does not fit in a `long` throws an `OverflowException`.
 - The strings are the RFC 9557 (ISO 8601) strings of JavaScript. There is no localized formatting.

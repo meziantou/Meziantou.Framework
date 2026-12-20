@@ -61,8 +61,6 @@ A property is `null` when the platform does not provide the information, here wh
 | `EnvironmentVariables.Process` | [AddEnvironmentVariables](cref:Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder.AddEnvironmentVariables) | The environment variables of the process, sorted by name, with the secrets redacted. `PATH` is split into an array of directories |
 | `EnvironmentVariables.User` and `EnvironmentVariables.Machine` | `AddEnvironmentVariables(target)` | The user and machine environment variables stored in the registry on Windows; empty on the other platforms |
 
-[AddDefault](cref:Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder.AddDefault) adds all the keys of these tables but `Dotnet`. It reads the environment variables of the three
-targets, with the default redaction described in [Sensitive data](04-SensitiveData.md).
+[AddDefault](cref:Meziantou.Framework.Diagnostics.ContextSnapshot.ContextSnapshotBuilder.AddDefault) adds all the keys of these tables but `Dotnet`. It reads the environment variables of the three targets, with the default redaction described in [Sensitive data](04-SensitiveData.md).
 
-Most values that cannot be read, because of the platform or of the permissions of the process, are left at their
-default value: `null`, `0`, `false` or empty.
+Most values that cannot be read, because of the platform or of the permissions of the process, are left at their default value: `null`, `0`, `false` or empty.

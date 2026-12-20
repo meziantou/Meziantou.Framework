@@ -3,9 +3,7 @@ title: Definition lists
 description: Write glossaries and lists of terms with their definitions, rendered as <dl>.
 ---
 
-[DefinitionLists](cref:Meziantou.Framework.Markdown.MarkdownExtensions.DefinitionLists) writes glossaries, lists of
-options or FAQs, where each term has a definition: the lines of a paragraph are terms when the next line starts with `:`
-or `~`, and the definition follows the marker. They are rendered as `<dl>`, `<dt>` and `<dd>`.
+[DefinitionLists](cref:Meziantou.Framework.Markdown.MarkdownExtensions.DefinitionLists) writes glossaries, lists of options or FAQs, where each term has a definition: the lines of a paragraph are terms when the next line starts with `:` or `~`, and the definition follows the marker. They are rendered as `<dl>`, `<dt>` and `<dd>`.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_DefinitionLists;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -22,13 +20,10 @@ Assert.Equal("<dl>\n<dt>Apple</dt>\n<dt>Pear</dt>\n<dd>A fruit.</dd>\n<dd>A tree
 
 ## Syntax
 
-- The marker is followed by at least one space or tab, such as `: definition`: `:definition` is not a definition. The
-  content starts after this whitespace, at most four columns from the start of the line.
+- The marker is followed by at least one space or tab, such as `: definition`: `:definition` is not a definition. The content starts after this whitespace, at most four columns from the start of the line.
 - The next lines of a definition are indented by four columns, so that a definition can have several blocks.
 - Another marker starts the next definition of the same terms.
 
 ## Syntax tree
 
-A [MarkdownDefinitionListSyntax](cref:Meziantou.Framework.Markdown.MarkdownDefinitionListSyntax) has
-[MarkdownDefinitionItemSyntax](cref:Meziantou.Framework.Markdown.MarkdownDefinitionItemSyntax) definitions, each with
-its terms and its blocks.
+A [MarkdownDefinitionListSyntax](cref:Meziantou.Framework.Markdown.MarkdownDefinitionListSyntax) has [MarkdownDefinitionItemSyntax](cref:Meziantou.Framework.Markdown.MarkdownDefinitionItemSyntax) definitions, each with its terms and its blocks.

@@ -4,11 +4,9 @@ description: See which Meziantou.Framework packages you also get when you instal
 sortOrder: 1
 ---
 
-When you install a Meziantou.Framework package, NuGet also installs the packages it depends on. The graphs below
-show these dependencies. An arrow goes from a package to a package it depends on.
+When you install a Meziantou.Framework package, NuGet also installs the packages it depends on. The graphs below show these dependencies. An arrow goes from a package to a package it depends on.
 
-Select a package to highlight what it depends on in green and what depends on it in orange. Select it again to open
-its page.
+Select a package to highlight what it depends on in green and what depends on it in orange. Select it again to open its page.
 
 ## All packages
 

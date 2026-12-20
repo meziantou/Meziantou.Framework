@@ -75,10 +75,7 @@ plot.Legend.Visible = false;
 
 ## Ridgeline plot
 
-A [RidgelineMark\<T\>](cref:Meziantou.Framework.Charts.RidgelineMark{T}) draws the density of the x values of each
-category of y as an area that rises from the line of its category and overlaps the categories above it. The tallest
-area is [Overlap](cref:Meziantou.Framework.Charts.RidgelineMark{T}.Overlap) times the space between two categories, and
-the others are scaled with it, so their heights compare. The inferred y scale leaves room for it above the first category.
+A [RidgelineMark\<T\>](cref:Meziantou.Framework.Charts.RidgelineMark{T}) draws the density of the x values of each category of y as an area that rises from the line of its category and overlaps the categories above it. The tallest area is [Overlap](cref:Meziantou.Framework.Charts.RidgelineMark{T}.Overlap) times the space between two categories, and the others are scaled with it, so their heights compare. The inferred y scale leaves room for it above the first category.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_Ridgeline;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,10 +95,7 @@ plot.XAxis.Label = "Temperature (°C)";
 
 ## Hexbin plot
 
-A [HexbinMark\<T\>](cref:Meziantou.Framework.Charts.HexbinMark{T}) tiles the plot area with hexagons of
-[Radius](cref:Meziantou.Framework.Charts.HexbinMark{T}.Radius) pixels, as d3-hexbin does, and colors each hexagon by the
-number of its points with the color scale. It shows where a scatter plot with too many points is dense. The hexagons are
-regular on the screen, so the points are binned once the chart is laid out, and the legend shows the counts.
+A [HexbinMark\<T\>](cref:Meziantou.Framework.Charts.HexbinMark{T}) tiles the plot area with hexagons of [Radius](cref:Meziantou.Framework.Charts.HexbinMark{T}.Radius) pixels, as d3-hexbin does, and colors each hexagon by the number of its points with the color scale. It shows where a scatter plot with too many points is dense. The hexagons are regular on the screen, so the points are binned once the chart is laid out, and the legend shows the counts.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_Hexbin;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -119,10 +113,7 @@ plot.Legend.Title = "Points";
 
 ## Density contours
 
-A [ContourMark\<T\>](cref:Meziantou.Framework.Charts.ContourMark{T}) estimates the density of the points on a grid,
-with a Gaussian kernel along each axis, and cuts it at round thresholds with the marching squares of d3-contour. The
-region above each threshold is filled with its color, or outlined when
-[Filled](cref:Meziantou.Framework.Charts.ContourMark{T}.Filled) is off.
+A [ContourMark\<T\>](cref:Meziantou.Framework.Charts.ContourMark{T}) estimates the density of the points on a grid, with a Gaussian kernel along each axis, and cuts it at round thresholds with the marching squares of d3-contour. The region above each threshold is filled with its color, or outlined when [Filled](cref:Meziantou.Framework.Charts.ContourMark{T}.Filled) is off.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_Contour;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -141,10 +132,7 @@ plot.Legend.Title = "Density";
 
 ## Parallel coordinates
 
-A [ParallelCoordinatesMark\<T\>](cref:Meziantou.Framework.Charts.ParallelCoordinatesMark{T}) draws a vertical axis per
-[ParallelDimension\<T\>](cref:Meziantou.Framework.Charts.ParallelDimension{T}), each with its own scale, and a line per
-row through its values. A dimension infers its scale from its values (linear for numbers, points for categories) unless
-it sets [Scale](cref:Meziantou.Framework.Charts.ParallelDimension{T}.Scale), to reverse an axis or use a log scale.
+A [ParallelCoordinatesMark\<T\>](cref:Meziantou.Framework.Charts.ParallelCoordinatesMark{T}) draws a vertical axis per [ParallelDimension\<T\>](cref:Meziantou.Framework.Charts.ParallelDimension{T}), each with its own scale, and a line per row through its values. A dimension infers its scale from its values (linear for numbers, points for categories) unless it sets [Scale](cref:Meziantou.Framework.Charts.ParallelDimension{T}.Scale), to reverse an axis or use a log scale.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_ParallelCoordinates;format=md-fenced-code-block;dedent=true -->
 ```csharp

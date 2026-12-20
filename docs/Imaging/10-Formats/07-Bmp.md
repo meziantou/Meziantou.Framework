@@ -3,9 +3,7 @@ title: BMP
 description: Read Windows and OS/2 bitmaps, and write 24-bit, 32-bit, indexed, run-length or 16-bit BMP files.
 ---
 
-BMP is the uncompressed bitmap format of Windows. [BmpEncoder](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder) writes the most widely readable layouts by default, and
-the indexed, run-length and 16-bit layouts on request. Nothing is lost silently: a layout that drops alpha, colors or
-precision needs an explicit setting.
+BMP is the uncompressed bitmap format of Windows. [BmpEncoder](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder) writes the most widely readable layouts by default, and the indexed, run-length and 16-bit layouts on request. Nothing is lost silently: a layout that drops alpha, colors or precision needs an explicit setting.
 
 ## What is read and written
 
@@ -17,13 +15,11 @@ precision needs an explicit setting.
 | Rows | Bottom-up and top-down | Bottom-up (default) or top-down |
 | Metadata | Resolution, embedded ICC profile (V5 header) | The same |
 
-A 32-bit file is transparent only when it declares an alpha mask: the fourth byte of a plain 32-bit file is padding, so
-such a file loads as opaque [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24).
+A 32-bit file is transparent only when it declares an alpha mask: the fourth byte of a plain 32-bit file is padding, so such a file loads as opaque [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24).
 
 ## Save a BMP file
 
-By default ([BmpPixelLayout.Auto](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Auto)), pixel formats with alpha are written as 32-bit with an explicit alpha mask, and the
-others as 24-bit. Another layout is chosen explicitly, with the settings for what it drops:
+By default ([BmpPixelLayout.Auto](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Auto)), pixel formats with alpha are written as 32-bit with an explicit alpha mask, and the others as 24-bit. Another layout is chosen explicitly, with the settings for what it drops:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveAssetFormats;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -49,8 +45,7 @@ public static void SaveAssetFormats(string inputPath, string bmpPath, string tga
 
 ## Write an indexed bitmap
 
-The indexed layouts store the colors of the image exactly when the palette can hold them (2, 16 or 256 colors), and reject
-the image otherwise, unless [AllowColorReduction](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder.AllowColorReduction) is set. [Indexed4](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed4) and [Indexed8](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed8) can be run-length encoded:
+The indexed layouts store the colors of the image exactly when the palette can hold them (2, 16 or 256 colors), and reject the image otherwise, unless [AllowColorReduction](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder.AllowColorReduction) is set. [Indexed4](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed4) and [Indexed8](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed8) can be run-length encoded:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveBmpIndexed;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -75,8 +70,7 @@ public static void SaveIndexedBmp(string inputPath, string outputPath)
 ```
 <!-- endref -->
 
-A BMP palette has no alpha, so an image with pixels that are not opaque needs [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder.BackgroundColor). Run-length output is
-lossless, but can be larger than uncompressed output.
+A BMP palette has no alpha, so an image with pixels that are not opaque needs [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.BmpEncoder.BackgroundColor). Run-length output is lossless, but can be larger than uncompressed output.
 
 ## Options
 
@@ -96,22 +90,11 @@ lossless, but can be larger than uncompressed output.
 ## Pitfalls
 
 - BMP stores one frame: save one frame of an animation with `image.Frames[i].Save`.
-- `Compression = RunLength` with another layout than [Indexed4](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed4) or [Indexed8](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed8), or with top-down rows, throws an
-  `ArgumentException`.
+- `Compression = RunLength` with another layout than [Indexed4](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed4) or [Indexed8](cref:Meziantou.Framework.Imaging.Formats.BmpPixelLayout.Indexed8), or with top-down rows, throws an `ArgumentException`.
 - BMP stores no EXIF, XMP, orientation or text: they follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
-- An RGB ICC profile is written after the pixel data, with a `BITMAPV5HEADER` instead of the header of the layout: old
-  readers that only know `BITMAPINFOHEADER` cannot read such a file. A gray profile cannot label the RGB samples of a BMP
-  file and follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling). Linked profiles (a file name) are not read.
-- [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reads the header only, which is before the embedded profile: a full scan
-  ([ImageIdentifyMode.FullScan](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.FullScan)) or a load reports it.
-- A file whose bit fields have a channel wider than 8 bits (10-10-10-2) loads as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) with
-  alpha: the largest value of each channel is its full value, where some viewers shift the samples and show a 2-bit alpha
-  of 3 as 75 % opaque.
-- A file with a channel wider than 16 bits loads as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), as the integer samples of 17 to 24 bits of JPEG XL: each
-  value divided by the largest value of its channel, which gives the value back when multiplied by it for a channel of
-  up to 24 bits (a wider channel keeps the 24 most significant bits of a single-precision number). The samples stay in
-  sRGB: [TransferFunction](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TransferFunction) is [Srgb](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Srgb), and [BitsPerComponent](cref:Meziantou.Framework.Imaging.ImageInfo.BitsPerComponent) reports the widest channel.
-- The decoder rejects embedded JPEG or PNG payloads and OS/2 Huffman compression
-  with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Run-length data is read strictly: a run past its row or a missing
-  end-of-bitmap marker is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException).
+- An RGB ICC profile is written after the pixel data, with a `BITMAPV5HEADER` instead of the header of the layout: old readers that only know `BITMAPINFOHEADER` cannot read such a file. A gray profile cannot label the RGB samples of a BMP file and follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling). Linked profiles (a file name) are not read.
+- [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reads the header only, which is before the embedded profile: a full scan ([ImageIdentifyMode.FullScan](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.FullScan)) or a load reports it.
+- A file whose bit fields have a channel wider than 8 bits (10-10-10-2) loads as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) with alpha: the largest value of each channel is its full value, where some viewers shift the samples and show a 2-bit alpha of 3 as 75 % opaque.
+- A file with a channel wider than 16 bits loads as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), as the integer samples of 17 to 24 bits of JPEG XL: each value divided by the largest value of its channel, which gives the value back when multiplied by it for a channel of up to 24 bits (a wider channel keeps the 24 most significant bits of a single-precision number). The samples stay in sRGB: [TransferFunction](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TransferFunction) is [Srgb](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Srgb), and [BitsPerComponent](cref:Meziantou.Framework.Imaging.ImageInfo.BitsPerComponent) reports the widest channel.
+- The decoder rejects embedded JPEG or PNG payloads and OS/2 Huffman compression with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Run-length data is read strictly: a run past its row or a missing end-of-bitmap marker is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException).
 - The indexed layouts keep one byte per pixel of working memory while they encode.

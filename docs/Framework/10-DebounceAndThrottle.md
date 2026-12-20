@@ -3,8 +3,7 @@ title: Debounce and throttle
 description: Run an action once after a burst of calls, or at most once per interval, with the arguments of the last call.
 ---
 
-Events such as key presses, file system notifications or window resizes can arrive in bursts. Debounce and throttle
-wrap an `Action` so that a burst runs it once.
+Events such as key presses, file system notifications or window resizes can arrive in bursts. Debounce and throttle wrap an `Action` so that a burst runs it once.
 
 ## Debounce
 
@@ -30,8 +29,7 @@ Assert.Equal(["mez"], searches);
 ```
 <!-- endref -->
 
-Each call restarts the countdown, so the action does not run while the calls continue. Use it for a search box, to
-save a document after the user stops typing, or to react once to a burst of file changes.
+Each call restarts the countdown, so the action does not run while the calls continue. Use it for a search box, to save a document after the user stops typing, or to react once to a burst of file changes.
 
 ## Throttle
 
@@ -54,22 +52,15 @@ Assert.Equal(3, await saved.Task);
 ```
 <!-- endref -->
 
-The first call schedules the action after the interval. The calls made before it runs only update the arguments. Once
-it has run, the next call schedules it again. Use it to refresh a progress display or to report changes regularly.
+The first call schedules the action after the interval. The calls made before it runs only update the arguments. Once it has run, the next call schedules it again. Use it to refresh a progress display or to report changes regularly.
 
 ## Common behavior
 
-- [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) are extension methods on `Action` and `Action<T0, ...>` with up to 9 parameters for
-  [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and 10 for [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle). The action receives the arguments of the last call.
-- Once the action has run, the delegate no longer references the arguments, so they can be garbage collected while the
-  delegate is still in use.
-- With `TimeProvider.System`, the action runs on a thread-pool thread, not on the thread that called the delegate. In a
-  UI application, dispatch to the UI thread inside the action.
-- The overloads that take a `TimeProvider` let tests control time, with `FakeTimeProvider` from the
-  `Microsoft.Extensions.TimeProvider.Testing` package, as in the examples. The others use `TimeProvider.System`.
-- An exception thrown by the action is unhandled, as in any timer callback: it terminates the process. To handle it,
-  use the overload that takes an `onError` callback, which receives the exception. A throttled action keeps running after
-  it throws.
+- [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) are extension methods on `Action` and `Action<T0, ...>` with up to 9 parameters for [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) and 10 for [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle). The action receives the arguments of the last call.
+- Once the action has run, the delegate no longer references the arguments, so they can be garbage collected while the delegate is still in use.
+- With `TimeProvider.System`, the action runs on a thread-pool thread, not on the thread that called the delegate. In a UI application, dispatch to the UI thread inside the action.
+- The overloads that take a `TimeProvider` let tests control time, with `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, as in the examples. The others use `TimeProvider.System`.
+- An exception thrown by the action is unhandled, as in any timer callback: it terminates the process. To handle it, use the overload that takes an `onError` callback, which receives the exception. A throttled action keeps running after it throws.
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/ThrottleExtensionsTests.cs;region=ThrottleExtensions_OnError;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -87,5 +78,4 @@ Assert.Equal("The server is unavailable", Assert.Single(errors).Message);
 ```
 <!-- endref -->
 
-- Keep a reference to the returned delegate and call it each time: calling [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) or [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) again creates an
-  independent delegate.
+- Keep a reference to the returned delegate and call it each time: calling [Debounce](cref:Meziantou.Framework.DebounceExtensions.Debounce) or [Throttle](cref:Meziantou.Framework.ThrottleExtensions.Throttle) again creates an independent delegate.

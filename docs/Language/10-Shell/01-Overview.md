@@ -3,9 +3,7 @@ title: Overview
 description: Parse a shell script or a single command into a lossless tree, and read its diagnostics.
 ---
 
-`Meziantou.Framework.Language.Shell` parses sh, bash, zsh, PowerShell and cmd scripts into a tree that keeps every
-character, comments, blank lines and line continuations included. Use it to analyze the commands of a script, check a
-CI step before running it, or rename a command without touching the rest.
+`Meziantou.Framework.Language.Shell` parses sh, bash, zsh, PowerShell and cmd scripts into a tree that keeps every character, comments, blank lines and line continuations included. Use it to analyze the commands of a script, check a CI step before running it, or rename a command without touching the rest.
 
 It is a parser: it does not run anything, and does not expand variables.
 
@@ -47,8 +45,7 @@ Assert.Equal("SHELL0003 at (0,5)-(0,6): Unterminated single-quoted string.", $"{
 ```
 <!-- endref -->
 
-To read a single command, such as the value of a `run:` field, use [ParseCommand](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.ParseCommand). It returns the statement rather than
-a tree, and reports content after the first statement:
+To read a single command, such as the value of a `run:` field, use [ParseCommand](cref:Meziantou.Framework.Language.Shell.ShellSyntaxTree.ParseCommand). It returns the statement rather than a tree, and reports content after the first statement:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_ParseCommand;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -61,8 +58,7 @@ Assert.Equal("wip", command.Arguments[2].Value);
 
 ## Limit the nesting
 
-[ShellParseOptions.MaxRecursionDepth](cref:Meziantou.Framework.Language.Shell.ShellParseOptions.MaxRecursionDepth), 128 by default, bounds how deeply the parser goes into nested constructs, so
-deeply nested input cannot overflow the stack. What nests deeper is reported as `SHELL0100` and kept as skipped text:
+[ShellParseOptions.MaxRecursionDepth](cref:Meziantou.Framework.Language.Shell.ShellParseOptions.MaxRecursionDepth), 128 by default, bounds how deeply the parser goes into nested constructs, so deeply nested input cannot overflow the stack. What nests deeper is reported as `SHELL0100` and kept as skipped text:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Shell.Tests/ShellSyntaxTreeTests.cs;region=ShellSyntaxTree_ParseOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -74,14 +70,11 @@ Assert.Empty(tree.GetDiagnostics());
 ```
 <!-- endref -->
 
-The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length;
-building, walking and editing its tree do not recurse either.
+The limit bounds nesting, not length. A chain of operators or members, such as `$x.a.b.c…`, is accepted at any length; building, walking and editing its tree do not recurse either.
 
 ## Diagnostics
 
-A syntax error is reported, and parsing goes on at the next statement or at the keyword that closes the construct it is
-in, so one mistake does not hide the rest of the script. The identifiers are shared by every dialect; the message says
-what was found.
+A syntax error is reported, and parsing goes on at the next statement or at the keyword that closes the construct it is in, so one mistake does not hide the rest of the script. The identifiers are shared by every dialect; the message says what was found.
 
 | Id | Reported for |
 | --- | --- |

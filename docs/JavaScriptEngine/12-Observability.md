@@ -5,11 +5,7 @@ description: Trace and measure the parsing, the compilation and the execution of
 
 ## Collect the traces and the metrics
 
-The engine reports what it does with the diagnostics of .NET: an `ActivitySource` for the traces and a `Meter` for the
-metrics, both named `Meziantou.Framework.JavaScriptEngine`
-([JsEngineTelemetry.ActivitySourceName](cref:Meziantou.Framework.JavaScriptEngine.JsEngineTelemetry.ActivitySourceName) and
-[JsEngineTelemetry.MeterName](cref:Meziantou.Framework.JavaScriptEngine.JsEngineTelemetry.MeterName)). With OpenTelemetry,
-add them with `AddSource` and `AddMeter`. Without OpenTelemetry, an `ActivityListener` and a `MeterListener` receive them:
+The engine reports what it does with the diagnostics of .NET: an `ActivitySource` for the traces and a `Meter` for the metrics, both named `Meziantou.Framework.JavaScriptEngine` ([JsEngineTelemetry.ActivitySourceName](cref:Meziantou.Framework.JavaScriptEngine.JsEngineTelemetry.ActivitySourceName) and [JsEngineTelemetry.MeterName](cref:Meziantou.Framework.JavaScriptEngine.JsEngineTelemetry.MeterName)). With OpenTelemetry, add them with `AddSource` and `AddMeter`. Without OpenTelemetry, an `ActivityListener` and a `MeterListener` receive them:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Telemetry;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,13 +58,11 @@ Assert.Contains(("meziantou.framework.javascript_engine.execution.duration", "sc
 ```
 <!-- endref -->
 
-Nothing is recorded when nothing listens: the engine does not slow down the scripts of an application that does not
-collect them.
+Nothing is recorded when nothing listens: the engine does not slow down the scripts of an application that does not collect them.
 
 ## Traces
 
-The engine creates a span for each operation that the host starts. The spans are children of the current activity, so
-the work of a script appears in the trace of the request that runs it.
+The engine creates a span for each operation that the host starts. The spans are children of the current activity, so the work of a script appears in the trace of the request that runs it.
 
 | Span | Started by | Children |
 | --- | --- | --- |
@@ -88,19 +82,11 @@ The spans have these tags:
 | `error.type` | The full name of the exception type, when the operation fails |
 | `js.termination.reason` | `canceled`, `timeout`, `memory_limit` or `statement_limit`, when a limit or a cancellation stops the script (see [Limits and sandboxing](07-LimitsAndSandboxing.md)) |
 
-A failed operation has the `Error` status, and an `exception` event. A syntax error fails `js.parse` with
-[JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException), and the
-`js.script.execute` span with [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) (the SyntaxError the
-script receives).
+A failed operation has the `Error` status, and an `exception` event. A syntax error fails `js.parse` with [JsSyntaxErrorException](cref:Meziantou.Framework.JavaScriptEngine.JsSyntaxErrorException), and the `js.script.execute` span with [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException) (the SyntaxError the script receives).
 
-`js.module.evaluate` covers the evaluation that runs during the call: the modules of the graph without top-level `await`.
-The evaluation of a module that awaits continues in the jobs ([RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs)),
-after the span ends. A module whose evaluation throws rejects the returned promise instead of throwing: the span has the
-`Error` status when the error is known at the end of the call.
+`js.module.evaluate` covers the evaluation that runs during the call: the modules of the graph without top-level `await`. The evaluation of a module that awaits continues in the jobs ([RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs)), after the span ends. A module whose evaluation throws rejects the returned promise instead of throwing: the span has the `Error` status when the error is known at the end of the call.
 
-The code compiled while a script runs (`eval`, the `Function` constructor, a function compiled on its first call, a hot
-function compiled to .NET code) has no span: a script can do it thousands of times, which would flood the traces. The
-metrics measure it.
+The code compiled while a script runs (`eval`, the `Function` constructor, a function compiled on its first call, a hot function compiled to .NET code) has no span: a script can do it thousands of times, which would flood the traces. The metrics measure it.
 
 ## Metrics
 
@@ -122,11 +108,6 @@ metrics measure it.
 | `lazy_function` | A function compiled on its first call: the engine checks the syntax of the whole source text, but compiles the body of a function when it is called |
 | `jit` | A hot function compiled from bytecode to .NET code (`compile.duration` only; not with Native AOT) |
 
-The three durations do not overlap: `execution.duration` measures the run of a script without its parsing and its
-compilation. It includes the functions the script compiles while it runs, which `parse.duration` and
-`compile.duration` also measure with the `lazy_function`, `eval`, `function` and `jit` kinds. The execution of a module
-includes the evaluation of the modules it imports. The metrics have no URL, to keep the number of time series small:
-use the traces to find the slow scripts.
+The three durations do not overlap: `execution.duration` measures the run of a script without its parsing and its compilation. It includes the functions the script compiles while it runs, which `parse.duration` and `compile.duration` also measure with the `lazy_function`, `eval`, `function` and `jit` kinds. The execution of a module includes the evaluation of the modules it imports. The metrics have no URL, to keep the number of time series small: use the traces to find the slow scripts.
 
-`terminations` counts the entries into JavaScript stopped by a limit of [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions)
-or of an execution scope, or by a cancellation.
+`terminations` counts the entries into JavaScript stopped by a limit of [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions) or of an execution scope, or by a cancellation.

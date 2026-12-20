@@ -34,18 +34,13 @@ Assert.Equal(TimeSpan.FromMinutes(90), Duration.Parse("PT1H30M").ToTimeSpan());
 
 - The .NET types have a precision of 100 nanoseconds: the conversions to them truncate the nanoseconds.
 - The conversions to the .NET types throw an `OverflowException` outside the years 1 to 9999.
-- [Instant.FromDateTime](cref:Meziantou.Framework.Temporal.Instant.FromDateTime) throws for a `DateTime` whose `Kind`
-  is `Unspecified`: it is not an exact time.
-- [ZonedDateTime.ToDateTimeOffset](cref:Meziantou.Framework.Temporal.ZonedDateTime.ToDateTimeOffset) throws an
-  `InvalidOperationException` when the offset has seconds, as the local mean times of the 19th century have.
-- [Duration.ToTimeSpan](cref:Meziantou.Framework.Temporal.Duration.ToTimeSpan) throws an `InvalidOperationException`
-  for a duration with years, months or weeks, and counts a day as 24 hours.
-  [Duration.FromTimeSpan](cref:Meziantou.Framework.Temporal.Duration.FromTimeSpan) returns hours and smaller units.
+- [Instant.FromDateTime](cref:Meziantou.Framework.Temporal.Instant.FromDateTime) throws for a `DateTime` whose `Kind` is `Unspecified`: it is not an exact time.
+- [ZonedDateTime.ToDateTimeOffset](cref:Meziantou.Framework.Temporal.ZonedDateTime.ToDateTimeOffset) throws an `InvalidOperationException` when the offset has seconds, as the local mean times of the 19th century have.
+- [Duration.ToTimeSpan](cref:Meziantou.Framework.Temporal.Duration.ToTimeSpan) throws an `InvalidOperationException` for a duration with years, months or weeks, and counts a day as 24 hours. [Duration.FromTimeSpan](cref:Meziantou.Framework.Temporal.Duration.FromTimeSpan) returns hours and smaller units.
 
 ## TimeZoneInfo
 
-A `TimeZoneInfo` converts implicitly to a [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone), so
-the methods that take a time zone accept one:
+A `TimeZoneInfo` converts implicitly to a [TemporalTimeZone](cref:Meziantou.Framework.Temporal.TemporalTimeZone), so the methods that take a time zone accept one:
 
 <!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/TimeZoneTests.cs;region=TemporalTimeZone_TimeZoneInfo;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -58,27 +53,15 @@ Assert.Equal("2024-06-01T00:00:00+00:00[UTC]", zoned.ToString());
 ```
 <!-- endref -->
 
-[FromTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromTimeZoneInfo) uses the IANA identifier of the
-time zone, or maps a Windows identifier with the CLDR data, and uses the rules of the `TimeZoneInfo` for a custom time
-zone. The string of a custom time zone with rules ends with its identifier, which
-[ZonedDateTime.Parse](cref:Meziantou.Framework.Temporal.ZonedDateTime.Parse) cannot read back, so the JSON converter refuses
-to write such a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) and throws a `JsonException`: convert it to a
-time zone of the database first, or serialize its [Instant](cref:Meziantou.Framework.Temporal.Instant).
-[ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the
-time zone was created from, the system time zone with the same identifier, or a custom time zone for an offset. It throws
-a `TimeZoneNotFoundException` when the operating system has no time zone with the identifier: the IANA identifiers need ICU
-on Windows.
+[FromTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.FromTimeZoneInfo) uses the IANA identifier of the time zone, or maps a Windows identifier with the CLDR data, and uses the rules of the `TimeZoneInfo` for a custom time zone. The string of a custom time zone with rules ends with its identifier, which [ZonedDateTime.Parse](cref:Meziantou.Framework.Temporal.ZonedDateTime.Parse) cannot read back, so the JSON converter refuses to write such a [ZonedDateTime](cref:Meziantou.Framework.Temporal.ZonedDateTime) and throws a `JsonException`: convert it to a time zone of the database first, or serialize its [Instant](cref:Meziantou.Framework.Temporal.Instant). [ToTimeZoneInfo](cref:Meziantou.Framework.Temporal.TemporalTimeZone.ToTimeZoneInfo) returns the `TimeZoneInfo` the time zone was created from, the system time zone with the same identifier, or a custom time zone for an offset. It throws a `TimeZoneNotFoundException` when the operating system has no time zone with the identifier: the IANA identifiers need ICU on Windows.
 
 ## JSON
 
-Every type has a `JsonConverter` that reads and writes its string, with `System.Text.Json`. See
-[Getting started](02-GettingStarted.md#strings).
+Every type has a `JsonConverter` that reads and writes its string, with `System.Text.Json`. See [Getting started](02-GettingStarted.md#strings).
 
 ## The current time and tests
 
-[TemporalNow](cref:Meziantou.Framework.Temporal.TemporalNow) returns the current time as any type. Its methods take a
-`TimeProvider`, so that tests can set the time and the time zone, for instance with the `FakeTimeProvider` of the
-`Microsoft.Extensions.TimeProvider.Testing` package:
+[TemporalNow](cref:Meziantou.Framework.Temporal.TemporalNow) returns the current time as any type. Its methods take a `TimeProvider`, so that tests can set the time and the time zone, for instance with the `FakeTimeProvider` of the `Microsoft.Extensions.TimeProvider.Testing` package:
 
 <!-- ref:../../tests/Meziantou.Framework.Temporal.Tests/InstantTests.cs;region=TemporalNow_TimeProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp

@@ -3,13 +3,10 @@ title: Analyzer rules
 description: The analyzers of the package report assertions that cannot work and suggest clearer ones, with code fixes.
 ---
 
-The package ships Roslyn analyzers and code fixes. They run in the IDE and during the build as soon as the package is
-referenced: nothing else to install. They report two kinds of problems:
+The package ships Roslyn analyzers and code fixes. They run in the IDE and during the build as soon as the package is referenced: nothing else to install. They report two kinds of problems:
 
-- **assertions that cannot work**, reported as errors: an assertion that is never awaited, that always passes, or that
-  compares a value type by reference;
-- **assertions that could be clearer**, reported as warnings: a generic `Assert.True(...)` where a specialized
-  assertion would write a better failure message, or arguments in the wrong order.
+- **assertions that cannot work**, reported as errors: an assertion that is never awaited, that always passes, or that compares a value type by reference;
+- **assertions that could be clearer**, reported as warnings: a generic `Assert.True(...)` where a specialized assertion would write a better failure message, or arguments in the wrong order.
 
 Most rules come with a code fix: apply it from the light bulb of your IDE, or fix all the occurrences of a rule at once.
 
@@ -27,14 +24,11 @@ Most rules come with a code fix: apply it from the light bulb of your IDE, or fi
 
 ## Argument order
 
-`MFAS0001` reports a call whose actual value is a constant while its expected value is not, such as
-`Assert.Equal(result, 42)`. The failure message would label the values the wrong way round. The code fix swaps them:
-`Assert.Equal(42, result)`.
+`MFAS0001` reports a call whose actual value is a constant while its expected value is not, such as `Assert.Equal(result, 42)`. The failure message would label the values the wrong way round. The code fix swaps them: `Assert.Equal(42, result)`.
 
 ## Specialized assertions
 
-A specialized assertion writes a better failure message than [Assert.True](cref:Meziantou.Framework.Assertions.Assert.True) or [Assert.Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) on a derived value: it
-shows the collection, the text or the range, not only `false`.
+A specialized assertion writes a better failure message than [Assert.True](cref:Meziantou.Framework.Assertions.Assert.True) or [Assert.Equal](cref:Meziantou.Framework.Assertions.Assert.Equal) on a derived value: it shows the collection, the text or the range, not only `false`.
 
 | Instead of | Write | Id |
 | --- | --- | --- |
@@ -64,37 +58,17 @@ shows the collection, the text or the range, not only `false`.
 | `Assert.True(!condition)` | `Assert.False(condition)` | `MFAS0045` |
 | `Assert.True(false)` | [Assert.Fail()](cref:Meziantou.Framework.Assertions.Assert.Fail) | `MFAS0050` |
 
-The count rules, `MFAS0004` and `MFAS0005`, keep the message: `Assert.Equal(3, list.Count, "message")` becomes
-`Assert.HasCount(3, list, "message")`. They don't report an `Assert.Equal` or `Assert.NotEqual` that takes a tolerance
-or a comparer, such as `Assert.Equal(100, list.Count, 5.0)`: the count assertions compare the exact count, so a count
-of 97 would fail where the original assertion passes.
+The count rules, `MFAS0004` and `MFAS0005`, keep the message: `Assert.Equal(3, list.Count, "message")` becomes `Assert.HasCount(3, list, "message")`. They don't report an `Assert.Equal` or `Assert.NotEqual` that takes a tolerance or a comparer, such as `Assert.Equal(100, list.Count, 5.0)`: the count assertions compare the exact count, so a count of 97 would fail where the original assertion passes.
 
-Each rule that rewrites `Assert.True(...)` has a twin for the negated form, `Assert.False(...)`, which suggests the
-negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.DoesNotContain), [DoesNotStartWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotStartWith), [DoesNotEndWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotEndWith), [DoesNotMatch](cref:Meziantou.Framework.Assertions.Assert.DoesNotMatch), [DoesNotAll](cref:Meziantou.Framework.Assertions.Assert.DoesNotAll), [Empty](cref:Meziantou.Framework.Assertions.Assert.Empty),
-[NotEqual](cref:Meziantou.Framework.Assertions.Assert.NotEqual), [NotSame](cref:Meziantou.Framework.Assertions.Assert.NotSame), [NotNull](cref:Meziantou.Framework.Assertions.Assert.NotNull), [IsNotAssignableTo](cref:Meziantou.Framework.Assertions.Assert.IsNotAssignableTo), [IsNotType](cref:Meziantou.Framework.Assertions.Assert.IsNotType), [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange), [NotProperSubset](cref:Meziantou.Framework.Assertions.Assert.NotProperSubset) or
-[NotProperSuperset](cref:Meziantou.Framework.Assertions.Assert.NotProperSuperset) (`MFAS0007`, `MFAS0013`, `MFAS0015`, `MFAS0017`, `MFAS0019`, `MFAS0021`, `MFAS0023`, `MFAS0025`,
-`MFAS0027`, `MFAS0029`, `MFAS0032`, `MFAS0034`, `MFAS0036`, `MFAS0038`, `MFAS0040`, `MFAS0042`, `MFAS0044`,
-`MFAS0047`). The same goes for
-`Assert.Empty(list.Where(...))` (`MFAS0052`), `Assert.DoesNotContain(list, x => x == 42)` (`MFAS0055`), and
-`Assert.True(set.IsProperSupersetOf(other))` (`MFAS0043`).
+Each rule that rewrites `Assert.True(...)` has a twin for the negated form, `Assert.False(...)`, which suggests the negative assertion: [DoesNotContain](cref:Meziantou.Framework.Assertions.Assert.DoesNotContain), [DoesNotStartWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotStartWith), [DoesNotEndWith](cref:Meziantou.Framework.Assertions.Assert.DoesNotEndWith), [DoesNotMatch](cref:Meziantou.Framework.Assertions.Assert.DoesNotMatch), [DoesNotAll](cref:Meziantou.Framework.Assertions.Assert.DoesNotAll), [Empty](cref:Meziantou.Framework.Assertions.Assert.Empty), [NotEqual](cref:Meziantou.Framework.Assertions.Assert.NotEqual), [NotSame](cref:Meziantou.Framework.Assertions.Assert.NotSame), [NotNull](cref:Meziantou.Framework.Assertions.Assert.NotNull), [IsNotAssignableTo](cref:Meziantou.Framework.Assertions.Assert.IsNotAssignableTo), [IsNotType](cref:Meziantou.Framework.Assertions.Assert.IsNotType), [NotInRange](cref:Meziantou.Framework.Assertions.Assert.NotInRange), [NotProperSubset](cref:Meziantou.Framework.Assertions.Assert.NotProperSubset) or [NotProperSuperset](cref:Meziantou.Framework.Assertions.Assert.NotProperSuperset) (`MFAS0007`, `MFAS0013`, `MFAS0015`, `MFAS0017`, `MFAS0019`, `MFAS0021`, `MFAS0023`, `MFAS0025`, `MFAS0027`, `MFAS0029`, `MFAS0032`, `MFAS0034`, `MFAS0036`, `MFAS0038`, `MFAS0040`, `MFAS0042`, `MFAS0044`, `MFAS0047`). The same goes for `Assert.Empty(list.Where(...))` (`MFAS0052`), `Assert.DoesNotContain(list, x => x == 42)` (`MFAS0055`), and `Assert.True(set.IsProperSupersetOf(other))` (`MFAS0043`).
 
-The code fixes keep what the assertion compares. A value can have another type where it is written than on its own: in
-`Assert.True(bytes.Contains(1))` with a `List<byte>`, the `1` is a `byte`. When the specialized assertion would see
-the value with another type, which can change the overload it calls, the code fix casts it to the type it had:
-`Assert.Contains((byte)1, bytes)`, not `Assert.Contains(1, bytes)`, which would look for an `int` in a list of `byte`
-values and never find it. The same goes for an enum compared with `0` (`Assert.Equal((Options)0, value & Options.A)`)
-or a range of `uint` values (`Assert.InRange(value, (uint)1, (uint)10)`). When no cast keeps the meaning of the
-original code, the rule still reports the assertion, but offers no code fix.
+The code fixes keep what the assertion compares. A value can have another type where it is written than on its own: in `Assert.True(bytes.Contains(1))` with a `List<byte>`, the `1` is a `byte`. When the specialized assertion would see the value with another type, which can change the overload it calls, the code fix casts it to the type it had: `Assert.Contains((byte)1, bytes)`, not `Assert.Contains(1, bytes)`, which would look for an `int` in a list of `byte` values and never find it. The same goes for an enum compared with `0` (`Assert.Equal((Options)0, value & Options.A)`) or a range of `uint` values (`Assert.InRange(value, (uint)1, (uint)10)`). When no cast keeps the meaning of the original code, the rule still reports the assertion, but offers no code fix.
 
-`MFAS0033` and `MFAS0034` are not reported when `object.Equals`, or an `Equals(object)` override, compares values of
-different types, such as an `int` and a `long`. `Equals` finds them different, while `Assert.Equal` converts them and
-compares the numbers, so `Assert.Equal(1, 1L)` passes.
+`MFAS0033` and `MFAS0034` are not reported when `object.Equals`, or an `Equals(object)` override, compares values of different types, such as an `int` and a `long`. `Equals` finds them different, while `Assert.Equal` converts them and compares the numbers, so `Assert.Equal(1, 1L)` passes.
 
 ## Use the returned value
 
-`MFAS0056`, reported as a suggestion, points to code that derives again a value the assertion returned, such as
-`collection[0]` or `collection.First()` after `Assert.Single(collection)`. Its code fix stores the returned value in a
-variable and uses it. See [Getting started](02-GettingStarted.md#use-the-values-the-assertions-return).
+`MFAS0056`, reported as a suggestion, points to code that derives again a value the assertion returned, such as `collection[0]` or `collection.First()` after `Assert.Single(collection)`. Its code fix stores the returned value in a variable and uses it. See [Getting started](02-GettingStarted.md#use-the-values-the-assertions-return).
 
 ## Change the severity of a rule
 

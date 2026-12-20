@@ -30,29 +30,19 @@ Assert.Equal(JsonValueKind.Null, nothing.ValueKind);
 ```
 <!-- endref -->
 
-- The code is the body of an async function: `return` gives the result, and `await` waits for a promise. When the code
-  returns a promise, its value is the result.
-- The arguments are in the `args` array. Pass the values your code works on as arguments instead of inserting them in
-  the code: they need no escaping, and an untrusted value cannot change the code that runs (see
-  [Security](12-Security.md)).
-- `require` follows the rules of CommonJS: it loads built-in modules (`node:path`), npm packages and files, and the file
-  extension is optional.
-- Values stored on `globalThis` persist across calls of the same process, so a call can prepare a value that later calls
-  use. With [worker threads](11-ParallelCalls.md#worker-threads) or a [pool](11-ParallelCalls.md#a-pool-of-processes),
-  each thread or process has its own `globalThis`.
+- The code is the body of an async function: `return` gives the result, and `await` waits for a promise. When the code returns a promise, its value is the result.
+- The arguments are in the `args` array. Pass the values your code works on as arguments instead of inserting them in the code: they need no escaping, and an untrusted value cannot change the code that runs (see [Security](12-Security.md)).
+- `require` follows the rules of CommonJS: it loads built-in modules (`node:path`), npm packages and files, and the file extension is optional.
+- Values stored on `globalThis` persist across calls of the same process, so a call can prepare a value that later calls use. With [worker threads](11-ParallelCalls.md#worker-threads) or a [pool](11-ParallelCalls.md#a-pool-of-processes), each thread or process has its own `globalThis`.
 - A result of `undefined`, or no `return`, gives a JSON `null`.
 
 ## Get a typed result
 
-The generic overloads deserialize the result, here [EvaluateAsync\<int\>](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync) and [EvaluateAsync\<string\>](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync). The overloads
-that take a `JsonTypeInfo<T>` work with trimming and Native AOT. See
-[Arguments and results](05-ArgumentsAndResults.md).
+The generic overloads deserialize the result, here [EvaluateAsync\<int\>](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync) and [EvaluateAsync\<string\>](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateAsync). The overloads that take a `JsonTypeInfo<T>` work with trimming and Native AOT. See [Arguments and results](05-ArgumentsAndResults.md).
 
 ## Ignore the result
 
-[EvaluateVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateVoidAsync) waits for the code to complete, and ignores its result: the result does not need to be
-serializable. Use it for code that only has an effect, or that returns a value JSON cannot represent, such as a
-function, a class instance or a server:
+[EvaluateVoidAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.EvaluateVoidAsync) waits for the code to complete, and ignores its result: the result does not need to be serializable. Use it for code that only has an effect, or that returns a value JSON cannot represent, such as a function, a class instance or a server:
 
 <!-- ref:../../samples/Meziantou.Framework.NodeJs.Samples/ReadmeExamples.cs;region=NodeJs_IgnoreResult;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,6 +55,4 @@ To use such a value in later calls, keep a reference to it instead. See [Keeping
 
 ## Evaluate code or call a module
 
-Evaluating code suits a few lines. For more, put the code in a module and call its exports with [InvokeAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeAsync): the
-module is loaded once, your editor and your linters check it, and you can test it with JavaScript tools. See
-[Calling modules](04-CallingModules.md).
+Evaluating code suits a few lines. For more, put the code in a module and call its exports with [InvokeAsync](cref:Meziantou.Framework.NodeJs.NodeJsHost.InvokeAsync): the module is loaded once, your editor and your linters check it, and you can test it with JavaScript tools. See [Calling modules](04-CallingModules.md).

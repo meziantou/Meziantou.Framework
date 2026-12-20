@@ -3,10 +3,7 @@ title: WebGL
 description: Run the WebGL 1 and WebGL 2 code of a page with a managed software renderer, and read the pixels it draws.
 ---
 
-The `canvas` elements and the [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) objects have WebGL contexts:
-`getContext("webgl")` (or `"experimental-webgl"`) returns a [WebGLRenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGLRenderingContext), and `getContext("webgl2")` a
-[WebGL2RenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGL2RenderingContext). The shaders are compiled and run by a GLSL ES interpreter and the primitives are
-drawn by a software rasterizer, so WebGL needs no GPU and no rendering backend. The pixels are the same on every platform.
+The `canvas` elements and the [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) objects have WebGL contexts: `getContext("webgl")` (or `"experimental-webgl"`) returns a [WebGLRenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGLRenderingContext), and `getContext("webgl2")` a [WebGL2RenderingContext](cref:Meziantou.Framework.WebPlatform.Dom.WebGL2RenderingContext). The shaders are compiled and run by a GLSL ES interpreter and the primitives are drawn by a software rasterizer, so WebGL needs no GPU and no rendering backend. The pixels are the same on every platform.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/CanvasTests.cs;region=WebPlatform_WebGL;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,35 +30,19 @@ Assert.Equal([0, 128, 255, 255], pixel);
 
 ## What is supported
 
-- The whole API of WebGL 1 and WebGL 2: buffers, textures (2D, cube maps, 3D and 2D arrays, immutable storage, pixel
-  unpacking from arrays, images (SVG images included), canvases, image bitmaps and video frames), renderbuffers, framebuffers, the draws and the
-  instanced draws, the per-fragment operations (scissor, stencil, depth, blending, color mask, polygon offset), queries,
-  samplers, sync objects, transform feedback, uniform buffers and vertex array objects.
+- The whole API of WebGL 1 and WebGL 2: buffers, textures (2D, cube maps, 3D and 2D arrays, immutable storage, pixel unpacking from arrays, images (SVG images included), canvases, image bitmaps and video frames), renderbuffers, framebuffers, the draws and the instanced draws, the per-fragment operations (scissor, stencil, depth, blending, color mask, polygon offset), queries, samplers, sync objects, transform feedback, uniform buffers and vertex array objects.
 - The shaders of GLSL ES 1.00 and 3.00, with the errors and the info logs of the compiler and of the linker.
-- The errors of the WebGL specification (`getError()`), and the loss of the context (`WEBGL_lose_context`,
-  `webglcontextlost` and `webglcontextrestored` events).
-- The extensions that do not need a GPU, such as `ANGLE_instanced_arrays`, `OES_vertex_array_object`,
-  `WEBGL_draw_buffers`, `OES_texture_float`, `EXT_color_buffer_float`, `WEBGL_compressed_texture_s3tc` and
-  `WEBGL_debug_shaders`.
+- The errors of the WebGL specification (`getError()`), and the loss of the context (`WEBGL_lose_context`, `webglcontextlost` and `webglcontextrestored` events).
+- The extensions that do not need a GPU, such as `ANGLE_instanced_arrays`, `OES_vertex_array_object`, `WEBGL_draw_buffers`, `OES_texture_float`, `EXT_color_buffer_float`, `WEBGL_compressed_texture_s3tc` and `WEBGL_debug_shaders`.
 - `makeXRCompatible()` resolves its promise: the software renderer works for any device.
-- The canvas shows the drawing buffer when the page is painted (with a [rendering backend](01-Overview.md)), and
-  `toDataURL()`, `toBlob()`, `drawImage()` and `transferToImageBitmap()` read it.
-- `drawingBufferToneMapping()` is experimental (`WEBPLATEXP0031`, see
-  [Experimental APIs](../09-Limitations.md#experimental-apis)).
+- The canvas shows the drawing buffer when the page is painted (with a [rendering backend](01-Overview.md)), and `toDataURL()`, `toBlob()`, `drawImage()` and `transferToImageBitmap()` read it.
+- `drawingBufferToneMapping()` is experimental (`WEBPLATEXP0031`, see [Experimental APIs](../09-Limitations.md#experimental-apis)).
 
 ## Limits
 
-- The renderer is slow: every vertex and every fragment runs in the interpreter. It suits tests and small canvases, not
-  animations of large canvases.
-- A shader invocation stops (as if it was discarded) after 1,000,000 loop iterations. A draw call stops after 1,000,000,000
-  units of work, where each shader invocation, each loop iteration and each instance costs one unit, and the context is
-  lost, as a GPU that runs a draw call for too long. A `drawArrays()` call of more vertices than that loses the context
-  before it runs. The page gets a `webglcontextlost` event and the context cannot be restored.
-- A texel takes 16 bytes, whatever the format of the texture. An image of a texture larger than 1 GiB (as the
-  `webgl.max-size-per-texture-mib` preference of Firefox), or images of the textures of a context larger than 4 GiB in
-  total, give an `OUT_OF_MEMORY` error. The deleted textures, and the textures that the page no longer references once
-  the garbage collector has collected them, do not count.
+- The renderer is slow: every vertex and every fragment runs in the interpreter. It suits tests and small canvases, not animations of large canvases.
+- A shader invocation stops (as if it was discarded) after 1,000,000 loop iterations. A draw call stops after 1,000,000,000 units of work, where each shader invocation, each loop iteration and each instance costs one unit, and the context is lost, as a GPU that runs a draw call for too long. A `drawArrays()` call of more vertices than that loses the context before it runs. The page gets a `webglcontextlost` event and the context cannot be restored.
+- A texel takes 16 bytes, whatever the format of the texture. An image of a texture larger than 1 GiB (as the `webgl.max-size-per-texture-mib` preference of Firefox), or images of the textures of a context larger than 4 GiB in total, give an `OUT_OF_MEMORY` error. The deleted textures, and the textures that the page no longer references once the garbage collector has collected them, do not count.
 - There is no multisampling: `antialias` is ignored and the multisampled renderbuffers have one sample.
-- The derivatives of GLSL (`dFdx()`, `dFdy()`, `fwidth()`) return 0, and the texture lookups with gradients use the
-  level of detail of the sampler.
+- The derivatives of GLSL (`dFdx()`, `dFdy()`, `fwidth()`) return 0, and the texture lookups with gradients use the level of detail of the sampler.
 - `XRWebGLLayer` and the WebXR sessions are not implemented.

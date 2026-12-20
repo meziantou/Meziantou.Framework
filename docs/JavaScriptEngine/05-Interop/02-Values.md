@@ -52,16 +52,13 @@ using (engine.Enter())
 | [Object](cref:Meziantou.Framework.JavaScriptEngine.JsValueKind.Object) | [IsObject](cref:Meziantou.Framework.JavaScriptEngine.JsValue.IsObject) | [AsObject()](cref:Meziantou.Framework.JavaScriptEngine.JsValue.AsObject), or [TryGetObject()](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetObject), which returns null for the other kinds |
 
 - [IsNullOrUndefined](cref:Meziantou.Framework.JavaScriptEngine.JsValue.IsNullOrUndefined) tests both values that mean "no value", and [IsCallable](cref:Meziantou.Framework.JavaScriptEngine.JsValue.IsCallable) tests whether the value is a function.
-- The `As*` methods do not convert: they throw an `InvalidOperationException` for a value of another kind, for
-  instance [AsNumber](cref:Meziantou.Framework.JavaScriptEngine.JsValue.AsNumber) on the string `"5"`. [TryGetNumber](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetNumber), [TryGetString](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetString) and [TryGetBoolean](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetBoolean) return false
-  instead. To accept any value, convert it as shown below.
+- The `As*` methods do not convert: they throw an `InvalidOperationException` for a value of another kind, for instance [AsNumber](cref:Meziantou.Framework.JavaScriptEngine.JsValue.AsNumber) on the string `"5"`. [TryGetNumber](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetNumber), [TryGetString](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetString) and [TryGetBoolean](cref:Meziantou.Framework.JavaScriptEngine.JsValue.TryGetBoolean) return false instead. To accept any value, convert it as shown below.
 - `default(JsValue)` is `undefined`.
 - [ToString()](cref:Meziantou.Framework.JavaScriptEngine.JsValue.ToString) of a [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue) is a description for debugging: it never runs code of the script.
 
 ## Convert a value
 
-To convert a value of any kind with the rules of JavaScript, as `Number(x)`, `String(x)` and `Boolean(x)` do, use the
-conversions of the engine:
+To convert a value of any kind with the rules of JavaScript, as `Number(x)`, `String(x)` and `Boolean(x)` do, use the conversions of the engine:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Conversions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -82,20 +79,15 @@ Assert.Equal(12, engine.ToNumber(realm.Execute("'12'")));
 ```
 <!-- endref -->
 
-- `engine.ToNumber`, [ToString](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToString), [ToBigInt](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToBigInt) and [ToPropertyKey](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToPropertyKey) can call the `valueOf`, `toString` or
-  `Symbol.toPrimitive` methods of an object, so they can run code of the script and throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException).
-  [ToString](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToString) throws a `TypeError` for a symbol.
-- `engine.ToObject` wraps a primitive value in its object (`new Number(1)`...) and throws a `TypeError` for
-  `undefined` and `null`.
+- `engine.ToNumber`, [ToString](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToString), [ToBigInt](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToBigInt) and [ToPropertyKey](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToPropertyKey) can call the `valueOf`, `toString` or `Symbol.toPrimitive` methods of an object, so they can run code of the script and throw a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException). [ToString](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToString) throws a `TypeError` for a symbol.
+- `engine.ToObject` wraps a primitive value in its object (`new Number(1)`...) and throws a `TypeError` for `undefined` and `null`.
 - [JsEngine.ToBoolean](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.ToBoolean) never runs code.
-- [JsEngine.SameValue](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.SameValue) compares two values as `Object.is` does. [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue) equality (`==`, [Equals](cref:Meziantou.Framework.JavaScriptEngine.JsValue.Equals)) is the same
-  comparison.
+- [JsEngine.SameValue](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.SameValue) compares two values as `Object.is` does. [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue) equality (`==`, [Equals](cref:Meziantou.Framework.JavaScriptEngine.JsValue.Equals)) is the same comparison.
 - `engine.IsArray` tells whether a value is an array, as `Array.isArray` does.
 
 ## Create a value
 
-The numbers (`int` and `double`), the strings, the booleans, the objects and the symbols convert implicitly to
-[JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue). The other values have their own members:
+The numbers (`int` and `double`), the strings, the booleans, the objects and the symbols convert implicitly to [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue). The other values have their own members:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_CreateValues;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -125,8 +117,7 @@ For objects and arrays, see [Objects and arrays](03-ObjectsAndArrays.md).
 
 ## Symbols
 
-A [JsSymbol](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol) is a property key that cannot collide with a string. [JsSymbol.Create](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Create) creates a new symbol, as
-`Symbol(description)` does, and `engine.GetRegisteredSymbol` returns the symbol of `Symbol.for(key)`:
+A [JsSymbol](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol) is a property key that cannot collide with a string. [JsSymbol.Create](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Create) creates a new symbol, as `Symbol(description)` does, and `engine.GetRegisteredSymbol` returns the symbol of `Symbol.for(key)`:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineEmbeddingTests.cs;region=JavaScriptEngine_Symbols;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -154,16 +145,13 @@ Assert.Same(shared, engine.CreateRealm().Execute("Symbol.for('app.id')").AsSymbo
 
 - A symbol converts implicitly to a [JsPropertyKey](cref:Meziantou.Framework.JavaScriptEngine.JsPropertyKey) and to a [JsValue](cref:Meziantou.Framework.JavaScriptEngine.JsValue).
 - Two symbols are the same only when they are the same instance, even with the same description.
-- The registry belongs to the engine: all its realms share it, and another engine returns another symbol for the same
-  key. [IsRegistered](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.IsRegistered) tells whether a symbol comes from a registry; its [Description](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Description) is then its key.
-- The static properties of [JsSymbol](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol) are the well-known symbols ([Iterator](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Iterator), [ToPrimitive](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.ToPrimitive), [Species](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Species)...), shared by all the
-  engines.
+- The registry belongs to the engine: all its realms share it, and another engine returns another symbol for the same key. [IsRegistered](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.IsRegistered) tells whether a symbol comes from a registry; its [Description](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Description) is then its key.
+- The static properties of [JsSymbol](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol) are the well-known symbols ([Iterator](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Iterator), [ToPrimitive](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.ToPrimitive), [Species](cref:Meziantou.Framework.JavaScriptEngine.JsSymbol.Species)...), shared by all the engines.
 - Unlike the objects, a symbol can be used by several engines.
 
 ## Exchange dates
 
-A JavaScript `Date` is a number of milliseconds since 1970-01-01T00:00:00Z. Create one with `realm.CreateDate`, and
-read one with [TryGetDateValue](cref:Meziantou.Framework.JavaScriptEngine.JsObject.TryGetDateValue):
+A JavaScript `Date` is a number of milliseconds since 1970-01-01T00:00:00Z. Create one with `realm.CreateDate`, and read one with [TryGetDateValue](cref:Meziantou.Framework.JavaScriptEngine.JsObject.TryGetDateValue):
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Dates;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -184,5 +172,4 @@ Assert.Equal(new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero), DateTimeOff
 ```
 <!-- endref -->
 
-An invalid date has the time value `NaN`: check it before you convert it to a `DateTimeOffset`. For time zones and
-`Temporal`, see [Intl, dates and time zones](../08-IntlDatesAndTimeZones.md).
+An invalid date has the time value `NaN`: check it before you convert it to a `DateTimeOffset`. For time zones and `Temporal`, see [Intl, dates and time zones](../08-IntlDatesAndTimeZones.md).

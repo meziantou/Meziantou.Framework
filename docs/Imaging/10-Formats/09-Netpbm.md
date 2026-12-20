@@ -3,9 +3,7 @@ title: Netpbm
 description: Read and write PBM, PGM, PPM and PAM files, binary or plain, without loss.
 ---
 
-The Netpbm formats are minimal uncompressed formats for tools and test fixtures: PBM (portable bitmap, black and white),
-PGM (graymap), PPM (pixmap, RGB) and PAM (arbitrary map, here RGB with alpha). [PnmEncoder](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder) always writes them without
-loss: the variant follows the pixel format of the image, and 16-bit images keep their 16 bits.
+The Netpbm formats are minimal uncompressed formats for tools and test fixtures: PBM (portable bitmap, black and white), PGM (graymap), PPM (pixmap, RGB) and PAM (arbitrary map, here RGB with alpha). [PnmEncoder](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder) always writes them without loss: the variant follows the pixel format of the image, and 16-bit images keep their 16 bits.
 
 ## What is read and written
 
@@ -42,8 +40,7 @@ public static void SaveAssetFormats(string inputPath, string bmpPath, string tga
 ```
 <!-- endref -->
 
-The plain forms write decimal samples, which a text editor and a diff can show. They have no alpha, and neither has a
-portable bitmap, so pixels that are not opaque need [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.BackgroundColor):
+The plain forms write decimal samples, which a text editor and a diff can show. They have no alpha, and neither has a portable bitmap, so pixels that are not opaque need [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.BackgroundColor):
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/FormatExamples.cs;region=Imaging_SavePlainNetpbm;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,8 +68,7 @@ public static void SavePlainNetpbm(string inputPath, string outputPath)
 
 ## Write a portable bitmap
 
-A portable bitmap stores one bit per pixel, and every pixel must be exactly black or exactly white: any other pixel throws
-an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), because the encoder never thresholds nor dithers. Binarize the image first:
+A portable bitmap stores one bit per pixel, and every pixel must be exactly black or exactly white: any other pixel throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), because the encoder never thresholds nor dithers. Binarize the image first:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Threshold;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,16 +90,11 @@ public static void SaveScanAsBilevel(string inputPath, string tiffPath, string p
 ```
 <!-- endref -->
 
-The thresholding methods are described in [Binarization](../06-Processing/09-Binarization.md). A portable bitmap loads
-back as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), with one bit per component.
+The thresholding methods are described in [Binarization](../06-Processing/09-Binarization.md). A portable bitmap loads back as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), with one bit per component.
 
 ## What the samples measure
 
-A Netpbm file does not store the color space of its samples. The PGM and PPM specifications define samples encoded with the
-BT.709 transfer function, but they name sRGB samples and linear-light samples as common variants. You choose the variant
-that the library assumes, with [PnmDecodingOptions.ColorInterpretation](cref:Meziantou.Framework.Imaging.PnmDecodingOptions.ColorInterpretation)
-(set on [ImageConfiguration.PnmDecoding](cref:Meziantou.Framework.Imaging.ImageConfiguration.PnmDecoding)) to read a file,
-and with [PnmEncoder.ColorInterpretation](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.ColorInterpretation) to write one:
+A Netpbm file does not store the color space of its samples. The PGM and PPM specifications define samples encoded with the BT.709 transfer function, but they name sRGB samples and linear-light samples as common variants. You choose the variant that the library assumes, with [PnmDecodingOptions.ColorInterpretation](cref:Meziantou.Framework.Imaging.PnmDecodingOptions.ColorInterpretation) (set on [ImageConfiguration.PnmDecoding](cref:Meziantou.Framework.Imaging.ImageConfiguration.PnmDecoding)) to read a file, and with [PnmEncoder.ColorInterpretation](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.ColorInterpretation) to write one:
 
 | Value | Reading | Writing accepts |
 | --- | --- | --- |
@@ -111,29 +102,15 @@ and with [PnmEncoder.ColorInterpretation](cref:Meziantou.Framework.Imaging.Forma
 | [Bt709](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Bt709) | The image has the CICP color description of BT.709 | Images whose CICP color description has the BT.709 primaries and transfer function |
 | [Linear](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Linear) | The image is labeled as linear light | Images labeled as linear light, with the BT.709 primaries |
 
-The choice only changes the label of the image. The samples are never converted, and a portable bitmap has no label, since
-black and white are the same in every variant. When the image does not have the description that the encoder declares,
-[MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) applies: the save is rejected by default.
+The choice only changes the label of the image. The samples are never converted, and a portable bitmap has no label, since black and white are the same in every variant. When the image does not have the description that the encoder declares, [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) applies: the save is rejected by default.
 
-sRGB is the default because other programs read the samples that way (ImageMagick and Apple ImageIO do). An image labeled
-BT.709 also cannot be saved as JPEG, for example, without discarding its label.
+sRGB is the default because other programs read the samples that way (ImageMagick and Apple ImageIO do). An image labeled BT.709 also cannot be saved as JPEG, for example, without discarding its label.
 
 ## Pitfalls
 
-- An encoder never looks at the file extension: `Save("page.pbm")` without an encoder writes a portable bitmap, but
-  `Save("page.pbm", new PnmEncoder())` writes the variant of the pixel format. Set `PixelLayout = PnmPixelLayout.Bitmap`
-  explicitly.
-- Netpbm stores one frame: save one frame of an animation with `image.Frames[i].Save`. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) reads the first
-  image of a file that holds several; [ImageCollection.Load](cref:Meziantou.Framework.Imaging.ImageCollection.Load) gives each of them as a page (see
-  [Pages and representations](../04-Concepts/03-PagesAndRepresentations.md)). White space between the images is skipped.
-  The plain formats allow text after the image, so text that starts with white space or a comment ends the collection,
-  unless it starts with the magic number of another image. Any other byte after an image is rejected.
-- Netpbm stores no metadata: an ICC profile, EXIF, XMP, an orientation, a resolution or text entries follow
-  [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
-- PAM tuple types other than the standard black and white, gray and RGB forms are rejected, and so is a PAM file without
-  `TUPLTYPE`. The depth of a PAM file does not tell what its samples are, and other decoders do not agree on a guess.
-  Several `TUPLTYPE` lines make one tuple type, their values separated by a space, as the PAM specification defines
-  it: since no standard tuple type contains a space, such a file is rejected as unsupported, not as invalid.
-- A comment can follow a number of the header without a space (`255#comment`). The line feed or carriage return that ends
-  the comment then ends the number, and the raster of a binary file starts right after it.
+- An encoder never looks at the file extension: `Save("page.pbm")` without an encoder writes a portable bitmap, but `Save("page.pbm", new PnmEncoder())` writes the variant of the pixel format. Set `PixelLayout = PnmPixelLayout.Bitmap` explicitly.
+- Netpbm stores one frame: save one frame of an animation with `image.Frames[i].Save`. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) reads the first image of a file that holds several; [ImageCollection.Load](cref:Meziantou.Framework.Imaging.ImageCollection.Load) gives each of them as a page (see [Pages and representations](../04-Concepts/03-PagesAndRepresentations.md)). White space between the images is skipped. The plain formats allow text after the image, so text that starts with white space or a comment ends the collection, unless it starts with the magic number of another image. Any other byte after an image is rejected.
+- Netpbm stores no metadata: an ICC profile, EXIF, XMP, an orientation, a resolution or text entries follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
+- PAM tuple types other than the standard black and white, gray and RGB forms are rejected, and so is a PAM file without `TUPLTYPE`. The depth of a PAM file does not tell what its samples are, and other decoders do not agree on a guess. Several `TUPLTYPE` lines make one tuple type, their values separated by a space, as the PAM specification defines it: since no standard tuple type contains a space, such a file is rejected as unsupported, not as invalid.
+- A comment can follow a number of the header without a space (`255#comment`). The line feed or carriage return that ends the comment then ends the number, and the raster of a binary file starts right after it.
 - The truncation of a plain file cannot always be detected: its prefix can be a valid file with a smaller last sample.

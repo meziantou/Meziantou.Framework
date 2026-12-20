@@ -3,8 +3,7 @@ title: Custom rules
 description: Write a rule that enforces your own conventions, and run it with the built-in rules.
 ---
 
-A rule derives from [NuGetPackageValidationRule](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRule) and overrides [ExecuteAsync](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRule.ExecuteAsync). This one checks that the id of the
-package starts with a prefix:
+A rule derives from [NuGetPackageValidationRule](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRule) and overrides [ExecuteAsync](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationRule.ExecuteAsync). This one checks that the id of the package starts with a prefix:
 
 <!-- ref:../../tests/Meziantou.Framework.NuGetPackageValidation.Tests/NuGetPackageValidatorTests.cs;region=NuGetPackageValidation_CustomRuleDefinition;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,8 +59,7 @@ Assert.Equal("The package id 'Release_Author' does not start with 'Contoso.'", e
 
 - [ReportError](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationContext.ReportError) ignores the excluded codes, so a rule does not have to check them before reporting.
 - Use codes that the built-in rules do not use. The built-in codes are below 200: see [Error codes](04-ErrorCodes.md).
-- The rules run one after the other, in the order of the [Rules](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.Rules) set, which is not guaranteed. Do not make a rule depend
-  on another one.
+- The rules run one after the other, in the order of the [Rules](cref:Meziantou.Framework.NuGetPackageValidation.NuGetPackageValidationOptions.Rules) set, which is not guaranteed. Do not make a rule depend on another one.
 - The package and its symbol package are disposed when the validation ends: do not keep them.
 
 The command-line tool only runs the built-in rules. To run a custom rule, call the library from your own program.

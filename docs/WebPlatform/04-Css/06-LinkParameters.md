@@ -3,9 +3,7 @@ title: Parameters of SVG images
 description: Pass colors and other CSS values to the SVG images of a page with link-parameters, param() and the fragment of their URL.
 ---
 
-An SVG image drawn by an `img` element or a CSS image is an external document: the styles of the page do not apply to it.
-CSS Linked Parameters pass values to it: the image reads them with `env()`, and each element that draws the image can
-pass its own values.
+An SVG image drawn by an `img` element or a CSS image is an external document: the styles of the page do not apply to it. CSS Linked Parameters pass values to it: the image reads them with `env()`, and each element that draws the image can pass its own values.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/DocumentationImageTests.cs;region=WebPlatformImaging_LinkParameters;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,12 +36,9 @@ using var screenshot = context.TakeScreenshot();
 
 ## Read the parameters in the image
 
-A parameter named `--color` is the custom environment variable `env(--color)` of the image. Give it a fallback, used when
-the element passes no parameter: `fill="env(--color, black)"`, or once for the whole image:
-`:root { --color: env(--color, black) }`, then `var(--color)` everywhere.
+A parameter named `--color` is the custom environment variable `env(--color)` of the image. Give it a fallback, used when the element passes no parameter: `fill="env(--color, black)"`, or once for the whole image: `:root { --color: env(--color, black) }`, then `var(--color)` everywhere.
 
-The `color` and `accent-color` parameters set the `color` and the `accent-color` of the root element of the image, so an
-image that paints with `currentcolor` follows `param(color: blue)`.
+The `color` and `accent-color` parameters set the `color` and the `accent-color` of the root element of the image, so an image that paints with `currentcolor` follows `param(color: blue)`.
 
 ## Pass the parameters
 
@@ -53,21 +48,13 @@ image that paints with `currentcolor` follows `param(color: blue)`.
 | A `param()` modifier of `url()`: `background-image: url("icon.svg" param(--color: green))` | That URL only |
 | The fragment of the URL: `<img src="icon.svg#:~:param(--color:green)">` | That URL only; several parameters are separated by `&` (`#:~:param(--a:red)&param(--b:blue)`) |
 
-The parameters are combined in this order, and the last one of a name wins: the `link-parameters` property, the fragment of
-the URL, then the `param()` modifiers. The fragment directive (`:~:` and what follows) is not part of the URL of the image
-document: `icon.svg#box:~:param(--color:green)` still targets the element `box` of the image.
+The parameters are combined in this order, and the last one of a name wins: the `link-parameters` property, the fragment of the URL, then the `param()` modifiers. The fragment directive (`:~:` and what follows) is not part of the URL of the image document: `icon.svg#box:~:param(--color:green)` still targets the element `box` of the image.
 
 ## Values and types
 
-- `param(--name: value)` passes the value as written: `param(--color: currentcolor)` passes the `currentcolor` keyword,
-  which the image resolves with its own `color`. The `var()` of the value are substituted on the element.
-- `param(--name <type>: value)` (or `type(<color> | <length>)` for several types) resolves the value on the element:
-  `param(--color <color>: currentcolor)` passes the color of the element. A value that does not match its type ignores the
-  parameter, so `param(--c <color>: blue), param(--c <color>: color-mix(...))` falls back to the first one.
-- `param(--name)` passes the value of the custom property `--name` of the element; `param(--name: )` passes an empty
-  value.
-- In an SVG document, a number without a unit substituted in an attribute is invalid, as with `var()`: pass
-  `param(--x: 50px)` to an image that uses `x="env(--x, 0)"`.
+- `param(--name: value)` passes the value as written: `param(--color: currentcolor)` passes the `currentcolor` keyword, which the image resolves with its own `color`. The `var()` of the value are substituted on the element.
+- `param(--name <type>: value)` (or `type(<color> | <length>)` for several types) resolves the value on the element: `param(--color <color>: currentcolor)` passes the color of the element. A value that does not match its type ignores the parameter, so `param(--c <color>: blue), param(--c <color>: color-mix(...))` falls back to the first one.
+- `param(--name)` passes the value of the custom property `--name` of the element; `param(--name: )` passes an empty value.
+- In an SVG document, a number without a unit substituted in an attribute is invalid, as with `var()`: pass `param(--x: 50px)` to an image that uses `x="env(--x, 0)"`.
 
-The computed value of `link-parameters` is the list as specified, after the substitution of `var()`:
-`getComputedStyle(element).getPropertyValue("link-parameters")` returns `param(--a <color>: currentcolor)` unchanged.
+The computed value of `link-parameters` is the list as specified, after the substitution of `var()`: `getComputedStyle(element).getPropertyValue("link-parameters")` returns `param(--a <color>: currentcolor)` unchanged.

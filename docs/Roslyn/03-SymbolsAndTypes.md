@@ -32,9 +32,7 @@ Assert.False(baseType.IsOrInheritsFrom(type));
 ```
 <!-- endref -->
 
-`IsAssignableTo` follows the C# conversions that keep the identity of the value: identity, implicit reference and boxing
-conversions. It handles `object`, the variance of generic interfaces and delegates, array covariance, type parameter
-constraints, and boxing to `System.ValueType`, `System.Enum` and the interfaces of a value type:
+`IsAssignableTo` follows the C# conversions that keep the identity of the value: identity, implicit reference and boxing conversions. It handles `object`, the variance of generic interfaces and delegates, array covariance, type parameter constraints, and boxing to `System.ValueType`, `System.Enum` and the interfaces of a value type:
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_IsAssignableTo;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -73,13 +71,11 @@ Assert.False(parameterTypes[5].IsAssignableTo(compilation.GetSpecialType(Special
 ```
 <!-- endref -->
 
-The conversions that create a new value are not considered, so `int` is not assignable to `long` or `int?`. Use
-`Compilation.ClassifyCommonConversion` to take every conversion into account.
+The conversions that create a new value are not considered, so `int` is not assignable to `long` or `int?`. Use `Compilation.ClassifyCommonConversion` to take every conversion into account.
 
 ## Attributes
 
-`HasAttribute`, `GetAttributes` and `GetFirstAttribute` find the attributes of a type on a symbol. By default
-(`inherits: true`), an attribute whose class derives from the requested type matches too:
+`HasAttribute`, `GetAttributes` and `GetFirstAttribute` find the attributes of a type on a symbol. By default (`inherits: true`), an attribute whose class derives from the requested type matches too:
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_HasAttribute;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,17 +99,11 @@ Assert.Equal("ImportantTagAttribute", type.GetFirstAttribute(tagAttribute)?.Attr
 ```
 <!-- endref -->
 
-Only the attributes of the symbol itself are inspected, never those of its base types or of the members it overrides:
-`inherits` is about the attribute class, unlike the `inherit` parameter of `Attribute.GetCustomAttributes`.
-`GetReturnTypeAttribute` and `HasReturnTypeAttribute` do the same for the attributes of the return value of a method.
+Only the attributes of the symbol itself are inspected, never those of its base types or of the members it overrides: `inherits` is about the attribute class, unlike the `inherit` parameter of `Attribute.GetCustomAttributes`. `GetReturnTypeAttribute` and `HasReturnTypeAttribute` do the same for the attributes of the return value of a method.
 
 ## Find types
 
-`Compilation.GetBestTypeByMetadataName(name)` returns the type with this metadata name that the compilation can use: the
-one declared in the compilation, or the only accessible one among the referenced assemblies. The types the compilation
-cannot access, such as an `internal` copy of the type in a referenced assembly, are ignored. It returns `null` when no
-type, or several accessible types, have this name. Prefer it to `GetTypeByMetadataName` to find the types an analyzer
-looks for.
+`Compilation.GetBestTypeByMetadataName(name)` returns the type with this metadata name that the compilation can use: the one declared in the compilation, or the only accessible one among the referenced assemblies. The types the compilation cannot access, such as an `internal` copy of the type in a referenced assembly, are ignored. It returns `null` when no type, or several accessible types, have this name. Prefer it to `GetTypeByMetadataName` to find the types an analyzer looks for.
 
 ## Other helpers
 

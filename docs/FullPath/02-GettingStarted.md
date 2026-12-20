@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.FullPath` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.FullPath" />
 
-The package also adds the [analyzer](10-Analyzer/01-Overview.md) to C# projects. The examples of this documentation
-omit the `using` directives: they need `using Meziantou.Framework;`.
+The package also adds the [analyzer](10-Analyzer/01-Overview.md) to C# projects. The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`.
 
 ## Create and use paths
 
@@ -35,8 +34,7 @@ Assert.Equal(Path.Combine("config", "settings.json"), settings.MakePathRelativeT
 ```
 <!-- endref -->
 
-- [FullPath.FromFileSystemInfo](cref:Meziantou.Framework.FullPath.FromFileSystemInfo) converts the `DirectoryInfo` that `Directory.CreateTempSubdirectory` returns.
-  [FullPath.FromPath](cref:Meziantou.Framework.FullPath.FromPath) converts a string.
+- [FullPath.FromFileSystemInfo](cref:Meziantou.Framework.FullPath.FromFileSystemInfo) converts the `DirectoryInfo` that `Directory.CreateTempSubdirectory` returns. [FullPath.FromPath](cref:Meziantou.Framework.FullPath.FromPath) converts a string.
 - The `/` operator appends one or more segments to a path. It returns a new [FullPath](cref:Meziantou.Framework.FullPath).
 - [Name](cref:Meziantou.Framework.FullPath.Name) and [Parent](cref:Meziantou.Framework.FullPath.Parent) read the parts of the path, without accessing the file system.
 - [CreateParentDirectory](cref:Meziantou.Framework.FullPath.CreateParentDirectory) creates the folder that contains the file, and its own parents, when they do not exist.
@@ -44,12 +42,9 @@ Assert.Equal(Path.Combine("config", "settings.json"), settings.MakePathRelativeT
 
 ## Store paths as FullPath
 
-Declare your fields, properties, parameters and return values as [FullPath](cref:Meziantou.Framework.FullPath) rather than `string`. The type then
-documents that the value is an absolute path, and the conversion happens once, where the path enters the application:
-a command-line argument, a configuration value, a JSON document.
+Declare your fields, properties, parameters and return values as [FullPath](cref:Meziantou.Framework.FullPath) rather than `string`. The type then documents that the value is an absolute path, and the conversion happens once, where the path enters the application: a command-line argument, a configuration value, a JSON document.
 
-The analyzer finds the strings that only ever hold a [FullPath](cref:Meziantou.Framework.FullPath): see
-[Declaring FullPath instead of string](10-Analyzer/03-DeclaringFullPath.md).
+The analyzer finds the strings that only ever hold a [FullPath](cref:Meziantou.Framework.FullPath): see [Declaring FullPath instead of string](10-Analyzer/03-DeclaringFullPath.md).
 
 ## Next steps
 

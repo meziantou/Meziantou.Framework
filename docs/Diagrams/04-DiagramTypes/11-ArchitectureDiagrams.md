@@ -3,8 +3,7 @@ title: Architecture diagrams
 description: Draw cloud and CI/CD architectures with services, junctions and groups, linked by the sides of the services.
 ---
 
-An [ArchitectureDiagram](cref:Meziantou.Framework.Diagrams.ArchitectureDiagram) draws services as icons, grouped in
-frames, and the edges between them (Mermaid `architecture-beta`):
+An [ArchitectureDiagram](cref:Meziantou.Framework.Diagrams.ArchitectureDiagram) draws services as icons, grouped in frames, and the edges between them (Mermaid `architecture-beta`):
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/ArchitectureDiagramTests.cs;region=Diagrams_ArchitectureDiagram;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,21 +28,13 @@ diagram.AddEdge(internet, ArchitectureSide.Right, server, ArchitectureSide.Left)
 
 ## Layout
 
-An [ArchitectureEdge](cref:Meziantou.Framework.Diagrams.ArchitectureEdge) leaves a side of a node and reaches a side of
-another one, and these sides place the nodes on a grid: an edge from the right of A to the left of B puts B on the right
-of A, an edge from the top of A to the left of B puts B above and on the right of A. The edges are lines with right
-angles. An [ArchitectureAlignment](cref:Meziantou.Framework.Diagrams.ArchitectureAlignment) puts nodes on a row or a
-column, in order. Mermaid refines the grid with a force-directed layout, so the positions can differ.
+An [ArchitectureEdge](cref:Meziantou.Framework.Diagrams.ArchitectureEdge) leaves a side of a node and reaches a side of another one, and these sides place the nodes on a grid: an edge from the right of A to the left of B puts B on the right of A, an edge from the top of A to the left of B puts B above and on the right of A. The edges are lines with right angles. An [ArchitectureAlignment](cref:Meziantou.Framework.Diagrams.ArchitectureAlignment) puts nodes on a row or a column, in order. Mermaid refines the grid with a force-directed layout, so the positions can differ.
 
 ## Nodes and groups
 
-- An [ArchitectureService](cref:Meziantou.Framework.Diagrams.ArchitectureService) is an
-  [icon](cref:Meziantou.Framework.Diagrams.ArchitectureService.Icon) with a title below: `cloud`, `database`, `disk`,
-  `internet` and `server` are built in; another icon, such as one of an icon pack of Mermaid, is a question mark.
+- An [ArchitectureService](cref:Meziantou.Framework.Diagrams.ArchitectureService) is an [icon](cref:Meziantou.Framework.Diagrams.ArchitectureService.Icon) with a title below: `cloud`, `database`, `disk`, `internet` and `server` are built in; another icon, such as one of an icon pack of Mermaid, is a question mark.
 - An [ArchitectureJunction](cref:Meziantou.Framework.Diagrams.ArchitectureJunction) is a point where edges meet.
-- An [ArchitectureGroup](cref:Meziantou.Framework.Diagrams.ArchitectureGroup) frames services, junctions and groups,
-  with an icon and a title. An edge can start or end at the frame of the group of its node
-  ([FromGroup](cref:Meziantou.Framework.Diagrams.ArchitectureEdge.FromGroup)).
+- An [ArchitectureGroup](cref:Meziantou.Framework.Diagrams.ArchitectureGroup) frames services, junctions and groups, with an icon and a title. An edge can start or end at the frame of the group of its node ([FromGroup](cref:Meziantou.Framework.Diagrams.ArchitectureEdge.FromGroup)).
 
 ## Mermaid syntax
 
@@ -61,7 +52,4 @@ var diagram = (ArchitectureDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-The parser reads the groups (`group id(icon)[title] in parent`), the services (`service id(icon)[title]`, or
-`service id "text"` for a text in the square), the junctions, the edges (`a:R --> L:b`, `a:B -[label]- T:b`,
-`a{group}:R -- L:b{group}`), `align row` and `align column`, and the `iconSize` and `padding` configuration. As in
-Mermaid, an item is declared before it is used.
+The parser reads the groups (`group id(icon)[title] in parent`), the services (`service id(icon)[title]`, or `service id "text"` for a text in the square), the junctions, the edges (`a:R --> L:b`, `a:B -[label]- T:b`, `a{group}:R -- L:b{group}`), `align row` and `align column`, and the `iconSize` and `padding` configuration. As in Mermaid, an item is declared before it is used.

@@ -3,14 +3,9 @@ title: Blazor components
 description: Render a component in a browser page, click and type like a user, and check the result.
 ---
 
-[ComponentTestHost](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost), in the
-[Meziantou.AspNetCore.Testing.Components](cref:Meziantou.AspNetCore.Testing.Components) namespace, renders Blazor components in a
-browser page without an application. The components are interactive, as in Blazor WebAssembly, and their output is a
-real DOM: the CSS of the page applies, the layout computes the boxes, and the input goes through the hit testing of the
-page. A test clicks a button only when a user could click it.
+[ComponentTestHost](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost), in the [Meziantou.AspNetCore.Testing.Components](cref:Meziantou.AspNetCore.Testing.Components) namespace, renders Blazor components in a browser page without an application. The components are interactive, as in Blazor WebAssembly, and their output is a real DOM: the CSS of the page applies, the layout computes the boxes, and the input goes through the hit testing of the page. A test clicks a button only when a user could click it.
 
-[ComponentTestHost](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost) is the browser. Render a component, act on
-its elements, and check the DOM:
+[ComponentTestHost](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost) is the browser. Render a component, act on its elements, and check the DOM:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/ComponentTestHostTests.cs;region=ComponentTestHost_Counter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,21 +24,14 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- [RenderAsync](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.RenderAsync) renders the component and waits
-  until it is idle: its asynchronous lifecycle methods are completed. [Render](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Render)
-  returns after the first render, to check a loading state.
-- Find the elements as a user finds them, by role, label or text (`GetByRole`, `GetByLabel`, `GetByText`...): these
-  [locators](03-Locators.md) search the elements of the component, and the actions wait until the element is actionable.
-  `Find` returns the DOM element of WebPlatform that matches a CSS selector now.
+- [RenderAsync](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.RenderAsync) renders the component and waits until it is idle: its asynchronous lifecycle methods are completed. [Render](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Render) returns after the first render, to check a loading state.
+- Find the elements as a user finds them, by role, label or text (`GetByRole`, `GetByLabel`, `GetByText`...): these [locators](03-Locators.md) search the elements of the component, and the actions wait until the element is actionable. `Find` returns the DOM element of WebPlatform that matches a CSS selector now.
 - Each action waits until the components are idle again.
-- [ComponentParameterCollectionBuilder](cref:Meziantou.AspNetCore.Testing.Components.ComponentParameterCollectionBuilder{TComponent})
-  sets the parameters, with their names checked by the compiler. An `EventCallback` parameter takes an `Action` or an
-  `async` lambda: the component awaits the task of an `async` lambda, so the actions wait until it completes.
+- [ComponentParameterCollectionBuilder](cref:Meziantou.AspNetCore.Testing.Components.ComponentParameterCollectionBuilder{TComponent}) sets the parameters, with their names checked by the compiler. An `EventCallback` parameter takes an `Action` or an `async` lambda: the component awaits the task of an `async` lambda, so the actions wait until it completes.
 
 ## Services
 
-Add the services of the components to [Services](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Services)
-before the first render. The host registers `IJSRuntime`, `NavigationManager` and the services of the router.
+Add the services of the components to [Services](cref:Meziantou.AspNetCore.Testing.Components.ComponentTestHost.Services) before the first render. The host registers `IJSRuntime`, `NavigationManager` and the services of the router.
 
 ## Waiting
 
@@ -62,17 +50,13 @@ await Expect(loader.Locator(".data")).ToHaveTextAsync("Loaded");
 ```
 <!-- endref -->
 
-The [assertions](03-Locators.md#assert-the-state-of-the-page) of `Expect` retry until they pass. For other conditions,
-`WaitForAsync`, `WaitForAssertionAsync` and `WaitForIdleAsync` run the event loop too. They all fail after
-[DefaultTimeout](cref:Meziantou.AspNetCore.Testing.TestPage.DefaultTimeout) (10 seconds).
+The [assertions](03-Locators.md#assert-the-state-of-the-page) of `Expect` retry until they pass. For other conditions, `WaitForAsync`, `WaitForAssertionAsync` and `WaitForIdleAsync` run the event loop too. They all fail after [DefaultTimeout](cref:Meziantou.AspNetCore.Testing.TestPage.DefaultTimeout) (10 seconds).
 
-An exception that a component does not handle (no error boundary) fails the action that caused it with a
-[ComponentException](cref:Meziantou.AspNetCore.Testing.Components.ComponentException).
+An exception that a component does not handle (no error boundary) fails the action that caused it with a [ComponentException](cref:Meziantou.AspNetCore.Testing.Components.ComponentException).
 
 ## Routing
 
-The host intercepts the clicks on the links of the base URL once a `Router` is rendered, so a whole application can be
-tested:
+The host intercepts the clicks on the links of the base URL once a `Router` is rendered, so a whole application can be tested:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/ComponentTestHostTests.cs;region=ComponentTestHost_Routing;format=md-fenced-code-block;dedent=true -->
 ```csharp

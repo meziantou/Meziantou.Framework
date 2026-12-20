@@ -3,13 +3,11 @@ title: Proxies and HTTP/3
 description: Why requests through a proxy and over HTTP/3 are rejected, and how to configure a client whose requests are all validated.
 ---
 
-The validation runs when `SocketsHttpHandler` opens a TCP connection. Two kinds of requests never give it the real
-destination, so the library rejects them rather than appear to protect them.
+The validation runs when `SocketsHttpHandler` opens a TCP connection. Two kinds of requests never give it the real destination, so the library rejects them rather than appear to protect them.
 
 ## Proxies
 
-A request sent through a proxy connects to the proxy, and the proxy then connects to the destination. The library only
-sees the connection to the proxy, so the destination cannot be validated, and the request is rejected:
+A request sent through a proxy connects to the proxy, and the proxy then connects to the destination. The library only sees the connection to the proxy, so the destination cannot be validated, and the request is rejected:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryClientHandlerTests.cs;region=ServerSideRequestForgery_RejectProxy;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,24 +26,18 @@ Assert.IsType<ServerSideRequestForgeryException>(exception.InnerException);
 ```
 <!-- endref -->
 
-`SocketsHttpHandler.UseProxy` is `true` by default, and `HttpClient.DefaultProxy` reads the `HTTP_PROXY`, `HTTPS_PROXY`
-and `ALL_PROXY` environment variables, so a proxy can be in effect without the application configuring one. Set
-`UseProxy = false` on the handler that sends the requests to protect, as in [Getting started](02-GettingStarted.md).
+`SocketsHttpHandler.UseProxy` is `true` by default, and `HttpClient.DefaultProxy` reads the `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` environment variables, so a proxy can be in effect without the application configuring one. Set `UseProxy = false` on the handler that sends the requests to protect, as in [Getting started](02-GettingStarted.md).
 
-A request the proxy is configured to bypass connects directly to its destination, and is validated normally. The proxy
-is read when each connection is opened, so a proxy assigned after the handler was configured is taken into account.
+A request the proxy is configured to bypass connects directly to its destination, and is validated normally. The proxy is read when each connection is opened, so a proxy assigned after the handler was configured is taken into account.
 
 ## HTTP/3
 
-An HTTP/3 connection uses QUIC, which does not go through `SocketsHttpHandler.ConnectCallback`, so an HTTP/3 request is
-not validated at all. Two requests can use HTTP/3:
+An HTTP/3 connection uses QUIC, which does not go through `SocketsHttpHandler.ConnectCallback`, so an HTTP/3 request is not validated at all. Two requests can use HTTP/3:
 
 - a request whose `Version` is 3.0 or higher, with a `VersionPolicy` other than `RequestVersionOrLower`;
-- a request whose `VersionPolicy` is `RequestVersionOrHigher`, whatever its version: the server only has to answer with
-  an `Alt-Svc` header naming an HTTP/3 endpoint, on any host and port, for the next request to go there over QUIC.
+- a request whose `VersionPolicy` is `RequestVersionOrHigher`, whatever its version: the server only has to answer with an `Alt-Svc` header naming an HTTP/3 endpoint, on any host and port, for the next request to go there over QUIC.
 
-[ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler) rejects every request whose `Version` is 3.0 or higher, or whose
-`VersionPolicy` is `RequestVersionOrHigher`, with a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
+[ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler) rejects every request whose `Version` is 3.0 or higher, or whose `VersionPolicy` is `RequestVersionOrHigher`, with a [ServerSideRequestForgeryException](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryException):
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.ServerSideRequestForgery.Tests/ServerSideRequestForgeryClientHandlerTests.cs;region=ServerSideRequestForgery_RejectHttp3;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,11 +55,6 @@ await Assert.ThrowsAsync<ServerSideRequestForgeryException>(() => httpClient.Sen
 ```
 <!-- endref -->
 
-The defaults of `HttpClient` (version 1.1, `RequestVersionOrLower`) pass, and HTTP/2 is still negotiated over TLS with
-a `Version` of 2.0. The check is on the version only, not on the scheme, because a plain HTTP request can be redirected
-to HTTPS below the handler.
+The defaults of `HttpClient` (version 1.1, `RequestVersionOrLower`) pass, and HTTP/2 is still negotiated over TLS with a `Version` of 2.0. The check is on the version only, not on the scheme, because a plain HTTP request can be redirected to HTTPS below the handler.
 
-When you call [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) without [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler), nothing rejects these requests. Rule
-HTTP/3 out another way: the `DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP3SUPPORT=0` environment variable, the
-matching `AppContext` switch, or `HttpClient.DefaultRequestVersion` and `HttpClient.DefaultVersionPolicy` on every
-client.
+When you call [ConfigureSsrf](cref:Meziantou.Framework.Http.ServerSideRequestForgery.SocketHttpHandlerServerSideRequestForgeryExtensions.ConfigureSsrf) without [ServerSideRequestForgeryClientHandler](cref:Meziantou.Framework.Http.ServerSideRequestForgery.ServerSideRequestForgeryClientHandler), nothing rejects these requests. Rule HTTP/3 out another way: the `DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP3SUPPORT=0` environment variable, the matching `AppContext` switch, or `HttpClient.DefaultRequestVersion` and `HttpClient.DefaultVersionPolicy` on every client.

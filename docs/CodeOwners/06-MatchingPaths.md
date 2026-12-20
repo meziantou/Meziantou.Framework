@@ -3,10 +3,7 @@ title: Matching paths
 description: Find the entries and the owners of a path with the matching rules of GitHub or GitLab, including GitLab sections and exclusions.
 ---
 
-[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) and [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) match a path against the patterns of a file the way the host of its dialect does. GitHub
-and GitLab do not read the same pattern the same way, so parse the file with the dialect of the host that reads it.
-The patterns are matched by the [GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) dialects of `Meziantou.Framework.Globbing`, which
-you can also use on their own: see [Dialects](../Globbing/04-Dialects.md#codeowners).
+[GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) and [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) match a path against the patterns of a file the way the host of its dialect does. GitHub and GitLab do not read the same pattern the same way, so parse the file with the dialect of the host that reads it. The patterns are matched by the [GitHubCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitHubCodeOwners) and [GitLabCodeOwners](cref:Meziantou.Framework.Globbing.GlobDialect.GitLabCodeOwners) dialects of `Meziantou.Framework.Globbing`, which you can also use on their own: see [Dialects](../Globbing/04-Dialects.md#codeowners).
 
 ## Find the owners of a path
 
@@ -28,8 +25,7 @@ Assert.Empty(file.GetOwners("docs/internal/notes.md"));
 ```
 <!-- endref -->
 
-[FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) returns the entries themselves, in the order of the file. Use it to read the section of an entry, or to tell a
-path that no entry matches (no entries) from a path that an entry leaves unowned (an entry without owners):
+[FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) returns the entries themselves, in the order of the file. Use it to read the section of an entry, or to tell a path that no entry matches (no entries) from a path that an entry leaves unowned (an entry without owners):
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwnersFile_FindEntries;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,9 +56,7 @@ To test one pattern, ignoring the other entries, use [CodeOwnersEntry.IsMatch](c
 
 ## The paths
 
-- Pass the path of a file, relative to the root of the repository, with `/` as the separator: `src/Program.cs`. A leading
-  `/` is ignored, and `\` is an ordinary character, not a separator, as in the paths of a git repository. This does not
-  depend on the OS: on Windows too, `docs\guide.md` is a file at the root of the repository, not a file of `docs`.
+- Pass the path of a file, relative to the root of the repository, with `/` as the separator: `src/Program.cs`. A leading `/` is ignored, and `\` is an ordinary character, not a separator, as in the paths of a git repository. This does not depend on the OS: on Windows too, `docs\guide.md` is a file at the root of the repository, not a file of `docs`.
 - The comparison is case-sensitive, as on GitHub and GitLab: `*.MD` does not match `README.md`.
 - The path is not read from the disk: the file does not have to exist, and a directory is not expanded to its files.
 
@@ -89,11 +83,8 @@ Assert.Empty(file.FindEntries("docs/build-app/troubleshooting.md"));
 ```
 <!-- endref -->
 
-- A pattern without a `/`, such as `*.js` or `logs`, matches a name at any depth. A pattern with a `/` at the start or
-  in the middle is relative to the root of the repository.
-- A pattern that matches a directory owns every file below it: `/apps/github`, `apps/` and `**/logs` all match
-  `apps/github/src/main.js` when it is the path of their directory. A pattern that ends with a `/` only matches a
-  directory.
+- A pattern without a `/`, such as `*.js` or `logs`, matches a name at any depth. A pattern with a `/` at the start or in the middle is relative to the root of the repository.
+- A pattern that matches a directory owns every file below it: `/apps/github`, `apps/` and `**/logs` all match `apps/github/src/main.js` when it is the path of their directory. A pattern that ends with a `/` only matches a directory.
 - A pattern whose last segment is `*`, such as `docs/*`, only matches the files directly in the directory.
 - `*` and `?` do not match a `/`, and `**` matches any number of directories.
 - GitHub does not support character ranges or negations: `[`, `]` and a leading `!` are ordinary characters.
@@ -120,14 +111,10 @@ Assert.Empty(file.GetOwners("src/Api/Controller.cs"));
 ```
 <!-- endref -->
 
-- A pattern that does not start with a `/` matches at any depth, as if it started with `/**/`: `docs/*.md` matches
-  `src/docs/README.md`.
-- A pattern that ends with a `/` matches every file below the directory. Without the trailing `/`, `/docs` only matches a
-  file named `docs`, not the files of a `docs` directory.
-- `**/` matches any number of directories. A `**` that a `/` does not follow is a `*`: `/src/**` only matches the
-  names directly in `src`.
-- `[abc]`, `[a-z]`, `[!abc]` and `[^abc]` are bracket expressions. As in Ruby, a `]` always closes the expression, so
-  `[]` matches nothing, and a reversed range such as `[z-a]` matches its two bounds.
+- A pattern that does not start with a `/` matches at any depth, as if it started with `/**/`: `docs/*.md` matches `src/docs/README.md`.
+- A pattern that ends with a `/` matches every file below the directory. Without the trailing `/`, `/docs` only matches a file named `docs`, not the files of a `docs` directory.
+- `**/` matches any number of directories. A `**` that a `/` does not follow is a `*`: `/src/**` only matches the names directly in `src`.
+- `[abc]`, `[a-z]`, `[!abc]` and `[^abc]` are bracket expressions. As in Ruby, a `]` always closes the expression, so `[]` matches nothing, and a reversed range such as `[z-a]` matches its two bounds.
 
 The same file can give other owners with the other dialect:
 
@@ -140,19 +127,14 @@ The same file can give other owners with the other dialect:
 
 ## Sections
 
-With GitLab, each section has its own last-match-wins rule, and a path collects the owners of every section where an
-entry matches it. In the example of [Find the owners of a path](#find-the-owners-of-a-path), `src/Program.cs` is owned
-by the entries of the default section, of `Backend` and of `Docs`.
+With GitLab, each section has its own last-match-wins rule, and a path collects the owners of every section where an entry matches it. In the example of [Find the owners of a path](#find-the-owners-of-a-path), `src/Program.cs` is owned by the entries of the default section, of `Backend` and of `Docs`.
 
 - The entries written before the first section header form the default section.
-- The sections with the same name, ignoring case, are one section: `[Docs]` and `[docs]` share their last-match-wins
-  rule. [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) orders the sections by their first header.
+- The sections with the same name, ignoring case, are one section: `[Docs]` and `[docs]` share their last-match-wins rule. [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) orders the sections by their first header.
 
 ## Exclusions
 
-In the GitLab dialect, a pattern that starts with `!` is an exclusion: its [IsExclusion](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsExclusion) property is `true`. A path that
-matches an exclusion has no owners in its section, wherever the exclusion is in the section, and keeps the owners of
-the other sections:
+In the GitLab dialect, a pattern that starts with `!` is an exclusion: its [IsExclusion](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.IsExclusion) property is `true`. A path that matches an exclusion has no owners in its section, wherever the exclusion is in the section, and keeps the owners of the other sections:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_GitLabExclusion;format=md-fenced-code-block;dedent=true -->
 ```csharp

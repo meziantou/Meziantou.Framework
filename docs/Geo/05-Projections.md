@@ -3,8 +3,7 @@ title: Projections
 description: Project longitudes and latitudes onto a plane to draw a map, and convert data in UTM, Lambert 93, Web Mercator or another coordinate reference system to longitudes and latitudes.
 ---
 
-A projection flattens the globe: [Project](cref:Meziantou.Framework.Geo.GeoProjection.Project) converts a position to a
-point of a plane, in radii of the Earth, with y increasing to the north. Scale and translate the point to draw it:
+A projection flattens the globe: [Project](cref:Meziantou.Framework.Geo.GeoProjection.Project) converts a position to a point of a plane, in radii of the Earth, with y increasing to the north. Scale and translate the point to draw it:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/ProjectionTests.cs;region=Geo_Project;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -25,8 +24,7 @@ Assert.Equal(48.86, position!.Value.Latitude, 1e-9);
 ```
 <!-- endref -->
 
-[Invert](cref:Meziantou.Framework.Geo.GeoProjection.Invert) converts a point back to a position, for instance to find
-the position under the mouse. It returns `null` for a point outside of the map.
+[Invert](cref:Meziantou.Framework.Geo.GeoProjection.Invert) converts a point back to a position, for instance to find the position under the mouse. It returns `null` for a point outside of the map.
 
 ## Choose a projection
 
@@ -38,37 +36,20 @@ the position under the mouse. It returns `null` for a point outside of the map.
 | [AlbersProjection](cref:Meziantou.Framework.Geo.AlbersProjection) | the maps of a country or a continent: equal-area, centered on its [CentralMeridian](cref:Meziantou.Framework.Geo.AlbersProjection.CentralMeridian) |
 | [AzimuthalEquidistantProjection](cref:Meziantou.Framework.Geo.AzimuthalEquidistantProjection) | the maps of a polar region, such as Antarctica or the Arctic: centered on the North Pole, or on the South Pole with [SouthPole](cref:Meziantou.Framework.Geo.AzimuthalEquidistantProjection.SouthPole) |
 
-- The Mercator projection cannot show the poles: it limits the latitudes to
-  [MaxLatitude](cref:Meziantou.Framework.Geo.GeoProjection.MaxLatitude), about 85.05°, where the world map is a square,
-  as on the tiles of web maps.
-- The Albers projection measures the longitudes from its central meridian and does not cut the shapes that cross the
-  opposite meridian: give it the regions of the map, not the whole world. Its defaults are those of the maps of the
-  contiguous United States.
-- The azimuthal equidistant projection keeps the distances from the pole: the meridians are lines from the pole and
-  the parallels circles around it. The whole world is a disc whose edge is the opposite pole, so the regions far from
-  the pole are stretched: use it for the regions around a pole. On the map of the South Pole, its
-  [CentralMeridian](cref:Meziantou.Framework.Geo.AzimuthalEquidistantProjection.CentralMeridian) points up; on the
-  map of the North Pole, it points down.
-- [HasStraightMeridians](cref:Meziantou.Framework.Geo.GeoProjection.HasStraightMeridians) and
-  [HasStraightParallels](cref:Meziantou.Framework.Geo.GeoProjection.HasStraightParallels) tell whether a line along a
-  meridian or a parallel stays straight on the map. When it does not, add intermediate positions to draw it as a curve.
+- The Mercator projection cannot show the poles: it limits the latitudes to [MaxLatitude](cref:Meziantou.Framework.Geo.GeoProjection.MaxLatitude), about 85.05°, where the world map is a square, as on the tiles of web maps.
+- The Albers projection measures the longitudes from its central meridian and does not cut the shapes that cross the opposite meridian: give it the regions of the map, not the whole world. Its defaults are those of the maps of the contiguous United States.
+- The azimuthal equidistant projection keeps the distances from the pole: the meridians are lines from the pole and the parallels circles around it. The whole world is a disc whose edge is the opposite pole, so the regions far from the pole are stretched: use it for the regions around a pole. On the map of the South Pole, its [CentralMeridian](cref:Meziantou.Framework.Geo.AzimuthalEquidistantProjection.CentralMeridian) points up; on the map of the North Pole, it points down.
+- [HasStraightMeridians](cref:Meziantou.Framework.Geo.GeoProjection.HasStraightMeridians) and [HasStraightParallels](cref:Meziantou.Framework.Geo.GeoProjection.HasStraightParallels) tell whether a line along a meridian or a parallel stays straight on the map. When it does not, add intermediate positions to draw it as a curve.
 
-The projections only convert positions: they do not cut the lines that cross the edge of the map. To draw maps as SVG
-with these projections, use the [maps of Meziantou.Framework.Charts](../Charts/04-Gallery/09-Maps.md).
+The projections only convert positions: they do not cut the lines that cross the edge of the map. To draw maps as SVG with these projections, use the [maps of Meziantou.Framework.Charts](../Charts/04-Gallery/09-Maps.md).
 
 ## Write your own projection
 
-Derive from [GeoProjection](cref:Meziantou.Framework.Geo.GeoProjection) and implement `ProjectRadians`, which receives
-the longitude and the latitude in radians. Override `InvertRadians` to support
-[Invert](cref:Meziantou.Framework.Geo.GeoProjection.Invert), and the properties above when the defaults do not apply.
+Derive from [GeoProjection](cref:Meziantou.Framework.Geo.GeoProjection) and implement `ProjectRadians`, which receives the longitude and the latitude in radians. Override `InvertRadians` to support [Invert](cref:Meziantou.Framework.Geo.GeoProjection.Invert), and the properties above when the defaults do not apply.
 
 ## Convert between coordinate reference systems
 
-Many datasets are not in longitudes and latitudes: the open data of France is in Lambert 93, many national datasets in
-a UTM zone, and the tiles of web maps in Web Mercator, with coordinates in meters. A
-[CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem) says what the coordinates mean,
-and [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform) converts every position of a geometry from one
-system to another:
+Many datasets are not in longitudes and latitudes: the open data of France is in Lambert 93, many national datasets in a UTM zone, and the tiles of web maps in Web Mercator, with coordinates in meters. A [CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem) says what the coordinates mean, and [Transform](cref:Meziantou.Framework.Geo.GeoGeometry.Transform) converts every position of a geometry from one system to another:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/ProjectionTests.cs;region=Geo_CoordinateReferenceSystemTransform;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -89,29 +70,15 @@ Assert.Equal(5411954.9, position.Latitude, 0.1);
 ```
 <!-- endref -->
 
-A [GeoPosition](cref:Meziantou.Framework.Geo.GeoPosition) holds the coordinates of any system in the GIS order:
-[Longitude](cref:Meziantou.Framework.Geo.GeoPosition.Longitude) is the easting (x) and
-[Latitude](cref:Meziantou.Framework.Geo.GeoPosition.Latitude) the northing (y), whatever the order of the axes in the
-definition of the system. The positions go from one system to another through WGS 84, with
-[ToWgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ToWgs84) and
-[FromWgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromWgs84). The projections keep the altitude; the
-datum shifts change it, as an ellipsoidal height.
+A [GeoPosition](cref:Meziantou.Framework.Geo.GeoPosition) holds the coordinates of any system in the GIS order: [Longitude](cref:Meziantou.Framework.Geo.GeoPosition.Longitude) is the easting (x) and [Latitude](cref:Meziantou.Framework.Geo.GeoPosition.Latitude) the northing (y), whatever the order of the axes in the definition of the system. The positions go from one system to another through WGS 84, with [ToWgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ToWgs84) and [FromWgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromWgs84). The projections keep the altitude; the datum shifts change it, as an ellipsoidal height.
 
-The [geometry operations](06-GeometryOperations.md) work on longitudes and latitudes: convert projected data to
-[Wgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Wgs84) first.
+The [geometry operations](06-GeometryOperations.md) work on longitudes and latitudes: convert projected data to [Wgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Wgs84) first.
 
 ## Get a coordinate reference system
 
-- [Wgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Wgs84),
-  [WebMercator](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.WebMercator) and
-  [Lambert93](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Lambert93) are the most common ones, and
-  [Utm](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Utm) gives a UTM zone of WGS 84.
-- [FromEpsg](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromEpsg) gets a system by its EPSG code, such as
-  the SRID of PostGIS. It returns `null` for a code it does not know.
-- [ParseWkt](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ParseWkt) reads the definition of a `.prj` file, in
-  the WKT of the OGC or of ESRI. A definition with an EPSG code that `FromEpsg` knows gives that system; otherwise it is
-  built from the ellipsoid, the datum shift (`TOWGS84`), the prime meridian, the units and the parameters of its
-  projection. It throws a `NotSupportedException` for a projection that the library does not have.
+- [Wgs84](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Wgs84), [WebMercator](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.WebMercator) and [Lambert93](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Lambert93) are the most common ones, and [Utm](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.Utm) gives a UTM zone of WGS 84.
+- [FromEpsg](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.FromEpsg) gets a system by its EPSG code, such as the SRID of PostGIS. It returns `null` for a code it does not know.
+- [ParseWkt](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem.ParseWkt) reads the definition of a `.prj` file, in the WKT of the OGC or of ESRI. A definition with an EPSG code that `FromEpsg` knows gives that system; otherwise it is built from the ellipsoid, the datum shift (`TOWGS84`), the prime meridian, the units and the parameters of its projection. It throws a `NotSupportedException` for a projection that the library does not have.
 
 | EPSG codes | Coordinate reference system |
 |---|---|
@@ -125,22 +92,13 @@ The [geometry operations](06-GeometryOperations.md) work on longitudes and latit
 | 27572 | NTF (Paris) / Lambert zone II, the "Lambert II étendu" |
 | 27700 | OSGB36 / British National Grid |
 
-The projections are the transverse Mercator (UTM, Gauss–Krüger), the Lambert conformal conic with one or two standard
-parallels, and the Mercator on an ellipsoid or on the sphere of Web Mercator. They give the values of PROJ to a
-millimeter.
+The projections are the transverse Mercator (UTM, Gauss–Krüger), the Lambert conformal conic with one or two standard parallels, and the Mercator on an ellipsoid or on the sphere of Web Mercator. They give the values of PROJ to a millimeter.
 
-The library does not use grids of datum shifts. ETRS89, RGF93 and NAD83 are taken as equal to WGS 84: they differ by
-less than two meters, which is the accuracy of the conversion between them and WGS 84 without a grid. NTF, OSGB36 and
-the datums whose definition has a `TOWGS84` element are shifted with a Helmert transformation, accurate to a few
-meters. The other datums are taken as equal to WGS 84: give their
-[ToWgs84Transformation](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem.ToWgs84Transformation) to shift them.
+The library does not use grids of datum shifts. ETRS89, RGF93 and NAD83 are taken as equal to WGS 84: they differ by less than two meters, which is the accuracy of the conversion between them and WGS 84 without a grid. NTF, OSGB36 and the datums whose definition has a `TOWGS84` element are shifted with a Helmert transformation, accurate to a few meters. The other datums are taken as equal to WGS 84: give their [ToWgs84Transformation](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem.ToWgs84Transformation) to shift them.
 
 ## Read the coordinate reference system of a file
 
-The extended WKT and WKB of PostGIS give an SRID, usually an EPSG code:
-[WellKnownText.Parse](cref:Meziantou.Framework.Geo.WellKnownText.Parse) and
-[WellKnownBinary.Read](cref:Meziantou.Framework.Geo.WellKnownBinary.Read) return it. The coordinates are those of the
-text:
+The extended WKT and WKB of PostGIS give an SRID, usually an EPSG code: [WellKnownText.Parse](cref:Meziantou.Framework.Geo.WellKnownText.Parse) and [WellKnownBinary.Read](cref:Meziantou.Framework.Geo.WellKnownBinary.Read) return it. The coordinates are those of the text:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/WellKnownTextTests.cs;region=Geo_WellKnownTextSrid;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -156,10 +114,7 @@ Assert.Equal(48.86, point.Position.Latitude, 1e-6);
 ```
 <!-- endref -->
 
-The reader of shapefiles reads the `.prj` file into the
-[CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.GeoFeatureCollection.CoordinateReferenceSystem) of the
-features, and converts the positions to longitudes and latitudes when
-[TransformToWgs84](cref:Meziantou.Framework.Geo.ShapefileReaderOptions.TransformToWgs84) is set:
+The reader of shapefiles reads the `.prj` file into the [CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.GeoFeatureCollection.CoordinateReferenceSystem) of the features, and converts the positions to longitudes and latitudes when [TransformToWgs84](cref:Meziantou.Framework.Geo.ShapefileReaderOptions.TransformToWgs84) is set:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/ShapefileTests.cs;region=Geo_ShapefileReadProjected;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -178,18 +133,9 @@ Assert.False(projected.CoordinateReferenceSystem.IsGeographic);
 
 ## Add a coordinate reference system
 
-A system whose projection is supported can be built from its parameters: a
-[GeographicCoordinateSystem](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem) (an
-[Ellipsoid](cref:Meziantou.Framework.Geo.Ellipsoid), a datum shift, a prime meridian) projected by a
-[TransverseMercatorConversion](cref:Meziantou.Framework.Geo.TransverseMercatorConversion), a
-[LambertConformalConicConversion](cref:Meziantou.Framework.Geo.LambertConformalConicConversion) or a
-[MercatorConversion](cref:Meziantou.Framework.Geo.MercatorConversion), in a
-[ProjectedCoordinateSystem](cref:Meziantou.Framework.Geo.ProjectedCoordinateSystem). Derive from
-[CoordinateConversion](cref:Meziantou.Framework.Geo.CoordinateConversion) for another projection method.
+A system whose projection is supported can be built from its parameters: a [GeographicCoordinateSystem](cref:Meziantou.Framework.Geo.GeographicCoordinateSystem) (an [Ellipsoid](cref:Meziantou.Framework.Geo.Ellipsoid), a datum shift, a prime meridian) projected by a [TransverseMercatorConversion](cref:Meziantou.Framework.Geo.TransverseMercatorConversion), a [LambertConformalConicConversion](cref:Meziantou.Framework.Geo.LambertConformalConicConversion) or a [MercatorConversion](cref:Meziantou.Framework.Geo.MercatorConversion), in a [ProjectedCoordinateSystem](cref:Meziantou.Framework.Geo.ProjectedCoordinateSystem). Derive from [CoordinateConversion](cref:Meziantou.Framework.Geo.CoordinateConversion) for another projection method.
 
-For any other system, derive from [CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem)
-and implement `ToWgs84` and `FromWgs84`, for instance with the formulas of a national agency, or by calling another
-library. Map the SRIDs and the `.prj` files you read to it:
+For any other system, derive from [CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.CoordinateReferenceSystem) and implement `ToWgs84` and `FromWgs84`, for instance with the formulas of a national agency, or by calling another library. Map the SRIDs and the `.prj` files you read to it:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/ProjectionTests.cs;region=Geo_CustomCoordinateReferenceSystem;format=md-fenced-code-block;dedent=true -->
 ```csharp

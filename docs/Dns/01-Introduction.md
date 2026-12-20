@@ -24,17 +24,13 @@ The client and the server support the same transports:
 | DNS over HTTPS (DoH) | `Https` | 443 (the port of the URL) | RFC 8484 |
 | DNS over QUIC (DoQ) | `Quic` | 853 | RFC 9250 |
 
-DNS over QUIC needs QUIC support from the operating system (`System.Net.Quic`). Where it is missing, the client throws
-`PlatformNotSupportedException` and the server does not start its QUIC listeners. See
-[Protocols](03-DnsClient/02-Protocols.md#dns-over-quic).
+DNS over QUIC needs QUIC support from the operating system (`System.Net.Quic`). Where it is missing, the client throws `PlatformNotSupportedException` and the server does not start its QUIC listeners. See [Protocols](03-DnsClient/02-Protocols.md#dns-over-quic).
 
-Both sides also support EDNS(0) (larger UDP messages, the DNSSEC OK flag, extended response codes) and every common
-record type, from A and MX to SVCB, HTTPS and the DNSSEC records.
+Both sides also support EDNS(0) (larger UDP messages, the DNSSEC OK flag, extended response codes) and every common record type, from A and MX to SVCB, HTTPS and the DNSSEC records.
 
 ## Requirements
 
-- `Meziantou.Framework.DnsServer` depends on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`), which the
-  .NET SDK provides, also in console and test projects.
+- `Meziantou.Framework.DnsServer` depends on the ASP.NET Core shared framework (`Microsoft.AspNetCore.App`), which the .NET SDK provides, also in console and test projects.
 - `Meziantou.Framework.DnsClient` and `Meziantou.Framework.DnsFilter` are compatible with trimming.
 - `Meziantou.DnsProxy` needs the ASP.NET Core runtime.
 

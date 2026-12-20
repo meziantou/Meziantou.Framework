@@ -5,8 +5,7 @@ description: Check the exit code of a process, throw on errors or on output to s
 
 ## Validation
 
-By default, [ExecuteAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteAsync) and [ExecuteBufferedAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteBufferedAsync) throw a [ProcessExecutionException](cref:Meziantou.Framework.ProcessExecutionException) when the process exits with
-a non-zero exit code. [WithValidation](cref:Meziantou.Framework.ProcessWrapper.WithValidation) changes the rules:
+By default, [ExecuteAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteAsync) and [ExecuteBufferedAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteBufferedAsync) throw a [ProcessExecutionException](cref:Meziantou.Framework.ProcessExecutionException) when the process exits with a non-zero exit code. [WithValidation](cref:Meziantou.Framework.ProcessWrapper.WithValidation) changes the rules:
 
 <!-- ref:../../samples/Meziantou.Framework.ProcessWrapper.Samples/ReadmeExamples.cs;region=ProcessWrapper_Validation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -49,8 +48,7 @@ await ProcessWrapper.Create("my-command")
 | [FailIfStdError](cref:Meziantou.Framework.ProcessValidationMode.FailIfStdError) | The process wrote anything to standard error |
 | [None](cref:Meziantou.Framework.ProcessValidationMode.None) | Never: check the exit code yourself |
 
-The values are flags: combine them with `|`. The exception is thrown when you await the process, after it exited and
-all its output was read.
+The values are flags: combine them with `|`. The exception is thrown when you await the process, after it exited and all its output was read.
 
 ## The exception
 
@@ -89,13 +87,11 @@ Assert.Equal(3, exitCode);
 ```
 <!-- endref -->
 
-[ProcessExitCode](cref:Meziantou.Framework.ProcessExitCode) wraps the value: [IsSuccess](cref:Meziantou.Framework.ProcessExitCode.IsSuccess) is `true` for 0, [IsAnyOf](cref:Meziantou.Framework.ProcessExitCode.IsAnyOf) checks a list of expected values, [Value](cref:Meziantou.Framework.ProcessExitCode.Value) and
-the implicit conversion to `int` return the number.
+[ProcessExitCode](cref:Meziantou.Framework.ProcessExitCode) wraps the value: [IsSuccess](cref:Meziantou.Framework.ProcessExitCode.IsSuccess) is `true` for 0, [IsAnyOf](cref:Meziantou.Framework.ProcessExitCode.IsAnyOf) checks a list of expected values, [Value](cref:Meziantou.Framework.ProcessExitCode.Value) and the implicit conversion to `int` return the number.
 
 ## What messages show
 
-Exception messages and [ProcessResult.ToString](cref:Meziantou.Framework.ProcessResult.ToString) include the command. Arguments can contain secrets, such as tokens or
-passwords, so by default only the path of the executable is shown. [ProcessLogVerbosity](cref:Meziantou.Framework.ProcessLogVerbosity) chooses what is shown:
+Exception messages and [ProcessResult.ToString](cref:Meziantou.Framework.ProcessResult.ToString) include the command. Arguments can contain secrets, such as tokens or passwords, so by default only the path of the executable is shown. [ProcessLogVerbosity](cref:Meziantou.Framework.ProcessLogVerbosity) chooses what is shown:
 
 | [ProcessLogVerbosity](cref:Meziantou.Framework.ProcessLogVerbosity) | Shows |
 | --- | --- |
@@ -103,9 +99,6 @@ passwords, so by default only the path of the executable is shown. [ProcessLogVe
 | [IncludeProcessPath](cref:Meziantou.Framework.ProcessLogVerbosity.IncludeProcessPath) (default) | The resolved path of the executable |
 | [IncludeArguments](cref:Meziantou.Framework.ProcessLogVerbosity.IncludeArguments) | The arguments |
 
-Combine `IncludeProcessPath | IncludeArguments` to show the whole command line. Set it per command with
-[WithLogVerbosity](cref:Meziantou.Framework.ProcessWrapper.WithLogVerbosity), or for all commands with [ProcessWrapper.DefaultLogVerbosity](cref:Meziantou.Framework.ProcessWrapper.DefaultLogVerbosity). The default applies to the
-[ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) instances created after you set it.
+Combine `IncludeProcessPath | IncludeArguments` to show the whole command line. Set it per command with [WithLogVerbosity](cref:Meziantou.Framework.ProcessWrapper.WithLogVerbosity), or for all commands with [ProcessWrapper.DefaultLogVerbosity](cref:Meziantou.Framework.ProcessWrapper.DefaultLogVerbosity). The default applies to the [ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) instances created after you set it.
 
-[ProcessWrapper.ToString](cref:Meziantou.Framework.ProcessWrapper.ToString) is not affected: it always returns the whole command line. See
-[Configuring the process](03-ConfiguringTheProcess.md#arguments).
+[ProcessWrapper.ToString](cref:Meziantou.Framework.ProcessWrapper.ToString) is not affected: it always returns the whole command line. See [Configuring the process](03-ConfiguringTheProcess.md#arguments).

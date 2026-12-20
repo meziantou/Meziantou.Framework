@@ -19,9 +19,7 @@ builder.UseMeziantouConventions(options =>
 ```
 <!-- endref -->
 
-The delegate runs immediately, during the [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) call, and the resulting
-[MeziantouServiceDefaultsOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions) is registered as a singleton. [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) reads the same
-instance, so the options of the builder decide what the application maps.
+The delegate runs immediately, during the [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) call, and the resulting [MeziantouServiceDefaultsOptions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaultsOptions) is registered as a singleton. [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) reads the same instance, so the options of the builder decide what the application maps.
 
 ## All options
 
@@ -44,30 +42,18 @@ instance, so the options of the builder decide what the application maps.
 
 ## Common changes
 
-- **The application runs behind a proxy that terminates TLS** and forwards plain HTTP: keep `Https.Enabled` and make
-  sure the proxy sends `X-Forwarded-Proto`, or set `Https.Enabled = false` when the proxy already redirects to HTTPS.
-- **The application is reachable without a proxy**: restrict `ForwardedHeaders.ForwardedHeaders` or set it to
-  `ForwardedHeaders.None`; see [Forwarded headers](03-DefaultEndpoints.md#forwarded-headers).
-- **Your own `ActivitySource` or `Meter`** has a name that does not start with `Meziantou.`: add it with
-  [ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) (`AddSource`) or [ConfigureMetrics](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureMetrics) (`AddMeter`). The source named after the application
-  (`IHostEnvironment.ApplicationName`) is already traced.
+- **The application runs behind a proxy that terminates TLS** and forwards plain HTTP: keep `Https.Enabled` and make sure the proxy sends `X-Forwarded-Proto`, or set `Https.Enabled = false` when the proxy already redirects to HTTPS.
+- **The application is reachable without a proxy**: restrict `ForwardedHeaders.ForwardedHeaders` or set it to `ForwardedHeaders.None`; see [Forwarded headers](03-DefaultEndpoints.md#forwarded-headers).
+- **Your own `ActivitySource` or `Meter`** has a name that does not start with `Meziantou.`: add it with [ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) (`AddSource`) or [ConfigureMetrics](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureMetrics) (`AddMeter`). The source named after the application (`IHostEnvironment.ApplicationName`) is already traced.
 - **An API without OpenAPI**: set `OpenApi.Enabled = false`.
-- **Long-lived cacheable responses everywhere**: set `Caching.SetNoCacheWhenMissingCacheHeaders = false`, or set
-  `Cache-Control` on those responses.
-- **A registration that cannot be validated at startup**, such as a service built from a factory that needs a running
-  host: set `ValidateDependencyContainersOnStartup = false`. Keep it on otherwise: it turns a missing registration into
-  an error on startup instead of on the first request that needs it.
+- **Long-lived cacheable responses everywhere**: set `Caching.SetNoCacheWhenMissingCacheHeaders = false`, or set `Cache-Control` on those responses.
+- **A registration that cannot be validated at startup**, such as a service built from a factory that needs a running host: set `ValidateDependencyContainersOnStartup = false`. Keep it on otherwise: it turns a missing registration into an error on startup instead of on the first request that needs it.
 
 ## Built-in telemetry
 
-The defaults collect the telemetry that .NET emits, without the `OpenTelemetry.Instrumentation.Http` and
-`OpenTelemetry.Instrumentation.Runtime` packages. `OpenTelemetry.Instrumentation.AspNetCore` is only used on .NET 10,
-because ASP.NET Core adds all the OpenTelemetry attributes to the request spans since .NET 11.
+The defaults collect the telemetry that .NET emits, without the `OpenTelemetry.Instrumentation.Http` and `OpenTelemetry.Instrumentation.Runtime` packages. `OpenTelemetry.Instrumentation.AspNetCore` is only used on .NET 10, because ASP.NET Core adds all the OpenTelemetry attributes to the request spans since .NET 11.
 
-Reference an instrumentation package in your application and register it in
-[ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) when you need what only the package provides:
+Reference an instrumentation package in your application and register it in [ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) when you need what only the package provides:
 
-- The options of the package, such as `RecordException`, the `Filter` and the `Enrich` callbacks, or its `OTEL_*`
-  environment variables.
-- The propagation of `OpenTelemetry.Baggage`, or a propagator set with `Sdk.SetDefaultTextMapPropagator`. .NET
-  propagates the W3C trace context and the baggage of `Activity.Baggage`.
+- The options of the package, such as `RecordException`, the `Filter` and the `Enrich` callbacks, or its `OTEL_*` environment variables.
+- The propagation of `OpenTelemetry.Baggage`, or a propagator set with `Sdk.SetDefaultTextMapPropagator`. .NET propagates the W3C trace context and the baggage of `Activity.Baggage`.

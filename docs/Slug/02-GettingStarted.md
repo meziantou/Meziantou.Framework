@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Slug` package to your project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Slug" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`. They check
-their results with assertions such as `Assert.Equal`, which show what each call returns.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`. They check their results with assertions such as `Assert.Equal`, which show what each call returns.
 
 ## Create a slug
 
@@ -37,9 +36,7 @@ Assert.Equal("", Slug.Create("Привет, мир"));
 <!-- endref -->
 
 - `Slug.Create(null)` returns `null`.
-- The result is an empty string when no character of the text is allowed. With the default options, this is the case
-  for any text written without Latin letters or digits, such as a Cyrillic, Greek, Arabic or CJK title. Handle the empty
-  slug before you put it in a URL or a file path, or [allow more characters](03-Options.md#allow-more-characters).
+- The result is an empty string when no character of the text is allowed. With the default options, this is the case for any text written without Latin letters or digits, such as a Cyrillic, Greek, Arabic or CJK title. Handle the empty slug before you put it in a URL or a file path, or [allow more characters](03-Options.md#allow-more-characters).
 - Text that is not well-formed Unicode, such as a string cut in the middle of a surrogate pair, does not throw.
 
 ## Lower-case slugs

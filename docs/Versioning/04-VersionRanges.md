@@ -3,8 +3,7 @@ title: Version ranges
 description: Parse NuGet and npm version ranges, create ranges, and check whether a version satisfies them.
 ---
 
-A [SemanticVersionRange](cref:Meziantou.Framework.Versioning.SemanticVersionRange) is an interval of versions: an optional minimum and an optional maximum, each inclusive or
-exclusive. `Satisfies(version)` tells whether a version is in the range.
+A [SemanticVersionRange](cref:Meziantou.Framework.Versioning.SemanticVersionRange) is an interval of versions: an optional minimum and an optional maximum, each inclusive or exclusive. `Satisfies(version)` tells whether a version is in the range.
 
 ## NuGet ranges
 
@@ -43,9 +42,7 @@ Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNuGet("*"));
 | `(1.0.0,2.0.0)` | Between 1.0.0 and 2.0.0, both excluded |
 | `(,)`, `*` | Any version |
 
-`[` and `]` include the bound, `(` and `)` exclude it. Spaces around the bounds are allowed.
-`*` is accepted because `ToString` writes the range without bounds this way; the other floating versions, such as `1.*`,
-are not supported.
+`[` and `]` include the bound, `(` and `)` exclude it. Spaces around the bounds are allowed. `*` is accepted because `ToString` writes the range without bounds this way; the other floating versions, such as `1.*`, are not supported.
 
 ## npm ranges
 
@@ -88,16 +85,13 @@ Assert.False(SemanticVersionRange.TryParseNpm("^1.0.0 || ^2.0.0", out _));
 | `>1.2`, `>=1.2`, `<1.2`, `<=1.2` | Comparisons with a partial version: `>=1.3.0`, `>=1.2.0`, `<1.2.0`, `<1.3.0` |
 | `>*`, `<*` | No version |
 
-Whitespace is allowed between an operator and its version: `>= 1.0.0`. A component cannot have a leading zero, and a
-range is rejected when one of its bounds would have a component greater than `int.MaxValue`.
+Whitespace is allowed between an operator and its version: `>= 1.0.0`. A component cannot have a leading zero, and a range is rejected when one of its bounds would have a component greater than `int.MaxValue`.
 
-A [SemanticVersionRange](cref:Meziantou.Framework.Versioning.SemanticVersionRange) is a single interval, so a union such as `^1.0.0 || ^2.0.0` cannot be represented: [TryParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.TryParseNpm)
-returns `false`, and the `FormatException` of [ParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNpm) says so.
+A [SemanticVersionRange](cref:Meziantou.Framework.Versioning.SemanticVersionRange) is a single interval, so a union such as `^1.0.0 || ^2.0.0` cannot be represented: [TryParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.TryParseNpm) returns `false`, and the `FormatException` of [ParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNpm) says so.
 
 ## Prerelease versions
 
-[Satisfies](cref:Meziantou.Framework.Versioning.SemanticVersionRange.Satisfies) compares the version with the bounds using the [Semantic Versioning precedence](03-ComparingVersions.md),
-and nothing else. A prerelease version is in a range when it is between the bounds:
+[Satisfies](cref:Meziantou.Framework.Versioning.SemanticVersionRange.Satisfies) compares the version with the bounds using the [Semantic Versioning precedence](03-ComparingVersions.md), and nothing else. A prerelease version is in a range when it is between the bounds:
 
 <!-- ref:../../tests/Meziantou.Framework.Versioning.Tests/SemanticVersionRangeTests.cs;region=SemanticVersionRange_Prerelease;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -109,8 +103,7 @@ Assert.True(range.Satisfies(SemanticVersion.Parse("2.0.0-beta")));
 ```
 <!-- endref -->
 
-npm and NuGet apply extra rules to prerelease versions when they resolve a dependency; [Satisfies](cref:Meziantou.Framework.Versioning.SemanticVersionRange.Satisfies) does not. To keep
-only stable versions, check [IsPrerelease](cref:Meziantou.Framework.Versioning.SemanticVersion.IsPrerelease) before you call it.
+npm and NuGet apply extra rules to prerelease versions when they resolve a dependency; [Satisfies](cref:Meziantou.Framework.Versioning.SemanticVersionRange.Satisfies) does not. To keep only stable versions, check [IsPrerelease](cref:Meziantou.Framework.Versioning.SemanticVersion.IsPrerelease) before you call it.
 
 ## Create a range
 
@@ -132,7 +125,5 @@ Assert.True(SemanticVersionRange.All.Satisfies(SemanticVersion.Parse("0.0.1-alph
 
 - [Exact](cref:Meziantou.Framework.Versioning.SemanticVersionRange.Exact), [GreaterThan](cref:Meziantou.Framework.Versioning.SemanticVersionRange.GreaterThan), [GreaterThanOrEqual](cref:Meziantou.Framework.Versioning.SemanticVersionRange.GreaterThanOrEqual), [LessThan](cref:Meziantou.Framework.Versioning.SemanticVersionRange.LessThan) and [LessThanOrEqual](cref:Meziantou.Framework.Versioning.SemanticVersionRange.LessThanOrEqual) create a range with one or two bounds.
 - [SemanticVersionRange.All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All) contains every version.
-- [MinVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MinVersion), [MaxVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MaxVersion), [IsMinInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMinInclusive) and [IsMaxInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMaxInclusive) return the bounds. A bound is `null` when the range
-  has no limit on that side.
-- `ToString` writes the range in the NuGet format, and `*` for [All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All). [ParseNuGet](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNuGet) reads back the string of
-  any range whose bounds are valid in the NuGet format. Two ranges are equal when their bounds are equal.
+- [MinVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MinVersion), [MaxVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MaxVersion), [IsMinInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMinInclusive) and [IsMaxInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMaxInclusive) return the bounds. A bound is `null` when the range has no limit on that side.
+- `ToString` writes the range in the NuGet format, and `*` for [All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All). [ParseNuGet](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNuGet) reads back the string of any range whose bounds are valid in the NuGet format. Two ranges are equal when their bounds are equal.

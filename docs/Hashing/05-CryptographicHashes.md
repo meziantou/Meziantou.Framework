@@ -5,10 +5,8 @@ description: Compute SHA-3, SHAKE and cSHAKE, authenticate messages with KMAC, a
 
 The cryptographic hash functions of the package come in two shapes:
 
-- Static `HashData` methods hash data in one call. Each one has an overload that returns a new array, and one that
-  writes into a `Span<byte>` you provide.
-- [Shake](cref:Meziantou.Framework.Hashing.Shake) and [Blake2b](cref:Meziantou.Framework.Hashing.Blake2b) can also be instantiated, to append the data in several calls, for instance when it comes from a
-  stream. Instances are not thread-safe.
+- Static `HashData` methods hash data in one call. Each one has an overload that returns a new array, and one that writes into a `Span<byte>` you provide.
+- [Shake](cref:Meziantou.Framework.Hashing.Shake) and [Blake2b](cref:Meziantou.Framework.Hashing.Blake2b) can also be instantiated, to append the data in several calls, for instance when it comes from a stream. Instances are not thread-safe.
 
 ## SHA-3
 
@@ -21,13 +19,11 @@ Assert.Equal("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
 ```
 <!-- endref -->
 
-Another size throws an `ArgumentOutOfRangeException`. The overload that writes into a span requires a span of exactly
-the size of the digest.
+Another size throws an `ArgumentOutOfRangeException`. The overload that writes into a span requires a span of exactly the size of the digest.
 
 ## SHAKE: an output of any length
 
-SHAKE128 and SHAKE256 are extendable-output functions: you choose the length of the output, and a shorter output is a
-prefix of a longer one. The first parameter is the security strength in bits, 128 or 256.
+SHAKE128 and SHAKE256 are extendable-output functions: you choose the length of the output, and a shorter output is a prefix of a longer one. The first parameter is the security strength in bits, 128 or 256.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/KeccakTests.cs;region=Shake_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,14 +42,11 @@ Assert.Equal(output, first.Concat(second).ToArray());
 ```
 <!-- endref -->
 
-With an instance, [AppendData](cref:Meziantou.Framework.Hashing.Shake.AppendData) adds data and [Read](cref:Meziantou.Framework.Hashing.Shake.Read) (or [ReadByte](cref:Meziantou.Framework.Hashing.Shake.ReadByte)) reads the next bytes of the output. The first read
-ends the input: [AppendData](cref:Meziantou.Framework.Hashing.Shake.AppendData) then throws an `InvalidOperationException` until you call [Reset](cref:Meziantou.Framework.Hashing.Shake.Reset), which discards the
-input and the output.
+With an instance, [AppendData](cref:Meziantou.Framework.Hashing.Shake.AppendData) adds data and [Read](cref:Meziantou.Framework.Hashing.Shake.Read) (or [ReadByte](cref:Meziantou.Framework.Hashing.Shake.ReadByte)) reads the next bytes of the output. The first read ends the input: [AppendData](cref:Meziantou.Framework.Hashing.Shake.AppendData) then throws an `InvalidOperationException` until you call [Reset](cref:Meziantou.Framework.Hashing.Shake.Reset), which discards the input and the output.
 
 ## cSHAKE: separate the uses of a function
 
-Pass a customization string to compute cSHAKE: two parts of an application that hash the same data with different
-customization strings get unrelated outputs.
+Pass a customization string to compute cSHAKE: two parts of an application that hash the same data with different customization strings get unrelated outputs.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/KeccakTests.cs;region=Shake_Customization;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -68,13 +61,11 @@ Assert.Equal(signing, longer.AsSpan(0, 32).ToArray());
 ```
 <!-- endref -->
 
-The `functionName` parameter is reserved for the functions defined by NIST, and is usually left empty. cSHAKE with an
-empty function name and an empty customization string is SHAKE.
+The `functionName` parameter is reserved for the functions defined by NIST, and is usually left empty. cSHAKE with an empty function name and an empty customization string is SHAKE.
 
 ## KMAC: authenticate a message
 
-KMAC128 and KMAC256 compute a message authentication code from a key: only the holders of the key can compute the code
-of a message, so a valid code proves that the message was not changed.
+KMAC128 and KMAC256 compute a message authentication code from a key: only the holders of the key can compute the code of a message, so a valid code proves that the message was not changed.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/KeccakTests.cs;region=Kmac_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,15 +85,11 @@ Assert.NotEqual(code.AsSpan(0, 16).ToArray(), shorter);
 ```
 <!-- endref -->
 
-Compare codes with `CryptographicOperations.FixedTimeEquals`, which takes the same time whatever the position of the
-first difference. The length of the code is part of the input of KMAC: unlike SHAKE, a shorter code is not a prefix of
-a longer one.
+Compare codes with `CryptographicOperations.FixedTimeEquals`, which takes the same time whatever the position of the first difference. The length of the code is part of the input of KMAC: unlike SHAKE, a shorter code is not a prefix of a longer one.
 
 ## TurboSHAKE and KangarooTwelve
 
-TurboSHAKE128 and TurboSHAKE256 (RFC 9861) are SHAKE with 12 rounds of the permutation instead of 24, which makes them
-faster. KT128 and KT256 (KangarooTwelve) build a tree hash over TurboSHAKE: the data is split in chunks of 8 KiB, whose
-hashes are combined. Both are extendable-output functions.
+TurboSHAKE128 and TurboSHAKE256 (RFC 9861) are SHAKE with 12 rounds of the permutation instead of 24, which makes them faster. KT128 and KT256 (KangarooTwelve) build a tree hash over TurboSHAKE: the data is split in chunks of 8 KiB, whose hashes are combined. Both are extendable-output functions.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/KeccakTests.cs;region=TurboShake_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -120,8 +107,7 @@ Assert.HasCount(32, kt128);
 ```
 <!-- endref -->
 
-The domain separation byte of TurboSHAKE ranges from `0x01` to `0x7F`, and defaults to
-[TurboShake.DefaultDomainSeparation](cref:Meziantou.Framework.Hashing.TurboShake.DefaultDomainSeparation) (`0x1F`). KangarooTwelve takes a customization string instead.
+The domain separation byte of TurboSHAKE ranges from `0x01` to `0x7F`, and defaults to [TurboShake.DefaultDomainSeparation](cref:Meziantou.Framework.Hashing.TurboShake.DefaultDomainSeparation) (`0x1F`). KangarooTwelve takes a customization string instead.
 
 ## BLAKE2b
 
@@ -140,6 +126,4 @@ Assert.Equal(digest, blake2b.GetHashAndReset());
 ```
 <!-- endref -->
 
-[GetHashAndReset](cref:Meziantou.Framework.Hashing.Blake2b.GetHashAndReset) returns the digest of the appended data and restarts the computation, so the instance can hash other
-data. Keyed hashing (BLAKE2b used as a message authentication code) is not supported: use [KMAC](#kmac-authenticate-a-message)
-instead.
+[GetHashAndReset](cref:Meziantou.Framework.Hashing.Blake2b.GetHashAndReset) returns the digest of the appended data and restarts the computation, so the instance can hash other data. Keyed hashing (BLAKE2b used as a message authentication code) is not supported: use [KMAC](#kmac-authenticate-a-message) instead.

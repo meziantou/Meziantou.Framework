@@ -3,29 +3,17 @@ title: Introduction
 description: "A browser engine for .NET, in managed code: HTML, CSS, the DOM, layout, scripts, screenshots and PDF."
 ---
 
-`Meziantou.Framework.WebPlatform` implements the web platform in .NET. It parses HTML, XML, SVG, MathML and CSS exactly
-as a browser does, and exposes the DOM API that the scripts of a page use, with .NET naming. A layout engine computes the
-geometry of the pages, and the companion packages run their scripts, take screenshots, print them to PDF and automate them
-with Playwright and the other Chrome DevTools Protocol clients.
+`Meziantou.Framework.WebPlatform` implements the web platform in .NET. It parses HTML, XML, SVG, MathML and CSS exactly as a browser does, and exposes the DOM API that the scripts of a page use, with .NET naming. A layout engine computes the geometry of the pages, and the companion packages run their scripts, take screenshots, print them to PDF and automate them with Playwright and the other Chrome DevTools Protocol clients.
 
 ## What you can do with it
 
-- **Parse and query HTML**: parse a page as a browser does, whatever its errors, then query it with CSS selectors, XPath
-  and LINQ. See [HTML and the DOM](03-HtmlAndDom/01-Overview.md).
-- **Change and write HTML**: create and move elements, insert untrusted markup safely, and write the document back,
-  minified or indented. See [Modifying documents](03-HtmlAndDom/04-ModifyingDocuments.md) and
-  [Sanitizing HTML](03-HtmlAndDom/06-SanitizingHtml.md).
-- **Work with CSS**: read the computed style of an element, edit style sheets, and format CSS. See
-  [CSS](04-Css/01-Overview.md).
-- **Load pages**: navigate to a URL with its style sheets, images and frames, with cookies and storage, emulate a device,
-  read the layout and inject the input of a user. See [Loading pages](05-LoadingPages/01-Overview.md).
-- **Run the scripts of the pages** with a JavaScript engine written in .NET, and WebAssembly modules. See
-  [Scripting](06-Scripting/01-Overview.md).
-- **Render pages**: take screenshots of pages and elements, print them to images or PDF, draw on canvases. See
-  [Rendering](07-Rendering/01-Overview.md).
-- **Automate pages with Playwright and the Chrome DevTools Protocol**: Playwright (`connectOverCDP`, from .NET, Node.js,
-  Python and Java), Puppeteer and the other CDP clients drive the engine as a headless Chromium. See
-  [DevTools protocol](08-DevTools/01-Overview.md).
+- **Parse and query HTML**: parse a page as a browser does, whatever its errors, then query it with CSS selectors, XPath and LINQ. See [HTML and the DOM](03-HtmlAndDom/01-Overview.md).
+- **Change and write HTML**: create and move elements, insert untrusted markup safely, and write the document back, minified or indented. See [Modifying documents](03-HtmlAndDom/04-ModifyingDocuments.md) and [Sanitizing HTML](03-HtmlAndDom/06-SanitizingHtml.md).
+- **Work with CSS**: read the computed style of an element, edit style sheets, and format CSS. See [CSS](04-Css/01-Overview.md).
+- **Load pages**: navigate to a URL with its style sheets, images and frames, with cookies and storage, emulate a device, read the layout and inject the input of a user. See [Loading pages](05-LoadingPages/01-Overview.md).
+- **Run the scripts of the pages** with a JavaScript engine written in .NET, and WebAssembly modules. See [Scripting](06-Scripting/01-Overview.md).
+- **Render pages**: take screenshots of pages and elements, print them to images or PDF, draw on canvases. See [Rendering](07-Rendering/01-Overview.md).
+- **Automate pages with Playwright and the Chrome DevTools Protocol**: Playwright (`connectOverCDP`, from .NET, Node.js, Python and Java), Puppeteer and the other CDP clients drive the engine as a headless Chromium. See [DevTools protocol](08-DevTools/01-Overview.md).
 
 ## Packages
 
@@ -43,18 +31,10 @@ The library is split into packages, so that an application only references what 
 
 ## Principles
 
-- **Behaves as a browser.** The parsers, the DOM, the cascade and the layout follow the WHATWG and W3C specifications: a
-  page gives the same tree, the same styles and the same events as in a browser. The library is tested against the
-  web-platform-tests, the conformance test suite of the browsers (see the [pass rate per section](10-WptCoverage/01-Overview.md)).
-- **Everything is opt-in.** A parsed document is only a tree. Nothing is fetched without a document loader, no script
-  runs without a script engine, and no pixel is drawn without a rendering backend. You decide what a page can do.
-- **Same pixels everywhere.** The rendering is fully managed and the default fonts are part of the library: the same page
-  gives the same screenshot on Windows, Linux and macOS.
-- **The web API, with .NET names.** In the source code, every member that maps a member of the web API has the
-  `[IdlMember(name, specUrl)]` attribute (the published assembly does not carry it, to keep it smaller). The names
-  follow the .NET guidelines: acronyms of 3 letters or more are
-  PascalCased and acronyms of 2 letters stay upper case (`innerHTML` is [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), `toJSON` is `ToJson`,
-  `getElementsByTagNameNS` is [GetElementsByTagNameNS](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetElementsByTagNameNS), `HTMLBRElement` is [HtmlBRElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlBRElement)).
+- **Behaves as a browser.** The parsers, the DOM, the cascade and the layout follow the WHATWG and W3C specifications: a page gives the same tree, the same styles and the same events as in a browser. The library is tested against the web-platform-tests, the conformance test suite of the browsers (see the [pass rate per section](10-WptCoverage/01-Overview.md)).
+- **Everything is opt-in.** A parsed document is only a tree. Nothing is fetched without a document loader, no script runs without a script engine, and no pixel is drawn without a rendering backend. You decide what a page can do.
+- **Same pixels everywhere.** The rendering is fully managed and the default fonts are part of the library: the same page gives the same screenshot on Windows, Linux and macOS.
+- **The web API, with .NET names.** In the source code, every member that maps a member of the web API has the `[IdlMember(name, specUrl)]` attribute (the published assembly does not carry it, to keep it smaller). The names follow the .NET guidelines: acronyms of 3 letters or more are PascalCased and acronyms of 2 letters stay upper case (`innerHTML` is [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), `toJSON` is `ToJson`, `getElementsByTagNameNS` is [GetElementsByTagNameNS](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetElementsByTagNameNS), `HTMLBRElement` is [HtmlBRElement](cref:Meziantou.Framework.WebPlatform.Dom.HtmlBRElement)).
 
 ## Namespaces
 

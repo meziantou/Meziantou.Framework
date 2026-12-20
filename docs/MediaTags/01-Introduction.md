@@ -3,10 +3,7 @@ title: Introduction
 description: Read and write the title, artist, album, artwork and other tags of audio and video files with one API for every format.
 ---
 
-`Meziantou.Framework.MediaTags` reads and writes the metadata of audio and video files: title, artist, album, track
-numbers, artwork, lyrics, ReplayGain values, TV show details and more. One type, [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), holds the tags of every
-format, so the same code works for an MP3 file and a FLAC file. The fields of a format that no property represents are
-still readable and writable, as [native fields](03-ReadingTags.md#native-fields).
+`Meziantou.Framework.MediaTags` reads and writes the metadata of audio and video files: title, artist, album, track numbers, artwork, lyrics, ReplayGain values, TV show details and more. One type, [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), holds the tags of every format, so the same code works for an MP3 file and a FLAC file. The fields of a format that no property represents are still readable and writable, as [native fields](03-ReadingTags.md#native-fields).
 
 ## Supported formats
 
@@ -28,20 +25,16 @@ The fields each format stores are listed in [Format support](05-FormatSupport.md
 
 ## What you can do with it
 
-- **Read the tags** of a file or a stream, with the duration and the embedded pictures. See
-  [Reading tags](03-ReadingTags.md).
-- **Change the tags** of a file, safely: the file is only replaced once the new content is complete. See
-  [Writing tags](04-WritingTags.md).
+- **Read the tags** of a file or a stream, with the duration and the embedded pictures. See [Reading tags](03-ReadingTags.md).
+- **Change the tags** of a file, safely: the file is only replaced once the new content is complete. See [Writing tags](04-WritingTags.md).
 - **Remove the tags** of a file.
 - **Detect the format** of a file from its content.
 
-Problems with a file, such as a corrupt or unsupported file, are returned as a result rather than thrown, so a program
-that walks a music library does not need a `try` block for each file.
+Problems with a file, such as a corrupt or unsupported file, are returned as a result rather than thrown, so a program that walks a music library does not need a `try` block for each file.
 
 ## Namespace
 
-Every type is in the [Meziantou.Framework.MediaTags](cref:Meziantou.Framework.MediaTags) namespace: [MediaFile](cref:Meziantou.Framework.MediaTags.MediaFile), [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), [MediaPicture](cref:Meziantou.Framework.MediaTags.MediaPicture),
-[ReplayGainInfo](cref:Meziantou.Framework.MediaTags.ReplayGainInfo), [MediaNativeField](cref:Meziantou.Framework.MediaTags.MediaNativeField), [MediaTagWriteOptions](cref:Meziantou.Framework.MediaTags.MediaTagWriteOptions) and the result types.
+Every type is in the [Meziantou.Framework.MediaTags](cref:Meziantou.Framework.MediaTags) namespace: [MediaFile](cref:Meziantou.Framework.MediaTags.MediaFile), [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), [MediaPicture](cref:Meziantou.Framework.MediaTags.MediaPicture), [ReplayGainInfo](cref:Meziantou.Framework.MediaTags.ReplayGainInfo), [MediaNativeField](cref:Meziantou.Framework.MediaTags.MediaNativeField), [MediaTagWriteOptions](cref:Meziantou.Framework.MediaTags.MediaTagWriteOptions) and the result types.
 
 ## Next steps
 

@@ -5,8 +5,7 @@ description: Load a .gitignore file, check which paths it ignores, and list the 
 
 ## Check whether a path is ignored
 
-[GlobCollection.ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore) reads the content of a `.gitignore` file. [IsMatch](cref:Meziantou.Framework.Globbing.GlobCollection.IsMatch) then returns `true` for the paths
-that git ignores:
+[GlobCollection.ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore) reads the content of a `.gitignore` file. [IsMatch](cref:Meziantou.Framework.Globbing.GlobCollection.IsMatch) then returns `true` for the paths that git ignores:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobCollectionTests.cs;region=GlobCollection_ParseGitIgnore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -31,8 +30,7 @@ The content is read as git reads it:
 - Empty lines and lines that start with `#` are skipped. Write `\#` for a name that starts with a `#`.
 - Trailing spaces are removed, unless they are escaped with a `\`. Trailing tabs are kept.
 - Lines end with a line feed; the carriage return of a CRLF is removed.
-- An entry that can never match, such as one with an unclosed bracket, is skipped instead of making the whole file
-  invalid.
+- An entry that can never match, such as one with an unclosed bracket, is skipped instead of making the whole file invalid.
 - Each entry is parsed in the [Git dialect](04-Dialects.md#git).
 
 ## Load a file
@@ -54,8 +52,7 @@ A file or a stream is decoded as UTF-8, unless it starts with the byte order mar
 
 ## How git resolves a path
 
-A collection created from gitignore content follows the rules of git, not the ones of
-[a collection you build](07-CombiningPatterns.md):
+A collection created from gitignore content follows the rules of git, not the ones of [a collection you build](07-CombiningPatterns.md):
 
 - The last pattern that matches a path decides. A `!` entry re-includes the paths that the entries above it ignore.
 - A path is ignored when one of its parent directories is ignored, and no entry can re-include it.
@@ -86,14 +83,11 @@ Assert.True(contentIgnored.IsMatch("bin/App.dll"));
 ```
 <!-- endref -->
 
-To keep one file of an ignored directory, ignore the content of the directory (`/bin/*`) instead of the directory
-itself (`bin/`), then re-include the file.
+To keep one file of an ignored directory, ignore the content of the directory (`/bin/*`) instead of the directory itself (`bin/`), then re-include the file.
 
 ## A .gitignore file in a subdirectory
 
-The patterns of a `.gitignore` file apply to the content of its directory, relative to that directory. Pass the
-directory to [ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore) or [LoadGitIgnoreAsync](cref:Meziantou.Framework.Globbing.GlobCollection.LoadGitIgnoreAsync), relative to the root of the repository, and match the
-collection with paths relative to the root:
+The patterns of a `.gitignore` file apply to the content of its directory, relative to that directory. Pass the directory to [ParseGitIgnore](cref:Meziantou.Framework.Globbing.GlobCollection.ParseGitIgnore) or [LoadGitIgnoreAsync](cref:Meziantou.Framework.Globbing.GlobCollection.LoadGitIgnoreAsync), relative to the root of the repository, and match the collection with paths relative to the root:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobCollectionTests.cs;region=GlobCollection_ParseGitIgnoreWithBaseDirectory;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -115,9 +109,7 @@ The collection does not match the paths outside its directory, nor the directory
 
 ## Use every ignore file of a repository
 
-git reads more than one file: the `.gitignore` file of each directory, the `info/exclude` file of the repository, and
-a global excludes file. [GitIgnoreMatcher](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher) reads them all for a working tree. [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored) tells whether a path is ignored, and
-[EnumerateFiles](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.EnumerateFiles) lists the files that are not:
+git reads more than one file: the `.gitignore` file of each directory, the `info/exclude` file of the repository, and a global excludes file. [GitIgnoreMatcher](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher) reads them all for a working tree. [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored) tells whether a path is ignored, and [EnumerateFiles](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.EnumerateFiles) lists the files that are not:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GitIgnoreMatcherTests.cs;region=GitIgnoreMatcher_EnumerateFiles;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -145,31 +137,20 @@ Assert.Equal([".gitignore", "src/.gitignore", "src/Program.cs", "src/important.l
 ```
 <!-- endref -->
 
-- Paths are relative to the root directory you give. [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored) reads the file system to know whether a path is a
-  directory, unless the path ends with a `/` or you pass a [PathItemType](cref:Meziantou.Framework.Globbing.PathItemType).
-- The patterns follow the precedence of git: the `.gitignore` file of a directory takes precedence over the ones of
-  its parent directories, then come `info/exclude` and the global excludes file. Within a file, the last pattern that
-  matches decides.
-- A `.gitignore` file is read the first time a path of its directory is evaluated, then kept for the lifetime of the
-  matcher. The `.gitignore` files inside an ignored directory are not read, as git does not read them.
-- [EnumerateFiles](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.EnumerateFiles) returns full paths. It does not go into the ignored directories nor into `.git`, includes the
-  hidden files, and returns a symbolic link to a directory as a file without following it.
-- Only the ignore rules are evaluated: a file that git tracks although a pattern ignores it is still reported as
-  ignored.
+- Paths are relative to the root directory you give. [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored) reads the file system to know whether a path is a directory, unless the path ends with a `/` or you pass a [PathItemType](cref:Meziantou.Framework.Globbing.PathItemType).
+- The patterns follow the precedence of git: the `.gitignore` file of a directory takes precedence over the ones of its parent directories, then come `info/exclude` and the global excludes file. Within a file, the last pattern that matches decides.
+- A `.gitignore` file is read the first time a path of its directory is evaluated, then kept for the lifetime of the matcher. The `.gitignore` files inside an ignored directory are not read, as git does not read them.
+- [EnumerateFiles](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.EnumerateFiles) returns full paths. It does not go into the ignored directories nor into `.git`, includes the hidden files, and returns a symbolic link to a directory as a file without following it.
+- Only the ignore rules are evaluated: a file that git tracks although a pattern ignores it is still reported as ignored.
 
 [GitIgnoreMatcherOptions](cref:Meziantou.Framework.Globbing.GitIgnoreMatcherOptions) sets the other sources:
 
-- [UseRepositoryExcludeFile](cref:Meziantou.Framework.Globbing.GitIgnoreMatcherOptions.UseRepositoryExcludeFile) reads `.git/info/exclude` (`true` by default). In a worktree, where `.git` is a file, the file of the
-  main repository is read.
-- [GlobalExcludesFile](cref:Meziantou.Framework.Globbing.GitIgnoreMatcherOptions.GlobalExcludesFile) is the path of the global excludes file. The matcher does not read the git configuration, so
-  set it to the value of `core.excludesFile`. When that setting is not set, git reads `$XDG_CONFIG_HOME/git/ignore`, or
-  `~/.config/git/ignore`.
+- [UseRepositoryExcludeFile](cref:Meziantou.Framework.Globbing.GitIgnoreMatcherOptions.UseRepositoryExcludeFile) reads `.git/info/exclude` (`true` by default). In a worktree, where `.git` is a file, the file of the main repository is read.
+- [GlobalExcludesFile](cref:Meziantou.Framework.Globbing.GitIgnoreMatcherOptions.GlobalExcludesFile) is the path of the global excludes file. The matcher does not read the git configuration, so set it to the value of `core.excludesFile`. When that setting is not set, git reads `$XDG_CONFIG_HOME/git/ignore`, or `~/.config/git/ignore`.
 
 ## Walk a working tree
 
-When you walk the directories yourself, [GitIgnoreMatcher.GetDirectory](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.GetDirectory) returns the rules of one directory, and
-[GetSubdirectory](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.GetSubdirectory) the ones of its subdirectories. It is faster than [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored), which evaluates every parent
-directory of each path:
+When you walk the directories yourself, [GitIgnoreMatcher.GetDirectory](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.GetDirectory) returns the rules of one directory, and [GetSubdirectory](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.GetSubdirectory) the ones of its subdirectories. It is faster than [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored), which evaluates every parent directory of each path:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GitIgnoreMatcherTests.cs;region=GitIgnoreDirectory_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -189,13 +170,11 @@ Assert.False(src.IsIgnored("important.log", PathItemType.File));
 ```
 <!-- endref -->
 
-The directory and its parents are considered as not ignored: do not walk the directories that
-[IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.IsIgnored) reports. The instances are immutable, so several threads can share them.
+The directory and its parents are considered as not ignored: do not walk the directories that [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.IsIgnored) reports. The instances are immutable, so several threads can share them.
 
 ## Use a collection with System.IO.Enumeration
 
-To list the files that one collection does not ignore, match the entries of a `FileSystemEnumerable<T>` against the
-collection. Rejecting the ignored directories in `ShouldRecursePredicate` also keeps the enumeration out of them:
+To list the files that one collection does not ignore, match the entries of a `FileSystemEnumerable<T>` against the collection. Rejecting the ignored directories in `ShouldRecursePredicate` also keeps the enumeration out of them:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobCollectionTests.cs;region=GlobCollection_EnumerateFilesNotIgnored;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -223,13 +202,8 @@ Assert.Equal([Path.Combine(rootDirectory.FullPath, "src", "Program.cs")], files.
 ```
 <!-- endref -->
 
-[EnumerateFiles](cref:Meziantou.Framework.Globbing.GlobExtensions.EnumerateFiles) on the collection itself returns the opposite: the paths that it ignores, including everything below an
-ignored directory.
+[EnumerateFiles](cref:Meziantou.Framework.Globbing.GlobExtensions.EnumerateFiles) on the collection itself returns the opposite: the paths that it ignores, including everything below an ignored directory.
 
 ## Performance
 
-Matching a path only evaluates the patterns that can match its name. The entries whose last segment matches a few
-names (`node_modules`, `bin/`, `[Dd]ebug/`), a few extensions (`*.log`, `*.[Cc]ache`, `*.sln.docstates`) or the names
-that start with a few characters (`_ReSharper*/`, `[Tt]est[Rr]esult*/`) are looked up directly, and the other entries,
-such as `*~` or `packages/*`, are evaluated one by one. When an enumeration goes through a directory, the directory is
-evaluated once for all its entries, instead of evaluating every parent directory again for each path.
+Matching a path only evaluates the patterns that can match its name. The entries whose last segment matches a few names (`node_modules`, `bin/`, `[Dd]ebug/`), a few extensions (`*.log`, `*.[Cc]ache`, `*.sln.docstates`) or the names that start with a few characters (`_ReSharper*/`, `[Tt]est[Rr]esult*/`) are looked up directly, and the other entries, such as `*~` or `packages/*`, are evaluated one by one. When an enumeration goes through a directory, the directory is evaluated once for all its entries, instead of evaluating every parent directory again for each path.

@@ -3,10 +3,7 @@ title: Custom syntaxes
 description: Add your own syntaxes, such as mentions, highlights, admonitions or transcripts, and write their HTML.
 ---
 
-The extensions cover the syntaxes that other tools share. A site often has syntaxes of its own: `@mentions` of its users,
-`[[links]]` to its pages, `!!! note` admonitions, or a glossary that the text refers to. A syntax extension adds such a
-syntax to the parser, without forking it. Add it to
-[MarkdownParseOptions.SyntaxExtensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.SyntaxExtensions).
+The extensions cover the syntaxes that other tools share. A site often has syntaxes of its own: `@mentions` of its users, `[[links]]` to its pages, `!!! note` admonitions, or a glossary that the text refers to. A syntax extension adds such a syntax to the parser, without forking it. Add it to [MarkdownParseOptions.SyntaxExtensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.SyntaxExtensions).
 
 | Extension | Reads | Node |
 | --- | --- | --- |
@@ -15,30 +12,17 @@ syntax to the parser, without forking it. Add it to
 | [MarkdownFencedBlockExtension](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension) | Lines between an opening and a closing fence, such as `!!!` | [MarkdownExtensionBlockSyntax](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax) |
 | [MarkdownParagraphExtension](cref:Meziantou.Framework.Markdown.MarkdownParagraphExtension) | Lines of a paragraph, such as `Speaker: message` | [MarkdownExtensionBlockSyntax](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax) |
 
-The name of a node is the name of its extension. Its markers, such as the `@` of a mention or the fences of a block, and
-its text, lines, blocks and inlines are the parts that the extension found. The tree still has every character of the
-document. By default, the renderer writes the content escaped, without the markers: a
-[node renderer](../04-Rendering.md#write-some-nodes-yourself) writes other HTML.
+The name of a node is the name of its extension. Its markers, such as the `@` of a mention or the fences of a block, and its text, lines, blocks and inlines are the parts that the extension found. The tree still has every character of the document. By default, the renderer writes the content escaped, without the markers: a [node renderer](../04-Rendering.md#write-some-nodes-yourself) writes other HTML.
 
 ## Inline extensions
 
-A [MarkdownInlineExtension](cref:Meziantou.Framework.Markdown.MarkdownInlineExtension) reads a construct that starts at
-one of its trigger characters. At each of them, the parser calls
-[TryParse](cref:Meziantou.Framework.Markdown.MarkdownInlineExtension.TryParse(Meziantou.Framework.Markdown.MarkdownInlineParseContext@)),
-which reads [Text](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.Text) from the trigger character, reports
-the parts of the construct, and ends it with
-[Complete](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.Complete(System.Int32)):
+A [MarkdownInlineExtension](cref:Meziantou.Framework.Markdown.MarkdownInlineExtension) reads a construct that starts at one of its trigger characters. At each of them, the parser calls [TryParse](cref:Meziantou.Framework.Markdown.MarkdownInlineExtension.TryParse(Meziantou.Framework.Markdown.MarkdownInlineParseContext@)), which reads [Text](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.Text) from the trigger character, reports the parts of the construct, and ends it with [Complete](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.Complete(System.Int32)):
 
-- [AddMarker](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddMarker(System.Int32,System.Int32))
-  reports characters of the syntax, which the HTML does not have by default.
-- [AddText](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddText(System.Int32,System.Int32)) reports
-  text, which is not read as Markdown.
-- [AddInlines](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddInlines(System.Int32,System.Int32))
-  reports content that the parser reads as Markdown, such as emphasis and links.
+- [AddMarker](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddMarker(System.Int32,System.Int32)) reports characters of the syntax, which the HTML does not have by default.
+- [AddText](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddText(System.Int32,System.Int32)) reports text, which is not read as Markdown.
+- [AddInlines](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.AddInlines(System.Int32,System.Int32)) reports content that the parser reads as Markdown, such as emphasis and links.
 
-The characters of the construct that no part covers are text.
-[PreviousCharacter](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.PreviousCharacter) tells whether the
-construct starts a word. This extension reads mentions, and the node renderer writes them as links:
+The characters of the construct that no part covers are text. [PreviousCharacter](cref:Meziantou.Framework.Markdown.MarkdownInlineParseContext.PreviousCharacter) tells whether the construct starts a word. This extension reads mentions, and the node renderer writes them as links:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownInlineExtension_Mention;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -113,18 +97,11 @@ Assert.Equal("<p>Mail me@example.com</p>\n", MarkdownHtmlRenderer.ToHtml(Markdow
 ```
 <!-- endref -->
 
-The extensions are tried in the order of the list, before the built-in syntaxes: an extension can read `[[` before the
-links, and return `false` to let the links read `[`. A construct is atomic, as a code span: the emphasis and the links
-around it do not match the delimiters and the brackets in it. The parser does not call extensions in code spans, in
-autolinks, in raw HTML, or after a backslash.
+The extensions are tried in the order of the list, before the built-in syntaxes: an extension can read `[[` before the links, and return `false` to let the links read `[`. A construct is atomic, as a code span: the emphasis and the links around it do not match the delimiters and the brackets in it. The parser does not call extensions in code spans, in autolinks, in raw HTML, or after a backslash.
 
 ## Delimiter extensions
 
-A [MarkdownDelimiterExtension](cref:Meziantou.Framework.Markdown.MarkdownDelimiterExtension) wraps content between runs
-of a character, such as `%%`. Its runs follow the rules of emphasis, as the `==` of
-[marked text](09-EmphasisExtras.md) do, so that they nest with emphasis in both directions: an inline extension cannot do
-that, because it reads its whole construct at once. The extension only needs the character, the length of the shortest
-run, and the most characters of each run that one construct uses:
+A [MarkdownDelimiterExtension](cref:Meziantou.Framework.Markdown.MarkdownDelimiterExtension) wraps content between runs of a character, such as `%%`. Its runs follow the rules of emphasis, as the `==` of [marked text](09-EmphasisExtras.md) do, so that they nest with emphasis in both directions: an inline extension cannot do that, because it reads its whole construct at once. The extension only needs the character, the length of the shortest run, and the most characters of each run that one construct uses:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_DelimiterExtension;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -162,21 +139,11 @@ private sealed class HighlightRenderer : MarkdownHtmlNodeRenderer
 ```
 <!-- endref -->
 
-The character is ASCII punctuation that CommonMark does not read, and that no enabled extension reads: `~` with
-strikethrough, or `|` with tables, makes the parser throw an `ArgumentException`.
+The character is ASCII punctuation that CommonMark does not read, and that no enabled extension reads: `~` with strikethrough, or `|` with tables, makes the parser throw an `ArgumentException`.
 
 ## Fenced block extensions
 
-A [MarkdownFencedBlockExtension](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension) reads a block between
-two fences, as a fenced code block or a custom container. On a line that starts with one of its trigger characters,
-[TryOpen](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.TryOpen(System.ReadOnlySpan{System.Char})) returns
-the length of the opening fence, and the rest of the line is the
-[Info](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Info).
-[TryClose](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.TryClose(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char}))
-finds the closing fence; without one, the block ends with its container. The content is
-[Lines](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Lines) of text, as the lines of a code block, or
-[Blocks](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Blocks) of Markdown, as the content of a custom
-container:
+A [MarkdownFencedBlockExtension](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension) reads a block between two fences, as a fenced code block or a custom container. On a line that starts with one of its trigger characters, [TryOpen](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.TryOpen(System.ReadOnlySpan{System.Char})) returns the length of the opening fence, and the rest of the line is the [Info](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Info). [TryClose](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.TryClose(System.ReadOnlySpan{System.Char},System.ReadOnlySpan{System.Char})) finds the closing fence; without one, the block ends with its container. The content is [Lines](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Lines) of text, as the lines of a code block, or [Blocks](cref:Meziantou.Framework.Markdown.MarkdownExtensionBlockSyntax.Blocks) of Markdown, as the content of a custom container:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownFencedBlockExtension_Admonition;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -229,25 +196,13 @@ Assert.Equal("<div class=\"admonition warning\">\n<p>Do not <em>push</em> on Fri
 ```
 <!-- endref -->
 
-The fenced block extensions are tried before the built-in blocks. A closing fence closes the blocks in the content too,
-even a code block.
-[CanInterruptParagraph](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.CanInterruptParagraph) set to
-`false` keeps a fence after a paragraph in the paragraph, and
-[ParseInfoAsInlines](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.ParseInfoAsInlines) reads the info as
-Markdown, such as a title with emphasis.
+The fenced block extensions are tried before the built-in blocks. A closing fence closes the blocks in the content too, even a code block. [CanInterruptParagraph](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.CanInterruptParagraph) set to `false` keeps a fence after a paragraph in the paragraph, and [ParseInfoAsInlines](cref:Meziantou.Framework.Markdown.MarkdownFencedBlockExtension.ParseInfoAsInlines) reads the info as Markdown, such as a title with emphasis.
 
 ## Paragraph extensions
 
-A [MarkdownParagraphExtension](cref:Meziantou.Framework.Markdown.MarkdownParagraphExtension) turns lines of a paragraph
-into a block. It suits the syntaxes that are lines of text, without fences, such as a transcript. When a paragraph is
-closed,
-[TryConvert](cref:Meziantou.Framework.Markdown.MarkdownParagraphExtension.TryConvert(Meziantou.Framework.Markdown.MarkdownParagraphConvertContext@))
-reads its lines, reports markers, text and inlines on them, as an inline extension does, then takes some lines with
-[Complete](cref:Meziantou.Framework.Markdown.MarkdownParagraphConvertContext.Complete(System.Int32,System.Int32)).
+A [MarkdownParagraphExtension](cref:Meziantou.Framework.Markdown.MarkdownParagraphExtension) turns lines of a paragraph into a block. It suits the syntaxes that are lines of text, without fences, such as a transcript. When a paragraph is closed, [TryConvert](cref:Meziantou.Framework.Markdown.MarkdownParagraphExtension.TryConvert(Meziantou.Framework.Markdown.MarkdownParagraphConvertContext@)) reads its lines, reports markers, text and inlines on them, as an inline extension does, then takes some lines with [Complete](cref:Meziantou.Framework.Markdown.MarkdownParagraphConvertContext.Complete(System.Int32,System.Int32)).
 
-Markdown joins the lines that follow each other in one paragraph, so a syntax without blank lines around it comes with
-other text. The lines before the ones that the extension takes stay a paragraph, and the lines after them are offered to
-the extensions again:
+Markdown joins the lines that follow each other in one paragraph, so a syntax without blank lines around it comes with other text. The lines before the ones that the extension takes stay a paragraph, and the lines after them are offered to the extensions again:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownParagraphExtension_Transcript;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -360,19 +315,13 @@ Assert.Equal("<p>The meeting went like this:</p>\n<dl class=\"transcript\">\n<dt
 ```
 <!-- endref -->
 
-The extension sees the lines without the markers of their containers, such as the `>` of a block quote, and after the
-link reference definitions of the paragraph. A part is on one line, and the inlines of a line are read on their own. A
-paragraph that a setext underline makes a heading is not offered.
+The extension sees the lines without the markers of their containers, such as the `>` of a block quote, and after the link reference definitions of the paragraph. A part is on one line, and the inlines of a line are read on their own. A paragraph that a setext underline makes a heading is not offered.
 
 ## State of a document
 
-Some syntaxes refer to definitions written elsewhere in the document, sometimes after the reference, as footnotes do.
-[CreateState](cref:Meziantou.Framework.Markdown.MarkdownSyntaxExtension.CreateState) creates the state of an extension
-for one document, and the contexts give it with `State`. `GetState` gives the state of another extension of the options,
-such as the block extension whose definitions an inline extension reads.
+Some syntaxes refer to definitions written elsewhere in the document, sometimes after the reference, as footnotes do. [CreateState](cref:Meziantou.Framework.Markdown.MarkdownSyntaxExtension.CreateState) creates the state of an extension for one document, and the contexts give it with `State`. `GetState` gives the state of another extension of the options, such as the block extension whose definitions an inline extension reads.
 
-The parser reads every block of the document before the first inline: the fenced blocks and the paragraph extensions
-record their definitions, then the inline extensions read them. This glossary is defined after the text that uses it:
+The parser reads every block of the document before the first inline: the fenced blocks and the paragraph extensions record their definitions, then the inline extensions read them. This glossary is defined after the text that uses it:
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxExtension_Glossary;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -459,13 +408,11 @@ Assert.Equal("<p>Call the <abbr title=\"Application programming interface\">API<
 ```
 <!-- endref -->
 
-The state is not in the tree: a renderer that needs it, as this one, reads the tree. The cells of a grid table are
-documents of their own, with their own state.
+The state is not in the tree: a renderer that needs it, as this one, reads the tree. The cells of a grid table are documents of their own, with their own state.
 
 ## Rules
 
 - The names of the extensions are unique, and a character has at most one delimiter extension.
 - The content of inline constructs nested more than 32 deep is text, so that a document cannot exhaust the stack.
 - The [formatter](../06-Formatting.md) writes the constructs and the blocks as they are in the document.
-- One extension reads every document, possibly on several threads at once: keep no state between calls, and use
-  `CreateState` for the state of a document.
+- One extension reads every document, possibly on several threads at once: keep no state between calls, and use `CreateState` for the state of a document.

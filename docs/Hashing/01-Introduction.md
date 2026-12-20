@@ -3,12 +3,9 @@ title: Introduction
 description: Fully managed hash algorithms that work on every platform, from password hashing to checksums.
 ---
 
-`Meziantou.Framework.Hashing` provides hash algorithms that the base class library does not provide, or does not provide
-on every platform. Every algorithm is implemented in managed code: it gives the same result on Windows, Linux, macOS and
-every other platform .NET runs on, without depending on the cryptographic library of the operating system.
+`Meziantou.Framework.Hashing` provides hash algorithms that the base class library does not provide, or does not provide on every platform. Every algorithm is implemented in managed code: it gives the same result on Windows, Linux, macOS and every other platform .NET runs on, without depending on the cryptographic library of the operating system.
 
-For instance, the SHA-3 types of `System.Security.Cryptography` use the cryptographic library of the operating system,
-which does not support them everywhere (macOS among others). The [Sha3](cref:Meziantou.Framework.Hashing.Sha3) type of this package works everywhere.
+For instance, the SHA-3 types of `System.Security.Cryptography` use the cryptographic library of the operating system, which does not support them everywhere (macOS among others). The [Sha3](cref:Meziantou.Framework.Hashing.Sha3) type of this package works everywhere.
 
 ## What you can do with it
 
@@ -22,11 +19,9 @@ which does not support them everywhere (macOS among others). The [Sha3](cref:Mez
 ## Things to know
 
 - The implementations are tested against the test vectors of their specifications, but they have not been audited.
-- The package replaces `Meziantou.Framework.Bcrypt`: the BCrypt types keep their names, in the
-  [Meziantou.Framework.Hashing](cref:Meziantou.Framework.Hashing) namespace.
+- The package replaces `Meziantou.Framework.Bcrypt`: the BCrypt types keep their names, in the [Meziantou.Framework.Hashing](cref:Meziantou.Framework.Hashing) namespace.
 - [Crc32](cref:Meziantou.Framework.Hashing.Crc32) and [Adler32](cref:Meziantou.Framework.Hashing.Adler32) use the vector and CRC instructions of the processor when they are available.
-- [Argon2](cref:Meziantou.Framework.Hashing.Argon2) uses the 128-bit vector instructions of the processor (AdvSimd on Arm64, SSE2 on x64) when
-  they are available.
+- [Argon2](cref:Meziantou.Framework.Hashing.Argon2) uses the 128-bit vector instructions of the processor (AdvSimd on Arm64, SSE2 on x64) when they are available.
 
 ## Namespace
 

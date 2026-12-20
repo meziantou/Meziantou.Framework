@@ -11,11 +11,9 @@ Each page gives one image. `--dpi` sets the resolution, 150 dots per inch by def
 Meziantou.Framework.FileConversion.Tool report.pdf --output-format png --dpi 200
 ```
 
-This writes `report-1.png`, `report-2.png`... next to the document, numbered with as many digits as the number of
-pages so that they sort in order. [Output file names](06-OutputNames.md) shows how to change the names.
+This writes `report-1.png`, `report-2.png`... next to the document, numbered with as many digits as the number of pages so that they sort in order. [Output file names](06-OutputNames.md) shows how to change the names.
 
-`--pages` selects the pages, for every input: `--pages 1` for the first page, `--pages 1-3,7,10-` for the pages 1 to 3,
-7, and from 10 to the end.
+`--pages` selects the pages, for every input: `--pages 1` for the first page, `--pages 1-3,7,10-` for the pages 1 to 3, 7, and from 10 to the end.
 
 | Option | Description |
 | --- | --- |
@@ -31,9 +29,7 @@ The images of all the inputs go to one document, one image per page, in the orde
 Meziantou.Framework.FileConversion.Tool cover.jpg "pages/*.png" --output book.pdf
 ```
 
-By default, each page has the size of its image, at the resolution the image declares (96 dots per inch when it
-declares none). `--page-size` places the images on pages of a fixed size, scaled to fit inside the margins and
-centered:
+By default, each page has the size of its image, at the resolution the image declares (96 dots per inch when it declares none). `--page-size` places the images on pages of a fixed size, scaled to fit inside the margins and centered:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool "scans/*.jpg" --output scans.pdf --page-size A4 --page-margin 10
@@ -61,9 +57,7 @@ Meziantou.Framework.FileConversion.Tool part1.pdf part2.pdf --output merged.pdf
 Meziantou.Framework.FileConversion.Tool report.pdf --output summary.pdf --pages 1-2
 ```
 
-The structure of a tagged document is not kept, and neither are the form fields of the copied pages: to keep the values
-of a filled-in form, `--pdf-flatten-forms` draws the fields in the content of their pages first. The values can then no
-longer be changed.
+The structure of a tagged document is not kept, and neither are the form fields of the copied pages: to keep the values of a filled-in form, `--pdf-flatten-forms` draws the fields in the content of their pages first. The values can then no longer be changed.
 
 ```bash
 Meziantou.Framework.FileConversion.Tool filled-form.pdf --output form-copy.pdf --pdf-flatten-forms
@@ -71,8 +65,7 @@ Meziantou.Framework.FileConversion.Tool filled-form.pdf --output form-copy.pdf -
 
 ## Split a PDF document
 
-`--per-page` writes each page to its own document, named like the images of a PDF document (`report-1.pdf`,
-`report-2.pdf`...). It works for every input, and for comic book archives and TIFF files too:
+`--per-page` writes each page to its own document, named like the images of a PDF document (`report-1.pdf`, `report-2.pdf`...). It works for every input, and for comic book archives and TIFF files too:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool report.pdf --output-format pdf --per-page
@@ -81,13 +74,11 @@ Meziantou.Framework.FileConversion.Tool report.pdf --output "chapters/{page:00}.
 
 ## Options of the PDF output
 
-These options apply to every PDF output: images, EPUB and Kindle books and comic book archives converted to PDF, and PDF documents
-merged, split or copied. To change a PDF document, convert it to a new PDF file.
+These options apply to every PDF output: images, EPUB and Kindle books and comic book archives converted to PDF, and PDF documents merged, split or copied. To change a PDF document, convert it to a new PDF file.
 
 ### Save as PDF/A
 
-PDF/A is the PDF format for archiving: the document embeds what it needs, such as its fonts, so that it looks the same
-in every reader in the long term. `--pdf-conformance` sets the level:
+PDF/A is the PDF format for archiving: the document embeds what it needs, such as its fonts, so that it looks the same in every reader in the long term. `--pdf-conformance` sets the level:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool "scans/*.jpg" --output archive.pdf --pdf-conformance PdfA2B
@@ -101,19 +92,13 @@ Meziantou.Framework.FileConversion.Tool report.pdf --output report-archive.pdf -
 | `PdfA3B` | PDF/A-3b: PDF/A-2b, and the document can embed files of any format |
 | `PdfA3U` | PDF/A-3u: PDF/A-3b, and the text can be extracted as Unicode |
 
-The conversion fixes what it can: it removes the JavaScript and the actions PDF/A does not allow, embeds substitute
-fonts for the standard fonts that are not embedded, and rebuilds the metadata. When a requirement cannot be met, the tool
-lists it and writes no file. The colors are declared as sRGB; a document whose colors are CMYK needs the ICC profile of
-its printing condition, set with `--pdf-output-intent`. The tool checks the requirements it knows: to be sure that a
-file conforms, check it with a validator such as [veraPDF](https://verapdf.org/).
+The conversion fixes what it can: it removes the JavaScript and the actions PDF/A does not allow, embeds substitute fonts for the standard fonts that are not embedded, and rebuilds the metadata. When a requirement cannot be met, the tool lists it and writes no file. The colors are declared as sRGB; a document whose colors are CMYK needs the ICC profile of its printing condition, set with `--pdf-output-intent`. The tool checks the requirements it knows: to be sure that a file conforms, check it with a validator such as [veraPDF](https://verapdf.org/).
 
-PDF/A does not allow encryption, so `--pdf-conformance` cannot be used with `--pdf-output-password` and
-`--pdf-owner-password`.
+PDF/A does not allow encryption, so `--pdf-conformance` cannot be used with `--pdf-output-password` and `--pdf-owner-password`.
 
 ### Make the file smaller
 
-`--pdf-max-image-dpi` resamples the images whose resolution on the page is higher than this one. It makes a scanned
-document much smaller. The JPEG images are compressed as JPEG again, the other images without loss:
+`--pdf-max-image-dpi` resamples the images whose resolution on the page is higher than this one. It makes a scanned document much smaller. The JPEG images are compressed as JPEG again, the other images without loss:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool scan.pdf --output scan-small.pdf --pdf-max-image-dpi 150 --pdf-optimize
@@ -123,24 +108,18 @@ Meziantou.Framework.FileConversion.Tool scan.pdf --output scan-small.pdf --pdf-m
 
 ### Fast web view
 
-`--pdf-linearize` writes the pages in order, with an index that lets a viewer show the first pages of a document before
-it is fully downloaded. A linearized file cannot be encrypted.
+`--pdf-linearize` writes the pages in order, with an index that lets a viewer show the first pages of a document before it is fully downloaded. A linearized file cannot be encrypted.
 
 ### Encrypt the document
 
-`--pdf-output-password` encrypts the document (AES-256) with a password that is needed to open it. `--pdf-owner-password`
-sets a second password, which allows every operation; with it, `--pdf-permissions` lists the operations that the first
-password allows:
+`--pdf-output-password` encrypts the document (AES-256) with a password that is needed to open it. `--pdf-owner-password` sets a second password, which allows every operation; with it, `--pdf-permissions` lists the operations that the first password allows:
 
 ```bash
 Meziantou.Framework.FileConversion.Tool report.pdf --output protected.pdf --pdf-output-password secret
 Meziantou.Framework.FileConversion.Tool report.pdf --output protected.pdf --pdf-owner-password owner-secret --pdf-permissions Print,CopyContent
 ```
 
-Without `--pdf-output-password`, the document opens without a password, and readers allow only the `--pdf-permissions`
-unless the owner password is given. The permissions are `None`, `Print`, `PrintHighQuality`, `Modify`, `CopyContent`,
-`Annotate`, `FillForms`, `ExtractForAccessibility`, `Assemble` and `All`, separated by commas. Readers enforce them, not
-the encryption: they do not protect the content against a tool that ignores them.
+Without `--pdf-output-password`, the document opens without a password, and readers allow only the `--pdf-permissions` unless the owner password is given. The permissions are `None`, `Print`, `PrintHighQuality`, `Modify`, `CopyContent`, `Annotate`, `FillForms`, `ExtractForAccessibility`, `Assemble` and `All`, separated by commas. Readers enforce them, not the encryption: they do not protect the content against a tool that ignores them.
 
 To remove the password of a document, open it with `--pdf-password`: the output is not encrypted.
 

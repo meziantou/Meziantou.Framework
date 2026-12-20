@@ -6,8 +6,7 @@ description: "Build a document from headings, paragraphs, lists, images, drawing
 
 ## Build a document from blocks
 
-The content builder draws at positions you compute. [PdfFlowDocument](cref:Meziantou.Framework.Pdf.PdfFlowDocument) computes them: you add blocks in reading
-order, and [Build](cref:Meziantou.Framework.Pdf.PdfFlowDocument.Build) breaks their text into lines and the blocks into pages:
+The content builder draws at positions you compute. [PdfFlowDocument](cref:Meziantou.Framework.Pdf.PdfFlowDocument) computes them: you add blocks in reading order, and [Build](cref:Meziantou.Framework.Pdf.PdfFlowDocument.Build) breaks their text into lines and the blocks into pages:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=Pdf_FlowDocument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -53,18 +52,10 @@ var document = flow.Build();
 | [Columns](cref:Meziantou.Framework.Pdf.PdfFlowDocument.Columns) | Blocks laid out in columns, which continue on the next pages |
 | [TableOfContents](cref:Meziantou.Framework.Pdf.PdfFlowDocument.TableOfContents) | The headings of levels 1 to 3, with their page numbers and links to them |
 
-- [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) sets the alignment (left, center, right, justified), the spaces before and after, the indentation and
-  the text style of a paragraph; [PdfTextStyle](cref:Meziantou.Framework.Pdf.PdfTextStyle) the font, size and color of a run.
-- The text is broken at the break opportunities of the Unicode line breaking algorithm, and a word longer than the
-  line between its characters. A line feed, or another mandatory break (carriage return, form feed, U+2028...), breaks
-  the line. A soft hyphen (U+00AD) is drawn only when the line ends there, as a hyphen. The words are hyphenated when
-  [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set: see [Hyphenation](#hyphenation).
-- A paragraph whose first strong character is right to left (Hebrew, Arabic) is aligned to the right, and an
-  embedded font shapes its text.
-- A table row moves to the next page or column, with the rows its cells span, when it does not fit the rest of the
-  current one. A row taller than a page or a column is split between pages and columns, as browsers do: the content
-  of its cells continues in the next column, below the header rows on a new page, and each part of a cell is drawn
-  with its borders, background and padding.
+- [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) sets the alignment (left, center, right, justified), the spaces before and after, the indentation and the text style of a paragraph; [PdfTextStyle](cref:Meziantou.Framework.Pdf.PdfTextStyle) the font, size and color of a run.
+- The text is broken at the break opportunities of the Unicode line breaking algorithm, and a word longer than the line between its characters. A line feed, or another mandatory break (carriage return, form feed, U+2028...), breaks the line. A soft hyphen (U+00AD) is drawn only when the line ends there, as a hyphen. The words are hyphenated when [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set: see [Hyphenation](#hyphenation).
+- A paragraph whose first strong character is right to left (Hebrew, Arabic) is aligned to the right, and an embedded font shapes its text.
+- A table row moves to the next page or column, with the rows its cells span, when it does not fit the rest of the current one. A row taller than a page or a column is split between pages and columns, as browsers do: the content of its cells continues in the next column, below the header rows on a new page, and each part of a cell is drawn with its borders, background and padding.
 - The table of contents needs the pages of the headings: `Build` lays the document out again until they are stable.
 
 ## Drawings and charts
@@ -88,17 +79,12 @@ var document = flow.Build();
 ```
 <!-- endref -->
 
-- [PdfFlowDrawingContext](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext) gives the page, its content builder, the box of the drawing on the page and its scale. A drawing
-  wider than its column, or taller than a page, is scaled down: its box is smaller than its size, and the callback draws
-  in it. The graphics state is saved before the callback and restored after it.
-- The callback is called when the document is built, once for each place of the drawing: a drawing in the header rows
-  of a table is drawn on each page where they are repeated.
-- The drawing is a `Figure` of the structure tree, with its alternate description; without one, it is an artifact.
-  [StructureElement](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext.StructureElement) is the figure, to tag what the callback draws.
+- [PdfFlowDrawingContext](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext) gives the page, its content builder, the box of the drawing on the page and its scale. A drawing wider than its column, or taller than a page, is scaled down: its box is smaller than its size, and the callback draws in it. The graphics state is saved before the callback and restored after it.
+- The callback is called when the document is built, once for each place of the drawing: a drawing in the header rows of a table is drawn on each page where they are repeated.
+- The drawing is a `Figure` of the structure tree, with its alternate description; without one, it is an artifact. [StructureElement](cref:Meziantou.Framework.Pdf.PdfFlowDrawingContext.StructureElement) is the figure, to tag what the callback draws.
 - A drawing does not break across pages: it moves to the next page when it does not fit the rest of the current one.
 
-The charts and the diagrams of `Meziantou.Framework.Pdf.VectorGraphics` flow with the `Scene` extension method, which
-draws their vector content in the box:
+The charts and the diagrams of `Meziantou.Framework.Pdf.VectorGraphics` flow with the `Scene` extension method, which draws their vector content in the box:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.VectorGraphics.Tests/ScenePdfRendererTests.cs;region=PdfFlowDocument_Chart;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,8 +103,7 @@ var document = flow.Build();
 
 ## Hyphenation
 
-A word that does not fit at the end of a line is hyphenated when [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set, with the bundled dictionary of the
-[Language](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Language) of the document:
+A word that does not fit at the end of a line is hyphenated when [Hyphenate](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenate) is set, with the bundled dictionary of the [Language](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Language) of the document:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFlowDocumentTests.cs;region=PdfFlowDocument_Hyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -139,12 +124,9 @@ var document = flow.Build();
 ```
 <!-- endref -->
 
-- The dictionaries of 46 languages come with the package, see [Hyphenate words](03-Text.md#hyphenate-words). A document
-  whose language has no dictionary is not hyphenated; set [Hyphenator](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenator) to use another one.
-- [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) turns the hyphenation on or off for a paragraph ([Hyphenate](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenate)), or gives it the hyphenator of
-  another language ([Hyphenator](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenator)). The headings are not hyphenated.
-- A word is broken at the last hyphenation point where the line, ended by a hyphen, fits; a word longer than the line
-  is broken at its hyphenation points before its characters. The hyphen is the hyphen-minus of the font of the word.
+- The dictionaries of 46 languages come with the package, see [Hyphenate words](03-Text.md#hyphenate-words). A document whose language has no dictionary is not hyphenated; set [Hyphenator](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Hyphenator) to use another one.
+- [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) turns the hyphenation on or off for a paragraph ([Hyphenate](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenate)), or gives it the hyphenator of another language ([Hyphenator](cref:Meziantou.Framework.Pdf.PdfParagraphStyle.Hyphenator)). The headings are not hyphenated.
+- A word is broken at the last hyphenation point where the line, ended by a hyphen, fits; a word longer than the line is broken at its hyphenation points before its characters. The hyphen is the hyphen-minus of the font of the word.
 
 ## Fonts and emojis
 
@@ -165,25 +147,16 @@ var document = flow.Build();
 ```
 <!-- endref -->
 
-Each grapheme cluster is shown with the first font that has its glyphs, and measured with it. A run of text has its own
-list ([PdfTextStyle.FallbackFonts](cref:Meziantou.Framework.Pdf.PdfTextStyle.FallbackFonts)). The color glyphs of the fonts are drawn with their colors: see
-[Color and emoji fonts](04-Fonts.md#color-and-emoji-fonts).
+Each grapheme cluster is shown with the first font that has its glyphs, and measured with it. A run of text has its own list ([PdfTextStyle.FallbackFonts](cref:Meziantou.Framework.Pdf.PdfTextStyle.FallbackFonts)). The color glyphs of the fonts are drawn with their colors: see [Color and emoji fonts](04-Fonts.md#color-and-emoji-fonts).
 
 ## Pages and styles
 
-[PdfFlowOptions](cref:Meziantou.Framework.Pdf.PdfFlowOptions) sets the size of the pages and their margins, the font, size, line height and color of the text, the
-heading font, and the space after the blocks. [Header](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Header) and [Footer](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Footer) give the text of the header and of the footer
-of each page from its number and the number of pages; they are drawn centered in the margins.
+[PdfFlowOptions](cref:Meziantou.Framework.Pdf.PdfFlowOptions) sets the size of the pages and their margins, the font, size, line height and color of the text, the heading font, and the space after the blocks. [Header](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Header) and [Footer](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Footer) give the text of the header and of the footer of each page from its number and the number of pages; they are drawn centered in the margins.
 
 The headings are added to the outline (the bookmarks) unless [CreateOutline](cref:Meziantou.Framework.Pdf.PdfFlowOptions.CreateOutline) is `false`.
 
 ## Accessible documents
 
-The document is tagged unless [Tagged](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Tagged) is `false`: its structure tree has a `Document` element with the headings
-(`H1` to `H6`), the paragraphs (`P`), the lists (`L`, `LI`, `Lbl`, `LBody`), the figures with their alternate
-descriptions, the tables (`Table`, `THead`, `TBody`, `TR`, `TH` with their scope, `TD`, with their spans), the links
-and the table of contents (`TOC`, `TOCI`). The borders, rules, headers and footers are artifacts.
+The document is tagged unless [Tagged](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Tagged) is `false`: its structure tree has a `Document` element with the headings (`H1` to `H6`), the paragraphs (`P`), the lists (`L`, `LI`, `Lbl`, `LBody`), the figures with their alternate descriptions, the tables (`Table`, `THead`, `TBody`, `TR`, `TH` with their scope, `TD`, with their spans), the links and the table of contents (`TOC`, `TOCI`). The borders, rules, headers and footers are artifacts.
 
-For a PDF/UA document, embed the fonts ([Font](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Font)), set the [Title](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Title) and the [Language](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Language), and set
-[PdfUAConformance](cref:Meziantou.Framework.Pdf.PdfDocument.PdfUAConformance) on the document `Build` returns: see [Tagged PDF and PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md).
-The attributes of the structure elements are written with [SetAttribute](cref:Meziantou.Framework.Pdf.PdfStructureElement.SetAttribute), and read with [GetAttribute](cref:Meziantou.Framework.Pdf.PdfStructureElement.GetAttribute).
+For a PDF/UA document, embed the fonts ([Font](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Font)), set the [Title](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Title) and the [Language](cref:Meziantou.Framework.Pdf.PdfFlowOptions.Language), and set [PdfUAConformance](cref:Meziantou.Framework.Pdf.PdfDocument.PdfUAConformance) on the document `Build` returns: see [Tagged PDF and PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md). The attributes of the structure elements are written with [SetAttribute](cref:Meziantou.Framework.Pdf.PdfStructureElement.SetAttribute), and read with [GetAttribute](cref:Meziantou.Framework.Pdf.PdfStructureElement.GetAttribute).

@@ -3,8 +3,7 @@ title: Matching requests
 description: How a request finds its recording, how to ignore the body, and how to write your own matching rule.
 ---
 
-When a request arrives, the handler computes its fingerprint, a string that identifies the request, and looks for a
-recording with the same fingerprint. Two requests match when their fingerprints are equal.
+When a request arrives, the handler computes its fingerprint, a string that identifies the request, and looks for a recording with the same fingerprint. Two requests match when their fingerprints are equal.
 
 ## The default fingerprint
 
@@ -16,16 +15,13 @@ recording with the same fingerprint. Two requests match when their fingerprints 
 - the query string parameters, sorted, so `?a=1&b=2` and `?b=2&a=1` match;
 - a SHA-256 hash of the request body, when there is one.
 
-The headers are not part of it, and neither are credentials in the URI (`https://user:password@host/`): they are
-removed when the request is captured.
+The headers are not part of it, and neither are credentials in the URI (`https://user:password@host/`): they are removed when the request is captured.
 
-Because the body is part of the fingerprint, two `POST` requests to the same URL with different payloads have their own
-recordings. This matters for GraphQL, JSON-RPC, SOAP and batch endpoints.
+Because the body is part of the fingerprint, two `POST` requests to the same URL with different payloads have their own recordings. This matters for GraphQL, JSON-RPC, SOAP and batch endpoints.
 
 ## Ignore the request body
 
-When the body changes between runs in a way that does not matter (a nonce, a timestamp), match on the method and the
-URL only:
+When the body changes between runs in a way that does not matter (a nonce, a timestamp), match on the method and the URL only:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecordingOptions_IgnoringRequestBody;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,9 +36,7 @@ var options = new HttpRecordingOptions
 
 ## Write your own matcher
 
-Implement [IHttpRequestMatcher](cref:Meziantou.Framework.Http.Recording.IHttpRequestMatcher) for any other rule. [ComputeFingerprint](cref:Meziantou.Framework.Http.Recording.IHttpRequestMatcher.ComputeFingerprint) receives an [HttpRecordingEntry](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry), which carries
-the method, the URI, the headers and the body of the request, both when a recording is loaded and when a request is
-looked up. This matcher ignores the query string and the body:
+Implement [IHttpRequestMatcher](cref:Meziantou.Framework.Http.Recording.IHttpRequestMatcher) for any other rule. [ComputeFingerprint](cref:Meziantou.Framework.Http.Recording.IHttpRequestMatcher.ComputeFingerprint) receives an [HttpRecordingEntry](cref:Meziantou.Framework.Http.Recording.HttpRecordingEntry), which carries the method, the URI, the headers and the body of the request, both when a recording is loaded and when a request is looked up. This matcher ignores the query string and the body:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecording_PathOnlyRequestMatcher;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -78,13 +72,11 @@ Assert.Equal("""{"id":42,"name":"item-42"}""", json);
 
 A fingerprint must be deterministic: the same request must give the same string on every run and on every machine.
 
-The fingerprint of a request is computed after the [sanitizers](06-SanitizingSecrets.md) ran on it, so a matcher sees
-redacted values, the same ones that were saved.
+The fingerprint of a request is computed after the [sanitizers](06-SanitizingSecrets.md) ran on it, so a matcher sees redacted values, the same ones that were saved.
 
 ## Recordings are consumed in order
 
-Each recording answers one request. A request sent three times needs three recordings, replayed in the order they
-were recorded; the fourth one is a miss:
+Each recording answers one request. A request sent three times needs three recordings, replayed in the order they were recorded; the fourth one is a miss:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Recording.Tests/HttpRecordingHandlerTests.cs;region=HttpRecording_RecordingsAreConsumedInOrder;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,5 +90,4 @@ await Assert.ThrowsAsync<HttpRecordingMissException>(() => httpClient.GetStringA
 ```
 <!-- endref -->
 
-This is what lets you record an endpoint that answers differently on each call, such as a job status that goes from
-"running" to "done".
+This is what lets you record an endpoint that answers differently on each call, such as a job status that goes from "running" to "done".

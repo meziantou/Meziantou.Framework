@@ -3,8 +3,7 @@ title: Screenshots
 description: Take a screenshot of the viewport, the full page, an element or an area, as an image, a PNG or a JPEG file.
 ---
 
-The [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) extension methods of the [Meziantou.Framework.WebPlatform.Imaging](cref:Meziantou.Framework.WebPlatform.Imaging) namespace draw the current state of
-a page. Load the page and its resources first:
+The [TakeScreenshot](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingScreenshotExtensions.TakeScreenshot) extension methods of the [Meziantou.Framework.WebPlatform.Imaging](cref:Meziantou.Framework.WebPlatform.Imaging) namespace draw the current state of a page. Load the page and its resources first:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/DocumentationImageTests.cs;region=WebPlatformImaging_PageScreenshot;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,8 +46,7 @@ var png = context.TakeScreenshotAsPng();          // the same pixels, encoded as
 
 ## Take a screenshot of an element
 
-The screenshot of an element covers its border box (the rectangle of [GetBoundingClientRect()](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetBoundingClientRect), transforms included),
-rounded outwards to device pixels. Here at twice the resolution of the page:
+The screenshot of an element covers its border box (the rectangle of [GetBoundingClientRect()](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetBoundingClientRect), transforms included), rounded outwards to device pixels. Here at twice the resolution of the page:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Imaging.Tests/DocumentationImageTests.cs;region=WebPlatformImaging_ElementScreenshot;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -80,8 +78,7 @@ using var screenshot = table.TakeScreenshot(new ScreenshotOptions { DevicePixelR
 
 ![A table of three orders with a dark header row: customer, status and total](images/ElementScreenshot.png)
 
-The parts of the element outside of the viewport are painted too. An element that is not rendered (`display: none`, or an
-empty box) throws an `InvalidOperationException`.
+The parts of the element outside of the viewport are painted too. An element that is not rendered (`display: none`, or an empty box) throws an `InvalidOperationException`.
 
 ## Options
 
@@ -95,23 +92,15 @@ empty box) throws an `InvalidOperationException`.
 | [OmitBackground](cref:Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions.OmitBackground) | A transparent background instead of the white canvas (the backgrounds of the page are still painted) |
 | [Quality](cref:Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions.Quality) | The quality of the JPEG screenshots, from 0 to 100 (80 by default) |
 
-The size of a screenshot is the size of its area in CSS pixels multiplied by the device pixel ratio. The pixels are sRGB,
-8 bits per component, not premultiplied. The JPEG screenshots are drawn over white.
+The size of a screenshot is the size of its area in CSS pixels multiplied by the device pixel ratio. The pixels are sRGB, 8 bits per component, not premultiplied. The JPEG screenshots are drawn over white.
 
 ## What is painted
 
-A screenshot paints the current state of the page: the layout is computed when it is out of date, and the CSS
-animations are painted at the time of the clock of the event loop. Take it from the thread of the event loop, after the
-resources are loaded ([RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync)): an image that is not loaded yet is not drawn.
-The delegated ink trails of `navigator.ink` that did not expire are drawn over the page (see
-[User input](../05-LoadingPages/06-UserInput.md)).
+A screenshot paints the current state of the page: the layout is computed when it is out of date, and the CSS animations are painted at the time of the clock of the event loop. Take it from the thread of the event loop, after the resources are loaded ([RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync)): an image that is not loaded yet is not drawn. The delegated ink trails of `navigator.ink` that did not expire are drawn over the page (see [User input](../05-LoadingPages/06-UserInput.md)).
 
 ## Animated images
 
-The animated images (GIF, animated PNG, WebP and AVIF) play on the clock of the event loop: a screenshot shows the frame
-displayed at the time it is taken. To get the same pixels every time, freeze the animations with the `image-animation`
-property ([CSS Image Animation](https://drafts.csswg.org/css-image-animation-1/)), which applies to the `img` elements,
-the poster frames of the `video` elements and the CSS images (backgrounds, `content`, list markers, border images, masks):
+The animated images (GIF, animated PNG, WebP and AVIF) play on the clock of the event loop: a screenshot shows the frame displayed at the time it is taken. To get the same pixels every time, freeze the animations with the `image-animation` property ([CSS Image Animation](https://drafts.csswg.org/css-image-animation-1/)), which applies to the `img` elements, the poster frames of the `video` elements and the CSS images (backgrounds, `content`, list markers, border images, masks):
 
 ```css
 /* every image shows its first frame */
@@ -125,43 +114,22 @@ the poster frames of the `video` elements and the CSS images (backgrounds, `cont
 | `paused` | The images keep the frame displayed when the value changed to `paused` (the first frame when they were not playing) |
 | `stopped` | The images show their first frame |
 
-The property is inherited. Setting it from a script (`element.style.imageAnimation = "paused"`) freezes the frame displayed
-when the style is next computed. An element hidden by `display: none` starts its animations again from the first frame when
-it is displayed again. The background propagated from the `body` element to the canvas follows the value of the root
-element. The `:animated-image` pseudo-class matches the `img` elements, the image buttons and the `video` elements whose
-image (or poster frame) is an animated image of more than one frame, so a page can pause only them:
-`img:animated-image { image-animation: paused }`.
+The property is inherited. Setting it from a script (`element.style.imageAnimation = "paused"`) freezes the frame displayed when the style is next computed. An element hidden by `display: none` starts its animations again from the first frame when it is displayed again. The background propagated from the `body` element to the canvas follows the value of the root element. The `:animated-image` pseudo-class matches the `img` elements, the image buttons and the `video` elements whose image (or poster frame) is an animated image of more than one frame, so a page can pause only them: `img:animated-image { image-animation: paused }`.
 
 The SVG images are always drawn in their initial state: their animations do not play, whatever the value.
 
 ## Other painting details
 
-The elements with `content-visibility: auto` that are close to the viewport are painted with their contents, also in a
-screenshot taken before the first animation frame of the page: as in a browser, the screenshot finds them before it
-paints. The ones far from the viewport stay skipped until the page is scrolled to them and a rendering update runs.
+The elements with `content-visibility: auto` that are close to the viewport are painted with their contents, also in a screenshot taken before the first animation frame of the page: as in a browser, the screenshot finds them before it paints. The ones far from the viewport stay skipped until the page is scrolled to them and a rendering update runs.
 
-The painting follows the order of CSS: backgrounds, borders, shadows, text, images, SVG, transforms, filters, masks,
-clipping, blend modes, the scrollbars and the caret. The positions of the boxes and of the text are snapped to the device
-pixels as in Chromium: a box whose transform is not a translation is painted from the device pixel nearest to its
-position. See [Limitations](../09-Limitations.md) for what is not painted.
+The painting follows the order of CSS: backgrounds, borders, shadows, text, images, SVG, transforms, filters, masks, clipping, blend modes, the scrollbars and the caret. The positions of the boxes and of the text are snapped to the device pixels as in Chromium: a box whose transform is not a translation is painted from the device pixel nearest to its position. See [Limitations](../09-Limitations.md) for what is not painted.
 
-The whole page is painted, but a screenshot only draws what can reach its pixels: the boxes, the borders and the text
-outside of the screenshot (beyond the reach of their shadows, blurs and strokes) are skipped. A screenshot of the
-viewport of a long page costs about as much as the viewport shows, and the pixels are the same as when everything is
-drawn. The content of the 3D transforms and of the elements with a `filter` is always drawn.
+The whole page is painted, but a screenshot only draws what can reach its pixels: the boxes, the borders and the text outside of the screenshot (beyond the reach of their shadows, blurs and strokes) are skipped. A screenshot of the viewport of a long page costs about as much as the viewport shows, and the pixels are the same as when everything is drawn. The content of the 3D transforms and of the elements with a `filter` is always drawn.
 
-The form controls look and measure as in Chromium. They use the font of the browsers (13.333px Arial, monospace in the
-`textarea` elements and the date and time fields), not the font of their parent, and they get the paddings, the borders
-and the margins of Chromium. The text fields, the `textarea` and `select` elements, the buttons and the color wells are
-drawn with a thin rounded frame in the color of their border. A control whose background or border is set by the page
-is drawn with plain CSS instead, as in the browsers. With `appearance: base`, the controls inherit the font of their
-parent.
+The form controls look and measure as in Chromium. They use the font of the browsers (13.333px Arial, monospace in the `textarea` elements and the date and time fields), not the font of their parent, and they get the paddings, the borders and the margins of Chromium. The text fields, the `textarea` and `select` elements, the buttons and the color wells are drawn with a thin rounded frame in the color of their border. A control whose background or border is set by the page is drawn with plain CSS instead, as in the browsers. With `appearance: base`, the controls inherit the font of their parent.
 
-The bullets of the lists (`disc`, `circle`, `square`) and the triangles of the `summary` elements are drawn as shapes, with
-the sizes and the positions of Chromium, not with the glyphs of a font.
+The bullets of the lists (`disc`, `circle`, `square`) and the triangles of the `summary` elements are drawn as shapes, with the sizes and the positions of Chromium, not with the glyphs of a font.
 
-The text is antialiased with a contrast and a gamma like the ones Chromium (Skia) applies to its glyphs: the text has about
-the weight it has in Chromium. The glyphs are not hinted.
+The text is antialiased with a contrast and a gamma like the ones Chromium (Skia) applies to its glyphs: the text has about the weight it has in Chromium. The glyphs are not hinted.
 
-A document that is not the active document of a browsing context, such as a document parsed by [HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser),
-cannot be painted: load it with [BrowsingContext.Navigate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Navigate).
+A document that is not the active document of a browsing context, such as a document parsed by [HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser), cannot be painted: load it with [BrowsingContext.Navigate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Navigate).

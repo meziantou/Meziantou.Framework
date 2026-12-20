@@ -39,16 +39,13 @@ await writer.WriteEventAsync(new ChromiumTracingCompleteEvent
 <!-- endref -->
 
 - `ChromiumTracingWriter.Create(path)` creates the file, or overwrites it.
-- [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) writes one event. A complete event, as here, is an operation with a start time and a duration: the
-  viewer shows it as a box on the row of its process and thread.
-- [ProcessId](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ProcessId) and [ThreadId](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ThreadId) choose the row. They do not have to be real process and thread identifiers: any numbers that
-  group the events the way you want to see them work.
+- [WriteEventAsync](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingWriter.WriteEventAsync) writes one event. A complete event, as here, is an operation with a start time and a duration: the viewer shows it as a box on the row of its process and thread.
+- [ProcessId](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ProcessId) and [ThreadId](cref:Meziantou.Framework.ChromiumTracing.ChromiumTracingEvent.ThreadId) choose the row. They do not have to be real process and thread identifiers: any numbers that group the events the way you want to see them work.
 - The writer is `IAsyncDisposable` only: declare it with `await using`. Disposing it closes the JSON array and the file.
 
 ## Measure an operation
 
-To trace an operation of your program, take the start time, measure the duration with a `Stopwatch`, and write a
-complete event when the operation ends:
+To trace an operation of your program, take the start time, measure the duration with a `Stopwatch`, and write a complete event when the operation ends:
 
 <!-- ref:../../tests/Meziantou.Framework.ChromiumTracing.Tests/WriterTests.cs;region=ChromiumTracing_MeasureOperation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,8 +73,7 @@ Assert.Equal(["X"], trace.RootElement.EnumerateArray().Select(item => item.GetPr
 ```
 <!-- endref -->
 
-The next examples of this documentation write to a `MemoryStream` and check the JSON they produce. Replace the stream with
-`ChromiumTracingWriter.Create("trace.json")` to get a file. See [Files and streams](05-FilesAndStreams.md).
+The next examples of this documentation write to a `MemoryStream` and check the JSON they produce. Replace the stream with `ChromiumTracingWriter.Create("trace.json")` to get a file. See [Files and streams](05-FilesAndStreams.md).
 
 ## View the trace
 

@@ -3,13 +3,11 @@ title: Overview
 description: Install the LogViewer Blazor component, display log entries, and select lines.
 ---
 
-`Meziantou.AspNetCore.Components.LogViewer` is a Blazor component that displays log entries: the output of a build,
-of a job, or of a request, with highlighting and expandable details.
+`Meziantou.AspNetCore.Components.LogViewer` is a Blazor component that displays log entries: the output of a build, of a job, or of a request, with highlighting and expandable details.
 
 <InstallNuGetPackage Id="Meziantou.AspNetCore.Components.LogViewer" />
 
-The types are in the [Meziantou.AspNetCore.Components](cref:Meziantou.AspNetCore.Components.LogViewer!N:Meziantou.AspNetCore.Components) namespace, like the other
-[Blazor components](../01-Overview.md).
+The types are in the [Meziantou.AspNetCore.Components](cref:Meziantou.AspNetCore.Components.LogViewer!N:Meziantou.AspNetCore.Components) namespace, like the other [Blazor components](../01-Overview.md).
 
 ## Display entries
 
@@ -46,9 +44,7 @@ The types are in the [Meziantou.AspNetCore.Components](cref:Meziantou.AspNetCore
 ```
 <!-- endref -->
 
-[LogLevel](cref:Meziantou.AspNetCore.Components.LogLevel) here is the [Meziantou.AspNetCore.Components.LogLevel](cref:Meziantou.AspNetCore.Components.LogLevel) enum of the package ([Trace](cref:Meziantou.AspNetCore.Components.LogLevel.Trace), [Debug](cref:Meziantou.AspNetCore.Components.LogLevel.Debug),
-[Information](cref:Meziantou.AspNetCore.Components.LogLevel.Information), [Warning](cref:Meziantou.AspNetCore.Components.LogLevel.Warning), [Error](cref:Meziantou.AspNetCore.Components.LogLevel.Error), [Critical](cref:Meziantou.AspNetCore.Components.LogLevel.Critical)), not the one of `Microsoft.Extensions.Logging`. Each level has its own
-style.
+[LogLevel](cref:Meziantou.AspNetCore.Components.LogLevel) here is the [Meziantou.AspNetCore.Components.LogLevel](cref:Meziantou.AspNetCore.Components.LogLevel) enum of the package ([Trace](cref:Meziantou.AspNetCore.Components.LogLevel.Trace), [Debug](cref:Meziantou.AspNetCore.Components.LogLevel.Debug), [Information](cref:Meziantou.AspNetCore.Components.LogLevel.Information), [Warning](cref:Meziantou.AspNetCore.Components.LogLevel.Warning), [Error](cref:Meziantou.AspNetCore.Components.LogLevel.Error), [Critical](cref:Meziantou.AspNetCore.Components.LogLevel.Critical)), not the one of `Microsoft.Extensions.Logging`. Each level has its own style.
 
 ## LogEntry
 
@@ -73,13 +69,10 @@ style.
 
 ## Selecting lines
 
-When line numbers are shown, clicking a line number selects the line; Ctrl+click (Cmd+click on macOS) adds a line to
-the selection or removes it. Selected lines get the `selected` CSS class.
+When line numbers are shown, clicking a line number selects the line; Ctrl+click (Cmd+click on macOS) adds a line to the selection or removes it. Selected lines get the `selected` CSS class.
 
 ## Updating the entries
 
-The viewer takes a snapshot of [Entries](cref:Meziantou.AspNetCore.Components.LogViewer.Entries) each time its parameters are set. To add entries, add them to the collection
-and render the parent component again (`StateHasChanged`): the expanded lines and the selection are kept. Assigning
-another collection resets them.
+The viewer takes a snapshot of [Entries](cref:Meziantou.AspNetCore.Components.LogViewer.Entries) each time its parameters are set. To add entries, add them to the collection and render the parent component again (`StateHasChanged`): the expanded lines and the selection are kept. Assigning another collection resets them.
 
 The entries are tracked by reference: the same [LogEntry](cref:Meziantou.AspNetCore.Components.LogEntry) instance must not appear twice in the tree.

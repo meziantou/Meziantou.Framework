@@ -3,9 +3,7 @@ title: Capturing activities
 description: Capture the System.Diagnostics activities started by a piece of code, for instance to check the traces of a library in a test.
 ---
 
-[ScopedActivityListener](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener) (in the [Meziantou.Framework.Diagnostics](cref:Meziantou.Framework!N:Meziantou.Framework.Diagnostics) namespace) captures the `Activity` instances started by
-the current code, and only by it. Use it in tests to check that code is traced as expected, even when other tests run in
-parallel.
+[ScopedActivityListener](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener) (in the [Meziantou.Framework.Diagnostics](cref:Meziantou.Framework!N:Meziantou.Framework.Diagnostics) namespace) captures the `Activity` instances started by the current code, and only by it. Use it in tests to check that code is traced as expected, even when other tests run in parallel.
 
 ## Capture the activities of a block of code
 
@@ -26,11 +24,8 @@ Assert.True(activity.Duration > TimeSpan.Zero);
 ```
 <!-- endref -->
 
-- The listener captures the activities started by the asynchronous flow that created it, from its creation to its
-  disposal: the code that follows it, including the tasks that code starts. Activities started by other
-  threads or other tests are ignored.
-- [Activities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.Activities) lists the captured activities once they are stopped, in the order they stopped. An activity that is still
-  running when the listener is disposed is never reported.
+- The listener captures the activities started by the asynchronous flow that created it, from its creation to its disposal: the code that follows it, including the tasks that code starts. Activities started by other threads or other tests are ignored.
+- [Activities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.Activities) lists the captured activities once they are stopped, in the order they stopped. An activity that is still running when the listener is disposed is never reported.
 - The activities are live objects: their tags, status and duration are final once they are stopped.
 - Dispose the listener to stop listening.
 
@@ -46,15 +41,10 @@ Pass a [ScopedActivityListenerOptions](cref:Meziantou.Framework.Diagnostics.Scop
 | [CaptureChildActivities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.CaptureChildActivities) | `true` | Also captures the activities whose parent is captured, even when they run outside the asynchronous flow |
 | [MaxActivityCount](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.MaxActivityCount) | `int.MaxValue` | The number of stopped activities kept in [Activities](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.Activities). When the limit is reached, the oldest are dropped |
 
-- [ShouldListenTo](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.ShouldListenTo) is evaluated once per source and its result is cached by the runtime: it must only depend on the
-  source, not on the current code.
-- `AllDataAndRecorded` sets the `Recorded` flag of the activities, which is sent to other services in the `traceparent`
-  header and changes their own sampling decisions.
+- [ShouldListenTo](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.ShouldListenTo) is evaluated once per source and its result is cached by the runtime: it must only depend on the source, not on the current code.
+- `AllDataAndRecorded` sets the `Recorded` flag of the activities, which is sent to other services in the `traceparent` header and changes their own sampling decisions.
 
-While the listener exists, every matching source has a listener for the whole process. Libraries that check
-`ActivitySource.HasListeners`, such as `HttpClient` or ASP.NET Core, switch to their instrumented code: `HttpClient`, for
-instance, sends the `traceparent` header for the requests made in the scope. Set [SourceNames](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.SourceNames) to listen to the sources
-you need only.
+While the listener exists, every matching source has a listener for the whole process. Libraries that check `ActivitySource.HasListeners`, such as `HttpClient` or ASP.NET Core, switch to their instrumented code: `HttpClient`, for instance, sends the `traceparent` header for the requests made in the scope. Set [SourceNames](cref:Meziantou.Framework.Diagnostics.ScopedActivityListenerOptions.SourceNames) to listen to the sources you need only.
 
 ## React when an activity starts or stops
 
@@ -81,14 +71,12 @@ Assert.Equal(["Child", "Parent"], listener.Activities.Select(activity => activit
 ```
 <!-- endref -->
 
-- [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted) and [ActivityStopped](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStopped) are raised synchronously, on the thread that starts or stops the activity.
-  [ActivityEventArgs.Activity](cref:Meziantou.Framework.Diagnostics.ActivityEventArgs.Activity) is the activity. In [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted), its tags, status and duration are not set yet.
+- [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted) and [ActivityStopped](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStopped) are raised synchronously, on the thread that starts or stops the activity. [ActivityEventArgs.Activity](cref:Meziantou.Framework.Diagnostics.ActivityEventArgs.Activity) is the activity. In [ActivityStarted](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.ActivityStarted), its tags, status and duration are not set yet.
 - An exception thrown by a handler is ignored, so a failing handler cannot break the code being observed.
 
 ## Stream the activities
 
-[GetActivitiesAsync](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.GetActivitiesAsync) returns the activities already captured, then each activity as it stops, until the listener is
-disposed or the cancellation token is canceled:
+[GetActivitiesAsync](cref:Meziantou.Framework.Diagnostics.ScopedActivityListener.GetActivitiesAsync) returns the activities already captured, then each activity as it stops, until the listener is disposed or the cancellation token is canceled:
 
 <!-- ref:../../tests/Meziantou.Framework.Tests/Diagnostics/ScopedActivityListenerTests.cs;region=ScopedActivityListener_GetActivitiesAsync;format=md-fenced-code-block;dedent=true -->
 ```csharp

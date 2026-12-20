@@ -3,8 +3,7 @@ title: Converters
 description: The types the serializer converts without help, and how to write a converter for your own types.
 ---
 
-A converter turns the text of a value into a .NET value, and back. The serializer has converters for the common types,
-and uses the converters you add for the others.
+A converter turns the text of a value into a .NET value, and back. The serializer has converters for the common types, and uses the converters you add for the others.
 
 ## Built-in types
 
@@ -22,14 +21,11 @@ and uses the converters you add for the others.
 | `Nullable<T>` | An empty value is `null`. The other values are converted by the converter of `T`. |
 | Other types that implement `ISpanParsable<T>` and `ISpanFormattable` | Their own format. |
 
-[CsvFormatAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvFormatAttribute) sets the format string of a member: the dates and times are read with this exact format, and the other
-types are written with it.
+[CsvFormatAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvFormatAttribute) sets the format string of a member: the dates and times are read with this exact format, and the other types are written with it.
 
 ## Write a converter
 
-Derive from [CsvConverter\<T\>](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}) and override [Read](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.Read) and [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat). [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat) writes into a span: return
-`false` when the span is too small, and the serializer calls it again with a larger one. Throw a `FormatException` for
-an invalid value; the serializer reports it as a [CsvException](cref:Meziantou.Framework.Csv.CsvException) with the position of the value:
+Derive from [CsvConverter\<T\>](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}) and override [Read](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.Read) and [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat). [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat) writes into a span: return `false` when the span is too small, and the serializer calls it again with a larger one. Throw a `FormatException` for an invalid value; the serializer reports it as a [CsvException](cref:Meziantou.Framework.Csv.CsvException) with the position of the value:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvSerializerTests.cs;region=CsvSerializer_ConverterModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,18 +88,12 @@ Assert.Equal(new Point(1, 2), shape.Start);
 ```
 <!-- endref -->
 
-- A converter of a member takes precedence over the converters of the options, which take precedence over the
-  built-in converters.
-- A member of type `T?` uses the first converter of the options that converts `T?`, then the first one that converts `T`, then
-  the built-in converters. A converter of `T?` does not require a converter of `T`. The rules are the same for the
-  built-in types, the other types, and the generated metadata.
+- A converter of a member takes precedence over the converters of the options, which take precedence over the built-in converters.
+- A member of type `T?` uses the first converter of the options that converts `T?`, then the first one that converts `T`, then the built-in converters. A converter of `T?` does not require a converter of `T`. The rules are the same for the built-in types, the other types, and the generated metadata.
 - [CsvConverterContext](cref:Meziantou.Framework.Csv.Serialization.CsvConverterContext) gives the format provider, the format string of the member and the options.
-- When [HandleNull](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.HandleNull) is `false`, the default, and the type can be `null`, the serializer reads an empty value as `null`
-  and writes `null` as an empty value without calling the converter.
-- The serializer reads and writes UTF-8 data with the overloads of [Read](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.Read) and [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat) that take bytes. By default they
-  convert the value to UTF-16 and call the overloads that take characters: override them to avoid the conversion.
+- When [HandleNull](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.HandleNull) is `false`, the default, and the type can be `null`, the serializer reads an empty value as `null` and writes `null` as an empty value without calling the converter.
+- The serializer reads and writes UTF-8 data with the overloads of [Read](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.Read) and [TryFormat](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.TryFormat) that take bytes. By default they convert the value to UTF-16 and call the overloads that take characters: override them to avoid the conversion.
 
 ## Converter factories
 
-A [CsvConverterFactory](cref:Meziantou.Framework.Csv.Serialization.CsvConverterFactory) creates converters for a family of types, such as the instances of a generic type. Override
-[CanConvert](cref:Meziantou.Framework.Csv.Serialization.CsvConverter.CanConvert) to select the types, and [CreateConverter](cref:Meziantou.Framework.Csv.Serialization.CsvConverterFactory.CreateConverter) to return a [CsvConverter\<T\>](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}) for each of them.
+A [CsvConverterFactory](cref:Meziantou.Framework.Csv.Serialization.CsvConverterFactory) creates converters for a family of types, such as the instances of a generic type. Override [CanConvert](cref:Meziantou.Framework.Csv.Serialization.CsvConverter.CanConvert) to select the types, and [CreateConverter](cref:Meziantou.Framework.Csv.Serialization.CsvConverterFactory.CreateConverter) to return a [CsvConverter\<T\>](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}) for each of them.

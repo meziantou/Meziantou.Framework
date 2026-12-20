@@ -33,9 +33,7 @@ Assert.Equal("the-quick-br", Slug.Create("The quick brown fox", options));
 ```
 <!-- endref -->
 
-The limit applies to the returned slug and is never exceeded. The slug is cut between characters, so it never ends with
-half of a surrogate pair, half of a multi-character separator, or a letter without its accents; it can therefore be a
-little shorter than the limit. The slug is not cut between words.
+The limit applies to the returned slug and is never exceeded. The slug is cut between characters, so it never ends with half of a surrogate pair, half of a multi-character separator, or a letter without its accents; it can therefore be a little shorter than the limit. The slug is not cut between words.
 
 ## Change the separator
 
@@ -53,8 +51,7 @@ Assert.Equal("RELEASE_NOTES_V2_", Slug.Create("Release notes: v2!", options));
 ```
 <!-- endref -->
 
-Use a separator made of characters that are not allowed. When the text itself contains an allowed separator character,
-it is kept as content, so a trailing one stays even when [CanEndWithSeparator](cref:Meziantou.Framework.SlugOptions.CanEndWithSeparator) is `false`.
+Use a separator made of characters that are not allowed. When the text itself contains an allowed separator character, it is kept as content, so a trailing one stays even when [CanEndWithSeparator](cref:Meziantou.Framework.SlugOptions.CanEndWithSeparator) is `false`.
 
 ## Allow more characters
 
@@ -94,16 +91,14 @@ Assert.Equal("this-is-a-text", result);
 ```
 <!-- endref -->
 
-An **empty** list allows every character instead of none: clearing it without adding a range returns the text
-unfiltered, with its spaces, punctuation and diacritics, and only the case transformation applied.
+An **empty** list allows every character instead of none: clearing it without adding a range returns the text unfiltered, with its spaces, punctuation and diacritics, and only the case transformation applied.
 
 ## Replace characters
 
 [SlugOptions](cref:Meziantou.Framework.SlugOptions) has two virtual methods that run for each character of the text:
 
 - `IsAllowed(Rune)` tells whether the character is kept. The default implementation checks [AllowedRanges](cref:Meziantou.Framework.SlugOptions.AllowedRanges).
-- `Replace(Rune)` returns the text written for a kept character. The default implementation applies
-  [CasingTransformation](cref:Meziantou.Framework.CasingTransformation).
+- `Replace(Rune)` returns the text written for a kept character. The default implementation applies [CasingTransformation](cref:Meziantou.Framework.CasingTransformation).
 
 Override them to write a character differently:
 
@@ -126,7 +121,4 @@ Assert.Equal("Tom-and-Jerry", Slug.Create("Tom & Jerry", new AmpersandSlugOption
 ```
 <!-- endref -->
 
-The text is decomposed before these methods run, so a letter and its accents are separate characters: `é` is `e`
-followed by a combining accent. [IsAllowed](cref:Meziantou.Framework.SlugOptions.IsAllowed) receives the character before [Replace](cref:Meziantou.Framework.SlugOptions.Replace) and the case transformation. An
-accent that is not allowed is dropped without writing a separator. A replacement is never cut by [MaximumLength](cref:Meziantou.Framework.SlugOptions.MaximumLength): it is
-kept whole or dropped.
+The text is decomposed before these methods run, so a letter and its accents are separate characters: `é` is `e` followed by a combining accent. [IsAllowed](cref:Meziantou.Framework.SlugOptions.IsAllowed) receives the character before [Replace](cref:Meziantou.Framework.SlugOptions.Replace) and the case transformation. An accent that is not allowed is dropped without writing a separator. A replacement is never cut by [MaximumLength](cref:Meziantou.Framework.SlugOptions.MaximumLength): it is kept whole or dropped.

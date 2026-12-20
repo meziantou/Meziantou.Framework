@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.AtlassianDataFormat` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.AtlassianDataFormat" />
 
-The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework.AtlassianDataFormat;`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.AtlassianDataFormat;`.
 
 ## Convert a document
 
@@ -34,14 +33,11 @@ Assert.Equal("# Title\n\n**Hello**", markdown);
 ```
 <!-- endref -->
 
-By default, the output is CommonMark with the GitHub extensions (tables, task lists, strikethrough). HTML is only
-written for subscript and superscript text, for the line breaks of a table cell that holds several paragraphs, and for
-the options that ask for it. Lines end with `\n`, and there is no line terminator at the end.
+By default, the output is CommonMark with the GitHub extensions (tables, task lists, strikethrough). HTML is only written for subscript and superscript text, for the line breaks of a table cell that holds several paragraphs, and for the options that ask for it. Lines end with `\n`, and there is no line terminator at the end.
 
 ## Convert the description of a Jira issue
 
-An API response holds the document as one of its properties. Pass that property as a `JsonElement`, or a `JsonNode`,
-instead of serializing it back to a string:
+An API response holds the document as one of its properties. Pass that property as a `JsonElement`, or a `JsonNode`, instead of serializing it back to a string:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfToMarkdownTests.cs;region=AdfToMarkdown_JsonElement;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,8 +61,7 @@ Assert.Equal("Steps to reproduce", markdown);
 ```
 <!-- endref -->
 
-[Convert](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdown.Convert) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not an ADF document. See
-[Invalid documents](04-ObjectModel.md#invalid-documents).
+[Convert](cref:Meziantou.Framework.AtlassianDataFormat.AdfToMarkdown.Convert) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not an ADF document. See [Invalid documents](04-ObjectModel.md#invalid-documents).
 
 ## Next steps
 

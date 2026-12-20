@@ -3,9 +3,7 @@ title: ANI
 description: Read and write Windows animated cursors, with their durations, hotspots, title and author.
 ---
 
-An animated cursor (`.ani`) is an animation whose frames are cursor images. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) returns one frame per step of
-the animation, in playback order, each with its duration and the hotspot of its cursor; [AniEncoder](cref:Meziantou.Framework.Imaging.Formats.AniEncoder) writes one step per
-frame. **It needs a seekable destination.**
+An animated cursor (`.ani`) is an animation whose frames are cursor images. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) returns one frame per step of the animation, in playback order, each with its duration and the hotspot of its cursor; [AniEncoder](cref:Meziantou.Framework.Imaging.Formats.AniEncoder) writes one step per frame. **It needs a seekable destination.**
 
 ## What is read and written
 
@@ -21,9 +19,7 @@ Frames load as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32), or as [Rgba64]
 
 ## Write an animated cursor
 
-Each frame stores a hotspot (`Frames[i].Metadata.Hotspot`), the top-left corner when it has none. An animated cursor
-always loops, so an animation with a finite play count is rejected: set an [AnimationMetadata](cref:Meziantou.Framework.Imaging.Metadata.AnimationMetadata) with no play
-count:
+Each frame stores a hotspot (`Frames[i].Metadata.Hotspot`), the top-left corner when it has none. An animated cursor always loops, so an animation with a finite play count is rejected: set an [AnimationMetadata](cref:Meziantou.Framework.Imaging.Metadata.AnimationMetadata) with no play count:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_AnimatedCursor;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -85,17 +81,10 @@ public static void SaveAnimatedCursor(string animationPath, string aniPath)
 
 ## Pitfalls
 
-- The destination must be seekable: the counts and sizes at the start of the file are written once the last frame is
-  known. Paths are always seekable.
+- The destination must be seekable: the counts and sizes at the start of the file are written once the last frame is known. Paths are always seekable.
 - A frame is at most 256 pixels per side: resize larger animations first.
-- Only one `Title` and one `Author` text entry (Latin-1 text) are stored. Other text entries, an ICC profile, EXIF, XMP,
-  a resolution or an orientation follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
-- An image has one color profile: PNG frames whose ICC profiles differ (a bitmap frame has none), or have a grayscale
-  profile, are an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Set
-  [DiscardIncompatibleColorProfile](cref:Meziantou.Framework.Imaging.PixelConversionOptions.DiscardIncompatibleColorProfile) in
-  [ImageDecodeOptions.Conversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Conversion) to load the animation without profile. The other metadata of a PNG
-  frame (text, EXIF, XMP) is not read.
-- A still image is written as an animation of one step, and an ANI file always loads as an animation, even with one
-  step.
+- Only one `Title` and one `Author` text entry (Latin-1 text) are stored. Other text entries, an ICC profile, EXIF, XMP, a resolution or an orientation follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
+- An image has one color profile: PNG frames whose ICC profiles differ (a bitmap frame has none), or have a grayscale profile, are an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Set [DiscardIncompatibleColorProfile](cref:Meziantou.Framework.Imaging.PixelConversionOptions.DiscardIncompatibleColorProfile) in [ImageDecodeOptions.Conversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Conversion) to load the animation without profile. The other metadata of a PNG frame (text, EXIF, XMP) is not read.
+- A still image is written as an animation of one step, and an ANI file always loads as an animation, even with one step.
 - [Dib](cref:Meziantou.Framework.Imaging.Formats.IconPayloadFormat.Dib) rejects 16-bit pixels instead of reducing them.
 - [Image.OpenReader](cref:Meziantou.Framework.Imaging.Image.OpenReader) does not read ANI files, and they are not an [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection): load them with [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load).

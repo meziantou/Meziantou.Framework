@@ -5,8 +5,7 @@ description: Parse iCalendar files, read their events, dates, time zones and rec
 
 ## Parse a calendar
 
-[InternetCalendar.Parse](cref:Meziantou.Framework.Scheduling.InternetCalendar.Parse) reads an iCalendar object from a `string`, a `ReadOnlySpan<char>`, a `TextReader` or a UTF-8
-`Stream`. [TryParse](cref:Meziantou.Framework.Scheduling.InternetCalendar.TryParse) returns `false` and the reason instead of throwing:
+[InternetCalendar.Parse](cref:Meziantou.Framework.Scheduling.InternetCalendar.Parse) reads an iCalendar object from a `string`, a `ReadOnlySpan<char>`, a `TextReader` or a UTF-8 `Stream`. [TryParse](cref:Meziantou.Framework.Scheduling.InternetCalendar.TryParse) returns `false` and the reason instead of throwing:
 
 <!-- ref:../../tests/Meziantou.Framework.Scheduling.Tests/InternetCalendarTests.cs;region=InternetCalendar_Parse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,11 +33,9 @@ Assert.Equal("The VCALENDAR component is not terminated by END:VCALENDAR", error
 ```
 <!-- endref -->
 
-The calendar is read as a whole: a single invalid property, such as an invalid `RRULE`, `STATUS`, `DURATION` or
-date-time, rejects it, and [TryParse](cref:Meziantou.Framework.Scheduling.InternetCalendar.TryParse) tells which.
+The calendar is read as a whole: a single invalid property, such as an invalid `RRULE`, `STATUS`, `DURATION` or date-time, rejects it, and [TryParse](cref:Meziantou.Framework.Scheduling.InternetCalendar.TryParse) tells which.
 
-`Parse(Stream)` removes the line folds before decoding the UTF-8 content, so a line folded in the middle of a character
-is decoded correctly. A stream that starts with a UTF-16 or UTF-32 byte order mark is decoded with that encoding.
+`Parse(Stream)` removes the line folds before decoding the UTF-8 content, so a line folded in the middle of a character is decoded correctly. A stream that starts with a UTF-16 or UTF-32 byte order mark is decoded with that encoding.
 
 ## Events
 
@@ -55,9 +52,7 @@ is decoded correctly. A stream that starts with a UTF-16 or UTF-32 byte order ma
 | [Created](cref:Meziantou.Framework.Scheduling.Event.Created), [LastModified](cref:Meziantou.Framework.Scheduling.Event.LastModified), [DateTimeStamp](cref:Meziantou.Framework.Scheduling.Event.DateTimeStamp) | `CREATED`, `LAST-MODIFIED`, `DTSTAMP`, always `Utc` values |
 | [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties), [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties) | The other properties: see [Other properties](#other-properties) |
 
-The parameters of the properties the model reads are kept in the matching collections, such as [SummaryParameters](cref:Meziantou.Framework.Scheduling.Event.SummaryParameters)
-(`SUMMARY;LANGUAGE=fr:Bonjour`) or [StartParameters](cref:Meziantou.Framework.Scheduling.Event.StartParameters). The `VALUE` and `TZID` parameters of a date-time are not stored
-there: the model represents them.
+The parameters of the properties the model reads are kept in the matching collections, such as [SummaryParameters](cref:Meziantou.Framework.Scheduling.Event.SummaryParameters) (`SUMMARY;LANGUAGE=fr:Bonjour`) or [StartParameters](cref:Meziantou.Framework.Scheduling.Event.StartParameters). The `VALUE` and `TZID` parameters of a date-time are not stored there: the model represents them.
 
 The `VTODO`, `VJOURNAL`, `VFREEBUSY` and `VALARM` components are skipped.
 
@@ -75,16 +70,12 @@ A date-time has one of the three forms of RFC 5545:
 The identifier of a `TZID` parameter is resolved, in order:
 
 1. as a time zone of the platform;
-2. from the `VTIMEZONE` component of the calendar that has this identifier, which gives a `TimeZoneInfo` whose [Id](cref:Meziantou.Framework.Scheduling.Event.Id) is
-   the identifier, so the event is written back with it;
+2. from the `VTIMEZONE` component of the calendar that has this identifier, which gives a `TimeZoneInfo` whose [Id](cref:Meziantou.Framework.Scheduling.Event.Id) is the identifier, so the event is written back with it;
 3. as the IANA identifier at the end of a prefixed identifier, such as `/mozilla.org/20050126_1/America/New_York`.
 
-A `VTIMEZONE` component that a `TimeZoneInfo` cannot represent does not resolve the identifier, for example one whose
-offsets go beyond 14 hours from UTC.
+A `VTIMEZONE` component that a `TimeZoneInfo` cannot represent does not resolve the identifier, for example one whose offsets go beyond 14 hours from UTC.
 
-An identifier that cannot be resolved does not reject the calendar: `DTSTART` and `DTEND` are read as floating values,
-and [TimeZone](cref:Meziantou.Framework.Scheduling.Event.TimeZone) is `null`. An event whose `DTSTART` and `DTEND` have different `TZID` values is rejected, because an
-[Event](cref:Meziantou.Framework.Scheduling.Event) has a single time zone.
+An identifier that cannot be resolved does not reject the calendar: `DTSTART` and `DTEND` are read as floating values, and [TimeZone](cref:Meziantou.Framework.Scheduling.Event.TimeZone) is `null`. An event whose `DTSTART` and `DTEND` have different `TZID` values is rejected, because an [Event](cref:Meziantou.Framework.Scheduling.Event) has a single time zone.
 
 A leap second (`235960`) is read as the 59th second.
 
@@ -125,17 +116,11 @@ Assert.Equal(
 ```
 <!-- endref -->
 
-For an event without a time zone, use the overload without one: see [Time zones](05-TimeZones.md#without-a-time-zone).
-RFC 5545 discourages more than one `RRULE`: a second one is kept in [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties).
+For an event without a time zone, use the overload without one: see [Time zones](05-TimeZones.md#without-a-time-zone). RFC 5545 discourages more than one `RRULE`: a second one is kept in [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties).
 
 ## Duration
 
-An event with a `DURATION` rather than a `DTEND` gets its [End](cref:Meziantou.Framework.Scheduling.Event.End) computed as RFC 5545 section 3.3.6 describes: days and
-weeks are added to the wall-clock time of the start, while hours, minutes and seconds are added to the instant. So `P1D`
-from 10:00 in New York on March 9, 2024 ends at 10:00 the next day, although that day lasts 23 hours, while `PT24H` ends
-at 11:00. An event with both `DURATION` and `DTEND` is rejected.
-As RFC 5545 requires, `DTEND` has the value type of `DTSTART`: an event whose start is a date and whose end is a
-date-time, or the other way around, is rejected.
+An event with a `DURATION` rather than a `DTEND` gets its [End](cref:Meziantou.Framework.Scheduling.Event.End) computed as RFC 5545 section 3.3.6 describes: days and weeks are added to the wall-clock time of the start, while hours, minutes and seconds are added to the instant. So `P1D` from 10:00 in New York on March 9, 2024 ends at 10:00 the next day, although that day lasts 23 hours, while `PT24H` ends at 11:00. An event with both `DURATION` and `DTEND` is rejected. As RFC 5545 requires, `DTEND` has the value type of `DTSTART`: an event whose start is a date and whose end is a date-time, or the other way around, is rejected.
 
 ## Other properties
 
@@ -171,12 +156,8 @@ Assert.Equal("WORK,PLANNING", categories.Value);
 ```
 <!-- endref -->
 
-- [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties) holds a property whose value is a single text value, without parameter, that occurs once:
-  `LOCATION`, `CLASS`, or an `X-` property such as `X-MICROSOFT-CDO-BUSYSTATUS`. Its value is unescaped.
-- [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties) holds every other property as an [InternetCalendarProperty](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty), whose [Name](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Name), [Parameters](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Parameters) and [Value](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Value)
-  are kept as written: a property with parameters (`EXDATE;TZID=Europe/Paris:20240104T100000`), a repeated one, one whose
-  value is not text (`URL`, `GEO`, `EXDATE`), or a list (`CATEGORIES`).
+- [AdditionalProperties](cref:Meziantou.Framework.Scheduling.Event.AdditionalProperties) holds a property whose value is a single text value, without parameter, that occurs once: `LOCATION`, `CLASS`, or an `X-` property such as `X-MICROSOFT-CDO-BUSYSTATUS`. Its value is unescaped.
+- [RawProperties](cref:Meziantou.Framework.Scheduling.Event.RawProperties) holds every other property as an [InternetCalendarProperty](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty), whose [Name](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Name), [Parameters](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Parameters) and [Value](cref:Meziantou.Framework.Scheduling.InternetCalendarProperty.Value) are kept as written: a property with parameters (`EXDATE;TZID=Europe/Paris:20240104T100000`), a repeated one, one whose value is not text (`URL`, `GEO`, `EXDATE`), or a list (`CATEGORIES`).
 - The calendar has the same two collections, for the properties of the `VCALENDAR` component.
 
-A parameter value keeps its quotes, as a list of values (`CN="Doe, Jane"`), with the RFC 6868 encoding decoded: `^^` is
-`^`, `^n` a line feed and `^'` a `"`.
+A parameter value keeps its quotes, as a list of values (`CN="Doe, Jane"`), with the RFC 6868 encoding decoded: `^^` is `^`, `^n` a line feed and `^'` a `"`.

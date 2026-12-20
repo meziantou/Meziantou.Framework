@@ -21,12 +21,8 @@ The hashes are not seeded: the same value always sets the same bits in a filter 
 
 ## The limit of the 32-bit algorithms
 
-A 32-bit algorithm cannot tell apart two values with the same 32-bit hash: whatever the size of the filter, the false
-positive rate cannot go below about `itemCount / 2^32`, about 2.3% for 100 million values. Use a 64-bit or 128-bit
-algorithm for large filters.
+A 32-bit algorithm cannot tell apart two values with the same 32-bit hash: whatever the size of the filter, the false positive rate cannot go below about `itemCount / 2^32`, about 2.3% for 100 million values. Use a 64-bit or 128-bit algorithm for large filters.
 
 ## Avoid Adler-32
 
-Adler-32 distributes short inputs poorly: many small integers or short strings share the same checksum. A filter that
-uses it has a much higher false positive rate than the one it was sized for, with sequential integers and short strings
-in particular. Use another algorithm unless you need Adler-32 specifically, for instance to match another system.
+Adler-32 distributes short inputs poorly: many small integers or short strings share the same checksum. A filter that uses it has a much higher false positive rate than the one it was sized for, with sequential integers and short strings in particular. Use another algorithm unless you need Adler-32 specifically, for instance to match another system.

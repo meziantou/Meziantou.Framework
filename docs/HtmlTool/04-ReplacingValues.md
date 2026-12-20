@@ -3,8 +3,7 @@ title: Replacing values
 description: Set the text of elements and the values of attributes selected by an XPath expression, such as a version number.
 ---
 
-`replace-value` sets the nodes that an XPath expression selects to a new value. Use it to write a version number, a
-build date or a URL into pages that are already generated.
+`replace-value` sets the nodes that an XPath expression selects to a new value. Use it to write a version number, a build date or a URL into pages that are already generated.
 
 ## Replace an attribute and a text
 
@@ -49,9 +48,7 @@ The tool writes `Updated 2 nodes in 'index.html'`, and the page becomes:
 ```
 <!-- endref -->
 
-The values are replaced, and the whole page is written again in the standard HTML form: the line break after the
-doctype is removed, and the whitespace after `</body>` moves into the body. See
-[Output format and encoding](07-OutputFormatAndEncoding.md).
+The values are replaced, and the whole page is written again in the standard HTML form: the line break after the doctype is removed, and the whitespace after `</body>` moves into the body. See [Output format and encoding](07-OutputFormatAndEncoding.md).
 
 ## Options
 
@@ -63,9 +60,7 @@ doctype is removed, and the whitespace after `</body>` moves into the body. See
 
 ## What the expression can select
 
-The expression is an XPath 1.0 expression, evaluated as `document.evaluate()` does in a browser: see
-[XPath](../WebPlatform/03-HtmlAndDom/03-QueryingDocuments.md#xpath). Each selected node gets the new value as its
-text content:
+The expression is an XPath 1.0 expression, evaluated as `document.evaluate()` does in a browser: see [XPath](../WebPlatform/03-HtmlAndDom/03-QueryingDocuments.md#xpath). Each selected node gets the new value as its text content:
 
 | Selected node | Example | Result |
 | --- | --- | --- |
@@ -73,12 +68,10 @@ text content:
 | A text node | `//title/text()` | The text is replaced. |
 | An element | `//span[@id='version']` | The content of the element, its child elements included, is replaced by the text. |
 
-The new value is text, not markup: a `<b>` in the value stays the text `<b>`, escaped in the file, and never adds an
-element. To set the text of an element that has child elements without removing them, select one of its text nodes.
+The new value is text, not markup: a `<b>` in the value stays the text `<b>`, escaped in the file, and never adds an element. To set the text of an element that has child elements without removing them, select one of its text nodes.
 
 ## Pitfalls
 
 - A file is written again even when the expression selects no node (`Updated 0 nodes`): its markup is re-serialized.
-- Quote the expression for your shell. In a shell that reads `'` and `"`, wrap it in `"` and use `'` for the strings of
-  the expression, as in the example.
+- Quote the expression for your shell. In a shell that reads `'` and `"`, wrap it in `"` and use `'` for the strings of the expression, as in the example.
 - An attribute that does not exist cannot be selected, so it is not created: give it a placeholder value in the source.

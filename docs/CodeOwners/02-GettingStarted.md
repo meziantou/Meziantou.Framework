@@ -30,21 +30,17 @@ Assert.Equal(["org/docs-team", "docs@example.com"], docs.Owners.Select(owner => 
 <!-- endref -->
 
 - The parser takes the content, not a path: read the file yourself.
-- [Entries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.Entries) holds one [CodeOwnersEntry](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry) per pattern line, in the order of the file. Comments and blank lines are not
-  entries.
+- [Entries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.Entries) holds one [CodeOwnersEntry](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry) per pattern line, in the order of the file. Comments and blank lines are not entries.
 - Each entry has a [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) and its [Owners](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Owners). A username or a team is stored without its leading `@`.
 
-[Parse](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.Parse) throws a [CodeOwnersParseException](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseException) when the file is invalid. Use [TryParse](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.TryParse) to get `false` instead: see
-[Handling errors](05-HandlingErrors.md).
+[Parse](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.Parse) throws a [CodeOwnersParseException](cref:Meziantou.Framework.CodeOwners.CodeOwnersParseException) when the file is invalid. Use [TryParse](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.TryParse) to get `false` instead: see [Handling errors](05-HandlingErrors.md).
 
 ## Choose the dialect
 
 The two hosts do not read the same file the same way:
 
-- [CodeOwnersDialect.GitHub](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitHub) reads a pattern and its owners on each line. A line that starts with `[` is a pattern, as
-  `[` opens a character class.
-- [CodeOwnersDialect.GitLab](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitLab) adds sections: a line such as `[Docs]` or `^[Docs]` starts a section, and the owners can be
-  roles such as `@@maintainer`.
+- [CodeOwnersDialect.GitHub](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitHub) reads a pattern and its owners on each line. A line that starts with `[` is a pattern, as `[` opens a character class.
+- [CodeOwnersDialect.GitLab](cref:Meziantou.Framework.CodeOwners.CodeOwnersDialect.GitLab) adds sections: a line such as `[Docs]` or `^[Docs]` starts a section, and the owners can be roles such as `@@maintainer`.
 
 The same content can give different entries:
 
@@ -67,8 +63,7 @@ Assert.Equal("Docs", entry.Section?.Name);
 ```
 <!-- endref -->
 
-A file without sections and roles gives the same entries with both dialects. Pick the dialect of the host that reads the
-file, so that your tool and the host agree.
+A file without sections and roles gives the same entries with both dialects. Pick the dialect of the host that reads the file, so that your tool and the host agree.
 
 ## Next steps
 

@@ -20,13 +20,6 @@ description: The email, contact and calendar formats Meziantou.Framework.Email r
 | Calendars (iCalendar), with time zones and recurrences | `.ics` | Yes | Yes | [iCalendar](08-ContactsAndCalendars/03-ICalendar.md) |
 | Offline address books (version 4 Full Details) | `udetails.oab` | Yes | Yes | [Offline address books](09-OfflineAddressBooks/01-Overview.md) |
 
-Each format has its own objects, which give access to everything the format stores: the MAPI properties of an Outlook
-item, the headers and the MIME parts of a message. [EmailMessage](cref:Meziantou.Framework.Email.EmailMessage) is the
-model they convert to and from, so that a message read in one format can be written in another: see
-[Getting started](02-GettingStarted.md).
+Each format has its own objects, which give access to everything the format stores: the MAPI properties of an Outlook item, the headers and the MIME parts of a message. [EmailMessage](cref:Meziantou.Framework.Email.EmailMessage) is the model they convert to and from, so that a message read in one format can be written in another: see [Getting started](02-GettingStarted.md).
 
-[EmailFormatDetector](cref:Meziantou.Framework.Email.EmailFormatDetector) detects the format of a file from its content
-(see [Getting started](02-GettingStarted.md)), and
-[MailboxConverter](cref:Meziantou.Framework.Email.Storage.MailboxConverter) converts a whole mailbox, with its folders,
-between Outlook data files, mbox files and Maildir folders, or exports its messages to .eml or .msg files: see
-[Convert mailboxes](07-Mailboxes/06-Conversion.md).
+[EmailFormatDetector](cref:Meziantou.Framework.Email.EmailFormatDetector) detects the format of a file from its content (see [Getting started](02-GettingStarted.md)), and [MailboxConverter](cref:Meziantou.Framework.Email.Storage.MailboxConverter) converts a whole mailbox, with its folders, between Outlook data files, mbox files and Maildir folders, or exports its messages to .eml or .msg files: see [Convert mailboxes](07-Mailboxes/06-Conversion.md).

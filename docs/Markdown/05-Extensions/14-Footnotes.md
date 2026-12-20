@@ -3,10 +3,7 @@ title: Footnotes
 description: Refer to notes with [^1], and render them at the end of the document with links back and forth.
 ---
 
-[Footnotes](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Footnotes) adds notes that do not interrupt the text,
-such as sources or remarks: `[^1]` refers to a note, and `[^1]: text` defines it, anywhere in the document. The renderer
-writes the notes at the end of the document, numbered in the order of their first reference, with links from the
-references to the notes and back.
+[Footnotes](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Footnotes) adds notes that do not interrupt the text, such as sources or remarks: `[^1]` refers to a note, and `[^1]: text` defines it, anywhere in the document. The renderer writes the notes at the end of the document, numbered in the order of their first reference, with links from the references to the notes and back.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_Footnotes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -21,22 +18,12 @@ Assert.Equal("<p>Markdown was created in 2004<a id=\"fnref:1\" href=\"#fn:1\" cl
 
 ## Syntax
 
-- The label of a note is any text, such as `[^1]` or `[^source]`: the notes are numbered in the order of their first
-  reference, whatever their labels.
-- The next lines of a definition are indented by four spaces, so that a note can have several paragraphs, lists or code
-  blocks.
+- The label of a note is any text, such as `[^1]` or `[^source]`: the notes are numbered in the order of their first reference, whatever their labels.
+- The next lines of a definition are indented by four spaces, so that a note can have several paragraphs, lists or code blocks.
 - A note that no text refers to is not written.
-- The references in the cells of a [grid table](08-GridTables.md) are to the notes of the document, and are numbered
-  where the table is. A cell cannot define a note.
-- The ids of the notes and of the references are `fn:N` and `fnref:N`. When several documents are rendered on one page,
-  give each one an [IdPrefix](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.IdPrefix), so that the links
-  go to the notes of their document (see [Rendering](../04-Rendering.md)).
+- The references in the cells of a [grid table](08-GridTables.md) are to the notes of the document, and are numbered where the table is. A cell cannot define a note.
+- The ids of the notes and of the references are `fn:N` and `fnref:N`. When several documents are rendered on one page, give each one an [IdPrefix](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.IdPrefix), so that the links go to the notes of their document (see [Rendering](../04-Rendering.md)).
 
 ## Syntax tree
 
-A definition is a
-[MarkdownFootnoteDefinitionSyntax](cref:Meziantou.Framework.Markdown.MarkdownFootnoteDefinitionSyntax), and a reference
-a [MarkdownFootnoteReferenceSyntax](cref:Meziantou.Framework.Markdown.MarkdownFootnoteReferenceSyntax), whose
-[Definition](cref:Meziantou.Framework.Markdown.MarkdownFootnoteReferenceSyntax.Definition) gives the note.
-[MarkdownDocumentSyntax.GetFootnoteDefinition](cref:Meziantou.Framework.Markdown.MarkdownDocumentSyntax.GetFootnoteDefinition)
-finds a note by its label.
+A definition is a [MarkdownFootnoteDefinitionSyntax](cref:Meziantou.Framework.Markdown.MarkdownFootnoteDefinitionSyntax), and a reference a [MarkdownFootnoteReferenceSyntax](cref:Meziantou.Framework.Markdown.MarkdownFootnoteReferenceSyntax), whose [Definition](cref:Meziantou.Framework.Markdown.MarkdownFootnoteReferenceSyntax.Definition) gives the note. [MarkdownDocumentSyntax.GetFootnoteDefinition](cref:Meziantou.Framework.Markdown.MarkdownDocumentSyntax.GetFootnoteDefinition) finds a note by its label.

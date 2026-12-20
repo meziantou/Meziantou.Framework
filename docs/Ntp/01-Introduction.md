@@ -16,12 +16,10 @@ Both are in the `Meziantou.Framework.Ntp` namespace and are compatible with trim
 
 - **Check the clock of a machine**: compare it with time servers, and alert when the offset is too large.
 - **Get a reliable time** when the local clock cannot be trusted, by adding the offset to it.
-- **Test code that reads the time over NTP**: run a server on the loopback interface whose clock is a fake
-  `TimeProvider`, at any date.
+- **Test code that reads the time over NTP**: run a server on the loopback interface whose clock is a fake `TimeProvider`, at any date.
 - **Serve the time on an isolated network**, from a machine whose clock is accurate.
 
-Neither package sets the clock of the machine: the client measures, and the server answers. They authenticate each
-other only with a shared key ([Authentication](06-Authentication.md)), not with NTS. See [Limitations](08-Limitations.md).
+Neither package sets the clock of the machine: the client measures, and the server answers. They authenticate each other only with a shared key ([Authentication](06-Authentication.md)), not with NTS. See [Limitations](08-Limitations.md).
 
 ## Next steps
 

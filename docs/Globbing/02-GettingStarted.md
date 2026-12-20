@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Globbing` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Globbing" />
 
-The examples of this documentation omit the `using` directives. They need `using Meziantou.Framework.Globbing;`. They
-check their results with assertions such as `Assert.True`, which show what each call returns.
+The examples of this documentation omit the `using` directives. They need `using Meziantou.Framework.Globbing;`. They check their results with assertions such as `Assert.True`, which show what each call returns.
 
 ## Check whether a path matches
 
@@ -24,12 +23,9 @@ Assert.False(glob.IsMatch("docs/file.txt"));
 ```
 <!-- endref -->
 
-- [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) takes the pattern and its dialect. [GlobDialect.Standard](cref:Meziantou.Framework.Globbing.GlobDialect.Standard) is the syntax described in
-  [Pattern syntax](03-PatternSyntax.md); the others follow git, MSBuild and `fnmatch`.
-- `src/**/*.txt` matches the `.txt` files of `src` and of all its subdirectories. `**` matches zero or more
-  directories, and `*` matches any characters of one file name.
-- Paths use `/` as a separator. On Windows, `\` is a separator too, except in the CODEOWNERS dialects. A pattern that
-  starts with a `/` matches absolute paths, and the others match relative paths.
+- [Glob.Parse](cref:Meziantou.Framework.Globbing.Glob.Parse) takes the pattern and its dialect. [GlobDialect.Standard](cref:Meziantou.Framework.Globbing.GlobDialect.Standard) is the syntax described in [Pattern syntax](03-PatternSyntax.md); the others follow git, MSBuild and `fnmatch`.
+- `src/**/*.txt` matches the `.txt` files of `src` and of all its subdirectories. `**` matches zero or more directories, and `*` matches any characters of one file name.
+- Paths use `/` as a separator. On Windows, `\` is a separator too, except in the CODEOWNERS dialects. A pattern that starts with a `/` matches absolute paths, and the others match relative paths.
 
 ## Ignore the case
 
@@ -46,8 +42,7 @@ Assert.False(glob.IsMatch("src/abc.png"));
 
 ## Enumerate the files that match
 
-[EnumerateFiles](cref:Meziantou.Framework.Globbing.GlobExtensions.EnumerateFiles) lists the files of a directory that match the pattern, and returns their full paths. The pattern is
-matched against the path of each file relative to that directory:
+[EnumerateFiles](cref:Meziantou.Framework.Globbing.GlobExtensions.EnumerateFiles) lists the files of a directory that match the pattern, and returns their full paths. The pattern is matched against the path of each file relative to that directory:
 
 <!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GlobTests.cs;region=Glob_EnumerateFiles;format=md-fenced-code-block;dedent=true -->
 ```csharp

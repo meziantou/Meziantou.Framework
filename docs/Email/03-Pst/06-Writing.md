@@ -3,11 +3,7 @@ title: Writing files
 description: Create a file with folders, emails, attachments, contacts, appointments and tasks, or copy items from another file.
 ---
 
-[PstWriter.Create](cref:Meziantou.Framework.Email.Storage.PstWriter.Create) creates a file in a path or in a seekable stream.
-[RootFolder](cref:Meziantou.Framework.Email.Storage.PstWriter.RootFolder) is the top of the folder hierarchy, where
-[CreateFolder](cref:Meziantou.Framework.Email.Storage.PstWriterFolder.CreateFolder) creates the folders, and
-[AddItem](cref:Meziantou.Framework.Email.Storage.PstWriterFolder.AddItem) writes an item described by a
-[MapiMessageBuilder](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder):
+[PstWriter.Create](cref:Meziantou.Framework.Email.Storage.PstWriter.Create) creates a file in a path or in a seekable stream. [RootFolder](cref:Meziantou.Framework.Email.Storage.PstWriter.RootFolder) is the top of the folder hierarchy, where [CreateFolder](cref:Meziantou.Framework.Email.Storage.PstWriterFolder.CreateFolder) creates the folders, and [AddItem](cref:Meziantou.Framework.Email.Storage.PstWriterFolder.AddItem) writes an item described by a [MapiMessageBuilder](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder):
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/PstWriterTests.cs;region=PstWriter_Create;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,18 +35,11 @@ Assert.Equal("notes.txt", item.Attachments.Single().Name);
 ```
 <!-- endref -->
 
-The items are written when they are added. The folders, the indexes and the header are written by
-[Complete](cref:Meziantou.Framework.Email.Storage.PstWriter.Complete), which disposing the writer calls. A content set with
-[SetContent](cref:Meziantou.Framework.Email.Mapi.MapiAttachmentBuilder.SetContent) from a stream is read block by block, so a large
-attachment is not loaded in memory.
+The items are written when they are added. The folders, the indexes and the header are written by [Complete](cref:Meziantou.Framework.Email.Storage.PstWriter.Complete), which disposing the writer calls. A content set with [SetContent](cref:Meziantou.Framework.Email.Mapi.MapiAttachmentBuilder.SetContent) from a stream is read block by block, so a large attachment is not loaded in memory.
 
 ## Contacts, appointments and tasks
 
-[MapiContactBuilder](cref:Meziantou.Framework.Email.Mapi.MapiContactBuilder),
-[MapiDistributionListBuilder](cref:Meziantou.Framework.Email.Mapi.MapiDistributionListBuilder),
-[MapiAppointmentBuilder](cref:Meziantou.Framework.Email.Mapi.MapiAppointmentBuilder) and
-[MapiTaskBuilder](cref:Meziantou.Framework.Email.Mapi.MapiTaskBuilder) set the properties of the items Outlook types. Put them in
-folders of the matching class (`IPF.Contact`, `IPF.Appointment`, `IPF.Task`), where Outlook shows them:
+[MapiContactBuilder](cref:Meziantou.Framework.Email.Mapi.MapiContactBuilder), [MapiDistributionListBuilder](cref:Meziantou.Framework.Email.Mapi.MapiDistributionListBuilder), [MapiAppointmentBuilder](cref:Meziantou.Framework.Email.Mapi.MapiAppointmentBuilder) and [MapiTaskBuilder](cref:Meziantou.Framework.Email.Mapi.MapiTaskBuilder) set the properties of the items Outlook types. Put them in folders of the matching class (`IPF.Contact`, `IPF.Appointment`, `IPF.Task`), where Outlook shows them:
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/PstWriterTests.cs;region=PstWriter_TypedItems;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -91,9 +80,7 @@ using (var writer = PstWriter.Create(stream, leaveOpen: true))
 
 ## Copying items
 
-The writer creates new files: it does not modify an existing file.
-[MapiMessageBuilder.FromMessage](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder.FromMessage) copies an item read from a file,
-with its properties, its recipients and its attachments, including the embedded messages, to write it to another file:
+The writer creates new files: it does not modify an existing file. [MapiMessageBuilder.FromMessage](cref:Meziantou.Framework.Email.Mapi.MapiMessageBuilder.FromMessage) copies an item read from a file, with its properties, its recipients and its attachments, including the embedded messages, to write it to another file:
 
 <!-- ref:../../../tests/Meziantou.Framework.Email.Tests/PstWriterTests.cs;region=PstMessageBuilder_FromMessage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -114,15 +101,8 @@ The large attachments are read from the source when the item is written, so the 
 
 ## Options
 
-[PstWriterOptions](cref:Meziantou.Framework.Email.Storage.PstWriterOptions) sets the format and the encryption of the file, the
-display name of the store, and the code page of the strings of an ANSI file. Set
-[StoreId](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.StoreId) and [Now](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.Now)
-to write the same bytes from the same content.
+[PstWriterOptions](cref:Meziantou.Framework.Email.Storage.PstWriterOptions) sets the format and the encryption of the file, the display name of the store, and the code page of the strings of an ANSI file. Set [StoreId](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.StoreId) and [Now](cref:Meziantou.Framework.Email.Storage.PstWriterOptions.Now) to write the same bytes from the same content.
 
 ## Compatibility
 
-The tests of the library check the files it writes with its own reader, with
-[PstFile.Validate](cref:Meziantou.Framework.Email.Storage.PstFile.Validate), and with an independent reader (pst-extractor). The
-structures follow [MS-PST], and the parts it does not describe, such as the positions of the allocation maps, follow the
-files Outlook writes. Open a file in Outlook, or check it with the Inbox Repair Tool (`scanpst.exe`), before relying on it
-for an important migration.
+The tests of the library check the files it writes with its own reader, with [PstFile.Validate](cref:Meziantou.Framework.Email.Storage.PstFile.Validate), and with an independent reader (pst-extractor). The structures follow [MS-PST], and the parts it does not describe, such as the positions of the allocation maps, follow the files Outlook writes. Open a file in Outlook, or check it with the Inbox Repair Tool (`scanpst.exe`), before relying on it for an important migration.

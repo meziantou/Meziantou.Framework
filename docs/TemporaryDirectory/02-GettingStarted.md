@@ -9,9 +9,7 @@ Add the `Meziantou.Framework.TemporaryDirectory` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.TemporaryDirectory" />
 
-The package depends on [`Meziantou.Framework.FullPath`](../FullPath/01-Introduction.md), which provides the path type
-the examples use. The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework;`.
+The package depends on [`Meziantou.Framework.FullPath`](../FullPath/01-Introduction.md), which provides the path type the examples use. The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework;`.
 
 ## Create a temporary folder
 
@@ -43,9 +41,7 @@ Assert.False(Directory.Exists(directoryPath));
 
 ## Use it in tests
 
-A temporary folder per test keeps tests independent from each other and from the machine: each test gets an empty
-folder, and tests that run in parallel never share one. Declare it with `using` at the start of the test, so it is
-deleted even when an assertion fails.
+A temporary folder per test keeps tests independent from each other and from the machine: each test gets an empty folder, and tests that run in parallel never share one. Declare it with `using` at the start of the test, so it is deleted even when an assertion fails.
 
 ## Next steps
 

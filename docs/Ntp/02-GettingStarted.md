@@ -9,8 +9,7 @@ description: Install the packages, start an NTP server on the local machine, and
 
 ## Query a server
 
-This example starts a server on a free port of the loopback interface, then queries it. To query a time server of your
-network or of the internet, pass its host name to [NtpClient](cref:Meziantou.Framework.Ntp.NtpClient) and leave the default port, 123:
+This example starts a server on a free port of the loopback interface, then queries it. To query a time server of your network or of the internet, pass its host name to [NtpClient](cref:Meziantou.Framework.Ntp.NtpClient) and leave the default port, 123:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpClient_GettingStarted;format=md-fenced-code-block;dedent=true -->
 ```csharp

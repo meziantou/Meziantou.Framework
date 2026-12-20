@@ -3,8 +3,7 @@ title: Reading untrusted YAML
 description: Limit the depth, anchors, aliases and alias expansion of documents from untrusted sources, and never create types named by the input.
 ---
 
-YAML from an untrusted source, such as an upload or a request body, can be built to use a lot of memory or time: deep
-nesting, or aliases that repeat large parts of the document. Configure the options to reject such documents:
+YAML from an untrusted source, such as an upload or a request body, can be built to use a lot of memory or time: deep nesting, or aliases that repeat large parts of the document. Configure the options to reject such documents:
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializerOptions_Hardening;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -35,11 +34,7 @@ A rejected document throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlE
 
 ## Document object model
 
-The document object model expands each alias into a copy of the node of its anchor. An anchor that contains aliases to
-another anchor, repeated a few times, makes the number of nodes grow exponentially while the text grows linearly.
-[MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) does not prevent this, because the tree grows in breadth. [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount) limits it: it counts
-only the nodes created by aliases, so documents without aliases are never affected. The serializer applies the same
-limit to the nodes that a merge key copies from an alias (`<<: *defaults`).
+The document object model expands each alias into a copy of the node of its anchor. An anchor that contains aliases to another anchor, repeated a few times, makes the number of nodes grow exponentially while the text grows linearly. [MaxDepth](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxDepth) does not prevent this, because the tree grows in breadth. [MaxAliasExpansionNodeCount](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.MaxAliasExpansionNodeCount) limits it: it counts only the nodes created by aliases, so documents without aliases are never affected. The serializer applies the same limit to the nodes that a merge key copies from an alias (`<<: *defaults`).
 
 [YamlStream.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.Load) without options uses [YamlSerializerOptions.Default](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.Default). Pass your options when the YAML is untrusted:
 
@@ -58,7 +53,4 @@ var stream = YamlStream.Load(reader, options);
 
 ## Never create types named by the input
 
-[UnsafeAllowDeserializeFromTagTypeName](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnsafeAllowDeserializeFromTagTypeName) lets a tag of the document choose the .NET type that the serializer creates.
-With untrusted input, this lets the author of the document create types of your application that were never meant to
-be created from YAML. Keep it disabled, and use [polymorphism](03-Serialization/08-Polymorphism.md) with registered
-derived types instead: only the types you list can be created.
+[UnsafeAllowDeserializeFromTagTypeName](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnsafeAllowDeserializeFromTagTypeName) lets a tag of the document choose the .NET type that the serializer creates. With untrusted input, this lets the author of the document create types of your application that were never meant to be created from YAML. Keep it disabled, and use [polymorphism](03-Serialization/08-Polymorphism.md) with registered derived types instead: only the types you list can be created.

@@ -3,16 +3,11 @@ title: Images
 description: Render QR codes and barcodes as images in any format, draw them on existing images with any paint, and print the text under barcodes.
 ---
 
-`Meziantou.Framework.Imaging.Barcodes` renders codes with [Meziantou.Framework.Imaging](../Imaging/01-Introduction.md):
-save them in any format the library writes, draw them on existing images, and paint them with gradients or patterns.
-It draws the scene of the code ([CreateScene](cref:Meziantou.Framework.Barcodes.QRCodeRenderer.CreateScene)), so an image is the same as the SVG
-document of the same options, logo and text included: see [SVG, images and PDF](06-SvgImagesAndPdf.md).
+`Meziantou.Framework.Imaging.Barcodes` renders codes with [Meziantou.Framework.Imaging](../Imaging/01-Introduction.md): save them in any format the library writes, draw them on existing images, and paint them with gradients or patterns. It draws the scene of the code ([CreateScene](cref:Meziantou.Framework.Barcodes.QRCodeRenderer.CreateScene)), so an image is the same as the SVG document of the same options, logo and text included: see [SVG, images and PDF](06-SvgImagesAndPdf.md).
 
 <InstallNuGetPackage Id="Meziantou.Framework.Imaging.Barcodes" />
 
-The types are in the [Meziantou.Framework.Imaging.Barcodes](cref:Meziantou.Framework.Imaging.Barcodes) namespace. The examples also use the
-[Meziantou.Framework.Barcodes](cref:Meziantou.Framework.Barcodes), [Meziantou.Framework.VectorGraphics](cref:Meziantou.Framework.VectorGraphics), [Meziantou.Framework.Imaging](cref:Meziantou.Framework.Imaging),
-[Meziantou.Framework.Imaging.Drawing](cref:Meziantou.Framework.Imaging.Drawing) and [Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespaces.
+The types are in the [Meziantou.Framework.Imaging.Barcodes](cref:Meziantou.Framework.Imaging.Barcodes) namespace. The examples also use the [Meziantou.Framework.Barcodes](cref:Meziantou.Framework.Barcodes), [Meziantou.Framework.VectorGraphics](cref:Meziantou.Framework.VectorGraphics), [Meziantou.Framework.Imaging](cref:Meziantou.Framework.Imaging), [Meziantou.Framework.Imaging.Drawing](cref:Meziantou.Framework.Imaging.Drawing) and [Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespaces.
 
 ## Render a code as an image
 
@@ -56,8 +51,7 @@ Assert.Equal((345, 100), (image.Width, image.Height));
 ```
 <!-- endref -->
 
-Data Matrix, PDF417 and Aztec symbols ([Barcode2D](cref:Meziantou.Framework.Barcodes.Barcode2D)) have the same methods, with
-[Barcode2DRenderOptions](cref:Meziantou.Framework.Barcodes.Barcode2DRenderOptions):
+Data Matrix, PDF417 and Aztec symbols ([Barcode2D](cref:Meziantou.Framework.Barcodes.Barcode2D)) have the same methods, with [Barcode2DRenderOptions](cref:Meziantou.Framework.Barcodes.Barcode2DRenderOptions):
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_Barcode2DToImage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,15 +70,11 @@ ticket.Draw(canvas => canvas.DrawBarcode2D(pdf417, new PointD((400 - size.Width)
 ```
 <!-- endref -->
 
-Save the image like any other: see [Saving images](../Imaging/05-LoadingAndSaving/04-SavingImages.md). The last
-parameter of `ToImage` takes the options of the image renderer
-([SceneImageOptions](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions)): its `Scale` draws more pixels per unit, for high-density screens.
+Save the image like any other: see [Saving images](../Imaging/05-LoadingAndSaving/04-SavingImages.md). The last parameter of `ToImage` takes the options of the image renderer ([SceneImageOptions](cref:Meziantou.Framework.Imaging.VectorGraphics.SceneImageOptions)): its `Scale` draws more pixels per unit, for high-density screens.
 
 ## Paint with any paint
 
-The modules are painted with the paints of `Meziantou.Framework.VectorGraphics`, so a code can have a color, a
-gradient or a pattern. The paints are in the coordinates of the scene of the code: (0, 0) is the top-left corner of its
-quiet zone, wherever the code is drawn:
+The modules are painted with the paints of `Meziantou.Framework.VectorGraphics`, so a code can have a color, a gradient or a pattern. The paints are in the coordinates of the scene of the code: (0, 0) is the top-left corner of its quiet zone, wherever the code is drawn:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_GradientQRCode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,13 +95,11 @@ using var image = qrCode.ToImage(options);
 
 ![A QR code whose modules go from purple at the top left to teal at the bottom right](images/GradientQRCode.png)
 
-Keep the modules dark and the background light everywhere: a gradient that gets too light loses the contrast scanners
-need.
+Keep the modules dark and the background light everywhere: a gradient that gets too light loses the contrast scanners need.
 
 ## Draw on an existing image
 
-[DrawQRCode](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.DrawQRCode) and [DrawBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.DrawBarcode) draw on the canvas of [Image.Draw](cref:Meziantou.Framework.Imaging.Image.Draw), as vector shapes: the transform, the clip and the
-layers of the canvas apply. [MeasureQRCode](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.MeasureQRCode) and [MeasureBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.MeasureBarcode) give the size of the drawing first, to place it:
+[DrawQRCode](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.DrawQRCode) and [DrawBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.DrawBarcode) draw on the canvas of [Image.Draw](cref:Meziantou.Framework.Imaging.Image.Draw), as vector shapes: the transform, the clip and the layers of the canvas apply. [MeasureQRCode](cref:Meziantou.Framework.Imaging.Barcodes.QRCodeImageRenderer.MeasureQRCode) and [MeasureBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.MeasureBarcode) give the size of the drawing first, to place it:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_DrawQRCode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -135,14 +123,11 @@ ticket.Save(png, new PngEncoder());
 
 ![A white ticket with a QR code in its top-right corner](images/DrawQRCode.png)
 
-With [SnapToPixels](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.SnapToPixels) (the default), the module sizes and the position are rounded to whole pixels, so that every module
-has the same size and sharp edges. Turn it off to draw a code at an exact fractional size, for instance under a scale
-transform.
+With [SnapToPixels](cref:Meziantou.Framework.Barcodes.QRCodeRenderOptions.SnapToPixels) (the default), the module sizes and the position are rounded to whole pixels, so that every module has the same size and sharp edges. Turn it off to draw a code at an exact fractional size, for instance under a scale transform.
 
 ## Print the text under a barcode
 
-`ToImage` and [DrawBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.DrawBarcode) print the human-readable text of the barcode ([Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text), with its check digit) under the bars when
-[BarcodeRenderOptions.Text](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.Text) is set, as the SVG renderer does:
+`ToImage` and [DrawBarcode](cref:Meziantou.Framework.Imaging.Barcodes.BarcodeImageRenderer.DrawBarcode) print the human-readable text of the barcode ([Barcode.Text](cref:Meziantou.Framework.Barcodes.Barcode.Text), with its check digit) under the bars when [BarcodeRenderOptions.Text](cref:Meziantou.Framework.Barcodes.BarcodeRenderOptions.Text) is set, as the SVG renderer does:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_DrawBarcode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -167,9 +152,7 @@ Assert.Equal(new Rgba32(0x00, 0x33, 0x66), label.Frames[0][20 + 18, 50]); // the
 
 ![A dark blue EAN-13 barcode with its digits printed under the bars](images/DrawBarcode.png)
 
-[BarcodeFonts](cref:Meziantou.Framework.Barcodes.BarcodeFonts) has the two fonts of optical character recognition usually printed under barcodes: [OcrB](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrB) under EAN and
-UPC barcodes, and [OcrA](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrA). They are font collections of `Meziantou.Framework.VectorGraphics`; load their TrueType
-file in a [Font](cref:Meziantou.Framework.Imaging.Typography.Font) of `Meziantou.Framework.Imaging` to draw any text with them:
+[BarcodeFonts](cref:Meziantou.Framework.Barcodes.BarcodeFonts) has the two fonts of optical character recognition usually printed under barcodes: [OcrB](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrB) under EAN and UPC barcodes, and [OcrA](cref:Meziantou.Framework.Barcodes.BarcodeFonts.OcrA). They are font collections of `Meziantou.Framework.VectorGraphics`; load their TrueType file in a [Font](cref:Meziantou.Framework.Imaging.Typography.Font) of `Meziantou.Framework.Imaging` to draw any text with them:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Barcodes.Tests/ImageRendererTests.cs;region=ImagingBarcodes_OcrFonts;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -189,16 +172,10 @@ image.Draw(canvas =>
 
 ![The same text written with the OCR-A font, then with the OCR-B font](images/OcrFonts.png)
 
-- Both fonts are generated from the character shapes of their standards (ANSI X3.17-1981 for OCR-A, ANSI X3.49-1975
-  for OCR-B), are monospaced, map the printable ASCII characters, and are licensed with the package.
-- OCR-A also has the Hook, the Chair and the Fork (U+2440 to U+2442), which stand for the tilde, the grave accent and
-  the underline. OCR-B also has the letters of its extended repertoire (Ä, Å, Æ, Ö, Ø, Ü, Ñ, IJ, å, æ, ø, ij, ß) and §,
-  ¤, £, ¥, ¨ and ´.
+- Both fonts are generated from the character shapes of their standards (ANSI X3.17-1981 for OCR-A, ANSI X3.49-1975 for OCR-B), are monospaced, map the printable ASCII characters, and are licensed with the package.
+- OCR-A also has the Hook, the Chair and the Fork (U+2440 to U+2442), which stand for the tilde, the grave accent and the underline. OCR-B also has the letters of its extended repertoire (Ä, Å, Æ, Ö, Ø, Ü, Ñ, IJ, å, æ, ø, ij, ß) and §, ¤, £, ¥, ¨ and ´.
 - Any other font works too: see [Fonts](../Imaging/08-Text/02-Fonts.md).
 
 ## Options
 
-`ToImage`, `Measure*` and the canvas drawing take the options of every renderer: see
-[the options](06-SvgImagesAndPdf.md#options). The sizes are in units of the canvas: pixels, unless a transform or a
-`Scale` applies. A `null` light paint keeps the content under the code when drawing on a canvas, and gives a
-transparent background with `ToImage`.
+`ToImage`, `Measure*` and the canvas drawing take the options of every renderer: see [the options](06-SvgImagesAndPdf.md#options). The sizes are in units of the canvas: pixels, unless a transform or a `Scale` applies. A `null` light paint keeps the content under the code when drawing on a canvas, and gives a transparent background with `ToImage`.

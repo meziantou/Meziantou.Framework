@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.Hashing` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Hashing" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Hashing;`, and
-`using System.Security.Cryptography;` for `RandomNumberGenerator` and `CryptographicOperations`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Hashing;`, and `using System.Security.Cryptography;` for `RandomNumberGenerator` and `CryptographicOperations`.
 
 ## Hash a password
 
-[Bcrypt.HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) returns a string that contains the algorithm, its cost, a random salt and the hash. Store it, and
-give it back to [Bcrypt.Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) when the user signs in:
+[Bcrypt.HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) returns a string that contains the algorithm, its cost, a random salt and the hash. Store it, and give it back to [Bcrypt.Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) when the user signs in:
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_HashPassword;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,8 +27,7 @@ See [BCrypt](03-Bcrypt.md) to choose the cost, and [Argon2](04-Argon2.md) for th
 
 ## Hash data
 
-The hash functions take a `ReadOnlySpan<byte>` and return a new array. [Sha3.HashData](cref:Meziantou.Framework.Hashing.Sha3.HashData) takes the size of the digest in
-bits:
+The hash functions take a `ReadOnlySpan<byte>` and return a new array. [Sha3.HashData](cref:Meziantou.Framework.Hashing.Sha3.HashData) takes the size of the digest in bits:
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/KeccakTests.cs;region=Sha3_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -39,8 +36,7 @@ Assert.Equal("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
 ```
 <!-- endref -->
 
-Every `HashData` method also has an overload that writes into a `Span<byte>` you provide, so you can hash without
-allocating an array. See [Cryptographic hashes](05-CryptographicHashes.md).
+Every `HashData` method also has an overload that writes into a `Span<byte>` you provide, so you can hash without allocating an array. See [Cryptographic hashes](05-CryptographicHashes.md).
 
 ## Compute a checksum
 

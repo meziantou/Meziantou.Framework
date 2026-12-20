@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.Threading` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Threading" />
 
-The types are in three namespaces: [Meziantou.Framework.Threading](cref:Meziantou.Framework.Threading), [Meziantou.Framework.Threading.Tasks](cref:Meziantou.Framework.Threading.Tasks) and
-[Meziantou.Framework.Collections.Concurrent](cref:Meziantou.Framework.Collections.Concurrent). See [Introduction](01-Introduction.md#namespaces) for what each contains.
+The types are in three namespaces: [Meziantou.Framework.Threading](cref:Meziantou.Framework.Threading), [Meziantou.Framework.Threading.Tasks](cref:Meziantou.Framework.Threading.Tasks) and [Meziantou.Framework.Collections.Concurrent](cref:Meziantou.Framework.Collections.Concurrent). See [Introduction](01-Introduction.md#namespaces) for what each contains.
 
 ## Protect a resource in asynchronous code
 
-The `lock` statement cannot contain an `await`. [AsyncLock](cref:Meziantou.Framework.Threading.AsyncLock) can: only one caller at a time runs the code inside the
-`using` block, and the others wait asynchronously.
+The `lock` statement cannot contain an `await`. [AsyncLock](cref:Meziantou.Framework.Threading.AsyncLock) can: only one caller at a time runs the code inside the `using` block, and the others wait asynchronously.
 
 <!-- ref:../../tests/Meziantou.Framework.Threading.Tests/AsyncLockTests.cs;region=AsyncLock_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,14 +36,12 @@ Assert.Equal(3, counter);
 ```
 <!-- endref -->
 
-- [LockAsync](cref:Meziantou.Framework.Threading.AsyncLock.LockAsync) returns a lease once the lock is acquired. Disposing the lease, at the end of the `using` block, releases
-  the lock.
+- [LockAsync](cref:Meziantou.Framework.Threading.AsyncLock.LockAsync) returns a lease once the lock is acquired. Disposing the lease, at the end of the `using` block, releases the lock.
 - Without the lock, the three calls could read the same value of `counter` before any of them writes it back.
 
 ## Await several tasks and get their results
 
-With the [Meziantou.Framework.Threading.Tasks](cref:Meziantou.Framework.Threading.Tasks) namespace, a tuple of tasks can be awaited directly. The result is a
-tuple of the results, which you can deconstruct:
+With the [Meziantou.Framework.Threading.Tasks](cref:Meziantou.Framework.Threading.Tasks) namespace, a tuple of tasks can be awaited directly. The result is a tuple of the results, which you can deconstruct:
 
 <!-- ref:../../tests/Meziantou.Framework.Threading.Tests/TaskExtensionsTests.cs;region=TaskExtensions_WhenAll;format=md-fenced-code-block;dedent=true -->
 ```csharp

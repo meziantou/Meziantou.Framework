@@ -5,8 +5,7 @@ description: Install the package in an analyzer or source generator project, and
 
 ## Install the package
 
-Add the package to an analyzer, code fix or source generator project that already references the Roslyn packages, with
-`PrivateAssets="all"`:
+Add the package to an analyzer, code fix or source generator project that already references the Roslyn packages, with `PrivateAssets="all"`:
 
 ```xml
 <ItemGroup>
@@ -15,9 +14,7 @@ Add the package to an analyzer, code fix or source generator project that alread
 </ItemGroup>
 ```
 
-The package contains no assembly: its source files are compiled into your project. They compile with
-`Microsoft.CodeAnalysis` 4.8 and later, and use the APIs of newer versions when they are available, thanks to
-[compilation constants](07-BuildConfiguration.md#roslyn-and-c-version-constants).
+The package contains no assembly: its source files are compiled into your project. They compile with `Microsoft.CodeAnalysis` 4.8 and later, and use the APIs of newer versions when they are available, thanks to [compilation constants](07-BuildConfiguration.md#roslyn-and-c-version-constants).
 
 ## Import the namespace
 
@@ -31,9 +28,7 @@ using Meziantou.Framework.Roslyn;
 
 ## Use the helpers
 
-The types are `internal`: they belong to your assembly, and do not conflict with the copies compiled into other
-assemblies. A test project that sees your internals through `[InternalsVisibleTo]` and also uses the package does not get
-`CS0436` warnings either: see [Build configuration](07-BuildConfiguration.md#embedded-types).
+The types are `internal`: they belong to your assembly, and do not conflict with the copies compiled into other assemblies. A test project that sees your internals through `[InternalsVisibleTo]` and also uses the package does not get `CS0436` warnings either: see [Build configuration](07-BuildConfiguration.md#embedded-types).
 
 <!-- ref:../../tests/Meziantou.Framework.Roslyn.Tests/RoslynHelperTests.cs;region=Roslyn_IsOrInheritsFrom;format=md-fenced-code-block;dedent=true -->
 ```csharp

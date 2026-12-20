@@ -3,8 +3,7 @@ title: Merging
 description: Merge two versions of a text changed from a common base, and resolve the conflicts.
 ---
 
-[TextMerge.Merge](cref:Meziantou.Framework.TextMerge.Merge) merges two versions of a text, "ours" and "theirs", that were both changed from a common base, as
-`diff3` and `git merge` do:
+[TextMerge.Merge](cref:Meziantou.Framework.TextMerge.Merge) merges two versions of a text, "ours" and "theirs", that were both changed from a common base, as `diff3` and `git merge` do:
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextMerge_Merge;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -19,13 +18,11 @@ Assert.Equal("red\nGREEN\nblue\nyellow\n", result.Text);
 ```
 <!-- endref -->
 
-Both versions are compared to the base. A region changed in one version only takes that change, and a region changed the
-same way in both takes it once. A region changed differently in both is a conflict.
+Both versions are compared to the base. A region changed in one version only takes that change, and a region changed the same way in both takes it once. A region changed differently in both is a conflict.
 
 ## Conflicts
 
-[TextMergeResult.Text](cref:Meziantou.Framework.TextMergeResult.Text) writes each conflict between markers, as git does, and [HasConflicts](cref:Meziantou.Framework.TextMergeResult.HasConflicts) tells whether there is one. The
-[Chunks](cref:Meziantou.Framework.TextMergeResult.Chunks) give the text of each region in the three versions, to resolve the conflicts in code:
+[TextMergeResult.Text](cref:Meziantou.Framework.TextMergeResult.Text) writes each conflict between markers, as git does, and [HasConflicts](cref:Meziantou.Framework.TextMergeResult.HasConflicts) tells whether there is one. The [Chunks](cref:Meziantou.Framework.TextMergeResult.Chunks) give the text of each region in the three versions, to resolve the conflicts in code:
 
 <!-- ref:../../tests/Meziantou.Framework.TextDiff.Tests/TextDiffTests.cs;region=TextMerge_Conflict;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -61,12 +58,10 @@ Assert.Null(conflict.Text);
 ```
 <!-- endref -->
 
-- [ConflictStyle](cref:Meziantou.Framework.TextMergeOptions.ConflictStyle) chooses the markers: [Merge](cref:Meziantou.Framework.TextMergeConflictStyle.Merge) writes both versions, [Diff3](cref:Meziantou.Framework.TextMergeConflictStyle.Diff3) also writes the base after a
-  `|||||||` marker, like `merge.conflictStyle=diff3` in git.
+- [ConflictStyle](cref:Meziantou.Framework.TextMergeOptions.ConflictStyle) chooses the markers: [Merge](cref:Meziantou.Framework.TextMergeConflictStyle.Merge) writes both versions, [Diff3](cref:Meziantou.Framework.TextMergeConflictStyle.Diff3) also writes the base after a `|||||||` marker, like `merge.conflictStyle=diff3` in git.
 - [OursLabel](cref:Meziantou.Framework.TextMergeOptions.OursLabel), [BaseLabel](cref:Meziantou.Framework.TextMergeOptions.BaseLabel) and [TheirsLabel](cref:Meziantou.Framework.TextMergeOptions.TheirsLabel) are written after the markers. An empty label writes the marker alone.
 - A marker always starts a line: a line feed is added after a version whose last line has none.
-- Two insertions at the same place are a conflict, even when they do not overlap, since the merge cannot choose their
-  order. So is a line deleted in one version and changed in the other.
+- Two insertions at the same place are a conflict, even when they do not overlap, since the merge cannot choose their order. So is a line deleted in one version and changed in the other.
 
 ## The regions
 
@@ -84,9 +79,6 @@ The [BaseText](cref:Meziantou.Framework.TextMergeChunk.BaseText), [OursText](cre
 
 ## Options
 
-[DiffOptions](cref:Meziantou.Framework.TextMergeOptions.DiffOptions) sets the options of the two diffs: the [chunker](04-Chunking.md), the [algorithm](08-Algorithms.md), the
-[comparison options](05-ComparisonOptions.md) and the work limits. Lines are the default; words merge two edits of the
-same line that touch different words.
+[DiffOptions](cref:Meziantou.Framework.TextMergeOptions.DiffOptions) sets the options of the two diffs: the [chunker](04-Chunking.md), the [algorithm](08-Algorithms.md), the [comparison options](05-ComparisonOptions.md) and the work limits. Lines are the default; words merge two edits of the same line that touch different words.
 
-With a comparison option such as [IgnoreCase](cref:Meziantou.Framework.TextDiffOptions.IgnoreCase), a region whose differences are ignored is unchanged and takes the text
-of ours. With [IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine), the three texts are normalized first, so the merged text has `\n` line terminators.
+With a comparison option such as [IgnoreCase](cref:Meziantou.Framework.TextDiffOptions.IgnoreCase), a region whose differences are ignored is unchanged and takes the text of ours. With [IgnoreEndOfLine](cref:Meziantou.Framework.TextDiffOptions.IgnoreEndOfLine), the three texts are normalized first, so the merged text has `\n` line terminators.

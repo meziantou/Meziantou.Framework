@@ -3,9 +3,7 @@ title: Command-line tool
 description: Generate or check the API files of any .NET assembly from the command line.
 ---
 
-The `Meziantou.Framework.PublicApiGenerator.Tool` command-line tool generates the API files of a `.dll` or `.exe` that
-is already built. Use it when you cannot or do not want to change the project, for instance to look at the API of a
-third-party assembly, or in a build script.
+The `Meziantou.Framework.PublicApiGenerator.Tool` command-line tool generates the API files of a `.dll` or `.exe` that is already built. Use it when you cannot or do not want to change the project, for instance to look at the API of a third-party assembly, or in a build script.
 
 The [command reference](08-CommandReference.md) lists every option of the tool.
 
@@ -21,8 +19,7 @@ Pass the assembly with `--input` and the output directory with `--output`:
 Meziantou.Framework.PublicApiGenerator.Tool --input ./bin/Release/net10.0/MyLibrary.dll --output ./public-api
 ```
 
-With the default `SingleFile` layout, this writes `public-api/MyLibrary.cs`. To choose the path of the file, use
-`--output-file` instead of `--output`:
+With the default `SingleFile` layout, this writes `public-api/MyLibrary.cs`. To choose the path of the file, use `--output-file` instead of `--output`:
 
 ```bash
 Meziantou.Framework.PublicApiGenerator.Tool --input ./bin/Release/net10.0/MyLibrary.dll --output-file ./public-api/MyLibrary.PublicApi.cs
@@ -34,34 +31,27 @@ To split the API into several files, set the layout. `--output` is then required
 Meziantou.Framework.PublicApiGenerator.Tool --input ./bin/Release/net10.0/MyLibrary.dll --output ./public-api --file-layout OneFilePerNamespace
 ```
 
-This writes one file per namespace, such as `public-api/Demo.g.cs` and `public-api/GlobalNamespace.g.cs`. See
-[File layouts](03-ApiFiles.md#file-layouts).
+This writes one file per namespace, such as `public-api/Demo.g.cs` and `public-api/GlobalNamespace.g.cs`. See [File layouts](03-ApiFiles.md#file-layouts).
 
 ## Multi-targeted libraries
 
-Repeat `--input` once per target framework. The builds are merged into one set of files, with `#if` blocks for the
-declarations that differ:
+Repeat `--input` once per target framework. The builds are merged into one set of files, with `#if` blocks for the declarations that differ:
 
 ```bash
 Meziantou.Framework.PublicApiGenerator.Tool --input netstandard2.0=./bin/Release/netstandard2.0/MyLibrary.dll --input net10.0=./bin/Release/net10.0/MyLibrary.dll --output ./public-api
 ```
 
-Each input is either `path` or `tfm=path`. With a plain path, the target framework is read from the
-`TargetFrameworkAttribute` of the assembly; `tfm=path` sets it explicitly. Two inputs cannot have the same target
-framework. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
+Each input is either `path` or `tfm=path`. With a plain path, the target framework is read from the `TargetFrameworkAttribute` of the assembly; `tfm=path` sets it explicitly. Two inputs cannot have the same target framework. See [Multi-targeted libraries](03-ApiFiles.md#multi-targeted-libraries).
 
 ## Check the API files
 
-Add `--verify-no-change` to compare the existing files with the assembly instead of writing them, with the same other
-options as the command that generated them:
+Add `--verify-no-change` to compare the existing files with the assembly instead of writing them, with the same other options as the command that generated them:
 
 ```bash
 Meziantou.Framework.PublicApiGenerator.Tool --input ./bin/Release/net10.0/MyLibrary.dll --output-file ./public-api/MyLibrary.PublicApi.cs --verify-no-change
 ```
 
-The command exits with code `1` and lists the files that are out of date, missing or unexpected; it exits with code `0`
-when the files are up to date. Line endings are ignored. The checks are the same as the ones of the
-[MSBuild package](04-MSBuild.md#check-the-api-files-in-ci).
+The command exits with code `1` and lists the files that are out of date, missing or unexpected; it exits with code `0` when the files are up to date. Line endings are ignored. The checks are the same as the ones of the [MSBuild package](04-MSBuild.md#check-the-api-files-in-ci).
 
 ## Options
 
@@ -82,9 +72,6 @@ when the files are up to date. Line endings are ignored. The checks are the same
 | `-?`, `-h`, `--help` | Shows the help. |
 | `--version` | Shows the version of the tool. |
 
-An invalid combination of options, such as both `--output` and `--output-file`, makes the command fail with exit code
-`1`.
+An invalid combination of options, such as both `--output` and `--output-file`, makes the command fail with exit code `1`.
 
-Like the MSBuild package, the tool does not delete a file by default: with a directory layout, the files of removed types
-stay in the output directory. Add `--delete-unexpected-files` to delete them. See
-[Files of removed types](04-MSBuild.md#files-of-removed-types).
+Like the MSBuild package, the tool does not delete a file by default: with a directory layout, the files of removed types stay in the output directory. Add `--delete-unexpected-files` to delete them. See [Files of removed types](04-MSBuild.md#files-of-removed-types).

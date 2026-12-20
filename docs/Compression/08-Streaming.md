@@ -3,9 +3,7 @@ title: Streaming and memory
 description: Read and write archives without keeping their content in memory, which operations need a seekable stream, and what uses a temporary file.
 ---
 
-The content of an entry is compressed as it is written and decompressed as it is read: the library does not keep the
-content of an entry, or of an archive, in memory. An archive of several gigabytes can be read from the response of an
-HTTP request, or written to a pipe, with a few megabytes of memory.
+The content of an entry is compressed as it is written and decompressed as it is read: the library does not keep the content of an entry, or of an archive, in memory. An archive of several gigabytes can be read from the response of an HTTP request, or written to a pipe, with a few megabytes of memory.
 
 A zip archive written to a pipe can be read at the other end while it is being written:
 
@@ -41,8 +39,7 @@ Assert.Equal("Content of b.txt", contents["b.txt"]);
 
 ## Streams that cannot seek
 
-Some formats need to move back and forth in the archive: their index is at the end. The others can be read or written
-from start to end, from a stream whose `CanSeek` is `false`, such as a network stream or a pipe:
+Some formats need to move back and forth in the archive: their index is at the end. The others can be read or written from start to end, from a stream whose `CanSeek` is `false`, such as a network stream or a pipe:
 
 | Operation | The stream may not be seekable | Temporary file |
 | --- | --- | --- |
@@ -54,32 +51,19 @@ from start to end, from a stream whose `CanSeek` is `false`, such as a network s
 | Compress or decompress with [XzStream](cref:Meziantou.Framework.Compression.XzStream), [LzmaStream](cref:Meziantou.Framework.Compression.LzmaStream), [LZipStream](cref:Meziantou.Framework.Compression.LZipStream), [BZip2Stream](cref:Meziantou.Framework.Compression.BZip2Stream) | Yes | No |
 | Decompress with [UnixCompressStream](cref:Meziantou.Framework.Compression.UnixCompressStream), which cannot compress | Yes | No |
 
-The types that need a seekable stream throw an `ArgumentException` when it is not, and
-[ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) throws a `NotSupportedException` for a
-7z archive. To read one of these archives from the network, copy it to a temporary file first.
+The types that need a seekable stream throw an `ArgumentException` when it is not, and [ArchiveReader.Create](cref:Meziantou.Framework.Compression.ArchiveReader.Create) throws a `NotSupportedException` for a 7z archive. To read one of these archives from the network, copy it to a temporary file first.
 
-- A 7z archive needs a seekable stream to be read and to be written: its headers are at its end, and the header at its
-  start, written last, gives their position.
-- A zip archive read forward only does not see what only its central directory stores (the comments, the attributes and
-  the symbolic links), and the length of an entry written with a data descriptor is known once its content is read: see
-  [Read an archive from a stream that is not seekable](02-GettingStarted.md).
-- A zip archive written to a stream that cannot seek gives the sizes of each entry in a data descriptor after its
-  content, and its AES entries do not store the CRC of their content: see [Zip archives](05-Zip.md).
-- [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) can
-  give the next volumes of a multi-volume archive read forward only as streams that cannot seek, too.
+- A 7z archive needs a seekable stream to be read and to be written: its headers are at its end, and the header at its start, written last, gives their position.
+- A zip archive read forward only does not see what only its central directory stores (the comments, the attributes and the symbolic links), and the length of an entry written with a data descriptor is known once its content is read: see [Read an archive from a stream that is not seekable](02-GettingStarted.md).
+- A zip archive written to a stream that cannot seek gives the sizes of each entry in a data descriptor after its content, and its AES entries do not store the CRC of their content: see [Zip archives](05-Zip.md).
+- [ArchiveReaderOptions.VolumeResolver](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.VolumeResolver) can give the next volumes of a multi-volume archive read forward only as streams that cannot seek, too.
 
 ## What stays in memory
 
 The memory does not grow with the size of the entries. The library keeps in memory:
 
-- the state of the decoders and the encoders: the dictionary of LZMA and LZMA2, the model of PPMd, the window of RAR,
-  the blocks of bzip2 (up to 900 kB). When reading,
-  [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits
-  them: see [Untrusted archives](07-Security.md);
+- the state of the decoders and the encoders: the dictionary of LZMA and LZMA2, the model of PPMd, the window of RAR, the blocks of bzip2 (up to 900 kB). When reading, [ArchiveReaderOptions.MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage) limits them: see [Untrusted archives](07-Security.md);
 - the list of the entries of an archive opened for random access, and the headers of a 7z archive;
-- before .NET 11, which has a streaming Zstandard decoder, the Zstandard data: a zip entry compressed with Zstandard and
-  a `.tar.zst` archive are decoded whole in memory, within
-  [MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage).
+- before .NET 11, which has a streaming Zstandard decoder, the Zstandard data: a zip entry compressed with Zstandard and a `.tar.zst` archive are decoded whole in memory, within [MaxMemoryUsage](cref:Meziantou.Framework.Compression.ArchiveReaderOptions.MaxMemoryUsage).
 
-The content of the entries of a solid 7z or RAR block is decoded once when they are read in the order of the archive.
-Opening an entry before the last one read decodes the block again from its start: it takes time, not memory.
+The content of the entries of a solid 7z or RAR block is decoded once when they are read in the order of the archive. Opening an entry before the last one read decodes the block again from its start: it takes time, not memory.

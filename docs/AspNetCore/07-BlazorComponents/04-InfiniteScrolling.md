@@ -38,8 +38,7 @@ description: Load more items when the user reaches the end of a list, page throu
 
 [LoadingTemplate](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.LoadingTemplate) is displayed while a request is running. Only one request runs at a time.
 
-The component watches the end of the list with an `IntersectionObserver` in the browser, so it only works once the
-component is interactive.
+The component watches the end of the list with an `IntersectionObserver` in the browser, so it only works once the component is interactive.
 
 ## Load pages from an API
 
@@ -78,8 +77,7 @@ Compute the page from [StartIndex](cref:Meziantou.AspNetCore.Components.Infinite
 
 ## Reset the list
 
-Call [RefreshDataAsync](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.RefreshDataAsync) to discard the loaded items and start again from index 0, for instance when a search filter
-changes. The running request is canceled:
+Call [RefreshDataAsync](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.RefreshDataAsync) to discard the loaded items and start again from index 0, for instance when a search filter changes. The running request is canceled:
 
 <!-- ref:../../../samples/BlazorAppSample/Pages/InfiniteScrollingSearchDemo.razor;format=md-fenced-code-block -->
 ```razor
@@ -127,10 +125,7 @@ Assigning another delegate to [ItemsProvider](cref:Meziantou.AspNetCore.Componen
 
 ## In a table or a scrollable container
 
-The component renders an element after the last item to detect when the end is visible. It is a `<div>` by default;
-set [LastItemIndicatorElement](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.LastItemIndicatorElement) when the items are in an element that only accepts some children, such as `tr` in a
-`<table>`. The end of the list is detected in the closest ancestor that scrolls (its `overflow` is not `visible`), so
-the component also works in a scrollable container, vertically or horizontally:
+The component renders an element after the last item to detect when the end is visible. It is a `<div>` by default; set [LastItemIndicatorElement](cref:Meziantou.AspNetCore.Components.InfiniteScrolling{T}.LastItemIndicatorElement) when the items are in an element that only accepts some children, such as `tr` in a `<table>`. The end of the list is detected in the closest ancestor that scrolls (its `overflow` is not `visible`), so the component also works in a scrollable container, vertically or horizontally:
 
 <!-- ref:../../../samples/BlazorAppSample/Pages/InfiniteScrollingContainersDemo.razor;format=md-fenced-code-block -->
 ```razor

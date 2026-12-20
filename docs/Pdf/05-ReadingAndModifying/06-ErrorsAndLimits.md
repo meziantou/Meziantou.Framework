@@ -5,8 +5,7 @@ description: The exceptions the library throws, and how to open the files of unt
 
 ## Handle the errors of a file
 
-Each kind of problem throws its own exception, and they all derive from [PdfException](cref:Meziantou.Framework.Pdf.PdfException). An application that accepts
-files from its users can tell them what is wrong:
+Each kind of problem throws its own exception, and they all derive from [PdfException](cref:Meziantou.Framework.Pdf.PdfException). An application that accepts files from its users can tell them what is wrong:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_DescribeUpload;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -44,26 +43,15 @@ public static async Task<string> DescribeUploadAsync(Stream upload, Cancellation
 | [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException) | The document exceeds a limit of [PdfReadOptions](cref:Meziantou.Framework.Pdf.PdfReadOptions), or a page exceeds a limit of the rendering |
 | [PdfPasswordException](cref:Meziantou.Framework.Pdf.PdfPasswordException) | The document is encrypted, and the password of the options is neither its user nor its owner password |
 
-The mistakes of the code that uses the library throw the usual exceptions: `ArgumentException` and its derived types
-for a wrong argument, `InvalidOperationException` for a call that is not allowed in the current state (a text operator
-outside a text object, an incremental save of a repaired document).
+The mistakes of the code that uses the library throw the usual exceptions: `ArgumentException` and its derived types for a wrong argument, `InvalidOperationException` for a call that is not allowed in the current state (a text operator outside a text object, an incremental save of a repaired document).
 
-A damaged file that can be repaired throws nothing: [PdfDocument.Diagnostics](cref:Meziantou.Framework.Pdf.PdfDocument.Diagnostics) lists what was repaired, see
-[List what was repaired](02-OpeningDocuments.md#list-what-was-repaired).
+A damaged file that can be repaired throws nothing: [PdfDocument.Diagnostics](cref:Meziantou.Framework.Pdf.PdfDocument.Diagnostics) lists what was repaired, see [List what was repaired](02-OpeningDocuments.md#list-what-was-repaired).
 
 ## Untrusted files
 
-A file can be written to make a reader use a lot of memory or time: a small stream that decodes to gigabytes, objects
-nested very deeply, a page tree or an outline that loops. Everything a file can make grow is bounded, so that a file
-takes time and memory in proportion to its size, and the loops are detected.
+A file can be written to make a reader use a lot of memory or time: a small stream that decodes to gigabytes, objects nested very deeply, a page tree or an outline that loops. Everything a file can make grow is bounded, so that a file takes time and memory in proportion to its size, and the loops are detected.
 
-- Lower [MaxDecodedStreamLength](cref:Meziantou.Framework.Pdf.PdfReadOptions.MaxDecodedStreamLength) (256 MiB by default) to the size of the documents you expect: it is checked while a
-  stream is decoded, so the data is never decoded past the limit. It also bounds the bitmaps of a JBIG2 image and the
-  work of their decoding: a few bytes of JBIG2 data cannot make the reader decode billions of pixels. A stream without
-  filter is checked too, and the content streams of a page share the limit: together, they cannot be longer.
-- A page that is rendered is bounded by [PdfRenderOptions.MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations), and the extraction of its text by a limit of
-  its own: see [Rendering](../06-Rendering/01-Overview.md).
-- No other exception than those above escapes the reader on a damaged or hostile file: the library is tested against
-  public corpora of broken files and by fuzzing.
-- The embedded files and the text of a document are data: never execute them, and escape them before showing them in
-  a web page.
+- Lower [MaxDecodedStreamLength](cref:Meziantou.Framework.Pdf.PdfReadOptions.MaxDecodedStreamLength) (256 MiB by default) to the size of the documents you expect: it is checked while a stream is decoded, so the data is never decoded past the limit. It also bounds the bitmaps of a JBIG2 image and the work of their decoding: a few bytes of JBIG2 data cannot make the reader decode billions of pixels. A stream without filter is checked too, and the content streams of a page share the limit: together, they cannot be longer.
+- A page that is rendered is bounded by [PdfRenderOptions.MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations), and the extraction of its text by a limit of its own: see [Rendering](../06-Rendering/01-Overview.md).
+- No other exception than those above escapes the reader on a damaged or hostile file: the library is tested against public corpora of broken files and by fuzzing.
+- The embedded files and the text of a document are data: never execute them, and escape them before showing them in a web page.

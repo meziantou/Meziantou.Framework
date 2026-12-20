@@ -5,8 +5,7 @@ description: Change the tags of a file without losing the others, write a retagg
 
 ## Writing replaces the tags
 
-[MediaFile.WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) does not merge: the [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) you write becomes the whole tag, and a field left `null` is
-removed from the file:
+[MediaFile.WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) does not merge: the [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) you write becomes the whole tag, and a field left `null` is removed from the file:
 
 <!-- ref:../../tests/Meziantou.Framework.MediaTags.Tests/FlacTests.cs;region=MediaFile_WriteReplacesTheTags;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,23 +62,18 @@ if (!writeResult.IsSuccess)
 <!-- endref -->
 
 - [Pictures](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Pictures) and [CustomFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.CustomFields) are collections: clear them, or add and remove items.
-- The properties check their values: setting [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) outside 0 to 9999, or a negative track number, disc number or
-  [Bpm](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Bpm), throws an `ArgumentOutOfRangeException`.
+- The properties check their values: setting [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) outside 0 to 9999, or a negative track number, disc number or [Bpm](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Bpm), throws an `ArgumentOutOfRangeException`.
 - [Format](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Format) is ignored when writing: the format comes from the file.
-- A [Duration](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Duration) the library computed from the audio is not written as a tag, so it cannot override the audio on a later
-  read. A duration read from a tag, or one you set, is written by the formats that store it.
+- A [Duration](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Duration) the library computed from the audio is not written as a tag, so it cannot override the audio on a later read. A duration read from a tag, or one you set, is written by the formats that store it.
 - [VideoWidth](cref:Meziantou.Framework.MediaTags.MediaTagInfo.VideoWidth) and [VideoHeight](cref:Meziantou.Framework.MediaTags.MediaTagInfo.VideoHeight) are never written: they describe the video stream.
 
-Some values are richer than their property. Writing back the tags that were read keeps them, as long as the property
-that represents them is unchanged; changing the property, or setting it to `null`, replaces all of the value:
+Some values are richer than their property. Writing back the tags that were read keeps them, as long as the property that represents them is unchanged; changing the property, or setting it to `null`, replaces all of the value:
 
-- The full date [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) is read from, such as `2024-07-26T14:30`. A date written to another type of tag is kept when it is
-  an ISO 8601 date, and reduced to the year otherwise.
+- The full date [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) is read from, such as `2024-07-26T14:30`. A date written to another type of tag is kept when it is an ISO 8601 date, and reduced to the year otherwise.
 - The repeated Vorbis comments, such as the second `ARTIST` of a FLAC or OGG file, written to these formats.
 - The other genres of an ID3v2 tag, written to an ID3v2 tag.
 - The other values, the locale and the data type of an MP4 item, and the items that repeat it, written to an MP4 file.
-- The dimensions and the color depth of a picture read from a FLAC, OGG or Opus file, written to these formats, until its
-  [Data](cref:Meziantou.Framework.MediaTags.MediaPicture.Data) is replaced.
+- The dimensions and the color depth of a picture read from a FLAC, OGG or Opus file, written to these formats, until its [Data](cref:Meziantou.Framework.MediaTags.MediaPicture.Data) is replaced.
 
 These values belong to the object that was read: copying its properties to a new `MediaTagInfo` does not copy them.
 
@@ -87,28 +81,20 @@ These values belong to the object that was read: copying its properties to a new
 
 [NativeFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.NativeFields) decides what happens to the frames, items and attributes no other property represents:
 
-- `null`, the value of a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), keeps the ones of the file. So writing a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) replaces
-  the common fields, and keeps the publisher, the sort names or the encoder the file had.
-- A list, which reading always sets, replaces them: the fields of the [TagType](cref:Meziantou.Framework.MediaTags.MediaNativeField.TagType) the format writes are written, in
-  order, and the fields of other tag types are ignored. Remove a field from the list to remove it from the file.
+- `null`, the value of a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo), keeps the ones of the file. So writing a new [MediaTagInfo](cref:Meziantou.Framework.MediaTags.MediaTagInfo) replaces the common fields, and keeps the publisher, the sort names or the encoder the file had.
+- A list, which reading always sets, replaces them: the fields of the [TagType](cref:Meziantou.Framework.MediaTags.MediaNativeField.TagType) the format writes are written, in order, and the fields of other tag types are ignored. Remove a field from the list to remove it from the file.
 
-A native field that a property represents, such as an ID3v2 `TIT2` frame or an MP4 `©nam` item, is refused with
-[InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData): set the property instead. So are an invalid identifier and flags the format cannot store; see
-[Format support](05-FormatSupport.md) for the rules of each format.
+A native field that a property represents, such as an ID3v2 `TIT2` frame or an MP4 `©nam` item, is refused with [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData): set the property instead. So are an invalid identifier and flags the format cannot store; see [Format support](05-FormatSupport.md) for the rules of each format.
 
 ## A safe replacement
 
-[WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) writes the new file next to the original, and replaces the original only once the new content has been
-written in full and flushed to disk. If anything fails, the original file is left as it was, and the result says
-why. The file keeps its permissions, and a symbolic link is written through to its target.
+[WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) writes the new file next to the original, and replaces the original only once the new content has been written in full and flushed to disk. If anything fails, the original file is left as it was, and the result says why. The file keeps its permissions, and a symbolic link is written through to its target.
 
-The new file is created in the folder of the original, so the program needs the right to create files there, not only
-to write the file.
+The new file is created in the folder of the original, so the program needs the right to create files there, not only to write the file.
 
 ## Write to a stream
 
-`WriteTags(inputStream, outputStream, tags, format)` reads the original from one stream, from its current position, and
-writes the retagged file to another. The input stream must support seeking:
+`WriteTags(inputStream, outputStream, tags, format)` reads the original from one stream, from its current position, and writes the retagged file to another. The input stream must support seeking:
 
 <!-- ref:../../tests/Meziantou.Framework.MediaTags.Tests/FlacTests.cs;region=MediaFile_WriteToStream;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -174,6 +160,4 @@ MediaFile.WriteTags("song.mp3", tags, options);
 
 ## When writing fails
 
-[WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) returns the same errors as [ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags); see [Errors](03-ReadingTags.md#errors). [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData) means the
-tags cannot be stored in the format of the file, such as a track number above 65535 in an MP4 file, a Vorbis custom
-field whose name contains `=` or a character that is not allowed in a comment name, or a native field a property represents.
+[WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) returns the same errors as [ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags); see [Errors](03-ReadingTags.md#errors). [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData) means the tags cannot be stored in the format of the file, such as a track number above 65535 in an MP4 file, a Vorbis custom field whose name contains `=` or a character that is not allowed in a comment name, or a native field a property represents.

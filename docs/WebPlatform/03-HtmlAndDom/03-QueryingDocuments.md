@@ -5,9 +5,7 @@ description: Find nodes with CSS selectors, typed queries, LINQ tree walks and X
 
 ## CSS selectors
 
-`QuerySelector` and `QuerySelectorAll` take any selector of [Selectors Level 4](https://drafts.csswg.org/selectors-4/),
-as in a browser: combinators, attribute selectors, `:is()`, `:where()`, `:not()`, `:has()`, `:nth-child(An+B of S)`...
-The generic overloads return the elements of a type:
+`QuerySelector` and `QuerySelectorAll` take any selector of [Selectors Level 4](https://drafts.csswg.org/selectors-4/), as in a browser: combinators, attribute selectors, `:is()`, `:where()`, `:not()`, `:has()`, `:nth-child(An+B of S)`... The generic overloads return the elements of a type:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/BrowsingContextTests.cs;region=WebPlatform_ParseAndQuery;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,18 +35,14 @@ Assert.Equal("blue", color);
 ```
 <!-- endref -->
 
-- [QuerySelector\<T\>](cref:Meziantou.Framework.WebPlatform.Dom.Element.QuerySelector) returns the first element that matches **and** is a `T`: it skips the matching elements of another
-  type.
-- `Matches(selector)` tests an element, and `Closest(selector)` returns the nearest ancestor (or the element) that
-  matches.
+- [QuerySelector\<T\>](cref:Meziantou.Framework.WebPlatform.Dom.Element.QuerySelector) returns the first element that matches **and** is a `T`: it skips the matching elements of another type.
+- `Matches(selector)` tests an element, and `Closest(selector)` returns the nearest ancestor (or the element) that matches.
 - An invalid selector throws a [DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose [Name](cref:Meziantou.Framework.WebPlatform.Dom.DomException.Name) is `SyntaxError`.
-- [GetElementById](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementById), [GetElementsByTagName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByTagName), [GetElementsByClassName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByClassName) and [GetElementsByName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByName) are available too. The
-  collections they return are live: they follow the changes of the document.
+- [GetElementById](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementById), [GetElementsByTagName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByTagName), [GetElementsByClassName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByClassName) and [GetElementsByName](cref:Meziantou.Framework.WebPlatform.Dom.Document.GetElementsByName) are available too. The collections they return are live: they follow the changes of the document.
 
 ## LINQ and tree walks
 
-The DOM collections ([NodeList](cref:Meziantou.Framework.WebPlatform.Dom.NodeList), [HtmlCollection](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCollection), [NamedNodeMap](cref:Meziantou.Framework.WebPlatform.Dom.NamedNodeMap), [DomTokenList](cref:Meziantou.Framework.WebPlatform.Dom.DomTokenList)) are read-only lists, so LINQ works on
-them directly. The tree walks return lazy sequences, as in LINQ to XML:
+The DOM collections ([NodeList](cref:Meziantou.Framework.WebPlatform.Dom.NodeList), [HtmlCollection](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCollection), [NamedNodeMap](cref:Meziantou.Framework.WebPlatform.Dom.NamedNodeMap), [DomTokenList](cref:Meziantou.Framework.WebPlatform.Dom.DomTokenList)) are read-only lists, so LINQ works on them directly. The tree walks return lazy sequences, as in LINQ to XML:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Dom/LinqHelperTests.cs;region=WebPlatform_TreeWalks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -82,12 +76,9 @@ Assert.Equal(["B"], document.Body.Descendants<Element>().Where(element => elemen
 | [Ancestors()](cref:Meziantou.Framework.WebPlatform.Dom.Node.Ancestors), [Ancestors\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Node.Ancestors) | The ancestors, from the parent to the root |
 | [AncestorsAndSelf()](cref:Meziantou.Framework.WebPlatform.Dom.Node.AncestorsAndSelf), [AncestorsAndSelf\<T\>()](cref:Meziantou.Framework.WebPlatform.Dom.Node.AncestorsAndSelf) | The node, then its ancestors |
 
-- The walks follow the live tree: a change made during the enumeration is visible to it. The ancestors stop at the root
-  of the tree, and do not go from a shadow root to its host.
-- [QuerySelector](cref:Meziantou.Framework.WebPlatform.Dom.NodeEnumerableExtensions.QuerySelector) and [QuerySelectorAll](cref:Meziantou.Framework.WebPlatform.Dom.NodeEnumerableExtensions.QuerySelectorAll) also work on any `IEnumerable<Node>`: they search the descendants of each node,
-  return the results in the order of the sequence, and return an element found from several nodes once.
-- Parse a selector once with [SelectorList.Parse](cref:Meziantou.Framework.WebPlatform.Css.Selectors.SelectorList.Parse) when you match it against many elements: see
-  [Style sheets](../04-Css/03-StyleSheets.md#inspect-the-selectors).
+- The walks follow the live tree: a change made during the enumeration is visible to it. The ancestors stop at the root of the tree, and do not go from a shadow root to its host.
+- [QuerySelector](cref:Meziantou.Framework.WebPlatform.Dom.NodeEnumerableExtensions.QuerySelector) and [QuerySelectorAll](cref:Meziantou.Framework.WebPlatform.Dom.NodeEnumerableExtensions.QuerySelectorAll) also work on any `IEnumerable<Node>`: they search the descendants of each node, return the results in the order of the sequence, and return an element found from several nodes once.
+- Parse a selector once with [SelectorList.Parse](cref:Meziantou.Framework.WebPlatform.Css.Selectors.SelectorList.Parse) when you match it against many elements: see [Style sheets](../04-Css/03-StyleSheets.md#inspect-the-selectors).
 
 ## XPath
 
@@ -119,16 +110,9 @@ Assert.Equal(87, total);
 ```
 <!-- endref -->
 
-The `type` argument is one of the constants of [XPathResult](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult): [FirstOrderedNodeType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.FirstOrderedNodeType) (read [SingleNodeValue](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SingleNodeValue)),
-[OrderedNodeSnapshotType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.OrderedNodeSnapshotType) (read [SnapshotLength](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotLength) and [SnapshotItem](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotItem)), [NumberType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.NumberType), [StringType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.StringType), [BooleanType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.BooleanType), or the
-iterator types. In an XML document, pass an [IXPathNSResolver](cref:Meziantou.Framework.WebPlatform.Dom.IXPathNSResolver) to resolve the namespace prefixes of the expression.
-Use `FirstOrderedNodeType` when only the first matching node is needed; it returns that node in document order without creating a full snapshot.
-An expression evaluated by a script (`document.evaluate()`) stops when the script engine interrupts the script (e.g. its timeout), as a loop of the script would:
-nested predicates make the cost of a short expression grow with a power of the number of nodes.
+The `type` argument is one of the constants of [XPathResult](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult): [FirstOrderedNodeType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.FirstOrderedNodeType) (read [SingleNodeValue](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SingleNodeValue)), [OrderedNodeSnapshotType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.OrderedNodeSnapshotType) (read [SnapshotLength](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotLength) and [SnapshotItem](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.SnapshotItem)), [NumberType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.NumberType), [StringType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.StringType), [BooleanType](cref:Meziantou.Framework.WebPlatform.Dom.XPathResult.BooleanType), or the iterator types. In an XML document, pass an [IXPathNSResolver](cref:Meziantou.Framework.WebPlatform.Dom.IXPathNSResolver) to resolve the namespace prefixes of the expression. Use `FirstOrderedNodeType` when only the first matching node is needed; it returns that node in document order without creating a full snapshot. An expression evaluated by a script (`document.evaluate()`) stops when the script engine interrupts the script (e.g. its timeout), as a loop of the script would: nested predicates make the cost of a short expression grow with a power of the number of nodes.
 
 ## Text and attributes
 
-- [TextContent](cref:Meziantou.Framework.WebPlatform.Dom.Node.TextContent) is the text of the node and its descendants, as written in the markup. [InnerText](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.InnerText) is the text as
-  rendered, with the line breaks of the layout; it needs a browsing context to apply the styles.
-- [GetAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetAttribute), [HasAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.HasAttribute) and [Attributes](cref:Meziantou.Framework.WebPlatform.Dom.Element.Attributes) read the attributes. The typed properties ([HtmlAnchorElement.Href](cref:Meziantou.Framework.WebPlatform.Dom.HtmlAnchorElement.Href),
-  [HtmlImageElement.Src](cref:Meziantou.Framework.WebPlatform.Dom.HtmlImageElement.Src)) return the URL resolved against the URL of the document.
+- [TextContent](cref:Meziantou.Framework.WebPlatform.Dom.Node.TextContent) is the text of the node and its descendants, as written in the markup. [InnerText](cref:Meziantou.Framework.WebPlatform.Dom.HtmlElement.InnerText) is the text as rendered, with the line breaks of the layout; it needs a browsing context to apply the styles.
+- [GetAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.GetAttribute), [HasAttribute](cref:Meziantou.Framework.WebPlatform.Dom.Element.HasAttribute) and [Attributes](cref:Meziantou.Framework.WebPlatform.Dom.Element.Attributes) read the attributes. The typed properties ([HtmlAnchorElement.Href](cref:Meziantou.Framework.WebPlatform.Dom.HtmlAnchorElement.Href), [HtmlImageElement.Src](cref:Meziantou.Framework.WebPlatform.Dom.HtmlImageElement.Src)) return the URL resolved against the URL of the document.

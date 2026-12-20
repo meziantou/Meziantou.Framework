@@ -3,8 +3,7 @@ title: Working with a container
 description: Run commands in a container, copy files in and out, read and forward its logs, and stop, restart or inspect it.
 ---
 
-A started [TemporaryContainer](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer) lets a test act on the container: prepare data, check what the service wrote, or
-simulate an outage.
+A started [TemporaryContainer](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer) lets a test act on the container: prepare data, check what the service wrote, or simulate an outage.
 
 ## Run a command
 
@@ -26,8 +25,7 @@ var version = result.StandardOutput.Trim();
 
 - [ExecOptions.Command](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Command) is the executable and its arguments, passed as is, without a shell.
 - [ExecOptions](cref:Meziantou.Framework.TemporaryContainers.ExecOptions) also sets the [Environment](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Environment), the [User](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.User) and the [WorkingDirectory](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.WorkingDirectory) of the command.
-- [ExecAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExecAsync) returns once the command exits, with its [ExitCode](cref:Meziantou.Framework.TemporaryContainers.ExecResult.ExitCode), [StandardOutput](cref:Meziantou.Framework.TemporaryContainers.ExecResult.StandardOutput) and [StandardError](cref:Meziantou.Framework.TemporaryContainers.ExecResult.StandardError). A command that
-  fails does not throw; a runtime that cannot run it throws a [ContainerRuntimeException](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException).
+- [ExecAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExecAsync) returns once the command exits, with its [ExitCode](cref:Meziantou.Framework.TemporaryContainers.ExecResult.ExitCode), [StandardOutput](cref:Meziantou.Framework.TemporaryContainers.ExecResult.StandardOutput) and [StandardError](cref:Meziantou.Framework.TemporaryContainers.ExecResult.StandardError). A command that fails does not throw; a runtime that cannot run it throws a [ContainerRuntimeException](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException).
 
 To send data to the standard input of the command, set [StandardInput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardInput):
 
@@ -41,14 +39,11 @@ var result = await container.ExecAsync(options =>
 ```
 <!-- endref -->
 
-[InputSource](cref:Meziantou.Framework.InputSource) also reads from a stream, bytes or a file. The Docker Engine API runtime cannot send the standard input to
-a daemon reached over a named pipe, the default on Windows: use the `docker` runtime there.
+[InputSource](cref:Meziantou.Framework.InputSource) also reads from a stream, bytes or a file. The Docker Engine API runtime cannot send the standard input to a daemon reached over a named pipe, the default on Windows: use the `docker` runtime there.
 
 ### Fail when the command fails
 
-[EnsureSuccess](cref:Meziantou.Framework.TemporaryContainers.ExecResult.EnsureSuccess) throws a [ContainerExecException](cref:Meziantou.Framework.TemporaryContainers.ContainerExecException) when the exit code is not 0. Its message has the command
-and the standard error, so a failed setup step explains itself in the test output. [Timeout](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Timeout) bounds the time
-[ExecAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExecAsync) waits:
+[EnsureSuccess](cref:Meziantou.Framework.TemporaryContainers.ExecResult.EnsureSuccess) throws a [ContainerExecException](cref:Meziantou.Framework.TemporaryContainers.ContainerExecException) when the exit code is not 0. Its message has the command and the standard error, so a failed setup step explains itself in the test output. [Timeout](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Timeout) bounds the time [ExecAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExecAsync) waits:
 
 <!-- ref:../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_ExecEnsureSuccess;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,13 +57,11 @@ result.EnsureSuccess(); // throws a ContainerExecException, with the standard er
 ```
 <!-- endref -->
 
-The runtimes cannot stop a command they started without a terminal: after the timeout, the command may keep running in
-the container.
+The runtimes cannot stop a command they started without a terminal: after the timeout, the command may keep running in the container.
 
 ### Binary or large output
 
-[StandardOutput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardOutput) and [StandardError](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardError) copy the outputs to a stream, byte for byte, instead of decoding them as text.
-Use them for a database dump or an archive, which decoding would corrupt, or for an output too large to keep in memory:
+[StandardOutput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardOutput) and [StandardError](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardError) copy the outputs to a stream, byte for byte, instead of decoding them as text. Use them for a database dump or an archive, which decoding would corrupt, or for an output too large to keep in memory:
 
 <!-- ref:../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_ExecBinaryOutput;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -97,10 +90,8 @@ await container.ExecAsync(options =>
 ```
 <!-- endref -->
 
-- [Detach](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Detach) starts the command and returns at once, with an exit code of 0 and no output. A detached command cannot have a
-  standard input, an output stream or a timeout. `wslc` does not support it.
-- [Tty](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Tty) runs the command in a pseudo-terminal, for the commands that only print colors or progress, or only behave
-  interactively, in one. A terminal merges the standard error into the standard output and ends lines with `\r\n`.
+- [Detach](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Detach) starts the command and returns at once, with an exit code of 0 and no output. A detached command cannot have a standard input, an output stream or a timeout. `wslc` does not support it.
+- [Tty](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Tty) runs the command in a pseudo-terminal, for the commands that only print colors or progress, or only behave interactively, in one. A terminal merges the standard error into the standard output and ends lines with `\r\n`.
 - [Privileged](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.Privileged) runs the command with every capability. Apple's `container` does not support it.
 
 ## Copy files
@@ -126,27 +117,17 @@ var osRelease = await reader.ReadToEndAsync();
 | `CopyFromContainerAsync(source, destination)` | Copies a file or a directory of the container to the host. |
 | `OpenReadAsync(path)` | Reads a file of the container, as a stream to dispose once read. |
 
-Files are streamed, never loaded in memory, so copying a database dump or a large artifact does not cost its size in
-memory:
+Files are streamed, never loaded in memory, so copying a database dump or a large artifact does not cost its size in memory:
 
-- With the Docker Engine API, the stream [OpenReadAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.OpenReadAsync) returns reads the file from the daemon as you read it. It cannot
-  seek, but its `Length` is known: copy it to a `MemoryStream` when you need to seek. The CLI runtimes copy the file to a
-  temporary file first, and return a seekable stream that deletes it when disposed.
-- [WriteFileAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.WriteFileAsync) reads the content from its current position. With the Docker Engine API, a seekable stream is
-  sent as it is read; a stream whose length is unknown (a network stream, a pipe) is copied to a temporary file first,
-  because the archive sent to the daemon declares the length of the file before its content.
+- With the Docker Engine API, the stream [OpenReadAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.OpenReadAsync) returns reads the file from the daemon as you read it. It cannot seek, but its `Length` is known: copy it to a `MemoryStream` when you need to seek. The CLI runtimes copy the file to a temporary file first, and return a seekable stream that deletes it when disposed.
+- [WriteFileAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.WriteFileAsync) reads the content from its current position. With the Docker Engine API, a seekable stream is sent as it is read; a stream whose length is unknown (a network stream, a pipe) is copied to a temporary file first, because the archive sent to the daemon declares the length of the file before its content.
 - The build context of a [Dockerfile image](04-Configuration/02-Images.md) is sent to the daemon as it is archived.
 
 The temporary files are only readable by the current user, since a file can hold secrets.
 
-With the Docker Engine API, [CopyFromContainerAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.CopyFromContainerAsync) treats the content of the container as
-untrusted, like `docker cp` does. When the source is a symbolic link, the file or directory it points to in the container
-is copied. Inside a copied directory, a symbolic link is copied as a link, never followed, even when it points outside
-the destination: a hard link to a symbolic link becomes the same link. An entry whose path climbs out of the
-destination, or goes through a link, fails with an `InvalidOperationException`.
+With the Docker Engine API, [CopyFromContainerAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.CopyFromContainerAsync) treats the content of the container as untrusted, like `docker cp` does. When the source is a symbolic link, the file or directory it points to in the container is copied. Inside a copied directory, a symbolic link is copied as a link, never followed, even when it points outside the destination: a hard link to a symbolic link becomes the same link. An entry whose path climbs out of the destination, or goes through a link, fails with an `InvalidOperationException`.
 
-To give files to the container before it starts, a [bind mount](04-Configuration/05-VolumesAndMounts.md) is often
-simpler.
+To give files to the container before it starts, a [bind mount](04-Configuration/05-VolumesAndMounts.md) is often simpler.
 
 ## Read the logs
 
@@ -162,10 +143,7 @@ await foreach (var entry in container.GetLogsAsync())
 ```
 <!-- endref -->
 
-[GetLogsAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetLogsAsync) returns the logs from the creation of the container, then follows the new lines until the container
-stops. On a running container, the loop does not end on its own: break out of it, or pass a `CancellationToken`. Each
-[LogEntry](cref:Meziantou.Framework.TemporaryContainers.LogEntry) has the [Message](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Message), the [Stream](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Stream) it was written to ([LogStream.Stdout](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stdout) or [LogStream.Stderr](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stderr)) and, when the
-runtime reports it, a [Timestamp](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Timestamp).
+[GetLogsAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.GetLogsAsync) returns the logs from the creation of the container, then follows the new lines until the container stops. On a running container, the loop does not end on its own: break out of it, or pass a `CancellationToken`. Each [LogEntry](cref:Meziantou.Framework.TemporaryContainers.LogEntry) has the [Message](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Message), the [Stream](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Stream) it was written to ([LogStream.Stdout](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stdout) or [LogStream.Stderr](cref:Meziantou.Framework.TemporaryContainers.LogStream.Stderr)) and, when the runtime reports it, a [Timestamp](cref:Meziantou.Framework.TemporaryContainers.LogEntry.Timestamp).
 
 To read only part of the logs, pass a [ContainerLogsOptions](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions):
 
@@ -194,9 +172,7 @@ await foreach (var entry in container.GetLogsAsync(options))
 | [Follow](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.Follow) | Keep returning the new entries (the default), or end with the entries written so far. |
 | [IncludeStandardOutput](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.IncludeStandardOutput), [IncludeStandardError](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.IncludeStandardError) | Select the streams. At least one must be included. |
 
-The times are compared with the timestamps the runtime records, which come from the clock of the runtime: `wslc`
-reports the time of its virtual machine, which can differ from the time of the host. Apple's `container` records no
-timestamps, so it does not support `Since` and `Until` and throws a `NotSupportedException`.
+The times are compared with the timestamps the runtime records, which come from the clock of the runtime: `wslc` reports the time of its virtual machine, which can differ from the time of the host. Apple's `container` records no timestamps, so it does not support `Since` and `Until` and throws a `NotSupportedException`.
 
 ## Forward the logs to a logger
 
@@ -210,13 +186,7 @@ definition.Logging.CaptureStandardOutput = false; // forward standard error only
 ```
 <!-- endref -->
 
-The lines are forwarded while the container runs, from [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) until it stops or is disposed: standard output at
-the `Information` level, standard error at the `Error` level. A logger that throws stops the forwarding, but never
-fails the container. A container started again, or restarted, keeps the logs of its earlier runs: only the entries of
-the current run are forwarded, and the [log wait strategy](04-Configuration/06-WaitStrategies.md) only looks for its
-message there. When the runtime ends the log stream while the container runs, the forwarding attaches again from the
-last entry it forwarded. To write them to the output of an xUnit test, see
-[Using containers in tests and CI](09-TestFrameworksAndCI.md#see-the-container-logs-in-the-test-output).
+The lines are forwarded while the container runs, from [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) until it stops or is disposed: standard output at the `Information` level, standard error at the `Error` level. A logger that throws stops the forwarding, but never fails the container. A container started again, or restarted, keeps the logs of its earlier runs: only the entries of the current run are forwarded, and the [log wait strategy](04-Configuration/06-WaitStrategies.md) only looks for its message there. When the runtime ends the log stream while the container runs, the forwarding attaches again from the last entry it forwarded. To write them to the output of an xUnit test, see [Using containers in tests and CI](09-TestFrameworksAndCI.md#see-the-container-logs-in-the-test-output).
 
 ## Stop, restart and inspect
 
@@ -250,13 +220,11 @@ await container.DeleteAsync(); // removes it now; a later StartAsync creates a n
 | [ExistsAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.ExistsAsync) | Tells whether the container still exists. |
 | [DeleteAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.DeleteAsync) | Removes the container, and the image built for it, right away. A later [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) creates a new container. |
 
-Apple's `container` has no pause: [PauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.PauseAsync) and [UnpauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.UnpauseAsync) throw a `NotSupportedException` there. It has no
-restart either, nor has `wslc`: [RestartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.RestartAsync) stops then starts the container.
+Apple's `container` has no pause: [PauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.PauseAsync) and [UnpauseAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.UnpauseAsync) throw a `NotSupportedException` there. It has no restart either, nor has `wslc`: [RestartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.RestartAsync) stops then starts the container.
 
 ## Create a container without starting it
 
-[EnsureCreatedAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.EnsureCreatedAsync) creates the container, or adopts the one a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId) designates, without starting it. [Id](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Id) and
-[Name](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Name) are available from then on:
+[EnsureCreatedAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.EnsureCreatedAsync) creates the container, or adopts the one a [ReuseId](cref:Meziantou.Framework.TemporaryContainers.ContainerDefinition.ReuseId) designates, without starting it. [Id](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Id) and [Name](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.Name) are available from then on:
 
 <!-- ref:../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_EnsureCreated;format=md-fenced-code-block;dedent=true -->
 ```csharp

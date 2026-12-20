@@ -3,8 +3,7 @@ title: Handling errors
 description: The exceptions the library throws, what each one means, and which ones to catch.
 ---
 
-The library reports each kind of failure with its own exception, so your code can tell a file that is not an image
-from a corrupted one, a feature the library does not support from a limit your configuration set.
+The library reports each kind of failure with its own exception, so your code can tell a file that is not an image from a corrupted one, a feature the library does not support from a limit your configuration set.
 
 ## Catch the content errors
 
@@ -49,14 +48,11 @@ These exceptions derive from [ImageException](cref:Meziantou.Framework.Imaging.I
 | [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) | The data uses a valid feature that the library does not support (a JPEG-LS palette, for example), or an operation would lose information without an explicit setting: an animation, transparency, precision, metadata, a cursor hotspot, a poster frame, a color profile, a duration or a play count the output cannot store. [Format](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Format) and [Feature](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Feature) tell what. |
 | [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) | A [resource limit](07-ResourceLimits.md) was exceeded. [Kind](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Kind), [Limit](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Limit) and [Requested](cref:Meziantou.Framework.Imaging.ImageResourceLimitException.Requested) tell which one and by how much. |
 
-A malformed or truncated input always throws: it is never reported as the clean end of an animation, and never
-returns a partial image.
+A malformed or truncated input always throws: it is never reported as the clean end of an animation, and never returns a partial image.
 
 ## Accept the files browsers accept
 
-Some files in the wild break their specification in ways that browsers and the reference decoders tolerate: a GIF
-without its trailer, for example. By default the library rejects them with an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). To load
-them, read them leniently:
+Some files in the wild break their specification in ways that browsers and the reference decoders tolerate: a GIF without its trailer, for example. By default the library rejects them with an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). To load them, read them leniently:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_LenientDecoding;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -68,8 +64,7 @@ public static Image LoadLeniently(string path)
 ```
 <!-- endref -->
 
-The lenient mode accepts a fixed list of deviations, given on the page of each [format](../10-Formats/01-Overview.md),
-and repairs them the way the reference decoders do. Everything else stays the same:
+The lenient mode accepts a fixed list of deviations, given on the page of each [format](../10-Formats/01-Overview.md), and repairs them the way the reference decoders do. Everything else stays the same:
 
 - The [resource limits](07-ResourceLimits.md) apply exactly as they do in the strict mode.
 - A file that could only be repaired by guessing pixels is still rejected.
@@ -92,14 +87,8 @@ These usually point at a bug in the calling code or at the environment, not at t
 
 ## What to catch where
 
-- **Loading user uploads**: catch [UnknownImageFormatException](cref:Meziantou.Framework.Imaging.UnknownImageFormatException), [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException) and
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) as invalid input, and [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) as input that is too large.
-  See [Process untrusted uploads](../03-Guides/07-ProcessUntrustedUploads.md).
-- **Saving**: an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) means the format cannot store the image as it is. Choose the
-  conversion on the encoder rather than catching it: see [Saving images](04-SavingImages.md). The file is not written,
-  and an existing file is left untouched.
-- **Processing**: an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) from a geometry change leaves the image unchanged. See
-  [Thread safety and atomicity](../04-Concepts/06-ThreadSafetyAndAtomicity.md).
+- **Loading user uploads**: catch [UnknownImageFormatException](cref:Meziantou.Framework.Imaging.UnknownImageFormatException), [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException) and [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) as invalid input, and [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) as input that is too large. See [Process untrusted uploads](../03-Guides/07-ProcessUntrustedUploads.md).
+- **Saving**: an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) means the format cannot store the image as it is. Choose the conversion on the encoder rather than catching it: see [Saving images](04-SavingImages.md). The file is not written, and an existing file is left untouched.
+- **Processing**: an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException) from a geometry change leaves the image unchanged. See [Thread safety and atomicity](../04-Concepts/06-ThreadSafetyAndAtomicity.md).
 
-The messages of the exceptions are meant for people and may change between versions: test the type and the
-properties, not the message.
+The messages of the exceptions are meant for people and may change between versions: test the type and the properties, not the message.

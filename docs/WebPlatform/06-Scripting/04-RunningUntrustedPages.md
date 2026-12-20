@@ -3,8 +3,7 @@ title: Running untrusted pages
 description: Bound the time and the memory of the scripts, keep the event loop under control, and filter the requests of untrusted pages.
 ---
 
-The scripts run in your process. A page you do not control can loop forever, allocate memory, keep the event loop busy,
-or make your server send requests. The engine and the browsing context give you the means to bound each of these.
+The scripts run in your process. A page you do not control can loop forever, allocate memory, keep the event loop busy, or make your server send requests. The engine and the browsing context give you the means to bound each of these.
 
 ## Bound the scripts
 
@@ -37,44 +36,23 @@ Assert.NotNull(document.QuerySelector("p"));
 ```
 <!-- endref -->
 
-- [Timeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.Timeout) (10 seconds by default), [MemoryLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MemoryLimit) (256 MB allocated by default), [RecursionLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RecursionLimit) (512 calls by
-  default), [RegexTimeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RegexTimeout) (2 seconds by default) and [MaxStatements](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MaxStatements) (no limit by default) stop the script that exceeds
-  them, and report the error to [UnhandledScriptError](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UnhandledScriptError). The page goes on.
-- The engine has no access to .NET: the scripts only see the DOM, the web APIs and the JavaScript built-ins, and the
-  functions you add in [OnRealmCreated](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngine.OnRealmCreated).
+- [Timeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.Timeout) (10 seconds by default), [MemoryLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MemoryLimit) (256 MB allocated by default), [RecursionLimit](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RecursionLimit) (512 calls by default), [RegexTimeout](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.RegexTimeout) (2 seconds by default) and [MaxStatements](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngineOptions.MaxStatements) (no limit by default) stop the script that exceeds them, and report the error to [UnhandledScriptError](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.UnhandledScriptError). The page goes on.
+- The engine has no access to .NET: the scripts only see the DOM, the web APIs and the JavaScript built-ins, and the functions you add in [OnRealmCreated](cref:Meziantou.Framework.WebPlatform.JavaScript.JavaScriptScriptEngine.OnRealmCreated).
 
 ## Bound the page
 
-The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond
-(`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to
-[RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. Then dispose the
-browsing context.
+The limits apply to each entry into JavaScript, not to the page: a page can start a timer every millisecond (`setInterval(f, 0)`) and keep the event loop busy forever. Bound the time you run it: pass a `CancellationToken` to [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync) and [WaitForNextTimerAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.WaitForNextTimerAsync), and stop waiting for the timers after a while. Then dispose the browsing context.
 
 The web APIs have limits of their own, as in the browsers:
 
-- A browsing context group runs at most 512 dedicated and shared workers at the same time (the limit of Firefox for a
-  site), each on its own thread. A worker created beyond it fails: an `error` event is fired at the `Worker` or
-  `SharedWorker` object.
+- A browsing context group runs at most 512 dedicated and shared workers at the same time (the limit of Firefox for a site), each on its own thread. A worker created beyond it fails: an `error` event is fired at the `Worker` or `SharedWorker` object.
 
 ## Filter the requests
 
-The scripts, the frames and the navigations request URLs through the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader). [DocumentLoader.Create()](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create) requests
-any URL, including the services of your private network: give untrusted pages a loader that filters the destinations
-(see [Network requests](../05-LoadingPages/02-NetworkRequests.md#protect-your-network-from-untrusted-pages)), or no
-loader at all.
+The scripts, the frames and the navigations request URLs through the [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader). [DocumentLoader.Create()](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create) requests any URL, including the services of your private network: give untrusted pages a loader that filters the destinations (see [Network requests](../05-LoadingPages/02-NetworkRequests.md#protect-your-network-from-untrusted-pages)), or no loader at all.
 
 ## The other protections of the browsers
 
-The library implements the security model of the browsers between the pages: the same-origin policy, CORS, the content
-security policies (`Content-Security-Policy`), the sandboxed frames, mixed content and Trusted Types. They protect the
-pages from each other; they do not protect your process from a page.
+The library implements the security model of the browsers between the pages: the same-origin policy, CORS, the content security policies (`Content-Security-Policy`), the sandboxed frames, mixed content and Trusted Types. They protect the pages from each other; they do not protect your process from a page.
 
-Some web APIs (`fetch()`, `Request` and `Response`, the streams, the Cache API, Web Crypto and observables) are written
-in JavaScript and run in the realm of the page. They use the built-ins that the realm had when it was created, not the
-ones of its global object: a page that replaces or patches them (e.g. `WeakMap.prototype.set` or `Array.prototype`)
-does not see the internal state of these objects, such as the body of an opaque response. The same applies to the
-other parts of the platform that run JavaScript code in the page: `structuredClone()` and `postMessage()` (which do not
-expose the key material of a non-extractable `CryptoKey`), `WebAssembly.compileStreaming()`, the promises returned by
-the web APIs, the errors that they throw, the observable arrays (e.g. `document.adoptedStyleSheets`), and the iterators
-of the interfaces and of the file system directories. These APIs also call the original methods of the interfaces (e.g.
-`Headers.prototype.append` or the getters of `AbortSignal`), not the ones that the page replaced.
+Some web APIs (`fetch()`, `Request` and `Response`, the streams, the Cache API, Web Crypto and observables) are written in JavaScript and run in the realm of the page. They use the built-ins that the realm had when it was created, not the ones of its global object: a page that replaces or patches them (e.g. `WeakMap.prototype.set` or `Array.prototype`) does not see the internal state of these objects, such as the body of an opaque response. The same applies to the other parts of the platform that run JavaScript code in the page: `structuredClone()` and `postMessage()` (which do not expose the key material of a non-extractable `CryptoKey`), `WebAssembly.compileStreaming()`, the promises returned by the web APIs, the errors that they throw, the observable arrays (e.g. `document.adoptedStyleSheets`), and the iterators of the interfaces and of the file system directories. These APIs also call the original methods of the interfaces (e.g. `Headers.prototype.append` or the getters of `AbortSignal`), not the ones that the page replaced.

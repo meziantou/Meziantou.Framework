@@ -3,10 +3,7 @@ title: Mark of the Web
 description: Tell whether a file was downloaded from the Internet, mark the files your application downloads, and read the Zone.Identifier stream.
 ---
 
-Windows records where a downloaded file comes from in an NTFS alternate data stream named `Zone.Identifier`: the
-security zone, and the URLs the file was downloaded from. This is the Mark of the Web. Windows uses it to warn the user
-before opening the file, and to block macros and scripts from the Internet. [MarkOfTheWeb](cref:Meziantou.Framework.Win32.MarkOfTheWeb) from the
-`Meziantou.Framework.Win32.MarkOfTheWeb` package reads and writes it.
+Windows records where a downloaded file comes from in an NTFS alternate data stream named `Zone.Identifier`: the security zone, and the URLs the file was downloaded from. This is the Mark of the Web. Windows uses it to warn the user before opening the file, and to block macros and scripts from the Internet. [MarkOfTheWeb](cref:Meziantou.Framework.Win32.MarkOfTheWeb) from the `Meziantou.Framework.Win32.MarkOfTheWeb` package reads and writes it.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Win32.MarkOfTheWeb" />
 
@@ -60,9 +57,7 @@ Assert.Null(MarkOfTheWeb.GetFileZoneIdentifier(path));
 
 ## Make a security decision
 
-Use [GetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZone) or [IsUntrusted](cref:Meziantou.Framework.Win32.MarkOfTheWeb.IsUntrusted) to decide whether to trust a file. They ask Windows for the zone of the file, which
-takes the security settings of the machine into account. [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) and [GetFileZoneContent](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneContent) report what
-the stream records, which is not always the zone Windows applies.
+Use [GetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZone) or [IsUntrusted](cref:Meziantou.Framework.Win32.MarkOfTheWeb.IsUntrusted) to decide whether to trust a file. They ask Windows for the zone of the file, which takes the security settings of the machine into account. [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) and [GetFileZoneContent](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneContent) report what the stream records, which is not always the zone Windows applies.
 
 The zones are:
 
@@ -78,9 +73,7 @@ Windows can also report a custom zone, numbered 1000 and above, that has no name
 
 ## Mark the files your application downloads
 
-An application that downloads files, or extracts them from a downloaded archive, should mark them so Windows protects
-the user the same way as for the files downloaded by a browser. Copy the Mark of the Web of the archive to the
-extracted files:
+An application that downloads files, or extracts them from a downloaded archive, should mark them so Windows protects the user the same way as for the files downloaded by a browser. Copy the Mark of the Web of the archive to the extracted files:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.MarkOfTheWeb.Tests/MarkOfTheWebTests.cs;region=MarkOfTheWeb_CopyZone;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,20 +87,15 @@ if (zoneIdentifier is { Zone: >= UrlZone.LocalMachine and <= UrlZone.Untrusted }
 <!-- endref -->
 
 - [SetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.SetFileZone) only accepts the five zones of the table above: another value throws an `ArgumentOutOfRangeException`.
-- The URLs cannot contain a carriage return, a line feed, or a null character (`ArgumentException`). An empty URL is
-  written as no URL. Other characters are written as they are, including those that some editors show as a line
-  break, such as a form feed or `U+2028`: neither Windows nor [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) ends a line there, so
-  they cannot add entries to the stream.
+- The URLs cannot contain a carriage return, a line feed, or a null character (`ArgumentException`). An empty URL is written as no URL. Other characters are written as they are, including those that some editors show as a line break, such as a form feed or `U+2028`: neither Windows nor [GetFileZoneIdentifier](cref:Meziantou.Framework.Win32.MarkOfTheWeb.GetFileZoneIdentifier) ends a line there, so they cannot add entries to the stream.
 - [SetFileZone](cref:Meziantou.Framework.Win32.MarkOfTheWeb.SetFileZone) throws a `FileNotFoundException` when the file does not exist. A directory is not a file.
 - A read-only file is marked too, and stays read-only.
 
-The Mark of the Web is an NTFS feature: on file systems without alternate data streams, such as FAT32, files cannot
-carry it.
+The Mark of the Web is an NTFS feature: on file systems without alternate data streams, such as FAT32, files cannot carry it.
 
 ## Parse the content of a stream
 
-[ZoneIdentifier.Parse](cref:Meziantou.Framework.Win32.ZoneIdentifier.Parse) reads content in the format of the `Zone.Identifier` stream, for instance a stream copied from
-another file or received from another machine:
+[ZoneIdentifier.Parse](cref:Meziantou.Framework.Win32.ZoneIdentifier.Parse) reads content in the format of the `Zone.Identifier` stream, for instance a stream copied from another file or received from another machine:
 
 <!-- ref:../../tests/Meziantou.Framework.Win32.MarkOfTheWeb.Tests/MarkOfTheWebTests.cs;region=ZoneIdentifier_Parse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -123,8 +111,6 @@ Assert.Null(zoneIdentifier.ReferrerUrl);
 ```
 <!-- endref -->
 
-The names of the section and the keys are case-insensitive. A key that is missing, empty, or repeated with different
-values is reported as absent: `null` for the URLs, [UrlZone.Invalid](cref:Meziantou.Framework.Win32.UrlZone.Invalid) for the zone.
+The names of the section and the keys are case-insensitive. A key that is missing, empty, or repeated with different values is reported as absent: `null` for the URLs, [UrlZone.Invalid](cref:Meziantou.Framework.Win32.UrlZone.Invalid) for the zone.
 
-A line ends at a carriage return or a line feed, as Windows reads the stream. A form feed, `U+0085`, `U+2028` or
-`U+2029` is part of the line, so a URL that contains one is reported whole.
+A line ends at a carriage return or a line feed, as Windows reads the stream. A form feed, `U+0085`, `U+2028` or `U+2029` is part of the line, so a URL that contains one is reported whole.

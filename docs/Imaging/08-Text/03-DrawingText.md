@@ -3,9 +3,7 @@ title: Drawing text
 description: Draw a string, place it by a point of its box, wrap paragraphs, style parts of a text and fit it in a box.
 ---
 
-Text is drawn in two steps: [TextLayout.Create](cref:Meziantou.Framework.Imaging.Typography.TextLayout.Create) lays out the text (it finds its glyphs, their positions and its
-lines), then `canvas.FillText` draws the layout. Because the layout is what is drawn, it is also what you measure to
-size an image or to place a text.
+Text is drawn in two steps: [TextLayout.Create](cref:Meziantou.Framework.Imaging.Typography.TextLayout.Create) lays out the text (it finds its glyphs, their positions and its lines), then `canvas.FillText` draws the layout. Because the layout is what is drawn, it is also what you measure to size an image or to place a text.
 
 ## Draw a string
 
@@ -40,21 +38,16 @@ public static void DrawLabel(string fontPath, string outputPath)
 ![Two lines, Hello, world! and Bonjour, in dark blue with a thin black outline, the first line underlined](images/DrawLabel.png)
 
 - `TextLayout.Create(text, font, size)` lays out a text of one font. The size is in pixels per em, not in points.
-- A line break of the text (`\n`, `\r\n` and the other Unicode line breaks) starts a new paragraph. Without a maximum
-  width, each paragraph is one line.
+- A line break of the text (`\n`, `\r\n` and the other Unicode line breaks) starts a new paragraph. Without a maximum width, each paragraph is one line.
 - The origin of [FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) is the top-left corner of the layout. Its first baseline is `layout.Baseline` below it.
-- [FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) fills the glyphs with a brush; [StrokeText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeText) strokes their outlines with a pen, and [TextLayout.ToPath](cref:Meziantou.Framework.Imaging.Typography.TextLayout.ToPath)
-  gives them as a [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath), to use the text as any other shape.
-- `canvas.FillText(brush, text, font, size, origin)` is a shortcut that creates a layout on each call. Create the
-  layout yourself to measure the text or to draw it more than once.
+- [FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) fills the glyphs with a brush; [StrokeText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeText) strokes their outlines with a pen, and [TextLayout.ToPath](cref:Meziantou.Framework.Imaging.Typography.TextLayout.ToPath) gives them as a [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath), to use the text as any other shape.
+- `canvas.FillText(brush, text, font, size, origin)` is a shortcut that creates a layout on each call. Create the layout yourself to measure the text or to draw it more than once.
 
-Creating a layout does all the work: it shapes the text and decodes every glyph it uses, which validates the font
-data. Drawing it then allocates nothing. Layouts, styles, options and rich texts are immutable and thread-safe.
+Creating a layout does all the work: it shapes the text and decodes every glyph it uses, which validates the font data. Drawing it then allocates nothing. Layouts, styles, options and rich texts are immutable and thread-safe.
 
 ## Place a text
 
-[GetOrigin](cref:Meziantou.Framework.Imaging.Typography.TextLayout.GetOrigin) gives the origin to draw a layout at so that a point of its box lands on an anchor: a corner, the middle of
-a side, the center, or a point of the first baseline. Another overload aligns the box in a rectangle:
+[GetOrigin](cref:Meziantou.Framework.Imaging.Typography.TextLayout.GetOrigin) gives the origin to draw a layout at so that a point of its box lands on an anchor: a corner, the middle of a side, the center, or a point of the first baseline. Another overload aligns the box in a rectangle:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_PlaceText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,13 +85,11 @@ public static void DrawPayButton(string fontPath, string outputPath)
 | [Layout](cref:Meziantou.Framework.Imaging.Typography.TextBounds.Layout) (the default) | The advances of the glyphs and the ascents and descents of the fonts | Line up texts, whatever their letters |
 | [Ink](cref:Meziantou.Framework.Imaging.Typography.TextBounds.Ink) | What is drawn (`layout.InkBounds`) | Center a text by its visible shape, such as a label in a button or a digit in a circle |
 
-[TextVerticalAnchor.Baseline](cref:Meziantou.Framework.Imaging.Typography.TextVerticalAnchor.Baseline) puts the first baseline on the anchor, whatever box is measured: use it to put texts of
-several sizes on one line, as the caption and the amount above.
+[TextVerticalAnchor.Baseline](cref:Meziantou.Framework.Imaging.Typography.TextVerticalAnchor.Baseline) puts the first baseline on the anchor, whatever box is measured: use it to put texts of several sizes on one line, as the caption and the amount above.
 
 ## Wrap a paragraph
 
-[TextLayoutOptions](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions) say how the lines are wrapped and aligned. A [TextStyle](cref:Meziantou.Framework.Imaging.Typography.TextStyle) holds how the text is set, and a
-[RichText](cref:Meziantou.Framework.Imaging.Typography.RichText) gives each part of a text its own style:
+[TextLayoutOptions](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions) say how the lines are wrapped and aligned. A [TextStyle](cref:Meziantou.Framework.Imaging.Typography.TextStyle) holds how the text is set, and a [RichText](cref:Meziantou.Framework.Imaging.Typography.RichText) gives each part of a text its own style:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawParagraph;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -127,8 +118,7 @@ public static void DrawParagraph(string fontPath, string outputPath)
 
 ![A justified paragraph of four lines in black, with the word Unicode in red and underlined](images/DrawParagraph.png)
 
-With [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth), lines are wrapped where the Unicode line breaking algorithm allows it. The white space that ends a
-wrapped line does not count in its width.
+With [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth), lines are wrapped where the Unicode line breaking algorithm allows it. The white space that ends a wrapped line does not count in its width.
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -145,14 +135,11 @@ wrapped line does not count in its width.
 | [LineBreakStrategy](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.LineBreakStrategy) | [Greedy](cref:Meziantou.Framework.Imaging.Typography.TextLineBreakStrategy.Greedy) | [Optimal](cref:Meziantou.Framework.Imaging.Typography.TextLineBreakStrategy.Optimal) chooses the breaks of a whole paragraph together, so that its lines are evenly filled (Knuth and Plass), at a higher cost: see [Optimal line breaking](04-TextLayout.md#optimal-line-breaking) |
 | [OverflowWrap](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.OverflowWrap) | `Normal` | [Anywhere](cref:Meziantou.Framework.Imaging.Typography.TextOverflowWrap.Anywhere) cuts a word that is wider than [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth) between two characters |
 
-[Start](cref:Meziantou.Framework.Imaging.Typography.TextAlignment.Start) and [End](cref:Meziantou.Framework.Imaging.Typography.TextAlignment.End) follow the direction of each paragraph: see [Text layout](04-TextLayout.md) for right-to-left text,
-vertical lines and hyphenation.
+[Start](cref:Meziantou.Framework.Imaging.Typography.TextAlignment.Start) and [End](cref:Meziantou.Framework.Imaging.Typography.TextAlignment.End) follow the direction of each paragraph: see [Text layout](04-TextLayout.md) for right-to-left text, vertical lines and hyphenation.
 
 ## Style parts of a text
 
-[RichTextBuilder.Append](cref:Meziantou.Framework.Imaging.Typography.RichTextBuilder.Append) adds a part of the text with its style. A span is not a word or a line: the layout wraps the
-whole text, and the letters of two spans that only differ by what is painted are shaped together, so they still kern
-and join. A [TextStyle](cref:Meziantou.Framework.Imaging.Typography.TextStyle) has a [FontStack](cref:Meziantou.Framework.Imaging.Typography.FontStack) (a [Font](cref:Meziantou.Framework.Imaging.Typography.Font) converts to one) and a size, and optionally:
+[RichTextBuilder.Append](cref:Meziantou.Framework.Imaging.Typography.RichTextBuilder.Append) adds a part of the text with its style. A span is not a word or a line: the layout wraps the whole text, and the letters of two spans that only differ by what is painted are shaped together, so they still kern and join. A [TextStyle](cref:Meziantou.Framework.Imaging.Typography.TextStyle) has a [FontStack](cref:Meziantou.Framework.Imaging.Typography.FontStack) (a [Font](cref:Meziantou.Framework.Imaging.Typography.Font) converts to one) and a size, and optionally:
 
 | Property | What it does |
 | --- | --- |
@@ -164,13 +151,11 @@ and join. A [TextStyle](cref:Meziantou.Framework.Imaging.Typography.TextStyle) h
 | [Features](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Features) | OpenType features to turn on or off: `new FontFeature("smcp")`, `new FontFeature("liga", 0)` |
 | [Synthesis](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Synthesis), [Language](cref:Meziantou.Framework.Imaging.Typography.TextStyle.Language), [Hyphenator](cref:Meziantou.Framework.Hyphenator) | See [Text layout](04-TextLayout.md) |
 
-[FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) paints the backgrounds of the whole layout first, then the text, then the outlines: a background never
-hides a glyph. [StrokeText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeText) and [ToPath](cref:Meziantou.Framework.Imaging.Typography.TextLayout.ToPath) leave the backgrounds out.
+[FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) paints the backgrounds of the whole layout first, then the text, then the outlines: a background never hides a glyph. [StrokeText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.StrokeText) and [ToPath](cref:Meziantou.Framework.Imaging.Typography.TextLayout.ToPath) leave the backgrounds out.
 
 ## Cut a text that is too long
 
-[MaxLines](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxLines) and [MaxHeight](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxHeight) keep the first lines of a text (the first line is always kept), and [Trimming](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Trimming) ends the
-last one with an ellipsis:
+[MaxLines](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxLines) and [MaxHeight](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxHeight) keep the first lines of a text (the first line is always kept), and [Trimming](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Trimming) ends the last one with an ellipsis:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/TextExamples.cs;region=Imaging_TrimText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -205,17 +190,14 @@ public static bool DrawProductCard(string fontPath, string outputPath)
 
 ![A card with the title Wireless headphones and a gray description cut after two lines, ending with an ellipsis](images/DrawProductCard.png)
 
-- [TextTrimming.Word](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Word) ends the line after the last word that leaves room for the ellipsis, [Character](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Character) after the last
-  character. Without trimming, the lines that do not fit are left out.
+- [TextTrimming.Word](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Word) ends the line after the last word that leaves room for the ellipsis, [Character](cref:Meziantou.Framework.Imaging.Typography.TextTrimming.Character) after the last character. Without trimming, the lines that do not fit are left out.
 - [Ellipsis](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.Ellipsis) replaces the ellipsis (U+2026, or three periods when the font does not have it).
 - With `Wrapping = NoWrap`, trimming also cuts a line that is wider than [MaxWidth](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxWidth).
 - [IsTruncated](cref:Meziantou.Framework.Imaging.Typography.TextLayout.IsTruncated) says that a part of the text is not in the layout.
 
 ## Fit a text in a box
 
-[TextLayout.CreateToFit](cref:Meziantou.Framework.Imaging.Typography.TextLayout.CreateToFit) lays out a text at the largest size, up to the size of its styles, at which it fits a box:
-a title that fills a card, a label that never overflows its button. A placeholder leaves room in a line for something
-that is not text, such as an icon:
+[TextLayout.CreateToFit](cref:Meziantou.Framework.Imaging.Typography.TextLayout.CreateToFit) lays out a text at the largest size, up to the size of its styles, at which it fits a box: a title that fills a card, a label that never overflows its button. A placeholder leaves room in a line for something that is not text, such as an icon:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawFittedText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -262,22 +244,14 @@ public static double DrawTitleCard(string fontPath, string iconPath, string outp
 
 ![A dark blue card with a heart icon and the centered title Draw more with less on two lines, the word more in dark blue on an orange background and the word less outlined in orange](images/DrawTitleCard.png)
 
-- Every length of the styles is multiplied by one factor, which `layout.Scale` gives: the sizes, the spacings, the
-  indent, a fixed line height and the placeholders. The widths of the outline pens are not scaled. A text is made
-  smaller, never larger.
-- The text fits when none of it is cut, no line is wider than the box and its lines are not taller. Lines are wrapped
-  at the width of the box, as the options say. A [vertical text](04-TextLayout.md#vertical-text) turns the box: its
-  columns are wrapped at the height of the box, and they fit when they are not wider than the box together.
-- Finding the factor creates up to fifteen layouts. A text that does not fit at `minimumScale` (0.1 by default) is laid
-  out at that scale and cut as the options say.
-- `RichTextBuilder.AppendPlaceholder(width, height, baseline, style)` is one character of the text: it moves with the
-  words around it, and its line is tall enough for it. `layout.Placeholders` gives the rectangle of each one, from the
-  top-left corner of the layout, for you to draw in.
+- Every length of the styles is multiplied by one factor, which `layout.Scale` gives: the sizes, the spacings, the indent, a fixed line height and the placeholders. The widths of the outline pens are not scaled. A text is made smaller, never larger.
+- The text fits when none of it is cut, no line is wider than the box and its lines are not taller. Lines are wrapped at the width of the box, as the options say. A [vertical text](04-TextLayout.md#vertical-text) turns the box: its columns are wrapped at the height of the box, and they fit when they are not wider than the box together.
+- Finding the factor creates up to fifteen layouts. A text that does not fit at `minimumScale` (0.1 by default) is laid out at that scale and cut as the options say.
+- `RichTextBuilder.AppendPlaceholder(width, height, baseline, style)` is one character of the text: it moves with the words around it, and its line is tall enough for it. `layout.Placeholders` gives the rectangle of each one, from the top-left corner of the layout, for you to draw in.
 
 ## Turn a text
 
-A text is drawn like any shape: the transformations of the canvas apply to it. Here, a text is repeated along a
-diagonal over a picture:
+A text is drawn like any shape: the transformations of the canvas apply to it. Here, a text is repeated along a diagonal over a picture:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_DrawWatermark;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -308,15 +282,11 @@ public static void DrawWatermark(string fontPath, string inputPath, string outpu
 
 ![A landscape with a sky, a sun and a green hill, crossed by three rows of the translucent white word DRAFT tilted upward](images/DrawWatermark.png)
 
-See [Transformations](../07-Drawing/04-Transformations.md) for the other transformations of the canvas, and
-[Add a watermark](../03-Guides/06-AddAWatermark.md) for [AddWatermark](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AddWatermark), which places a watermark for you.
+See [Transformations](../07-Drawing/04-Transformations.md) for the other transformations of the canvas, and [Add a watermark](../03-Guides/06-AddAWatermark.md) for [AddWatermark](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AddWatermark), which places a watermark for you.
 
 ## Draw many labels quickly
 
-[FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) fills the glyphs of a text as one shape, at
-their exact positions. For many texts (the labels of a chart, a table, a long document), draw them inside
-[GlyphMasks](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.GlyphMasks): each glyph is then copied from its
-coverage mask, computed once for each position in a pixel, as browsers draw text:
+[FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) fills the glyphs of a text as one shape, at their exact positions. For many texts (the labels of a chart, a table, a long document), draw them inside [GlyphMasks](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.GlyphMasks): each glyph is then copied from its coverage mask, computed once for each position in a pixel, as browsers draw text:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/TextExamples.cs;region=Imaging_DrawLabelsFromGlyphMasks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -351,25 +321,14 @@ public static void DrawTimingTable(Font font, string outputPath)
 
 ![A table of twelve rows and four columns of durations in milliseconds, in small dark gray text on white](images/DrawTimingTable.png)
 
-- The origin of each glyph moves to the nearest quarter of a pixel along the line and to the nearest pixel across it:
-  the text is a little less exact, with sharper baselines. Each glyph is drawn over the ones before it, so a translucent
-  text is darker where two glyphs touch.
-- The masks are kept in the [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache) you give, which you can
-  share between drawings and threads, or in a cache of up to 8 MiB that is emptied when the callback returns (pass
-  `null`). That cache counts against
-  [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes): a mask that
-  does not fit is not kept. The pixels are the same whatever the cache holds.
-- Both [FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) overloads that draw at a point use
-  the masks. A text that is turned or skewed, a text on a path and a text with subpixel rendering are filled as one
-  shape, as outside the callback.
-- Prefer the default fill for a few large titles: one short line gains little from masks, unless the cache already holds
-  its glyphs.
+- The origin of each glyph moves to the nearest quarter of a pixel along the line and to the nearest pixel across it: the text is a little less exact, with sharper baselines. Each glyph is drawn over the ones before it, so a translucent text is darker where two glyphs touch.
+- The masks are kept in the [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache) you give, which you can share between drawings and threads, or in a cache of up to 8 MiB that is emptied when the callback returns (pass `null`). That cache counts against [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes): a mask that does not fit is not kept. The pixels are the same whatever the cache holds.
+- Both [FillText](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillText) overloads that draw at a point use the masks. A text that is turned or skewed, a text on a path and a text with subpixel rendering are filled as one shape, as outside the callback.
+- Prefer the default fill for a few large titles: one short line gains little from masks, unless the cache already holds its glyphs.
 
 ## Draw an outline many times
 
-When you have the outlines yourself (glyphs you lay out from another source, the markers of a chart),
-[FillGlyphOutline](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillGlyphOutline) fills a path placed by a
-transformation from its coverage mask, kept in a [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache):
+When you have the outlines yourself (glyphs you lay out from another source, the markers of a chart), [FillGlyphOutline](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillGlyphOutline) fills a path placed by a transformation from its coverage mask, kept in a [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache):
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/TextExamples.cs;region=Imaging_DrawMarkersFromOutlineMasks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -397,13 +356,7 @@ public static void DrawScatterPlot(IReadOnlyList<PointD> points, string outputPa
 
 ![About a hundred and forty small blue diamonds along a wave on white](images/DrawScatterPlot.png)
 
-- The origin of the outline (the translation of the transformation, on the canvas) moves to the nearest quarter of a
-  pixel along each axis, or to the nearest pixel without antialiasing. The pixels are those of
-  [Fill](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.Fill) at the moved origin, so the outline is up to an
-  eighth of a pixel from where an exact fill would draw it.
-- A mask is found again for the same [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath) object, scale,
-  rotation and skew, position in a pixel and antialiasing: keep the path you draw again. A path with the same points
-  but built again is another outline.
-- The outline is filled with the nonzero rule. An outline with an ellipse or an arc, an outline whose mask would be more
-  than 128 by 128 pixels, and an outline drawn under a projective transformation are filled as a shape, where they are.
+- The origin of the outline (the translation of the transformation, on the canvas) moves to the nearest quarter of a pixel along each axis, or to the nearest pixel without antialiasing. The pixels are those of [Fill](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.Fill) at the moved origin, so the outline is up to an eighth of a pixel from where an exact fill would draw it.
+- A mask is found again for the same [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath) object, scale, rotation and skew, position in a pixel and antialiasing: keep the path you draw again. A path with the same points but built again is another outline.
+- The outline is filled with the nonzero rule. An outline with an ellipse or an arc, an outline whose mask would be more than 128 by 128 pixels, and an outline drawn under a projective transformation are filled as a shape, where they are.
 - The entries of the cache hold their outline: its coordinates count in the bytes of the entry.

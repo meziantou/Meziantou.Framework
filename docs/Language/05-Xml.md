@@ -3,16 +3,13 @@ title: XML
 description: Parse XML into a lossless tree, find nodes with XPath, edit attributes and elements, format a document, and read its diagnostics.
 ---
 
-`Meziantou.Framework.Language.Xml` parses XML into a tree that keeps every character, attribute quotes included, so you
-can change a version in a `.csproj` or a `.nuspec` and keep the rest of the file as it is. It finds nodes with XPath, and
-formats a document on request.
+`Meziantou.Framework.Language.Xml` parses XML into a tree that keeps every character, attribute quotes included, so you can change a version in a `.csproj` or a `.nuspec` and keep the rest of the file as it is. It finds nodes with XPath, and formats a document on request.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Language.Xml" />
 
 ## Parse, find and edit
 
-[XmlSyntaxTree.ParseText](cref:Meziantou.Framework.Language.Xml.XmlSyntaxTree.ParseText) reads a string. [ReplaceNode](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.ReplaceNode) with an XPath expression finds a node and replaces it with what
-your function returns:
+[XmlSyntaxTree.ParseText](cref:Meziantou.Framework.Language.Xml.XmlSyntaxTree.ParseText) reads a string. [ReplaceNode](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.ReplaceNode) with an XPath expression finds a node and replaces it with what your function returns:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Overview;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,8 +31,7 @@ Assert.Equal("<root><item version='2.0.0' /></root>", updated.ToFullString());
 
 ## The shape of a tree
 
-An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) holds its top-level nodes in [Nodes](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.Nodes). A node of a document or of the content of an element is one
-of:
+An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) holds its top-level nodes in [Nodes](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.Nodes). A node of a document or of the content of an element is one of:
 
 | Node | Is |
 | --- | --- |
@@ -46,8 +42,7 @@ of:
 | [XmlDeclarationSyntax](cref:Meziantou.Framework.Language.Xml.XmlDeclarationSyntax), [XmlDocumentTypeSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentTypeSyntax) | `<?xml … ?>`, `<!DOCTYPE …>` |
 | [XmlSkippedTextSyntax](cref:Meziantou.Framework.Language.Xml.XmlSkippedTextSyntax) | Text the parser could not use |
 
-`<item/>` and `<item></item>` are different node types. Both have `Name`, `Attributes` and `GetAttribute(name)`. Every
-character is a token, including `<`, `/>`, `=` and the quotes of an attribute value:
+`<item/>` and `<item></item>` are different node types. Both have `Name`, `Attributes` and `GetAttribute(name)`. Every character is a token, including `<`, `/>`, `=` and the quotes of an attribute value:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Tokens;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,8 +57,7 @@ Assert.Equal("1.0.0", attribute.Value);
 
 ## Whitespace and text
 
-Inside a tag, whitespace is trivia. Between tags, it is text: an [XmlTextSyntax](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax) in the content of the element, because
-it is character data an application may read:
+Inside a tag, whitespace is trivia. Between tags, it is text: an [XmlTextSyntax](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax) in the content of the element, because it is character data an application may read:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Trivia;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -80,10 +74,7 @@ Assert.Equal("\n  ", ((XmlTextSyntax)root.Content[0]).Text);
 
 ## Values
 
-The tree keeps the text as written, references included. [XmlAttributeSyntax.Value](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.Value) and [XmlTextSyntax.Value](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax.Value) are what
-an XML processor reads: character references and the five predefined entities are resolved, line breaks become `\n`, and
-an attribute value turns each tab and line break into a space. Other entities are left as written, since resolving them
-means reading the DTD.
+The tree keeps the text as written, references included. [XmlAttributeSyntax.Value](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.Value) and [XmlTextSyntax.Value](cref:Meziantou.Framework.Language.Xml.XmlTextSyntax.Value) are what an XML processor reads: character references and the five predefined entities are resolved, line breaks become `\n`, and an attribute value turns each tab and line break into a space. Other entities are left as written, since resolving them means reading the DTD.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Values;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,8 +93,7 @@ Assert.Equal("<note title='Tom &amp; Jerry&apos;s'>1 &lt; 2</note>", updated.ToF
 ```
 <!-- endref -->
 
-[WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) escapes what XML requires, and writes a tab or a line break as a character reference, so the value it sets
-is the value read back.
+[WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) escapes what XML requires, and writes a tab or a line break as a character reference, so the value it sets is the value read back.
 
 ## Find nodes with XPath
 
@@ -146,13 +136,11 @@ Assert.Equal("1.0.0", ((XmlAttributeSyntax)version!).Value);
 ```
 <!-- endref -->
 
-[SelectNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectNodes) and [SelectSingleNode](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSingleNode) return `XPathNavigator`s instead, and [CreateNavigator()](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.CreateNavigator) returns a navigator over
-a node. An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) is an `IXPathNavigable`, so it can be passed to the .NET APIs that take one.
+[SelectNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectNodes) and [SelectSingleNode](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSingleNode) return `XPathNavigator`s instead, and [CreateNavigator()](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.CreateNavigator) returns a navigator over a node. An [XmlDocumentSyntax](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax) is an `IXPathNavigable`, so it can be passed to the .NET APIs that take one.
 
 ## Edit a document
 
-Every node has a `With…` method for each of its parts: [XmlAttributeSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) and [WithName](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithName),
-[XmlElementSyntax.WithInnerText](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithInnerText), [WithName](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithName) and [WithContent](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithContent), and so on. `SyntaxFactory` builds new nodes:
+Every node has a `With…` method for each of its parts: [XmlAttributeSyntax.WithValue](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithValue) and [WithName](cref:Meziantou.Framework.Language.Xml.XmlAttributeSyntax.WithName), [XmlElementSyntax.WithInnerText](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithInnerText), [WithName](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithName) and [WithContent](cref:Meziantou.Framework.Language.Xml.XmlElementSyntax.WithContent), and so on. `SyntaxFactory` builds new nodes:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=SyntaxFactory_XmlDocument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -162,17 +150,11 @@ Assert.Equal("<package version=\"1.0.0\" />", document.ToFullString());
 ```
 <!-- endref -->
 
-A replacement does not take the trivia of the node it replaces: use [WithTriviaFrom](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.WithTriviaFrom) to keep it. See
-[Editing trees](03-Concepts/06-EditingTrees.md).
+A replacement does not take the trivia of the node it replaces: use [WithTriviaFrom](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.WithTriviaFrom) to keep it. See [Editing trees](03-Concepts/06-EditingTrees.md).
 
 ## Format a document
 
-[Formatter.Format](cref:Meziantou.Framework.Language.Xml.Formatter.Format) lays a document out again: each element whose content is only elements, comments and processing
-instructions gets each child on its own line, indented one level deeper. It is the only API of these packages that
-reformats, and it never changes text: an element that contains text or CDATA, and the elements under
-`xml:space="preserve"`, are kept as they are. Like an XML processor, it writes each line break of the document (`\r\n`,
-`\r` or `\n`) as `\n`, in the internal subset of the document type too, while a carriage return written as a character
-reference (`&#xD;`) stays one.
+[Formatter.Format](cref:Meziantou.Framework.Language.Xml.Formatter.Format) lays a document out again: each element whose content is only elements, comments and processing instructions gets each child on its own line, indented one level deeper. It is the only API of these packages that reformats, and it never changes text: an element that contains text or CDATA, and the elements under `xml:space="preserve"`, are kept as they are. Like an XML processor, it writes each line break of the document (`\r\n`, `\r` or `\n`) as `\n`, in the internal subset of the document type too, while a carriage return written as a character reference (`&#xD;`) stays one.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=Formatter_Format;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -204,10 +186,7 @@ Assert.Equal("<root>\r\n    <item id = \"1\" />\r\n</root>", formatted.ToFullStr
 | [SpaceBeforeSelfClosingSlash](cref:Meziantou.Framework.Language.Xml.XmlFormattingOptions.SpaceBeforeSelfClosingSlash) | `true` | Whether a self-closing tag ends with ` />` rather than `/>` |
 | [MaxDepth](cref:Meziantou.Framework.Language.Xml.XmlFormattingOptions.MaxDepth) | 64 | The number of nested element levels laid out |
 
-The root element is at depth 1. An element deeper than [MaxDepth](cref:Meziantou.Framework.Language.Xml.XmlFormattingOptions.MaxDepth) still starts on its own line, but its
-whitespace is kept as it is, like the content of an element that contains text. The limit bounds the indentation, so
-a deeply nested document does not produce an output much larger than itself. A value less than 1 throws an
-`ArgumentOutOfRangeException`.
+The root element is at depth 1. An element deeper than [MaxDepth](cref:Meziantou.Framework.Language.Xml.XmlFormattingOptions.MaxDepth) still starts on its own line, but its whitespace is kept as it is, like the content of an element that contains text. The limit bounds the indentation, so a deeply nested document does not produce an output much larger than itself. A value less than 1 throws an `ArgumentOutOfRangeException`.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlFormattingOptions_MaxDepth;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -221,8 +200,7 @@ Assert.Equal("<root>\n  <a>\n    <b><c /></b>\n  </a>\n  <d>\n    <e />\n  </d>\
 
 ## Diagnostics
 
-The checks are those of a non-validating XML processor: the well-formedness constraints of XML 1.0 (Fifth Edition) and of
-Namespaces in XML 1.0. Any `1.x` version is accepted. The parser does not validate a document against a DTD or a schema.
+The checks are those of a non-validating XML processor: the well-formedness constraints of XML 1.0 (Fifth Edition) and of Namespaces in XML 1.0. Any `1.x` version is accepted. The parser does not validate a document against a DTD or a schema.
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxTree_Diagnostics;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -258,26 +236,22 @@ Assert.Equal(["XML0001 (1,2): Missing end tag for 'item'."], messages);
 | `XML0017` | A namespace error: an undeclared prefix, a name that is not a qualified name, or a reserved prefix misused |
 | `XML0018` | A malformed document type declaration |
 
-An entity reference counts as declared when the internal subset declares it, or when the document has an external subset
-or a parameter entity reference, which could declare it where the parser cannot see.
+An entity reference counts as declared when the internal subset declares it, or when the document has an external subset or a parameter entity reference, which could declare it where the parser cannot see.
 
 ### Mistakes
 
 The parser keeps the shape the author most likely meant, so one mistake gives one diagnostic:
 
-- An end tag that matches an element further up closes the elements left open in between, each reported as missing its
-  end tag. An end tag that matches no open element is kept as [XmlSkippedTextSyntax](cref:Meziantou.Framework.Language.Xml.XmlSkippedTextSyntax).
+- An end tag that matches an element further up closes the elements left open in between, each reported as missing its end tag. An end tag that matches no open element is kept as [XmlSkippedTextSyntax](cref:Meziantou.Framework.Language.Xml.XmlSkippedTextSyntax).
 - A start tag without its `>` still opens its element, with a missing [GreaterThanToken](cref:Meziantou.Framework.Language.Xml.XmlElementStartTagSyntax.GreaterThanToken).
-- Text a tag cannot use, as in `<a @ b="1">`, is kept as skipped text trivia, and the rest of the attributes are read as
-  usual.
+- Text a tag cannot use, as in `<a @ b="1">`, is kept as skipped text trivia, and the rest of the attributes are read as usual.
 - An attribute value that meets what looks like the next tag before its closing quote stops there.
 - A `<` that starts no markup, as in `a < b`, is skipped on its own.
 - An unterminated XML declaration, document type declaration, or end tag stops at the next `<`.
 
 ## Walk a tree
 
-[XmlSyntaxWalker](cref:Meziantou.Framework.Language.Xml.XmlSyntaxWalker), [XmlSyntaxVisitor](cref:Meziantou.Framework.Language.Xml.XmlSyntaxVisitor) and [XmlSyntaxRewriter](cref:Meziantou.Framework.Language.Xml.XmlSyntaxRewriter) have a method per node type, such as `VisitElement` and
-`VisitAttribute`. `VisitElement` is not called for an [XmlEmptyElementSyntax](cref:Meziantou.Framework.Language.Xml.XmlEmptyElementSyntax), which has `VisitEmptyElement`:
+[XmlSyntaxWalker](cref:Meziantou.Framework.Language.Xml.XmlSyntaxWalker), [XmlSyntaxVisitor](cref:Meziantou.Framework.Language.Xml.XmlSyntaxVisitor) and [XmlSyntaxRewriter](cref:Meziantou.Framework.Language.Xml.XmlSyntaxRewriter) have a method per node type, such as `VisitElement` and `VisitAttribute`. `VisitElement` is not called for an [XmlEmptyElementSyntax](cref:Meziantou.Framework.Language.Xml.XmlEmptyElementSyntax), which has `VisitEmptyElement`:
 
 <!-- ref:../../tests/Meziantou.Framework.Language.Xml.Tests/XmlSyntaxTreeTests.cs;region=XmlSyntaxVisitor_ElementCounter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -304,7 +278,4 @@ Assert.Equal(3, counter.Count);
 ```
 <!-- endref -->
 
-The parser reads elements nested to any depth. [XmlSyntaxWalker](cref:Meziantou.Framework.Language.Xml.XmlSyntaxWalker) and [XmlSyntaxRewriter](cref:Meziantou.Framework.Language.Xml.XmlSyntaxRewriter) go one call deeper for each
-level, so on a document nested deeper than the stack can hold they throw an `InsufficientExecutionStackException`, which
-can be caught, rather than end the process with a stack overflow. XPath keeps its own stack:
-[SelectSyntaxNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSyntaxNodes) and [ReplaceNode](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.ReplaceNode) work at any depth.
+The parser reads elements nested to any depth. [XmlSyntaxWalker](cref:Meziantou.Framework.Language.Xml.XmlSyntaxWalker) and [XmlSyntaxRewriter](cref:Meziantou.Framework.Language.Xml.XmlSyntaxRewriter) go one call deeper for each level, so on a document nested deeper than the stack can hold they throw an `InsufficientExecutionStackException`, which can be caught, rather than end the process with a stack overflow. XPath keeps its own stack: [SelectSyntaxNodes](cref:Meziantou.Framework.Language.Xml.XmlSyntaxNode.SelectSyntaxNodes) and [ReplaceNode](cref:Meziantou.Framework.Language.Xml.XmlDocumentSyntax.ReplaceNode) work at any depth.

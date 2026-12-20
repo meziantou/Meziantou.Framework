@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.EmbeddedConstantsGenerator` package to the project 
 
 <InstallNuGetPackage Id="Meziantou.Framework.EmbeddedConstantsGenerator" />
 
-The package contains an MSBuild task and the targets that run it. It is a development dependency: it adds nothing to
-the compiled assembly except the generated class, and the projects that reference yours do not get it.
+The package contains an MSBuild task and the targets that run it. It is a development dependency: it adds nothing to the compiled assembly except the generated class, and the projects that reference yours do not get it.
 
 ## List the files
 
@@ -35,9 +34,7 @@ Add an `EmbeddedConstant` item for each file, with its `Kind`:
 | `Binary` | A `ReadOnlySpan<byte>` property named `<Name>Bytes`. |
 | `Both` | Both members. |
 
-`<Name>` is the file name without its extension, in PascalCase (`hello.txt` gives `HelloText`), or the value of the
-`Name` metadata when it is set (`ConfigJson`). The two properties are optional: without them, the class is
-`EmbeddedConstants` in the root namespace of the project. See [Configuration](03-Configuration.md).
+`<Name>` is the file name without its extension, in PascalCase (`hello.txt` gives `HelloText`), or the value of the `Name` metadata when it is set (`ConfigJson`). The two properties are optional: without them, the class is `EmbeddedConstants` in the root namespace of the project. See [Configuration](03-Configuration.md).
 
 ## Build and use the members
 
@@ -62,13 +59,11 @@ public static class Assets
 ```
 <!-- endref -->
 
-`LogoBytes` returns a `ReadOnlySpan<byte>` over data stored in the assembly: reading it does not allocate. Call
-`ToArray()` only when an API needs a `byte[]`.
+`LogoBytes` returns a `ReadOnlySpan<byte>` over data stored in the assembly: reading it does not allocate. Call `ToArray()` only when an API needs a `byte[]`.
 
 ## What is generated
 
-For the files above (`hello.txt` contains `Hello, "World"!`, `logo.bin` 4 bytes and `config.json` a small JSON
-object), the build writes this file to the `obj` folder:
+For the files above (`hello.txt` contains `Hello, "World"!`, `logo.bin` 4 bytes and `config.json` a small JSON object), the build writes this file to the `obj` folder:
 
 <!-- ref:../../tests/Meziantou.Framework.EmbeddedConstantsGenerator.Tests/EmbeddedConstantsGeneratorTests.cs;region=EmbeddedConstants_GeneratedCode;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,6 +98,5 @@ internal static partial class EmbeddedFiles
 
 ## Next steps
 
-- [Configuration](03-Configuration.md): rename the class and the members, make them `public`, or write the file
-  somewhere else.
+- [Configuration](03-Configuration.md): rename the class and the members, make them `public`, or write the file somewhere else.
 - [Errors](04-Errors.md): what to do when the build fails with an `MFECG` error.

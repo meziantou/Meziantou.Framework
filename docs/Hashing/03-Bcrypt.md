@@ -3,9 +3,7 @@ title: BCrypt
 description: Hash and verify passwords with BCrypt, choose the work factor, and upgrade existing hashes.
 ---
 
-BCrypt hashes passwords so that they can be stored: checking a password is fast enough for a sign-in, but slow enough to
-make guessing passwords from a stolen database expensive. A BCrypt hash is a string such as `$2b$12$...` that contains
-everything needed to verify a password: the revision (`2b`), the work factor (`12`), the salt and the hash.
+BCrypt hashes passwords so that they can be stored: checking a password is fast enough for a sign-in, but slow enough to make guessing passwords from a stolen database expensive. A BCrypt hash is a string such as `$2b$12$...` that contains everything needed to verify a password: the revision (`2b`), the work factor (`12`), the salt and the hash.
 
 ## Hash and verify a password
 
@@ -23,10 +21,7 @@ Assert.True(ok);
 
 ## Choose the work factor
 
-The work factor (the cost) is a power of two: each increment doubles the time it takes to hash and to verify a
-password. It ranges from [Bcrypt.MinWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.MinWorkFactor) (4) to [Bcrypt.MaxWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.MaxWorkFactor) (31), and the default is
-[Bcrypt.DefaultWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.DefaultWorkFactor) (11). Choose the highest value your servers can afford for each sign-in, and raise it as
-hardware gets faster.
+The work factor (the cost) is a power of two: each increment doubles the time it takes to hash and to verify a password. It ranges from [Bcrypt.MinWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.MinWorkFactor) (4) to [Bcrypt.MaxWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.MaxWorkFactor) (31), and the default is [Bcrypt.DefaultWorkFactor](cref:Meziantou.Framework.Hashing.Bcrypt.DefaultWorkFactor) (11). Choose the highest value your servers can afford for each sign-in, and raise it as hardware gets faster.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_RevisionAndWorkFactor;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,15 +35,11 @@ Assert.True(shouldRehash);
 ```
 <!-- endref -->
 
-[NeedsRehash](cref:Meziantou.Framework.Hashing.Bcrypt.NeedsRehash) returns `true` when a hash was created with another work factor or another revision than the ones you
-pass.
+[NeedsRehash](cref:Meziantou.Framework.Hashing.Bcrypt.NeedsRehash) returns `true` when a hash was created with another work factor or another revision than the ones you pass.
 
 ## Verify hashes from another source
 
-[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) computes the work factor written in the hash. A hash with a work factor of 31 takes hours to verify, so a
-party that can write the stored hashes, such as a tenant importing user records, can exhaust the CPU of the server that
-verifies them. Pass the highest work factor you are willing to compute: a hash above it is rejected without being
-computed.
+[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) computes the work factor written in the hash. A hash with a work factor of 31 takes hours to verify, so a party that can write the stored hashes, such as a tenant importing user records, can exhaust the CPU of the server that verifies them. Pass the highest work factor you are willing to compute: a hash above it is rejected without being computed.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_VerifyUntrustedHash;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -61,13 +52,11 @@ Assert.False(ok);
 ```
 <!-- endref -->
 
-[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false` for such a hash, like for a hash that is not valid. Use
-[ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find the hashes that exceed the limit.
+[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false` for such a hash, like for a hash that is not valid. Use [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find the hashes that exceed the limit.
 
 ## Upgrade the stored hashes
 
-A hash cannot be converted to a new work factor: the password is needed. The only moment the application knows the
-password is when the user signs in, so upgrade the hash then:
+A hash cannot be converted to a new work factor: the password is needed. The only moment the application knows the password is when the user signs in, so upgrade the hash then:
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_RehashOnLogin;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,8 +77,7 @@ Assert.Equal(12, Bcrypt.ParseHash(storedHash).WorkFactor);
 ```
 <!-- endref -->
 
-To find the hashes that use an old revision or a low work factor, read them with [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash), or [TryParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.TryParseHash) for
-values that may not be BCrypt hashes:
+To find the hashes that use an old revision or a low work factor, read them with [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash), or [TryParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.TryParseHash) for values that may not be BCrypt hashes:
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_ParseHash;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,14 +105,11 @@ Assert.False(Bcrypt.TryParseHash("not a hash", out _));
 | [Revision2Y](cref:Meziantou.Framework.Hashing.BcryptVersion.Revision2Y) | `$2y$` | Hashed and verified; identical to `$2b$` |
 | [Revision2X](cref:Meziantou.Framework.Hashing.BcryptVersion.Revision2X) | `$2x$` | Read by [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) only |
 
-`$2x$` exists only to reproduce a sign-extension bug of an old implementation, which this library does not emulate.
-Hashing or verifying a `$2x$` hash throws a `NotSupportedException` rather than silently mis-verifying the passwords that
-contain non-ASCII characters. Use [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find those hashes, and ask the users to reset their password.
+`$2x$` exists only to reproduce a sign-extension bug of an old implementation, which this library does not emulate. Hashing or verifying a `$2x$` hash throws a `NotSupportedException` rather than silently mis-verifying the passwords that contain non-ASCII characters. Use [ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find those hashes, and ask the users to reset their password.
 
 ## Generate the salt yourself
 
-`HashPassword(password, salt)` hashes with a salt you provide, which makes the result reproducible. Generate the salt
-with [GenerateSalt](cref:Meziantou.Framework.Hashing.Bcrypt.GenerateSalt): it contains the revision and the work factor.
+`HashPassword(password, salt)` hashes with a salt you provide, which makes the result reproducible. Generate the salt with [GenerateSalt](cref:Meziantou.Framework.Hashing.Bcrypt.GenerateSalt): it contains the revision and the work factor.
 
 <!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_GenerateSalt;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -143,9 +128,6 @@ Assert.True(Bcrypt.Verify("my password", hash));
 
 ## Password length
 
-BCrypt processes the password as UTF-8 and only uses its first 72 bytes ([Bcrypt.MaxPasswordLengthInBytes](cref:Meziantou.Framework.Hashing.Bcrypt.MaxPasswordLengthInBytes)). Two
-passwords that share their first 72 bytes verify against the same hash. A character outside ASCII takes 2 to 4 bytes,
-so the limit can be reached with fewer than 72 characters.
+BCrypt processes the password as UTF-8 and only uses its first 72 bytes ([Bcrypt.MaxPasswordLengthInBytes](cref:Meziantou.Framework.Hashing.Bcrypt.MaxPasswordLengthInBytes)). Two passwords that share their first 72 bytes verify against the same hash. A character outside ASCII takes 2 to 4 bytes, so the limit can be reached with fewer than 72 characters.
 
-A password that contains an unpaired surrogate cannot be encoded as UTF-8: [HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) throws an
-`ArgumentException`, and [Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false`.
+A password that contains an unpaired surrogate cannot be encoded as UTF-8: [HashPassword](cref:Meziantou.Framework.Hashing.Bcrypt.HashPassword) throws an `ArgumentException`, and [Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false`.

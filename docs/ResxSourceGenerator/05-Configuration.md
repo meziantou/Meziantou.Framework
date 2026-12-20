@@ -17,8 +17,7 @@ description: Choose the namespace, class name, resource name and visibility of t
 </PropertyGroup>
 ```
 
-By default, the namespace is the root namespace of the project followed by the folders of the file: `Resources/Errors.resx`
-is in `<RootNamespace>.Resources`. Any visibility other than `public`, whatever its case, gives `internal` classes.
+By default, the namespace is the root namespace of the project followed by the folders of the file: `Resources/Errors.resx` is in `<RootNamespace>.Resources`. Any visibility other than `public`, whatever its case, gives `internal` classes.
 
 ## Per-file metadata
 
@@ -44,16 +43,10 @@ Set metadata on the `AdditionalFiles` item of a file to configure it alone. Meta
 | `GenerateResourcesType` | `true` | `false` to not generate the resource class. |
 | `GenerateKeyNamesType` | `true` | `false` to not generate the names class. |
 
-Use `Update` to change an item that a wildcard already includes, as above, or `Include` to add a single file with its
-metadata.
+Use `Update` to change an item that a wildcard already includes, as above, or `Include` to add a single file with its metadata.
 
-The localized files of a resource (`Errors.fr.resx`...) share the classes of the neutral file, so their metadata must be
-the same as the neutral file, or not set. Different values are reported by
-[MFRG0004](06-Diagnostics.md#mfrg0004-inconsistent-properties) and the classes of the resource are not generated.
+The localized files of a resource (`Errors.fr.resx`...) share the classes of the neutral file, so their metadata must be the same as the neutral file, or not set. Different values are reported by [MFRG0004](06-Diagnostics.md#mfrg0004-inconsistent-properties) and the classes of the resource are not generated.
 
 ## Resource name
 
-The `ResourceManager` needs the name under which MSBuild embeds the `.resx` file: the root namespace, the folders and the
-file name, such as `MyApp.Resources.Errors`. The package reads the name that MSBuild computes for the `EmbeddedResource`
-item of the file, so you rarely need `ResourceName`. Set it when the resources are embedded under another name, for
-instance with a `LogicalName`: reading a resource then throws a `MissingManifestResourceException`.
+The `ResourceManager` needs the name under which MSBuild embeds the `.resx` file: the root namespace, the folders and the file name, such as `MyApp.Resources.Errors`. The package reads the name that MSBuild computes for the `EmbeddedResource` item of the file, so you rarely need `ResourceName`. Set it when the resources are embedded under another name, for instance with a `LogicalName`: reading a resource then throws a `MissingManifestResourceException`.

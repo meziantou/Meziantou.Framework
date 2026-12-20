@@ -5,8 +5,7 @@ description: Read the pattern and the owners of each entry, find the owners of a
 
 ## Read the owners of an entry
 
-Each owner is a [CodeOwner](cref:Meziantou.Framework.CodeOwners.CodeOwner): its [Type](cref:Meziantou.Framework.CodeOwners.CodeOwner.Type) says how it is written, and its [Name](cref:Meziantou.Framework.CodeOwners.CodeOwner.Name) is the identifier without the leading
-`@`:
+Each owner is a [CodeOwner](cref:Meziantou.Framework.CodeOwners.CodeOwner): its [Type](cref:Meziantou.Framework.CodeOwners.CodeOwner.Type) says how it is written, and its [Name](cref:Meziantou.Framework.CodeOwners.CodeOwner.Name) is the identifier without the leading `@`:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_Parse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -25,13 +24,11 @@ Assert.Equal("docs@example.com", file.Entries[0].Owners[1].Name);
 | [EmailAddress](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.EmailAddress) | `user@example.com` | `user@example.com` |
 | [Role](cref:Meziantou.Framework.CodeOwners.CodeOwnerType.Role) | `@@developer`, `@@maintainer`, `@@owner` (GitLab only) | `developer`, `maintainer`, `owner` |
 
-The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither
-a username nor an email address makes the file invalid. See [Handling errors](05-HandlingErrors.md).
+The parser does not check that a user, a team or an address exists: it only checks the syntax. A token that is neither a username nor an email address makes the file invalid. See [Handling errors](05-HandlingErrors.md).
 
 ## Find the owners of a path
 
-Entries are in the order of the file, and CODEOWNERS resolution is last-match-wins: a path is owned by the last entry
-whose pattern matches it. [GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of a path, and [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) the entries that own it:
+Entries are in the order of the file, and CODEOWNERS resolution is last-match-wins: a path is owned by the last entry whose pattern matches it. [GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns the owners of a path, and [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) the entries that own it:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_LastMatchWins;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -51,17 +48,13 @@ Assert.Empty(file.GetOwners("CHANGELOG.md"));
 ```
 <!-- endref -->
 
-- The path is the path of a file, relative to the root of the repository, with `/` as the separator. A leading `/` is
-  ignored, and the comparison is case-sensitive.
-- The patterns are matched with the rules of the dialect the file was parsed with. With GitLab, a path can have an owning
-  entry in each section. See [Matching paths](06-MatchingPaths.md).
-- [GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns an empty list both when no entry matches the path and when the matching entry leaves it unowned. Use
-  [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) to tell them apart.
+- The path is the path of a file, relative to the root of the repository, with `/` as the separator. A leading `/` is ignored, and the comparison is case-sensitive.
+- The patterns are matched with the rules of the dialect the file was parsed with. With GitLab, a path can have an owning entry in each section. See [Matching paths](06-MatchingPaths.md).
+- [GetOwners](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.GetOwners) returns an empty list both when no entry matches the path and when the matching entry leaves it unowned. Use [FindEntries](cref:Meziantou.Framework.CodeOwners.CodeOwnersFile.FindEntries) to tell them apart.
 
 ## Patterns without owners
 
-An entry without owners has an empty [Owners](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Owners) list: the entry explicitly leaves its pattern unowned. As resolution is
-last-match-wins, the paths it matches have no owners, even when a previous entry matches them too:
+An entry without owners has an empty [Owners](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Owners) list: the entry explicitly leaves its pattern unowned. As resolution is last-match-wins, the paths it matches have no owners, even when a previous entry matches them too:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_UnownedPattern;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,13 +70,11 @@ Assert.Empty(generated.Owners);
 <!-- endref -->
 
 - A line that starts with `#` is a comment. A `#` after the pattern starts a comment too.
-- In a GitLab section that has default owners, an entry without owners gets the default owners of the section instead.
-  See [Default owners](04-GitLabSections.md#default-owners).
+- In a GitLab section that has default owners, an entry without owners gets the default owners of the section instead. See [Default owners](04-GitLabSections.md#default-owners).
 
 ## Escaped patterns
 
-A backslash escapes the next character of a pattern, so that a pattern can contain a space, start with `#`, or match a
-`*` literally. The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) property holds the pattern without the backslashes:
+A backslash escapes the next character of a pattern, so that a pattern can contain a space, start with `#`, or match a `*` literally. The [Pattern](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.Pattern) property holds the pattern without the backslashes:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_EscapedPattern;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -98,13 +89,11 @@ Assert.Equal("#notes.txt", file.Entries[1].Pattern);
 ```
 <!-- endref -->
 
-A backslash at the end of a line does not join the next line: an entry never spans several lines. Matching uses the
-pattern as written, so `\*.md` only matches a file named `*.md`.
+A backslash at the end of a line does not join the next line: an entry never spans several lines. Matching uses the pattern as written, so `\*.md` only matches a file named `*.md`.
 
 ## Write entries back
 
-`ToString` returns a value as written in a CODEOWNERS file of the dialect it was parsed with. The pattern keeps the
-backslashes it was written with, so the text can be parsed back to an entry that matches the same paths:
+`ToString` returns a value as written in a CODEOWNERS file of the dialect it was parsed with. The pattern keeps the backslashes it was written with, so the text can be parsed back to an entry that matches the same paths:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_ToString;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -123,16 +112,13 @@ Assert.Equal("[Docs][2] @docs-team", entry.Section?.ToString());
 ```
 <!-- endref -->
 
-- [CodeOwnersEntry.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.ToString) returns the pattern, as written in the file, and the owners. The section header is not part of the entry: write
-  [CodeOwnersSection.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection.ToString) on the line before.
+- [CodeOwnersEntry.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry.ToString) returns the pattern, as written in the file, and the owners. The section header is not part of the entry: write [CodeOwnersSection.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection.ToString) on the line before.
 - [CodeOwner.ToString](cref:Meziantou.Framework.CodeOwners.CodeOwner.ToString) returns `@user`, `@@role` or the email address.
 - Comments are not kept, and an entry that got the default owners of its section writes them on its own line.
 
 ## Compare entries
 
-[CodeOwnersEntry](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry), [CodeOwner](cref:Meziantou.Framework.CodeOwners.CodeOwner) and [CodeOwnersSection](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection) have value equality: two entries are equal when they have the
-same pattern, the same owners in the same order, equal sections, and the same dialect. The patterns are compared as
-written in the file, with their backslashes, so equal entries always match the same paths:
+[CodeOwnersEntry](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry), [CodeOwner](cref:Meziantou.Framework.CodeOwners.CodeOwner) and [CodeOwnersSection](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection) have value equality: two entries are equal when they have the same pattern, the same owners in the same order, equal sections, and the same dialect. The patterns are compared as written in the file, with their backslashes, so equal entries always match the same paths:
 
 <!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_CompareEntries;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -151,8 +137,6 @@ Assert.Equal(file.Entries[0], file.Entries[2]);
 <!-- endref -->
 
 - Comments and the spacing between the pattern and the owners are not part of the entry.
-- The dialect is compared because the same pattern can match other paths with the other dialect. See
-  [GitLab](06-MatchingPaths.md#gitlab).
-- The backslashes are compared even when they have no effect: `foo\bar` and `foobar` match the same paths, but are not
-  equal.
+- The dialect is compared because the same pattern can match other paths with the other dialect. See [GitLab](06-MatchingPaths.md#gitlab).
+- The backslashes are compared even when they have no effect: `foo\bar` and `foobar` match the same paths, but are not equal.
 - The `==` and `!=` operators compare the same way.

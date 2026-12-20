@@ -23,12 +23,7 @@ The examples of this documentation omit the `using` directives of these namespac
 
 ## Convert a message
 
-[EmailMessage](cref:Meziantou.Framework.Email.EmailMessage) holds what the formats have in common: the addresses, the
-subject, the dates, the identifiers of the thread, the text, HTML and RTF bodies, the attachments and the embedded
-messages. [FromMapi](cref:Meziantou.Framework.Email.EmailMessage.FromMapi) and
-[FromMime](cref:Meziantou.Framework.Email.EmailMessage.FromMime) create it from an item of an Outlook data file or from a
-MIME message, and [ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) and
-[ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) write it back:
+[EmailMessage](cref:Meziantou.Framework.Email.EmailMessage) holds what the formats have in common: the addresses, the subject, the dates, the identifiers of the thread, the text, HTML and RTF bodies, the attachments and the embedded messages. [FromMapi](cref:Meziantou.Framework.Email.EmailMessage.FromMapi) and [FromMime](cref:Meziantou.Framework.Email.EmailMessage.FromMime) create it from an item of an Outlook data file or from a MIME message, and [ToMime](cref:Meziantou.Framework.Email.EmailMessage.ToMime) and [ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) write it back:
 
 <!-- ref:../../tests/Meziantou.Framework.Email.Tests/EmailMessageTests.cs;region=EmailMessage_Convert;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,26 +41,13 @@ Assert.HasCount(11, email.Attachments);
 ```
 <!-- endref -->
 
-In an Outlook item, the author of a message ([From](cref:Meziantou.Framework.Email.EmailMessage.From)) is the user the
-message is sent on behalf of
-([SentRepresentingName](cref:Meziantou.Framework.Email.Mapi.MapiMessage.SentRepresentingName)), the
-[Sender](cref:Meziantou.Framework.Email.EmailMessage.Sender) is the user who sent it
-([SenderName](cref:Meziantou.Framework.Email.Mapi.MapiMessage.SenderName)), and the
-[ReplyTo](cref:Meziantou.Framework.Email.EmailMessage.ReplyTo) addresses are the
-[ReplyRecipients](cref:Meziantou.Framework.Email.Mapi.MapiMessage.ReplyRecipients). An item that has no
-represented user, or the same user as its sender, has no Sender.
+In an Outlook item, the author of a message ([From](cref:Meziantou.Framework.Email.EmailMessage.From)) is the user the message is sent on behalf of ([SentRepresentingName](cref:Meziantou.Framework.Email.Mapi.MapiMessage.SentRepresentingName)), the [Sender](cref:Meziantou.Framework.Email.EmailMessage.Sender) is the user who sent it ([SenderName](cref:Meziantou.Framework.Email.Mapi.MapiMessage.SenderName)), and the [ReplyTo](cref:Meziantou.Framework.Email.EmailMessage.ReplyTo) addresses are the [ReplyRecipients](cref:Meziantou.Framework.Email.Mapi.MapiMessage.ReplyRecipients). An item that has no represented user, or the same user as its sender, has no Sender.
 
-The other headers of a message are kept in [Headers](cref:Meziantou.Framework.Email.EmailMessage.Headers). What a format
-cannot store is lost when a message is converted to it: a MIME message has no RTF body, and an address without an
-address part (only a name) cannot be written in a MIME header.
+The other headers of a message are kept in [Headers](cref:Meziantou.Framework.Email.EmailMessage.Headers). What a format cannot store is lost when a message is converted to it: a MIME message has no RTF body, and an address without an address part (only a name) cannot be written in a MIME header.
 
 ## Detect the format of a file
 
-[EmailFormatDetector.Detect](cref:Meziantou.Framework.Email.EmailFormatDetector.Detect) returns the
-[format](cref:Meziantou.Framework.Email.EmailFileFormat) of a file, of a stream or of bytes, from their content: the
-signatures of the binary formats (Outlook data files, `.msg`, TNEF, offline address books) and the first lines of the
-text formats (`.eml`, `.emlx`, mbox, Mork, vCard, iCalendar). A folder that has the `cur`, `new` and `tmp` subfolders is
-a Maildir folder.
+[EmailFormatDetector.Detect](cref:Meziantou.Framework.Email.EmailFormatDetector.Detect) returns the [format](cref:Meziantou.Framework.Email.EmailFileFormat) of a file, of a stream or of bytes, from their content: the signatures of the binary formats (Outlook data files, `.msg`, TNEF, offline address books) and the first lines of the text formats (`.eml`, `.emlx`, mbox, Mork, vCard, iCalendar). A folder that has the `cur`, `new` and `tmp` subfolders is a Maildir folder.
 
 The text formats are detected from the first 64 KB of the content, whether it comes from a file, a stream or bytes.
 
@@ -80,7 +62,4 @@ Assert.Equal(EmailFileFormat.Unknown, EmailFormatDetector.Detect("Hello world"u8
 ```
 <!-- endref -->
 
-A compound file is an Outlook item when it has the property stream of an item, so detecting an `.msg` file reads the
-whole file. The other formats are detected from the first 64 KB. An email message is detected from its header fields:
-the content must start with header fields, one of them a usual field of a message (`From`, `Date`, `Subject`,
-`Received`...).
+A compound file is an Outlook item when it has the property stream of an item, so detecting an `.msg` file reads the whole file. The other formats are detected from the first 64 KB. An email message is detected from its header fields: the content must start with header fields, one of them a usual field of a message (`From`, `Date`, `Subject`, `Received`...).

@@ -42,11 +42,9 @@ Assert.Equal(3, counter.Count);
 ```
 <!-- endref -->
 
-By default, a walker visits the nodes only. Pass [SyntaxWalkerDepth.Token](cref:Meziantou.Framework.Language.SyntaxWalkerDepth.Token) or [SyntaxWalkerDepth.Trivia](cref:Meziantou.Framework.Language.SyntaxWalkerDepth.Trivia) to its
-constructor to visit the tokens, or the tokens and their trivia, too, with [VisitToken](cref:Meziantou.Framework.Language.SyntaxWalker.VisitToken) and [VisitTrivia](cref:Meziantou.Framework.Language.SyntaxWalker.VisitTrivia).
+By default, a walker visits the nodes only. Pass [SyntaxWalkerDepth.Token](cref:Meziantou.Framework.Language.SyntaxWalkerDepth.Token) or [SyntaxWalkerDepth.Trivia](cref:Meziantou.Framework.Language.SyntaxWalkerDepth.Trivia) to its constructor to visit the tokens, or the tokens and their trivia, too, with [VisitToken](cref:Meziantou.Framework.Language.SyntaxWalker.VisitToken) and [VisitTrivia](cref:Meziantou.Framework.Language.SyntaxWalker.VisitTrivia).
 
-[SyntaxWalker](cref:Meziantou.Framework.Language.SyntaxWalker), in [Meziantou.Framework.Language](cref:Meziantou.Framework.Language), walks the tree of any language. It has no method per node type: it
-visits nodes, tokens and trivia, which is enough for code shared by several languages:
+[SyntaxWalker](cref:Meziantou.Framework.Language.SyntaxWalker), in [Meziantou.Framework.Language](cref:Meziantou.Framework.Language), walks the tree of any language. It has no method per node type: it visits nodes, tokens and trivia, which is enough for code shared by several languages:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Tests/SyntaxTreeInvariantTests.cs;region=SyntaxWalker_TokenCounter;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -59,13 +57,11 @@ private sealed class TokenCounter() : SyntaxWalker(SyntaxWalkerDepth.Token)
 ```
 <!-- endref -->
 
-When you need a few nodes rather than a full walk, `DescendantNodes().OfType<T>()` is shorter. See
-[Find a node](02-NodesAndTokens.md#find-a-node).
+When you need a few nodes rather than a full walk, `DescendantNodes().OfType<T>()` is shorter. See [Find a node](02-NodesAndTokens.md#find-a-node).
 
 ## Rewrite a tree
 
-A rewriter returns a node from each `Visit…` method. Return a new node to replace the one visited, or call the base
-method to rewrite its children:
+A rewriter returns a node from each `Visit…` method. Return a new node to replace the one visited, or call the base method to rewrite its children:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxRewriter_RenameMembers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,13 +88,10 @@ Assert.Equal("""{ "A": 1, "B": { "C": 2 } }""", rewritten?.ToFullString());
 ```
 <!-- endref -->
 
-A rewriter keeps the nodes it does not change: when nothing below a node changed, the node is returned as it was, with
-its text. `Visit` on the root returns the new root; on a node further down, it rewrites that part only.
+A rewriter keeps the nodes it does not change: when nothing below a node changed, the node is returned as it was, with its text. `Visit` on the root returns the new root; on a node further down, it rewrites that part only.
 
 The `Visit…` methods of a rewriter return `SyntaxNode?`. Cast the result of `Visit` to the type you expect.
 
 ## Visit without recursing
 
-A visitor calls the method that matches the type of a node, and that is all: its [DefaultVisit](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor.DefaultVisit) does nothing. Use it
-when you decide which children to visit, or derive from [JsonSyntaxVisitor\<TResult\>](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor{TResult}) to return a value from each
-method.
+A visitor calls the method that matches the type of a node, and that is all: its [DefaultVisit](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor.DefaultVisit) does nothing. Use it when you decide which children to visit, or derive from [JsonSyntaxVisitor\<TResult\>](cref:Meziantou.Framework.Language.Json.JsonSyntaxVisitor{TResult}) to return a value from each method.

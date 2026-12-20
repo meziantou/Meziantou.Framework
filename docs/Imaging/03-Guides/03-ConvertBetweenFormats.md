@@ -3,9 +3,7 @@ title: Convert between formats
 description: Convert a file or a whole folder to another format, and decide what happens to what the target cannot store.
 ---
 
-Converting an image means loading it and saving it in another format. The library never guesses what to do with what
-the target format cannot store, such as the transparency of a PNG file saved as JPEG: you say it once, with the
-settings of the encoder, and the conversion is exact everywhere else.
+Converting an image means loading it and saving it in another format. The library never guesses what to do with what the target format cannot store, such as the transparency of a PNG file saved as JPEG: you say it once, with the settings of the encoder, and the conversion is exact everywhere else.
 
 ## Convert a file
 
@@ -24,18 +22,12 @@ public static void ConvertFile(string inputPath, string outputPath)
 <!-- endref -->
 
 - [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) detects the format of the input from its content: a PNG file named `photo.jpg` loads as a PNG image.
-- `Save(path)` chooses the encoder from the extension of the output, with its default settings: `.png`, `.apng`,
-  `.gif`, `.jpg`, `.webp`, `.avif`, `.heic`, `.jxl`, `.tif`, `.bmp` and the others listed in
-  [Saving images](../05-LoadingAndSaving/04-SavingImages.md). An unknown extension throws an `ArgumentException`.
-- The image is checked against the format before anything is written. When the output would lose something, [Save](cref:Meziantou.Framework.Imaging.Image.Save)
-  throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) and no file is created.
+- `Save(path)` chooses the encoder from the extension of the output, with its default settings: `.png`, `.apng`, `.gif`, `.jpg`, `.webp`, `.avif`, `.heic`, `.jxl`, `.tif`, `.bmp` and the others listed in [Saving images](../05-LoadingAndSaving/04-SavingImages.md). An unknown extension throws an `ArgumentException`.
+- The image is checked against the format before anything is written. When the output would lose something, [Save](cref:Meziantou.Framework.Imaging.Image.Save) throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) and no file is created.
 
 ## Choose the encoder and its settings
 
-Pass an encoder to [Save](cref:Meziantou.Framework.Imaging.Image.Save) to choose the format and its settings, whatever the extension. The encoders are in the
-[Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespace: [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder), [PngEncoder](cref:Meziantou.Framework.Imaging.Formats.PngEncoder), [WebPEncoder](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder), [GifEncoder](cref:Meziantou.Framework.Imaging.Formats.GifEncoder),
-[AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder), [HeicEncoder](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder) and one per format. An encoder is also the only way to save to a stream, which has no
-extension.
+Pass an encoder to [Save](cref:Meziantou.Framework.Imaging.Image.Save) to choose the format and its settings, whatever the extension. The encoders are in the [Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespace: [JpegEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder), [PngEncoder](cref:Meziantou.Framework.Imaging.Formats.PngEncoder), [WebPEncoder](cref:Meziantou.Framework.Imaging.Formats.WebPEncoder), [GifEncoder](cref:Meziantou.Framework.Imaging.Formats.GifEncoder), [AvifEncoder](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder), [HeicEncoder](cref:Meziantou.Framework.Imaging.Formats.HeicEncoder) and one per format. An encoder is also the only way to save to a stream, which has no extension.
 
 The default encoder of an extension is not always what you want:
 
@@ -47,8 +39,7 @@ The default encoder of an extension is not always what you want:
 
 ## Decide what the target cannot store
 
-The target format may lack something that the image has. Each case has its own setting, so that a loss is always a
-choice:
+The target format may lack something that the image has. Each case has its own setting, so that a loss is always a choice:
 
 | The image has | Formats that cannot store it | Setting |
 | --- | --- | --- |
@@ -78,16 +69,11 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
 ```
 <!-- endref -->
 
-[MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) and [Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) may drop the orientation and the color profile, which change how the
-pixels look: a photo can turn sideways or lose its colors. Apply them to the pixels before saving with [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) and
-[ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile) (see [Strip or edit metadata](08-StripOrEditMetadata.md)). The metadata that each format stores is
-listed in [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
+[MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) and [Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) may drop the orientation and the color profile, which change how the pixels look: a photo can turn sideways or lose its colors. Apply them to the pixels before saving with [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) and [ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile) (see [Strip or edit metadata](08-StripOrEditMetadata.md)). The metadata that each format stores is listed in [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
 
 ## Change the pixel format
 
-Some conversions change the pixels themselves, not only the file: a grayscale copy, or the removal of the alpha channel.
-[CloneAs\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.CloneAs) converts to another pixel format, and its [PixelConversionOptions](cref:Meziantou.Framework.Imaging.PixelConversionOptions) say how to remove alpha and what to
-do with a color profile that cannot describe the new pixels:
+Some conversions change the pixels themselves, not only the file: a grayscale copy, or the removal of the alpha channel. [CloneAs\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.CloneAs) converts to another pixel format, and its [PixelConversionOptions](cref:Meziantou.Framework.Imaging.PixelConversionOptions) say how to remove alpha and what to do with a color profile that cannot describe the new pixels:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ConvertPrecision;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,8 +91,7 @@ public static void ConvertToGray16(string inputPath, string outputPath)
 ```
 <!-- endref -->
 
-[Gray16](cref:Meziantou.Framework.Imaging.Gray16) keeps the 16-bit precision of the source, and PNG stores it as it is. See
-[Pixel formats](../04-Concepts/05-PixelFormats.md).
+[Gray16](cref:Meziantou.Framework.Imaging.Gray16) keeps the 16-bit precision of the source, and PNG stores it as it is. See [Pixel formats](../04-Concepts/05-PixelFormats.md).
 
 ## Convert a whole folder
 
@@ -156,14 +141,9 @@ public static IReadOnlyList<string> ConvertFolderToJpeg(string inputDirectory, s
 ```
 <!-- endref -->
 
-- `FrameLimit = 1` stops decoding after the first frame of an animation: the rest of the file is not read. The image
-  keeps its animation settings, so `Animation = null` makes it a still image, after [RemovePosterFrame](cref:Meziantou.Framework.Imaging.Image.RemovePosterFrame) removes the
-  default image of an APNG file, if any.
-- [CmykConversionOptions.Default](cref:Meziantou.Framework.Imaging.CmykConversionOptions.Default) converts the CMYK JPEG files of print workflows to sRGB. Without it, they throw an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The other images are not affected.
-- [ImageException](cref:Meziantou.Framework.Imaging.ImageException) is the base class of the content errors: an unknown format, a corrupted file, an unsupported feature
-  and an exceeded resource limit. I/O errors are not caught: they are not a problem of the file.
+- `FrameLimit = 1` stops decoding after the first frame of an animation: the rest of the file is not read. The image keeps its animation settings, so `Animation = null` makes it a still image, after [RemovePosterFrame](cref:Meziantou.Framework.Imaging.Image.RemovePosterFrame) removes the default image of an APNG file, if any.
+- [CmykConversionOptions.Default](cref:Meziantou.Framework.Imaging.CmykConversionOptions.Default) converts the CMYK JPEG files of print workflows to sRGB. Without it, they throw an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The other images are not affected.
+- [ImageException](cref:Meziantou.Framework.Imaging.ImageException) is the base class of the content errors: an unknown format, a corrupted file, an unsupported feature and an exceeded resource limit. I/O errors are not caught: they are not a problem of the file.
 - A failed save leaves nothing behind: a path output is written to a temporary file, renamed only when it is complete.
 
-The files are converted one after the other. Images are independent, so you can convert several in parallel, one image
-per thread.
+The files are converted one after the other. Images are independent, so you can convert several in parallel, one image per thread.

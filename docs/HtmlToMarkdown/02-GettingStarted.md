@@ -27,8 +27,7 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The blocks are separated by an empty line, and the result has no leading or trailing line break. An empty fragment, or
-one that holds only whitespace, gives an empty string.
+The blocks are separated by an empty line, and the result has no leading or trailing line break. An empty fragment, or one that holds only whitespace, gives an empty string.
 
 ## Set the options
 
@@ -61,15 +60,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The defaults are the most common syntax: ATX headings (`#`), `*` emphasis, fenced code blocks with backticks, `-`
-list items and `---` horizontal rules. [Formatting options](04-FormattingOptions.md) describes each option.
+The defaults are the most common syntax: ATX headings (`#`), `*` emphasis, fenced code blocks with backticks, `-` list items and `---` horizontal rules. [Formatting options](04-FormattingOptions.md) describes each option.
 
 ## Convert a complete document
 
-[Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) takes a fragment: the content of a `body` element. Given a complete page, it writes the elements of the
-`head`, such as `title` and `meta`, as raw HTML. To convert a complete page, parse it with
-[Meziantou.Framework.WebPlatform](../WebPlatform/03-HtmlAndDom/02-ParsingDocuments.md) (a dependency of the package)
-and convert the content of its body, so that the `head` of the page is ignored:
+[Convert](cref:Meziantou.Framework.HtmlToMarkdown.Convert) takes a fragment: the content of a `body` element. Given a complete page, it writes the elements of the `head`, such as `title` and `meta`, as raw HTML. To convert a complete page, parse it with [Meziantou.Framework.WebPlatform](../WebPlatform/03-HtmlAndDom/02-ParsingDocuments.md) (a dependency of the package) and convert the content of its body, so that the `head` of the page is ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.HtmlToMarkdown.Tests/HtmlToMarkdownConverterTests.cs;region=HtmlToMarkdown_CompleteDocument;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -92,11 +87,9 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) is in the [Meziantou.Framework.WebPlatform](cref:Meziantou.Framework.WebPlatform) namespace. The
-[command-line tool](07-CommandLineTool.md) does this for you.
+[HtmlDocumentParser](cref:Meziantou.Framework.WebPlatform.HtmlDocumentParser) is in the [Meziantou.Framework.WebPlatform](cref:Meziantou.Framework.WebPlatform) namespace. The [command-line tool](07-CommandLineTool.md) does this for you.
 
 ## Next steps
 
 - [Converted elements](03-ConvertedElements.md): the Markdown each element produces.
-- [Unknown elements and untrusted HTML](05-UnknownElementsAndUntrustedHtml.md): read it before you convert HTML that
-  your users wrote.
+- [Unknown elements and untrusted HTML](05-UnknownElementsAndUntrustedHtml.md): read it before you convert HTML that your users wrote.

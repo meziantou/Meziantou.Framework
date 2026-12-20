@@ -3,8 +3,7 @@ title: Histograms, levels and curves
 description: Count the pixels of every level, equalize a histogram (CLAHE), stretch the levels, and apply gamma, levels, curves and color lookup tables.
 ---
 
-A histogram counts the pixels of every level of a channel. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) remap the levels from such
-histograms to raise the contrast of an image, in place.
+A histogram counts the pixels of every level of a channel. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) remap the levels from such histograms to raise the contrast of an image, in place.
 
 ## Enhance the contrast
 
@@ -37,19 +36,13 @@ public static ImageHistogram EnhanceContrast(string inputPath, string outputPath
 
 ## Read a histogram
 
-`ComputeHistogram(channel)` counts the pixels of every level of a [HistogramChannel](cref:Meziantou.Framework.Imaging.HistogramChannel): [Luminance](cref:Meziantou.Framework.Imaging.HistogramColorMode.Luminance) (the Rec. 709 luma
-that [Grayscale](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Grayscale) stores), [Red](cref:Meziantou.Framework.Imaging.HistogramChannel.Red), [Green](cref:Meziantou.Framework.Imaging.HistogramChannel.Green), [Blue](cref:Meziantou.Framework.Imaging.HistogramChannel.Blue) or [Alpha](cref:Meziantou.Framework.Imaging.HistogramChannel.Alpha). On an image, it counts every frame and the poster; on a
-frame, that frame only. It never changes the image.
+`ComputeHistogram(channel)` counts the pixels of every level of a [HistogramChannel](cref:Meziantou.Framework.Imaging.HistogramChannel): [Luminance](cref:Meziantou.Framework.Imaging.HistogramColorMode.Luminance) (the Rec. 709 luma that [Grayscale](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Grayscale) stores), [Red](cref:Meziantou.Framework.Imaging.HistogramChannel.Red), [Green](cref:Meziantou.Framework.Imaging.HistogramChannel.Green), [Blue](cref:Meziantou.Framework.Imaging.HistogramChannel.Blue) or [Alpha](cref:Meziantou.Framework.Imaging.HistogramChannel.Alpha). On an image, it counts every frame and the poster; on a frame, that frame only. It never changes the image.
 
-The [ImageHistogram](cref:Meziantou.Framework.Imaging.ImageHistogram) has one bin per level: [BinCount](cref:Meziantou.Framework.Imaging.ImageHistogram.BinCount) is 256 for 8-bit samples and 65,536 for 16-bit and
-floating-point samples (see [Pixel formats](#pixel-formats)).
-[Counts](cref:Meziantou.Framework.Imaging.ImageHistogram.Counts), or the indexer, gives the number of pixels of each level, and [TotalCount](cref:Meziantou.Framework.Imaging.ImageHistogram.TotalCount) their sum. [GetOtsuThreshold()](cref:Meziantou.Framework.Imaging.ImageHistogram.GetOtsuThreshold)
-returns the level that best separates the dark pixels from the bright ones (see [Binarization](09-Binarization.md)).
+The [ImageHistogram](cref:Meziantou.Framework.Imaging.ImageHistogram) has one bin per level: [BinCount](cref:Meziantou.Framework.Imaging.ImageHistogram.BinCount) is 256 for 8-bit samples and 65,536 for 16-bit and floating-point samples (see [Pixel formats](#pixel-formats)). [Counts](cref:Meziantou.Framework.Imaging.ImageHistogram.Counts), or the indexer, gives the number of pixels of each level, and [TotalCount](cref:Meziantou.Framework.Imaging.ImageHistogram.TotalCount) their sum. [GetOtsuThreshold()](cref:Meziantou.Framework.Imaging.ImageHistogram.GetOtsuThreshold) returns the level that best separates the dark pixels from the bright ones (see [Binarization](09-Binarization.md)).
 
 ## Stretch the levels
 
-[AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) stretches the levels between two percentiles of the histogram linearly to the whole range: a dull or
-foggy photo gets its full contrast back.
+[AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) stretches the levels between two percentiles of the histogram linearly to the whole range: a dull or foggy photo gets its full contrast back.
 
 | [AutoLevelsOptions](cref:Meziantou.Framework.Imaging.AutoLevelsOptions) | Default | Meaning |
 | --- | --- | --- |
@@ -61,11 +54,8 @@ foggy photo gets its full contrast back.
 
 [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) spreads the levels so that they are used evenly, which reveals the details of dark or bright areas.
 
-- **Global equalization** ([HistogramEqualizationMode.Global](cref:Meziantou.Framework.Imaging.HistogramEqualizationMode.Global), the default) maps every level through the cumulative
-  histogram of the frame.
-- **Adaptive equalization** ([HistogramEqualizationMode.Adaptive](cref:Meziantou.Framework.Imaging.HistogramEqualizationMode.Adaptive), also called CLAHE) equalizes each tile of a grid
-  with its own histogram, clipped to limit the contrast, and blends the tiles without seams. It raises the local
-  contrast, for example of a photo with both shadows and highlights.
+- **Global equalization** ([HistogramEqualizationMode.Global](cref:Meziantou.Framework.Imaging.HistogramEqualizationMode.Global), the default) maps every level through the cumulative histogram of the frame.
+- **Adaptive equalization** ([HistogramEqualizationMode.Adaptive](cref:Meziantou.Framework.Imaging.HistogramEqualizationMode.Adaptive), also called CLAHE) equalizes each tile of a grid with its own histogram, clipped to limit the contrast, and blends the tiles without seams. It raises the local contrast, for example of a photo with both shadows and highlights.
 
 | [HistogramEqualizationOptions](cref:Meziantou.Framework.Imaging.HistogramEqualizationOptions) | Default | Meaning |
 | --- | --- | --- |
@@ -77,33 +67,21 @@ foggy photo gets its full contrast back.
 
 ## Colors
 
-[HistogramColorMode.Luminance](cref:Meziantou.Framework.Imaging.HistogramColorMode.Luminance), the default, remaps the luminance and adds its change to the red, green and blue
-samples: the hues are kept, except where a sample is clamped. [HistogramColorMode.PerChannel](cref:Meziantou.Framework.Imaging.HistogramColorMode.PerChannel) remaps each channel from
-its own histogram, which also neutralizes a color cast, and can change the hues.
+[HistogramColorMode.Luminance](cref:Meziantou.Framework.Imaging.HistogramColorMode.Luminance), the default, remaps the luminance and adds its change to the red, green and blue samples: the hues are kept, except where a sample is clamped. [HistogramColorMode.PerChannel](cref:Meziantou.Framework.Imaging.HistogramColorMode.PerChannel) remaps each channel from its own histogram, which also neutralizes a color cast, and can change the hues.
 
 ## Animations
 
-Each frame is remapped from its own histogram by default, so the frames of a video-like animation can flicker when
-their content changes. [ShareHistogramAcrossFrames](cref:Meziantou.Framework.Imaging.HistogramEqualizationOptions.ShareHistogramAcrossFrames) gives every frame the same mapping, computed from the histograms of
-all of them.
+Each frame is remapped from its own histogram by default, so the frames of a video-like animation can flicker when their content changes. [ShareHistogramAcrossFrames](cref:Meziantou.Framework.Imaging.HistogramEqualizationOptions.ShareHistogramAcrossFrames) gives every frame the same mapping, computed from the histograms of all of them.
 
 ## Pixel formats
 
-The computation is made on the stored samples, at their precision, in exact integer arithmetic (except the blend of the
-adaptive mode): the results are the same on every platform. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) do not count fully transparent
-pixels, but they remap them. The mapping tables are charged to the allocation limit of the image, and are allocated
-before any pixel changes.
+The computation is made on the stored samples, at their precision, in exact integer arithmetic (except the blend of the adaptive mode): the results are the same on every platform. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) do not count fully transparent pixels, but they remap them. The mapping tables are charged to the allocation limit of the image, and are allocated before any pixel changes.
 
-Floating-point formats ([RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf)) have no discrete levels: their samples are binned to 65,536
-levels from 0 to 1, the level of a value `v` being `round(65535 v)`. Values below 0 (and values that are not numbers)
-count as the first level, values above 1 as the last one. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) write a remapped sample as its new
-level divided by 65,535, the precision of a 16-bit image; a sample whose level does not change keeps its exact value,
-so the values above 1 of an HDR image stay as they are unless the brightest level moves.
+Floating-point formats ([RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf)) have no discrete levels: their samples are binned to 65,536 levels from 0 to 1, the level of a value `v` being `round(65535 v)`. Values below 0 (and values that are not numbers) count as the first level, values above 1 as the last one. [Equalize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Equalize) and [AutoLevels](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoLevels) write a remapped sample as its new level divided by 65,535, the precision of a 16-bit image; a sample whose level does not change keeps its exact value, so the values above 1 of an HDR image stay as they are unless the brightest level moves.
 
 ## Adjust the levels and the curves
 
-[ApplyToneCurve](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyToneCurve) gives a new value to the red, green and blue samples with a [ToneCurve](cref:Meziantou.Framework.Imaging.ToneCurve), the adjustments of photo
-editors, and [ApplyToneCurves](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyToneCurves) with one curve per channel, which corrects or creates a color cast:
+[ApplyToneCurve](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyToneCurve) gives a new value to the red, green and blue samples with a [ToneCurve](cref:Meziantou.Framework.Imaging.ToneCurve), the adjustments of photo editors, and [ApplyToneCurves](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyToneCurves) with one curve per channel, which corrects or creates a color cast:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ToneCurves;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -136,27 +114,11 @@ public static void GradePhoto(string inputPath, string cubePath, string outputPa
 | [CreateFromTable](cref:Meziantou.Framework.Imaging.ToneCurve.CreateFromTable) | A one-dimensional lookup table: values at evenly spaced inputs from 0 to 1, interpolated linearly |
 | [Then](cref:Meziantou.Framework.Imaging.ToneCurve.Then) | Two curves one after the other, applied in one pass |
 
-The values are fractions of the largest sample value, so a curve works the same on 8-bit, 16-bit and floating-point
-images. The stored samples are mapped, as photo editors do, without a color profile; alpha is kept, and a gray image
-stores the luma of its mapped color. Floating-point samples are never clamped: a gamma keeps the highlights above 1,
-while the levels and the curves through points clip them.
+The values are fractions of the largest sample value, so a curve works the same on 8-bit, 16-bit and floating-point images. The stored samples are mapped, as photo editors do, without a color profile; alpha is kept, and a gray image stores the luma of its mapped color. Floating-point samples are never clamped: a gamma keeps the highlights above 1, while the levels and the curves through points clip them.
 
 ## Apply a color lookup table
 
-[ApplyLut](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyLut) gives every pixel the color of a [CubeLut](cref:Meziantou.Framework.Imaging.CubeLut), the `.cube` files that grading tools export for a film
-look or a camera conversion: [CubeLut.Load](cref:Meziantou.Framework.Imaging.CubeLut.Load) reads a file or a stream, and [CubeLut.Parse](cref:Meziantou.Framework.Imaging.CubeLut.Parse) a text. A
-three-dimensional table gives each color a new one, interpolated between the points of its lattice with
-[LutInterpolation.Tetrahedral](cref:Meziantou.Framework.Imaging.LutInterpolation.Tetrahedral) (the default, which keeps grays on the gray axis) or [LutInterpolation.Trilinear](cref:Meziantou.Framework.Imaging.LutInterpolation.Trilinear); a one-dimensional table
-maps each channel on its own. The colors are clamped to the domain of the table on input. A malformed file throws a
-`FormatException` that gives the line.
+[ApplyLut](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ApplyLut) gives every pixel the color of a [CubeLut](cref:Meziantou.Framework.Imaging.CubeLut), the `.cube` files that grading tools export for a film look or a camera conversion: [CubeLut.Load](cref:Meziantou.Framework.Imaging.CubeLut.Load) reads a file or a stream, and [CubeLut.Parse](cref:Meziantou.Framework.Imaging.CubeLut.Parse) a text. A three-dimensional table gives each color a new one, interpolated between the points of its lattice with [LutInterpolation.Tetrahedral](cref:Meziantou.Framework.Imaging.LutInterpolation.Tetrahedral) (the default, which keeps grays on the gray axis) or [LutInterpolation.Trilinear](cref:Meziantou.Framework.Imaging.LutInterpolation.Trilinear); a one-dimensional table maps each channel on its own. The colors are clamped to the domain of the table on input. A malformed file throws a `FormatException` that gives the line.
 
-A table takes 12 bytes per point of its lattice: 3.1 MiB for the common 65 points per axis, 192 MiB for the largest the
-format allows, 256. The table grows with the lines it reads, and a text or a seekable stream too short for the lines its
-size gives is rejected before anything is allocated, so a small file that declares a large table cannot make the parser
-allocate it. The overloads that take an [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration) reject
-a table larger than its [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes)
-with an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException); the others use the
-default limits (512 MiB), which hold every table of the format. Lower the limit when the files come from users. A
-line holds at most 4,096 characters, so a file without line breaks is never read in memory as one line: a longer comment
-is skipped, and any other longer line throws a `FormatException`.
+A table takes 12 bytes per point of its lattice: 3.1 MiB for the common 65 points per axis, 192 MiB for the largest the format allows, 256. The table grows with the lines it reads, and a text or a seekable stream too short for the lines its size gives is rejected before anything is allocated, so a small file that declares a large table cannot make the parser allocate it. The overloads that take an [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration) reject a table larger than its [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes) with an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException); the others use the default limits (512 MiB), which hold every table of the format. Lower the limit when the files come from users. A line holds at most 4,096 characters, so a file without line breaks is never read in memory as one line: a longer comment is skipped, and any other longer line throws a `FormatException`.
 

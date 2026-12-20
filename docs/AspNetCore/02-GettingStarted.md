@@ -13,14 +13,11 @@ Add the package you need to your project, for instance the service defaults:
 
 <InstallNuGetPackage Id="Meziantou.AspNetCore.ServiceDefaults" />
 
-The other packages are installed the same way: `Meziantou.AspNetCore`, `Meziantou.AspNetCore.Authentication.HttpBasic`,
-`Meziantou.AspNetCore.Mvc`, `Meziantou.AspNetCore.Components`, `Meziantou.AspNetCore.Components.LogViewer`,
-`Meziantou.AspNetCore.Components.WebAssembly` and `Meziantou.AspNetCore.ServiceDefaults.AutoRegister`.
+The other packages are installed the same way: `Meziantou.AspNetCore`, `Meziantou.AspNetCore.Authentication.HttpBasic`, `Meziantou.AspNetCore.Mvc`, `Meziantou.AspNetCore.Components`, `Meziantou.AspNetCore.Components.LogViewer`, `Meziantou.AspNetCore.Components.WebAssembly` and `Meziantou.AspNetCore.ServiceDefaults.AutoRegister`.
 
 ## Set up a web application
 
-Call [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) on the builder, then [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) on the application (both are in
-the [Meziantou.AspNetCore.ServiceDefaults](cref:Meziantou.AspNetCore.ServiceDefaults) namespace):
+Call [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) on the builder, then [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) on the application (both are in the [Meziantou.AspNetCore.ServiceDefaults](cref:Meziantou.AspNetCore.ServiceDefaults) namespace):
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/ServiceDefaultsExamples.cs;region=ServiceDefaults_BasicSetup;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,14 +37,10 @@ app.Run();
 ```
 <!-- endref -->
 
-- [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) registers OpenTelemetry, health checks, OpenAPI, service discovery, HTTP client
-  resilience, problem details and the JSON conventions.
-- [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) adds the middleware (forwarded headers, HTTPS redirection, error handling, HSTS,
-  antiforgery) and maps `/health`, `/alive` and the OpenAPI document. The application refuses to start when you forget
-  it.
+- [UseMeziantouConventions](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.UseMeziantouConventions) registers OpenTelemetry, health checks, OpenAPI, service discovery, HTTP client resilience, problem details and the JSON conventions.
+- [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints) adds the middleware (forwarded headers, HTTPS redirection, error handling, HSTS, antiforgery) and maps `/health`, `/alive` and the OpenAPI document. The application refuses to start when you forget it.
 
-The application now answers `Healthy` on `/health` and serves its OpenAPI document on `/openapi/v1.json`. See
-[Service defaults](03-ServiceDefaults/01-Overview.md) for everything these two calls configure.
+The application now answers `Healthy` on `/health` and serves its OpenAPI document on `/openapi/v1.json`. See [Service defaults](03-ServiceDefaults/01-Overview.md) for everything these two calls configure.
 
 ## Add Blazor components
 
@@ -69,8 +62,7 @@ builder.Services.AddTimeZoneServices();
 ```
 <!-- endref -->
 
-Then use a component in a page. [Repeater](cref:Meziantou.AspNetCore.Components.Repeater{T}) renders a template for each item, a separator between them, and other
-templates while the items load or when there are none:
+Then use a component in a page. [Repeater](cref:Meziantou.AspNetCore.Components.Repeater{T}) renders a template for each item, a separator between them, and other templates while the items load or when there are none:
 
 <!-- ref:../../samples/BlazorAppSample/ReadmeExamples/RepeaterExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -94,6 +86,5 @@ See [Blazor components](07-BlazorComponents/01-Overview.md) for the other compon
 ## Next steps
 
 - [Service defaults](03-ServiceDefaults/01-Overview.md): what is configured, and how to change it.
-- [HTTP Basic authentication](05-HttpBasicAuthentication/01-Overview.md): protect an endpoint with a username and a
-  password.
+- [HTTP Basic authentication](05-HttpBasicAuthentication/01-Overview.md): protect an endpoint with a username and a password.
 - [MVC tag helpers](06-MvcTagHelpers.md): the tag helpers for MVC views and Razor Pages.

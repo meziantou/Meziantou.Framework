@@ -3,9 +3,7 @@ title: Integrations
 description: Serialize, store and bind IDs with System.Text.Json, Newtonsoft.Json, MongoDB, YAML, TOML, TypeConverter, ASP.NET Core and Entity Framework Core.
 ---
 
-An ID is read and written as its underlying value everywhere: a number or a string in JSON, a value in a BSON document
-or a database column, a segment of a URL. The generator writes a converter for each serializer, nested in the ID and
-registered by an attribute on it, so most libraries use them without configuration.
+An ID is read and written as its underlying value everywhere: a number or a string in JSON, a value in a BSON document or a database column, a segment of a URL. The generator writes a converter for each serializer, nested in the ID and registered by an attribute on it, so most libraries use them without configuration.
 
 | Library | What the generator provides | Configuration |
 | --- | --- | --- |
@@ -22,15 +20,9 @@ Each converter can be turned off with an [option](../07-Options.md#choose-the-co
 
 ## Use a converter directly
 
-The converters are public classes nested in the ID, named after it: `ProjectId.ProjectIdJsonConverter`,
-`ProjectId.ProjectIdNewtonsoftJsonConverter`, `ProjectId.ProjectIdBsonConverter`, `ProjectId.ProjectIdYamlConverter`,
-`ProjectId.ProjectIdTomlConverter` and `ProjectId.ProjectIdTypeConverter`.
-Create one when a library does not read the attributes, for instance to add it to `JsonSerializerOptions.Converters`
-for a [source-generated context](02-SystemTextJson.md#source-generation-and-native-aot), to wrap it in your own
-converter, or to register it in another type.
+The converters are public classes nested in the ID, named after it: `ProjectId.ProjectIdJsonConverter`, `ProjectId.ProjectIdNewtonsoftJsonConverter`, `ProjectId.ProjectIdBsonConverter`, `ProjectId.ProjectIdYamlConverter`, `ProjectId.ProjectIdTomlConverter` and `ProjectId.ProjectIdTypeConverter`. Create one when a library does not read the attributes, for instance to add it to `JsonSerializerOptions.Converters` for a [source-generated context](02-SystemTextJson.md#source-generation-and-native-aot), to wrap it in your own converter, or to register it in another type.
 
-To choose another accessibility, declare the converter in the ID with the accessibility you want. The generator writes
-the rest of the class and keeps your modifiers:
+To choose another accessibility, declare the converter in the ID with the accessibility you want. The generator writes the rest of the class and keeps your modifiers:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_ConverterAccessibility;format=md-fenced-code-block;dedent=true -->
 ```csharp

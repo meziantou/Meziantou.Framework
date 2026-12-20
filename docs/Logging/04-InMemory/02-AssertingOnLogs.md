@@ -5,8 +5,7 @@ description: Find log entries by level and content, read their parameters and sc
 
 ## Find entries
 
-[InMemoryLogCollection](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection) is an `IEnumerable<InMemoryLogEntry>`, so the assertions and the LINQ methods that take a
-collection work on it. It also has properties and methods for the common searches:
+[InMemoryLogCollection](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection) is an `IEnumerable<InMemoryLogEntry>`, so the assertions and the LINQ methods that take a collection work on it. It also has properties and methods for the common searches:
 
 <!-- ref:../../../tests/Meziantou.Extensions.Logging.InMemory.Tests/InMemoryLoggerTests.cs;region=InMemoryLogCollection_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,8 +33,7 @@ Assert.Equal(LogLevel.Error, entry.LogLevel);
 | `Contains(predicate)` | Whether an entry matches |
 | [Count](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection.Count) | The number of entries |
 
-The entries are in the order they were logged. The collection is thread-safe: code can log from several threads while a
-test enumerates it.
+The entries are in the order they were logged. The collection is thread-safe: code can log from several threads while a test enumerates it.
 
 ## Read an entry
 
@@ -50,13 +48,11 @@ test enumerates it.
 | [Scopes](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.Scopes) | The scopes that were active when the entry was logged, outermost first |
 | [CreatedAt](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.CreatedAt) | The time at which the entry was logged, in UTC |
 
-[CreatedAt](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.CreatedAt) comes from `TimeProvider.System`, or from the `TimeProvider` passed to [CreateLogger](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLoggerProvider.CreateLogger) or to the constructor
-of [InMemoryLoggerProvider](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLoggerProvider), so a test can control it.
+[CreatedAt](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogEntry.CreatedAt) comes from `TimeProvider.System`, or from the `TimeProvider` passed to [CreateLogger](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLoggerProvider.CreateLogger) or to the constructor of [InMemoryLoggerProvider](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLoggerProvider), so a test can control it.
 
 ## Read the parameters of the message
 
-Assert on the values passed to the message template rather than on the formatted message, which depends on how the
-values are formatted:
+Assert on the values passed to the message template rather than on the formatted message, which depends on how the values are formatted:
 
 <!-- ref:../../../tests/Meziantou.Extensions.Logging.InMemory.Tests/InMemoryLoggerTests.cs;region=InMemoryLogEntry_Example;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -93,19 +89,14 @@ Assert.Equal(42, orderId);
 ```
 <!-- endref -->
 
-- The names are case-sensitive. The parameters of the message are searched first, then the scopes, from the outermost
-  one.
-- A state or a scope that is a list of key/value pairs, such as a message template or a `Dictionary<string, object?>`,
-  is searched by key. For any other object, such as an anonymous type, the value of the public property with that name
-  is returned.
-- `GetAllParameterValues(name)` returns the values found in the message and in every scope, when several of them use
-  the same name.
+- The names are case-sensitive. The parameters of the message are searched first, then the scopes, from the outermost one.
+- A state or a scope that is a list of key/value pairs, such as a message template or a `Dictionary<string, object?>`, is searched by key. For any other object, such as an anonymous type, the value of the public property with that name is returned.
+- `GetAllParameterValues(name)` returns the values found in the message and in every scope, when several of them use the same name.
 - `{OriginalFormat}` is the message template itself: `TryGetParameterValue("{OriginalFormat}", out var template)`.
 
 ## Share a collection and clear it
 
-Pass the same [InMemoryLogCollection](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection) to several loggers to collect their entries together. [Clear](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection.Clear) removes the entries
-logged so far:
+Pass the same [InMemoryLogCollection](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection) to several loggers to collect their entries together. [Clear](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection.Clear) removes the entries logged so far:
 
 <!-- ref:../../../tests/Meziantou.Extensions.Logging.InMemory.Tests/InMemoryLoggerTests.cs;region=InMemoryLogger_SharedCollection;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -129,8 +120,7 @@ Assert.Empty(logs);
 
 ## Show the entries in a failure message
 
-`ToString` describes an entry: its category, its level, its event identifier, its message, its exception, its state and
-its scopes serialized as JSON. [InMemoryLogCollection.ToString](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection.ToString) describes every entry:
+`ToString` describes an entry: its category, its level, its event identifier, its message, its exception, its state and its scopes serialized as JSON. [InMemoryLogCollection.ToString](cref:Meziantou.Extensions.Logging.InMemory.InMemoryLogCollection.ToString) describes every entry:
 
 <!-- ref:../../../tests/Meziantou.Extensions.Logging.InMemory.Tests/InMemoryLoggerTests.cs;region=InMemoryLogger_ToString;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -145,5 +135,4 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-`ToString` never throws: a value that cannot be serialized to JSON is written with its own `ToString`. To compare all the
-entries with an expected text in one assertion, see [Snapshot testing](../../SnapshotTesting/01-Introduction.md).
+`ToString` never throws: a value that cannot be serialized to JSON is written with its own `ToString`. To compare all the entries with an expected text in one assertion, see [Snapshot testing](../../SnapshotTesting/01-Introduction.md).

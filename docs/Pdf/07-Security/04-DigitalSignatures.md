@@ -3,8 +3,7 @@ title: Digital signatures
 description: Sign a document with a certificate, a key outside the process or a remote signing service (PAdES B-B to B-LTA), certify it or lock fields, show the signature, verify the signatures, their trust and the changes made after them, and remove them.
 ---
 
-A signature proves that the signed bytes of a document did not change since it was signed, and binds them to the
-certificate of the signer. The types are in the [Meziantou.Framework.Pdf.Signing](cref:Meziantou.Framework.Pdf.Signing) namespace.
+A signature proves that the signed bytes of a document did not change since it was signed, and binds them to the certificate of the signer. The types are in the [Meziantou.Framework.Pdf.Signing](cref:Meziantou.Framework.Pdf.Signing) namespace.
 
 ## Sign a document
 
@@ -22,19 +21,10 @@ var isValid = signature.IsValid && signature.CoversWholeDocument;
 ```
 <!-- endref -->
 
-- [PdfSigner.Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) returns the signed file. The signature is a PAdES baseline B-B signature (a CAdES detached signature,
-  ETSI EN 319 142-1), in an invisible signature field on the first page.
-- The signature is appended to the file as an incremental update, so the signatures the document already has stay
-  valid. A document that was not read from a file is saved in full first; the changes made to a document read from a
-  file are saved in the update of the signature.
-- A file that is damaged in a way the bytes appended after the signature could exploit is saved in full first too, which
-  invalidates the signatures it already has: a file whose cross-reference information was rebuilt, an object that is not
-  at the offset of its cross-reference entry, or a stream whose `/Length` goes past the end of the file. A later update
-  could add an object that the reader takes in place of the signed one, without changing its cross-reference entry.
-- The certificate must have its private key (RSA or ECDSA): `X509CertificateLoader.LoadPkcs12FromFile` loads one from
-  a `.pfx` file. A key the process does not hold (a cloud key management service, a hardware security module, a remote
-  signing service) signs through an external signer or in two steps: see
-  [Sign with a key outside the process](#sign-with-a-key-outside-the-process). Encrypted documents are signed with their keys.
+- [PdfSigner.Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) returns the signed file. The signature is a PAdES baseline B-B signature (a CAdES detached signature, ETSI EN 319 142-1), in an invisible signature field on the first page.
+- The signature is appended to the file as an incremental update, so the signatures the document already has stay valid. A document that was not read from a file is saved in full first; the changes made to a document read from a file are saved in the update of the signature.
+- A file that is damaged in a way the bytes appended after the signature could exploit is saved in full first too, which invalidates the signatures it already has: a file whose cross-reference information was rebuilt, an object that is not at the offset of its cross-reference entry, or a stream whose `/Length` goes past the end of the file. A later update could add an object that the reader takes in place of the signed one, without changing its cross-reference entry.
+- The certificate must have its private key (RSA or ECDSA): `X509CertificateLoader.LoadPkcs12FromFile` loads one from a `.pfx` file. A key the process does not hold (a cloud key management service, a hardware security module, a remote signing service) signs through an external signer or in two steps: see [Sign with a key outside the process](#sign-with-a-key-outside-the-process). Encrypted documents are signed with their keys.
 
 | [PdfSignatureOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions) | Default | Sets |
 | --- | --- | --- |
@@ -52,8 +42,7 @@ var isValid = signature.IsValid && signature.CoversWholeDocument;
 
 ## Time stamp a signature
 
-A time stamp from a trusted authority (RFC 3161) proves when the document was signed (PAdES B-T). It needs a request to
-the authority, so it is done by [SignAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignAsync); [Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) throws `ArgumentException` when a time stamp is asked:
+A time stamp from a trusted authority (RFC 3161) proves when the document was signed (PAdES B-T). It needs a request to the authority, so it is done by [SignAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignAsync); [Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) throws `ArgumentException` when a time stamp is asked:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Timestamp;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -71,10 +60,7 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 
 ### Several time stamp authorities
 
-A time stamp authority can be down. [FallbackTimestampAuthorities](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FallbackTimestampAuthorities) lists the authorities asked, in order,
-when the previous one cannot be reached, answers with an error, times out or gives a response that is not valid. With
-[ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the document is signed without time stamp (PAdES B-B) when none answers.
-[SignWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignWithResultAsync) tells which authority stamped the signature and why the others failed:
+A time stamp authority can be down. [FallbackTimestampAuthorities](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FallbackTimestampAuthorities) lists the authorities asked, in order, when the previous one cannot be reached, answers with an error, times out or gives a response that is not valid. With [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the document is signed without time stamp (PAdES B-B) when none answers. [SignWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.SignWithResultAsync) tells which authority stamped the signature and why the others failed:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_TimestampFailover;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,19 +80,13 @@ var signed = result.File;
 ```
 <!-- endref -->
 
-- Without [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the signature fails when no authority answers: with the
-  exception of the authority when there is one, or an `AggregateException` of the errors of each.
-- A signature without time stamp can be time stamped later by a document time stamp (see
-  [Long-term validation](#long-term-validation)), which makes it B-T.
-- [PdfTimestampOptions](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions) has the same options for the document time stamps;
-  [TimestampWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.TimestampWithResultAsync) returns the file without document time stamp when none answers and
-  [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions.ContinueWithoutTimestamp) is set.
+- Without [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.ContinueWithoutTimestamp), the signature fails when no authority answers: with the exception of the authority when there is one, or an `AggregateException` of the errors of each.
+- A signature without time stamp can be time stamped later by a document time stamp (see [Long-term validation](#long-term-validation)), which makes it B-T.
+- [PdfTimestampOptions](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions) has the same options for the document time stamps; [TimestampWithResultAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.TimestampWithResultAsync) returns the file without document time stamp when none answers and [ContinueWithoutTimestamp](cref:Meziantou.Framework.Pdf.Signing.PdfTimestampOptions.ContinueWithoutTimestamp) is set.
 
 ## Sign with a key outside the process
 
-The private key of a signer is often in a cloud key management service, a hardware security module or a remote
-signing service. Give the certificate of the signer, without its private key, and an
-[PdfExternalSigner](cref:Meziantou.Framework.Pdf.Signing.PdfExternalSigner) that computes the signature value:
+The private key of a signer is often in a cloud key management service, a hardware security module or a remote signing service. Give the certificate of the signer, without its private key, and an [PdfExternalSigner](cref:Meziantou.Framework.Pdf.Signing.PdfExternalSigner) that computes the signature value:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_ExternalSigner;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -124,23 +104,14 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 ```
 <!-- endref -->
 
-- The signer receives a [PdfSignatureRequest](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest): the data to sign ([Data](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Data), the signed attributes of the CMS
-  signature), its digest ([Hash](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Hash)), the digest algorithm and the [SignatureAlgorithm](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.SignatureAlgorithm):
-  RSA with PKCS #1 v1.5 padding, RSA with PSS padding ([RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding) set to `RSASignaturePadding.Pss`: MGF1
-  with the digest algorithm and a salt of the length of the digest), or ECDSA. Sign the data for a service that hashes
-  it, or the digest for a service that signs a digest: the hash is the bare digest, not a PKCS #1 `DigestInfo`.
-- An ECDSA signature value can be in the IEEE P1363 format (`r` and `s` concatenated, as `ECDsa.SignHash` and most
-  key vaults return it) or DER encoded: the library converts it to the DER encoding CMS needs.
-- The library checks the signature value with the public key of the certificate before it writes it, and throws a
-  `CryptographicException` when it is not valid (a wrong key, padding or digest), instead of writing an invalid signature.
+- The signer receives a [PdfSignatureRequest](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest): the data to sign ([Data](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Data), the signed attributes of the CMS signature), its digest ([Hash](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.Hash)), the digest algorithm and the [SignatureAlgorithm](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRequest.SignatureAlgorithm): RSA with PKCS #1 v1.5 padding, RSA with PSS padding ([RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding) set to `RSASignaturePadding.Pss`: MGF1 with the digest algorithm and a salt of the length of the digest), or ECDSA. Sign the data for a service that hashes it, or the digest for a service that signs a digest: the hash is the bare digest, not a PKCS #1 `DigestInfo`.
+- An ECDSA signature value can be in the IEEE P1363 format (`r` and `s` concatenated, as `ECDsa.SignHash` and most key vaults return it) or DER encoded: the library converts it to the DER encoding CMS needs.
+- The library checks the signature value with the public key of the certificate before it writes it, and throws a `CryptographicException` when it is not valid (a wrong key, padding or digest), instead of writing an invalid signature.
 - `Sign` calls the external signer synchronously: use `SignAsync` when it does I/O.
 
 ### Sign with a remote signing service (CSC)
 
-[PdfCscSigner](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner) is an external signer for the remote signing services that implement the API v2 of the
-Cloud Signature Consortium (CSC): the service holds the key of a credential and signs the digests the library gives it.
-[CreateAsync](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.CreateAsync) reads the certificates of the credential (`credentials/info`), and each signature authorizes the
-credential (`credentials/authorize`) then signs the digest (`signatures/signHash`):
+[PdfCscSigner](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner) is an external signer for the remote signing services that implement the API v2 of the Cloud Signature Consortium (CSC): the service holds the key of a credential and signs the digests the library gives it. [CreateAsync](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.CreateAsync) reads the certificates of the credential (`credentials/info`), and each signature authorizes the credential (`credentials/authorize`) then signs the digest (`signatures/signHash`):
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Csc;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -166,26 +137,14 @@ var signed = await PdfSigner.SignAsync(document, options, XunitCancellationToken
 ```
 <!-- endref -->
 
-- [PdfCscAuthorization](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization) gives the OAuth 2.0 access token of the service
-  ([AccessToken](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessToken), or [AccessTokenProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessTokenProvider) to get a fresh one for each request). The application gets
-  the token: the library does not run the OAuth flows.
-- A credential with the `explicit` authorization mode asks for authorization factors, such as a PIN or a one-time
-  password: [AuthorizationObjects](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationObjects) and [AuthorizationExpression](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationExpression) describe them, and
-  [AuthorizationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AuthorizationDataProvider) returns their values for the digest to sign. A credential in the `implicit` mode is authorized
-  without them.
-- [SignatureActivationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.SignatureActivationDataProvider) gives the signature activation data (SAD) the application got itself, for
-  instance with an OAuth 2.0 flow for the `credential` scope: the credential is then not authorized again. A credential
-  in the `oauth2code` mode is authorized by the access token.
-- The signature algorithm is RSA (PKCS #1 v1.5 or PSS, from [RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding)) or ECDSA, from the key of the
-  certificate. A service error throws an `HttpRequestException` with the error the service returns, and an
-  `InvalidOperationException` when the key of the credential is disabled.
+- [PdfCscAuthorization](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization) gives the OAuth 2.0 access token of the service ([AccessToken](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessToken), or [AccessTokenProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AccessTokenProvider) to get a fresh one for each request). The application gets the token: the library does not run the OAuth flows.
+- A credential with the `explicit` authorization mode asks for authorization factors, such as a PIN or a one-time password: [AuthorizationObjects](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationObjects) and [AuthorizationExpression](cref:Meziantou.Framework.Pdf.Signing.PdfCscSigner.AuthorizationExpression) describe them, and [AuthorizationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.AuthorizationDataProvider) returns their values for the digest to sign. A credential in the `implicit` mode is authorized without them.
+- [SignatureActivationDataProvider](cref:Meziantou.Framework.Pdf.Signing.PdfCscAuthorization.SignatureActivationDataProvider) gives the signature activation data (SAD) the application got itself, for instance with an OAuth 2.0 flow for the `credential` scope: the credential is then not authorized again. A credential in the `oauth2code` mode is authorized by the access token.
+- The signature algorithm is RSA (PKCS #1 v1.5 or PSS, from [RsaSignaturePadding](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.RsaSignaturePadding)) or ECDSA, from the key of the certificate. A service error throws an `HttpRequestException` with the error the service returns, and an `InvalidOperationException` when the key of the credential is disabled.
 
 ### Sign in two steps
 
-When the signature value comes later, or from another process (a signing service that asks the signer for an
-approval), [PdfSigner.PrepareSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.PrepareSignature) writes the file with the space reserved for the signature and returns the data to
-sign; [PdfSigner.CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync) writes the signature value, with the time stamp when the options of the
-preparation give a time stamp authority:
+When the signature value comes later, or from another process (a signing service that asks the signer for an approval), [PdfSigner.PrepareSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.PrepareSignature) writes the file with the space reserved for the signature and returns the data to sign; [PdfSigner.CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync) writes the signature value, with the time stamp when the options of the preparation give a time stamp authority:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_PrepareAndComplete;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -207,23 +166,15 @@ var signed = result.File;
 ```
 <!-- endref -->
 
-- [Export](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Export) gives the state of the prepared signature (the file, the certificates, the algorithms and the time
-  stamp authorities) as bytes to store until the signature value comes back, and [Import](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Import) reads them back. The
-  `HttpClient` of the options is not part of the state: pass one to [CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync).
-- The time stamp is requested when the signature is completed: it stamps the signature value, which does not exist
-  before.
-- [CompleteSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignature) completes a signature without time stamp synchronously. A prepared signature can be
-  completed again, for instance after a signature value that was not valid.
+- [Export](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Export) gives the state of the prepared signature (the file, the certificates, the algorithms and the time stamp authorities) as bytes to store until the signature value comes back, and [Import](cref:Meziantou.Framework.Pdf.Signing.PdfPreparedSignature.Import) reads them back. The `HttpClient` of the options is not part of the state: pass one to [CompleteSignatureAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignatureAsync).
+- The time stamp is requested when the signature is completed: it stamps the signature value, which does not exist before.
+- [CompleteSignature](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.CompleteSignature) completes a signature without time stamp synchronously. A prepared signature can be completed again, for instance after a signature value that was not valid.
 
 ## Show the signature on a page
 
-By default the signature field is invisible. Set [Appearance](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Appearance) to show it in a rectangle of a page, given in the
-default user space of the page (points, from the bottom left of the page). The widget is printed with the page, and
-readers show it in the list of annotations of the page.
+By default the signature field is invisible. Set [Appearance](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Appearance) to show it in a rectangle of a page, given in the default user space of the page (points, from the bottom left of the page). The widget is printed with the page, and readers show it in the list of annotations of the page.
 
-Without a drawing, the library draws a default layout: the name of the signer ([SignerName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.SignerName), or the name of the
-certificate), the date ([SigningTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.SigningTime), as `yyyy-MM-dd HH:mm:ss` and its offset), the reason and the location, with an
-optional image, such as a scan of a handwritten signature or a logo:
+Without a drawing, the library draws a default layout: the name of the signer ([SignerName](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.SignerName), or the name of the certificate), the date ([SigningTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.SigningTime), as `yyyy-MM-dd HH:mm:ss` and its offset), the reason and the location, with an optional image, such as a scan of a handwritten signature or a logo:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_DefaultAppearance;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -248,8 +199,7 @@ var signed = PdfSigner.Sign(document, options);
 | [Font](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureAppearance.Font) | Helvetica | The font of the text. Helvetica shows the characters of `WinAnsiEncoding`: use an embedded font ([PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load)) for the others, or [Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) throws `ArgumentException` |
 | [FontSize](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureAppearance.FontSize) | Fitted | The font size; by default the largest size, up to 10, at which the text fits in the rectangle |
 
-To draw the appearance yourself, set [Draw](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureAppearance.Draw): it receives the content builder of the appearance, whose coordinates are
-those of the rectangle, from (0, 0) at its bottom left. A drawing that draws nothing gives an empty appearance.
+To draw the appearance yourself, set [Draw](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureAppearance.Draw): it receives the content builder of the appearance, whose coordinates are those of the rectangle, from (0, 0) at its bottom left. A drawing that draws nothing gives an empty appearance.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_VisibleSignature;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -270,22 +220,13 @@ var signed = PdfSigner.Sign(document, options);
 
 ## Certify a document or lock fields
 
-A certification signature is the first signature of a document: [Certification](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Certification) sets the changes it allows after it
-(DocMDP). [PdfCertificationLevel.NoChanges](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.NoChanges) forbids any other signature, [FormFilling](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.FormFilling) allows filling in
-the form and signing, and [FormFillingAndAnnotations](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.FormFillingAndAnnotations) also allows annotations. Validation data and document time
-stamps are allowed at every level. [Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) throws `InvalidOperationException` when the certification of the document
-does not allow another signature, or when a certification is requested for a document that is already signed.
+A certification signature is the first signature of a document: [Certification](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.Certification) sets the changes it allows after it (DocMDP). [PdfCertificationLevel.NoChanges](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.NoChanges) forbids any other signature, [FormFilling](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.FormFilling) allows filling in the form and signing, and [FormFillingAndAnnotations](cref:Meziantou.Framework.Pdf.Signing.PdfCertificationLevel.FormFillingAndAnnotations) also allows annotations. Validation data and document time stamps are allowed at every level. [Sign](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.Sign) throws `InvalidOperationException` when the certification of the document does not allow another signature, or when a certification is requested for a document that is already signed.
 
-[FieldLock](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FieldLock) locks fields (FieldMDP): `new PdfFieldLock(PdfFieldLockAction.Include, ["Name"])` locks the field `Name`
-and its descendants; [PdfFieldLockAction.All](cref:Meziantou.Framework.Pdf.Signing.PdfFieldLockAction.All) locks every field. When a signature field that is not signed yet has a
-lock dictionary, its lock is used.
+[FieldLock](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureOptions.FieldLock) locks fields (FieldMDP): `new PdfFieldLock(PdfFieldLockAction.Include, ["Name"])` locks the field `Name` and its descendants; [PdfFieldLockAction.All](cref:Meziantou.Framework.Pdf.Signing.PdfFieldLockAction.All) locks every field. When a signature field that is not signed yet has a lock dictionary, its lock is used.
 
 ## Long-term validation
 
-A signature can be validated years later only with the certificates and the revocation evidence of the time it was
-made. [PdfSigner.AddValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationData) writes them to the document security store (PAdES B-LT), with the certificates the
-signatures and their time stamps embed; [PdfSigner.TimestampAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.TimestampAsync) then adds a document time stamp that protects them
-(PAdES B-LTA). Repeat both steps before the time stamp authority's certificate expires to extend the validity.
+A signature can be validated years later only with the certificates and the revocation evidence of the time it was made. [PdfSigner.AddValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationData) writes them to the document security store (PAdES B-LT), with the certificates the signatures and their time stamps embed; [PdfSigner.TimestampAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.TimestampAsync) then adds a document time stamp that protects them (PAdES B-LTA). Repeat both steps before the time stamp authority's certificate expires to extend the validity.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_LongTermValidation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -305,14 +246,7 @@ var timestamped = await PdfSigner.TimestampAsync(PdfDocument.Open(withValidation
 
 - The data the store already has is not added again. This method writes no VRI dictionaries.
 
-[PdfSigner.AddValidationDataAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationDataAsync) gathers the validation data itself: it builds the chains of the signers, of the
-time stamp authorities and of the document time stamps from the certificates the signatures embed, those of the store
-and those of [PdfValidationDataOptions](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions), and finds the revocation evidence of each certificate of the chains that is
-not self-signed among the revocation lists and the OCSP responses of the options and of the store. With
-[DownloadMissingData](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.DownloadMissingData), it downloads what is missing with the HTTP client of the options: the issuers from the
-addresses of the certificates (`caIssuers`), then an OCSP response from the responder of each certificate, or else the
-revocation list of one of its distribution points. [IncludeVri](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.IncludeVri) adds a VRI dictionary for each signature, which lists
-the certificates and the revocation evidence of its chains.
+[PdfSigner.AddValidationDataAsync](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationDataAsync) gathers the validation data itself: it builds the chains of the signers, of the time stamp authorities and of the document time stamps from the certificates the signatures embed, those of the store and those of [PdfValidationDataOptions](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions), and finds the revocation evidence of each certificate of the chains that is not self-signed among the revocation lists and the OCSP responses of the options and of the store. With [DownloadMissingData](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.DownloadMissingData), it downloads what is missing with the HTTP client of the options: the issuers from the addresses of the certificates (`caIssuers`), then an OCSP response from the responder of each certificate, or else the revocation list of one of its distribution points. [IncludeVri](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.IncludeVri) adds a VRI dictionary for each signature, which lists the certificates and the revocation evidence of its chains.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_DownloadValidationData;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -329,25 +263,15 @@ var withValidationData = await PdfSigner.AddValidationDataAsync(PdfDocument.Open
 ```
 <!-- endref -->
 
-- Nothing is downloaded unless [DownloadMissingData](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.DownloadMissingData) is set; [AddValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationData) with
-  [PdfValidationDataOptions](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions) does the same work offline. Pass an `HttpClient` configured with the proxy and the
-  timeouts of the application.
+- Nothing is downloaded unless [DownloadMissingData](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.DownloadMissingData) is set; [AddValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSigner.AddValidationData) with [PdfValidationDataOptions](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions) does the same work offline. Pass an `HttpClient` configured with the proxy and the timeouts of the application.
 - Give the root certificates in [Certificates](cref:Meziantou.Framework.Pdf.Signing.PdfValidationDataOptions.Certificates): the chains end where no issuer is found.
-- The library does not check the downloaded data: a revocation list or an OCSP response is stored when it comes from
-  the issuer of the certificate, whatever its status. Validate the signatures with the trust policy of the
-  application. When no address of a certificate answers, the method throws an `HttpRequestException`.
-- The revocation evidence of the certificates of the OCSP responders is not downloaded: they usually have the
-  `id-pkix-ocsp-nocheck` extension (RFC 6960, 4.2.2.2.1).
-- [PdfSignatureVerifier.GetValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.GetValidationData) reads the store back, for instance to build the chains offline with
-  `X509ChainPolicy.ExtraStore`.
+- The library does not check the downloaded data: a revocation list or an OCSP response is stored when it comes from the issuer of the certificate, whatever its status. Validate the signatures with the trust policy of the application. When no address of a certificate answers, the method throws an `HttpRequestException`.
+- The revocation evidence of the certificates of the OCSP responders is not downloaded: they usually have the `id-pkix-ocsp-nocheck` extension (RFC 6960, 4.2.2.2.1).
+- [PdfSignatureVerifier.GetValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.GetValidationData) reads the store back, for instance to build the chains offline with `X509ChainPolicy.ExtraStore`.
 
 ## Verify the signatures
 
-[PdfSignatureVerifier.Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) finds the signatures of a file and checks each of them: the bytes it covers are those that
-were signed, the cryptographic signature matches the certificate it embeds, and its time stamp is valid. Without
-verification options, it does not decide whether the signer is trusted: check the trust with
-[PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) ([Check the trust](#check-the-trust)), or build the chain of the certificate with the
-policy of the application. Pass [PdfReadOptions](cref:Meziantou.Framework.Pdf.PdfReadOptions) with the password to verify an encrypted document.
+[PdfSignatureVerifier.Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) finds the signatures of a file and checks each of them: the bytes it covers are those that were signed, the cryptographic signature matches the certificate it embeds, and its time stamp is valid. Without verification options, it does not decide whether the signer is trusted: check the trust with [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) ([Check the trust](#check-the-trust)), or build the chain of the certificate with the policy of the application. Pass [PdfReadOptions](cref:Meziantou.Framework.Pdf.PdfReadOptions) with the password to verify an encrypted document.
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_Verify;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -390,39 +314,20 @@ public static bool IsSignedByTrustedSigner(byte[] file, X509Certificate2 trusted
 | [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted), [ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus), [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus), [IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted), [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) | The trust of the signer and of the time stamp authority, with [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions) only (see [Check the trust](#check-the-trust)) |
 | [Error](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Error) | Why the signature could not be checked |
 
-- The information of a signature (its name, reason, time and format) is read from the revision it signs: a later
-  change of the signature dictionary is reported in [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications), not returned as the information.
+- The information of a signature (its name, reason, time and format) is read from the revision it signs: a later change of the signature dictionary is reported in [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications), not returned as the information.
 - A signature has one signer: CMS signed data with more signers has an [Error](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Error).
-- [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications) is a summary built from the structure of the document (the fields, the annotations of the pages,
-  the document security store), not a proof that the pages look the same: review it, and treat a
-  [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change as a change of the content.
-- Validation data is what the document security store lists: its `Certs`, `OCSPs` and `CRLs` arrays, its VRI
-  dictionaries, and the streams they reference. An annotation of a page is an annotation, even when the store or a
-  signature references it, and a document time stamp whose widget has an appearance is a signature: a certification
-  that forbids changes does not allow them.
-- A field keeps the name it had when the document was signed: a field that is renamed, that changes its type or its
-  parent, or that is removed from the form is another change, and the field lock applies to its signed name. A field
-  that the form did not have when the document was signed is a new field, another change, even when the signed
-  revision had its object (a field that no page and no form referenced, or that the form referenced with another
-  generation): adding it is not the filling of a form.
-- An object whose cross-reference entry is the same in the signed revision and in the current document is compared by
-  value when the signed revision does not have it at the offset of its entry or in the object stream of its entry, or
-  when its bytes reach the end of the revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes
-  an update appends can change such an object without a new cross-reference entry.
-- The trailer of the file is compared too: an update whose trailer gives another catalog (`/Root`), another encryption
-  (`/Encrypt`) or another first part of the file identifier (`/ID`, from which the keys of an encrypted file are
-  computed) is reported as a [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change of the object 0. The second part of the identifier
-  changes with each update, and an update may add an identifier to a file that is not encrypted.
-- An object of the signed revision that an update redefines with another generation is reported as removed: the
-  references to the signed object resolve to the null object.
+- [Modifications](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.Modifications) is a summary built from the structure of the document (the fields, the annotations of the pages, the document security store), not a proof that the pages look the same: review it, and treat a [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change as a change of the content.
+- Validation data is what the document security store lists: its `Certs`, `OCSPs` and `CRLs` arrays, its VRI dictionaries, and the streams they reference. An annotation of a page is an annotation, even when the store or a signature references it, and a document time stamp whose widget has an appearance is a signature: a certification that forbids changes does not allow them.
+- A field keeps the name it had when the document was signed: a field that is renamed, that changes its type or its parent, or that is removed from the form is another change, and the field lock applies to its signed name. A field that the form did not have when the document was signed is a new field, another change, even when the signed revision had its object (a field that no page and no form referenced, or that the form referenced with another generation): adding it is not the filling of a form.
+- An object whose cross-reference entry is the same in the signed revision and in the current document is compared by value when the signed revision does not have it at the offset of its entry or in the object stream of its entry, or when its bytes reach the end of the revision (a stream whose `/Length` goes past it, or ends so close to it that the `endstream` keyword is cut): the bytes an update appends can change such an object without a new cross-reference entry.
+- The trailer of the file is compared too: an update whose trailer gives another catalog (`/Root`), another encryption (`/Encrypt`) or another first part of the file identifier (`/ID`, from which the keys of an encrypted file are computed) is reported as a [PdfModificationKind.Other](cref:Meziantou.Framework.Pdf.Signing.PdfModificationKind.Other) change of the object 0. The second part of the identifier changes with each update, and an update may add an identifier to a file that is not encrypted.
+- An object of the signed revision that an update redefines with another generation is reported as removed: the references to the signed object resolve to the null object.
 
-The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA
-signatures with PKCS #1 v1.5 or PSS padding.
+The signatures of other tools are verified as well, in the formats above, with or without signed attributes, and RSA signatures with PKCS #1 v1.5 or PSS padding.
 
 ### Check the trust
 
-With [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions), [Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) also builds the chain of the certificate of each signer to the
-trusted roots, and checks the revocation of its certificates:
+With [PdfSignatureVerificationOptions](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions), [Verify](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerifier.Verify) also builds the chain of the certificate of each signer to the trusted roots, and checks the revocation of its certificates:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_VerifyTrust;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -445,31 +350,15 @@ var isTrusted = signature.IsValid && signature.IsTrusted == true && signature.Re
 | [CheckRevocationOnline](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.CheckRevocationOnline) | `false` | Checks online, with the system, the revocation of the certificates the data of the document does not cover, and downloads the missing certificates |
 | [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) | Now | The time the signatures without a trusted time stamp are checked at |
 
-- The chain of a signer is built from the certificates the signature embeds, those of the document security store and
-  those of the options. It is checked at the time of the time stamp of the signature when the time stamp is valid and
-  its authority is trusted ([IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted)), so that a signature stays valid after its certificate expires, and at
-  [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) otherwise. A document time stamp is checked at its own time.
-  [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) tells which time was used. Add the roots of the time stamp authorities to
-  [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) too.
-- The revocation is checked offline by default, with the OCSP responses and the revocation lists of the document security
-  store and of the `adbe-revocationInfoArchival` attribute of the signature: a response or a list counts when its
-  signature is valid (an OCSP response signed by the issuer of the certificate or by a responder it delegated), and when
-  it was issued after the validation time or is valid until after it. [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) is `Revoked` when a
-  certificate of the chain is revoked at the validation time, `Good` when every certificate but the root is covered, and
-  `Unknown` otherwise.
-- [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `true` when the chain is built to a trusted root without error ([ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) is `NoError`)
-  and no certificate of the chain is revoked. It does not require revocation evidence, and says nothing about the
-  signature itself: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) too, and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires
-  evidence of the revocation status.
+- The chain of a signer is built from the certificates the signature embeds, those of the document security store and those of the options. It is checked at the time of the time stamp of the signature when the time stamp is valid and its authority is trusted ([IsTimestampTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTimestampTrusted)), so that a signature stays valid after its certificate expires, and at [VerificationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.VerificationTime) otherwise. A document time stamp is checked at its own time. [ValidationTime](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ValidationTime) tells which time was used. Add the roots of the time stamp authorities to [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots) too.
+- The revocation is checked offline by default, with the OCSP responses and the revocation lists of the document security store and of the `adbe-revocationInfoArchival` attribute of the signature: a response or a list counts when its signature is valid (an OCSP response signed by the issuer of the certificate or by a responder it delegated), and when it was issued after the validation time or is valid until after it. [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) is `Revoked` when a certificate of the chain is revoked at the validation time, `Good` when every certificate but the root is covered, and `Unknown` otherwise.
+- [IsTrusted](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsTrusted) is `true` when the chain is built to a trusted root without error ([ChainStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.ChainStatus) is `NoError`) and no certificate of the chain is revoked. It does not require revocation evidence, and says nothing about the signature itself: check [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) too, and [RevocationStatus](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.RevocationStatus) when the application requires evidence of the revocation status.
 - [IsValid](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.IsValid) does not depend on the trust: it means the same with and without verification options.
-- With [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders), the first provider that knows a service for the certificate of the signer gives
-  [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService): its status at the validation time, and whether it is qualified. The certificates of a
-  service that is granted are trust anchors of the chain, as [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots). See [Trusted lists](06-TrustedLists.md).
+- With [TrustServiceProviders](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustServiceProviders), the first provider that knows a service for the certificate of the signer gives [TrustService](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureInfo.TrustService): its status at the validation time, and whether it is qualified. The certificates of a service that is granted are trust anchors of the chain, as [TrustedRoots](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureVerificationOptions.TrustedRoots). See [Trusted lists](06-TrustedLists.md).
 
 ## Remove signatures
 
-[PdfDocument.RemoveSignatures](cref:Meziantou.Framework.Pdf.PdfDocument.RemoveSignatures) removes the signatures of a document, for instance to edit a signed draft and sign it
-again:
+[PdfDocument.RemoveSignatures](cref:Meziantou.Framework.Pdf.PdfDocument.RemoveSignatures) removes the signatures of a document, for instance to edit a signed draft and sign it again:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfSignerTests.cs;region=PdfSigning_RemoveSignatures;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -481,15 +370,10 @@ var unsigned = document.ToByteArray();
 ```
 <!-- endref -->
 
-- The signature fields stay in the form, unsigned, with an empty appearance: they can be signed again.
-  [RemoveFields](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveFields) removes them and their widgets instead.
+- The signature fields stay in the form, unsigned, with an empty appearance: they can be signed again. [RemoveFields](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveFields) removes them and their widgets instead.
 - The document time stamps are removed with their fields, unless [IncludeDocumentTimestamps](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.IncludeDocumentTimestamps) is `false`.
-- The certification of the document (the `DocMDP` and `UR3` entries of the permissions of the catalog) is removed, and
-  the signature flags of the form are computed again.
-- The document security store (the validation data of the signatures) is removed when no signature is left, unless
-  [RemoveValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveValidationData) is `false`.
-- [PdfSignatureRemovalResult](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalResult) gives the fields that were cleared and removed. Save the document in full
-  ([Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) or `ToByteArray`): an incremental save appends the changes, and the signed revision stays in the file.
+- The certification of the document (the `DocMDP` and `UR3` entries of the permissions of the catalog) is removed, and the signature flags of the form are computed again.
+- The document security store (the validation data of the signatures) is removed when no signature is left, unless [RemoveValidationData](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalOptions.RemoveValidationData) is `false`.
+- [PdfSignatureRemovalResult](cref:Meziantou.Framework.Pdf.Signing.PdfSignatureRemovalResult) gives the fields that were cleared and removed. Save the document in full ([Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) or `ToByteArray`): an incremental save appends the changes, and the signed revision stays in the file.
 
-[PdfSignatureField.ClearSignature](cref:Meziantou.Framework.Pdf.PdfSignatureField.ClearSignature) removes the signature of one field, and keeps its lock (`/Lock`) and its
-seed values (`/SV`), which apply to the next signature.
+[PdfSignatureField.ClearSignature](cref:Meziantou.Framework.Pdf.PdfSignatureField.ClearSignature) removes the signature of one field, and keeps its lock (`/Lock`) and its seed values (`/SV`), which apply to the next signature.

@@ -3,8 +3,7 @@ title: Overview
 description: The dependency types the scanners report, the files they come from, and the rules shared by all the scanners.
 ---
 
-The built-in scanners recognize the files from their name, extension or folder. This table lists the dependency types,
-and the pages of this group give the details of each file format.
+The built-in scanners recognize the files from their name, extension or folder. This table lists the dependency types, and the pages of this group give the details of each file format.
 
 | [DependencyType](cref:Meziantou.Framework.DependencyScanning.DependencyType) | Reported from | Page |
 | --- | --- | --- |
@@ -31,20 +30,13 @@ and the pages of this group give the details of each file format.
 
 ## Rules shared by the scanners
 
-- **Updatable or not.** A value is updatable when the scanner can rewrite exactly its text. A value is reported with a
-  location that is not updatable when rewriting it would be wrong or unsafe: an entry of a lock file, whose hash or
-  integrity data would no longer match; a value built from a variable that cannot be updated where it is defined, such
-  as `image: node:${NODE_VERSION}`; or a value whose text differs from its value, such as an escaped string. Check [Location.IsUpdatable](cref:Meziantou.Framework.DependencyScanning.Location.IsUpdatable) before an update.
-- **YAML files.** A value is updatable only when its text in the file is exactly its value: a plain scalar, or a
-  single-line quoted scalar without escape sequences. Block scalars (`|`, `>`), escaped and multi-line values are not
-  updatable. A value referenced through an alias (`*name`) is reported once.
-- **Metadata.** Some scanners add values to [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata), such as the digest of an image or the alias of a
-  package. The pages of this group list their keys.
+- **Updatable or not.** A value is updatable when the scanner can rewrite exactly its text. A value is reported with a location that is not updatable when rewriting it would be wrong or unsafe: an entry of a lock file, whose hash or integrity data would no longer match; a value built from a variable that cannot be updated where it is defined, such as `image: node:${NODE_VERSION}`; or a value whose text differs from its value, such as an escaped string. Check [Location.IsUpdatable](cref:Meziantou.Framework.DependencyScanning.Location.IsUpdatable) before an update.
+- **YAML files.** A value is updatable only when its text in the file is exactly its value: a plain scalar, or a single-line quoted scalar without escape sequences. Block scalars (`|`, `>`), escaped and multi-line values are not updatable. A value referenced through an alias (`*name`) is reported once.
+- **Metadata.** Some scanners add values to [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata), such as the digest of an image or the alias of a package. The pages of this group list their keys.
 
 ## Properties and variables
 
-A version written with a property or a variable, such as `$(XunitVersion)` in an MSBuild project, is resolved when the
-same file defines it, and the location of the definition is reported as the version location:
+A version written with a property or a variable, such as `$(XunitVersion)` in an MSBuild project, is resolved when the same file defines it, and the location of the definition is reported as the version location:
 
 <!-- ref:../../../tests/Meziantou.Framework.DependencyScanning.Tests/DependencyScannerTests.cs;region=DependencyScanning_ResolveProperty;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,23 +86,12 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- [RawVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersion) is the version as written, and [ResolvedVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersion) the version once the properties are replaced
-  with their values, or `null` when one of them is not defined in the file. [Version](cref:Meziantou.Framework.DependencyScanning.Dependency.Version) is the resolved version when
-  there is one, and the raw version otherwise. Compare versions and check vulnerabilities with the resolved version;
-  use the raw version to show where a version comes from.
+- [RawVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersion) is the version as written, and [ResolvedVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersion) the version once the properties are replaced with their values, or `null` when one of them is not defined in the file. [Version](cref:Meziantou.Framework.DependencyScanning.Dependency.Version) is the resolved version when there is one, and the raw version otherwise. Compare versions and check vulnerabilities with the resolved version; use the raw version to show where a version comes from.
 - The name of the property is in [Dependency.Metadata](cref:Meziantou.Framework.DependencyScanning.Dependency.Metadata) under the `property` key.
-- [ResolvedVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersionLocation) is the definition of the property, and [VersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.VersionLocation) is the same location.
-  **One update changes every dependency that uses the property**: the dependencies that use the same definition share
-  the same location instance, so after an update through one of them, the next update through another one expects the
-  new value.
-- [RawVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersionLocation) is where the reference is written, such as the `Version` attribute. Updating it replaces the
-  reference, for instance with a literal version, so that only this dependency stops using the property.
-- A version made of several parts, such as `$(Major).1.0`, is resolved, but it is not written in one place: it has no
-  [ResolvedVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersionLocation), and its [VersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.VersionLocation) is not updatable. Neither is the one of a version that cannot be
-  resolved.
-- A property is only resolved when the file defines it once, with a literal value. A property defined several times, in
-  a condition, from other properties, or in another file (`Directory.Build.props`, `gradle.properties`, a parent pom,
-  environment variables), is not resolved.
+- [ResolvedVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersionLocation) is the definition of the property, and [VersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.VersionLocation) is the same location. **One update changes every dependency that uses the property**: the dependencies that use the same definition share the same location instance, so after an update through one of them, the next update through another one expects the new value.
+- [RawVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.RawVersionLocation) is where the reference is written, such as the `Version` attribute. Updating it replaces the reference, for instance with a literal version, so that only this dependency stops using the property.
+- A version made of several parts, such as `$(Major).1.0`, is resolved, but it is not written in one place: it has no [ResolvedVersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersionLocation), and its [VersionLocation](cref:Meziantou.Framework.DependencyScanning.Dependency.VersionLocation) is not updatable. Neither is the one of a version that cannot be resolved.
+- A property is only resolved when the file defines it once, with a literal value. A property defined several times, in a condition, from other properties, or in another file (`Directory.Build.props`, `gradle.properties`, a parent pom, environment variables), is not resolved.
 
 The scanners that resolve properties and variables:
 
@@ -123,11 +104,8 @@ The scanners that resolve properties and variables:
 | Gradle (`build.gradle`, `build.gradle.kts`) | `$name`, `${name}` and identifiers defined in the script, such as `def name = '1.0'`, `ext.name = '1.0'` or `val name = "1.0"`. See [Java](06-OtherEcosystems.md#java) |
 | Version catalogs (`libs.versions.toml`) | `version.ref` defined in `[versions]`. See [Java](06-OtherEcosystems.md#java) |
 
-The other scanners report a value that contains a variable, such as `image: node:${NODE_VERSION}` in a compose file, as
-written, with a `null` [ResolvedVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersion) and a location that is not updatable.
+The other scanners report a value that contains a variable, such as `image: node:${NODE_VERSION}` in a compose file, as written, with a `null` [ResolvedVersion](cref:Meziantou.Framework.DependencyScanning.Dependency.ResolvedVersion) and a location that is not updatable.
 
 ## Lock files
 
-Each lock file format has its own scanner, separate from the scanner of the manifest it is generated from, so you can
-leave them out of [ScannerOptions.Scanners](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.Scanners). See [Choose the scanners](../04-ConfiguringTheScan.md#choose-the-scanners).
-The versions found in lock files are not updatable.
+Each lock file format has its own scanner, separate from the scanner of the manifest it is generated from, so you can leave them out of [ScannerOptions.Scanners](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.Scanners). See [Choose the scanners](../04-ConfiguringTheScan.md#choose-the-scanners). The versions found in lock files are not updatable.

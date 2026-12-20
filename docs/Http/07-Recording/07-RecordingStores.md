@@ -26,16 +26,13 @@ await recordingHandler.SaveAsync();
 ```
 <!-- endref -->
 
-Choose HAR to open the recordings in the tools that read HTTP Archive files, or to replay a HAR file saved by another
-tool. To read or write HAR files from code, see [HttpArchive](../../HttpArchive/01-Introduction.md).
+Choose HAR to open the recordings in the tools that read HTTP Archive files, or to replay a HAR file saved by another tool. To read or write HAR files from code, see [HttpArchive](../../HttpArchive/01-Introduction.md).
 
 Both stores behave the same way:
 
 - A file that does not exist is an empty store, so the first run starts from nothing.
-- Saving creates the directory when needed, and is atomic: the file is written next to the destination, then moved into
-  place, so an interrupted save cannot destroy an existing recording.
-- A file that cannot be read (invalid JSON, a HAR file without `log.entries`, an entry without a method) throws an
-  `InvalidDataException` that names the file. Delete or repair it.
+- Saving creates the directory when needed, and is atomic: the file is written next to the destination, then moved into place, so an interrupted save cannot destroy an existing recording.
+- A file that cannot be read (invalid JSON, a HAR file without `log.entries`, an entry without a method) throws an `InvalidDataException` that names the file. Delete or repair it.
 
 ## Write your own store
 
@@ -44,5 +41,4 @@ Implement [IHttpRecordingStore](cref:Meziantou.Framework.Http.Recording.IHttpRec
 - [LoadAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.LoadAsync) returns every recording, or an empty list when there is none yet.
 - [SaveAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.SaveAsync) receives every recording to keep and replaces what the store held.
 
-The handler calls [LoadAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.LoadAsync) on the first request or from [InitializeAsync](cref:Meziantou.Framework.Http.Recording.HttpRecordingHandler.InitializeAsync), except in [Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) mode, and the store's
-[SaveAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.SaveAsync) from its own [SaveAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.SaveAsync) or when it is disposed with [AutoSave](cref:Meziantou.Framework.Http.Recording.HttpRecordingOptions.AutoSave).
+The handler calls [LoadAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.LoadAsync) on the first request or from [InitializeAsync](cref:Meziantou.Framework.Http.Recording.HttpRecordingHandler.InitializeAsync), except in [Record](cref:Meziantou.Framework.Http.Recording.HttpRecordingMode.Record) mode, and the store's [SaveAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.SaveAsync) from its own [SaveAsync](cref:Meziantou.Framework.Http.Recording.IHttpRecordingStore.SaveAsync) or when it is disposed with [AutoSave](cref:Meziantou.Framework.Http.Recording.HttpRecordingOptions.AutoSave).

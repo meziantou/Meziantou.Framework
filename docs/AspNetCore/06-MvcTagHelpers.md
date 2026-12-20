@@ -40,8 +40,7 @@ The `show-if` attribute itself is not rendered.
 
 ## Inline a file from wwwroot
 
-The inline tag helpers read a file of the web root (`IWebHostEnvironment.WebRootFileProvider`, usually `wwwroot`) and
-put its content in the page, which saves a request for small, critical files:
+The inline tag helpers read a file of the web root (`IWebHostEnvironment.WebRootFileProvider`, usually `wwwroot`) and put its content in the page, which saves a request for small, critical files:
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/Views/MvcReadme/InlineStyle.cshtml;format=md-fenced-code-block -->
 ```cshtml
@@ -61,21 +60,16 @@ put its content in the page, which saves a request for small, critical files:
 ```
 <!-- endref -->
 
-- `<inline-style>` renders `<style>` with the text of the file, and `<inline-script>` renders `<script>`. A `</style>`
-  or `</script>` sequence in the file is escaped, so the file cannot close the element early.
-- `<inline-img>` renders `<img>` with a Base64 `data:` URI. The content type comes from the file extension, and is
-  `application/octet-stream` when the extension is unknown. The other attributes, such as `alt`, are kept.
-- The content is cached in the application's `IMemoryCache`, and the cache entry is removed when the file changes.
-  Entries have a size, so the tag helpers also work when `MemoryCacheOptions.SizeLimit` is set.
-- When the file does not exist, nothing is rendered and a warning is logged. The missing path is watched too, so the
-  file is picked up when it is created.
+- `<inline-style>` renders `<style>` with the text of the file, and `<inline-script>` renders `<script>`. A `</style>` or `</script>` sequence in the file is escaped, so the file cannot close the element early.
+- `<inline-img>` renders `<img>` with a Base64 `data:` URI. The content type comes from the file extension, and is `application/octet-stream` when the extension is unknown. The other attributes, such as `alt`, are kept.
+- The content is cached in the application's `IMemoryCache`, and the cache entry is removed when the file changes. Entries have a size, so the tag helpers also work when `MemoryCacheOptions.SizeLimit` is set.
+- When the file does not exist, nothing is rendered and a warning is logged. The missing path is watched too, so the file is picked up when it is created.
 
 Inline only small files: the content is sent with every page instead of being cached by the browser once.
 
 ## Defer content until the page has loaded
 
-`<render-on-page-load>` keeps its content out of the initial rendering, for instance a stylesheet or a script that is
-not needed to display the page:
+`<render-on-page-load>` keeps its content out of the initial rendering, for instance a stylesheet or a script that is not needed to display the page:
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/Views/MvcReadme/RenderOnPageLoad.cshtml;format=md-fenced-code-block -->
 ```cshtml
@@ -85,10 +79,7 @@ not needed to display the page:
 ```
 <!-- endref -->
 
-The content is rendered in a `<noscript>` element, followed by a small script that adds it to the page on the `load`
-event (immediately when the page is already loaded). Browsers without JavaScript render the `<noscript>` content
-directly. The `id` attribute is optional and sets the `id` of the `<noscript>` element, for when you need to reference
-it:
+The content is rendered in a `<noscript>` element, followed by a small script that adds it to the page on the `load` event (immediately when the page is already loaded). Browsers without JavaScript render the `<noscript>` content directly. The `id` attribute is optional and sets the `id` of the `<noscript>` element, for when you need to reference it:
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Mvc.Samples/Views/Examples/RenderOnPageLoad.cshtml;format=md-fenced-code-block -->
 ```cshtml
@@ -117,9 +108,7 @@ it:
 ```
 <!-- endref -->
 
-The value is converted to UTC and written with the `Z` designator, with milliseconds
-(`yyyy-MM-ddTHH:mm:ss.fffZ`). A `datetime` without a time zone designator is read as local time by the reader, which
-would shift it by their UTC offset. When the value is `null`, the `datetime` attribute is removed.
+The value is converted to UTC and written with the `Z` designator, with milliseconds (`yyyy-MM-ddTHH:mm:ss.fffZ`). A `datetime` without a time zone designator is read as local time by the reader, which would shift it by their UTC offset. When the value is `null`, the `datetime` attribute is removed.
 
 Literal `datetime` attributes are left unchanged:
 
@@ -131,6 +120,4 @@ Literal `datetime` attributes are left unchanged:
 
 ## Writing your own inline tag helper
 
-The inline tag helpers derive from the public [InlineTagHelper](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper) class. Derive from it to inline files in another
-element: its protected [GetFileContentAsync](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper.GetFileContentAsync) and [GetFileContentBase64Async](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper.GetFileContentBase64Async) methods read a web root file as text or as
-Base64, with the same cache and file watching.
+The inline tag helpers derive from the public [InlineTagHelper](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper) class. Derive from it to inline files in another element: its protected [GetFileContentAsync](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper.GetFileContentAsync) and [GetFileContentBase64Async](cref:Meziantou.AspNetCore.Mvc.TagHelpers.InlineTagHelper.GetFileContentBase64Async) methods read a web root file as text or as Base64, with the same cache and file watching.

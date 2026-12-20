@@ -7,13 +7,10 @@ description: What an engine and a realm are, when to create several, and how to 
 
 The API has two levels:
 
-- A [JsEngine](cref:Meziantou.Framework.JavaScriptEngine.JsEngine) is an *agent* of the specification: it runs code on one thread at a time, owns the job queue of the
-  promises and applies the limits of its [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions). It is disposable.
-- A [JsRealm](cref:Meziantou.Framework.JavaScriptEngine.JsRealm) is a global environment created by `engine.CreateRealm()`: a global object (`realm.GlobalObject`) and
-  its own copy of the built-ins. The scripts of a realm share their global variables.
+- A [JsEngine](cref:Meziantou.Framework.JavaScriptEngine.JsEngine) is an *agent* of the specification: it runs code on one thread at a time, owns the job queue of the promises and applies the limits of its [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions). It is disposable.
+- A [JsRealm](cref:Meziantou.Framework.JavaScriptEngine.JsRealm) is a global environment created by `engine.CreateRealm()`: a global object (`realm.GlobalObject`) and its own copy of the built-ins. The scripts of a realm share their global variables.
 
-Create a realm for each independent context, such as each document or each user script, and an engine for each
-thread that runs code. The realms of an engine are isolated from each other, but can exchange objects:
+Create a realm for each independent context, such as each document or each user script, and an engine for each thread that runs code. The realms of an engine are isolated from each other, but can exchange objects:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Realms;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,19 +34,15 @@ Assert.False(second.Execute("firstGlobal.Array === Array").AsBoolean());
 ```
 <!-- endref -->
 
-- A change to the built-ins of a realm, such as a new method on `Array.prototype`, is not visible from the other
-  realms.
-- An object given to another realm keeps its own built-ins: `firstGlobal.Array` is not the `Array` of the second
-  realm, so `instanceof Array` is false for its arrays (`Array.isArray` is true).
+- A change to the built-ins of a realm, such as a new method on `Array.prototype`, is not visible from the other realms.
+- An object given to another realm keeps its own built-ins: `firstGlobal.Array` is not the `Array` of the second realm, so `instanceof Array` is false for its arrays (`Array.isArray` is true).
 - `engine.Realms` lists the realms created by [CreateRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.CreateRealm).
 
 The scripts can also create realms themselves with `ShadowRealm`.
 
 ## The scope of an engine
 
-The methods of the objects ([GetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetProperty), [SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty), [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty)...) and the factories of the realm
-([CreateObject](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateObject), [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction)...) are used inside a scope of the engine, opened by `engine.Enter()` and closed by
-disposing it. [JsRealm.Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [JsEngine.Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call) and [JsEngine.Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct) enter the engine themselves:
+The methods of the objects ([GetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetProperty), [SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty), [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty)...) and the factories of the realm ([CreateObject](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateObject), [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction)...) are used inside a scope of the engine, opened by `engine.Enter()` and closed by disposing it. [JsRealm.Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [JsEngine.Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call) and [JsEngine.Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct) enter the engine themselves:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_EnterScope;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -73,20 +66,15 @@ Assert.Equal("1,2,3", realm.Execute("Object.values(point).join()").AsString());
 
 A .NET function called by a script already runs inside the scope: it does not need to enter the engine again.
 
-Without a scope, the members of the objects throw an `InvalidOperationException`, even when they would not run code
-of the script: reading a data property needs a scope as reading a getter does. The scopes can be nested, and a
-callback can enter the engine again.
+Without a scope, the members of the objects throw an `InvalidOperationException`, even when they would not run code of the script: reading a data property needs a scope as reading a getter does. The scopes can be nested, and a callback can enter the engine again.
 
 ## The current realm
 
-`engine.CurrentRealm` is the realm of the running code. A function created by `realm.CreateFunction` runs in its own
-realm: the objects that the built-ins create while it runs belong to that realm. [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) runs a delegate with
-another realm as the current realm.
+`engine.CurrentRealm` is the realm of the running code. A function created by `realm.CreateFunction` runs in its own realm: the objects that the built-ins create while it runs belong to that realm. [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) runs a delegate with another realm as the current realm.
 
 ## Random numbers
 
-`Math.random()` draws its values from [Random](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Random), `Random.Shared` by default. Give the
-engine a seeded generator to get the same values on every run, for instance in tests:
+`Math.random()` draws its values from [Random](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Random), `Random.Shared` by default. Give the engine a seeded generator to get the same values on every run, for instance in tests:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/Builtins/MathBuiltinsTests.cs;region=JavaScriptEngine_SeededRandom;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -101,45 +89,26 @@ Assert.Equal(first, second);
 ```
 <!-- endref -->
 
-- The realms of an engine share its generator, unless a realm has its own:
-  [JsRealm.Random](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Random) overrides it for the `Math.random` of that
-  realm, whatever the realm that calls it. The realm of a `ShadowRealm` gets the generator of the realm that creates it.
-- The engine calls a generator under a lock on the instance (`Random.Shared` is thread-safe already), so the engines of
-  several threads can share one generator. Its values are then drawn in the order the threads call it.
-- The generator is set for the whole life of the engine: setting it on `engine.Options` throws an
-  `InvalidOperationException`.
+- The realms of an engine share its generator, unless a realm has its own: [JsRealm.Random](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Random) overrides it for the `Math.random` of that realm, whatever the realm that calls it. The realm of a `ShadowRealm` gets the generator of the realm that creates it.
+- The engine calls a generator under a lock on the instance (`Random.Shared` is thread-safe already), so the engines of several threads can share one generator. Its values are then drawn in the order the threads call it.
+- The generator is set for the whole life of the engine: setting it on `engine.Options` throws an `InvalidOperationException`.
 
 ## Threads
 
-An engine is used by one thread at a time, and its objects belong to it. To run scripts in parallel, create one engine
-per thread. A script compiled once with [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) can run in all of them: see
-[Reuse a compiled script](04-RunningCode/02-Scripts.md#reuse-a-compiled-script).
+An engine is used by one thread at a time, and its objects belong to it. To run scripts in parallel, create one engine per thread. A script compiled once with [JsPreparedScript](cref:Meziantou.Framework.JavaScriptEngine.JsPreparedScript) can run in all of them: see [Reuse a compiled script](04-RunningCode/02-Scripts.md#reuse-a-compiled-script).
 
-The thread that enters an engine owns it until it disposes its outermost scope. Another thread that enters the engine
-in the meantime, or calls [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call)..., gets an `InvalidOperationException`: the engine detects the
-mistake instead of corrupting its state. An engine can move to another thread between two entries, for instance after
-an `await`.
+The thread that enters an engine owns it until it disposes its outermost scope. Another thread that enters the engine in the meantime, or calls [Execute](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.Execute), [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call)..., gets an `InvalidOperationException`: the engine detects the mistake instead of corrupting its state. An engine can move to another thread between two entries, for instance after an `await`.
 
 The objects of an engine cannot be given to another engine, even on the same thread:
 
-- [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call), [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct), [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) and the members of the objects throw an `InvalidOperationException` for a function,
-  a realm or an object of another engine. The engine knows the owner of the functions and of the objects that have
-  properties: an empty object of another engine is not detected, so do not rely on the check.
-- The primitive values (numbers, strings, booleans, BigInts) can be given to any engine, and so can the symbols. A
-  symbol of the registry (`Symbol.for`) belongs to the registry of one engine: the same key gives another symbol in
-  another engine.
+- [Call](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Call), [Construct](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.Construct), [RunInRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunInRealm) and the members of the objects throw an `InvalidOperationException` for a function, a realm or an object of another engine. The engine knows the owner of the functions and of the objects that have properties: an empty object of another engine is not detected, so do not rely on the check.
+- The primitive values (numbers, strings, booleans, BigInts) can be given to any engine, and so can the symbols. A symbol of the registry (`Symbol.for`) belongs to the registry of one engine: the same key gives another symbol in another engine.
 - The realms of one engine share their objects freely.
 
 Engines share memory through `SharedArrayBuffer`: see [Binary data](05-Interop/06-BinaryData.md).
 
 ## Lifetime
 
-[JsEngine](cref:Meziantou.Framework.JavaScriptEngine.JsEngine) is disposable: dispose it when you no longer need it. The realms and the JavaScript objects are .NET
-objects, collected by the garbage collector once nothing references them.
+[JsEngine](cref:Meziantou.Framework.JavaScriptEngine.JsEngine) is disposable: dispose it when you no longer need it. The realms and the JavaScript objects are .NET objects, collected by the garbage collector once nothing references them.
 
-`engine.Realms` keeps the realms alive as long as the engine lives. An application that creates a realm for each
-document or each user script on a long-lived engine calls [RemoveRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RemoveRealm) when it no longer needs a realm, so that
-the memory of the realm is released once nothing references it. The functions and the objects of a removed realm still
-work: a function that another realm kept still runs in the removed realm. Removing a realm also clears the inline caches
-that the engine keeps for the prepared scripts and for the megamorphic property accesses, because their entries can
-reference the objects of the realm: the code of the other realms fills them again on its next runs.
+`engine.Realms` keeps the realms alive as long as the engine lives. An application that creates a realm for each document or each user script on a long-lived engine calls [RemoveRealm](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RemoveRealm) when it no longer needs a realm, so that the memory of the realm is released once nothing references it. The functions and the objects of a removed realm still work: a function that another realm kept still runs in the removed realm. Removing a realm also clears the inline caches that the engine keeps for the prepared scripts and for the megamorphic property accesses, because their entries can reference the objects of the realm: the code of the other realms fills them again on its next runs.

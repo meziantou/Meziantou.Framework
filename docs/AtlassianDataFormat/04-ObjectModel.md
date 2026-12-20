@@ -3,13 +3,11 @@ title: The object model
 description: Parse ADF documents, find nodes and marks, build documents in code, write them as JSON, and keep unknown nodes.
 ---
 
-[AdfDocument](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument) is a parsed ADF document: a tree of [AdfNode](cref:Meziantou.Framework.AtlassianDataFormat.AdfNode) objects, each with its [AdfMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfMark) list. Use it to read a
-document, to change what the conversion to Markdown sees, or to build a document for an Atlassian API.
+[AdfDocument](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument) is a parsed ADF document: a tree of [AdfNode](cref:Meziantou.Framework.AtlassianDataFormat.AdfNode) objects, each with its [AdfMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfMark) list. Use it to read a document, to change what the conversion to Markdown sees, or to build a document for an Atlassian API.
 
 ## Read a document
 
-[AdfDocument.Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) accepts the JSON as a `string`, a `JsonElement` or a `JsonNode`. [Content](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Content) holds the top-level
-nodes, and [Descendants](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Descendants) enumerates every node of the document, depth first:
+[AdfDocument.Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) accepts the JSON as a `string`, a `JsonElement` or a `JsonNode`. [Content](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Content) holds the top-level nodes, and [Descendants](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Descendants) enumerates every node of the document, depth first:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_ObjectModel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,8 +38,7 @@ Assert.Equal(AdfDocument.Parse(roundTripped).ToMarkdown(), markdown);
 ```
 <!-- endref -->
 
-Each node type has its class, such as [AdfParagraph](cref:Meziantou.Framework.AtlassianDataFormat.AdfParagraph), [AdfHeading](cref:Meziantou.Framework.AtlassianDataFormat.AdfHeading) or [AdfMention](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention), whose properties are the attributes
-of the node: [Level](cref:Meziantou.Framework.AtlassianDataFormat.AdfHeading.Level) for a heading, [Id](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention.Id) and [Text](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention.Text) for a mention. Every node has:
+Each node type has its class, such as [AdfParagraph](cref:Meziantou.Framework.AtlassianDataFormat.AdfParagraph), [AdfHeading](cref:Meziantou.Framework.AtlassianDataFormat.AdfHeading) or [AdfMention](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention), whose properties are the attributes of the node: [Level](cref:Meziantou.Framework.AtlassianDataFormat.AdfHeading.Level) for a heading, [Id](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention.Id) and [Text](cref:Meziantou.Framework.AtlassianDataFormat.AdfMention.Text) for a mention. Every node has:
 
 | Member | Content |
 | --- | --- |
@@ -54,8 +51,7 @@ of the node: [Level](cref:Meziantou.Framework.AtlassianDataFormat.AdfHeading.Lev
 
 ## Find marks
 
-Marks format the text: [AdfStrongMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfStrongMark), [AdfLinkMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfLinkMark), [AdfTextColorMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfTextColorMark)… Find the links of a document from the marks
-of its text nodes:
+Marks format the text: [AdfStrongMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfStrongMark), [AdfLinkMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfLinkMark), [AdfTextColorMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfTextColorMark)… Find the links of a document from the marks of its text nodes:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_FindLinks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -88,8 +84,7 @@ Assert.Equal(["https://example.com/design", "https://example.com/plan"], links);
 
 ## Build a document
 
-The properties of the nodes are `init` properties: build a document with object initializers, then write it with
-[ToJsonString](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.ToJsonString):
+The properties of the nodes are `init` properties: build a document with object initializers, then write it with [ToJsonString](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.ToJsonString):
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_Build;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -107,15 +102,13 @@ Assert.Equal("""{"version":1,"type":"doc","content":[{"type":"heading","attrs":{
 ```
 <!-- endref -->
 
-- `ToJsonString(indented: true)` indents the JSON. [WriteTo](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.WriteTo) writes it to a `Utf8JsonWriter`, such as the body of an
-  HTTP request.
+- `ToJsonString(indented: true)` indents the JSON. [WriteTo](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.WriteTo) writes it to a `Utf8JsonWriter`, such as the body of an HTTP request.
 - [Version](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Version) is `1` by default, the only version of the format defined today.
 - The properties are init-only: to change a document, build a new tree from the nodes of the old one.
 
 ## Invalid documents
 
-[Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not JSON, or when its root is not an object whose `type` is `doc`.
-[TryParse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.TryParse) returns `false` instead:
+[Parse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.Parse) throws an [AdfException](cref:Meziantou.Framework.AtlassianDataFormat.AdfException) when the value is not JSON, or when its root is not an object whose `type` is `doc`. [TryParse](cref:Meziantou.Framework.AtlassianDataFormat.AdfDocument.TryParse) returns `false` instead:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_TryParse;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,14 +123,11 @@ Assert.Throws<AdfException>(() => AdfDocument.Parse("""{ "type": "paragraph" }""
 ```
 <!-- endref -->
 
-Below the root, parsing does not validate the document against the schema: a missing attribute gets a default value,
-such as level 1 for a heading, and a node of an unknown type is kept as an unknown node.
+Below the root, parsing does not validate the document against the schema: a missing attribute gets a default value, such as level 1 for a heading, and a node of an unknown type is kept as an unknown node.
 
 ## Unknown nodes and marks
 
-A node whose type the library does not know is parsed as an [AdfUnknownNode](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode), with the [TypeName](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode.TypeName) and the [RawJson](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode.RawJson) of
-the node. A mark is parsed as an [AdfUnknownMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownMark) the same way. They are written back unchanged, so a document
-round-trips even when it uses types added after this version:
+A node whose type the library does not know is parsed as an [AdfUnknownNode](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode), with the [TypeName](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode.TypeName) and the [RawJson](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownNode.RawJson) of the node. A mark is parsed as an [AdfUnknownMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfUnknownMark) the same way. They are written back unchanged, so a document round-trips even when it uses types added after this version:
 
 <!-- ref:../../tests/Meziantou.Framework.AtlassianDataFormat.Tests/AdfDocumentTests.cs;region=AdfDocument_UnknownNodes;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -153,20 +143,12 @@ Assert.Equal(json, document.ToJsonString());
 ```
 <!-- endref -->
 
-The nodes of a known type are written from their properties: an attribute their class does not have is not written
-back.
+The nodes of a known type are written from their properties: an attribute their class does not have is not written back.
 
 ## Supported types
 
-Nodes: `blockCard`, `blockquote`, `bodiedExtension`, `bulletList`, `caption`, `codeBlock`, `date`, `decisionItem`,
-`decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`, `inlineCard`, `inlineExtension`,
-`layoutColumn`, `layoutSection`, `listItem`, `media`, `mediaGroup`, `mediaInline`, `mediaSingle`, `mention`,
-`nestedExpand`, `orderedList`, `panel`, `paragraph`, `placeholder`, `rule`, `status`, `table`, `tableCell`,
-`tableHeader`, `tableRow`, `taskItem`, `taskList`, `text`.
+Nodes: `blockCard`, `blockquote`, `bodiedExtension`, `bulletList`, `caption`, `codeBlock`, `date`, `decisionItem`, `decisionList`, `embedCard`, `emoji`, `expand`, `extension`, `hardBreak`, `heading`, `inlineCard`, `inlineExtension`, `layoutColumn`, `layoutSection`, `listItem`, `media`, `mediaGroup`, `mediaInline`, `mediaSingle`, `mention`, `nestedExpand`, `orderedList`, `panel`, `paragraph`, `placeholder`, `rule`, `status`, `table`, `tableCell`, `tableHeader`, `tableRow`, `taskItem`, `taskList`, `text`.
 
-Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `em`, `indentation`, `link`,
-`strike`, `strong`, `subsup`, `textColor`, `underline`.
+Marks: `alignment`, `annotation`, `backgroundColor`, `border`, `breakout`, `code`, `em`, `indentation`, `link`, `strike`, `strong`, `subsup`, `textColor`, `underline`.
 
-The class of each type is its name in PascalCase with the `Adf` prefix, such as [AdfBulletList](cref:Meziantou.Framework.AtlassianDataFormat.AdfBulletList), and `Mark` at the end
-for a mark, such as [AdfStrongMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfStrongMark). Two marks are named after what they do: `em` is [AdfEmphasisMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfEmphasisMark) and `subsup` is
-[AdfSubSupMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfSubSupMark).
+The class of each type is its name in PascalCase with the `Adf` prefix, such as [AdfBulletList](cref:Meziantou.Framework.AtlassianDataFormat.AdfBulletList), and `Mark` at the end for a mark, such as [AdfStrongMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfStrongMark). Two marks are named after what they do: `em` is [AdfEmphasisMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfEmphasisMark) and `subsup` is [AdfSubSupMark](cref:Meziantou.Framework.AtlassianDataFormat.AdfSubSupMark).

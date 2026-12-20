@@ -33,10 +33,7 @@ var svg = flowchart.ToSvg();
 
 ![A flowchart of the processing of an order](images/Flowchart.svg)
 
-The layout places the nodes in ranks, in the [Direction](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Direction)
-of the flow, and routes the edges between them. [WriteSvg](cref:Meziantou.Framework.Diagrams.Diagram.WriteSvg) writes
-the SVG to a stream or a writer, and [CreateScene](cref:Meziantou.Framework.Diagrams.Diagram.CreateScene) returns the
-layout as drawing primitives (see [vector graphics](../VectorGraphics/01-Introduction.md)).
+The layout places the nodes in ranks, in the [Direction](cref:Meziantou.Framework.Diagrams.FlowchartDiagram.Direction) of the flow, and routes the edges between them. [WriteSvg](cref:Meziantou.Framework.Diagrams.Diagram.WriteSvg) writes the SVG to a stream or a writer, and [CreateScene](cref:Meziantou.Framework.Diagrams.Diagram.CreateScene) returns the layout as drawing primitives (see [vector graphics](../VectorGraphics/01-Introduction.md)).
 
 ## From Mermaid text
 

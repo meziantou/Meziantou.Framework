@@ -3,13 +3,11 @@ title: Path rules
 description: How Allow and Disallow rules match a path, with wildcards, end anchors and precedence.
 ---
 
-Inside a group, `Allow` and `Disallow` rules decide which paths a crawler may fetch. A path that no rule matches is
-allowed.
+Inside a group, `Allow` and `Disallow` rules decide which paths a crawler may fetch. A path that no rule matches is allowed.
 
 ## The longest rule wins
 
-When several rules match a path, the one with the longest pattern wins, wherever it is in the group. When an `Allow`
-and a `Disallow` rule of the same length match, `Allow` wins:
+When several rules match a path, the one with the longest pattern wins, wherever it is in the group. When an `Allow` and a `Disallow` rule of the same length match, `Allow` wins:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsGroup_RulePrecedence;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -33,8 +31,7 @@ Assert.True(robots.IsAllowed("MyCrawler", "/about"));
 ```
 <!-- endref -->
 
-The length is the number of UTF-8 octets of the pattern, wildcards included. A
-[percent-encoded](#percent-encoding) octet counts as one, so equivalent patterns have the same length.
+The length is the number of UTF-8 octets of the pattern, wildcards included. A [percent-encoded](#percent-encoding) octet counts as one, so equivalent patterns have the same length.
 
 ## Prefixes, case and query strings
 
@@ -62,13 +59,11 @@ Assert.True(robots.IsAllowed("MyCrawler", new Uri("https://example.com/products"
 
 - `Disallow: /search` blocks `/search-results` too. End the pattern with `/` or `$` to block less.
 - The comparison is case-sensitive. [Percent-encoding](#percent-encoding) is normalized first.
-- The query string is part of the path. With a `Uri`, [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) checks its path and query; with a relative `Uri`, it
-  checks the original string.
+- The query string is part of the path. With a `Uri`, [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) checks its path and query; with a relative `Uri`, it checks the original string.
 
 ## Percent-encoding
 
-Rules and paths are normalized before they are compared, as
-[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.2) requires, so both can be written encoded or not:
+Rules and paths are normalized before they are compared, as [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.2) requires, so both can be written encoded or not:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_PercentEncoding;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -94,15 +89,13 @@ Assert.True(robots.IsAllowed("MyCrawler", "/a/b"));
 ```
 <!-- endref -->
 
-- `/`, `?`, `&` and `=` structure a URL: their encoded form is a different character. In the query of a path, `/` and
-  `?` are ordinary characters and match their encoded form.
+- `/`, `?`, `&` and `=` structure a URL: their encoded form is a different character. In the query of a path, `/` and `?` are ordinary characters and match their encoded form.
 - Every other character matches its encoded form.
 - Write `%2A` to match a literal `*`, and `%24` to match a literal `$` at the end of a pattern.
 
 ## Wildcards and end anchors
 
-`*` matches any sequence of characters, including none, and a `$` at the end of a pattern anchors it to the end of the
-path:
+`*` matches any sequence of characters, including none, and a `$` at the end of a pattern anchors it to the end of the path:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_Wildcards;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,8 +110,7 @@ Assert.False(robots.IsAllowed("AnyBot", "/admin.php"));
 ```
 <!-- endref -->
 
-`/*.php$` blocks the paths that end with `.php`, and the longer `Allow: /index.php` lets one of them through. Only a
-`$` at the end of a pattern is an anchor.
+`/*.php$` blocks the paths that end with `.php`, and the longer `Allow: /index.php` lets one of them through. Only a `$` at the end of a pattern is an anchor.
 
 ## Allow everything
 
@@ -141,8 +133,7 @@ To block everything, write `Disallow: /`.
 
 ## Read the rules
 
-[RobotsGroup.Rules](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.Rules) lists the rules of a group in file order. Each [RobotsRule](cref:Meziantou.Framework.RobotsTxt.RobotsRule) has a [Kind](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Kind) (`Allow` or `Disallow`),
-the pattern as written in [Value](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Value), and a [Matches](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Matches) method that tests a path against the pattern alone:
+[RobotsGroup.Rules](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.Rules) lists the rules of a group in file order. Each [RobotsRule](cref:Meziantou.Framework.RobotsTxt.RobotsRule) has a [Kind](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Kind) (`Allow` or `Disallow`), the pattern as written in [Value](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Value), and a [Matches](cref:Meziantou.Framework.RobotsTxt.RobotsRule.Matches) method that tests a path against the pattern alone:
 
 <!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_InspectRules;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -160,5 +151,4 @@ Assert.True(rule.Matches("/private/data"));
 ```
 <!-- endref -->
 
-[RobotsGroup.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) applies the precedence above to the rules of one group, and [RobotsFile.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) selects the
-group of the user agent first.
+[RobotsGroup.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsGroup.IsAllowed) applies the precedence above to the rules of one group, and [RobotsFile.IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) selects the group of the user agent first.

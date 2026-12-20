@@ -3,8 +3,7 @@ title: Pixel formats
 description: The twenty-two pixel formats, which one a file loads as, how to convert, and how alpha and precision are kept.
 ---
 
-Every image stores its pixels in one pixel format, such as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Gray16](cref:Meziantou.Framework.Imaging.Gray16). This page lists the formats, tells
-which one a file loads as, and shows how to convert between them without losing information by accident.
+Every image stores its pixels in one pixel format, such as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Gray16](cref:Meziantou.Framework.Imaging.Gray16). This page lists the formats, tells which one a file loads as, and shows how to convert between them without losing information by accident.
 
 ## The formats
 
@@ -33,19 +32,13 @@ which one a file loads as, and shows how to convert between them without losing 
 | [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) | 4 | 8-bit cyan, magenta, yellow and black ink amounts, for print |
 | [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) | 8 | 16-bit ink amounts |
 
-Alpha is always straight (not premultiplied), and 16-bit samples and packed values are in the native byte order of the
-machine.
-[PixelFormats](cref:Meziantou.Framework.Imaging.PixelFormats) describes each format ([HasAlpha](cref:Meziantou.Framework.Imaging.PixelFormats.HasAlpha), [HasColor](cref:Meziantou.Framework.Imaging.PixelFormats.HasColor), [IsGrayscale](cref:Meziantou.Framework.Imaging.PixelFormats.IsGrayscale), [IsFloatingPoint](cref:Meziantou.Framework.Imaging.PixelFormats.IsFloatingPoint), [IsCmyk](cref:Meziantou.Framework.Imaging.PixelFormats.IsCmyk), [GetBytesPerPixel](cref:Meziantou.Framework.Imaging.PixelFormats.GetBytesPerPixel), …).
+Alpha is always straight (not premultiplied), and 16-bit samples and packed values are in the native byte order of the machine. [PixelFormats](cref:Meziantou.Framework.Imaging.PixelFormats) describes each format ([HasAlpha](cref:Meziantou.Framework.Imaging.PixelFormats.HasAlpha), [HasColor](cref:Meziantou.Framework.Imaging.PixelFormats.HasColor), [IsGrayscale](cref:Meziantou.Framework.Imaging.PixelFormats.IsGrayscale), [IsFloatingPoint](cref:Meziantou.Framework.Imaging.PixelFormats.IsFloatingPoint), [IsCmyk](cref:Meziantou.Framework.Imaging.PixelFormats.IsCmyk), [GetBytesPerPixel](cref:Meziantou.Framework.Imaging.PixelFormats.GetBytesPerPixel), …).
 
-The CMYK formats hold inks, not light (0 is no ink): only JPEG, TIFF and PSD read and write them, the operations that move
-pixels (crop, flip, quarter turns, orientation) keep them, and the other operations reject them. A conversion between
-them and the other formats converts colors, so it needs [PixelConversionOptions.CmykConversion](cref:Meziantou.Framework.Imaging.PixelConversionOptions.CmykConversion): see
-[Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images).
+The CMYK formats hold inks, not light (0 is no ink): only JPEG, TIFF and PSD read and write them, the operations that move pixels (crop, flip, quarter turns, orientation) keep them, and the other operations reject them. A conversion between them and the other formats converts colors, so it needs [PixelConversionOptions.CmykConversion](cref:Meziantou.Framework.Imaging.PixelConversionOptions.CmykConversion): see [Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images).
 
 ## `Image` and `Image<TPixel>`
 
-[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) returns an [Image](cref:Meziantou.Framework.Imaging.Image) whose [PixelFormat](cref:Meziantou.Framework.Imaging.PixelFormat) is the smallest format that holds the file without loss. It is an
-[Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}) underneath, which you can test with a type pattern. Examples:
+[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) returns an [Image](cref:Meziantou.Framework.Imaging.Image) whose [PixelFormat](cref:Meziantou.Framework.Imaging.PixelFormat) is the smallest format that holds the file without loss. It is an [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}) underneath, which you can test with a type pattern. Examples:
 
 | Source | Untyped [Load](cref:Meziantou.Framework.Imaging.Image.Load) gives |
 | --- | --- |
@@ -56,12 +49,9 @@ them and the other formats converts colors, so it needs [PixelConversionOptions.
 | OpenEXR, floating-point TIFF pages | [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) or [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) |
 | Floating-point gray: OpenEXR luminance, TIFF, JPEG XL, 32-bit PSD, monochrome DNG, DPX luma | [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) |
 
-[Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) tells the format before decoding ([ImageInfo.PixelFormat](cref:Meziantou.Framework.Imaging.ImageInfo.PixelFormat)): see
-[Identifying images](../05-LoadingAndSaving/03-IdentifyingImages.md).
+[Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) tells the format before decoding ([ImageInfo.PixelFormat](cref:Meziantou.Framework.Imaging.ImageInfo.PixelFormat)): see [Identifying images](../05-LoadingAndSaving/03-IdentifyingImages.md).
 
-When your code works on pixels of a known type, load in that type with [Image.Load\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.Load), or convert with
-[CloneAs\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.CloneAs). A type that is not one of the twenty-two formats throws a `NotSupportedException` before anything is
-read.
+When your code works on pixels of a known type, load in that type with [Image.Load\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.Load), or convert with [CloneAs\<TPixel\>](cref:Meziantou.Framework.Imaging.Image.CloneAs). A type that is not one of the twenty-two formats throws a `NotSupportedException` before anything is read.
 
 ## Convert between formats
 
@@ -85,11 +75,8 @@ public static void ConvertToGray16(string inputPath, string outputPath)
 
 - 8 to 16 bits is exact; 16 to 8 bits rounds to the nearest value. A 16-bit conversion never goes through 8 bits.
 - Color to gray uses the Rec. 709 luma of the encoded values.
-- Gray to RGBA and back, opaque [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) to [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and back, and an alpha mask to any format with alpha and back are
-  exact.
-- A conversion never converts colors between color spaces: the ICC profile of the image is kept when it can still
-  describe the pixels. [DiscardIncompatibleColorProfile](cref:Meziantou.Framework.Imaging.PixelConversionOptions.DiscardIncompatibleColorProfile) drops a profile that cannot, such as an RGB profile on gray
-  pixels. To convert colors, see [Color management](../09-Color/03-ColorManagement.md).
+- Gray to RGBA and back, opaque [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) to [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) and back, and an alpha mask to any format with alpha and back are exact.
+- A conversion never converts colors between color spaces: the ICC profile of the image is kept when it can still describe the pixels. [DiscardIncompatibleColorProfile](cref:Meziantou.Framework.Imaging.PixelConversionOptions.DiscardIncompatibleColorProfile) drops a profile that cannot, such as an RGB profile on gray pixels. To convert colors, see [Color management](../09-Color/03-ColorManagement.md).
 
 ## Nothing is lost silently
 
@@ -108,16 +95,9 @@ An operation that would lose information throws an [UnsupportedImageFeatureExcep
 | Floating-point samples, when saving a format that stores integers | [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) |
 | Metadata the output cannot store | [ImageEncoder.MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling): see [Saving images](../05-LoadingAndSaving/04-SavingImages.md) |
 
-To know whether an image needs a background color before you convert or save it, call
-[IsOpaque](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.IsOpaque) on the image or on one frame. It reads
-the pixels, every frame and the poster for an image, and returns `true` when every alpha is the largest value of the
-pixel format (exactly 1 for floating-point alpha). A format without alpha is always opaque. The
-[MayHaveTransparency](cref:Meziantou.Framework.Imaging.ImageInfo.MayHaveTransparency) of an identified file only says
-what its header declares: a PNG file with an alpha channel whose pixels are all opaque reports that it may have
-transparency, while [IsOpaque](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.IsOpaque) returns `true`.
+To know whether an image needs a background color before you convert or save it, call [IsOpaque](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.IsOpaque) on the image or on one frame. It reads the pixels, every frame and the poster for an image, and returns `true` when every alpha is the largest value of the pixel format (exactly 1 for floating-point alpha). A format without alpha is always opaque. The [MayHaveTransparency](cref:Meziantou.Framework.Imaging.ImageInfo.MayHaveTransparency) of an identified file only says what its header declares: a PNG file with an alpha channel whose pixels are all opaque reports that it may have transparency, while [IsOpaque](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.IsOpaque) returns `true`.
 
-For example, a JPEG stores neither alpha nor 16-bit samples nor every kind of metadata, so exporting a frame of any
-image to JPEG sets the three controls:
+For example, a JPEG stores neither alpha nor 16-bit samples nor every kind of metadata, so exporting a frame of any image to JPEG sets the three controls:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ExportJpegFrame;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -139,9 +119,7 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
 
 ## Compact formats
 
-[La16](cref:Meziantou.Framework.Imaging.La16), [La32](cref:Meziantou.Framework.Imaging.La32), [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) and [A8](cref:Meziantou.Framework.Imaging.A8) hold what many images need in less memory: a gray image with alpha in half the memory
-of [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), 16-bit color without alpha in three quarters of the memory of [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), an alpha mask in one
-byte per pixel. A conversion to [A8](cref:Meziantou.Framework.Imaging.A8) keeps the alpha of the source and drops its color:
+[La16](cref:Meziantou.Framework.Imaging.La16), [La32](cref:Meziantou.Framework.Imaging.La32), [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) and [A8](cref:Meziantou.Framework.Imaging.A8) hold what many images need in less memory: a gray image with alpha in half the memory of [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), 16-bit color without alpha in three quarters of the memory of [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), an alpha mask in one byte per pixel. A conversion to [A8](cref:Meziantou.Framework.Imaging.A8) keeps the alpha of the source and drops its color:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_CompactFormats;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -161,18 +139,11 @@ public static Image<A8> ExtractAlphaMask(string inputPath, string maskPath)
 ```
 <!-- endref -->
 
-Every processing operation and the drawing canvas accept these formats, except [Flatten](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Flatten) on an [A8](cref:Meziantou.Framework.Imaging.A8) mask, which has no
-color to hold the result. The PNG and TIFF encoders store them as they are (a mask as black gray with alpha); the other
-encoders receive a copy widened without loss to [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), then apply their own rules, such as the
-background color a JPEG needs for pixels that are not opaque.
+Every processing operation and the drawing canvas accept these formats, except [Flatten](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Flatten) on an [A8](cref:Meziantou.Framework.Imaging.A8) mask, which has no color to hold the result. The PNG and TIFF encoders store them as they are (a mask as black gray with alpha); the other encoders receive a copy widened without loss to [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64), then apply their own rules, such as the background color a JPEG needs for pixels that are not opaque.
 
 ## Formats for other APIs
 
-[Argb32](cref:Meziantou.Framework.Imaging.Argb32), [Abgr32](cref:Meziantou.Framework.Imaging.Abgr32), [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565) and [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102) exist to exchange pixel buffers with graphics and display APIs without
-copying them in another layout. [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565) has blue in its low bits (`DXGI_FORMAT_B5G6R5_UNORM`, Android `RGB_565`), and
-[Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102) red in its low bits and alpha in its two high bits (`DXGI_FORMAT_R10G10B10A2_UNORM`, Android
-`RGBA_1010102`). No file loads in these formats: import a buffer with [Image.ImportPixelData](cref:Meziantou.Framework.Imaging.Image.ImportPixelData), or convert an image with
-[CloneAs](cref:Meziantou.Framework.Imaging.Image.CloneAs).
+[Argb32](cref:Meziantou.Framework.Imaging.Argb32), [Abgr32](cref:Meziantou.Framework.Imaging.Abgr32), [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565) and [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102) exist to exchange pixel buffers with graphics and display APIs without copying them in another layout. [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565) has blue in its low bits (`DXGI_FORMAT_B5G6R5_UNORM`, Android `RGB_565`), and [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102) red in its low bits and alpha in its two high bits (`DXGI_FORMAT_R10G10B10A2_UNORM`, Android `RGBA_1010102`). No file loads in these formats: import a buffer with [Image.ImportPixelData](cref:Meziantou.Framework.Imaging.Image.ImportPixelData), or convert an image with [CloneAs](cref:Meziantou.Framework.Imaging.Image.CloneAs).
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_InteropFormats;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -190,25 +161,14 @@ public static Image<Rgba1010102> ConvertDisplayBuffer(ReadOnlySpan<Bgr565> frame
 ```
 <!-- endref -->
 
-- A packed component converts to the nearest sample of the other formats, and back exactly from 8 bits ([Bgr565](cref:Meziantou.Framework.Imaging.Bgr565)) or
-  16 bits ([Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102)). Converting to a packed format keeps fewer levels: 32 or 64 per color for [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565), 1024 per
-  color and 4 for the alpha for [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102).
-- Every operation, the drawing canvas and every encoder accept them. They work on [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) (for [Argb32](cref:Meziantou.Framework.Imaging.Argb32) and
-  [Abgr32](cref:Meziantou.Framework.Imaging.Abgr32)), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) (for [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565)) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) (for [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102)) and store the result back, in a temporary copy of each
-  frame, so prefer one of these formats for a long series of edits.
+- A packed component converts to the nearest sample of the other formats, and back exactly from 8 bits ([Bgr565](cref:Meziantou.Framework.Imaging.Bgr565)) or 16 bits ([Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102)). Converting to a packed format keeps fewer levels: 32 or 64 per color for [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565), 1024 per color and 4 for the alpha for [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102).
+- Every operation, the drawing canvas and every encoder accept them. They work on [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) (for [Argb32](cref:Meziantou.Framework.Imaging.Argb32) and [Abgr32](cref:Meziantou.Framework.Imaging.Abgr32)), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) (for [Bgr565](cref:Meziantou.Framework.Imaging.Bgr565)) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) (for [Rgba1010102](cref:Meziantou.Framework.Imaging.Rgba1010102)) and store the result back, in a temporary copy of each frame, so prefer one of these formats for a long series of edits.
 
 ## Floating-point and high dynamic range
 
-[RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) and [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) hold linear light, where 1 is the reference white: a component above 1 is a highlight, a
-negative one is outside the gamut of the primaries, and alpha is a coverage from 0 to 1. [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf),
-[GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) and [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) hold a gray level with the same meaning, in a quarter or half of the
-memory: they are what a floating-point gray file loads as. A color converts to them as its Rec. 709 luma (a gray color
-keeps its level exactly), and they convert to the color formats with their level in the three colors, exactly. OpenEXR files and the
-floating-point pages of TIFF files load in these formats; [Load\<RgbaFloat\>](cref:Meziantou.Framework.Imaging.Image.Load) converts any other file.
+[RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) and [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) hold linear light, where 1 is the reference white: a component above 1 is a highlight, a negative one is outside the gamut of the primaries, and alpha is a coverage from 0 to 1. [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) and [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) hold a gray level with the same meaning, in a quarter or half of the memory: they are what a floating-point gray file loads as. A color converts to them as its Rec. 709 luma (a gray color keeps its level exactly), and they convert to the color formats with their level in the three colors, exactly. OpenEXR files and the floating-point pages of TIFF files load in these formats; [Load\<RgbaFloat\>](cref:Meziantou.Framework.Imaging.Image.Load) converts any other file.
 
-Integer formats cannot hold values outside [0, 1], so a conversion to them throws on such samples unless you compress
-the highlights with a tone mapping or clip them. Encoders work the same way: only OpenEXR and TIFF store floating-point
-samples, and the others need [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion):
+Integer formats cannot hold values outside [0, 1], so a conversion to them throws on such samples unless you compress the highlights with a tone mapping or clip them. Encoders work the same way: only OpenEXR and TIFF store floating-point samples, and the others need [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion):
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_FloatingPoint;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -239,18 +199,11 @@ public static Image<Rgba64> ToneMapHighlights(Image<RgbaFloat> hdr, string pngPa
 | [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) to [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) | Nearest; a finite sample beyond ±65,504 is rejected unless [OutOfRangeSamples](cref:Meziantou.Framework.Imaging.PixelConversionOptions.OutOfRangeSamples) is [Clip](cref:Meziantou.Framework.Imaging.OutOfRangeSampleHandling.Clip) |
 | Floating point to integer | A sample outside [0, 1] is rejected unless [ToneMapping](cref:Meziantou.Framework.Imaging.PixelConversionOptions.ToneMapping) is set or [OutOfRangeSamples](cref:Meziantou.Framework.Imaging.PixelConversionOptions.OutOfRangeSamples) is [Clip](cref:Meziantou.Framework.Imaging.OutOfRangeSampleHandling.Clip); a sample that is not a number is always rejected |
 
-Every check runs on every frame before anything is allocated. A conversion keeps the transfer function label of its
-source: an sRGB [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) image becomes sRGB-encoded floats, not linear light. See
-[Color management](../09-Color/03-ColorManagement.md) and [OpenEXR](../10-Formats/17-OpenExr.md).
+Every check runs on every frame before anything is allocated. A conversion keeps the transfer function label of its source: an sRGB [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) image becomes sRGB-encoded floats, not linear light. See [Color management](../09-Color/03-ColorManagement.md) and [OpenEXR](../10-Formats/17-OpenExr.md).
 
 ## Custom pixel types
 
-A pixel type of your application, such as the layout of another API, implements [ICustomPixel\<TSelf\>](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf}): it names the
-built-in format it converts from and to ([StorageFormat](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf}.StorageFormat)) and converts whole rows. The
-library then imports its pixels ([Image.ImportCustomPixelData](cref:Meziantou.Framework.Imaging.Image.ImportCustomPixelData)), copies the pixels of a frame of any
-format to it ([CopyCustomPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame.CopyCustomPixelDataTo), which converts them to the storage format first, with the rules of
-[CloneAs](cref:Meziantou.Framework.Imaging.Image.CloneAs)), and gives the rows of a frame of the storage format to edit
-([ProcessCustomPixelRows](cref:Meziantou.Framework.Imaging.ImageFrame.ProcessCustomPixelRows)):
+A pixel type of your application, such as the layout of another API, implements [ICustomPixel\<TSelf\>](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf}): it names the built-in format it converts from and to ([StorageFormat](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf}.StorageFormat)) and converts whole rows. The library then imports its pixels ([Image.ImportCustomPixelData](cref:Meziantou.Framework.Imaging.Image.ImportCustomPixelData)), copies the pixels of a frame of any format to it ([CopyCustomPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame.CopyCustomPixelDataTo), which converts them to the storage format first, with the rules of [CloneAs](cref:Meziantou.Framework.Imaging.Image.CloneAs)), and gives the rows of a frame of the storage format to edit ([ProcessCustomPixelRows](cref:Meziantou.Framework.Imaging.ImageFrame.ProcessCustomPixelRows)):
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/ExtensibilityExamples.cs;region=Imaging_CustomPixel;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -306,9 +259,7 @@ public readonly record struct Yuv8(byte Y, byte U, byte V) : ICustomPixel<Yuv8>
 ```
 <!-- endref -->
 
-The members of the interface are static, so the calls are bound when the code is compiled, which works with trimming
-and native AOT. An image always stores the built-in format: [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}), the codecs, the readers and writers and the
-processing operations only take the built-in pixel types.
+The members of the interface are static, so the calls are bound when the code is compiled, which works with trimming and native AOT. An image always stores the built-in format: [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}), the codecs, the readers and writers and the processing operations only take the built-in pixel types.
 
 ## See also
 

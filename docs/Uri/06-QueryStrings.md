@@ -3,13 +3,11 @@ title: Query strings
 description: Parse a query string, and add, replace or remove the query string parameters of a URL.
 ---
 
-[QueryStringUtilities](cref:Meziantou.Framework.QueryStringUtilities) reads the parameters of a query string and returns new URLs with parameters added, replaced or
-removed. The URLs are strings, absolute or relative, and the fragment (`#…`) is kept at the end.
+[QueryStringUtilities](cref:Meziantou.Framework.QueryStringUtilities) reads the parameters of a query string and returns new URLs with parameters added, replaced or removed. The URLs are strings, absolute or relative, and the fragment (`#…`) is kept at the end.
 
 ## Parse a query string
 
-[ParseQuery](cref:Meziantou.Framework.QueryStringUtilities.ParseQuery) returns a [QueryStringParameterCollection](cref:Meziantou.Framework.QueryStringParameterCollection): the parameters in the order of the query string, each with
-its values as `StringValues`:
+[ParseQuery](cref:Meziantou.Framework.QueryStringUtilities.ParseQuery) returns a [QueryStringParameterCollection](cref:Meziantou.Framework.QueryStringParameterCollection): the parameters in the order of the query string, each with its values as `StringValues`:
 
 <!-- ref:../../tests/Meziantou.Framework.Uri.Tests/QueryStringUtilitiesTests.cs;region=QueryStringUtilities_ParseQuery;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,8 +35,7 @@ Assert.True(QueryStringUtilities.ParseQuery("?").IsEmpty);
 
 - The leading `?` is optional, so you can pass `Uri.Query` as is.
 - Names and values are percent-decoded, and `+` is decoded as a space, including in a name without `=`.
-- A name that appears several times has several values, in order. A name is compared with the exact case: `Tag` and
-  `tag` are two parameters.
+- A name that appears several times has several values, in order. A name is compared with the exact case: `Tag` and `tag` are two parameters.
 - A missing name returns `StringValues.Empty`.
 - [ParseNullableQuery](cref:Meziantou.Framework.QueryStringUtilities.ParseNullableQuery) returns `null` for an empty query string, where [ParseQuery](cref:Meziantou.Framework.QueryStringUtilities.ParseQuery) returns an empty collection.
 
@@ -80,14 +77,10 @@ Assert.Equal("https://example.com/?q=a%20b&debug=&page=2", QueryStringUtilities.
 <!-- endref -->
 
 - Names and values are percent-encoded; a space becomes `%20`.
-- The overloads take one name and value, or several parameters as tuples, `KeyValuePair` values or a dictionary, with
-  `string` or `StringValues` values.
+- The overloads take one name and value, or several parameters as tuples, `KeyValuePair` values or a dictionary, with `string` or `StringValues` values.
 - A `null` value adds nothing. With [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), it removes the parameter.
-- A name that is supplied several times to [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) keeps all the supplied values, grouped at the
-  position of the name: `null` is ignored when the name is also supplied with a value.
-- [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) and [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) write the whole query string again, so the
-  parameters they keep are encoded again: `?q=a+b` becomes `?q=a%20b`, which has the same meaning, and `?debug` becomes
-  `?debug=`.
+- A name that is supplied several times to [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) keeps all the supplied values, grouped at the position of the name: `null` is ignored when the name is also supplied with a value.
+- [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) and [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) write the whole query string again, so the parameters they keep are encoded again: `?q=a+b` becomes `?q=a%20b`, which has the same meaning, and `?debug` becomes `?debug=`.
 
 ## Edit a parsed query string
 

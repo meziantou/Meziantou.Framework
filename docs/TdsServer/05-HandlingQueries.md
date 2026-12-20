@@ -3,9 +3,7 @@ title: Handling queries
 description: Read the SQL text, the stored procedure name and the parameters of each request, and handle cancellation.
 ---
 
-The query handler is called once for each request of a connection, with a [TdsQueryContext](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext) that describes the request,
-and returns a [TdsQueryResult](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult). This page covers what a request contains; [Returning results](06-ReturningResults.md)
-covers the answer.
+The query handler is called once for each request of a connection, with a [TdsQueryContext](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext) that describes the request, and returns a [TdsQueryResult](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult). This page covers what a request contains; [Returning results](06-ReturningResults.md) covers the answer.
 
 <!-- ref:../../samples/Meziantou.Framework.TdsServer.Samples/ReadmeExamples.cs;region=TdsServer_AccessRequest;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -50,15 +48,11 @@ app.MapTdsHandlers(
 | [Rpc](cref:Meziantou.Framework.Tds.Handler.TdsQueryRequestType.Rpc) | A stored procedure call (`CommandType.StoredProcedure`) | [ProcedureName](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.ProcedureName) and [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) |
 | [Rpc](cref:Meziantou.Framework.Tds.Handler.TdsQueryRequestType.Rpc) | A command with parameters, as a call to `sp_executesql` | [ProcedureName](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.ProcedureName) is `sp_executesql`; the SQL text is in [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) |
 
-[CommandText](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.CommandText) is the SQL text as the client wrote it, and is `null` for RPC requests. The server does not parse or run
-it: matching it, or parsing it with a SQL parser, is up to the handler, unless you use the
-[query engine](07-QueryEngine.md).
+[CommandText](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.CommandText) is the SQL text as the client wrote it, and is `null` for RPC requests. The server does not parse or run it: matching it, or parsing it with a SQL parser, is up to the handler, unless you use the [query engine](07-QueryEngine.md).
 
 ## Read the parameters of a query
 
-`SqlClient` sends a command that has parameters as a call to the `sp_executesql` system procedure. Its first
-parameter is the SQL text, the second one declares the parameters (`@id int`), and the values of the parameters
-follow, with their names:
+`SqlClient` sends a command that has parameters as a call to the `sp_executesql` system procedure. Its first parameter is the SQL text, the second one declares the parameters (`@id int`), and the values of the parameters follow, with their names:
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_ParameterizedQuery;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -91,8 +85,7 @@ TdsQueryDelegate query = (context, cancellationToken) =>
 ```
 <!-- endref -->
 
-For the command `SELECT Name FROM customers WHERE Id = @id` with `@id` set to 42, this handler returns the SQL text
-and 42.
+For the command `SELECT Name FROM customers WHERE Id = @id` with `@id` set to 42, this handler returns the SQL text and 42.
 
 ## Answer a stored procedure call
 
@@ -128,10 +121,7 @@ The client calls it as it would call a SQL Server procedure. See [Connecting cli
 
 ## Parameters
 
-Each [TdsQueryParameter](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter) has a [Name](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.Name) (with its `@` prefix, as the client sent it), a [Type](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.Type) (a [TdsColumnType](cref:Meziantou.Framework.Tds.Handler.TdsColumnType)) and a
-`Value`. A SQL `NULL` is `DBNull.Value`, and [IsNull](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.IsNull) is `true`. [IsOutput](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.IsOutput) is `true` for the parameters the
-client declares as `Output` or `InputOutput`: return their values as shown in
-[Return output parameters and a return value](06-ReturningResults.md#return-output-parameters-and-a-return-value).
+Each [TdsQueryParameter](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter) has a [Name](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.Name) (with its `@` prefix, as the client sent it), a [Type](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.Type) (a [TdsColumnType](cref:Meziantou.Framework.Tds.Handler.TdsColumnType)) and a `Value`. A SQL `NULL` is `DBNull.Value`, and [IsNull](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.IsNull) is `true`. [IsOutput](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.IsOutput) is `true` for the parameters the client declares as `Output` or `InputOutput`: return their values as shown in [Return output parameters and a return value](06-ReturningResults.md#return-output-parameters-and-a-return-value).
 
 The conversion methods return `null` for a SQL `NULL`, and for a value they cannot convert:
 
@@ -145,40 +135,25 @@ The conversion methods return `null` for a SQL `NULL`, and for a value they cann
 | [AsJson()](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.AsJson) | A `JsonObject`; throws when the value is not a JSON object |
 | [AsXml()](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.AsXml) | An `XDocument`; throws when the value is not well-formed XML or declares a DTD |
 
-The deprecated types are read as their replacements: `text` and `ntext` as `nvarchar`, and `image` as `varbinary`.
-SqlClient uses `ntext` when the statement or the parameter declarations of `sp_executesql` exceed 4000 characters.
+The deprecated types are read as their replacements: `text` and `ntext` as `nvarchar`, and `image` as `varbinary`. SqlClient uses `ntext` when the statement or the parameter declarations of `sp_executesql` exceed 4000 characters.
 
-`datetime` and `smalldatetime` parameters are read as a `DateTime`. A `datetime` counts time in 1/300 seconds: as
-SqlClient does, the server rounds it to the millisecond, so a client that sends 12:30:45.123 gets a parameter of
-12:30:45.123, not 12:30:45.1233333. A `datetime` value out of the range of the type, before 1753-01-01 or after
-9999-12-31, which SQL Server rejects and SqlClient does not send, is not read as a `DateTime`: the parameter holds its
-raw bytes, as a [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant).
+`datetime` and `smalldatetime` parameters are read as a `DateTime`. A `datetime` counts time in 1/300 seconds: as SqlClient does, the server rounds it to the millisecond, so a client that sends 12:30:45.123 gets a parameter of 12:30:45.123, not 12:30:45.1233333. A `datetime` value out of the range of the type, before 1753-01-01 or after 9999-12-31, which SQL Server rejects and SqlClient does not send, is not read as a `DateTime`: the parameter holds its raw bytes, as a [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant).
 
 ### Incomplete parameters
 
-When the client sends a parameter whose type the server cannot decode, or a malformed request, [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) stops
-before that parameter, and [HasCompleteParameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.HasCompleteParameters) is `false`. Reject such requests, as the first example of
-[Read the parameters of a query](#read-the-parameters-of-a-query) does, rather than run them with missing values. The
-query engine rejects them.
+When the client sends a parameter whose type the server cannot decode, or a malformed request, [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) stops before that parameter, and [HasCompleteParameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.HasCompleteParameters) is `false`. Reject such requests, as the first example of [Read the parameters of a query](#read-the-parameters-of-a-query) does, rather than run them with missing values. The query engine rejects them.
 
 ## Transactions
 
-The server accepts the transactions of the client: `SqlConnection.BeginTransaction`, `SqlTransaction.Commit`,
-`Rollback` and `Save`, so code that runs its commands in a transaction, like the `SaveChanges` of EF Core, works without
-a handler. The server tracks the transaction of each connection:
+The server accepts the transactions of the client: `SqlConnection.BeginTransaction`, `SqlTransaction.Commit`, `Rollback` and `Save`, so code that runs its commands in a transaction, like the `SaveChanges` of EF Core, works without a handler. The server tracks the transaction of each connection:
 
-- [TransactionId](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.TransactionId) is the identifier of the transaction a request runs in, or `null` outside a transaction. Use it to
-  stage the changes of a transaction until it is committed.
-- Savepoints are tracked by name: a rollback to a savepoint keeps the transaction, and drops the savepoints created
-  after it.
-- When a connection closes during a transaction, the transaction is rolled back, once the running handlers of the
-  connection complete.
+- [TransactionId](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.TransactionId) is the identifier of the transaction a request runs in, or `null` outside a transaction. Use it to stage the changes of a transaction until it is committed.
+- Savepoints are tracked by name: a rollback to a savepoint keeps the transaction, and drops the savepoints created after it.
+- When a connection closes during a transaction, the transaction is rolled back, once the running handlers of the connection complete.
 
-The server does not run the T-SQL statements `BEGIN TRANSACTION`, `COMMIT` or `ROLLBACK`: they reach the query handler
-as any other SQL text.
+The server does not run the T-SQL statements `BEGIN TRANSACTION`, `COMMIT` or `ROLLBACK`: they reach the query handler as any other SQL text.
 
-To observe the transactions, or to reject a request, set [TransactionHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.TransactionHandler). Return `null` to accept the
-request, or the error to send to the client:
+To observe the transactions, or to reject a request, set [TransactionHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.TransactionHandler). Return `null` to accept the request, or the error to send to the client:
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_Transactions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -201,8 +176,7 @@ options.TransactionHandler = (context, cancellationToken) =>
 ```
 <!-- endref -->
 
-In an ASP.NET Core application, `app.MapTdsTransactionHandler(handler)` sets the same option. See
-[Hosting the server](03-HostingTheServer.md).
+In an ASP.NET Core application, `app.MapTdsTransactionHandler(handler)` sets the same option. See [Hosting the server](03-HostingTheServer.md).
 
 The [TdsTransactionContext](cref:Meziantou.Framework.Tds.Handler.TdsTransactionContext) gives the request:
 
@@ -215,8 +189,7 @@ The [TdsTransactionContext](cref:Meziantou.Framework.Tds.Handler.TdsTransactionC
 | [TransactionName](cref:Meziantou.Framework.Tds.Handler.TdsTransactionContext.TransactionName) | The name given to `BeginTransaction`, if any |
 | [IsConnectionClosing](cref:Meziantou.Framework.Tds.Handler.TdsTransactionContext.IsConnectionClosing) | `true` for the rollback of a connection that closed during a transaction; the error returned is ignored |
 
-When the handler rejects a request, the transaction is unchanged. The server returns the errors of SQL Server for the
-requests that do not match the state of the transaction:
+When the handler rejects a request, the transaction is unchanged. The server returns the errors of SQL Server for the requests that do not match the state of the transaction:
 
 | Number | Cause |
 | --- | --- |
@@ -227,35 +200,20 @@ requests that do not match the state of the transaction:
 
 ## Cancellation
 
-The `CancellationToken` of the handler is canceled when the client cancels the command (`SqlCommand.Cancel`, or the
-command timeout), when the client disconnects, and when the server stops. Pass it to the asynchronous calls of the
-handler.
+The `CancellationToken` of the handler is canceled when the client cancels the command (`SqlCommand.Cancel`, or the command timeout), when the client disconnects, and when the server stops. Pass it to the asynchronous calls of the handler.
 
-When the client cancels, the server acknowledges the cancellation at once, even when the handler ignores the token,
-and the connection stays usable. The result of the abandoned handler is discarded. When the response is already being
-sent, it ends after the current row. The token is also canceled while rows are
-[streamed](06-ReturningResults.md#stream-rows), and the enumeration stops.
+When the client cancels, the server acknowledges the cancellation at once, even when the handler ignores the token, and the connection stays usable. The result of the abandoned handler is discarded. When the response is already being sent, it ends after the current row. The token is also canceled while rows are [streamed](06-ReturningResults.md#stream-rows), and the enumeration stops.
 
-A command canceled while the client is still sending it, such as a large batch or a call with large parameter values,
-never reaches the handler: the client marks the request as ignored, and the server discards it and acknowledges the
-cancellation.
+A command canceled while the client is still sending it, such as a large batch or a call with large parameter values, never reaches the handler: the client marks the request as ignored, and the server discards it and acknowledges the cancellation.
 
 To release the resources of a connection when it closes, see [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
 
 ## Concurrency
 
-A connection runs one request at a time: the handler is not called again for the same connection until it returns and
-its response is sent. The exception is a canceled request: the client can send the next one while the abandoned handler is still running.
-Different connections call the handler concurrently.
+A connection runs one request at a time: the handler is not called again for the same connection until it returns and its response is sent. The exception is a canceled request: the client can send the next one while the abandoned handler is still running. Different connections call the handler concurrently.
 
-A connection with Multiple Active Result Sets (`MultipleActiveResultSets=True`) is the exception: the client opens
-several sessions on the connection, one per open `SqlDataReader`, and each session runs its requests independently of
-the others. The handler can then be called concurrently for the same connection, and a slow request does not hold up
-the requests of the other sessions. The server sends the rows of a session as fast as the client reads them, so a
-reader the client leaves open does not block the other readers.
+A connection with Multiple Active Result Sets (`MultipleActiveResultSets=True`) is the exception: the client opens several sessions on the connection, one per open `SqlDataReader`, and each session runs its requests independently of the others. The handler can then be called concurrently for the same connection, and a slow request does not hold up the requests of the other sessions. The server sends the rows of a session as fast as the client reads them, so a reader the client leaves open does not block the other readers.
 
 ## Exceptions
 
-When the handler throws, the server logs the exception and returns the error 50002 "Unhandled query handler
-exception" to the client: the message of the exception is not sent. To send a meaningful error, return it. See
-[Return an error](06-ReturningResults.md#return-an-error).
+When the handler throws, the server logs the exception and returns the error 50002 "Unhandled query handler exception" to the client: the message of the exception is not sent. To send a meaningful error, return it. See [Return an error](06-ReturningResults.md#return-an-error).

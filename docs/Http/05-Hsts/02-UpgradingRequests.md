@@ -17,29 +17,21 @@ using var response = await client.GetAsync("http://github.com");
 ```
 <!-- endref -->
 
-A request is upgraded when its scheme is `http` and its host has a policy in the collection, either its own or the one
-of a parent domain that includes the subdomains. The handler then replaces the scheme with `https`:
+A request is upgraded when its scheme is `http` and its host has a policy in the collection, either its own or the one of a parent domain that includes the subdomains. The handler then replaces the scheme with `https`:
 
-- The default port becomes 443, and an explicit port is kept: `http://example.com:8080/` becomes
-  `https://example.com:8080/`.
+- The default port becomes 443, and an explicit port is kept: `http://example.com:8080/` becomes `https://example.com:8080/`.
 - The path, the query, the fragment and the user information are kept as they are.
 - An internationalized host name matches the policies in its Unicode and its Punycode forms.
 
-The other requests, including `https` ones, are sent unchanged. So is a request to a host that IDNA cannot convert to
-ASCII, such as one that contains U+2028: the policies hold ASCII names, so no policy matches it, and the inner handler
-decides what to do with it (`SocketsHttpHandler` throws a `UriFormatException`).
+The other requests, including `https` ones, are sent unchanged. So is a request to a host that IDNA cannot convert to ASCII, such as one that contains U+2028: the policies hold ASCII names, so no policy matches it, and the inner handler decides what to do with it (`SocketsHttpHandler` throws a `UriFormatException`).
 
-When the host has a policy, but `System.Uri` cannot write the URI with the `https` scheme, the request is not sent:
-it throws an `HttpRequestException`. `System.Uri` drops a bidirectional control character from a host, for
-example, so `http://\u202E.example.com/` becomes `http://.example.com/`, which it rejects.
+When the host has a policy, but `System.Uri` cannot write the URI with the `https` scheme, the request is not sent: it throws an `HttpRequestException`. `System.Uri` drops a bidirectional control character from a host, for example, so `http://\u202E.example.com/` becomes `http://.example.com/`, which it rejects.
 
-The constructors that take no collection use [HstsDomainPolicyCollection.Default](cref:Meziantou.Framework.Http.HstsDomainPolicyCollection.Default), a collection shared by the whole
-process. See [The shared collection](03-ManagingPolicies.md#the-shared-collection).
+The constructors that take no collection use [HstsDomainPolicyCollection.Default](cref:Meziantou.Framework.Http.HstsDomainPolicyCollection.Default), a collection shared by the whole process. See [The shared collection](03-ManagingPolicies.md#the-shared-collection).
 
 ## Learn policies from the Strict-Transport-Security header
 
-The handler reads the `Strict-Transport-Security` header of every response. When an HTTPS response has a valid one,
-the host is added to the collection, and the next requests to it are upgraded:
+The handler reads the `Strict-Transport-Security` header of every response. When an HTTPS response has a valid one, the host is added to the collection, and the next requests to it are upgraded:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Hsts.Tests/HstsClientHandlerTests.cs;region=HstsClientHandler_LearnFromHeader;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -56,18 +48,14 @@ Assert.Equal(new Uri("https://www.example.com/page"), response2.RequestMessage?.
 ```
 <!-- endref -->
 
-Here, `innerHandler` stands for the handler that sends the requests; the server answers with
-`Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+Here, `innerHandler` stands for the handler that sends the requests; the server answers with `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 
 The header is processed as RFC 6797 describes:
 
-- `max-age` (in seconds) is required: the policy expires after it. A header without it, or with a malformed one, is
-  ignored, and the response is returned as usual.
+- `max-age` (in seconds) is required: the policy expires after it. A header without it, or with a malformed one, is ignored, and the response is returned as usual.
 - `includeSubDomains` extends the policy to every subdomain of the host.
-- A header that repeats a directive, such as two `includeSubDomains`, is ignored. `includeSubDomains` takes no
-  value: `includeSubDomains=1` does not extend the policy, but it still counts as a repetition.
-- `max-age=0` removes the policy the host had declared. It does not remove a host of the preload list (see
-  [The preload list is a floor](03-ManagingPolicies.md#the-preload-list-is-a-floor)).
+- A header that repeats a directive, such as two `includeSubDomains`, is ignored. `includeSubDomains` takes no value: `includeSubDomains=1` does not extend the policy, but it still counts as a repetition.
+- `max-age=0` removes the policy the host had declared. It does not remove a host of the preload list (see [The preload list is a floor](03-ManagingPolicies.md#the-preload-list-is-a-floor)).
 - A header received over plaintext HTTP is ignored, so a network attacker cannot add or remove a policy.
 - A header received from an IP address is ignored: only host names get a policy.
 - A header received from a host that IDNA cannot convert to ASCII is ignored.

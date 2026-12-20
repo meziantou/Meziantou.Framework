@@ -3,15 +3,11 @@ title: Overview
 description: Enable GitHub Flavored Markdown, or choose the extensions one by one.
 ---
 
-CommonMark only defines the core syntax of Markdown: paragraphs, headings, lists, links, emphasis, code and HTML. The
-extensions add the syntaxes that sites and tools use on top of it, such as tables, task lists, footnotes or alerts. None
-is enabled by default, so that a document is read as CommonMark unless you ask for more.
+CommonMark only defines the core syntax of Markdown: paragraphs, headings, lists, links, emphasis, code and HTML. The extensions add the syntaxes that sites and tools use on top of it, such as tables, task lists, footnotes or alerts. None is enabled by default, so that a document is read as CommonMark unless you ask for more.
 
 ## GitHub Flavored Markdown
 
-[MarkdownParseOptions.GitHubFlavored](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.GitHubFlavored) parses the
-extensions of [GitHub Flavored Markdown](https://github.github.com/gfm/), the Markdown of GitHub: tables, strikethrough,
-task lists, extended autolinks, and the tag filter of the HTML renderer.
+[MarkdownParseOptions.GitHubFlavored](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.GitHubFlavored) parses the extensions of [GitHub Flavored Markdown](https://github.github.com/gfm/), the Markdown of GitHub: tables, strikethrough, task lists, extended autolinks, and the tag filter of the HTML renderer.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_GitHubFlavored;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -48,13 +44,11 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-The parser follows the reference implementation, cmark-gfm, where the specification leaves a case open. The pages of the
-extensions give the few differences.
+The parser follows the reference implementation, cmark-gfm, where the specification leaves a case open. The pages of the extensions give the few differences.
 
 ## Choosing the extensions
 
-[Extensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.Extensions) chooses the extensions one by one, from
-the flags of [MarkdownExtensions](cref:Meziantou.Framework.Markdown.MarkdownExtensions):
+[Extensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.Extensions) chooses the extensions one by one, from the flags of [MarkdownExtensions](cref:Meziantou.Framework.Markdown.MarkdownExtensions):
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_Extensions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -66,8 +60,7 @@ Assert.Equal("<p><del>old</del> www.example.com</p>\n", MarkdownHtmlRenderer.ToH
 ```
 <!-- endref -->
 
-The extensions keep every character, as the rest of the syntax tree: their markers are tokens, and a document that uses
-them is written back exactly.
+The extensions keep every character, as the rest of the syntax tree: their markers are tokens, and a document that uses them is written back exactly.
 
 | Flag | Syntax | Page |
 | ---- | ------ | ---- |
@@ -103,16 +96,10 @@ them is written back exactly.
 | [Bootstrap](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Bootstrap) | Bootstrap classes in the HTML | [Bootstrap](31-Bootstrap.md) |
 | [Globalization](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Globalization) | `dir="rtl"` in the HTML | [Right-to-left text](32-Globalization.md) |
 
-[Advanced](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Advanced) enables the extensions of
-`UseAdvancedExtensions` of `Meziantou.Framework.Markdown` 1.x: alerts, abbreviations, auto identifiers, citations,
-custom containers, definition lists, the extra emphasis, figures, footers, footnotes, grid tables, mathematics, media
-links, pipe tables, list extras, task lists, diagrams, scheme autolinks and generic attributes.
+[Advanced](cref:Meziantou.Framework.Markdown.MarkdownExtensions.Advanced) enables the extensions of `UseAdvancedExtensions` of `Meziantou.Framework.Markdown` 1.x: alerts, abbreviations, auto identifiers, citations, custom containers, definition lists, the extra emphasis, figures, footers, footnotes, grid tables, mathematics, media links, pipe tables, list extras, task lists, diagrams, scheme autolinks and generic attributes.
 
-[DisableHtml](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.DisableHtml) reads HTML as text: the renderer
-escapes it, and autolinks such as `<https://example.com>` are still links.
+[DisableHtml](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.DisableHtml) reads HTML as text: the renderer escapes it, and autolinks such as `<https://example.com>` are still links.
 
 ## Your own syntaxes
 
-When no extension reads the syntax you need, such as `@mentions`, `%%highlights%%` or `!!! note` admonitions,
-[write your own](33-CustomSyntaxes.md) and add it to
-[SyntaxExtensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.SyntaxExtensions).
+When no extension reads the syntax you need, such as `@mentions`, `%%highlights%%` or `!!! note` admonitions, [write your own](33-CustomSyntaxes.md) and add it to [SyntaxExtensions](cref:Meziantou.Framework.Markdown.MarkdownParseOptions.SyntaxExtensions).

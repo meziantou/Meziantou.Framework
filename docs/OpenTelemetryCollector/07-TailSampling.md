@@ -3,8 +3,7 @@ title: Tail sampling
 description: Buffer the spans of each trace until its root span arrives, keep or drop the whole trace, and bound the memory used by the buffer.
 ---
 
-[OpenTelemetryTailSampler](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler) keeps or drops traces as a whole. It buffers the spans of each trace, by trace id, and
-evaluates the trace when:
+[OpenTelemetryTailSampler](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler) keeps or drops traces as a whole. It buffers the spans of each trace, by trace id, and evaluates the trace when:
 
 - its root span, the span without a parent span id, is received;
 - or the trace has been buffered for [MaxTraceDuration](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxTraceDuration) without receiving its root span.
@@ -79,8 +78,7 @@ Assert.Equal(
 
 Without a [ShouldSample](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.ShouldSample) function, every trace is kept: the tail sampler then only groups the spans of each trace.
 
-The spans of the dispatched request keep their resource and instrumentation scope, grouped as the clients sent them.
-Spans without a trace id are dropped.
+The spans of the dispatched request keep their resource and instrumentation scope, grouped as the clients sent them. Spans without a trace id are dropped.
 
 ## Options
 
@@ -96,9 +94,7 @@ The durations and limits must be greater than zero.
 
 ## Traces that never complete
 
-A trace whose root span never arrives is evaluated once it has been buffered for [MaxTraceDuration](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxTraceDuration), with [TimedOut](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailTraceContext.TimedOut) set
-and [RootSpan](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailTraceContext.RootSpan) set to `null`. A background service checks the buffered traces every [SweepInterval](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.SweepInterval), so such traces are
-released even when no other request is received. The service uses the `TimeProvider` of the service collection.
+A trace whose root span never arrives is evaluated once it has been buffered for [MaxTraceDuration](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxTraceDuration), with [TimedOut](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailTraceContext.TimedOut) set and [RootSpan](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailTraceContext.RootSpan) set to `null`. A background service checks the buffered traces every [SweepInterval](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.SweepInterval), so such traces are released even when no other request is received. The service uses the `TimeProvider` of the service collection.
 
 ## Bound the buffer
 
@@ -110,25 +106,15 @@ released even when no other request is received. The service uses the `TimeProvi
 | [DropOldestSpans](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailBufferOverflowPolicy.DropOldestSpans) | The newest spans |
 | [DropNewestSpans](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailBufferOverflowPolicy.DropNewestSpans) | The oldest spans |
 
-[MaxBufferedSpans](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxBufferedSpans) is a separate limit, over all buffered traces. Reaching it evicts whole traces, largest first: a trace
-within [MaxBufferedSpansPerTrace](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxBufferedSpansPerTrace) is never truncated because of other traffic, and new traces are still accepted when
-the buffer is full.
+[MaxBufferedSpans](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxBufferedSpans) is a separate limit, over all buffered traces. Reaching it evicts whole traces, largest first: a trace within [MaxBufferedSpansPerTrace](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxBufferedSpansPerTrace) is never truncated because of other traffic, and new traces are still accepted when the buffer is full.
 
-A trace dropped as a whole, by [DropWholeTrace](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace) or by an eviction, is remembered for [MaxTraceDuration](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxTraceDuration): the spans of the
-same trace received later are dropped too, instead of being dispatched as a fragment of the trace.
+A trace dropped as a whole, by [DropWholeTrace](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailBufferOverflowPolicy.DropWholeTrace) or by an eviction, is remembered for [MaxTraceDuration](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.MaxTraceDuration): the spans of the same trace received later are dropped too, instead of being dispatched as a fragment of the trace.
 
-The spans dropped because a trace exceeded its own limit are reported to the client that sent them, as a
-[partial success](04-CustomHandlers.md#report-rejected-records). The spans lost to an eviction are only logged: they
-belong to traces buffered by earlier requests, not to the request that triggered the eviction.
+The spans dropped because a trace exceeded its own limit are reported to the client that sent them, as a [partial success](04-CustomHandlers.md#report-rejected-records). The spans lost to an eviction are only logged: they belong to traces buffered by earlier requests, not to the request that triggered the eviction.
 
 ## How dispatch works
 
-- The other samplers of the list run first, on each request, whatever their position: the tail sampler only buffers the
-  spans of the requests they keep. It only applies to traces: logs and metrics go to the handlers directly.
+- The other samplers of the list run first, on each request, whatever their position: the tail sampler only buffers the spans of the requests they keep. It only applies to traces: logs and metrics go to the handlers directly.
 - Only one tail sampler can be added: a second one makes the receiver fail with an `InvalidOperationException`.
-- A trace is dispatched by the request that completes it, or by the background service, not by the requests that sent
-  its other spans. [ShouldSample](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.ShouldSample) and the handlers receive `CancellationToken.None`, so a client that aborts its request
-  does not discard the spans that other requests buffered. The partial successes reported once the client got its
-  response are ignored.
-- A handler that throws while a buffered trace is dispatched is logged and skipped: the failure never fails the request
-  that triggered the dispatch, and the other traces are still dispatched.
+- A trace is dispatched by the request that completes it, or by the background service, not by the requests that sent its other spans. [ShouldSample](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTailSampler.ShouldSample) and the handlers receive `CancellationToken.None`, so a client that aborts its request does not discard the spans that other requests buffered. The partial successes reported once the client got its response are ignored.
+- A handler that throws while a buffered trace is dispatched is logged and skipped: the failure never fails the request that triggered the dispatch, and the other traces are still dispatched.

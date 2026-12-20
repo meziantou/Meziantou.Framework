@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.Pdf` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Pdf" />
 
-The examples of this documentation omit the `using` directives. Most only need `using Meziantou.Framework.Pdf;`; see
-[Namespaces](01-Introduction.md#namespaces) for the others.
+The examples of this documentation omit the `using` directives. Most only need `using Meziantou.Framework.Pdf;`; see [Namespaces](01-Introduction.md#namespaces) for the others.
 
 ## Create a document
 
@@ -42,10 +41,8 @@ public static void CreateCard(string outputPath)
 ![A page with a blue band at the top holding the white word Welcome, the text "Your first PDF document" below it, and a blue line](03-CreatingDocuments/images/CreateCard.png)
 
 - Sizes and coordinates are in points, 1/72 inch. The origin is the lower-left corner of the page, and y grows upward.
-- `CreateContentBuilder` returns a builder whose methods can be chained. A path is built first ([Rectangle](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Rectangle), [MoveTo](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveTo),
-  [LineTo](cref:Meziantou.Framework.Pdf.PdfContentBuilder.LineTo)), then painted ([Fill](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Fill), [Stroke](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Stroke)) with the current colors.
-- [DrawText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawText) shows one line of text, starting at a point of its baseline. [Helvetica](cref:Meziantou.Framework.Pdf.PdfStandardFont.Helvetica) is one of the 14 standard fonts,
-  which every PDF reader has: the document does not need to embed them.
+- `CreateContentBuilder` returns a builder whose methods can be chained. A path is built first ([Rectangle](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Rectangle), [MoveTo](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveTo), [LineTo](cref:Meziantou.Framework.Pdf.PdfContentBuilder.LineTo)), then painted ([Fill](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Fill), [Stroke](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Stroke)) with the current colors.
+- [DrawText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawText) shows one line of text, starting at a point of its baseline. [Helvetica](cref:Meziantou.Framework.Pdf.PdfStandardFont.Helvetica) is one of the 14 standard fonts, which every PDF reader has: the document does not need to embed them.
 - [Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) writes the file. The output depends only on the document and the options: no date or random value is added.
 
 ## Read a document
@@ -60,13 +57,11 @@ var text = document.Pages[0].ExtractText();
 ```
 <!-- endref -->
 
-See [Opening documents](05-ReadingAndModifying/02-OpeningDocuments.md) for passwords and damaged files, and
-[Extracting text](05-ReadingAndModifying/03-ExtractingText.md) for what [ExtractText](cref:Meziantou.Framework.Pdf.PdfPage.ExtractText) returns.
+See [Opening documents](05-ReadingAndModifying/02-OpeningDocuments.md) for passwords and damaged files, and [Extracting text](05-ReadingAndModifying/03-ExtractingText.md) for what [ExtractText](cref:Meziantou.Framework.Pdf.PdfPage.ExtractText) returns.
 
 ## Render a page
 
-[PdfRenderer](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderer) draws a page to an image of `Meziantou.Framework.Imaging`, which can be saved to PNG, JPEG, WebP and other
-formats:
+[PdfRenderer](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderer) draws a page to an image of `Meziantou.Framework.Imaging`, which can be saved to PNG, JPEG, WebP and other formats:
 
 <!-- ref:../../tests/Meziantou.Framework.Pdf.Tests/PdfRendererTests.cs;region=PdfRendering_RenderPage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -84,6 +79,5 @@ The images of this documentation are pages rendered this way. See [Rendering](06
 ## Next steps
 
 - [Creating documents](03-CreatingDocuments/01-Overview.md): pages, shapes, text, fonts and images.
-- [Modifying documents](05-ReadingAndModifying/04-ModifyingDocuments.md): add content to existing pages and save the
-  changes.
+- [Modifying documents](05-ReadingAndModifying/04-ModifyingDocuments.md): add content to existing pages and save the changes.
 - [Encryption](07-Security/02-Encryption.md) and [Digital signatures](07-Security/04-DigitalSignatures.md).

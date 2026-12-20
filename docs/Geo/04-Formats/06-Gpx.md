@@ -3,9 +3,7 @@ title: GPX
 description: Read the waypoints, routes and tracks of GPS devices and sport apps, compute the length of a track, and write GPX files.
 ---
 
-[GPX](https://www.topografix.com/gpx.asp) is the XML format of GPS devices and sport apps.
-[Gpx](cref:Meziantou.Framework.Geo.Gpx) reads GPX 1.0 and 1.1, and writes GPX 1.1. This example reads an activity and
-computes the length of its track:
+[GPX](https://www.topografix.com/gpx.asp) is the XML format of GPS devices and sport apps. [Gpx](cref:Meziantou.Framework.Geo.Gpx) reads GPX 1.0 and 1.1, and writes GPX 1.1. This example reads an activity and computes the length of its track:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/GpxTests.cs;region=Geo_GpxTrackLength;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -35,30 +33,16 @@ Each waypoint, route and track is a feature, in the order of the document:
 | `rte`, a route | [GeoLineString](cref:Meziantou.Framework.Geo.GeoLineString) |
 | `trk`, a track | [GeoMultiLineString](cref:Meziantou.Framework.Geo.GeoMultiLineString), a line per segment, even when it has one |
 
-- The elevations (`ele`) are the altitudes. The name of the file (`metadata/name`) is the
-  [Name](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Name) of the collection.
-- The property named by [Gpx.TypePropertyName](cref:Meziantou.Framework.Geo.Gpx.TypePropertyName), `gpxType`, is
-  `wpt`, `rte` or `trk`.
-- The other properties are `name`, `cmt`, `desc`, `src`, `type` and `sym` as strings, the `number` of a route or a
-  track as a `double`, the `time` of a waypoint as a `DateTimeOffset`, and the first link as `link`, `linkText` and
-  `linkType`. A waypoint also has its GPS quality: `magvar`, `geoidheight`, `sat`, `hdop`, `vdop`, `pdop`,
-  `ageofdgpsdata` and `dgpsid` as a `double`, and `fix` as a string.
-- The `time` of each point is the [Time](cref:Meziantou.Framework.Geo.GeoPosition.Time) of its position. Its other elements
-  (texts, links and GPS quality) are columns of the same names in the
-  [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) of the route or of the track.
-- The other metadata of the file are in the
-  [Properties](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Properties) of the collection: `desc`, `author`, `authorEmail`,
-  `authorLink`, `copyright`, `copyrightYear`, `copyrightLicense`, `link`, `linkText`, `linkType` and `keywords` as
-  strings, and `time` as a `DateTimeOffset`.
-- Optional data that is not valid, such as an `hdop` that is not a number, is ignored. The other links and extensions
-  are dropped.
+- The elevations (`ele`) are the altitudes. The name of the file (`metadata/name`) is the [Name](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Name) of the collection.
+- The property named by [Gpx.TypePropertyName](cref:Meziantou.Framework.Geo.Gpx.TypePropertyName), `gpxType`, is `wpt`, `rte` or `trk`.
+- The other properties are `name`, `cmt`, `desc`, `src`, `type` and `sym` as strings, the `number` of a route or a track as a `double`, the `time` of a waypoint as a `DateTimeOffset`, and the first link as `link`, `linkText` and `linkType`. A waypoint also has its GPS quality: `magvar`, `geoidheight`, `sat`, `hdop`, `vdop`, `pdop`, `ageofdgpsdata` and `dgpsid` as a `double`, and `fix` as a string.
+- The `time` of each point is the [Time](cref:Meziantou.Framework.Geo.GeoPosition.Time) of its position. Its other elements (texts, links and GPS quality) are columns of the same names in the [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) of the route or of the track.
+- The other metadata of the file are in the [Properties](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Properties) of the collection: `desc`, `author`, `authorEmail`, `authorLink`, `copyright`, `copyrightYear`, `copyrightLicense`, `link`, `linkText`, `linkType` and `keywords` as strings, and `time` as a `DateTimeOffset`.
+- Optional data that is not valid, such as an `hdop` that is not a number, is ignored. The other links and extensions are dropped.
 
 ## Sensors
 
-The heart rate, the cadence, the temperatures, the depth, the speed, the course and the bearing of the Garmin
-`TrackPointExtension` (versions 1 and 2), and the power that Strava and Garmin write, are columns of
-[PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData), named by the constants of
-[GeoPositionData](cref:Meziantou.Framework.Geo.GeoPositionData):
+The heart rate, the cadence, the temperatures, the depth, the speed, the course and the bearing of the Garmin `TrackPointExtension` (versions 1 and 2), and the power that Strava and Garmin write, are columns of [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData), named by the constants of [GeoPositionData](cref:Meziantou.Framework.Geo.GeoPositionData):
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/GpxTests.cs;region=Geo_GpxSensors;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -126,19 +110,10 @@ using (var stream = File.Create("mont-blanc.gpx"))
 ```
 <!-- endref -->
 
-- A point is a waypoint, a line is a route, and a multi-line is a track. Set `gpxType` to `trk` to write a line as a
-  track of one segment.
+- A point is a waypoint, a line is a route, and a multi-line is a track. Set `gpxType` to `trk` to write a line as a track of one segment.
 - As GPX requires, the waypoints come first, then the routes, then the tracks.
-- The time of a position is the `time` of its point, in UTC. A waypoint whose position has no time gets its `time`
-  property.
-- The writer writes the properties, the columns of [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) and the
-  metadata the reader reads. The sensors are written as a `TrackPointExtension` of version 2 and a Garmin
-  `PowerInWatts` element, a whole number. The
-  data of a position wins over the property of the same name. The values the schemas do not allow, such as a negative
-  heart rate, the other properties, the identifiers and the measures are dropped.
-- The latitudes must be from -90 to 90 and the longitudes from -180 to 180: another position throws an
-  `ArgumentException`. The longitude 180 is written as -180, as the schema of GPX excludes it.
+- The time of a position is the `time` of its point, in UTC. A waypoint whose position has no time gets its `time` property.
+- The writer writes the properties, the columns of [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) and the metadata the reader reads. The sensors are written as a `TrackPointExtension` of version 2 and a Garmin `PowerInWatts` element, a whole number. The data of a position wins over the property of the same name. The values the schemas do not allow, such as a negative heart rate, the other properties, the identifiers and the measures are dropped.
+- The latitudes must be from -90 to 90 and the longitudes from -180 to 180: another position throws an `ArgumentException`. The longitude 180 is written as -180, as the schema of GPX excludes it.
 - GPX has no polygons: writing a polygon, a collection or a feature without a geometry throws an `ArgumentException`.
-- [GpxWriterOptions](cref:Meziantou.Framework.Geo.GpxWriterOptions) sets the
-  [Creator](cref:Meziantou.Framework.Geo.GpxWriterOptions.Creator) of the file and whether it is
-  [Indented](cref:Meziantou.Framework.Geo.GpxWriterOptions.Indented).
+- [GpxWriterOptions](cref:Meziantou.Framework.Geo.GpxWriterOptions) sets the [Creator](cref:Meziantou.Framework.Geo.GpxWriterOptions.Creator) of the file and whether it is [Indented](cref:Meziantou.Framework.Geo.GpxWriterOptions.Indented).

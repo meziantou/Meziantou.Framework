@@ -3,31 +3,15 @@ title: Limitations
 description: What the library does not read, write or do, so you can plan around it.
 ---
 
-The library never decodes or encodes a file approximately: a feature it does not support throws an
-[UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), and a conversion that would lose information needs an explicit setting. This page
-lists the main gaps. Each [format page](10-Formats/01-Overview.md) gives the details of its format.
+The library never decodes or encodes a file approximately: a feature it does not support throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), and a conversion that would lose information needs an explicit setting. This page lists the main gaps. Each [format page](10-Formats/01-Overview.md) gives the details of its format.
 
 ## General
 
-- **Custom pixel types go through a built-in format.** An image always stores one of the built-in pixel formats. A
-  pixel type of yours ([ICustomPixel\<TSelf\>](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf})) converts from and to one of them, to import, copy and edit
-  pixels; [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}), the codecs, the readers and writers and the processing operations take
-  the built-in types only. See [Pixel formats](04-Concepts/05-PixelFormats.md#custom-pixel-types).
-- **Floating-point pixels are linear light, RGBA or gray.** [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) and [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) are the
-  floating-point formats. OpenEXR, TIFF and DPX read and write them, JPEG XL, PSD, DNG, DDS and KTX 2.0 read them; the
-  other encoders need an explicit reduction to 16 bits. Netpbm has no PFM support.
-- **Scaled and region decoding are limited to some formats.** JPEG and JPEG 2000 decode at a reduced size, lossy JPEG XL
-  at 1/8, interlaced PNG at 1/2, 1/4 or 1/8, TIFF from the reduced-resolution images it stores, and JPEG,
-  JPEG 2000, TIFF, AVIF and HEIC decode an area; the other formats are decoded whole: resize or crop the image afterward.
-  A progressive JPEG file keeps the coefficients of its whole frame until its end, whatever the size or the area. See
-  [Loading images](05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
-- **Color profiles are never applied implicitly.** Colors change only when you convert them
-  ([ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile)). See [Color management](09-Color/03-ColorManagement.md).
-- **Color management covers ICC versions 2, 4 and 5** grayscale, RGB and CMYK profiles, device-link and abstract
-  profiles in sequences of profiles, and named color profiles. iccMAX profiles need a colorimetric connection space:
-  no spectral connection, custom viewing conditions, color appearance, emission or reflectance elements, material
-  (BRDF) or multiplex connection; their named colors are read at full tint only. Gamut mapping is per-channel clipping
-  or a chroma reduction, opt-in. See [Supported profiles](09-Color/03-ColorManagement.md#supported-profiles).
+- **Custom pixel types go through a built-in format.** An image always stores one of the built-in pixel formats. A pixel type of yours ([ICustomPixel\<TSelf\>](cref:Meziantou.Framework.Imaging.ICustomPixel{TSelf})) converts from and to one of them, to import, copy and edit pixels; [Image\<TPixel\>](cref:Meziantou.Framework.Imaging.Image{TPixel}), the codecs, the readers and writers and the processing operations take the built-in types only. See [Pixel formats](04-Concepts/05-PixelFormats.md#custom-pixel-types).
+- **Floating-point pixels are linear light, RGBA or gray.** [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat), [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat), [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) and [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf) are the floating-point formats. OpenEXR, TIFF and DPX read and write them, JPEG XL, PSD, DNG, DDS and KTX 2.0 read them; the other encoders need an explicit reduction to 16 bits. Netpbm has no PFM support.
+- **Scaled and region decoding are limited to some formats.** JPEG and JPEG 2000 decode at a reduced size, lossy JPEG XL at 1/8, interlaced PNG at 1/2, 1/4 or 1/8, TIFF from the reduced-resolution images it stores, and JPEG, JPEG 2000, TIFF, AVIF and HEIC decode an area; the other formats are decoded whole: resize or crop the image afterward. A progressive JPEG file keeps the coefficients of its whole frame until its end, whatever the size or the area. See [Loading images](05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
+- **Color profiles are never applied implicitly.** Colors change only when you convert them ([ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile)). See [Color management](09-Color/03-ColorManagement.md).
+- **Color management covers ICC versions 2, 4 and 5** grayscale, RGB and CMYK profiles, device-link and abstract profiles in sequences of profiles, and named color profiles. iccMAX profiles need a colorimetric connection space: no spectral connection, custom viewing conditions, color appearance, emission or reflectance elements, material (BRDF) or multiplex connection; their named colors are read at full tint only. Gamut mapping is per-channel clipping or a chroma reduction, opt-in. See [Supported profiles](09-Color/03-ColorManagement.md#supported-profiles).
 
 ## Formats
 
@@ -57,14 +41,9 @@ lists the main gaps. Each [format page](10-Formats/01-Overview.md) gives the det
 
 ## Drawing and text
 
-- Lines are broken greedily by default. [Optimal line breaking](08-Text/04-TextLayout.md#optimal-line-breaking) is opt-in: it does not
-  shrink spaces, has no fitness classes, does not choose the breaks to fit [MaxLines](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxLines) or [MaxHeight](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxHeight), and breaks a
-  paragraph greedily from where comparing its breaks would take too much work.
-- Hinting and subpixel (LCD) rendering are opt-in. Subpixel rendering applies to a layout filled at a point with a
-  solid color on an 8- or 16-bit RGB image; other text is drawn with grayscale antialiasing.
+- Lines are broken greedily by default. [Optimal line breaking](08-Text/04-TextLayout.md#optimal-line-breaking) is opt-in: it does not shrink spaces, has no fitness classes, does not choose the breaks to fit [MaxLines](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxLines) or [MaxHeight](cref:Meziantou.Framework.Imaging.Typography.TextLayoutOptions.MaxHeight), and breaks a paragraph greedily from where comparing its breaks would take too much work.
+- Hinting and subpixel (LCD) rendering are opt-in. Subpixel rendering applies to a layout filled at a point with a solid color on an 8- or 16-bit RGB image; other text is drawn with grayscale antialiasing.
 - A ruby annotation is set over its base only, without overhang over the text around it.
 - Installed fonts are used only when you ask for them ([Font.LoadInstalled](cref:Meziantou.Framework.Imaging.Typography.Font.LoadInstalled), [FontStack.WithInstalledFallback](cref:Meziantou.Framework.Imaging.Typography.FontStack.WithInstalledFallback)).
-- PostScript Type 1 fonts are read without their hints; multiple master, CID-keyed and stroked Type 1 fonts, Type 3
-  fonts, and the Type 1 charstrings and the `seac` form of `endchar` in an OpenType CFF table are not read.
-- Bitmap fonts are read only from OpenType files (`EBDT`, `bdat`, `CBDT`, `sbix`): the BDF, PCF and Windows `.fon`
-  formats are not read.
+- PostScript Type 1 fonts are read without their hints; multiple master, CID-keyed and stroked Type 1 fonts, Type 3 fonts, and the Type 1 charstrings and the `seac` form of `endchar` in an OpenType CFF table are not read.
+- Bitmap fonts are read only from OpenType files (`EBDT`, `bdat`, `CBDT`, `sbix`): the BDF, PCF and Windows `.fon` formats are not read.

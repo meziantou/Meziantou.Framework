@@ -3,8 +3,7 @@ title: Structured messages
 description: Log objects instead of strings, display them as a table or as JSON, and use LogEntryDetails on its own.
 ---
 
-[Message](cref:Meziantou.AspNetCore.Components.LogEntry.Message) accepts any object. A message that is not a `string` is rendered as a structured payload, which the user can
-view as a table or as JSON:
+[Message](cref:Meziantou.AspNetCore.Components.LogEntry.Message) accepts any object. A message that is not a `string` is rendered as a structured payload, which the user can view as a table or as JSON:
 
 <!-- ref:../../../../samples/BlazorAppSample/ReadmeExamples/LogViewerStructuredMessageExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -43,13 +42,11 @@ The table walks the object with reflection:
 - other sequences as indexed rows,
 - other objects by their public instance properties.
 
-Indexers are skipped. A property getter that throws is rendered as an error instead of failing the render. Nesting is
-limited by a maximum depth (32 levels), which also stops cyclic object graphs.
+Indexers are skipped. A property getter that throws is rendered as an error instead of failing the render. Nesting is limited by a maximum depth (32 levels), which also stops cyclic object graphs.
 
 ## The JSON view
 
-The JSON view serializes the object with `System.Text.Json`, with enums as strings. Cycles are ignored instead of
-failing the serialization.
+The JSON view serializes the object with `System.Text.Json`, with enums as strings. Cycles are ignored instead of failing the serialization.
 
 ## Display a payload on its own
 
@@ -83,6 +80,4 @@ The details are rendered by the [LogEntryDetails](cref:Meziantou.AspNetCore.Comp
 
 ## Trimming and Native AOT
 
-Both views use reflection over arbitrary objects, so [LogEntryDetails](cref:Meziantou.AspNetCore.Components.LogEntryDetails) is not compatible with trimming or Native AOT.
-In a trimmed Blazor WebAssembly application, the properties of logged types may be removed and silently left out of
-the output. Keep the types you log rooted, or log a `Dictionary<string, object>` instead of an arbitrary object.
+Both views use reflection over arbitrary objects, so [LogEntryDetails](cref:Meziantou.AspNetCore.Components.LogEntryDetails) is not compatible with trimming or Native AOT. In a trimmed Blazor WebAssembly application, the properties of logged types may be removed and silently left out of the output. Keep the types you log rooted, or log a `Dictionary<string, object>` instead of an arbitrary object.

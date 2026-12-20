@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.JavaScriptEngine` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.JavaScriptEngine" />
 
-The examples of this documentation omit the `using` directives: add
-`using Meziantou.Framework.JavaScriptEngine;`.
+The examples of this documentation omit the `using` directives: add `using Meziantou.Framework.JavaScriptEngine;`.
 
 ## Run a script
 
@@ -32,8 +31,7 @@ Assert.Equal("Hello, world!", result.AsString());
 
 ## Expose a function, run promises, catch errors
 
-This example limits the execution of the scripts, gives them a .NET function, runs promise callbacks and catches a
-JavaScript error:
+This example limits the execution of the scripts, gives them a .NET function, runs promise callbacks and catches a JavaScript error:
 
 <!-- ref:../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Execute;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,14 +70,10 @@ Assert.StartsWith("TypeError", exception.Message, StringComparison.Ordinal);
 ```
 <!-- endref -->
 
-- [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions) sets the limits of each entry into JavaScript. See
-  [Limits and sandboxing](07-LimitsAndSandboxing.md).
-- [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction) creates a JavaScript function implemented by a .NET delegate. Reading and writing properties, such
-  as `GlobalObject.SetProperty`, happens inside `engine.Enter()`. See [Engines and realms](03-EnginesAndRealms.md) and
-  [Functions](05-Interop/04-Functions.md).
+- [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions) sets the limits of each entry into JavaScript. See [Limits and sandboxing](07-LimitsAndSandboxing.md).
+- [CreateFunction](cref:Meziantou.Framework.JavaScriptEngine.JsRealm.CreateFunction) creates a JavaScript function implemented by a .NET delegate. Reading and writing properties, such as `GlobalObject.SetProperty`, happens inside `engine.Enter()`. See [Engines and realms](03-EnginesAndRealms.md) and [Functions](05-Interop/04-Functions.md).
 - The callbacks of promises run when you call [RunJobs](cref:Meziantou.Framework.JavaScriptEngine.JsEngine.RunJobs). See [Async code and promises](06-AsyncAndPromises.md).
-- An uncaught JavaScript error is thrown as a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException). See
-  [Handling errors](04-RunningCode/04-HandlingErrors.md).
+- An uncaught JavaScript error is thrown as a [JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException). See [Handling errors](04-RunningCode/04-HandlingErrors.md).
 
 ## Next steps
 

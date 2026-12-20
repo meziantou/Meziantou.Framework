@@ -3,45 +3,21 @@ title: Member rules
 description: Select methods, properties, fields and events with LINQ, then assert their shape and the types they use.
 ---
 
-A member rule selects members of types, such as the public methods of the controllers, then asserts something about
-them with [Assert.Architecture](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert): their shape, or the
-types they use.
+A member rule selects members of types, such as the public methods of the controllers, then asserts something about them with [Assert.Architecture](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert): their shape, or the types they use.
 
 ## Select the members
 
-Each [TypeElement](cref:Meziantou.Framework.Assertions.Architecture.TypeElement) lists the members it declares:
-[Methods](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Methods),
-[Constructors](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Constructors),
-[Properties](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Properties),
-[Fields](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Fields),
-[Events](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Events), and all of them in
-[Members](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Members). Select the types first, then their
-members with `SelectMany`: `controllers.SelectMany(t => t.Methods).Where(method => method.IsPublic)`.
+Each [TypeElement](cref:Meziantou.Framework.Assertions.Architecture.TypeElement) lists the members it declares: [Methods](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Methods), [Constructors](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Constructors), [Properties](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Properties), [Fields](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Fields), [Events](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Events), and all of them in [Members](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Members). Select the types first, then their members with `SelectMany`: `controllers.SelectMany(t => t.Methods).Where(method => method.IsPublic)`.
 
-- [Methods](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Methods) does not contain the constructors and
-  the accessors of the properties and events: they are in
-  [Constructors](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Constructors), and in the
-  [PropertyElement](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement) and
-  [EventElement](cref:Meziantou.Framework.Assertions.Architecture.EventElement) they belong to.
+- [Methods](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Methods) does not contain the constructors and the accessors of the properties and events: they are in [Constructors](cref:Meziantou.Framework.Assertions.Architecture.TypeElement.Constructors), and in the [PropertyElement](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement) and [EventElement](cref:Meziantou.Framework.Assertions.Architecture.EventElement) they belong to.
 - The members are the ones the type declares: the inherited members are in the base type.
-- The members the compiler generates without a name you wrote, such as the fields of the auto-properties and of the
-  parameters of a primary constructor, are not listed. The members it generates for a record, such as `Equals`, are.
+- The members the compiler generates without a name you wrote, such as the fields of the auto-properties and of the parameters of a primary constructor, are not listed. The members it generates for a record, such as `Equals`, are.
 
-[MemberElement](cref:Meziantou.Framework.Assertions.Architecture.MemberElement) has the members that are common to all
-kinds, such as [Name](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.Name),
-[Accessibility](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.Accessibility),
-[IsPublic](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.IsPublic),
-[IsStatic](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.IsStatic) and
-[HasAttribute](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.HasAttribute). Each kind adds its own, such as
-[IsAsync](cref:Meziantou.Framework.Assertions.Architecture.MethodElement.IsAsync) and
-[ReturnType](cref:Meziantou.Framework.Assertions.Architecture.MethodElement.ReturnType) for a method,
-[IsInitOnly](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement.IsInitOnly) for a property, or
-[IsReadOnly](cref:Meziantou.Framework.Assertions.Architecture.FieldElement.IsReadOnly) for a field.
+[MemberElement](cref:Meziantou.Framework.Assertions.Architecture.MemberElement) has the members that are common to all kinds, such as [Name](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.Name), [Accessibility](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.Accessibility), [IsPublic](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.IsPublic), [IsStatic](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.IsStatic) and [HasAttribute](cref:Meziantou.Framework.Assertions.Architecture.MemberElement.HasAttribute). Each kind adds its own, such as [IsAsync](cref:Meziantou.Framework.Assertions.Architecture.MethodElement.IsAsync) and [ReturnType](cref:Meziantou.Framework.Assertions.Architecture.MethodElement.ReturnType) for a method, [IsInitOnly](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement.IsInitOnly) for a property, or [IsReadOnly](cref:Meziantou.Framework.Assertions.Architecture.FieldElement.IsReadOnly) for a field.
 
 ## Check the shape
 
-[AllMatch](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.AllMatch) checks a predicate on each member,
-and lists every member that does not match it, with its location:
+[AllMatch](cref:Meziantou.Framework.Assertions.Architecture.ArchitectureAssert.AllMatch) checks a predicate on each member, and lists every member that does not match it, with its location:
 
 <!-- ref:../../../tests/Meziantou.Framework.Assertions.Tests/Architecture/DocumentationTests.cs;region=Architecture_MemberRules;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -65,17 +41,13 @@ Assert.StartsWith("""
 ```
 <!-- endref -->
 
-- The predicate takes the kind of the members you pass: a
-  [MethodElement](cref:Meziantou.Framework.Assertions.Architecture.MethodElement) for `t.Methods`, a
-  [MemberElement](cref:Meziantou.Framework.Assertions.Architecture.MemberElement) for `t.Members`.
+- The predicate takes the kind of the members you pass: a [MethodElement](cref:Meziantou.Framework.Assertions.Architecture.MethodElement) for `t.Methods`, a [MemberElement](cref:Meziantou.Framework.Assertions.Architecture.MemberElement) for `t.Members`.
 - A rule that forbids something, such as "no public fields", is a predicate that negates it: `field => !field.IsPublic`.
 - The assertion fails when there is no member to check, so that a typo in a filter does not make it pass silently.
 
 ## Check the dependencies
 
-The dependency assertions of [Type rules](03-TypeRules.md#check-the-dependencies) also take members. They check the
-declaration of each member (its type, parameters, return type and attributes) and its code, including the code of its
-lambdas and local functions:
+The dependency assertions of [Type rules](03-TypeRules.md#check-the-dependencies) also take members. They check the declaration of each member (its type, parameters, return type and attributes) and its code, including the code of its lambdas and local functions:
 
 | Assertion | Fails when a member |
 |---|---|
@@ -107,9 +79,6 @@ Assert.StartsWith("""
 ```
 <!-- endref -->
 
-A dependency belongs to the member whose declaration or code uses the type. A dependency of the type declaration, such
-as its base type, belongs to no member: check it with the type rules.
+A dependency belongs to the member whose declaration or code uses the type. A dependency of the type declaration, such as its base type, belongs to no member: check it with the type rules.
 
-A property or an event has the dependencies of all its accessors. An accessor, such as
-[Getter](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement.Getter), has the dependencies of its own code,
-including its lambdas, so a rule can check the `get` accessors only.
+A property or an event has the dependencies of all its accessors. An accessor, such as [Getter](cref:Meziantou.Framework.Assertions.Architecture.PropertyElement.Getter), has the dependencies of its own code, including its lambdas, so a rule can check the `get` accessors only.

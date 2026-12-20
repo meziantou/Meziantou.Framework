@@ -3,10 +3,7 @@ title: Web applications
 description: Open the pages of an application in memory, follow links, submit forms, run the scripts of the pages, and check the DOM.
 ---
 
-[WebAppBrowser](cref:Meziantou.AspNetCore.Testing.WebAppBrowser) opens the pages of a web application. With the
-application in memory (a `TestServer`), a test runs the whole stack in one process: the server, the HTML, the CSS, the
-scripts of the pages and the user input. It works with any ASP.NET Core application: MVC, Razor Pages, Blazor, minimal
-APIs, or your own middleware.
+[WebAppBrowser](cref:Meziantou.AspNetCore.Testing.WebAppBrowser) opens the pages of a web application. With the application in memory (a `TestServer`), a test runs the whole stack in one process: the server, the HTML, the CSS, the scripts of the pages and the user input. It works with any ASP.NET Core application: MVC, Razor Pages, Blazor, minimal APIs, or your own middleware.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=WebAppBrowser_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -34,14 +31,9 @@ await Expect(page.Locator("#greeting")).ToHaveTextAsync("Hello Ada");
 | `WebAppBrowser.Create(uri)` | A server on the network (Kestrel, a development server...) |
 | `new WebAppBrowser(baseAddress, loader)` | Any [DocumentLoader](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader), for instance one of [TestDocumentLoaders](cref:Meziantou.AspNetCore.Testing.TestDocumentLoaders) |
 
-[TestDocumentLoaders.FromDirectories](cref:Meziantou.AspNetCore.Testing.TestDocumentLoaders.FromDirectories(System.Uri,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}},System.String))
-serves the files of folders, such as the output of `dotnet publish`: the URL of a folder serves its `index.html` file,
-and the fallback file serves the routes of a single-page application, as `MapFallbackToFile` does. See
-[Blazor WebAssembly](09-BlazorApplications.md#blazor-webassembly).
+[TestDocumentLoaders.FromDirectories](cref:Meziantou.AspNetCore.Testing.TestDocumentLoaders.FromDirectories(System.Uri,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,System.String}},System.String)) serves the files of folders, such as the output of `dotnet publish`: the URL of a folder serves its `index.html` file, and the fallback file serves the routes of a single-page application, as `MapFallbackToFile` does. See [Blazor WebAssembly](09-BlazorApplications.md#blazor-webassembly).
 
-The pages handle the cookies and the redirects, as a browser does: the pages of a
-[WebAppBrowser](cref:Meziantou.AspNetCore.Testing.WebAppBrowser) share their cookies
-([Cookies](cref:Meziantou.AspNetCore.Testing.WebAppBrowser.Cookies)), and two browsers are two users.
+The pages handle the cookies and the redirects, as a browser does: the pages of a [WebAppBrowser](cref:Meziantou.AspNetCore.Testing.WebAppBrowser) share their cookies ([Cookies](cref:Meziantou.AspNetCore.Testing.WebAppBrowser.Cookies)), and two browsers are two users.
 
 ## Replace the services of the application
 
@@ -64,25 +56,13 @@ Assert.Equal("Bonjour Ada", page.Find("#greeting").TextContent);
 
 ## Pages
 
-[BrowserPage](cref:Meziantou.AspNetCore.Testing.BrowserPage) navigates (`GoToAsync`, `GoBackAsync`, `GoForwardAsync`,
-`ReloadAsync`) and waits until the new document is loaded. The queries, the actions, the waits and the snapshots are the
-ones of [TestPage](cref:Meziantou.AspNetCore.Testing.TestPage), shared with the tests of Blazor components: see
-[Locators and assertions](03-Locators.md), [User input](04-UserInput.md), [Dialogs](05-Dialogs.md) and [Snapshots](06-Snapshots.md).
+[BrowserPage](cref:Meziantou.AspNetCore.Testing.BrowserPage) navigates (`GoToAsync`, `GoBackAsync`, `GoForwardAsync`, `ReloadAsync`) and waits until the new document is loaded. The queries, the actions, the waits and the snapshots are the ones of [TestPage](cref:Meziantou.AspNetCore.Testing.TestPage), shared with the tests of Blazor components: see [Locators and assertions](03-Locators.md), [User input](04-UserInput.md), [Dialogs](05-Dialogs.md) and [Snapshots](06-Snapshots.md).
 
-The pages run their scripts; set [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.EnableJavaScript)
-to false to test the pages as without JavaScript. The errors of the scripts are in [ScriptErrors](cref:Meziantou.AspNetCore.Testing.TestPage.ScriptErrors), their console in
-[ConsoleMessages](cref:Meziantou.AspNetCore.Testing.TestPage.ConsoleMessages), and the violations of the content security policies (including the ones raised while the document
-loads) in [ContentSecurityPolicyViolations](cref:Meziantou.AspNetCore.Testing.TestPage.ContentSecurityPolicyViolations): what the developer tools of a browser report.
+The pages run their scripts; set [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.EnableJavaScript) to false to test the pages as without JavaScript. The errors of the scripts are in [ScriptErrors](cref:Meziantou.AspNetCore.Testing.TestPage.ScriptErrors), their console in [ConsoleMessages](cref:Meziantou.AspNetCore.Testing.TestPage.ConsoleMessages), and the violations of the content security policies (including the ones raised while the document loads) in [ContentSecurityPolicyViolations](cref:Meziantou.AspNetCore.Testing.TestPage.ContentSecurityPolicyViolations): what the developer tools of a browser report.
 
 ## Browsing context options
 
-[ConfigureBrowsingContext](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.ConfigureBrowsingContext) changes any
-option of the browsing contexts of the pages ([BrowsingContextOptions](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions)): the user agent, the languages, the permissions,
-the geolocation, the dialogs (see [Dialogs](05-Dialogs.md) for the answers of a page)... It receives the options made from the other settings and returns the options to use,
-usually with a `with` expression. The pages still record their console messages, script errors and content security
-policy violations, and call the callbacks that the function sets. The function cannot replace the document loader nor
-the script engine, which the pages depend on to wait and to run the JavaScript interop: use the loader of the browser and
-[EnableJavaScript](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.EnableJavaScript) instead.
+[ConfigureBrowsingContext](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.ConfigureBrowsingContext) changes any option of the browsing contexts of the pages ([BrowsingContextOptions](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions)): the user agent, the languages, the permissions, the geolocation, the dialogs (see [Dialogs](05-Dialogs.md) for the answers of a page)... It receives the options made from the other settings and returns the options to use, usually with a `with` expression. The pages still record their console messages, script errors and content security policy violations, and call the callbacks that the function sets. The function cannot replace the document loader nor the script engine, which the pages depend on to wait and to run the JavaScript interop: use the loader of the browser and [EnableJavaScript](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.EnableJavaScript) instead.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=WebAppBrowser_ConfigureBrowsingContext;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -111,13 +91,7 @@ Assert.Single(reports);
 
 ## WebAssembly
 
-The pages run no WebAssembly by default: the `WebAssembly` namespace of their scripts is not defined, so a page that
-instantiates a module fails, and a Blazor WebAssembly application does not start. Set
-[WebAssemblyRuntime](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.WebAssemblyRuntime) to a runtime: the
-[WasmWebAssemblyRuntime](cref:Meziantou.Framework.WebPlatform.Wasm.WasmWebAssemblyRuntime) of the
-[Meziantou.Framework.WebPlatform.Wasm](https://www.nuget.org/packages/Meziantou.Framework.WebPlatform.Wasm)
-package runs the modules with Meziantou.Framework.WasmEngine (see [WebAssembly](../../WebPlatform/06-Scripting/05-WebAssembly.md) for its
-options). The pages share the runtime and the browser does not dispose it: dispose it after the browser.
+The pages run no WebAssembly by default: the `WebAssembly` namespace of their scripts is not defined, so a page that instantiates a module fails, and a Blazor WebAssembly application does not start. Set [WebAssemblyRuntime](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.WebAssemblyRuntime) to a runtime: the [WasmWebAssemblyRuntime](cref:Meziantou.Framework.WebPlatform.Wasm.WasmWebAssemblyRuntime) of the [Meziantou.Framework.WebPlatform.Wasm](https://www.nuget.org/packages/Meziantou.Framework.WebPlatform.Wasm) package runs the modules with Meziantou.Framework.WasmEngine (see [WebAssembly](../../WebPlatform/06-Scripting/05-WebAssembly.md) for its options). The pages share the runtime and the browser does not dispose it: dispose it after the browser.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=WebAppBrowser_WebAssemblyRuntime;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -137,12 +111,7 @@ await Expect(page.Locator("output")).ToHaveTextAsync("2 + 3 = 5");
 
 ## Clipboard
 
-Each page has a clipboard of its own, so tests that run in parallel do not see what the others copy.
-[FakeClipboard](cref:Meziantou.AspNetCore.Testing.FakeClipboard) supplies what the pages paste
-([ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent)) and receives what they copy
-([ContentChanged](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ContentChanged)). Set it with
-[ConfigureBrowsingContext](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.ConfigureBrowsingContext): the pages that
-use the same instance share it. Without [ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent), the pages read what was last written.
+Each page has a clipboard of its own, so tests that run in parallel do not see what the others copy. [FakeClipboard](cref:Meziantou.AspNetCore.Testing.FakeClipboard) supplies what the pages paste ([ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent)) and receives what they copy ([ContentChanged](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ContentChanged)). Set it with [ConfigureBrowsingContext](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.ConfigureBrowsingContext): the pages that use the same instance share it. Without [ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent), the pages read what was last written.
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=FakeClipboard_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -172,16 +141,11 @@ Assert.Equal("Pasted text", page.Find("output").TextContent);
 ```
 <!-- endref -->
 
-When the content returned by [ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent) changes, as when another application writes to the clipboard,
-[NotifyContentChanged](cref:Meziantou.AspNetCore.Testing.FakeClipboard.NotifyContentChanged) fires the `clipboardchange`
-events of the pages.
+When the content returned by [ProvideContent](cref:Meziantou.AspNetCore.Testing.FakeClipboard.ProvideContent) changes, as when another application writes to the clipboard, [NotifyContentChanged](cref:Meziantou.AspNetCore.Testing.FakeClipboard.NotifyContentChanged) fires the `clipboardchange` events of the pages.
 
 ## Clock
 
-[TimeProvider](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.TimeProvider) is the clock of the pages: the
-timers (`setTimeout()`, the animations...) and the dates (`Date.now()`, `new Date()`, and `DateTime.Now` in a Blazor
-WebAssembly application, which reads the dates of JavaScript), with the local time zone of the clock. Use a
-`FakeTimeProvider` (Microsoft.Extensions.TimeProvider.Testing) to test the code that depends on the date:
+[TimeProvider](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.TimeProvider) is the clock of the pages: the timers (`setTimeout()`, the animations...) and the dates (`Date.now()`, `new Date()`, and `DateTime.Now` in a Blazor WebAssembly application, which reads the dates of JavaScript), with the local time zone of the clock. Use a `FakeTimeProvider` (Microsoft.Extensions.TimeProvider.Testing) to test the code that depends on the date:
 
 <!-- ref:../../../tests/Meziantou.AspNetCore.Testing.Tests/WebAppBrowserTests.cs;region=WebAppBrowser_TimeProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -201,8 +165,4 @@ Assert.Equal("2026-01-10T12:00:00.000Z -120", page.Find("output").TextContent);
 
 ## Waiting
 
-Each action waits until the page is idle: no task in its event loop, and no request in progress. Some requests never
-end while a page is open: the server-sent events and the long polling of SignalR do not count
-([IsLongLivedRequest](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.IsLongLivedRequest)). When the result
-depends on a message the server pushes later (SignalR, Blazor Server), wait for it with an
-[assertion](03-Locators.md#assert-the-state-of-the-page) of `Expect`, which retries until it passes.
+Each action waits until the page is idle: no task in its event loop, and no request in progress. Some requests never end while a page is open: the server-sent events and the long polling of SignalR do not count ([IsLongLivedRequest](cref:Meziantou.AspNetCore.Testing.WebAppBrowserOptions.IsLongLivedRequest)). When the result depends on a message the server pushes later (SignalR, Blazor Server), wait for it with an [assertion](03-Locators.md#assert-the-state-of-the-page) of `Expect`, which retries until it passes.

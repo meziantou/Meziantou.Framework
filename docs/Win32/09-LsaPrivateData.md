@@ -3,18 +3,13 @@ title: LSA private data
 description: Store, read and remove machine secrets in the private data of the Windows Local Security Authority, and choose who can read them.
 ---
 
-The Local Security Authority (LSA) of Windows can store private data: secrets encrypted on disk, which only their
-creator and the administrators can read. Services use it to keep a secret for the whole machine. [LsaPrivateData](cref:Meziantou.Framework.Win32.LsaPrivateData) from
-the `Meziantou.Framework.Win32.Lsa` package reads and writes it.
+The Local Security Authority (LSA) of Windows can store private data: secrets encrypted on disk, which only their creator and the administrators can read. Services use it to keep a secret for the whole machine. [LsaPrivateData](cref:Meziantou.Framework.Win32.LsaPrivateData) from the `Meziantou.Framework.Win32.Lsa` package reads and writes it.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Win32.Lsa" />
 
-Before using it, consider the data protection API (DPAPI), exposed by `System.Security.Cryptography.ProtectedData`:
-Microsoft recommends it over the LSA private data, unless you specifically need to manipulate LSA secrets. To store the
-credentials of a user, see [Credential Manager](06-CredentialManager.md).
+Before using it, consider the data protection API (DPAPI), exposed by `System.Security.Cryptography.ProtectedData`: Microsoft recommends it over the LSA private data, unless you specifically need to manipulate LSA secrets. To store the credentials of a user, see [Credential Manager](06-CredentialManager.md).
 
-The examples of this page change the secrets of the machine and require administrator rights: they are compiled, not
-run, by the build of the repository.
+The examples of this page change the secrets of the machine and require administrator rights: they are compiled, not run, by the build of the repository.
 
 ## Store, read and remove a secret
 
@@ -52,10 +47,8 @@ LsaPrivateData.RemoveValue("L$MySecretKey");
 ```
 <!-- endref -->
 
-- [SetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.SetValue) and [RemoveValue](cref:Meziantou.Framework.Win32.LsaPrivateData.RemoveValue) require administrator rights. [GetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.GetValue) requires the rights that the secret grants:
-  its creator and the administrators.
-- The methods throw a `Win32Exception` when Windows rejects the operation, for instance with error `5` (access denied)
-  when the process is not elevated.
+- [SetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.SetValue) and [RemoveValue](cref:Meziantou.Framework.Win32.LsaPrivateData.RemoveValue) require administrator rights. [GetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.GetValue) requires the rights that the secret grants: its creator and the administrators.
+- The methods throw a `Win32Exception` when Windows rejects the operation, for instance with error `5` (access denied) when the process is not elevated.
 - The key cannot be `null` or empty.
 
 ## Choose the key
@@ -73,7 +66,5 @@ A key without a prefix can be read remotely. Use the `L$` prefix, as in the exam
 
 ## Security
 
-- The value is encrypted on disk and protected by an access control list, but LSA secrets are a well-known target for
-  anyone who already has administrator or SYSTEM access to the machine. They are not absolutely protected.
-- [GetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.GetValue) returns a `string`: it cannot be cleared from memory once you are done with it, and it stays readable in a
-  memory dump until the garbage collector reuses its memory. The library clears the native copy of the secret.
+- The value is encrypted on disk and protected by an access control list, but LSA secrets are a well-known target for anyone who already has administrator or SYSTEM access to the machine. They are not absolutely protected.
+- [GetValue](cref:Meziantou.Framework.Win32.LsaPrivateData.GetValue) returns a `string`: it cannot be cleared from memory once you are done with it, and it stays readable in a memory dump until the garbage collector reuses its memory. The library clears the native copy of the secret.

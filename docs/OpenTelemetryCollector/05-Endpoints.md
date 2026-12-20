@@ -14,8 +14,7 @@ description: Choose the paths of the OTLP/HTTP endpoints, disable gRPC, send Pro
 
 ## Choose the endpoints
 
-Set the options in the `configure` argument of [AddOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) or [AddInMemoryOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.InMemory.OpenTelemetryCollectorInMemoryServiceCollectionExtensions.AddInMemoryOpenTelemetryReceiver). A
-`null` path does not map the endpoint:
+Set the options in the `configure` argument of [AddOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) or [AddInMemoryOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.InMemory.OpenTelemetryCollectorInMemoryServiceCollectionExtensions.AddInMemoryOpenTelemetryReceiver). A `null` path does not map the endpoint:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_ConfigureEndpoints;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -54,8 +53,7 @@ The OTLP/HTTP endpoints accept both encodings of OTLP, chosen by the `Content-Ty
 | `application/json` | OTLP/JSON |
 | Anything else | Rejected with `415 Unsupported Media Type` |
 
-The response uses the encoding of the request. A body that cannot be parsed is rejected with `400 Bad Request`. In
-OTLP/JSON, trace and span ids are hexadecimal strings, and unknown fields are ignored:
+The response uses the encoding of the request. A body that cannot be parsed is rejected with `400 Bad Request`. In OTLP/JSON, trace and span ids are hexadecimal strings, and unknown fields are ignored:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_OtlpJson;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -93,9 +91,7 @@ Assert.Equal("5b8efff798038103d269b633813fc60c", Convert.ToHexStringLower(span.T
 
 ## gRPC
 
-The gRPC services implement the `Export` methods of OTLP/gRPC. [AddOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) registers the gRPC services of
-ASP.NET Core. The client classes generated from the OTLP definitions, such as [TraceService.TraceServiceClient](cref:OpenTelemetry.Proto.Collector.Trace.V1.TraceService.TraceServiceClient), are
-public, so a test can call the services:
+The gRPC services implement the `Export` methods of OTLP/gRPC. [AddOpenTelemetryReceiver](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) registers the gRPC services of ASP.NET Core. The client classes generated from the OTLP definitions, such as [TraceService.TraceServiceClient](cref:OpenTelemetry.Proto.Collector.Trace.V1.TraceService.TraceServiceClient), are public, so a test can call the services:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_GrpcExport;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -122,8 +118,7 @@ gRPC needs HTTP/2: configure the Kestrel endpoint that receives the gRPC request
 
 ## Compressed requests
 
-Compressed requests are decompressed by the request decompression middleware of ASP.NET Core, so every encoding it
-supports works (`gzip`, `br`, `deflate`, or a provider of your own):
+Compressed requests are decompressed by the request decompression middleware of ASP.NET Core, so every encoding it supports works (`gzip`, `br`, `deflate`, or a provider of your own):
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_RequestDecompression;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -135,14 +130,11 @@ app.MapOpenTelemetryReceiverEndpoints();
 ```
 <!-- endref -->
 
-A body that cannot be decompressed is rejected with `400 Bad Request`. The size limits of the request are the ones of
-the server, such as the maximum request body size of Kestrel.
+A body that cannot be decompressed is rejected with `400 Bad Request`. The size limits of the request are the ones of the server, such as the maximum request body size of Kestrel.
 
 ## Secure the endpoints
 
-[MapOpenTelemetryReceiverEndpoints](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryEndpointRouteBuilderExtensions.MapOpenTelemetryReceiverEndpoints) returns an `IEndpointConventionBuilder` that applies the conventions to every mapped
-endpoint, HTTP and gRPC alike. An OTLP receiver accepts writes from anyone who can reach it: restrict it, unless it is
-only reachable from a trusted network.
+[MapOpenTelemetryReceiverEndpoints](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryEndpointRouteBuilderExtensions.MapOpenTelemetryReceiverEndpoints) returns an `IEndpointConventionBuilder` that applies the conventions to every mapped endpoint, HTTP and gRPC alike. An OTLP receiver accepts writes from anyone who can reach it: restrict it, unless it is only reachable from a trusted network.
 
 <!-- ref:../../samples/Meziantou.AspNetCore.Samples/OpenTelemetryCollectorExamples.cs;region=OpenTelemetryCollector_SecureEndpoints;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -152,5 +144,4 @@ app.MapOpenTelemetryReceiverEndpoints()
 ```
 <!-- endref -->
 
-`RequireAuthorization` and `RequireRateLimiting` need the authorization and rate limiting services and middleware of
-ASP.NET Core, configured as for any other endpoint.
+`RequireAuthorization` and `RequireRateLimiting` need the authorization and rate limiting services and middleware of ASP.NET Core, configured as for any other endpoint.

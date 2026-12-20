@@ -5,8 +5,7 @@ description: Install MsQuic, then open a QUIC connection with datagrams, or a We
 
 ## Install MsQuic
 
-On Windows, MsQuic ships with .NET: there is nothing to install. On Linux, install the `libmsquic` package from the
-[Microsoft package repository](https://learn.microsoft.com/linux/packages):
+On Windows, MsQuic ships with .NET: there is nothing to install. On Linux, install the `libmsquic` package from the [Microsoft package repository](https://learn.microsoft.com/linux/packages):
 
 ```bash
 sudo apt-get install libmsquic
@@ -18,11 +17,9 @@ On macOS, install it with Homebrew:
 brew install libmsquic
 ```
 
-[MsQuicLibrary.IsSupported](cref:Meziantou.Framework.MsQuic.MsQuicLibrary.IsSupported) tells whether the library was
-loaded, and [MsQuicLibrary.NotSupportedReason](cref:Meziantou.Framework.MsQuic.MsQuicLibrary.NotSupportedReason) why not.
+[MsQuicLibrary.IsSupported](cref:Meziantou.Framework.MsQuic.MsQuicLibrary.IsSupported) tells whether the library was loaded, and [MsQuicLibrary.NotSupportedReason](cref:Meziantou.Framework.MsQuic.MsQuicLibrary.NotSupportedReason) why not.
 
-The library is never loaded from the current directory, where anyone who can write a file would choose the code the
-process runs:
+The library is never loaded from the current directory, where anyone who can write a file would choose the code the process runs:
 
 - On Windows, it is loaded from the folder of .NET, the folder of the application or System32.
 - On macOS, it is loaded from the folder of the application, `/opt/homebrew/lib` or `/usr/local/lib`.
@@ -107,8 +104,7 @@ await client.CloseAsync(errorCode: 0);
 dotnet add package Meziantou.Framework.WebTransport
 ```
 
-The example starts a WebTransport server, connects to it with a client that trusts the certificate by its hash, and
-echoes a stream:
+The example starts a WebTransport server, connects to it with a client that trusts the certificate by its hash, and echoes a stream:
 
 <!-- ref:../../tests/Meziantou.Framework.WebTransport.Tests/WebTransportSessionTests.cs;region=WebTransport_ClientAndServer;format=md-fenced-code-block;dedent=true -->
 ```csharp

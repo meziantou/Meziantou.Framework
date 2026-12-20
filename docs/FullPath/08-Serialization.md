@@ -5,8 +5,7 @@ description: Read and write FullPath values in JSON with System.Text.Json, inclu
 
 ## JSON
 
-[FullPath](cref:Meziantou.Framework.FullPath) is serialized as a JSON string by [FullPathJsonConverter](cref:Meziantou.Framework.FullPathJsonConverter). The converter is declared on the type, so there
-is nothing to register:
+[FullPath](cref:Meziantou.Framework.FullPath) is serialized as a JSON string by [FullPathJsonConverter](cref:Meziantou.Framework.FullPathJsonConverter). The converter is declared on the type, so there is nothing to register:
 
 <!-- ref:../../tests/Meziantou.Framework.FullPath.Tests/FullPathTests.cs;region=FullPath_Json;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -24,10 +23,8 @@ Assert.True(JsonSerializer.Deserialize<FullPath>("\"\"").IsEmpty);
 <!-- endref -->
 
 - `null` and an empty string give the empty path, and the empty path is written as an empty string.
-- A relative path is resolved against the current directory when the document is read. To resolve the paths of a
-  configuration file against its own folder, read them as strings and combine them with the folder of the file.
-- A string that is not a valid path throws a `JsonException`. The original exception is its `InnerException`; the
-  message does not contain the path.
+- A relative path is resolved against the current directory when the document is read. To resolve the paths of a configuration file against its own folder, read them as strings and combine them with the folder of the file.
+- A string that is not a valid path throws a `JsonException`. The original exception is its `InnerException`; the message does not contain the path.
 
 ## Source generator, trimming and NativeAOT
 
@@ -43,5 +40,4 @@ internal sealed record Configuration(FullPath OutputPath);
 ```
 <!-- endref -->
 
-The package is trimmable and compatible with NativeAOT: it does not use reflection, and its native interop is generated
-at compile time.
+The package is trimmable and compatible with NativeAOT: it does not use reflection, and its native interop is generated at compile time.

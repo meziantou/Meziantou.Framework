@@ -37,20 +37,16 @@ An argument that starts with `-` or `/` is a named argument. The parser accepts 
 | `/name` or `-name` | `name` | an empty string |
 
 - Names are case-insensitive: `GetArgument("OUTPUT")` finds `-output:result.txt`.
-- The value starts after the first `:` or `=`, so it can contain these characters: `/path=C:\temp` has the value
-  `C:\temp`. Spaces before the separator are removed from the name; the value is kept as is.
+- The value starts after the first `:` or `=`, so it can contain these characters: `/path=C:\temp` has the value `C:\temp`. Spaces before the separator are removed from the name; the value is kept as is.
 - When the same name appears several times, the last value wins.
 - Whitespace before the prefix is ignored: `"  /name=value"` is a named argument. This also applies to the help switches.
 - Any other argument is positional, and is kept as is, including its leading and trailing whitespace.
 
 ## Positions
 
-`GetArgument(int)` returns the argument at an index of the array, whatever its kind. A named argument also has a
-position: `GetArgument(2)` returns `force` for `/force`, without its prefix. Count the named arguments when you compute
-the position of a positional argument, or put the positional arguments first.
+`GetArgument(int)` returns the argument at an index of the array, whatever its kind. A named argument also has a position: `GetArgument(2)` returns `force` for `/force`, without its prefix. Count the named arguments when you compute the position of a positional argument, or put the positional arguments first.
 
-Empty arguments are skipped but keep their index, and arguments that contain only whitespace are kept, so the positions of the
-following arguments match the array.
+Empty arguments are skipped but keep their index, and arguments that contain only whitespace are kept, so the positions of the following arguments match the array.
 
 ## Prefixes
 
@@ -71,11 +67,8 @@ Assert.Equal("tmp/file.txt", parser.GetArgument(1));
 ```
 <!-- endref -->
 
-- `--name` is the named argument `-name`, not `name`. `--help` is the only argument with two dashes that the parser
-  recognizes.
-- A Unix absolute path, such as `/tmp/file.txt`, is read as a named argument, and its position holds it without the
-  leading `/`. An application that takes such paths cannot read them with [CommandLineParser](cref:Meziantou.Framework.CommandLineParser): read them from the
-  `args` array of the entry point.
+- `--name` is the named argument `-name`, not `name`. `--help` is the only argument with two dashes that the parser recognizes.
+- A Unix absolute path, such as `/tmp/file.txt`, is read as a named argument, and its position holds it without the leading `/`. An application that takes such paths cannot read them with [CommandLineParser](cref:Meziantou.Framework.CommandLineParser): read them from the `args` array of the entry point.
 
 ## Help switches
 
@@ -91,10 +84,8 @@ Assert.Null(parser.GetArgument(0));
 ```
 <!-- endref -->
 
-`-?`, `/?`, `-help`, `/help` and `--help`, in any case, set [HelpRequested](cref:Meziantou.Framework.CommandLineParser.HelpRequested). They are neither named nor positional
-arguments: `HasArgument("help")` is `false` and their position is empty.
+`-?`, `/?`, `-help`, `/help` and `--help`, in any case, set [HelpRequested](cref:Meziantou.Framework.CommandLineParser.HelpRequested). They are neither named nor positional arguments: `HasArgument("help")` is `false` and their position is empty.
 
 ## The arguments of the current process
 
-[CommandLineParser.Current](cref:Meziantou.Framework.CommandLineParser.Current) parses `Environment.GetCommandLineArgs()` without its first element, the path of the
-executable, once. Its positions match the `args` array of the entry point.
+[CommandLineParser.Current](cref:Meziantou.Framework.CommandLineParser.Current) parses `Environment.GetCommandLineArgs()` without its first element, the path of the executable, once. Its positions match the `args` array of the entry point.

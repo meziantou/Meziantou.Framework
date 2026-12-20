@@ -3,17 +3,13 @@ title: Lists
 description: Join items into a list with the conjunctions and the punctuation of a language, as Intl.ListFormat does.
 ---
 
-`Meziantou.Framework.Globalization.Lists` joins items into a list the way a language writes it: "apples, pears, and
-plums" in American English, "apples, pears and plums" in British English, "pommes, poires et prunes" in French. The
-words and the punctuation depend on the language, and sometimes on the items: Spanish writes "e" instead of "y" before a
-word that starts with an "i" sound.
+`Meziantou.Framework.Globalization.Lists` joins items into a list the way a language writes it: "apples, pears, and plums" in American English, "apples, pears and plums" in British English, "pommes, poires et prunes" in French. The words and the punctuation depend on the language, and sometimes on the items: Spanish writes "e" instead of "y" before a word that starts with an "i" sound.
 
 <InstallNuGetPackage Id="Meziantou.Framework.Globalization.Lists" />
 
 ## Format a list
 
-[ListFormatter.Get](cref:Meziantou.Framework.Globalization.ListFormatter.Get) gives the formatter of a locale, and
-[Format](cref:Meziantou.Framework.Globalization.ListFormatter.Format) joins the items:
+[ListFormatter.Get](cref:Meziantou.Framework.Globalization.ListFormatter.Get) gives the formatter of a locale, and [Format](cref:Meziantou.Framework.Globalization.ListFormatter.Format) joins the items:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.Lists.Tests/ListFormatterTests.cs;region=ListFormatter_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -46,8 +42,7 @@ Assert.Equal("5 lb, 12 oz", ListFormatter.Get("en", ListType.Unit).Format("5 lb"
 
 ## Style the items
 
-[FormatToParts](cref:Meziantou.Framework.Globalization.ListFormatter.FormatToParts) returns the items and the texts
-between them separately, so you can render the items differently, for instance in bold:
+[FormatToParts](cref:Meziantou.Framework.Globalization.ListFormatter.FormatToParts) returns the items and the texts between them separately, so you can render the items differently, for instance in bold:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.Lists.Tests/ListFormatterTests.cs;region=ListFormatter_Parts;format=md-fenced-code-block;dedent=true -->
 ```csharp

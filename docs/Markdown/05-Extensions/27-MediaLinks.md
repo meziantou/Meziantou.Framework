@@ -3,9 +3,7 @@ title: Media links
 description: Embed audio, videos and YouTube or Vimeo players with the image syntax.
 ---
 
-Markdown has images but no audio or video. [MediaLinks](cref:Meziantou.Framework.Markdown.MarkdownExtensions.MediaLinks)
-uses the image syntax to embed them: an image of an audio or a video file, such as `![](song.mp3)`, is rendered as
-`<audio>` or `<video>`, and one of YouTube, Vimeo, Yandex Music or Odnoklassniki as an `<iframe>` of their player.
+Markdown has images but no audio or video. [MediaLinks](cref:Meziantou.Framework.Markdown.MarkdownExtensions.MediaLinks) uses the image syntax to embed them: an image of an audio or a video file, such as `![](song.mp3)`, is rendered as `<audio>` or `<video>`, and one of YouTube, Vimeo, Yandex Music or Odnoklassniki as an `<iframe>` of their player.
 
 <!-- ref:../../../tests/Meziantou.Framework.Markdown.Tests/MarkdownSyntaxTreeTests.cs;region=MarkdownSyntaxTree_MediaLinks;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -27,13 +25,6 @@ Assert.Equal("<p><iframe src=\"https://videos.example.com/embed/42\" class=\"exa
 ```
 <!-- endref -->
 
-[MarkdownHtmlRendererOptions.MediaLinks](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.MediaLinks)
-chooses the size, the class, the file extensions and the sites. By default, the file extensions are the formats that
-browsers play: MP4, WebM, Ogg, QuickTime, Matroska, 3GP and MPEG videos, and MP3, AAC, Ogg, Opus, WAV, WebM, FLAC,
-Matroska and AIFF audio. An image of another format, such as `.avi` or `.wmv`, stays an image, which links to the file,
-and [ExtensionToMimeType](cref:Meziantou.Framework.Markdown.MarkdownMediaLinkOptions.ExtensionToMimeType) adds formats.
-[MarkdownMediaHost.Create](cref:Meziantou.Framework.Markdown.MarkdownMediaHost.Create(System.String,System.Func{System.Uri,System.String},System.Boolean,System.String))
-makes a site of its own.
+[MarkdownHtmlRendererOptions.MediaLinks](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.MediaLinks) chooses the size, the class, the file extensions and the sites. By default, the file extensions are the formats that browsers play: MP4, WebM, Ogg, QuickTime, Matroska, 3GP and MPEG videos, and MP3, AAC, Ogg, Opus, WAV, WebM, FLAC, Matroska and AIFF audio. An image of another format, such as `.avi` or `.wmv`, stays an image, which links to the file, and [ExtensionToMimeType](cref:Meziantou.Framework.Markdown.MarkdownMediaLinkOptions.ExtensionToMimeType) adds formats. [MarkdownMediaHost.Create](cref:Meziantou.Framework.Markdown.MarkdownMediaHost.Create(System.String,System.Func{System.Uri,System.String},System.Boolean,System.String)) makes a site of its own.
 
-The syntax tree does not change: the media are
-[MarkdownLinkSyntax](cref:Meziantou.Framework.Markdown.MarkdownLinkSyntax) images.
+The syntax tree does not change: the media are [MarkdownLinkSyntax](cref:Meziantou.Framework.Markdown.MarkdownLinkSyntax) images.

@@ -5,8 +5,7 @@ description: Count the requests the mock received, capture what the client sent,
 
 ## Count the requests
 
-[RequestCounter](cref:Meziantou.Framework.RequestCounter) counts the requests the mock received, in total and per endpoint. It is a service of the mock: get it
-from `Application.Services` to check the number of calls once the code under test has run.
+[RequestCounter](cref:Meziantou.Framework.RequestCounter) counts the requests the mock received, in total and per endpoint. It is a service of the mock: get it from `Application.Services` to check the number of calls once the code under test has run.
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_TotalCount;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,8 +27,7 @@ Assert.Equal(2, counter.TotalCount);
 
 ## Return a different response on each call
 
-A handler can take the [RequestCounter](cref:Meziantou.Framework.RequestCounter) as a parameter. [Get()](cref:Meziantou.Framework.RequestCounter.Get) returns the number of requests received by the endpoint
-that handles the current request:
+A handler can take the [RequestCounter](cref:Meziantou.Framework.RequestCounter) as a parameter. [Get()](cref:Meziantou.Framework.RequestCounter.Get) returns the number of requests received by the endpoint that handles the current request:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_SequenceOfResponses;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,16 +45,13 @@ Assert.Equal(HttpStatusCode.OK, second.StatusCode);
 ```
 <!-- endref -->
 
-A request is counted before its handler runs: in the handler, [Get()](cref:Meziantou.Framework.RequestCounter.Get) returns `1` for the first request. A request whose
-handler throws is counted too.
+A request is counted before its handler runs: in the handler, [Get()](cref:Meziantou.Framework.RequestCounter.Get) returns `1` for the first request. A request whose handler throws is counted too.
 
-`Get(HttpContext)` and `Get(Endpoint)` return the count of another endpoint, from the `HttpContext` of one of its requests
-or from the endpoint itself.
+`Get(HttpContext)` and `Get(Endpoint)` return the count of another endpoint, from the `HttpContext` of one of its requests or from the endpoint itself.
 
 ## Capture the requests
 
-To check what the client sent, such as a header, a query string or a body, store it from the handler and assert on it
-after the call:
+To check what the client sent, such as a header, a query string or a body, store it from the handler and assert on it after the call:
 
 <!-- ref:../../tests/Meziantou.Framework.HttpClientMock.Tests/MockTests.cs;region=HttpClientMock_CaptureRequests;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -76,5 +71,4 @@ Assert.Equal(["Bearer token"], authorizationHeaders.ToArray());
 ```
 <!-- endref -->
 
-The mock can handle several requests at the same time: use a thread-safe collection, such as `ConcurrentQueue<T>`,
-when the code under test sends requests in parallel.
+The mock can handle several requests at the same time: use a thread-safe collection, such as `ConcurrentQueue<T>`, when the code under test sends requests in parallel.

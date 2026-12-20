@@ -21,54 +21,31 @@ description: The scalar types, collections and dictionaries the serializer handl
 | Documents | any node of the [document object model](../05-DocumentObjectModel.md) ([YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), [YamlSequence](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence), [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue), …); a collection key, such as `[a, b]: c`, is written as an explicit key (`? key`) |
 | Unions | [C# unions](09-Unions.md) |
 
-Every value type of the table also works as `Nullable<T>`. Any other type is written as a mapping of its members, as
-described in [Objects](#objects).
+Every value type of the table also works as `Nullable<T>`. Any other type is written as a mapping of its members, as described in [Objects](#objects).
 
 A few details of the scalar types:
 
-- Enums are written with the name of the member and read ignoring the case, or from their numeric value,
-  which must be in the range of the underlying type. To change the name of a member, see
-  [Enum values](04-MembersAndNames.md#enum-values).
-- `double`, `float` and `Half` are always written so that they are read back as floating-point numbers: a whole number
-  keeps a fraction (`3.0`), and the special values are `.inf`, `-.inf` and `.nan`. `decimal` keeps the exact text of its
-  value.
-- A complex number is a mapping, such as `{Real: 1.5, Imaginary: -2.0}`, whose entry names follow the
-  [naming policy](04-MembersAndNames.md). Its parts are written like any value of their type, so they can be `.nan` or
-  `.inf`. A missing entry is zero, and an unknown entry, such as the `Magnitude` and the `Phase` that earlier versions
-  wrote for `Complex`, is skipped.
-- `Uri` is written with its original string and read as a relative or absolute URI. `CultureInfo` is written with its
-  name. `Version` and `BigInteger` are written with their text, and `Rune` as a one-character scalar.
-- All the integer types read the same forms: `Int128`, `UInt128` and `BigInteger` read the hexadecimal and octal integers,
-  and follow the tags and the rules of the [schema](11-Schemas.md), like `int` does.
-- The keys of a dictionary whose key type is `object` can have several types. Writing it throws a
-  [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when two keys are read back as the same one, such as `1` and `1L`.
-- A string that would be read back as another type, such as `true` or `123`, is quoted: see
-  [Quoting](05-OutputFormat.md#strings-that-look-like-other-values).
+- Enums are written with the name of the member and read ignoring the case, or from their numeric value, which must be in the range of the underlying type. To change the name of a member, see [Enum values](04-MembersAndNames.md#enum-values).
+- `double`, `float` and `Half` are always written so that they are read back as floating-point numbers: a whole number keeps a fraction (`3.0`), and the special values are `.inf`, `-.inf` and `.nan`. `decimal` keeps the exact text of its value.
+- A complex number is a mapping, such as `{Real: 1.5, Imaginary: -2.0}`, whose entry names follow the [naming policy](04-MembersAndNames.md). Its parts are written like any value of their type, so they can be `.nan` or `.inf`. A missing entry is zero, and an unknown entry, such as the `Magnitude` and the `Phase` that earlier versions wrote for `Complex`, is skipped.
+- `Uri` is written with its original string and read as a relative or absolute URI. `CultureInfo` is written with its name. `Version` and `BigInteger` are written with their text, and `Rune` as a one-character scalar.
+- All the integer types read the same forms: `Int128`, `UInt128` and `BigInteger` read the hexadecimal and octal integers, and follow the tags and the rules of the [schema](11-Schemas.md), like `int` does.
+- The keys of a dictionary whose key type is `object` can have several types. Writing it throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when two keys are read back as the same one, such as `1` and `1L`.
+- A string that would be read back as another type, such as `true` or `123`, is quoted: see [Quoting](05-OutputFormat.md#strings-that-look-like-other-values).
 
 ## Collections and dictionaries
 
-Besides the types of the table, a type that implements a single `IDictionary<TKey, TValue>` and has a public
-parameterless constructor, such as `SortedDictionary<,>` or `ConcurrentDictionary<,>`, is handled as a dictionary. A
-type that implements a single `ICollection<T>` and has a public parameterless constructor is handled as a collection.
+Besides the types of the table, a type that implements a single `IDictionary<TKey, TValue>` and has a public parameterless constructor, such as `SortedDictionary<,>` or `ConcurrentDictionary<,>`, is handled as a dictionary. A type that implements a single `ICollection<T>` and has a public parameterless constructor is handled as a collection.
 
 A stack is written from its top and read back in the same order.
 
-A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of
-the table. Another key type throws a `NotSupportedException`, unless a [custom converter](07-CustomConverters.md)
-handles it: the converter then writes and reads the keys, and must write a scalar. A source-generated context does not
-support these key types. A custom converter registered for a supported key type converts the values of the dictionary,
-not its keys.
+A dictionary key is written as a scalar, so its type must be `string`, `object`, an enum, or one of the scalar types of the table. Another key type throws a `NotSupportedException`, unless a [custom converter](07-CustomConverters.md) handles it: the converter then writes and reads the keys, and must write a scalar. A source-generated context does not support these key types. A custom converter registered for a supported key type converts the values of the dictionary, not its keys.
 
-The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot
-be serialized, such as `Type`, delegates and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being
-written as a mapping of their properties that could not be read back. The source generator reports them at build
-time.
+The other collections of .NET, such as `ArrayList`, `Hashtable` or `ReadOnlyCollection<>`, and the types that cannot be serialized, such as `Type`, delegates and `IAsyncEnumerable<>`, throw a `NotSupportedException` instead of being written as a mapping of their properties that could not be read back. The source generator reports them at build time.
 
 ## Untyped values
 
-Reading into `object` creates `null`, `bool`, `long` (or `ulong` for larger values, and `BigInteger` beyond the range of
-`ulong`, so that a large integer keeps its exact value), `double`, `string`,
-`List<object?>` for a sequence, and `Dictionary<object, object?>` for a mapping:
+Reading into `object` creates `null`, `bool`, `long` (or `ulong` for larger values, and `BigInteger` beyond the range of `ulong`, so that a large integer keeps its exact value), `double`, `string`, `List<object?>` for a sequence, and `Dictionary<object, object?>` for a mapping:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializer_Untyped;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -86,17 +63,14 @@ Assert.Equal(443L, ports[1]);
 ```
 <!-- endref -->
 
-The keys of the dictionary are resolved like the values: `1` is a `long` and `'1'` is a `string`. A null key, or a key
-that is a sequence or a mapping, throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). When the document has no fixed shape, the
-[document object model](../05-DocumentObjectModel.md) is often easier to use than untyped values.
+The keys of the dictionary are resolved like the values: `1` is a `long` and `'1'` is a `string`. A null key, or a key that is a sequence or a mapping, throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). When the document has no fixed shape, the [document object model](../05-DocumentObjectModel.md) is often easier to use than untyped values.
 
 ## Objects
 
 Any other type is written as a mapping of its public properties. The serializer creates the object with:
 
 - a public parameterless constructor, then sets the properties, including `init` ones;
-- or a constructor with parameters, such as the primary constructor of a record. Each parameter receives the value of
-  the member of the same name.
+- or a constructor with parameters, such as the primary constructor of a record. Each parameter receives the value of the member of the same name.
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializer_Record;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -113,18 +87,10 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Endpoint>("Timeout
 ```
 <!-- endref -->
 
-A parameter without a default value is required: a missing key throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set
-[RespectRequiredConstructorParameters](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.RespectRequiredConstructorParameters) to `false` to accept it. When a type declares several public constructors, mark
-the one to use with [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute), which also selects a non-public constructor. A struct is created without
-calling a constructor, unless one has [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute).
+A parameter without a default value is required: a missing key throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [RespectRequiredConstructorParameters](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.RespectRequiredConstructorParameters) to `false` to accept it. When a type declares several public constructors, mark the one to use with [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute), which also selects a non-public constructor. A struct is created without calling a constructor, unless one has [\[YamlConstructor\]](cref:Meziantou.Framework.Yaml.Serialization.YamlConstructorAttribute).
 
-Properties declared with the `required` keyword, and members marked with [\[YamlRequired\]](cref:Meziantou.Framework.Yaml.Serialization.YamlRequiredAttribute), must also be present in the
-YAML.
+Properties declared with the `required` keyword, and members marked with [\[YamlRequired\]](cref:Meziantou.Framework.Yaml.Serialization.YamlRequiredAttribute), must also be present in the YAML.
 
-A null scalar, such as `~` or `null`, sets `null` on a member whose type accepts it. A non-nullable value type, such as
-`int`, rejects it with a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) instead of using the default value. A reference type declared non-nullable,
-such as `string` in a nullable-enabled project, rejects it too, unless you set [RespectNullableAnnotations](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.RespectNullableAnnotations) to `false`.
+A null scalar, such as `~` or `null`, sets `null` on a member whose type accepts it. A non-nullable value type, such as `int`, rejects it with a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) instead of using the default value. A reference type declared non-nullable, such as `string` in a nullable-enabled project, rejects it too, unless you set [RespectNullableAnnotations](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.RespectNullableAnnotations) to `false`.
 
-Members are written from the base type down to the type itself, and within a type the properties before the fields,
-in declaration order. To change the order, the names, or the members that are written, see
-[Members and names](04-MembersAndNames.md).
+Members are written from the base type down to the type itself, and within a type the properties before the fields, in declaration order. To change the order, the names, or the members that are written, see [Members and names](04-MembersAndNames.md).

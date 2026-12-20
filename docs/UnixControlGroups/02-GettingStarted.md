@@ -9,9 +9,7 @@ Add the `Meziantou.Framework.Unix.ControlGroups` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Unix.ControlGroups" />
 
-The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework.Unix.ControlGroups;`, and `using System.Diagnostics;` for `Process`. They change the
-control groups of the machine, so they need Linux and root.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Unix.ControlGroups;`, and `using System.Diagnostics;` for `Process`. They change the control groups of the machine, so they need Linux and root.
 
 ## Run a process with limited resources
 
@@ -40,15 +38,12 @@ parent.Delete();
 <!-- endref -->
 
 - [CreateOrGetChild](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.CreateOrGetChild) creates a control group, a folder of `/sys/fs/cgroup`, or returns the existing one.
-- [SetControllers](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetControllers) enables the controllers on `parent`, so its children get the files that set the limits. The
-  controllers must be enabled on the parent of `parent` too: the root enables the common controllers on most
-  distributions.
+- [SetControllers](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.SetControllers) enables the controllers on `parent`, so its children get the files that set the limits. The controllers must be enabled on the parent of `parent` too: the root enables the common controllers on most distributions.
 - `parent` holds no process, and `worker` holds no child: a control group cannot do both, except the root.
 - The limits apply to all the processes of `worker`, together, including the processes they start.
 - [Kill](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Kill) stops every process of the control group. [Delete](cref:Meziantou.Framework.Unix.ControlGroups.CGroup2.Delete) removes an empty control group.
 
-Moving the current process into a control group limits the application itself: call
-`AssociateProcess(Environment.ProcessId)`.
+Moving the current process into a control group limits the application itself: call `AssociateProcess(Environment.ProcessId)`.
 
 ## Next steps
 

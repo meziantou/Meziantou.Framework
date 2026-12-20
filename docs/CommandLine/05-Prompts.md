@@ -36,12 +36,8 @@ if (result)
 - An empty line returns the default value. Without a default value (`null`), the question is asked again.
 - Any other answer asks the question again, until the user gives a valid one.
 
-With the overload that takes only a default value, the labels are `y` and `n`, and the default answer is shown in upper
-case: `[Y/n]` when the default is `true`, `[y/N]` when it is `false`, `[y/n]` when there is none. With custom labels, the
-labels are shown as you write them: write the default answer in upper case to show it.
+With the overload that takes only a default value, the labels are `y` and `n`, and the default answer is shown in upper case: `[Y/n]` when the default is `true`, `[y/N]` when it is `false`, `[y/n]` when there is none. With custom labels, the labels are shown as you write them: write the default answer in upper case to show it.
 
 ## Closed input
 
-When the standard input is closed, for instance when it is redirected from an empty file or the application runs
-without a console, [YesNo](cref:Meziantou.Framework.Prompt.YesNo) returns the default value. Without a default value it throws an `EndOfStreamException` rather
-than waiting forever: pass a default value when the application can run unattended.
+When the standard input is closed, for instance when it is redirected from an empty file or the application runs without a console, [YesNo](cref:Meziantou.Framework.Prompt.YesNo) returns the default value. Without a default value it throws an `EndOfStreamException` rather than waiting forever: pass a default value when the application can run unattended.

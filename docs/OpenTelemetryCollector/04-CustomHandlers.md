@@ -5,8 +5,7 @@ description: Handle the received logs, traces and metrics in code, register seve
 
 ## Write a handler
 
-A handler derives from [OpenTelemetryHandler](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler) and overrides [HandleLogsAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleLogsAsync), [HandleTracesAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleTracesAsync) and
-[HandleMetricsAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleMetricsAsync). Each method receives one export request, as the client sent it:
+A handler derives from [OpenTelemetryHandler](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler) and overrides [HandleLogsAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleLogsAsync), [HandleTracesAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleTracesAsync) and [HandleMetricsAsync](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandler.HandleMetricsAsync). Each method receives one export request, as the client sent it:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_SpanNameCollector;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -61,32 +60,25 @@ Assert.Equal(["GET /orders"], app.Services.GetRequiredService<SpanNameCollector>
 ```
 <!-- endref -->
 
-- The handler is a singleton, created by the service provider: its constructor can take services. It handles requests
-  in parallel, so its state must be thread-safe.
-- The HTTP response, or the gRPC response, is sent once every handler has returned. The `cancellationToken` is canceled
-  when the client aborts the request.
-- `AddOpenTelemetryReceiver(serviceProvider => handler)` registers a handler created by a factory, for instance an
-  instance you created yourself.
+- The handler is a singleton, created by the service provider: its constructor can take services. It handles requests in parallel, so its state must be thread-safe.
+- The HTTP response, or the gRPC response, is sent once every handler has returned. The `cancellationToken` is canceled when the client aborts the request.
+- `AddOpenTelemetryReceiver(serviceProvider => handler)` registers a handler created by a factory, for instance an instance you created yourself.
 
 ## Several handlers
 
-Every registered handler receives every export request, one after the other, in the order of registration. A handler
-registered twice, with the same type through [AddOpenTelemetryReceiver\<T\>](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) or as the same instance through the factory
-overload, receives each request once.
+Every registered handler receives every export request, one after the other, in the order of registration. A handler registered twice, with the same type through [AddOpenTelemetryReceiver\<T\>](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryServiceCollectionExtensions.AddOpenTelemetryReceiver) or as the same instance through the factory overload, receives each request once.
 
 ## The context of a request
 
 [OpenTelemetryHandlerContext](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext) describes the request being handled:
 
 - [Transport](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext.Transport): [Http](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTransport.Http) or [Grpc](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryTransport.Grpc).
-- [Method](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext.Method): the HTTP method and path, such as `POST /v1/logs`, or the gRPC method, such as
-  `/opentelemetry.proto.collector.logs.v1.LogsService/Export`.
+- [Method](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext.Method): the HTTP method and path, such as `POST /v1/logs`, or the gRPC method, such as `/opentelemetry.proto.collector.logs.v1.LogsService/Export`.
 - [PartialSuccess](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext.PartialSuccess): reports the records the handler could not accept.
 
 ## Report rejected records
 
-OTLP lets a receiver tell the client that it accepted only part of a request, in the `partial_success` field of the
-response. Call `context.PartialSuccess.Reject(count, message)` for the records you could not accept:
+OTLP lets a receiver tell the client that it accepted only part of a request, in the `partial_success` field of the response. Call `context.PartialSuccess.Reject(count, message)` for the records you could not accept:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_DropOversizedLogsHandler;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -121,16 +113,13 @@ public sealed class DropOversizedLogsHandler : OpenTelemetryHandler
 ```
 <!-- endref -->
 
-- The counts reported by the samplers and handlers of a request add up, and their messages are joined with `; `. The
-  response reports them as rejected log records, spans or data points.
+- The counts reported by the samplers and handlers of a request add up, and their messages are joined with `; `. The response reports them as rejected log records, spans or data points.
 - `Reject(0, message)` sends a warning without rejecting any record.
-- A call made after the response was sent is ignored. This happens for the traces that the
-  [tail sampler](07-TailSampling.md) dispatches later.
+- A call made after the response was sent is ignored. This happens for the traces that the [tail sampler](07-TailSampling.md) dispatches later.
 
 ## Unit test a handler
 
-The constructors of [OpenTelemetryHandlerContext](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext) and [OpenTelemetryPartialSuccess](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryPartialSuccess) let a test call a handler directly,
-without hosting the endpoints:
+The constructors of [OpenTelemetryHandlerContext](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryHandlerContext) and [OpenTelemetryPartialSuccess](cref:Meziantou.Framework.OpenTelemetryCollector.OpenTelemetryPartialSuccess) let a test call a handler directly, without hosting the endpoints:
 
 <!-- ref:../../tests/Meziantou.Framework.OpenTelemetry.Tests/OpenTelemetryReceiverTests.cs;region=OpenTelemetryCollector_UnitTestHandler;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -168,5 +157,4 @@ The OTLP messages are generated from a reduced copy of the OTLP Protobuf definit
 | [KeyValue](cref:OpenTelemetry.Proto.Common.V1.KeyValue) | [Key](cref:OpenTelemetry.Proto.Common.V1.KeyValue.Key), [Value](cref:OpenTelemetry.Proto.Common.V1.KeyValue.Value) |
 | [AnyValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue) | [StringValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue.StringValue), [BoolValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue.BoolValue), [IntValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue.IntValue), [DoubleValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue.DoubleValue), [BytesValue](cref:OpenTelemetry.Proto.Common.V1.AnyValue.BytesValue) |
 
-The other fields that a client sends, such as the severity of a log record, the times, kind, status and attributes of a
-span, or the data points of a metric, are not available on these messages.
+The other fields that a client sends, such as the severity of a log record, the times, kind, status and attributes of a span, or the data points of a metric, are not available on these messages.

@@ -3,15 +3,11 @@ title: AFM metrics
 description: Read the metrics of PostScript fonts from AFM files, including the embedded metrics of the 14 standard fonts of PDF, to measure text, and get the characters of glyph names.
 ---
 
-An AFM file (Adobe Font Metrics) gives the metrics of a PostScript font without its glyphs: the widths and the boxes of
-its characters, its kerning pairs and its ligatures. A PDF writer uses them to measure text in the 14 standard fonts of
-PDF, which PDF readers provide.
+An AFM file (Adobe Font Metrics) gives the metrics of a PostScript font without its glyphs: the widths and the boxes of its characters, its kerning pairs and its ligatures. A PDF writer uses them to measure text in the 14 standard fonts of PDF, which PDF readers provide.
 
 ## Measure text with a standard font
 
-The metrics of the 14 standard fonts are embedded: [AfmFontMetrics.GetStandardFont](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetStandardFont) gives them by name, and
-[StandardFontNames](cref:Meziantou.Framework.Fonts.AfmFontMetrics.StandardFontNames) lists the names. They are the metrics of the AFM files Adobe published
-(`Core14_AFMs.zip`), stored in a compact binary form: a font is decoded the first time it is asked for, then shared.
+The metrics of the 14 standard fonts are embedded: [AfmFontMetrics.GetStandardFont](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetStandardFont) gives them by name, and [StandardFontNames](cref:Meziantou.Framework.Fonts.AfmFontMetrics.StandardFontNames) lists the names. They are the metrics of the AFM files Adobe published (`Core14_AFMs.zip`), stored in a compact binary form: a font is decoded the first time it is asked for, then shared.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/FontTests.cs;region=AfmFontMetrics_StandardFont;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -38,8 +34,7 @@ Assert.HasCount(14, AfmFontMetrics.StandardFontNames);
 
 - The metrics are in 1/1000 of the point size.
 - [GetStandardFont](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetStandardFont) returns `null` for another name; the names are case-sensitive (`Helvetica`, not `helvetica`).
-- A character is found by its name ([GetCharacter](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetCharacter), [GetWidth](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetWidth)) or by its code in the encoding of the font
-  ([GetCharacterByCode](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetCharacterByCode)).
+- A character is found by its name ([GetCharacter](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetCharacter), [GetWidth](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetWidth)) or by its code in the encoding of the font ([GetCharacterByCode](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetCharacterByCode)).
 
 ## Read an AFM file
 
@@ -79,14 +74,11 @@ Assert.Equal(15.168, width);
 | [TrackKerning](cref:Meziantou.Framework.Fonts.AfmFontMetrics.TrackKerning), [GetTrackKerning](cref:Meziantou.Framework.Fonts.AfmFontMetrics.GetTrackKerning) | The kerning that depends on the size |
 | [Composites](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Composites) | The characters made of other characters |
 
-The [Load](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Load) methods take [FontResourceLimits](cref:Meziantou.Framework.Fonts.FontResourceLimits): a file from an untrusted source is bounded like a font. The multiple master
-(AMFM) and composite (ACFM) metrics files are not supported.
+The [Load](cref:Meziantou.Framework.Fonts.AfmFontMetrics.Load) methods take [FontResourceLimits](cref:Meziantou.Framework.Fonts.FontResourceLimits): a file from an untrusted source is bounded like a font. The multiple master (AMFM) and composite (ACFM) metrics files are not supported.
 
 ## Get the characters of glyph names
 
-The characters of an AFM file, and the glyphs of Type 1 and CFF fonts, are named after the characters they draw:
-`eacute`, `uni20AC`, `f_f_i`. [AdobeGlyphList](cref:Meziantou.Framework.Fonts.AdobeGlyphList) gives the characters of these names, from the Adobe Glyph List
-and the naming conventions of the Adobe Glyph List Specification.
+The characters of an AFM file, and the glyphs of Type 1 and CFF fonts, are named after the characters they draw: `eacute`, `uni20AC`, `f_f_i`. [AdobeGlyphList](cref:Meziantou.Framework.Fonts.AdobeGlyphList) gives the characters of these names, from the Adobe Glyph List and the naming conventions of the Adobe Glyph List Specification.
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/FontTests.cs;region=AdobeGlyphList_GlyphNames;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,10 +95,6 @@ Assert.False(AdobeGlyphList.TryGetCodePoint("f_f_i", out _));
 ```
 <!-- endref -->
 
-- [ToUnicode](cref:Meziantou.Framework.Fonts.AdobeGlyphList.ToUnicode) gives the text of a name, which can be several characters: a ligature (`f_f_i`), or a name of the list that
-  maps to a sequence. A suffix after a period is a variant of the same characters (`a.sc`). It returns `null` for a name
-  with no character, such as `g42`.
-- [TryGetCodePoint](cref:Meziantou.Framework.Fonts.AdobeGlyphList.TryGetCodePoint) gives the character of a name of one character only, to build a character map: a ligature or a
-  variant has none, so that the map gives the glyph of the character itself. Its `uniXXXX` and `uXXXX` names take
-  upper-case hexadecimal digits, as the specification requires.
+- [ToUnicode](cref:Meziantou.Framework.Fonts.AdobeGlyphList.ToUnicode) gives the text of a name, which can be several characters: a ligature (`f_f_i`), or a name of the list that maps to a sequence. A suffix after a period is a variant of the same characters (`a.sc`). It returns `null` for a name with no character, such as `g42`.
+- [TryGetCodePoint](cref:Meziantou.Framework.Fonts.AdobeGlyphList.TryGetCodePoint) gives the character of a name of one character only, to build a character map: a ligature or a variant has none, so that the map gives the glyph of the character itself. Its `uniXXXX` and `uXXXX` names take upper-case hexadecimal digits, as the specification requires.
 - The glyphs of ITC Zapf Dingbats have their own names (`a1`, `a2`...): pass `zapfDingbats: true` to read them.

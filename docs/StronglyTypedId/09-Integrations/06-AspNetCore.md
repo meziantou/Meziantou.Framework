@@ -5,8 +5,7 @@ description: Bind IDs from routes and query strings in minimal APIs and controll
 
 ## Bind route and query values
 
-Minimal APIs bind a parameter from a route or a query string value when its type has a static `TryParse` method. Every
-ID has one, so a handler can take IDs directly:
+Minimal APIs bind a parameter from a route or a query string value when its type has a static `TryParse` method. Every ID has one, so a handler can take IDs directly:
 
 <!-- ref:../../../tests/Meziantou.Framework.StronglyTypedId.GeneratorTests/StronglyTypedIdTests.cs;region=StronglyTypedId_AspNetCoreMinimalApi;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -30,20 +29,12 @@ Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 ```
 <!-- endref -->
 
-- A route value or a query string value that does not parse, or that your
-  [validating constructor](../06-ValidationAndCustomMembers.md#validate-the-value) rejects, makes the request fail with
-  `400 Bad Request` before the handler runs.
+- A route value or a query string value that does not parse, or that your [validating constructor](../06-ValidationAndCustomMembers.md#validate-the-value) rejects, makes the request fail with `400 Bad Request` before the handler runs.
 - A nullable parameter (`ProjectId?`) is optional; a non-nullable one is required.
-- The example runs the application in memory with `UseTestServer` to check the responses; your application uses
-  `WebApplication.CreateBuilder(args)` and Kestrel as usual.
+- The example runs the application in memory with `UseTestServer` to check the responses; your application uses `WebApplication.CreateBuilder(args)` and Kestrel as usual.
 
-Controllers bind route and query string values to IDs too: MVC model binding converts simple types with their
-`TypeConverter`, which the generator provides.
+Controllers bind route and query string values to IDs too: MVC model binding converts simple types with their `TypeConverter`, which the generator provides.
 
 ## Read and write JSON bodies
 
-Request and response bodies use System.Text.Json, which uses the
-[generated converter](02-SystemTextJson.md): an ID in a body is its value. A Native AOT application serializes with a
-source-generated `JsonSerializerContext`, which ignores the attribute that registers the converter: add the converters
-to the options of the context. See
-[Source generation and Native AOT](02-SystemTextJson.md#source-generation-and-native-aot).
+Request and response bodies use System.Text.Json, which uses the [generated converter](02-SystemTextJson.md): an ID in a body is its value. A Native AOT application serializes with a source-generated `JsonSerializerContext`, which ignores the attribute that registers the converter: add the converters to the options of the context. See [Source generation and Native AOT](02-SystemTextJson.md#source-generation-and-native-aot).

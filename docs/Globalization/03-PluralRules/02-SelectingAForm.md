@@ -5,8 +5,7 @@ description: Select the plural form of a number, display the matching text, and 
 
 ## Select the form of a number
 
-[PluralRules.Get](cref:Meziantou.Framework.Globalization.PluralRules.Get) gives the rules of a language, and [Select](cref:Meziantou.Framework.Globalization.PluralRules.Select) the
-[PluralCategory](cref:Meziantou.Framework.Globalization.PluralCategory) of a number:
+[PluralRules.Get](cref:Meziantou.Framework.Globalization.PluralRules.Get) gives the rules of a language, and [Select](cref:Meziantou.Framework.Globalization.PluralRules.Select) the [PluralCategory](cref:Meziantou.Framework.Globalization.PluralCategory) of a number:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.PluralRules.Tests/PluralRulesTests.cs;region=PluralRules_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -20,13 +19,11 @@ Assert.Equal(PluralCategory.Few, rules.Select(22));
 ```
 <!-- endref -->
 
-A category is the name of a form, not a quantity. In Russian, `One` is the form of 1, 21 and 31; in French, the form of 0
-and 1. Always go through the rules instead of comparing the number with 1.
+A category is the name of a form, not a quantity. In Russian, `One` is the form of 1, 21 and 31; in French, the form of 0 and 1. Always go through the rules instead of comparing the number with 1.
 
 ## Display the text
 
-Write one text per category, and use the category of the number to choose it. The texts often come from resource files,
-with the category in the name of the resource, such as `Files_One` and `Files_Other`:
+Write one text per category, and use the category of the number to choose it. The texts often come from resource files, with the category in the name of the resource, such as `Files_One` and `Files_Other`:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.PluralRules.Tests/PluralRulesTests.cs;region=PluralRules_SelectText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -53,8 +50,7 @@ Every language has the category `Other`: use its text when the one of another ca
 
 ## Decimal numbers
 
-The digits you display change the form, even when the value is the same. A `decimal` keeps its trailing zeros, so round it
-to the digits you display before you select the form:
+The digits you display change the form, even when the value is the same. A `decimal` keeps its trailing zeros, so round it to the digits you display before you select the form:
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.PluralRules.Tests/PluralRulesTests.cs;region=PluralRules_Decimal;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -67,10 +63,7 @@ Assert.Equal(PluralCategory.Other, rules.Select(1.5m));
 ```
 <!-- endref -->
 
-There is no overload for `double`, which does not know how many digits are displayed. Format the number, with the
-invariant culture and without group separators, and parse the result with
-[PluralOperands.Parse](cref:Meziantou.Framework.Globalization.PluralOperands.Parse). It also reads the numbers in a compact notation: "1.2 million" is
-`1.2c6`, where the number after `c` is the power of ten.
+There is no overload for `double`, which does not know how many digits are displayed. Format the number, with the invariant culture and without group separators, and parse the result with [PluralOperands.Parse](cref:Meziantou.Framework.Globalization.PluralOperands.Parse). It also reads the numbers in a compact notation: "1.2 million" is `1.2c6`, where the number after `c` is the power of ten.
 
 <!-- ref:../../../tests/Meziantou.Framework.Globalization.PluralRules.Tests/PluralRulesTests.cs;region=PluralRules_DisplayedText;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -86,8 +79,7 @@ Assert.Equal(PluralCategory.Other, french.Select(1_200_000));
 ```
 <!-- endref -->
 
-[PluralOperands.TryParse](cref:Meziantou.Framework.Globalization.PluralOperands.TryParse) returns `false` instead of throwing a `FormatException` when
-the text is not a number in this format.
+[PluralOperands.TryParse](cref:Meziantou.Framework.Globalization.PluralOperands.TryParse) returns `false` instead of throwing a `FormatException` when the text is not a number in this format.
 
 ## Next steps
 

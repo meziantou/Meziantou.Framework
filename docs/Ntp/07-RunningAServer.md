@@ -5,8 +5,7 @@ description: Start an NTP server, choose its address and its time source, descri
 
 ## Start a server
 
-[NtpServer](cref:Meziantou.Framework.Ntp.NtpServer) listens on UDP. [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) returns once the socket is bound; the server answers in the background until
-it is disposed:
+[NtpServer](cref:Meziantou.Framework.Ntp.NtpServer) listens on UDP. [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) returns once the socket is bound; the server answers in the background until it is disposed:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_Start;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -18,17 +17,14 @@ Assert.NotEqual(0, server.Port); // The port the operating system assigned
 ```
 <!-- endref -->
 
-- [Port](cref:Meziantou.Framework.Ntp.NtpServerOptions.Port) is 0 by default: the system chooses a free port, and `server.Port` returns it. Set 123, the standard port, to
-  serve standard clients; on Linux and macOS, ports below 1024 need elevated privileges.
+- [Port](cref:Meziantou.Framework.Ntp.NtpServerOptions.Port) is 0 by default: the system chooses a free port, and `server.Port` returns it. Set 123, the standard port, to serve standard clients; on Linux and macOS, ports below 1024 need elevated privileges.
 - [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) throws when the port cannot be bound. It can be called only once: create another server to start again.
-- The server answers with the version of the request (3 or 4), and ignores packets that are not client requests. It
-  skips the extension fields of a request, such as the ones of NTS, and answers without them.
+- The server answers with the version of the request (3 or 4), and ignores packets that are not client requests. It skips the extension fields of a request, such as the ones of NTS, and answers without them.
 - To authenticate the requests and the replies with a shared key, see [Authentication](06-Authentication.md).
 
 ## Choose the address
 
-[BindAddress](cref:Meziantou.Framework.Ntp.NtpServerOptions.BindAddress) is `IPAddress.Any` by default: every IPv4 interface. Bind to the loopback address to serve only the local
-machine, for instance in tests:
+[BindAddress](cref:Meziantou.Framework.Ntp.NtpServerOptions.BindAddress) is `IPAddress.Any` by default: every IPv4 interface. Bind to the loopback address to serve only the local machine, for instance in tests:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_Loopback;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -45,9 +41,7 @@ To serve IPv6 clients, start a server with `IPAddress.IPv6Any` or `IPAddress.IPv
 
 ## Choose the time source
 
-The server answers with `TimeProvider.GetUtcNow()` of [NtpServerOptions.TimeProvider](cref:Meziantou.Framework.Ntp.NtpServerOptions.TimeProvider), the system clock by default. Any
-`TimeProvider` works, such as `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, to test
-a client at a fixed date:
+The server answers with `TimeProvider.GetUtcNow()` of [NtpServerOptions.TimeProvider](cref:Meziantou.Framework.Ntp.NtpServerOptions.TimeProvider), the system clock by default. Any `TimeProvider` works, such as `FakeTimeProvider` from the `Microsoft.Extensions.TimeProvider.Testing` package, to test a client at a fixed date:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_CustomTimeProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -63,14 +57,11 @@ await server.StartAsync();
 ```
 <!-- endref -->
 
-The time must be in the range of NTP timestamps (1968 to 2104): the server does not answer requests while its clock is
-outside of it.
+The time must be in the range of NTP timestamps (1968 to 2104): the server does not answer requests while its clock is outside of it.
 
 ## Describe the quality of the clock
 
-The server does not synchronize its clock: it is as accurate as its `TimeProvider`. The defaults tell clients so:
-stratum 2, the reference identifier `LOCL` (an undisciplined local clock), and a root dispersion of 100 ms. Change them
-only when they are true:
+The server does not synchronize its clock: it is as accurate as its `TimeProvider`. The defaults tell clients so: stratum 2, the reference identifier `LOCL` (an undisciplined local clock), and a root dispersion of 100 ms. Change them only when they are true:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_Options;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -105,19 +96,13 @@ Assert.Equal("GPS", response.ReferenceIdentifierText);
 
 ## Rate limiting
 
-The server answers at most [MaxRequestsPerSecond](cref:Meziantou.Framework.Ntp.NtpServerOptions.MaxRequestsPerSecond) requests per second from each source address. The first request over
-the limit in a second gets a `RATE` Kiss-o'-Death reply, and the following ones are dropped, so the server cannot be
-used to send a flood of replies to a spoofed address. Set 0 to disable the limit. [NtpClient](cref:Meziantou.Framework.Ntp.NtpClient) reports the `RATE` reply as
-an [NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException).
+The server answers at most [MaxRequestsPerSecond](cref:Meziantou.Framework.Ntp.NtpServerOptions.MaxRequestsPerSecond) requests per second from each source address. The first request over the limit in a second gets a `RATE` Kiss-o'-Death reply, and the following ones are dropped, so the server cannot be used to send a flood of replies to a spoofed address. Set 0 to disable the limit. [NtpClient](cref:Meziantou.Framework.Ntp.NtpClient) reports the `RATE` reply as an [NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException).
 
-The limit is approximate: source addresses are mapped to a fixed number of buckets, so the memory does not grow with
-the number of addresses, and addresses that share a bucket share their budget. It is measured with the real clock of
-the machine, not with `TimeProvider`, so a fake clock does not change it.
+The limit is approximate: source addresses are mapped to a fixed number of buckets, so the memory does not grow with the number of addresses, and addresses that share a bucket share their budget. It is measured with the real clock of the machine, not with `TimeProvider`, so a fake clock does not change it.
 
 ## Stop the server
 
-Dispose the server to stop it. [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) is a task that completes when the server stops, because it was disposed or
-because the token passed to [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) was canceled, and fails when the listen loop stops on an error:
+Dispose the server to stop it. [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) is a task that completes when the server stops, because it was disposed or because the token passed to [StartAsync](cref:Meziantou.Framework.Ntp.NtpServer.StartAsync) was canceled, and fails when the listen loop stops on an error:
 
 <!-- ref:../../tests/Meziantou.Framework.NtpServer.Tests/NtpServerTests.cs;region=NtpServer_Completion;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -132,11 +117,8 @@ await server.Completion; // completes on Dispose or cancellation, faults on an u
 ```
 <!-- endref -->
 
-Await or monitor [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) in a long-running host, so a server that stopped answering does not go unnoticed. An
-error on a single datagram does not stop the server.
+Await or monitor [Completion](cref:Meziantou.Framework.Ntp.NtpServer.Completion) in a long-running host, so a server that stopped answering does not go unnoticed. An error on a single datagram does not stop the server.
 
 ## Tracing
 
-The server emits an `Activity` named `ntp.server.request` for each request, from the `ActivitySource` named
-`Meziantou.Framework.NtpServer`, with the tags `ntp.client.address`, `ntp.version`, for a request over the limit
-`ntp.rate_limited`, and for a request with a MAC `ntp.key_id` and `ntp.authenticated`.
+The server emits an `Activity` named `ntp.server.request` for each request, from the `ActivitySource` named `Meziantou.Framework.NtpServer`, with the tags `ntp.client.address`, `ntp.version`, for a request over the limit `ntp.rate_limited`, and for a request with a MAC `ntp.key_id` and `ntp.authenticated`.

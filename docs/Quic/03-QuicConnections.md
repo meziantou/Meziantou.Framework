@@ -3,82 +3,38 @@ title: QUIC connections
 description: Connect and listen with MsQuic, and use datagrams, streams, priorities, statistics and close codes.
 ---
 
-[MsQuicConnection](cref:Meziantou.Framework.MsQuic.MsQuicConnection),
-[MsQuicListener](cref:Meziantou.Framework.MsQuic.MsQuicListener) and
-[MsQuicStream](cref:Meziantou.Framework.MsQuic.MsQuicStream) follow the shape of `QuicConnection`, `QuicListener` and
-`QuicStream` of `System.Net.Quic`. See [Getting started](02-GettingStarted.md) for a complete example.
+[MsQuicConnection](cref:Meziantou.Framework.MsQuic.MsQuicConnection), [MsQuicListener](cref:Meziantou.Framework.MsQuic.MsQuicListener) and [MsQuicStream](cref:Meziantou.Framework.MsQuic.MsQuicStream) follow the shape of `QuicConnection`, `QuicListener` and `QuicStream` of `System.Net.Quic`. See [Getting started](02-GettingStarted.md) for a complete example.
 
 ## Connect and listen
 
-- [MsQuicConnection.ConnectAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.ConnectAsync) takes
-  [MsQuicClientConnectionOptions](cref:Meziantou.Framework.MsQuic.MsQuicClientConnectionOptions): the address (an
-  `IPEndPoint`, or a `DnsEndPoint` whose addresses are tried in order) and the TLS options. The application protocols
-  (ALPN) are required.
-- The certificate of the server is validated like `SslStream` does. `RemoteCertificateValidationCallback` can decide
-  instead, for instance to accept a certificate by its hash.
-- [MsQuicListener.ListenAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.ListenAsync) takes the address and the
-  application protocols, and a callback that returns the options of each connection, from its server name. Return the
-  same [MsQuicServerConnectionOptions](cref:Meziantou.Framework.MsQuic.MsQuicServerConnectionOptions) instance for the
-  same options: the listener creates the TLS configuration of an instance once, and keeps it as long as the instance is
-  alive.
-- [ListenBacklog](cref:Meziantou.Framework.MsQuic.MsQuicListenerOptions.ListenBacklog) is the number of connections
-  whose handshake completed and that wait for
-  [AcceptConnectionAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.AcceptConnectionAsync). While it is full, the
-  listener refuses the new connections, and closes the ones whose handshake completes. The connections still in the
-  handshake do not count, so a client that never completes its handshake does not keep the others out: MsQuic closes
-  them after the handshake timeout.
+- [MsQuicConnection.ConnectAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.ConnectAsync) takes [MsQuicClientConnectionOptions](cref:Meziantou.Framework.MsQuic.MsQuicClientConnectionOptions): the address (an `IPEndPoint`, or a `DnsEndPoint` whose addresses are tried in order) and the TLS options. The application protocols (ALPN) are required.
+- The certificate of the server is validated like `SslStream` does. `RemoteCertificateValidationCallback` can decide instead, for instance to accept a certificate by its hash.
+- [MsQuicListener.ListenAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.ListenAsync) takes the address and the application protocols, and a callback that returns the options of each connection, from its server name. Return the same [MsQuicServerConnectionOptions](cref:Meziantou.Framework.MsQuic.MsQuicServerConnectionOptions) instance for the same options: the listener creates the TLS configuration of an instance once, and keeps it as long as the instance is alive.
+- [ListenBacklog](cref:Meziantou.Framework.MsQuic.MsQuicListenerOptions.ListenBacklog) is the number of connections whose handshake completed and that wait for [AcceptConnectionAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.AcceptConnectionAsync). While it is full, the listener refuses the new connections, and closes the ones whose handshake completes. The connections still in the handshake do not count, so a client that never completes its handshake does not keep the others out: MsQuic closes them after the handshake timeout.
 
 ## Datagrams
 
-Datagrams are unreliable and unordered. Both sides must set
-[EnableDatagrams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.EnableDatagrams) before either can send one.
+Datagrams are unreliable and unordered. Both sides must set [EnableDatagrams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.EnableDatagrams) before either can send one.
 
-- [IsDatagramSendEnabled](cref:Meziantou.Framework.MsQuic.MsQuicConnection.IsDatagramSendEnabled) tells whether
-  datagrams can be sent now. It is set when `ConnectAsync` and `AcceptConnectionAsync` return, on both sides.
-- [MaxDatagramSendSize](cref:Meziantou.Framework.MsQuic.MsQuicConnection.MaxDatagramSendSize) can grow during the
-  connection, as path MTU discovery finds a larger MTU: read it before each send. On a server connection, it starts at
-  the size allowed by the minimum MTU of QUIC, 1,168 bytes.
-- [SendDatagramAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.SendDatagramAsync) completes when the datagram is
-  sent on the network, and throws an [MsQuicException](cref:Meziantou.Framework.MsQuic.MsQuicException) for a datagram
-  that is too large.
-- [ReceiveDatagramAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.ReceiveDatagramAsync) returns the next
-  datagram. When the application does not read them fast enough, the oldest are dropped, beyond
-  [ReceivedDatagramQueueCapacity](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.ReceivedDatagramQueueCapacity).
+- [IsDatagramSendEnabled](cref:Meziantou.Framework.MsQuic.MsQuicConnection.IsDatagramSendEnabled) tells whether datagrams can be sent now. It is set when `ConnectAsync` and `AcceptConnectionAsync` return, on both sides.
+- [MaxDatagramSendSize](cref:Meziantou.Framework.MsQuic.MsQuicConnection.MaxDatagramSendSize) can grow during the connection, as path MTU discovery finds a larger MTU: read it before each send. On a server connection, it starts at the size allowed by the minimum MTU of QUIC, 1,168 bytes.
+- [SendDatagramAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.SendDatagramAsync) completes when the datagram is sent on the network, and throws an [MsQuicException](cref:Meziantou.Framework.MsQuic.MsQuicException) for a datagram that is too large.
+- [ReceiveDatagramAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.ReceiveDatagramAsync) returns the next datagram. When the application does not read them fast enough, the oldest are dropped, beyond [ReceivedDatagramQueueCapacity](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.ReceivedDatagramQueueCapacity).
 
 ## Streams
 
-- [OpenOutboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.OpenOutboundStreamAsync) waits until the
-  peer allows one more stream, or fails with `StreamLimitReached` when `waitUntilAvailable` is `false`.
-- [AcceptInboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.AcceptInboundStreamAsync) returns the
-  streams the peer opens. A stream counts against
-  [MaxInboundBidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundBidirectionalStreams)
-  or [MaxInboundUnidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundUnidirectionalStreams)
-  until it is disposed, even once the peer completed it: the peer cannot open more streams than the application
-  accepts and disposes.
-- A stream keeps at most 256 KiB of the data the application did not read yet. Beyond it, the peer waits for flow
-  control credit.
-- Disposing a stream completes its writes and waits for the peer to acknowledge the data, at most
-  [StreamDisposeTimeout](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.StreamDisposeTimeout) (10 seconds by
-  default). Past it, the stream is aborted with
-  [DefaultStreamErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.DefaultStreamErrorCode), so a peer
-  that does not read the stream cannot block the disposal.
-- `WriteAsync` with `completeWrites: true` sends the data and the end of the stream in the same packet.
-  [Abort](cref:Meziantou.Framework.MsQuic.MsQuicStream.Abort) sends RESET_STREAM or STOP_SENDING with an application
-  error code, which the peer reads in [MsQuicException.ApplicationErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicException.ApplicationErrorCode).
-- [Priority](cref:Meziantou.Framework.MsQuic.MsQuicStream.Priority) goes from 0 to 65535: the data of the streams with
-  a higher priority is sent first.
+- [OpenOutboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.OpenOutboundStreamAsync) waits until the peer allows one more stream, or fails with `StreamLimitReached` when `waitUntilAvailable` is `false`.
+- [AcceptInboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.AcceptInboundStreamAsync) returns the streams the peer opens. A stream counts against [MaxInboundBidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundBidirectionalStreams) or [MaxInboundUnidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundUnidirectionalStreams) until it is disposed, even once the peer completed it: the peer cannot open more streams than the application accepts and disposes.
+- A stream keeps at most 256 KiB of the data the application did not read yet. Beyond it, the peer waits for flow control credit.
+- Disposing a stream completes its writes and waits for the peer to acknowledge the data, at most [StreamDisposeTimeout](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.StreamDisposeTimeout) (10 seconds by default). Past it, the stream is aborted with [DefaultStreamErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.DefaultStreamErrorCode), so a peer that does not read the stream cannot block the disposal.
+- `WriteAsync` with `completeWrites: true` sends the data and the end of the stream in the same packet. [Abort](cref:Meziantou.Framework.MsQuic.MsQuicStream.Abort) sends RESET_STREAM or STOP_SENDING with an application error code, which the peer reads in [MsQuicException.ApplicationErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicException.ApplicationErrorCode).
+- [Priority](cref:Meziantou.Framework.MsQuic.MsQuicStream.Priority) goes from 0 to 65535: the data of the streams with a higher priority is sent first.
 - Canceling a read or a write aborts that side of the stream.
 
 ## Statistics and congestion control
 
-[GetStatistics](cref:Meziantou.Framework.MsQuic.MsQuicConnection.GetStatistics) returns the round-trip time, the bytes
-and packets sent and received, the lost packets and the congestion window.
-[CongestionControlAlgorithm](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.CongestionControlAlgorithm) picks
-CUBIC or BBR.
+[GetStatistics](cref:Meziantou.Framework.MsQuic.MsQuicConnection.GetStatistics) returns the round-trip time, the bytes and packets sent and received, the lost packets and the congestion window. [CongestionControlAlgorithm](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.CongestionControlAlgorithm) picks CUBIC or BBR.
 
 ## Close
 
-[CloseAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.CloseAsync) closes the connection with an application
-error code. [Closed](cref:Meziantou.Framework.MsQuic.MsQuicConnection.Closed) completes with the reason the connection
-closed: the error code of the peer, the idle timeout... Dispose the connections, the streams and the listeners: MsQuic
-keeps a connection alive until it is closed.
+[CloseAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.CloseAsync) closes the connection with an application error code. [Closed](cref:Meziantou.Framework.MsQuic.MsQuicConnection.Closed) completes with the reason the connection closed: the error code of the peer, the idle timeout... Dispose the connections, the streams and the listeners: MsQuic keeps a connection alive until it is closed.

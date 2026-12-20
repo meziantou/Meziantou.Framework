@@ -3,8 +3,7 @@ title: Getting started
 description: Install a logging package and write your first entries to a file, to memory, or to the test output.
 ---
 
-The examples of this documentation omit the `using` directives: see
-[Namespaces](01-Introduction.md#namespaces).
+The examples of this documentation omit the `using` directives: see [Namespaces](01-Introduction.md#namespaces).
 
 ## Write the logs of an application to files
 
@@ -26,8 +25,7 @@ builder.Logging.AddFile(options =>
 ```
 <!-- endref -->
 
-The messages are written to the `logs` directory, in a new file every day, and only the last 7 files are kept. See
-[File logger](03-FileLogger/01-Overview.md).
+The messages are written to the `logs` directory, in a new file every day, and only the last 7 files are kept. See [File logger](03-FileLogger/01-Overview.md).
 
 ## Assert on the logs in a test
 

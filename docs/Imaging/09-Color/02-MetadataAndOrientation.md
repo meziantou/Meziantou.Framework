@@ -3,8 +3,7 @@ title: Metadata and orientation
 description: Read and edit EXIF, XMP, ICC profiles and text entries, apply the EXIF orientation, and choose what saving does with metadata.
 ---
 
-`image.Metadata` holds everything an image says about itself besides its pixels. Decoders fill it, encoders write it,
-and you can read and change it in between.
+`image.Metadata` holds everything an image says about itself besides its pixels. Decoders fill it, encoders write it, and you can read and change it in between.
 
 | Member | What it is |
 | --- | --- |
@@ -17,15 +16,11 @@ and you can read and change it in between.
 | [Cicp](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Cicp), [TransferFunction](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TransferFunction), [ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ContentLightLevel), [MasteringDisplay](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.MasteringDisplay) | Color descriptions of AVIF, HEIC, PNG, JPEG XL and QOI images: see [Color management](03-ColorManagement.md) |
 | [SourceFormat](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.SourceFormat) | The format the image was loaded from, for information only |
 
-Each frame also has its own metadata (`frame.Metadata`): its duration in an animation, whether a GIF frame waits for the
-user, and the hotspot of a cursor.
-Decoded metadata is bounded by [MaxMetadataBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxMetadataBytes) (16 MiB by default), decompressed text included: see
-[Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
+Each frame also has its own metadata (`frame.Metadata`): its duration in an animation, whether a GIF frame waits for the user, and the hotspot of a cursor. Decoded metadata is bounded by [MaxMetadataBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxMetadataBytes) (16 MiB by default), decompressed text included: see [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
 
 ## Apply the EXIF orientation
 
-A camera stores a photo as its sensor saw it, and records in its EXIF orientation how to turn it. Decoders report that
-orientation and never move a pixel. Call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to make the pixels upright:
+A camera stores a photo as its sensor saw it, and records in its EXIF orientation how to turn it. Decoders report that orientation and never move a pixel. Call [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) to make the pixels upright:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/ColorExamples.cs;region=Imaging_ApplyExifOrientation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -47,17 +42,11 @@ public static ExifOrientation ApplyOrientation(string inputPath, string outputPa
 ```
 <!-- endref -->
 
-- [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) handles the eight orientations (turns and mirrors) of every frame, and sets [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) to [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft).
-  It is all or nothing, like the other geometry changes.
+- [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) handles the eight orientations (turns and mirrors) of every frame, and sets [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) to [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). It is all or nothing, like the other geometry changes.
 - Apply the orientation before you crop, resize or draw: the coordinates you give are those of the stored pixels.
-- A malformed EXIF block is not kept when a file is read, but its orientation is, when the first directory of the
-  block (IFD0, which holds the tag) is readable: a damaged thumbnail or GPS directory does not turn the photo.
-- On save, [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) is authoritative: the orientation and dimension tags of the EXIF block are rewritten, and a
-  thumbnail that a geometry change or a pixel edit made stale is removed, with the previews some cameras chain after
-  it: their bytes are cleared, not only unlinked.
-- A format without EXIF (GIF, QOI, BMP, TGA, Netpbm) cannot store another orientation than [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). Apply the
-  orientation first: otherwise saving throws, or with [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) the orientation is dropped
-  and the picture is shown as it is stored.
+- A malformed EXIF block is not kept when a file is read, but its orientation is, when the first directory of the block (IFD0, which holds the tag) is readable: a damaged thumbnail or GPS directory does not turn the photo.
+- On save, [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) is authoritative: the orientation and dimension tags of the EXIF block are rewritten, and a thumbnail that a geometry change or a pixel edit made stale is removed, with the previews some cameras chain after it: their bytes are cleared, not only unlinked.
+- A format without EXIF (GIF, QOI, BMP, TGA, Netpbm) cannot store another orientation than [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). Apply the orientation first: otherwise saving throws, or with [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) the orientation is dropped and the picture is shown as it is stored.
 
 See [Handle phone photos](../03-Guides/05-HandlePhonePhotos.md) for a complete solution.
 
@@ -79,15 +68,13 @@ public static void EditMetadata(string path)
 
 - Set a member to `null` to remove it: `image.Metadata.ExifProfile = null` removes the EXIF block.
 - A malformed EXIF, ICC or XMP payload you set is rejected when the image is saved.
-- Unknown segments and boxes of a file are skipped when it is read: they are not written back. The unknown ancillary
-  chunks of a PNG file are kept in [PngChunks](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.PngChunks), and written back to PNG files (see [PNG and APNG](../10-Formats/02-Png.md)).
+- Unknown segments and boxes of a file are skipped when it is read: they are not written back. The unknown ancillary chunks of a PNG file are kept in [PngChunks](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.PngChunks), and written back to PNG files (see [PNG and APNG](../10-Formats/02-Png.md)).
 
 See [Strip or edit metadata](../03-Guides/08-StripOrEditMetadata.md) for a complete solution.
 
 ## Choose what saving does with metadata
 
-Each format stores some metadata and not others. [ImageEncoder.MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling) says what happens to the metadata
-the output format cannot store:
+Each format stores some metadata and not others. [ImageEncoder.MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling) says what happens to the metadata the output format cannot store:
 
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | Behavior |
 | --- | --- |
@@ -110,13 +97,8 @@ Animation timing is never affected by this setting. What each format stores:
 | BMP | RGB profiles | No | No | No |
 | QOI, TGA, Netpbm | No | No | No | No |
 
-ICO files store no metadata, and HEIC does not store the orientation of an image sequence yet. The pages of
-[the formats](../10-Formats/01-Overview.md) give the details, such as the resolution, the color descriptions and the
-limits of each container.
+ICO files store no metadata, and HEIC does not store the orientation of an image sequence yet. The pages of [the formats](../10-Formats/01-Overview.md) give the details, such as the resolution, the color descriptions and the limits of each container.
 
 ## Cursor hotspots
 
-The hotspot of a cursor is the metadata of each frame (`frame.Metadata.Hotspot`). CUR and ANI files always store one per
-image, the top-left corner when a frame has none. Every other format cannot store it: the hotspot follows
-[MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) like other metadata, so a cursor is never saved as a plain picture without an explicit choice. See
-[ICO and CUR](../10-Formats/11-IcoAndCur.md) and [ANI](../10-Formats/12-Ani.md).
+The hotspot of a cursor is the metadata of each frame (`frame.Metadata.Hotspot`). CUR and ANI files always store one per image, the top-left corner when a frame has none. Every other format cannot store it: the hotspot follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) like other metadata, so a cursor is never saved as a plain picture without an explicit choice. See [ICO and CUR](../10-Formats/11-IcoAndCur.md) and [ANI](../10-Formats/12-Ani.md).

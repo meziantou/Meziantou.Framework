@@ -3,8 +3,7 @@ title: Cache stores
 description: Keep the cache entries in memory, in a JSON file, in SQLite or in Redis, bound their number and size, remove the obsolete ones, or write your own store.
 ---
 
-[HttpCachingDelegateHandler](cref:Meziantou.Framework.Http.Caching.HttpCachingDelegateHandler) keeps its entries in the [IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) you pass to its constructor. Choose the store
-from where the entries must live:
+[HttpCachingDelegateHandler](cref:Meziantou.Framework.Http.Caching.HttpCachingDelegateHandler) keeps its entries in the [IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) you pass to its constructor. Choose the store from where the entries must live:
 
 | Store | Package | Use it when |
 | --- | --- | --- |
@@ -13,14 +12,11 @@ from where the entries must live:
 | [RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) | `Meziantou.Framework.Http.Caching.Redis` | The cache lives in a Redis server |
 | Your own [IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) | `Meziantou.Framework.Http.Caching` | The entries go elsewhere |
 
-By default, a store has no size limit: an entry stays until a request replaces or invalidates it, or until you prune it.
-Give the store limits to evict the least recently used entries, see [Bounding the size of a store](#bounding-the-size-of-a-store),
-and remove the entries that can no longer be used, see [Removing obsolete entries](#removing-obsolete-entries).
+By default, a store has no size limit: an entry stays until a request replaces or invalidates it, or until you prune it. Give the store limits to evict the least recently used entries, see [Bounding the size of a store](#bounding-the-size-of-a-store), and remove the entries that can no longer be used, see [Removing obsolete entries](#removing-obsolete-entries).
 
 ## In memory
 
-[InMemoryHttpCacheStore](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore) keeps the entries in memory. [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) writes them to a JSON file, and
-[LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) replaces the entries of the store with the ones of a file, so the cache can survive a restart:
+[InMemoryHttpCacheStore](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore) keeps the entries in memory. [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) writes them to a JSON file, and [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) replaces the entries of the store with the ones of a file, so the cache can survive a restart:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Caching.Tests/PersistenceProvidersTests.cs;region=HttpCaching_InMemorySaveAndLoad;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -40,17 +36,13 @@ await cacheStore.SaveToFileAsync(cacheFilePath);
 <!-- endref -->
 
 - [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) empties the store when the file does not exist or is not a valid cache file.
-- [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) creates the directory if needed. It writes a temporary file next to the destination, then moves it
-  into place, so an interrupted save does not destroy the previous file.
+- [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) creates the directory if needed. It writes a temporary file next to the destination, then moves it into place, so an interrupted save does not destroy the previous file.
 - Nothing is saved automatically: call [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) when it suits your application, for instance when it stops.
-- The entries returned by [GetEntriesAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.GetEntriesAsync) are copies, but their [SerializedResponse](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.SerializedResponse) shares the
-  memory of the store. Do not modify the underlying buffer, for instance through `MemoryMarshal`.
+- The entries returned by [GetEntriesAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.GetEntriesAsync) are copies, but their [SerializedResponse](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.SerializedResponse) shares the memory of the store. Do not modify the underlying buffer, for instance through `MemoryMarshal`.
 
 ## SQLite
 
-[SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) keeps the entries in a SQLite database. Install `Meziantou.Framework.Http.Caching.Sqlite`; the
-store is in the [Meziantou.Framework.Http.Caching.Sqlite](cref:Meziantou.Framework.Http.Caching.Sqlite) namespace and `SqliteConnectionStringBuilder` in
-`Microsoft.Data.Sqlite`:
+[SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) keeps the entries in a SQLite database. Install `Meziantou.Framework.Http.Caching.Sqlite`; the store is in the [Meziantou.Framework.Http.Caching.Sqlite](cref:Meziantou.Framework.Http.Caching.Sqlite) namespace and `SqliteConnectionStringBuilder` in `Microsoft.Data.Sqlite`:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Caching.Tests/PersistenceProvidersTests.cs;region=HttpCaching_SqliteStore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -72,17 +64,13 @@ using var response = await httpClient.GetAsync("https://example.com/data");
 ```
 <!-- endref -->
 
-- The constructor takes a SQLite connection string. The store creates its table, `HttpCacheEntries`, on first use, and
-  every operation is written to the database as it happens.
-- The store keeps one connection open for its lifetime, and [Dispose](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore.Dispose) closes it. With `Pooling = false`, the other
-  connections are closed after each operation, so the database file is released when the store is disposed.
-- A shared in-memory database (`Mode = SqliteOpenMode.Memory` and `Cache = SqliteCacheMode.Shared`) works too: the
-  connection the store keeps open keeps the database alive until the store is disposed.
+- The constructor takes a SQLite connection string. The store creates its table, `HttpCacheEntries`, on first use, and every operation is written to the database as it happens.
+- The store keeps one connection open for its lifetime, and [Dispose](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore.Dispose) closes it. With `Pooling = false`, the other connections are closed after each operation, so the database file is released when the store is disposed.
+- A shared in-memory database (`Mode = SqliteOpenMode.Memory` and `Cache = SqliteCacheMode.Shared`) works too: the connection the store keeps open keeps the database alive until the store is disposed.
 
 ## Redis
 
-[RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the entries in Redis. Install `Meziantou.Framework.Http.Caching.Redis`; the store is in the
-[Meziantou.Framework.Http.Caching.Redis](cref:Meziantou.Framework.Http.Caching.Redis) namespace and takes an `IConnectionMultiplexer` from `StackExchange.Redis`:
+[RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the entries in Redis. Install `Meziantou.Framework.Http.Caching.Redis`; the store is in the [Meziantou.Framework.Http.Caching.Redis](cref:Meziantou.Framework.Http.Caching.Redis) namespace and takes an `IConnectionMultiplexer` from `StackExchange.Redis`:
 
 <!-- ref:../../../samples/Meziantou.Framework.Http.Samples/HttpCachingExamples.cs;region=HttpCaching_RedisStore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -100,15 +88,12 @@ await cacheStore.PruneObsoleteEntriesAsync();
 ```
 <!-- endref -->
 
-- Every key the store writes starts with `keyPrefix`, `Meziantou:HttpCache` by default. Use a different prefix for each
-  cache that shares a Redis database.
-- The store does not set an expiration on the keys it writes: Redis keeps the entries until a request replaces or
-  invalidates them, or until [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) removes them.
+- Every key the store writes starts with `keyPrefix`, `Meziantou:HttpCache` by default. Use a different prefix for each cache that shares a Redis database.
+- The store does not set an expiration on the keys it writes: Redis keeps the entries until a request replaces or invalidates them, or until [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) removes them.
 
 ## Bounding the size of a store
 
-A cache that receives many distinct URLs keeps growing. Pass a [HttpCacheStoreLimits](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits) to the constructor of a store to
-bound it:
+A cache that receives many distinct URLs keeps growing. Pass a [HttpCacheStoreLimits](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits) to the constructor of a store to bound it:
 
 <!-- ref:../../../samples/Meziantou.Framework.Http.Samples/HttpCachingExamples.cs;region=HttpCaching_BoundedStore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -130,49 +115,28 @@ using var response = await httpClient.GetAsync("https://example.com/data");
 | [MaximumEntryCount](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits.MaximumEntryCount) | The number of entries. Each variant of a response (see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md)) is an entry |
 | [MaximumTotalSize](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits.MaximumTotalSize) | The total size of the entries, in bytes |
 
-Both are `null`, no limit, by default, and you can set one or both. When a write exceeds a limit, the store evicts the
-least recently used entries until it is within its limits again:
+Both are `null`, no limit, by default, and you can set one or both. When a write exceeds a limit, the store evicts the least recently used entries until it is within its limits again:
 
 - Reading the entries of a URL and writing an entry make them the most recently used.
-- The size of an entry is the length of its serialized response: the status, the headers and the body. The metadata
-  of the entry, and what the store adds around it (indexes, JSON, keys), are not counted, so the store takes somewhat
-  more space than the limit.
-- An entry larger than [MaximumTotalSize](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits.MaximumTotalSize) is not kept. To skip reading such responses at all, set
-  [MaximumResponseSize](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.MaximumResponseSize) in [the options](09-Options.md#limit-the-size-of-the-stored-responses) too.
-- The limits are enforced when an entry is written, and by [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) for the in-memory store. A
-  database that already holds more entries, for instance one written with higher limits, is trimmed on the next write.
+- The size of an entry is the length of its serialized response: the status, the headers and the body. The metadata of the entry, and what the store adds around it (indexes, JSON, keys), are not counted, so the store takes somewhat more space than the limit.
+- An entry larger than [MaximumTotalSize](cref:Meziantou.Framework.Http.Caching.HttpCacheStoreLimits.MaximumTotalSize) is not kept. To skip reading such responses at all, set [MaximumResponseSize](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.MaximumResponseSize) in [the options](09-Options.md#limit-the-size-of-the-stored-responses) too.
+- The limits are enforced when an entry is written, and by [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) for the in-memory store. A database that already holds more entries, for instance one written with higher limits, is trimmed on the next write.
 
 Each store keeps the recency of its entries where it keeps the entries:
 
-- [InMemoryHttpCacheStore](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore) tracks them in memory. A bounded store takes a lock for each operation, where an
-  unbounded one takes none. The JSON file does not record the recency: [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) uses the entries in
-  the order of the file.
-- [SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) adds a `LastAccess` column to `HttpCacheEntries`, and keeps the number of entries and
-  their total size in a `HttpCacheStatistics` table, maintained by triggers. A database created by an earlier version is
-  upgraded on first use; its entries are the least recently used ones. A write and the evictions it causes are one
-  transaction, so the limits hold for every process that uses the database. A bounded store writes to the database
-  when it reads entries, to record their recency.
-- [RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the recency in a sorted set, `<keyPrefix>:recency`, and the sizes and the
-  statistics in two hashes, `<keyPrefix>:sizes` and `<keyPrefix>:statistics`, which Lua scripts update atomically.
-  With Redis Cluster, the keys of the store must be in one slot: use a key prefix with a hash tag, such as
-  `{MyApp}:HttpCache`. The entries written by an unbounded store are not counted.
+- [InMemoryHttpCacheStore](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore) tracks them in memory. A bounded store takes a lock for each operation, where an unbounded one takes none. The JSON file does not record the recency: [LoadFromFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.LoadFromFileAsync) uses the entries in the order of the file.
+- [SqliteHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Sqlite.SqliteHttpCacheStore) adds a `LastAccess` column to `HttpCacheEntries`, and keeps the number of entries and their total size in a `HttpCacheStatistics` table, maintained by triggers. A database created by an earlier version is upgraded on first use; its entries are the least recently used ones. A write and the evictions it causes are one transaction, so the limits hold for every process that uses the database. A bounded store writes to the database when it reads entries, to record their recency.
+- [RedisHttpCacheStore](cref:Meziantou.Framework.Http.Caching.Redis.RedisHttpCacheStore) keeps the recency in a sorted set, `<keyPrefix>:recency`, and the sizes and the statistics in two hashes, `<keyPrefix>:sizes` and `<keyPrefix>:statistics`, which Lua scripts update atomically. With Redis Cluster, the keys of the store must be in one slot: use a key prefix with a hash tag, such as `{MyApp}:HttpCache`. The entries written by an unbounded store are not counted.
 
 Give the same limits to every store that shares a SQLite database or a Redis key prefix.
 
 ## Removing obsolete entries
 
-A stale entry is still useful when the cache can revalidate it (it has an `ETag` or a `Last-Modified` date) or serve it
-on errors (`stale-if-error`, see [Serving stale responses on errors](07-StaleIfError.md)). An entry with none of them
-is obsolete once it is stale: the cache can never use it again.
+A stale entry is still useful when the cache can revalidate it (it has an `ETag` or a `Last-Modified` date) or serve it on errors (`stale-if-error`, see [Serving stale responses on errors](07-StaleIfError.md)). An entry with none of them is obsolete once it is stale: the cache can never use it again.
 
-The three stores have a [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) method that removes the obsolete entries, and keeps the fresh ones
-and the ones that can still be used. It compares the entries with the current time, `DateTimeOffset.UtcNow`; an
-overload takes the time to use instead, for instance the time of the [TimeProvider](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.TimeProvider) of
-[the options](09-Options.md#control-the-clock). Call it from time to time, or before saving an in-memory store.
+The three stores have a [PruneObsoleteEntriesAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.PruneObsoleteEntriesAsync) method that removes the obsolete entries, and keeps the fresh ones and the ones that can still be used. It compares the entries with the current time, `DateTimeOffset.UtcNow`; an overload takes the time to use instead, for instance the time of the [TimeProvider](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.TimeProvider) of [the options](09-Options.md#control-the-clock). Call it from time to time, or before saving an in-memory store.
 
-The stores do not prune on their own. To prune periodically, call it from a background task, for instance a loop over a
-`PeriodicTimer`, or a `BackgroundService` in an ASP.NET Core application. Pruning reads every entry of a SQLite or Redis
-store that has no index for it, so run it every few minutes or hours rather than after each request.
+The stores do not prune on their own. To prune periodically, call it from a background task, for instance a loop over a `PeriodicTimer`, or a `BackgroundService` in an ASP.NET Core application. Pruning reads every entry of a SQLite or Redis store that has no index for it, so run it every few minutes or hours rather than after each request.
 
 ## Write your own store
 
@@ -185,9 +149,7 @@ store that has no index for it, so run it every few minutes or hours rather than
 | `RemoveEntriesAsync(primaryKey, cancellationToken)` | Removes every entry stored under a key |
 | `PruneObsoleteEntriesAsync(cancellationToken)` | Removes the obsolete entries. Optional: the default implementation does nothing |
 
-A key identifies a request method and URL. Several entries can share a key: one per variant of the response, for
-instance one per `Accept-Language` when the response has `Vary: Accept-Language` (see
-[Vary and No-Vary-Search](05-VaryAndNoVarySearch.md)). This store keeps them in a dictionary:
+A key identifies a request method and URL. Several entries can share a key: one per variant of the response, for instance one per `Accept-Language` when the response has `Vary: Accept-Language` (see [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md)). This store keeps them in a dictionary:
 
 <!-- ref:../../../tests/Meziantou.Framework.Http.Caching.Tests/PersistenceProvidersTests.cs;region=HttpCaching_CustomStore;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -220,15 +182,10 @@ private sealed class DictionaryHttpCacheStore : IHttpCacheStore
 ```
 <!-- endref -->
 
-[HttpCachePersistenceEntry](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry) holds what the cache needs to use an entry without reading the response: the variant it
-answers, its dates, its directives and validators, and the serialized response. It also has helpers for a store:
+[HttpCachePersistenceEntry](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry) holds what the cache needs to use an entry without reading the response: the variant it answers, its dates, its directives and validators, and the serialized response. It also has helpers for a store:
 
-- `HasSameSecondaryKey(left, right)` tells whether two entries are the same variant, so [SetEntryAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.SetEntryAsync) knows which
-  entry to replace. [ComputeSecondaryKeyHash()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.ComputeSecondaryKeyHash) gives a stable hash of the variant, to use as a storage key.
-- `IsObsolete(now)` tells whether the entry can be removed, and [GetStaleTime()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.GetStaleTime) when it becomes stale, which a store can
-  index to prune without reading every entry. [IsUnusableWhenStale](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.IsUnusableWhenStale) tells whether it can be removed as soon as it is
-  stale.
+- `HasSameSecondaryKey(left, right)` tells whether two entries are the same variant, so [SetEntryAsync](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore.SetEntryAsync) knows which entry to replace. [ComputeSecondaryKeyHash()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.ComputeSecondaryKeyHash) gives a stable hash of the variant, to use as a storage key.
+- `IsObsolete(now)` tells whether the entry can be removed, and [GetStaleTime()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.GetStaleTime) when it becomes stale, which a store can index to prune without reading every entry. [IsUnusableWhenStale](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.IsUnusableWhenStale) tells whether it can be removed as soon as it is stale.
 - [Clone()](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.Clone) copies the entry, for a store that keeps the instances it receives and must not share them.
 
-A store can fail: the cache treats a failed lookup as a miss and skips a failed write, so the request still succeeds.
-See [Options](09-Options.md#observe-store-failures).
+A store can fail: the cache treats a failed lookup as a miss and skips a failed write, so the request still succeeds. See [Options](09-Options.md#observe-store-failures).

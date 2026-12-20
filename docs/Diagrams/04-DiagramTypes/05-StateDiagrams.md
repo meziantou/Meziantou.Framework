@@ -27,16 +27,11 @@ diagram.AddNote(review, "Two approvals are required");
 
 ## States
 
-The [Kind](cref:Meziantou.Framework.Diagrams.StateDiagramState.Kind) of a [StateDiagramState](cref:Meziantou.Framework.Diagrams.StateDiagramState)
-sets its shape: a rounded rectangle, a start (a filled circle) or an end (a filled circle in a ring), a choice (a small
-diamond), a fork or a join (a bar across the flow). A [StateNote](cref:Meziantou.Framework.Diagrams.StateNote) is drawn
-on the left or the right of its state.
+The [Kind](cref:Meziantou.Framework.Diagrams.StateDiagramState.Kind) of a [StateDiagramState](cref:Meziantou.Framework.Diagrams.StateDiagramState) sets its shape: a rounded rectangle, a start (a filled circle) or an end (a filled circle in a ring), a choice (a small diamond), a fork or a join (a bar across the flow). A [StateNote](cref:Meziantou.Framework.Diagrams.StateNote) is drawn on the left or the right of its state.
 
 ## Composite states
 
-A state with [Regions](cref:Meziantou.Framework.Diagrams.StateDiagramState.Regions) is a composite state: a frame with
-its name, around its states. [AddState](cref:Meziantou.Framework.Diagrams.StateDiagramState.AddState) adds a state to its
-last region. Several regions are concurrent parts, drawn side by side in dashed frames:
+A state with [Regions](cref:Meziantou.Framework.Diagrams.StateDiagramState.Regions) is a composite state: a frame with its name, around its states. [AddState](cref:Meziantou.Framework.Diagrams.StateDiagramState.AddState) adds a state to its last region. Several regions are concurrent parts, drawn side by side in dashed frames:
 
 <!-- ref:../../../tests/Meziantou.Framework.Diagrams.Tests/StateDiagramTests.cs;region=Diagrams_StateDiagramComposite;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -59,8 +54,7 @@ diagram.AddTransition(capsLockOn, capsLockOff, "press");
 
 ![A composite state with two concurrent regions](../images/StateDiagramComposite.svg)
 
-A composite state can have its own [Direction](cref:Meziantou.Framework.Diagrams.StateDiagramState.Direction), which
-applies when no transition crosses its border, as for the subgraphs of a flowchart.
+A composite state can have its own [Direction](cref:Meziantou.Framework.Diagrams.StateDiagramState.Direction), which applies when no transition crosses its border, as for the subgraphs of a flowchart.
 
 ## Mermaid syntax
 
@@ -77,8 +71,4 @@ var diagram = (StateDiagram)MermaidDocument.Parse("""
 ```
 <!-- endref -->
 
-`[*]` is the start state of the region when a transition leaves it, and its end state when a transition enters it; each
-region of a composite state has its own. The parser also reads the descriptions (`state "Description" as id`,
-`id : description`), the kinds (`state id <<choice>>`, `<<fork>>`, `<<join>>`), the composite states
-(`state id { ... }`, with `--` between concurrent regions), the notes (`note right of id : text`, or on several lines
-up to `end note`), `direction`, `classDef`, `class`, `:::class` and `style`.
+`[*]` is the start state of the region when a transition leaves it, and its end state when a transition enters it; each region of a composite state has its own. The parser also reads the descriptions (`state "Description" as id`, `id : description`), the kinds (`state id <<choice>>`, `<<fork>>`, `<<join>>`), the composite states (`state id { ... }`, with `--` between concurrent regions), the notes (`note right of id : text`, or on several lines up to `end note`), `direction`, `classDef`, `class`, `:::class` and `style`.

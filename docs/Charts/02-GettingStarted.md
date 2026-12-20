@@ -41,18 +41,11 @@ var svg = plot.ToSvg();
 
 ![A bar chart of the sales of four regions](images/BarChart.svg)
 
-The constructor of a mark takes the rows and its main channels: here, the region on x and the amount on y. A channel
-is a function of a row. The plot infers the rest: a band scale for the regions, a linear scale from zero for the
-amounts, the ticks, the margins and the axes.
+The constructor of a mark takes the rows and its main channels: here, the region on x and the amount on y. A channel is a function of a row. The plot infers the rest: a band scale for the regions, a linear scale from zero for the amounts, the ticks, the margins and the axes.
 
 ## Use the SVG
 
-[ToSvg](cref:Meziantou.Framework.Charts.Plot.ToSvg) returns the SVG document as a string.
-[WriteSvg](cref:Meziantou.Framework.Charts.Plot.WriteSvg) writes it to a `TextWriter` or to a `Stream`, in UTF-8. The
-document can be saved as a `.svg` file, served with the `image/svg+xml` content type, or written inline in an HTML
-page. When a page shows several charts, give each one its own
-[SvgRenderOptions.IdPrefix](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.IdPrefix), so the identifiers of their
-gradients and clip paths do not collide.
+[ToSvg](cref:Meziantou.Framework.Charts.Plot.ToSvg) returns the SVG document as a string. [WriteSvg](cref:Meziantou.Framework.Charts.Plot.WriteSvg) writes it to a `TextWriter` or to a `Stream`, in UTF-8. The document can be saved as a `.svg` file, served with the `image/svg+xml` content type, or written inline in an HTML page. When a page shows several charts, give each one its own [SvgRenderOptions.IdPrefix](cref:Meziantou.Framework.VectorGraphics.SvgRenderOptions.IdPrefix), so the identifiers of their gradients and clip paths do not collide.
 
 To get an image instead, see [Image rendering](07-ImageRendering.md).
 

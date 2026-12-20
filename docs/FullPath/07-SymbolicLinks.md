@@ -34,8 +34,7 @@ Assert.Equal(canonicalFile, canonicalLink);
 ## Detect a link and read its target
 
 - [IsSymbolicLink](cref:Meziantou.Framework.FullPath.IsSymbolicLink) tells whether the path is a symbolic link. It is `false` for the empty path.
-- [TryGetSymbolicLinkTarget](cref:Meziantou.Framework.FullPath.TryGetSymbolicLinkTarget) returns the target of the link, as a [FullPath](cref:Meziantou.Framework.FullPath). A relative target is resolved against the
-  folder of the link. The method returns `false` when the path is not a symbolic link.
+- [TryGetSymbolicLinkTarget](cref:Meziantou.Framework.FullPath.TryGetSymbolicLinkTarget) returns the target of the link, as a [FullPath](cref:Meziantou.Framework.FullPath). A relative target is resolved against the folder of the link. The method returns `false` when the path is not a symbolic link.
 
 The [SymbolicLinkResolutionMode](cref:Meziantou.Framework.SymbolicLinkResolutionMode) parameter chooses how far to follow the links:
 
@@ -45,15 +44,10 @@ The [SymbolicLinkResolutionMode](cref:Meziantou.Framework.SymbolicLinkResolution
 | [FinalTarget](cref:Meziantou.Framework.SymbolicLinkResolutionMode.FinalTarget) | The first target that is not a link |
 | [AllSymbolicLinks](cref:Meziantou.Framework.SymbolicLinkResolutionMode.AllSymbolicLinks) | The path with the links of every segment resolved, including the parent folders |
 
-[FinalTarget](cref:Meziantou.Framework.SymbolicLinkResolutionMode.FinalTarget) and [AllSymbolicLinks](cref:Meziantou.Framework.SymbolicLinkResolutionMode.AllSymbolicLinks) throw an `IOException` after 40 links, which usually means that the links form a
-cycle.
+[FinalTarget](cref:Meziantou.Framework.SymbolicLinkResolutionMode.FinalTarget) and [AllSymbolicLinks](cref:Meziantou.Framework.SymbolicLinkResolutionMode.AllSymbolicLinks) throw an `IOException` after 40 links, which usually means that the links form a cycle.
 
 ## The canonical path
 
-[TryGetCanonicalPath](cref:Meziantou.Framework.FullPath.TryGetCanonicalPath) returns the final path of an existing file or folder: the operating system resolves the symbolic
-links and the reparse points of every segment. It returns `false` when the path does not exist or cannot be resolved.
+[TryGetCanonicalPath](cref:Meziantou.Framework.FullPath.TryGetCanonicalPath) returns the final path of an existing file or folder: the operating system resolves the symbolic links and the reparse points of every segment. It returns `false` when the path does not exist or cannot be resolved.
 
-A link and its target have the same canonical path. Compare canonical paths when links matter, for instance
-to check that a path [stays inside a folder](05-ComparingPaths.md#keep-a-path-inside-a-folder) even through a link.
-The temporary folder itself can be under a link, as on macOS, where `/var` is a link to `/private/var`: the canonical
-path of a file can differ from the path you created it with.
+A link and its target have the same canonical path. Compare canonical paths when links matter, for instance to check that a path [stays inside a folder](05-ComparingPaths.md#keep-a-path-inside-a-folder) even through a link. The temporary folder itself can be under a link, as on macOS, where `/var` is a link to `/private/var`: the canonical path of a file can differ from the path you created it with.

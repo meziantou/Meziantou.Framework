@@ -3,10 +3,7 @@ title: Process animated images
 description: Resize and edit GIF, APNG and WebP animations, change their speed or loop count, extract a frame, choose a GIF palette.
 ---
 
-An animated GIF, APNG or WebP file loads as one [Image](cref:Meziantou.Framework.Imaging.Image) whose [Frames](cref:Meziantou.Framework.Imaging.Image.Frames) are the full pictures that a viewer shows, each
-with its exact duration. You never deal with the partial rectangles and the disposal methods that the files store: edit
-the frames as complete pictures, and the encoder computes what to store. See
-[Images, frames and animations](../04-Concepts/02-ImagesFramesAndAnimations.md) for the model.
+An animated GIF, APNG or WebP file loads as one [Image](cref:Meziantou.Framework.Imaging.Image) whose [Frames](cref:Meziantou.Framework.Imaging.Image.Frames) are the full pictures that a viewer shows, each with its exact duration. You never deal with the partial rectangles and the disposal methods that the files store: edit the frames as complete pictures, and the encoder computes what to store. See [Images, frames and animations](../04-Concepts/02-ImagesFramesAndAnimations.md) for the model.
 
 ## Resize an animation
 
@@ -25,19 +22,13 @@ public static void ResizeAnimation(string inputPath, string outputPath)
 ```
 <!-- endref -->
 
-- Crop, resize, rotate, flip, blur, color adjustments and drawing change every frame, and the poster frame of an APNG
-  file. A geometry change (crop, resize, rotation) is all or nothing: when it fails, no frame has changed.
-- [Save](cref:Meziantou.Framework.Imaging.Image.Save) writes the frames, their durations and the loop count. The output format must store animations: GIF, PNG
-  (APNG), WebP, AVIF, HEIC or JPEG XL. A JPEG output throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) instead of keeping the
-  first frame silently.
-- To change one frame only, use the frame overloads of the pixel operations, such as `Frames[i].Draw`. See
-  [Drawing on animations](../07-Drawing/07-DrawingOnAnimations.md).
+- Crop, resize, rotate, flip, blur, color adjustments and drawing change every frame, and the poster frame of an APNG file. A geometry change (crop, resize, rotation) is all or nothing: when it fails, no frame has changed.
+- [Save](cref:Meziantou.Framework.Imaging.Image.Save) writes the frames, their durations and the loop count. The output format must store animations: GIF, PNG (APNG), WebP, AVIF, HEIC or JPEG XL. A JPEG output throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) instead of keeping the first frame silently.
+- To change one frame only, use the frame overloads of the pixel operations, such as `Frames[i].Draw`. See [Drawing on animations](../07-Drawing/07-DrawingOnAnimations.md).
 
 ## Change the speed and the loop count
 
-`Frames[i].Metadata.Duration` is a [FrameDuration](cref:Meziantou.Framework.Imaging.FrameDuration): an exact fraction of a second, never rounded on load.
-`Animation.TotalPlays` is the number of times the animation plays, the first play included, or `null` for an infinite
-loop:
+`Frames[i].Metadata.Duration` is a [FrameDuration](cref:Meziantou.Framework.Imaging.FrameDuration): an exact fraction of a second, never rounded on load. `Animation.TotalPlays` is the number of times the animation plays, the first play included, or `null` for an infinite loop:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/GuideExamples.cs;region=Imaging_ChangeAnimationSpeed;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,8 +51,7 @@ public static void PlayTwiceAsFast(string inputPath, string outputPath)
 ```
 <!-- endref -->
 
-Each format stores durations with its own precision, and the encoder says what to do with a duration it cannot store
-exactly (`DurationRounding`):
+Each format stores durations with its own precision, and the encoder says what to do with a duration it cannot store exactly (`DurationRounding`):
 
 | Format | Durations | Default rounding |
 | --- | --- | --- |
@@ -69,14 +59,11 @@ exactly (`DurationRounding`):
 | APNG | A fraction with a 16-bit numerator and denominator | Exact, or [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) ([RequireExact](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RequireExact)) |
 | WebP | Milliseconds | To the nearest millisecond ([RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest)) |
 
-A GIF file stores the number of repetitions after the first play: a file that loops 2 times plays 3 times, and
-[TotalPlays](cref:Meziantou.Framework.Imaging.Metadata.AnimationMetadata.TotalPlays) is 3. The library converts both ways. Zero durations are kept as they are: the minimum delays that some
-players apply are not imitated.
+A GIF file stores the number of repetitions after the first play: a file that loops 2 times plays 3 times, and [TotalPlays](cref:Meziantou.Framework.Imaging.Metadata.AnimationMetadata.TotalPlays) is 3. The library converts both ways. Zero durations are kept as they are: the minimum delays that some players apply are not imitated.
 
 ## Build an animation
 
-[AppendFrame](cref:Meziantou.Framework.Imaging.Image.AppendFrame) adds a frame. A still image that gets a second frame becomes an animation, with default settings (an
-infinite loop):
+[AppendFrame](cref:Meziantou.Framework.Imaging.Image.AppendFrame) adds a frame. A still image that gets a second frame becomes an animation, with default settings (an infinite loop):
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_BuildAnimation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -103,13 +90,11 @@ public static void BuildAnimation(string apngPath, string gifPath)
 ```
 <!-- endref -->
 
-[InsertFrame](cref:Meziantou.Framework.Imaging.Image.InsertFrame), [RemoveFrame](cref:Meziantou.Framework.Imaging.Image.RemoveFrame) and [MoveFrame](cref:Meziantou.Framework.Imaging.Image.MoveFrame) edit the list of frames. A frame added from another image must have the
-same size and pixel format: frames are never resized or converted implicitly.
+[InsertFrame](cref:Meziantou.Framework.Imaging.Image.InsertFrame), [RemoveFrame](cref:Meziantou.Framework.Imaging.Image.RemoveFrame) and [MoveFrame](cref:Meziantou.Framework.Imaging.Image.MoveFrame) edit the list of frames. A frame added from another image must have the same size and pixel format: frames are never resized or converted implicitly.
 
 ## Save or extract a frame
 
-`Frames[index].Save` saves one frame as a still image, with the metadata of the image but without the animation
-settings, and without copying its pixels:
+`Frames[index].Save` saves one frame as a still image, with the metadata of the image but without the animation settings, and without copying its pixels:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ExportJpegFrame;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -129,8 +114,7 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
 ```
 <!-- endref -->
 
-When you need the first frame only, decode only that frame: `ImageDecodeOptions.FrameLimit = 1` stops reading the file
-after it.
+When you need the first frame only, decode only that frame: `ImageDecodeOptions.FrameLimit = 1` stops reading the file after it.
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/PerformanceExamples.cs;region=Imaging_FirstFramePreview;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -149,9 +133,7 @@ public static void SavePreview(string animationPath, string previewPath)
 
 ## Choose the palette of a GIF
 
-A GIF frame holds at most 256 colors. The encoder keeps the colors of a frame that fits, and otherwise computes a palette
-for each frame. A palette per frame can make the colors of a smooth area change from one frame to the next; a palette
-shared by every frame avoids it:
+A GIF frame holds at most 256 colors. The encoder keeps the colors of a frame that fits, and otherwise computes a palette for each frame. A palette per frame can make the colors of a smooth area change from one frame to the next; a palette shared by every frame avoids it:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SharedPalette;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -186,13 +168,8 @@ The settings of [GifEncoder](cref:Meziantou.Framework.Imaging.Formats.GifEncoder
 | [AlphaMode](cref:Meziantou.Framework.Imaging.Formats.GifEncoder.AlphaMode) | [Threshold](cref:Meziantou.Framework.Imaging.Formats.GifAlphaMode.Threshold) (default): pixels whose alpha is below [AlphaThreshold](cref:Meziantou.Framework.Imaging.Formats.GifEncoder.AlphaThreshold) (128) become transparent, the others opaque. [Flatten](cref:Meziantou.Framework.Imaging.Formats.GifAlphaMode.Flatten): blended on the opaque [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.GifEncoder.BackgroundColor) |
 | [DurationRounding](cref:Meziantou.Framework.Imaging.Formats.GifEncoder.DurationRounding) | [RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest) hundredth (default) or [RequireExact](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RequireExact) |
 
-GIF stores no partial transparency and no 16-bit samples: choosing GIF is the opt-in to these losses. To keep every
-color and soft edges, save the animation as APNG or WebP instead. See [GIF](../10-Formats/03-Gif.md) and
-[Color reduction](../06-Processing/08-ColorReduction.md).
+GIF stores no partial transparency and no 16-bit samples: choosing GIF is the opt-in to these losses. To keep every color and soft edges, save the animation as APNG or WebP instead. See [GIF](../10-Formats/03-Gif.md) and [Color reduction](../06-Processing/08-ColorReduction.md).
 
 ## Long animations
 
-[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) decodes every frame into memory. To process an animation of thousands of frames, or one larger than the
-default limit of 1,000 frames, read and write it one frame at a time: see
-[Streaming readers and writers](../05-LoadingAndSaving/05-StreamingReadersAndWriters.md) and
-[Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
+[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) decodes every frame into memory. To process an animation of thousands of frames, or one larger than the default limit of 1,000 frames, read and write it one frame at a time: see [Streaming readers and writers](../05-LoadingAndSaving/05-StreamingReadersAndWriters.md) and [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).

@@ -3,8 +3,7 @@ title: TGA
 description: Read and write Truevision TGA files, uncompressed or run-length, and detect a format without a signature.
 ---
 
-TGA (Truevision TGA) is a simple format of asset pipelines and game tools. [TgaEncoder](cref:Meziantou.Framework.Imaging.Formats.TgaEncoder) writes true-color and grayscale
-images, uncompressed or run-length encoded, without loss for 8-bit pixels.
+TGA (Truevision TGA) is a simple format of asset pipelines and game tools. [TgaEncoder](cref:Meziantou.Framework.Imaging.Formats.TgaEncoder) writes true-color and grayscale images, uncompressed or run-length encoded, without loss for 8-bit pixels.
 
 ## What is read and written
 
@@ -15,8 +14,7 @@ images, uncompressed or run-length encoded, without loss for 8-bit pixels.
 | Alpha | Straight alpha, as the image descriptor declares it | Straight alpha for pixel formats with alpha |
 | Metadata | None | None |
 
-Gray pixel formats are written as 8-bit grayscale, pixel formats with alpha as 32-bit BGRA and the others as 24-bit
-BGR. Color-mapped and 15/16-bit files are read, never written.
+Gray pixel formats are written as 8-bit grayscale, pixel formats with alpha as 32-bit BGRA and the others as 24-bit BGR. Color-mapped and 15/16-bit files are read, never written.
 
 ## Save a TGA file
 
@@ -52,20 +50,14 @@ The `.tga`, `.icb`, `.vda` and `.vst` extensions select [TgaEncoder](cref:Mezian
 
 ## TGA has no signature
 
-Every other format starts with a signature; a TGA file is recognized from a plausible 18-byte header, and only after
-every other format. [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) therefore needs [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes, as in the
-example above.
+Every other format starts with a signature; a TGA file is recognized from a plausible 18-byte header, and only after every other format. [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) therefore needs [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes, as in the example above.
 
 ## Pitfalls
 
 - TGA stores one frame: save one frame of an animation with `image.Frames[i].Save`.
-- TGA stores no metadata: an ICC profile, EXIF, XMP, an orientation, a resolution or text entries follow
-  [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
+- TGA stores no metadata: an ICC profile, EXIF, XMP, an orientation, a resolution or text entries follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
 - A side is at most 65,535 pixels.
-- The optional TGA 2.0 footer is at the end of the file, so the decoder reads a stream to its end: nothing can follow a
-  TGA file on the same stream.
-- A file without a footer is a TGA 1.0 file, whose trailing bytes mean nothing: a file cut after its pixel data is a
-  valid file, so truncation is only detected inside the pixel data.
+- The optional TGA 2.0 footer is at the end of the file, so the decoder reads a stream to its end: nothing can follow a TGA file on the same stream.
+- A file without a footer is a TGA 1.0 file, whose trailing bytes mean nothing: a file cut after its pixel data is a valid file, so truncation is only detected inside the pixel data.
 - Premultiplied alpha, which the extension area can declare, is rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
-- A 16-bit grayscale file is read as an 8-bit gray sample and an attribute byte (gray and alpha when the descriptor
-  declares 8 alpha bits), never as a 16-bit luminance.
+- A 16-bit grayscale file is read as an 8-bit gray sample and an attribute byte (gray and alpha when the descriptor declares 8 alpha bits), never as a 16-bit luminance.

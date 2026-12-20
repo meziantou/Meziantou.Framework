@@ -9,8 +9,7 @@ Add the `Meziantou.Framework.DependencyScanning` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.DependencyScanning" />
 
-The examples of this documentation omit the `using` directives: they need
-`using Meziantou.Framework.DependencyScanning;`.
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.DependencyScanning;`.
 
 ## Scan a folder
 
@@ -39,12 +38,9 @@ Assert.Equal(
 ```
 <!-- endref -->
 
-- `options: null` uses the default options: every built-in scanner, every subfolder, and 16 files scanned in parallel.
-  See [Configuring the scan](04-ConfiguringTheScan.md).
-- The result is a collection of [Dependency](cref:Meziantou.Framework.DependencyScanning.Dependency). [Type](cref:Meziantou.Framework.DependencyScanning.Dependency.Type) says what the dependency is, such as [DependencyType.NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet), and
-  [Name](cref:Meziantou.Framework.DependencyScanning.Dependency.Name) and [Version](cref:Meziantou.Framework.DependencyScanning.Dependency.Version) are the values written in the file.
-- The order of the result is not specified, as files are scanned in parallel. Sort the dependencies when the order
-  matters.
+- `options: null` uses the default options: every built-in scanner, every subfolder, and 16 files scanned in parallel. See [Configuring the scan](04-ConfiguringTheScan.md).
+- The result is a collection of [Dependency](cref:Meziantou.Framework.DependencyScanning.Dependency). [Type](cref:Meziantou.Framework.DependencyScanning.Dependency.Type) says what the dependency is, such as [DependencyType.NuGet](cref:Meziantou.Framework.DependencyScanning.DependencyType.NuGet), and [Name](cref:Meziantou.Framework.DependencyScanning.Dependency.Name) and [Version](cref:Meziantou.Framework.DependencyScanning.Dependency.Version) are the values written in the file.
+- The order of the result is not specified, as files are scanned in parallel. Sort the dependencies when the order matters.
 - The project SDK, `Microsoft.NET.Sdk`, is not reported: it has no version in the file.
 
 ## Print the dependencies

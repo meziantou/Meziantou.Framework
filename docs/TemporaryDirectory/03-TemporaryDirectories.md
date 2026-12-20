@@ -5,8 +5,7 @@ description: Create files and folders in a temporary folder, keep paths inside i
 
 ## Create files and folders
 
-[TemporaryDirectory](cref:Meziantou.Framework.TemporaryDirectory) creates files and folders from paths relative to the temporary folder, and returns their
-[FullPath](cref:Meziantou.Framework.FullPath):
+[TemporaryDirectory](cref:Meziantou.Framework.TemporaryDirectory) creates files and folders from paths relative to the temporary folder, and returns their [FullPath](cref:Meziantou.Framework.FullPath):
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryDirectory_Files;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -37,10 +36,8 @@ Assert.False(File.Exists(report));
 | `GetFullPath(relativePath)` | Returns the path, without creating anything |
 | `/` operator | The same as [GetFullPath](cref:Meziantou.Framework.TemporaryDirectory.GetFullPath) |
 
-- A relative path can contain several segments, separated by `/` or by the separator of the platform. The methods that
-  create a file or a folder create the missing parent folders.
-- [CreateTextFile](cref:Meziantou.Framework.TemporaryDirectory.CreateTextFile) and [CreateTextFileAsync](cref:Meziantou.Framework.TemporaryDirectory.CreateTextFileAsync) write the text as `File.WriteAllText` does, in UTF-8 without a byte order
-  mark.
+- A relative path can contain several segments, separated by `/` or by the separator of the platform. The methods that create a file or a folder create the missing parent folders.
+- [CreateTextFile](cref:Meziantou.Framework.TemporaryDirectory.CreateTextFile) and [CreateTextFileAsync](cref:Meziantou.Framework.TemporaryDirectory.CreateTextFileAsync) write the text as `File.WriteAllText` does, in UTF-8 without a byte order mark.
 
 Asynchronous code can write files and dispose the folder asynchronously:
 
@@ -56,8 +53,7 @@ Assert.Equal("Hello", await File.ReadAllTextAsync(path));
 
 ## Paths stay inside the folder
 
-Every method checks that the path resolves inside the temporary folder: a path with `..` segments that leave it, or a
-rooted path, throws an `ArgumentException`. A path that comes from test data cannot write outside the folder by mistake:
+Every method checks that the path resolves inside the temporary folder: a path with `..` segments that leave it, or a rooted path, throws an `ArgumentException`. A path that comes from test data cannot write outside the folder by mistake:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryDirectory_StayInside;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -77,8 +73,7 @@ Assert.Throws<ArgumentException>(() => directory / rootedPath);
 
 ## Pass the folder to other APIs
 
-[TemporaryDirectory](cref:Meziantou.Framework.TemporaryDirectory) converts implicitly to `string`, to [FullPath](cref:Meziantou.Framework.FullPath) and to `DirectoryInfo`, so you can pass the
-instance itself where an API expects a folder:
+[TemporaryDirectory](cref:Meziantou.Framework.TemporaryDirectory) converts implicitly to `string`, to [FullPath](cref:Meziantou.Framework.FullPath) and to `DirectoryInfo`, so you can pass the instance itself where an API expects a folder:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryDirectory_Conversions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -97,13 +92,11 @@ Assert.Equal(directory.FullPath.Value, info.FullName);
 ```
 <!-- endref -->
 
-The [FullPath](cref:Meziantou.Framework.FullPath) property gives the path explicitly. It stays readable after the instance is disposed, although the folder
-no longer exists. See [FullPath](../FullPath/01-Introduction.md) to combine, compare and inspect the paths.
+The [FullPath](cref:Meziantou.Framework.FullPath) property gives the path explicitly. It stays readable after the instance is disposed, although the folder no longer exists. See [FullPath](../FullPath/01-Introduction.md) to combine, compare and inspect the paths.
 
 ## Choose where the folder is created
 
-By default, [TemporaryDirectory.Create](cref:Meziantou.Framework.TemporaryDirectory.Create) creates the folder in a `MezTD` folder of the temporary folder of the user
-(`Path.GetTempPath()`). Pass another folder to create it there instead:
+By default, [TemporaryDirectory.Create](cref:Meziantou.Framework.TemporaryDirectory.Create) creates the folder in a `MezTD` folder of the temporary folder of the user (`Path.GetTempPath()`). Pass another folder to create it there instead:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryDirectory_RootDirectory;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -117,28 +110,19 @@ Assert.Equal(root, directory.FullPath.Parent);
 
 - The root folder is created if it does not exist. It is not deleted: only the unique folder created in it is.
 - The name of the unique folder is the UTC date and time (`yyyyMMdd_HHmmss`), an underscore and a GUID.
-- On Linux and macOS, only the current user can access the root folder. The root folder must be a folder of the
-  current user: [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException` when it belongs to another user, or when it is a
-  symbolic link, even one that points to a folder of the current user, and an `IOException` when it is a file. When the
-  root folder belongs to the current user and other users can access it, its permissions are tightened.
+- On Linux and macOS, only the current user can access the root folder. The root folder must be a folder of the current user: [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException` when it belongs to another user, or when it is a symbolic link, even one that points to a folder of the current user, and an `IOException` when it is a file. When the root folder belongs to the current user and other users can access it, its permissions are tightened.
 
 ### The shared root folder on Linux
 
-When the `TMPDIR` environment variable is not set, the temporary folder of every user of a Linux machine is `/tmp`, so
-the default root folder, `/tmp/MezTD`, is shared. Another user could create it first, as a folder of their own or as a
-symbolic link, to read or replace your temporary files. [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) never uses such a root folder:
+When the `TMPDIR` environment variable is not set, the temporary folder of every user of a Linux machine is `/tmp`, so the default root folder, `/tmp/MezTD`, is shared. Another user could create it first, as a folder of their own or as a symbolic link, to read or replace your temporary files. [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) never uses such a root folder:
 
 - It reads the root folder without following a symbolic link, and uses it only when it is a folder of the current user.
-- It creates a missing root folder, then checks it again: a folder that another user created in the meantime is
-  rejected.
+- It creates a missing root folder, then checks it again: a folder that another user created in the meantime is rejected.
 - It never changes the permissions of the target of a symbolic link.
 
-When another user created `/tmp/MezTD` first, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException`. Set `TMPDIR` to a folder of
-your own, or pass a root folder of your own. On macOS, `TMPDIR` is usually a folder of the current user.
+When another user created `/tmp/MezTD` first, [Create](cref:Meziantou.Framework.TemporaryDirectory.Create) throws an `UnauthorizedAccessException`. Set `TMPDIR` to a folder of your own, or pass a root folder of your own. On macOS, `TMPDIR` is usually a folder of the current user.
 
-The owner of the root folder is read with `statx` on Linux and `lstat` on macOS. With an older C library that has no
-`statx` function, the owner is not known: symbolic links are still rejected, and a root folder that other users can
-access is accepted only when the current user can tighten its permissions.
+The owner of the root folder is read with `statx` on Linux and `lstat` on macOS. With an older C library that has no `statx` function, the owner is not known: symbolic links are still rejected, and a root folder that other users can access is accepted only when the current user can tighten its permissions.
 
 ## Deletion
 
@@ -146,13 +130,10 @@ Disposing the instance ([Dispose](cref:Meziantou.Framework.TemporaryDirectory.Di
 
 - Read-only files are deleted: their read-only attribute is removed first.
 - A file that another process holds open is retried a few times, a short time apart, before the error is reported.
-- A symbolic link in the folder is deleted as a link: the file or folder it points to is not deleted, and its permissions
-  are not changed.
-- Disposing an instance twice does nothing. A folder created again at the same path, after the first disposal, is not
-  deleted.
+- A symbolic link in the folder is deleted as a link: the file or folder it points to is not deleted, and its permissions are not changed.
+- Disposing an instance twice does nothing. A folder created again at the same path, after the first disposal, is not deleted.
 - After disposal, the methods that create or compute a path throw an `ObjectDisposedException`.
 
 ## Windows Explorer
 
-On Windows, [OpenInExplorer](cref:Meziantou.Framework.TemporaryDirectory.OpenInExplorer) opens the folder in Windows Explorer, which helps to look at the files while debugging a
-test.
+On Windows, [OpenInExplorer](cref:Meziantou.Framework.TemporaryDirectory.OpenInExplorer) opens the folder in Windows Explorer, which helps to look at the files while debugging a test.

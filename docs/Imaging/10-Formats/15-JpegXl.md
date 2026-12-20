@@ -3,13 +3,9 @@ title: JPEG XL
 description: Read and write JPEG XL images, animations and layers, lossless or lossy, progressive files, and recompress JPEG files without loss.
 ---
 
-JPEG XL stores lossless and lossy images and animations, with integer or floating-point samples. The library reads every JPEG XL file
-that does not use the features listed in [Limitations](../12-Limitations.md), and [JpegXlEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder) writes lossless files
-by default. [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) stores a JPEG file in a smaller JPEG XL file without any loss, and rebuilds it.
+JPEG XL stores lossless and lossy images and animations, with integer or floating-point samples. The library reads every JPEG XL file that does not use the features listed in [Limitations](../12-Limitations.md), and [JpegXlEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder) writes lossless files by default. [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) stores a JPEG file in a smaller JPEG XL file without any loss, and rebuilds it.
 
-Interoperability does not imply encoder parity with libjxl: the managed encoder makes its own coding decisions.
-There is no general guarantee of comparable file size, encoding speed or perceptual quality, and equal quality/effort
-numbers do not establish a matched comparison. Measure representative images at matched decoded quality for lossy output.
+Interoperability does not imply encoder parity with libjxl: the managed encoder makes its own coding decisions. There is no general guarantee of comparable file size, encoding speed or perceptual quality, and equal quality/effort numbers do not establish a matched comparison. Measure representative images at matched decoded quality for lossy output.
 
 ## What is read and written
 
@@ -23,32 +19,19 @@ numbers do not establish a matched comparison. Measure representative images at 
 | Metadata | ICC profile, EXIF, XMP, enumerated color encodings, orientation, the peak luminance of PQ images | The same |
 | Reduced size | 1/8 of the size, for a still lossy image without alpha | - |
 
-8-bit files load as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) or [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32); files of up to 16 bits as [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64). The orientation of the
-image header is reported in `Metadata.Orientation`, never applied.
+8-bit files load as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) or [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32); files of up to 16 bits as [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64). The orientation of the image header is reported in `Metadata.Orientation`, never applied.
 
-The pixels of the library have straight alpha: the colors of a file with premultiplied alpha are divided by it when the
-file is loaded. A fully transparent pixel becomes transparent black, unless the samples are floating-point numbers: it then
-keeps its color, which is the light it emits. The encoder writes straight alpha.
+The pixels of the library have straight alpha: the colors of a file with premultiplied alpha are divided by it when the file is loaded. A fully transparent pixel becomes transparent black, unless the samples are floating-point numbers: it then keeps its color, which is the light it emits. The encoder writes straight alpha.
 
-A PQ file can state the luminance of its brightest pixel (its intensity target). It is reported as the maximum of
-[ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.ContentLightLevel), which
-[tone mapping](../09-Color/03-ColorManagement.md) uses, and written back by the encoder.
+A PQ file can state the luminance of its brightest pixel (its intensity target). It is reported as the maximum of [ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.ContentLightLevel), which [tone mapping](../09-Color/03-ColorManagement.md) uses, and written back by the encoder.
 
 ## Read floating-point and CMYK files
 
-JPEG XL also stores the samples of high dynamic range and print workflows. They load without losing anything, or not at
-all:
+JPEG XL also stores the samples of high dynamic range and print workflows. They load without losing anything, or not at all:
 
-- Floating-point samples load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) when every sample is a half-precision number, otherwise as
-  [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat); a gray image loads as [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or
-  [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat). Values above 1 (highlights) and below 0 are kept, in the color encoding the file declares
-  (often linear sRGB): nothing is clamped or tone mapped.
-- Integer samples of 17 to 24 bits load as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) ([GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) for a gray image): each sample divided by the largest value, which gives the
-  sample back when multiplied by it. Integers of more than 24 bits do not fit a single-precision number and throw an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
-- A CMYK file (cyan, magenta and yellow in the color channels, black in an extra channel) loads only with
-  [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion): its inks are converted from its CMYK profile to RGB, its layers composited first,
-  and the alpha channel is kept. [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reports [ImageColorModel.Cmyk](cref:Meziantou.Framework.Imaging.ImageColorModel.Cmyk). See [Color management](../09-Color/03-ColorManagement.md).
+- Floating-point samples load as [RgbaHalf](cref:Meziantou.Framework.Imaging.RgbaHalf) when every sample is a half-precision number, otherwise as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat); a gray image loads as [GrayHalf](cref:Meziantou.Framework.Imaging.GrayHalf), [LaHalf](cref:Meziantou.Framework.Imaging.LaHalf), [GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat). Values above 1 (highlights) and below 0 are kept, in the color encoding the file declares (often linear sRGB): nothing is clamped or tone mapped.
+- Integer samples of 17 to 24 bits load as [RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat) ([GrayFloat](cref:Meziantou.Framework.Imaging.GrayFloat) or [LaFloat](cref:Meziantou.Framework.Imaging.LaFloat) for a gray image): each sample divided by the largest value, which gives the sample back when multiplied by it. Integers of more than 24 bits do not fit a single-precision number and throw an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+- A CMYK file (cyan, magenta and yellow in the color channels, black in an extra channel) loads only with [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion): its inks are converted from its CMYK profile to RGB, its layers composited first, and the alpha channel is kept. [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reports [ImageColorModel.Cmyk](cref:Meziantou.Framework.Imaging.ImageColorModel.Cmyk). See [Color management](../09-Color/03-ColorManagement.md).
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_LoadJpegxl;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -67,9 +50,7 @@ public static string DescribeJpegXl(string path)
 ```
 <!-- endref -->
 
-Layers (frames without duration) are composited with the frames they belong to, with the blend modes and the
-reference frames of the file: an image holds what a viewer shows. To read the layers themselves, see
-[Write and read layers](#write-and-read-layers).
+Layers (frames without duration) are composited with the frames they belong to, with the blend modes and the reference frames of the file: an image holds what a viewer shows. To read the layers themselves, see [Write and read layers](#write-and-read-layers).
 
 ## Save a JPEG XL file
 
@@ -101,16 +82,11 @@ public static string SaveJpegXl(string inputPath, string jxlPath, string lossyPa
 ```
 <!-- endref -->
 
-Lossless output keeps every sample, 16-bit samples and the colors of fully transparent pixels included. Lossy output
-keeps the alpha channel lossless. Unlike AVIF and HEIC, an animation does not need a seekable destination, and unlike
-WebP it is not kept in memory for a non-seekable one: frames are written as they come, whatever their number.
+Lossless output keeps every sample, 16-bit samples and the colors of fully transparent pixels included. Lossy output keeps the alpha channel lossless. Unlike AVIF and HEIC, an animation does not need a seekable destination, and unlike WebP it is not kept in memory for a non-seekable one: frames are written as they come, whatever their number.
 
 ## Write and read layers
 
-A still JPEG XL image can be made of layers, like a document of an image editor: each layer is an image of any size at a
-position on the canvas, combined with the layers below it, and has an optional name. Viewers show the image the layers
-make. [JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage) writes such a file and reads its layers
-back:
+A still JPEG XL image can be made of layers, like a document of an image editor: each layer is an image of any size at a position on the canvas, combined with the layers below it, and has an optional name. Viewers show the image the layers make. [JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage) writes such a file and reads its layers back:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/FormatExamples.cs;region=Imaging_JpegXlLayers;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -136,36 +112,16 @@ public static string SaveJpegXlLayers(string photoPath, string logoPath, string 
 ```
 <!-- endref -->
 
-- [AddLayer](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.AddLayer) copies the image; the layered image owns the
-  copies and disposes them. A layer may start at a negative offset or extend beyond the canvas: the part outside is not
-  shown.
-- [JpegXlBlendMode](cref:Meziantou.Framework.Imaging.JpegXlBlendMode) has the modes of the format:
-  [Replace](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Replace),
-  [Add](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Add),
-  [Blend](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Blend) (drawn over the layers below, weighted by its alpha),
-  [AlphaWeightedAdd](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.AlphaWeightedAdd) and
-  [Multiply](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Multiply). The color and alpha channels use the same mode.
-  Below the first layer, the canvas is transparent black.
-- [Save](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Save) takes the settings of a
-  [JpegXlEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder): lossless by default, lossy or progressive on
-  request. The layers must have the same pixel format, and
-  [Metadata](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Metadata) (the color profile, orientation, EXIF and XMP)
-  describes all of them: a layer labeled with other colors is rejected.
-- [Load](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Load) reads the layers of any still JPEG XL file whose frames
-  are layers, whatever wrote it; a file of one frame has one layer. Lossless layers come back exactly. An animation, or a
-  file whose frames are blended in a way a list of layers cannot describe (with another reference frame than the layers
-  below, or the alpha channel otherwise than the colors), or with premultiplied alpha, throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+- [AddLayer](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.AddLayer) copies the image; the layered image owns the copies and disposes them. A layer may start at a negative offset or extend beyond the canvas: the part outside is not shown.
+- [JpegXlBlendMode](cref:Meziantou.Framework.Imaging.JpegXlBlendMode) has the modes of the format: [Replace](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Replace), [Add](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Add), [Blend](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Blend) (drawn over the layers below, weighted by its alpha), [AlphaWeightedAdd](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.AlphaWeightedAdd) and [Multiply](cref:Meziantou.Framework.Imaging.JpegXlBlendMode.Multiply). The color and alpha channels use the same mode. Below the first layer, the canvas is transparent black.
+- [Save](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Save) takes the settings of a [JpegXlEncoder](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder): lossless by default, lossy or progressive on request. The layers must have the same pixel format, and [Metadata](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Metadata) (the color profile, orientation, EXIF and XMP) describes all of them: a layer labeled with other colors is rejected.
+- [Load](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Load) reads the layers of any still JPEG XL file whose frames are layers, whatever wrote it; a file of one frame has one layer. Lossless layers come back exactly. An animation, or a file whose frames are blended in a way a list of layers cannot describe (with another reference frame than the layers below, or the alpha channel otherwise than the colors), or with premultiplied alpha, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 
-The decoders blend the layers in floating point, so a 16-bit pixel of a blended layer can differ by one unit between two
-decoders. An [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) holds pages and icon sizes, never
-layers: its entries are not blended.
+The decoders blend the layers in floating point, so a 16-bit pixel of a blended layer can differ by one unit between two decoders. An [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) holds pages and icon sizes, never layers: its entries are not blended.
 
 ## Write smaller animations
 
-[OptimizeFrames](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder.OptimizeFrames) writes each frame after the first
-one as the rectangle that changes, drawn over the previous frame. Screen recordings and animations of small moving
-objects get much smaller; lossless frames still decode exactly:
+[OptimizeFrames](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder.OptimizeFrames) writes each frame after the first one as the rectangle that changes, drawn over the previous frame. Screen recordings and animations of small moving objects get much smaller; lossless frames still decode exactly:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/FormatExamples.cs;region=Imaging_JpegXlOptimizedAnimation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -193,21 +149,13 @@ public static long SaveOptimizedJpegXlAnimation(string animationPath, string jxl
 | [DurationRounding](cref:Meziantou.Framework.Imaging.Formats.JpegXlEncoder.DurationRounding) | [RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest) rounds durations to the nearest millisecond; [RequireExact](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RequireExact) throws | [RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest) |
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | What to do with metadata JPEG XL cannot store (text, resolution) | [Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict) |
 
-For lossless output, the effort sets how much the encoder learns about the image before coding it. On a 2048x1536
-photograph, on one thread of a desktop x64 processor: efforts 0 to 2 take about 80 ms, effort 3 about 340 ms, effort 5
-(the default) about 660 ms, effort 7 about 1.4 s and effort 9 about 2.5 s. The file of effort 3 is 23% smaller than the one
-of efforts 0 to 2, effort 5 is 3% smaller than effort 3, and effort 9 another 2%. Screenshots and graphics gain more from
-efforts 3 to 5, which code them with a palette of their colors and copy their repeated runs: a 2048x2048 screenshot is
-about half as large at effort 5 as at effort 4.
+For lossless output, the effort sets how much the encoder learns about the image before coding it. On a 2048x1536 photograph, on one thread of a desktop x64 processor: efforts 0 to 2 take about 80 ms, effort 3 about 340 ms, effort 5 (the default) about 660 ms, effort 7 about 1.4 s and effort 9 about 2.5 s. The file of effort 3 is 23% smaller than the one of efforts 0 to 2, effort 5 is 3% smaller than effort 3, and effort 9 another 2%. Screenshots and graphics gain more from efforts 3 to 5, which code them with a palette of their colors and copy their repeated runs: a 2048x2048 screenshot is about half as large at effort 5 as at effort 4.
 
-For lossy output, from effort 3 the encoder also learns how to code the low-frequency image and the description of the
-blocks, as it does for lossless output. On 1024x1024 photographs this makes the files 4% smaller at the same quality (7%
-at quality 30, 2% at quality 90), and 1% on 356x356 ones, for about 15% more encoding time (25% on the small images).
+For lossy output, from effort 3 the encoder also learns how to code the low-frequency image and the description of the blocks, as it does for lossless output. On 1024x1024 photographs this makes the files 4% smaller at the same quality (7% at quality 30, 2% at quality 90), and 1% on 356x356 ones, for about 15% more encoding time (25% on the small images).
 
 ## Show an image while it downloads
 
-[ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto) renders a frame from the bytes received so far: coarse at first, then finer, then the frame
-itself. A file that is not progressive, or another format, gives the frame at once:
+[ReadFrameRefinementInto](cref:Meziantou.Framework.Imaging.ImageReader{TPixel}.ReadFrameRefinementInto) renders a frame from the bytes received so far: coarse at first, then finer, then the frame itself. A file that is not progressive, or another format, gives the frame at once:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_ProgressiveRead;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -233,32 +181,23 @@ public static int ShowWhileReading(Stream input, Action<Image<Rgba32>, FrameRefi
 ```
 <!-- endref -->
 
-When the input ends early, the last rendering shows the complete sections of the frame: the groups of 256x256 pixels that
-were received, and the image at one eighth of its detail elsewhere.
+When the input ends early, the last rendering shows the complete sections of the frame: the groups of 256x256 pixels that were received, and the image at one eighth of its detail elsewhere.
 
-See [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md) for the other
-formats and for partial downloads.
+See [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md) for the other formats and for partial downloads.
 
 ## Decode a thumbnail
 
-A lossy frame stores an image at 1/8 of its size before its details: its LF image, one value per block of 8x8 pixels.
-[ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) = 8 decode that image alone, without reading the
-details, for a thumbnail of a large photo at a fraction of the memory and the time of a full decode:
+A lossy frame stores an image at 1/8 of its size before its details: its LF image, one value per block of 8x8 pixels. [ImageDecodeOptions.TargetSize](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.TargetSize) and [ScaleDenominator](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.ScaleDenominator) = 8 decode that image alone, without reading the details, for a thumbnail of a large photo at a fraction of the memory and the time of a full decode:
 
-- Each pixel is the LF value of its block, which is close to the mean of its pixels. On the right and bottom edges, a
-  block that is not whole also covers the pixels the encoder added to complete it, so an image of a few pixels can differ
-  more.
-- Only a still image of one lossy (VarDCT) frame without alpha or other extra channels, without patches, splines, noise or
-  subsampled chrominance is reduced: other files are decoded at full size for a target size, and an exact scale throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So does a scale other than 1/8.
+- Each pixel is the LF value of its block, which is close to the mean of its pixels. On the right and bottom edges, a block that is not whole also covers the pixels the encoder added to complete it, so an image of a few pixels can differ more.
+- Only a still image of one lossy (VarDCT) frame without alpha or other extra channels, without patches, splines, noise or subsampled chrominance is reduced: other files are decoded at full size for a target size, and an exact scale throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). So does a scale other than 1/8.
 - Readers ([ImageReaderOptions](cref:Meziantou.Framework.Imaging.ImageReaderOptions)) decode at full resolution.
 
 See [Decode a smaller image](../05-LoadingAndSaving/02-LoadingImages.md#decode-a-smaller-image).
 
 ## Recompress JPEG files without loss
 
-[JpegXlTranscoder.RecompressJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.RecompressJpeg) stores the coefficients of a JPEG file in a JPEG XL file without decoding its pixels,
-and [TryReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.TryReconstructJpeg) gives the JPEG file back, byte for byte. This is not [Image.Save](cref:Meziantou.Framework.Imaging.Image.Save), which stores pixels:
+[JpegXlTranscoder.RecompressJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.RecompressJpeg) stores the coefficients of a JPEG file in a JPEG XL file without decoding its pixels, and [TryReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.TryReconstructJpeg) gives the JPEG file back, byte for byte. This is not [Image.Save](cref:Meziantou.Framework.Imaging.Image.Save), which stores pixels:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_TranscodeJpeg;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -281,32 +220,15 @@ public static bool RecompressJpeg(string jpegPath, string jxlPath, string rebuil
 ```
 <!-- endref -->
 
-- [HasJpegReconstructionData](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.HasJpegReconstructionData) tells whether a JPEG XL file holds a JPEG file, without decoding it.
-  [TryReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.TryReconstructJpeg) returns `false` for a file made from pixels, and [ReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.ReconstructJpeg) throws for it.
-- Files that a JPEG XL frame cannot hold exactly are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): CMYK and YCCK
-  files, 4:1:1 sampling, arithmetic-coded, lossless, hierarchical and 12-bit files, among others. Nothing is
-  approximated. A file of more than 1,000 scans is rejected too, and a JPEG XL file that describes one is not rebuilt:
-  each scan visits every block of the frame, and encoders write about 10.
-- The recompressed files are read by other JPEG XL decoders, and the library rebuilds the files that
-  `cjxl --lossless_jpeg=1` writes.
-- Since libjxl 0.13, `cjxl` lets decoders smooth the low-frequency image of a recompressed file, which reduces banding
-  in its pixels: by default when the chroma is not subsampled, and with `--jpeg_reconstruction_lfs=1` otherwise.
-  [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) decodes these files as libjxl 0.13 and jxl-oxide do, and the
-  JPEG file is still rebuilt byte for byte: the smoothing changes the pixels, not the coefficients.
-  [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) itself writes files without smoothing, whose
-  pixels are the ones of the JPEG file.
+- [HasJpegReconstructionData](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.HasJpegReconstructionData) tells whether a JPEG XL file holds a JPEG file, without decoding it. [TryReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.TryReconstructJpeg) returns `false` for a file made from pixels, and [ReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.ReconstructJpeg) throws for it.
+- Files that a JPEG XL frame cannot hold exactly are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): CMYK and YCCK files, 4:1:1 sampling, arithmetic-coded, lossless, hierarchical and 12-bit files, among others. Nothing is approximated. A file of more than 1,000 scans is rejected too, and a JPEG XL file that describes one is not rebuilt: each scan visits every block of the frame, and encoders write about 10.
+- The recompressed files are read by other JPEG XL decoders, and the library rebuilds the files that `cjxl --lossless_jpeg=1` writes.
+- Since libjxl 0.13, `cjxl` lets decoders smooth the low-frequency image of a recompressed file, which reduces banding in its pixels: by default when the chroma is not subsampled, and with `--jpeg_reconstruction_lfs=1` otherwise. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) decodes these files as libjxl 0.13 and jxl-oxide do, and the JPEG file is still rebuilt byte for byte: the smoothing changes the pixels, not the coefficients. [JpegXlTranscoder](cref:Meziantou.Framework.Imaging.JpegXlTranscoder) itself writes files without smoothing, whose pixels are the ones of the JPEG file.
 
 ## Pitfalls
 
-- A frame of an animation without duration is rejected: JPEG XL defines it as a layer of the next frame. Write layers
-  with [JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage), as a still image.
-- Lossy output converts the samples to the XYB color space, which needs an enumerated color encoding (sRGB, linear,
-  BT.709 or DCI, with sRGB, Display P3 or BT.2020 primaries) or an sRGB ICC profile. Another ICC profile, or the
-  PQ and HLG transfer functions, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): write those images losslessly.
-- The decoder rejects integer samples of more than 24 bits. A CMYK image throws an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) unless the load sets [CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion). So does an extra channel of type 15, which a
-  decoder must understand to show the image but whose meaning the file does not give (libjxl rejects it too).
-- A floating-point image is not saved as JPEG XL as it is: the encoder takes integer pixel formats. Set
-  [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) to reduce it to 16 bits, or save it as OpenEXR or TIFF.
-- A lossy file with an ICC profile is decoded to the colors of that profile, through its colorants and tone curves, and
-  keeps the profile. A file whose profile converts with lookup tables throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
+- A frame of an animation without duration is rejected: JPEG XL defines it as a layer of the next frame. Write layers with [JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage), as a still image.
+- Lossy output converts the samples to the XYB color space, which needs an enumerated color encoding (sRGB, linear, BT.709 or DCI, with sRGB, Display P3 or BT.2020 primaries) or an sRGB ICC profile. Another ICC profile, or the PQ and HLG transfer functions, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): write those images losslessly.
+- The decoder rejects integer samples of more than 24 bits. A CMYK image throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) unless the load sets [CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion). So does an extra channel of type 15, which a decoder must understand to show the image but whose meaning the file does not give (libjxl rejects it too).
+- A floating-point image is not saved as JPEG XL as it is: the encoder takes integer pixel formats. Set [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) to reduce it to 16 bits, or save it as OpenEXR or TIFF.
+- A lossy file with an ICC profile is decoded to the colors of that profile, through its colorants and tone curves, and keeps the profile. A file whose profile converts with lookup tables throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).

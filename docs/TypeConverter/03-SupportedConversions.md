@@ -48,20 +48,11 @@ Assert.Equal("3.5", ConvertUtilities.ChangeType<string?>(3.5, defaultValue: null
 [DefaultConverter](cref:Meziantou.Framework.DefaultConverter) tries these conversions in order, and stops at the first that succeeds:
 
 1. A value that is already of the target type, or of a derived type, is returned as is. Any value converts to `object`.
-2. `null` and `DBNull.Value` give `null` for reference and nullable types. For a nullable type, an empty or white-space
-   string gives `null`. Any other value, whether a string or not, is converted to the underlying type with these rules:
-   `12` converts to `12L` for `long?`, and `2` to `DayOfWeek.Tuesday` for `DayOfWeek?`. When the underlying type does
-   not accept the value, the conversion fails.
-3. Enums are parsed from their name, ignoring case, or from their numeric value; a comma-separated list combines flags.
-   Other values that the underlying integer type accepts, such as `1.5` or `"0x2"`, are converted to that type, and the
-   result is a value of the enum.
+2. `null` and `DBNull.Value` give `null` for reference and nullable types. For a nullable type, an empty or white-space string gives `null`. Any other value, whether a string or not, is converted to the underlying type with these rules: `12` converts to `12L` for `long?`, and `2` to `DayOfWeek.Tuesday` for `DayOfWeek?`. When the underlying type does not accept the value, the conversion fails.
+3. Enums are parsed from their name, ignoring case, or from their numeric value; a comma-separated list combines flags. Other values that the underlying integer type accepts, such as `1.5` or `"0x2"`, are converted to that type, and the result is a value of the enum.
 4. The types below have their own rules.
-5. The `TypeConverter` of the target type (`TypeDescriptor.GetConverter`) converts from the type of the value, then the
-   `TypeConverter` of the value converts to the target type, then the `TypeConverter` of the target type converts from
-   the value written as a string. This handles `Uri`, `Version`, and your types that have a `[TypeConverter]`
-   attribute.
-6. An implicit conversion operator from the type of the value to the target type, declared by the type of the value or
-   by the target type.
+5. The `TypeConverter` of the target type (`TypeDescriptor.GetConverter`) converts from the type of the value, then the `TypeConverter` of the value converts to the target type, then the `TypeConverter` of the target type converts from the value written as a string. This handles `Uri`, `Version`, and your types that have a `[TypeConverter]` attribute.
+6. An implicit conversion operator from the type of the value to the target type, declared by the type of the value or by the target type.
 
 | Target type | Accepted values |
 | --- | --- |
@@ -79,9 +70,7 @@ An empty or white-space string never converts to a number. When every rule fails
 
 ## Byte arrays
 
-[DefaultConverter.ByteArrayToStringFormat](cref:Meziantou.Framework.DefaultConverter.ByteArrayToStringFormat) sets how a byte array is written as a string: [Base64](cref:Meziantou.Framework.ByteArrayToStringFormat.Base64) (the default),
-[Base16](cref:Meziantou.Framework.ByteArrayToStringFormat.Base16) (hexadecimal), or [Base16Prefixed](cref:Meziantou.Framework.ByteArrayToStringFormat.Base16Prefixed) (hexadecimal with a `0x` prefix). Strings are read back from both formats:
-a string with a `0x` prefix is hexadecimal, other strings are read as Base64 first, then as hexadecimal.
+[DefaultConverter.ByteArrayToStringFormat](cref:Meziantou.Framework.DefaultConverter.ByteArrayToStringFormat) sets how a byte array is written as a string: [Base64](cref:Meziantou.Framework.ByteArrayToStringFormat.Base64) (the default), [Base16](cref:Meziantou.Framework.ByteArrayToStringFormat.Base16) (hexadecimal), or [Base16Prefixed](cref:Meziantou.Framework.ByteArrayToStringFormat.Base16Prefixed) (hexadecimal with a `0x` prefix). Strings are read back from both formats: a string with a `0x` prefix is hexadecimal, other strings are read as Base64 first, then as hexadecimal.
 
 <!-- ref:../../tests/Meziantou.Framework.TypeConverter.Tests/DefaultConverterTests_ByteArrayTo.cs;region=TypeConverter_ByteArrayConversions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -145,5 +134,4 @@ Explicit operators are not used.
 
 ## Trimming
 
-The package is not compatible with trimming: the `TypeConverter` and implicit operator rules discover types and methods
-with reflection.
+The package is not compatible with trimming: the `TypeConverter` and implicit operator rules discover types and methods with reflection.

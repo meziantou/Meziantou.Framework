@@ -5,8 +5,7 @@ description: Create objects and arrays for the scripts, read the objects they re
 
 ## Create objects and arrays
 
-`realm.CreateObject` creates an empty object, and `realm.CreateArray` an array of values. Set their properties with
-[SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty), or define them with [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty) to choose their attributes:
+`realm.CreateObject` creates an empty object, and `realm.CreateArray` an array of values. Set their properties with [SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty), or define them with [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty) to choose their attributes:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_CreateObjects;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -31,12 +30,8 @@ Assert.Equal("1.0", realm.Execute("settings.version").AsString());
 ```
 <!-- endref -->
 
-- [SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty) assigns a property, as `obj.name = value` does. It returns false when the assignment fails, for
-  instance on a read-only property.
-- [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty) takes a [JsPropertyDescriptor](cref:Meziantou.Framework.JavaScriptEngine.JsPropertyDescriptor): `JsPropertyDescriptor.Data(value, writable, enumerable,
-  configurable)` for a value, `JsPropertyDescriptor.Accessor(getter, setter, enumerable, configurable)` for a getter and
-  a setter, which are functions (see [Functions](04-Functions.md)). It returns false when the property cannot be
-  defined.
+- [SetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetProperty) assigns a property, as `obj.name = value` does. It returns false when the assignment fails, for instance on a read-only property.
+- [DefineProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineProperty) takes a [JsPropertyDescriptor](cref:Meziantou.Framework.JavaScriptEngine.JsPropertyDescriptor): `JsPropertyDescriptor.Data(value, writable, enumerable, configurable)` for a value, `JsPropertyDescriptor.Accessor(getter, setter, enumerable, configurable)` for a getter and a setter, which are functions (see [Functions](04-Functions.md)). It returns false when the property cannot be defined.
 - `CreateObject(prototype)` creates an object with another prototype, or with none (`null`).
 - `realm.GlobalObject` is an object like the others: its properties are the global variables of the scripts.
 
@@ -69,16 +64,12 @@ using (engine.Enter())
 ```
 <!-- endref -->
 
-- [GetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetProperty) reads a property through the prototype chain, as `obj.name` does: it calls getters, and the traps of
-  a `Proxy`. A missing property is `undefined`.
+- [GetProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetProperty) reads a property through the prototype chain, as `obj.name` does: it calls getters, and the traps of a `Proxy`. A missing property is `undefined`.
 - [TryGetOwnProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.TryGetOwnProperty) reads the descriptor of an own property without calling its getter.
-- [GetOwnPropertyKeys](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetOwnPropertyKeys) returns the keys of the own properties in the order of JavaScript: the array indexes, then the
-  strings in creation order, then the symbols. It includes the properties that are not enumerable. The list is a
-  snapshot: adding or deleting properties later does not change it.
+- [GetOwnPropertyKeys](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetOwnPropertyKeys) returns the keys of the own properties in the order of JavaScript: the array indexes, then the strings in creation order, then the symbols. It includes the properties that are not enumerable. The list is a snapshot: adding or deleting properties later does not change it.
 - [ContainsProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.ContainsProperty) tests a property of the object or of its prototypes, as `key in obj` does.
 - An array is a [JsArray](cref:Meziantou.Framework.JavaScriptEngine.JsArray): [Length](cref:Meziantou.Framework.JavaScriptEngine.JsArray.Length) is its length, and its elements are the properties `"0"`, `"1"`...
-- [DeleteProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DeleteProperty), [GetPrototype](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetPrototype), [SetPrototype](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetPrototype) and [PreventObjectExtensions](cref:Meziantou.Framework.JavaScriptEngine.JsObject.PreventObjectExtensions) do what `delete`,
-  `Object.getPrototypeOf`, `Object.setPrototypeOf` and `Object.preventExtensions` do.
+- [DeleteProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DeleteProperty), [GetPrototype](cref:Meziantou.Framework.JavaScriptEngine.JsObject.GetPrototype), [SetPrototype](cref:Meziantou.Framework.JavaScriptEngine.JsObject.SetPrototype) and [PreventObjectExtensions](cref:Meziantou.Framework.JavaScriptEngine.JsObject.PreventObjectExtensions) do what `delete`, `Object.getPrototypeOf`, `Object.setPrototypeOf` and `Object.preventExtensions` do.
 
 ## Read and write the elements of an array
 
@@ -108,12 +99,9 @@ using (engine.Enter())
 ```
 <!-- endref -->
 
-- The getter is [[Get]]: a hole, or an index past the end, reads the prototype chain, which usually gives `undefined`.
-  Getters and proxies run, so the indexer is used inside the scope of the engine.
-- The setter assigns as strict code does: it extends the array, and throws a `TypeError` ([JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException)) when the
-  element cannot be written, for instance in a frozen array. The largest index is 4,294,967,294.
-- [ToArray](cref:Meziantou.Framework.JavaScriptEngine.JsArray.ToArray) reads the length once, then each element in order. A getter that changes the array during the copy
-  changes the elements that are read next, not the number of elements.
+- The getter is [[Get]]: a hole, or an index past the end, reads the prototype chain, which usually gives `undefined`. Getters and proxies run, so the indexer is used inside the scope of the engine.
+- The setter assigns as strict code does: it extends the array, and throws a `TypeError` ([JsException](cref:Meziantou.Framework.JavaScriptEngine.JsException)) when the element cannot be written, for instance in a frozen array. The largest index is 4,294,967,294.
+- [ToArray](cref:Meziantou.Framework.JavaScriptEngine.JsArray.ToArray) reads the length once, then each element in order. A getter that changes the array during the copy changes the elements that are read next, not the number of elements.
 
 ## Create properties on first use
 
@@ -141,14 +129,11 @@ Assert.Equal(1, created);
 ```
 <!-- endref -->
 
-[DefineLazyAccessorProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineLazyAccessorProperty) does the same for a getter and a setter. Each method has an overload that passes a state
-to a static factory, so the properties do not allocate a closure each. When you define hundreds of properties on an
-object, call [ReserveProperties](cref:Meziantou.Framework.JavaScriptEngine.JsObject.ReserveProperties) first.
+[DefineLazyAccessorProperty](cref:Meziantou.Framework.JavaScriptEngine.JsObject.DefineLazyAccessorProperty) does the same for a getter and a setter. Each method has an overload that passes a state to a static factory, so the properties do not allocate a closure each. When you define hundreds of properties on an object, call [ReserveProperties](cref:Meziantou.Framework.JavaScriptEngine.JsObject.ReserveProperties) first.
 
 ## Exchange data as JSON
 
-To pass a whole tree of data, such as a .NET object serialized with `System.Text.Json`, call `JSON.parse` and
-`JSON.stringify` of the realm:
+To pass a whole tree of data, such as a .NET object serialized with `System.Text.Json`, call `JSON.parse` and `JSON.stringify` of the realm:
 
 <!-- ref:../../../tests/Meziantou.Framework.JavaScriptEngine.Tests/JsEngineTests.cs;region=JavaScriptEngine_Json;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -177,5 +162,4 @@ using (engine.Enter())
 ```
 <!-- endref -->
 
-A script can replace `JSON` or its methods: when the scripts are not trusted, read `JSON.parse` and `JSON.stringify`
-once, right after you create the realm and before any script runs.
+A script can replace `JSON` or its methods: when the scripts are not trusted, read `JSON.parse` and `JSON.stringify` once, right after you create the realm and before any script runs.

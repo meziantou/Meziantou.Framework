@@ -3,9 +3,7 @@ title: Identifying images
 description: Read the format, size and frame count of an image without decoding it, or detect its format.
 ---
 
-Before decoding an image, you often only need to know what it is: to reject a file that is too large, to choose a
-processing path, or to show its dimensions. [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reads that information without decoding the pixels, and
-[Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) recognizes a format from the first bytes of a file.
+Before decoding an image, you often only need to know what it is: to reject a file that is too large, to choose a processing path, or to show its dimensions. [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) reads that information without decoding the pixels, and [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) recognizes a format from the first bytes of a file.
 
 ## Identify an image
 
@@ -20,8 +18,7 @@ public static string Describe(Stream stream)
 ```
 <!-- endref -->
 
-[Identify](cref:Meziantou.Framework.Imaging.Image.Identify) takes a path, a stream or bytes, like [`Load`](02-LoadingImages.md), and [IdentifyAsync](cref:Meziantou.Framework.Imaging.Image.IdentifyAsync) a path or a stream.
-It returns an [ImageInfo](cref:Meziantou.Framework.Imaging.ImageInfo):
+[Identify](cref:Meziantou.Framework.Imaging.Image.Identify) takes a path, a stream or bytes, like [`Load`](02-LoadingImages.md), and [IdentifyAsync](cref:Meziantou.Framework.Imaging.Image.IdentifyAsync) a path or a stream. It returns an [ImageInfo](cref:Meziantou.Framework.Imaging.ImageInfo):
 
 | Property | Value |
 | --- | --- |
@@ -45,19 +42,13 @@ A value the library cannot know from what it read is `null`: it is never guessed
 | [ImageIdentifyMode.Header](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.Header) (default) | The start of the file, up to the first pixel data | Get the size and the format quickly |
 | [ImageIdentifyMode.FullScan](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.FullScan) | The whole structure of the file, without decoding the pixels | Get the frame count of a GIF, check that the structure is sound |
 
-In [Header](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.Header) mode, values that only appear later in the file are `null`: a GIF file, for example, does not declare its
-frame count in its header. A full scan validates the structure of the file but does not decode the pixels, so a file
-that identifies without error can still fail to load.
+In [Header](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.Header) mode, values that only appear later in the file are `null`: a GIF file, for example, does not declare its frame count in its header. A full scan validates the structure of the file but does not decode the pixels, so a file that identifies without error can still fail to load.
 
-Identification reads the input under the same [resource limits](07-ResourceLimits.md) as a load
-([ImageIdentifyOptions.Configuration](cref:Meziantou.Framework.Imaging.ImageIdentifyOptions.Configuration)), and throws the same [exceptions](08-ErrorHandling.md) for a file it does not
-recognize or that is malformed.
+Identification reads the input under the same [resource limits](07-ResourceLimits.md) as a load ([ImageIdentifyOptions.Configuration](cref:Meziantou.Framework.Imaging.ImageIdentifyOptions.Configuration)), and throws the same [exceptions](08-ErrorHandling.md) for a file it does not recognize or that is malformed.
 
 ## Detect the format from the first bytes
 
-[Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) only looks at the signature. It needs at most [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes, and
-returns [ImageFormat.Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown) when nothing matches. An AVIF or HEIC file whose file type box has a 64-bit size and a generic brand (no
-known writer makes one) is the exception: `DetectFormat` needs the whole box to tell the two formats apart.
+[Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) only looks at the signature. It needs at most [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes, and returns [ImageFormat.Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown) when nothing matches. An AVIF or HEIC file whose file type box has a 64-bit size and a generic brand (no known writer makes one) is the exception: `DetectFormat` needs the whole box to tell the two formats apart.
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/LoadingExamples.cs;region=Imaging_DetectFormat;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -75,5 +66,4 @@ public static ImageFormat DetectFormat(string path)
 - PNG, GIF, JPEG and QOI are recognized from 8 bytes, WebP from 12. A prefix shorter than 8 bytes is always [Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown).
 - TGA files have no signature: they are recognized from a plausible 18-byte header, after every other format.
 
-[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) and [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) detect the format the same way, so you do not need [DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) before them: use it
-to sort files, or to check an upload before you store it.
+[Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) and [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify) detect the format the same way, so you do not need [DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) before them: use it to sort files, or to check an upload before you store it.

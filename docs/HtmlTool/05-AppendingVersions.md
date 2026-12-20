@@ -3,8 +3,7 @@ title: Appending versions
 description: Add a ?v= parameter computed from the content of each local file to the URLs of style sheets, scripts and images.
 ---
 
-Browsers cache the style sheets, scripts and images of a page. `append-version` adds a version to their URLs, computed
-from the content of each file: when a file changes, its URL changes, and browsers download it again.
+Browsers cache the style sheets, scripts and images of a page. `append-version` adds a version to their URLs, computed from the content of each file: when a file changes, its URL changes, and browsers download it again.
 
 ## Append versions
 
@@ -40,19 +39,15 @@ The command has no other option than the [file selection](03-SelectingFiles.md) 
 
 ## Which URLs get a version
 
-The tool reads the `src`, `href` and `poster` attributes of all the elements. A URL gets a version when it names a file
-that exists, relative to the folder of the HTML file. The other URLs are not changed: external URLs, anchors
-(`#top`), and the files that do not exist.
+The tool reads the `src`, `href` and `poster` attributes of all the elements. A URL gets a version when it names a file that exists, relative to the folder of the HTML file. The other URLs are not changed: external URLs, anchors (`#top`), and the files that do not exist.
 
 - The `href` of a link to another local page (`<a href="about.html">`) gets a version too.
-- A root-relative URL (`/css/site.css`) is resolved from the root of the file system, not of your site, so it usually
-  gets no version: use URLs relative to the page.
+- A root-relative URL (`/css/site.css`) is resolved from the root of the file system, not of your site, so it usually gets no version: use URLs relative to the page.
 - The query string and the fragment do not take part in finding the file: `js/app.js?v=1#main` is `js/app.js`.
 
 ## The version
 
-The version is the first six hexadecimal characters, in lowercase, of the SHA-512 hash of the content of the file. The
-same content always gives the same version, so running the command again changes nothing.
+The version is the first six hexadecimal characters, in lowercase, of the SHA-512 hash of the content of the file. The same content always gives the same version, so running the command again changes nothing.
 
 - A URL without query string gets `?v=<version>`.
 - A URL whose query string has a `v` parameter gets its value replaced; the other parameters are kept.

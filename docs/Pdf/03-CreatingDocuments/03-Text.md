@@ -3,8 +3,7 @@ title: Text
 description: Show text with the standard fonts, measure it to center, align, wrap and hyphenate it, and change the spacing, the scaling and the rendering of the glyphs.
 ---
 
-[DrawText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawText) shows a line of text at a position, with a font and a size. The text is painted with the fill color, and the
-position is the start of its baseline.
+[DrawText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawText) shows a line of text at a position, with a font and a size. The text is painted with the fill color, and the position is the start of its baseline.
 
 ## Align text
 
@@ -47,10 +46,8 @@ public static void DrawReceipt(string outputPath)
 
 ![A receipt with the centered title Corner Café, three items with their prices aligned on the right, a rule, and the total in bold](images/DrawReceipt.png)
 
-- [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) returns the width of a text at a font size, in points, without the character and word spacing. It
-  throws `ArgumentException` when a character has no glyph in the font.
-- [Ascent](cref:Meziantou.Framework.Pdf.PdfFont.Ascent), [Descent](cref:Meziantou.Framework.Pdf.PdfFont.Descent) and [CapHeight](cref:Meziantou.Framework.Pdf.PdfFont.CapHeight) give the vertical metrics of the font, in thousandths of the font size: the height
-  of the capital letters of a 16-point text is `font.CapHeight * 16 / 1000`, to center a text vertically in a box.
+- [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) returns the width of a text at a font size, in points, without the character and word spacing. It throws `ArgumentException` when a character has no glyph in the font.
+- [Ascent](cref:Meziantou.Framework.Pdf.PdfFont.Ascent), [Descent](cref:Meziantou.Framework.Pdf.PdfFont.Descent) and [CapHeight](cref:Meziantou.Framework.Pdf.PdfFont.CapHeight) give the vertical metrics of the font, in thousandths of the font size: the height of the capital letters of a 16-point text is `font.CapHeight * 16 / 1000`, to center a text vertically in a box.
 
 ## Wrap a paragraph
 
@@ -67,25 +64,16 @@ if (remaining.Length > 0)
 ```
 <!-- endref -->
 
-- The lines break where the Unicode line breaking algorithm (UAX #14) allows it: after the spaces and the hyphens, and
-  between the ideographs of Chinese and Japanese texts, which have no spaces. The rules keep together what must not be
-  separated: a closing punctuation does not start a line, a no-break space (U+00A0) joins two words. A
-  word wider than the rectangle is broken between its characters.
+- The lines break where the Unicode line breaking algorithm (UAX #14) allows it: after the spaces and the hyphens, and between the ideographs of Chinese and Japanese texts, which have no spaces. The rules keep together what must not be separated: a closing punctuation does not start a line, a no-break space (U+00A0) joins two words. A word wider than the rectangle is broken between its characters.
 - A line feed, a paragraph separator (U+2029) or a line separator (U+2028) starts a new paragraph.
-- [PdfTextBoxOptions](cref:Meziantou.Framework.Pdf.PdfTextBoxOptions) sets the alignment (left, centered, right or justified: the spaces of a justified line are
-  stretched, except on the last line of a paragraph) and the line height, a multiple of the font size (1.2 by default).
-- The first baseline is below the top of the rectangle by the ascent of the font. The lines that do not fit in the
-  height of the rectangle are not drawn: the overload with `out remainingText` returns their text, to continue in
-  another rectangle or on the next page.
-- An embedded font shapes the text, so a text can be narrower than its start (a ligature, kerning): when the start of a
-  text is already wider than two lines, the text is broken, even if what follows would make it fit one line.
-- The text is laid out before anything is written: a character the font cannot show throws `ArgumentException` and
-  leaves the content unchanged.
+- [PdfTextBoxOptions](cref:Meziantou.Framework.Pdf.PdfTextBoxOptions) sets the alignment (left, centered, right or justified: the spaces of a justified line are stretched, except on the last line of a paragraph) and the line height, a multiple of the font size (1.2 by default).
+- The first baseline is below the top of the rectangle by the ascent of the font. The lines that do not fit in the height of the rectangle are not drawn: the overload with `out remainingText` returns their text, to continue in another rectangle or on the next page.
+- An embedded font shapes the text, so a text can be narrower than its start (a ligature, kerning): when the start of a text is already wider than two lines, the text is broken, even if what follows would make it fit one line.
+- The text is laid out before anything is written: a character the font cannot show throws `ArgumentException` and leaves the content unchanged.
 
 ## Hyphenate words
 
-A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a
-hyphen is drawn. To hyphenate the words automatically, set a hyphenator:
+A soft hyphen (U+00AD) in a text marks where a word can be broken: it is not drawn, unless the line ends there, where a hyphen is drawn. To hyphenate the words automatically, set a hyphenator:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,16 +90,12 @@ builder.DrawTextBox("A narrow column needs hyphenation", font, 12, new PdfRectan
 ```
 <!-- endref -->
 
-- [PdfPatternHyphenator](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator) applies the hyphenation patterns of a language, read by [Hyphenator](cref:Meziantou.Framework.Hyphenator) of
-  `Meziantou.Framework.Unicode`, from files you provide.
-- The word that does not fit at the end of a line is broken at the last hyphenation point where the line, ended by a
-  hyphen, fits. The lines are not hyphenated otherwise.
+- [PdfPatternHyphenator](cref:Meziantou.Framework.Pdf.PdfPatternHyphenator) applies the hyphenation patterns of a language, read by [Hyphenator](cref:Meziantou.Framework.Hyphenator) of `Meziantou.Framework.Unicode`, from files you provide.
+- The word that does not fit at the end of a line is broken at the last hyphenation point where the line, ended by a hyphen, fits. The lines are not hyphenated otherwise.
 - Implement [IPdfHyphenator](cref:Meziantou.Framework.Pdf.IPdfHyphenator) to use another source, such as a dictionary of words.
 - The hyphen is the hyphen-minus (`-`): a font without it is not hyphenated.
 
-The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the
-patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without
-pattern files:
+The package comes with the hyphenation dictionaries of 46 languages (`Meziantou.Framework.Unicode.Hyphenation`, compiled from the patterns of the hyph-utf8 project): [PdfDictionaryHyphenator.FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) gives the hyphenator of a language, without pattern files:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfContentBuilderTests.cs;region=Pdf_TextBoxDictionaryHyphenation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -125,14 +109,10 @@ builder.DrawTextBox("The documentation of internationalization", font, 12, new P
 ```
 <!-- endref -->
 
-- The language is a BCP 47 tag (`en-US`, `de`, `pt-BR`): a region or a script without a dictionary of its own falls
-  back to the dictionary of the language, and [FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) returns `null` for a language without one. See
-  [Hyphenation](../../Unicode/10-Hyphenation.md#use-the-bundled-dictionaries) for the list.
-- In the languages whose dictionary asks for it, such as English, the words that start with an uppercase letter are not
-  hyphenated, to keep the proper nouns whole.
+- The language is a BCP 47 tag (`en-US`, `de`, `pt-BR`): a region or a script without a dictionary of its own falls back to the dictionary of the language, and [FromLanguage](cref:Meziantou.Framework.Pdf.PdfDictionaryHyphenator.FromLanguage) returns `null` for a language without one. See [Hyphenation](../../Unicode/10-Hyphenation.md#use-the-bundled-dictionaries) for the list.
+- In the languages whose dictionary asks for it, such as English, the words that start with an uppercase letter are not hyphenated, to keep the proper nouns whole.
 
-For full control of the lines (other break rules, a line height per line), measure the words with
-[GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) and start a new line before the word that does not fit:
+For full control of the lines (other break rules, a line height per line), measure the words with [GetTextWidth](cref:Meziantou.Framework.Pdf.PdfFont.GetTextWidth) and start a new line before the word that does not fit:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFontTests.cs;region=Pdf_DrawParagraph;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -173,18 +153,13 @@ public static void DrawParagraph(string outputPath)
 
 ![A paragraph of three lines of serif text, wrapped to the width of the page](images/DrawParagraph.png)
 
-A text object ([BeginText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginText) to [EndText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndText)) shows several texts with the same font: [SetTextLeading](cref:Meziantou.Framework.Pdf.PdfContentBuilder.SetTextLeading) sets the distance
-between the lines, [MoveTextPosition](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveTextPosition) moves to the start of a line, and [MoveToNextLine](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveToNextLine) goes down by the leading.
+A text object ([BeginText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginText) to [EndText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndText)) shows several texts with the same font: [SetTextLeading](cref:Meziantou.Framework.Pdf.PdfContentBuilder.SetTextLeading) sets the distance between the lines, [MoveTextPosition](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveTextPosition) moves to the start of a line, and [MoveToNextLine](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MoveToNextLine) goes down by the leading.
 
 ## The standard fonts
 
-[PdfFont.GetStandardFont](cref:Meziantou.Framework.Pdf.PdfFont.GetStandardFont) returns one of the 14 standard fonts: Times, Helvetica and Courier in four styles each, Symbol
-and ZapfDingbats. PDF readers have them, so the document does not embed them and stays small.
+[PdfFont.GetStandardFont](cref:Meziantou.Framework.Pdf.PdfFont.GetStandardFont) returns one of the 14 standard fonts: Times, Helvetica and Courier in four styles each, Symbol and ZapfDingbats. PDF readers have them, so the document does not embed them and stays small.
 
-They show the characters of `WinAnsiEncoding`, the Latin characters of Western European languages and a few symbols
-(the euro sign, the typographic quotes and dashes); Symbol and ZapfDingbats have their own characters. [CanEncode](cref:Meziantou.Framework.Pdf.PdfFont.CanEncode) tells
-whether a font can show a text. For other characters, or for PDF/A documents, which must embed their fonts, embed a
-font: see [Fonts](04-Fonts.md).
+They show the characters of `WinAnsiEncoding`, the Latin characters of Western European languages and a few symbols (the euro sign, the typographic quotes and dashes); Symbol and ZapfDingbats have their own characters. [CanEncode](cref:Meziantou.Framework.Pdf.PdfFont.CanEncode) tells whether a font can show a text. For other characters, or for PDF/A documents, which must embed their fonts, embed a font: see [Fonts](04-Fonts.md).
 
 ## Spacing, scaling and rendering
 
@@ -226,5 +201,4 @@ public static void DrawTextStyles(string outputPath)
 | [SetTextMatrix](cref:Meziantou.Framework.Pdf.PdfContentBuilder.SetTextMatrix) | Places and transforms the text with a [PdfMatrix](cref:Meziantou.Framework.Pdf.PdfMatrix), for a turned or slanted text |
 | `ShowText(segments)` | Texts with adjustments between them, in thousandths of the font size, for kerning or justification |
 
-The text state lasts until the end of the graphics state, not of the text object: reset what you changed, as the
-example does.
+The text state lasts until the end of the graphics state, not of the text object: reset what you changed, as the example does.

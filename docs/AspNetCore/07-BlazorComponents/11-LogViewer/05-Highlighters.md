@@ -3,8 +3,7 @@ title: Highlighters
 description: Turn URLs into links, highlight quoted text, and write a highlighter for your own patterns in the log viewer.
 ---
 
-A highlighter finds ranges of a string message to mark up: a highlighted span, or a link. Pass the highlighters to
-[LogHighlighters](cref:Meziantou.AspNetCore.Components.LogViewer.LogHighlighters):
+A highlighter finds ranges of a string message to mark up: a highlighted span, or a link. Pass the highlighters to [LogHighlighters](cref:Meziantou.AspNetCore.Components.LogViewer.LogHighlighters):
 
 <!-- ref:../../../../samples/BlazorAppSample/ReadmeExamples/LogViewerAdvancedExample.razor;format=md-fenced-code-block -->
 ```razor
@@ -50,13 +49,11 @@ A highlighter finds ranges of a string message to mark up: a highlighted span, o
 | [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) | `http` and `https` URLs, rendered as links that open in a new tab. Trailing punctuation such as `.` or `)` is not part of the link |
 | [QuoteLogHighlighter](cref:Meziantou.AspNetCore.Components.QuoteLogHighlighter) | Text between single or double quotes, highlighted without the quotes |
 
-By default, [LogHighlighters](cref:Meziantou.AspNetCore.Components.LogViewer.LogHighlighters) contains a [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter). Passing a collection replaces the default: include a
-[UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) in it to keep the links, or pass an empty collection to turn highlighting off.
+By default, [LogHighlighters](cref:Meziantou.AspNetCore.Components.LogViewer.LogHighlighters) contains a [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter). Passing a collection replaces the default: include a [UrlLogHighlighter](cref:Meziantou.AspNetCore.Components.UrlLogHighlighter) in it to keep the links, or pass an empty collection to turn highlighting off.
 
 ## Write a highlighter
 
-Implement [ILogHighlighter](cref:Meziantou.AspNetCore.Components.ILogHighlighter). [Process](cref:Meziantou.AspNetCore.Components.ILogHighlighter.Process) receives the text of the message and returns a [LogHighlighterResult](cref:Meziantou.AspNetCore.Components.LogHighlighterResult) for each
-range to mark up:
+Implement [ILogHighlighter](cref:Meziantou.AspNetCore.Components.ILogHighlighter). [Process](cref:Meziantou.AspNetCore.Components.ILogHighlighter.Process) receives the text of the message and returns a [LogHighlighterResult](cref:Meziantou.AspNetCore.Components.LogHighlighterResult) for each range to mark up:
 
 <!-- ref:../../../../tests/Meziantou.AspNetCore.Components.LogViewer.Tests/LogHighlighterTests.cs;region=LogHighlighter_Custom;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -99,18 +96,12 @@ public sealed class IssueLogHighlighter : ILogHighlighter
 | [Title](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Title) | The tooltip of the range |
 | [ReplacementText](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.ReplacementText) | Text displayed instead of the range |
 
-Use it with the built-in highlighters, for instance
-`LogHighlighters="@(new ILogHighlighter[] { new IssueLogHighlighter(), new UrlLogHighlighter() })"`: with the message
-`Fixed in #42`, `#42` becomes a link to `https://example.com/issues/42` with the tooltip `Issue 42`.
+Use it with the built-in highlighters, for instance `LogHighlighters="@(new ILogHighlighter[] { new IssueLogHighlighter(), new UrlLogHighlighter() })"`: with the message `Fixed in #42`, `#42` becomes a link to `https://example.com/issues/42` with the tooltip `Issue 42`.
 
 ## Overlapping ranges
 
-When two ranges overlap, only one is rendered: the one with the higher [Priority](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Priority), even when the other starts earlier.
-Between equal priorities, the one that starts first wins, then the longest one. The built-in highlighters use priority
-`0`; the example above uses `1`, so an issue number wins over a quote or a URL that contains it.
+When two ranges overlap, only one is rendered: the one with the higher [Priority](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Priority), even when the other starts earlier. Between equal priorities, the one that starts first wins, then the longest one. The built-in highlighters use priority `0`; the example above uses `1`, so an issue number wins over a quote or a URL that contains it.
 
 ## Links are restricted
 
-Only `http` and `https` links are rendered as links. A [Link](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Link) with any other scheme, such as `javascript:`, falls back to
-a plain highlight, so a highlighter cannot inject a script into the page from untrusted log text. The text and the
-[Title](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Title) are HTML-encoded.
+Only `http` and `https` links are rendered as links. A [Link](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Link) with any other scheme, such as `javascript:`, falls back to a plain highlight, so a highlighter cannot inject a script into the page from untrusted log text. The text and the [Title](cref:Meziantou.AspNetCore.Components.LogHighlighterResult.Title) are HTML-encoded.

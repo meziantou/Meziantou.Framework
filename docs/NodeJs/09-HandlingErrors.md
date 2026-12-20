@@ -34,13 +34,11 @@ Assert.Equal("TypeError", cause.JavaScriptErrorName);
 | `InnerException` | The `cause` of the error, if any |
 | [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) | `null`: the process is still running |
 
-A thrown value that is not an `Error` is described by its JSON representation when it is an object. The host keeps
-working after a JavaScript error: the next calls run as usual.
+A thrown value that is not an `Error` is described by its JSON representation when it is an object. The host keeps working after a JavaScript error: the next calls run as usual.
 
 ## The process exits
 
-When the Node.js process exits, its calls in progress and all the later calls throw a [NodeJsException](cref:Meziantou.Framework.NodeJs.NodeJsException) whose
-[ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) is the exit code of the process:
+When the Node.js process exits, its calls in progress and all the later calls throw a [NodeJsException](cref:Meziantou.Framework.NodeJs.NodeJsException) whose [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) is the exit code of the process:
 
 <!-- ref:../../tests/Meziantou.Framework.NodeJs.Tests/NodeJsHostTests.cs;region=NodeJs_ProcessExit;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -56,23 +54,17 @@ Assert.Equal(3, next.ExitCode);
 <!-- endref -->
 
 - This includes the calls made through the references of the process. The values they reference are lost.
-- The message includes the last lines written to the standard error, which usually tell why the process exited, such
-  as running out of memory.
-- A host whose process exited cannot be restarted: start a new host. [NodeJsHostPool](cref:Meziantou.Framework.NodeJs.NodeJsHostPool) replaces a process that exits; see
-  [Running calls in parallel](11-ParallelCalls.md#a-pool-of-processes).
+- The message includes the last lines written to the standard error, which usually tell why the process exited, such as running out of memory.
+- A host whose process exited cannot be restarted: start a new host. [NodeJsHostPool](cref:Meziantou.Framework.NodeJs.NodeJsHostPool) replaces a process that exits; see [Running calls in parallel](11-ParallelCalls.md#a-pool-of-processes).
 
-The process is not stopped by an error thrown outside of a call, such as by a timer callback, or by a promise rejection
-that is never handled: the error is written to the standard error, which you can capture with [StandardErrorReceived](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.StandardErrorReceived)
-(see [Configuring the Node.js process](08-ConfiguringTheProcess.md#output)).
+The process is not stopped by an error thrown outside of a call, such as by a timer callback, or by a promise rejection that is never handled: the error is written to the standard error, which you can capture with [StandardErrorReceived](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.StandardErrorReceived) (see [Configuring the Node.js process](08-ConfiguringTheProcess.md#output)).
 
 ## The process or a worker thread is killed
 
 [ExitCode](cref:Meziantou.Framework.NodeJs.NodeJsException.ExitCode) is `null` when the error does not come from an exit of the process:
 
-- The process was killed because a canceled call blocked its event loop for longer than [UnresponsiveTimeout](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.UnresponsiveTimeout). See
-  [Cancellation and timeouts](10-CancellationAndTimeouts.md).
-- With [worker threads](11-ParallelCalls.md#worker-threads), a worker thread exited or was terminated: its calls, and
-  the calls made through its references, fail, while the process keeps running.
+- The process was killed because a canceled call blocked its event loop for longer than [UnresponsiveTimeout](cref:Meziantou.Framework.NodeJs.NodeJsHostOptions.UnresponsiveTimeout). See [Cancellation and timeouts](10-CancellationAndTimeouts.md).
+- With [worker threads](11-ParallelCalls.md#worker-threads), a worker thread exited or was terminated: its calls, and the calls made through its references, fail, while the process keeps running.
 
 ## Other exceptions
 

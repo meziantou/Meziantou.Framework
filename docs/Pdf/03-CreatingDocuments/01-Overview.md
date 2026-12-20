@@ -3,9 +3,7 @@ title: Creating documents
 description: Create a document, add pages of any size, write their content with the content builder, and save the file.
 ---
 
-A document is created empty, pages are added to it, and the content of each page is written by a content builder: paths
-and colors, text, images, gradients and transparency. Then the document is saved. To build a document from headings,
-paragraphs and tables that the library lays out in pages, see [Flow documents](10-FlowDocuments.md).
+A document is created empty, pages are added to it, and the content of each page is written by a content builder: paths and colors, text, images, gradients and transparency. Then the document is saved. To build a document from headings, paragraphs and tables that the library lays out in pages, see [Flow documents](10-FlowDocuments.md).
 
 ## Create a document
 
@@ -34,10 +32,7 @@ public static void CreateCard(string outputPath)
 
 ![A page with a blue band at the top holding the white word Welcome, the text "Your first PDF document" below it, and a blue line](images/CreateCard.png)
 
-`new PdfDocument()` is an empty PDF 1.7 document without pages. The version is raised when the document uses a feature
-of a later version (AES-256 encryption needs PDF 2.0, for instance). A document supports one operation at a time: it is
-not thread-safe. Fonts, images and graphics states do not belong to a document: create them once, and use them in as
-many documents and threads as needed.
+`new PdfDocument()` is an empty PDF 1.7 document without pages. The version is raised when the document uses a feature of a later version (AES-256 encryption needs PDF 2.0, for instance). A document supports one operation at a time: it is not thread-safe. Fonts, images and graphics states do not belong to a document: create them once, and use them in as many documents and threads as needed.
 
 ## Pages and sizes
 
@@ -61,47 +56,28 @@ document.Pages.RemoveAt(document.Pages.IndexOf(cover));
 ```
 <!-- endref -->
 
-- [PdfSize](cref:Meziantou.Framework.Pdf.PdfSize) has the common sizes ([A3](cref:Meziantou.Framework.Pdf.PdfSize.A3), [A4](cref:Meziantou.Framework.Pdf.PdfSize.A4), [A5](cref:Meziantou.Framework.Pdf.PdfSize.A5), [Letter](cref:Meziantou.Framework.Pdf.PdfSize.Letter), [Legal](cref:Meziantou.Framework.Pdf.PdfSize.Legal)), [FromMillimeters](cref:Meziantou.Framework.Pdf.PdfSize.FromMillimeters), and [ToLandscape](cref:Meziantou.Framework.Pdf.PdfSize.ToLandscape), which
-  puts the greater dimension in the width.
-- The media box ([MediaBox](cref:Meziantou.Framework.Pdf.PdfPage.MediaBox)) is the size of the page. The crop box ([CropBox](cref:Meziantou.Framework.Pdf.PdfPage.CropBox)) is the region viewers show and print; it
-  is the media box unless it is set. A box without width or height is ignored: the media box is then US Letter, and the
-  crop box the media box. The coordinates are written with six decimals, so a box narrower than a millionth of a point
-  once rounded is also ignored.
+- [PdfSize](cref:Meziantou.Framework.Pdf.PdfSize) has the common sizes ([A3](cref:Meziantou.Framework.Pdf.PdfSize.A3), [A4](cref:Meziantou.Framework.Pdf.PdfSize.A4), [A5](cref:Meziantou.Framework.Pdf.PdfSize.A5), [Letter](cref:Meziantou.Framework.Pdf.PdfSize.Letter), [Legal](cref:Meziantou.Framework.Pdf.PdfSize.Legal)), [FromMillimeters](cref:Meziantou.Framework.Pdf.PdfSize.FromMillimeters), and [ToLandscape](cref:Meziantou.Framework.Pdf.PdfSize.ToLandscape), which puts the greater dimension in the width.
+- The media box ([MediaBox](cref:Meziantou.Framework.Pdf.PdfPage.MediaBox)) is the size of the page. The crop box ([CropBox](cref:Meziantou.Framework.Pdf.PdfPage.CropBox)) is the region viewers show and print; it is the media box unless it is set. A box without width or height is ignored: the media box is then US Letter, and the crop box the media box. The coordinates are written with six decimals, so a box narrower than a millionth of a point once rounded is also ignored.
 - [Rotation](cref:Meziantou.Framework.Pdf.PdfPage.Rotation) turns the page clockwise when it is shown, by 0, 90, 180 or 270 degrees. The content keeps its coordinates.
 
 ## Coordinates
 
-Positions and sizes are in points, 1/72 inch: an A4 page is 595 by 842 points, a Letter page 612 by 792. The origin is
-the lower-left corner of the page, x grows to the right and y upward, so the top of a page is at its height. Text is
-positioned by the start of its baseline.
+Positions and sizes are in points, 1/72 inch: an A4 page is 595 by 842 points, a Letter page 612 by 792. The origin is the lower-left corner of the page, x grows to the right and y upward, so the top of a page is at its height. Text is positioned by the start of its baseline.
 
-The transformation of the graphics state changes these coordinates for what follows: [Translate](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Translate), [Rotate](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Rotate) (degrees,
-counterclockwise), [Scale](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Scale) and [Transform](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Transform) (any [PdfMatrix](cref:Meziantou.Framework.Pdf.PdfMatrix)). See
-[Shapes and colors](02-ShapesAndColors.md#move-turn-and-clip).
+The transformation of the graphics state changes these coordinates for what follows: [Translate](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Translate), [Rotate](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Rotate) (degrees, counterclockwise), [Scale](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Scale) and [Transform](cref:Meziantou.Framework.Pdf.PdfContentBuilder.Transform) (any [PdfMatrix](cref:Meziantou.Framework.Pdf.PdfMatrix)). See [Shapes and colors](02-ShapesAndColors.md#move-turn-and-clip).
 
 ## The content builder
 
-[PdfPage.CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfPage.CreateContentBuilder) returns a builder that appends a content stream to the page. Its methods write the
-operators of PDF, and return the builder so that the calls can be chained. The fonts, images, forms and patterns it uses
-are added to the resources of the page.
+[PdfPage.CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfPage.CreateContentBuilder) returns a builder that appends a content stream to the page. Its methods write the operators of PDF, and return the builder so that the calls can be chained. The fonts, images, forms and patterns it uses are added to the resources of the page.
 
-- **The graphics state** holds the current colors, line style, transformation, clip, font and transparency.
-  [SaveGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.SaveGraphicsState) saves it, and [RestoreGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.RestoreGraphicsState) goes back to it: wrap the changes that apply to one part of
-  the page between them. [GraphicsStateDepth](cref:Meziantou.Framework.Pdf.PdfContentBuilder.GraphicsStateDepth) is the number of saves not restored yet.
-- **The builder checks the structure.** The text operators are only allowed between [BeginText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginText) and [EndText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndText), a text is
-  shown only once a font is set, and [RestoreGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.RestoreGraphicsState) and [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent) need a matching call: a mistake
-  throws `InvalidOperationException` when it is made, instead of writing a file that readers reject.
-- **The content of a page can be extended.** When the page already has content, a new builder wraps it between a save
-  and a restore of the graphics state first, so that the new content starts from the default state. See
-  [Modifying documents](../05-ReadingAndModifying/04-ModifyingDocuments.md).
-- **Operators without a method** can be written with [AppendRawContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.AppendRawContent), which the builder does not check, and marked
-  content with [BeginMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginMarkedContent), [MarkPoint](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MarkPoint) and [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent).
+- **The graphics state** holds the current colors, line style, transformation, clip, font and transparency. [SaveGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.SaveGraphicsState) saves it, and [RestoreGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.RestoreGraphicsState) goes back to it: wrap the changes that apply to one part of the page between them. [GraphicsStateDepth](cref:Meziantou.Framework.Pdf.PdfContentBuilder.GraphicsStateDepth) is the number of saves not restored yet.
+- **The builder checks the structure.** The text operators are only allowed between [BeginText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginText) and [EndText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndText), a text is shown only once a font is set, and [RestoreGraphicsState](cref:Meziantou.Framework.Pdf.PdfContentBuilder.RestoreGraphicsState) and [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent) need a matching call: a mistake throws `InvalidOperationException` when it is made, instead of writing a file that readers reject.
+- **The content of a page can be extended.** When the page already has content, a new builder wraps it between a save and a restore of the graphics state first, so that the new content starts from the default state. See [Modifying documents](../05-ReadingAndModifying/04-ModifyingDocuments.md).
+- **Operators without a method** can be written with [AppendRawContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.AppendRawContent), which the builder does not check, and marked content with [BeginMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginMarkedContent), [MarkPoint](cref:Meziantou.Framework.Pdf.PdfContentBuilder.MarkPoint) and [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent).
 
 ## Save the document
 
-[Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) writes the document to a file or a stream, [SaveAsync](cref:Meziantou.Framework.Pdf.PdfDocument.SaveAsync) to a stream, and [ToByteArray](cref:Meziantou.Framework.Pdf.PdfDocument.ToByteArray) to an array. The save
-writes the objects that can be reached from the catalog, so the objects of a removed page are not written. The options
-choose how the file is written:
+[Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save) writes the document to a file or a stream, [SaveAsync](cref:Meziantou.Framework.Pdf.PdfDocument.SaveAsync) to a stream, and [ToByteArray](cref:Meziantou.Framework.Pdf.PdfDocument.ToByteArray) to an array. The save writes the objects that can be reached from the catalog, so the objects of a removed page are not written. The options choose how the file is written:
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_SaveOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -126,17 +102,9 @@ var web = document.ToByteArray(new PdfSaveOptions { Linearize = true });
 | [Linearize](cref:Meziantou.Framework.Pdf.PdfSaveOptions.Linearize) | `false` | Writes a linearized file for fast web view: the first page comes first, with hint tables, so that a viewer shows each page before the file is downloaded. It uses cross-reference tables, writes the inherited attributes of the page tree on the pages, and cannot be encrypted or written incrementally. The objects are serialized before the file is written: up to 64 MB are kept in memory, and the objects of a larger file are serialized twice |
 | [Version](cref:Meziantou.Framework.Pdf.PdfSaveOptions.Version) | `null` | The version of the header; `null` for the version of the document, raised to what the options need |
 
-`Save` writes the file to the stream or the file as it is serialized, through a buffer of bounded size, so that a
-large document is not held in memory as one array; when the save fails, the stream may contain the beginning of the
-file. When `Save(path)` fails, it deletes the incomplete file it created; a file that already existed is not deleted, but
-its content is lost unless it could not be opened. To replace a file only when the save succeeds, save to another file,
-then move it. `SaveAsync` serializes the document on the calling thread into blocks
-of memory, then writes them asynchronously: its cancellation token is observed between the objects and between the
-blocks. The data a document read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable) has not loaded is not copied into these blocks: it is read
-from the stream of the document when the blocks are written.
+`Save` writes the file to the stream or the file as it is serialized, through a buffer of bounded size, so that a large document is not held in memory as one array; when the save fails, the stream may contain the beginning of the file. When `Save(path)` fails, it deletes the incomplete file it created; a file that already existed is not deleted, but its content is lost unless it could not be opened. To replace a file only when the save succeeds, save to another file, then move it. `SaveAsync` serializes the document on the calling thread into blocks of memory, then writes them asynchronously: its cancellation token is observed between the objects and between the blocks. The data a document read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable) has not loaded is not copied into these blocks: it is read from the stream of the document when the blocks are written.
 
-The output depends only on the document and the options: the library writes no date, no random value and not its own
-version (`Information.Producer` is empty unless you set it), so a test can compare the files it writes.
+The output depends only on the document and the options: the library writes no date, no random value and not its own version (`Information.Producer` is empty unless you set it), so a test can compare the files it writes.
 
 ## In this section
 
@@ -148,5 +116,4 @@ version (`Information.Producer` is empty unless you set it), so a test can compa
 - [Reusable content](07-ReusableContent.md): forms, painted as many times as needed.
 - [Transparency](08-Transparency.md): opacity, blend modes, soft masks and transparency groups.
 - [Tables](09-Tables.md): columns, borders, cells broken into lines, and tables that continue on the next pages.
-- [Flow documents](10-FlowDocuments.md): build a tagged document from headings, paragraphs, lists, images and tables,
-  broken into pages by the library.
+- [Flow documents](10-FlowDocuments.md): build a tagged document from headings, paragraphs, lists, images and tables, broken into pages by the library.

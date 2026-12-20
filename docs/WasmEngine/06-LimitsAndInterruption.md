@@ -3,8 +3,7 @@ title: Limits, interruption and compilation
 description: Interrupt long-running code, limit the stack, the memories and the tables, and compile the functions to .NET code.
 ---
 
-The running code calls [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt)
-periodically. Throw from it to stop the code, for instance when a timeout elapses:
+The running code calls [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.CheckInterrupt) periodically. Throw from it to stop the code, for instance when a timeout elapses:
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmRuntimeTests.cs;region=WasmEngine_Interruption;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -28,10 +27,7 @@ Assert.Throws<OperationCanceledException>(() => loop.Call());
 
 The exception is thrown by the call into WebAssembly; the code cannot catch it.
 
-A host function that waits, such as a sleep, does not run WebAssembly code: call
-[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt) of its store while it waits, so that the
-host stops it as it stops the running code. The method calls the action of the store, and does nothing when the store
-has none:
+A host function that waits, such as a sleep, does not run WebAssembly code: call [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt) of its store while it waits, so that the host stops it as it stops the running code. The method calls the action of the store, and does nothing when the store has none:
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmRuntimeTests.cs;region=WasmEngine_InterruptionOfHostFunctions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -62,13 +58,9 @@ Assert.Throws<OperationCanceledException>(() => run.Call());
 ```
 <!-- endref -->
 
-The sleeps of the [WASI](12-Wasi/01-Overview.md) functions call
-[CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt): `poll_oneoff`, and the clocks of WASI
-0.2 and 0.3.
+The sleeps of the [WASI](12-Wasi/01-Overview.md) functions call [CheckInterrupt](cref:Meziantou.Framework.WasmEngine.WasmStore.CheckInterrupt): `poll_oneoff`, and the clocks of WASI 0.2 and 0.3.
 
-The runtime has one timer for its stores, which runs only while a store with a `CheckInterrupt` action exists: at
-each interval, it asks the code of these stores to call their action. The code of the other stores never calls an
-action, and its checks cost a read of a field.
+The runtime has one timer for its stores, which runs only while a store with a `CheckInterrupt` action exists: at each interval, it asks the code of these stores to call their action. The code of the other stores never calls an action, and its checks cost a read of a field.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -79,14 +71,9 @@ action, and its checks cost a read of a field.
 
 ## Compilation to .NET code
 
-The functions are interpreted. When the platform supports dynamic code, a function is compiled to .NET code once it
-is called [CompilationThreshold](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.CompilationThreshold) times
-(100 by default): the JIT of .NET compiles it to native code, so the functions that run often are much faster. Set 0 to
-compile the functions on their first call, or a negative value to always interpret them.
+The functions are interpreted. When the platform supports dynamic code, a function is compiled to .NET code once it is called [CompilationThreshold](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.CompilationThreshold) times (100 by default): the JIT of .NET compiles it to native code, so the functions that run often are much faster. Set 0 to compile the functions on their first call, or a negative value to always interpret them.
 
-A call that runs a long loop does not wait for the next call: once the loops of the function ran 100 times
-`CompilationThreshold` iterations, the running call continues in .NET code from the start of its loop (on-stack
-replacement). The functions that run once, such as the main function of a program, are compiled too.
+A call that runs a long loop does not wait for the next call: once the loops of the function ran 100 times `CompilationThreshold` iterations, the running call continues in .NET code from the start of its loop (on-stack replacement). The functions that run once, such as the main function of a program, are compiled too.
 
 <!-- ref:../../tests/Meziantou.Framework.WasmEngine.Tests/WasmRuntimeTests.cs;region=WasmEngine_Compilation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -110,17 +97,8 @@ Assert.Equal(6765, fib.Call(WasmValue.FromI32(20))[0].I32);
 <!-- endref -->
 
 - In a Native AOT application, the functions are always interpreted.
-- The interpreter runs the frequent sequences of instructions as one operation, such as the two `local.get` of an
-  addition, or the comparison and the `br_if` that end a loop. It prepares them when it runs a function for the first
-  time: an interpreted function uses about 40 more bytes per instruction.
-- A function that uses the tail calls (`return_call`, `return_call_indirect`, `return_call_ref`), or that has a very
-  large number of locals, is interpreted.
-- The compiled functions behave as the interpreted ones: the same results, traps and interruptions. A deep recursion
-  traps with `StackOverflow` too, at another depth: the compiled functions use the stack of .NET.
-- The calls between compiled functions are the fastest when the parameters and the result of the callee are numbers
-  (`i32`, `i64`, `f32`, `f64`, at most 8 parameters and one result): the arguments are passed directly, without the
-  stack of the interpreter. This applies to the direct calls, to the calls of the functions imported from another
-  instance, and to the indirect calls (`call_indirect`, `call_ref`). The other calls, and the calls of host functions,
-  go through the stack of the interpreter.
-- The small functions of a module that make no calls and have no loops (up to 32 instructions) are inlined into
-  their compiled callers of the same module: their calls cost nothing.
+- The interpreter runs the frequent sequences of instructions as one operation, such as the two `local.get` of an addition, or the comparison and the `br_if` that end a loop. It prepares them when it runs a function for the first time: an interpreted function uses about 40 more bytes per instruction.
+- A function that uses the tail calls (`return_call`, `return_call_indirect`, `return_call_ref`), or that has a very large number of locals, is interpreted.
+- The compiled functions behave as the interpreted ones: the same results, traps and interruptions. A deep recursion traps with `StackOverflow` too, at another depth: the compiled functions use the stack of .NET.
+- The calls between compiled functions are the fastest when the parameters and the result of the callee are numbers (`i32`, `i64`, `f32`, `f64`, at most 8 parameters and one result): the arguments are passed directly, without the stack of the interpreter. This applies to the direct calls, to the calls of the functions imported from another instance, and to the indirect calls (`call_indirect`, `call_ref`). The other calls, and the calls of host functions, go through the stack of the interpreter.
+- The small functions of a module that make no calls and have no loops (up to 32 instructions) are inlined into their compiled callers of the same module: their calls cost nothing.

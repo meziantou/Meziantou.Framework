@@ -3,8 +3,7 @@ title: Annotations
 description: Mark a node, a token or a trivia, and find it again in the tree an edit produced.
 ---
 
-An edit returns a new tree: the nodes you held belong to the old one. A [SyntaxAnnotation](cref:Meziantou.Framework.Language.SyntaxAnnotation) is a marker that you attach to
-a node and that stays on it through the edits, wherever the node ends up:
+An edit returns a new tree: the nodes you held belong to the old one. A [SyntaxAnnotation](cref:Meziantou.Framework.Language.SyntaxAnnotation) is a marker that you attach to a node and that stays on it through the edits, wherever the node ends up:
 
 <!-- ref:../../../tests/Meziantou.Framework.Language.Json.Tests/JsonSyntaxTreeTests.cs;region=JsonSyntaxTree_Annotations;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,10 +28,7 @@ Assert.Equal("\"a\": 1", found.ToString());
 3. Edit the tree as you like.
 4. Find the node with `GetAnnotatedNodes(annotation)` on the new root.
 
-Two annotations are equal only when they are the same instance, even when their kind and data match. To find
-annotations without holding the instances, give them a kind: `GetAnnotatedNodes(kind)` finds every node marked with
-an annotation of that kind, such as `new SyntaxAnnotation("rename", "item-42")`. [Data](cref:Meziantou.Framework.Language.SyntaxAnnotation.Data) carries a string of your own,
-such as the identifier of the item you are processing.
+Two annotations are equal only when they are the same instance, even when their kind and data match. To find annotations without holding the instances, give them a kind: `GetAnnotatedNodes(kind)` finds every node marked with an annotation of that kind, such as `new SyntaxAnnotation("rename", "item-42")`. [Data](cref:Meziantou.Framework.Language.SyntaxAnnotation.Data) carries a string of your own, such as the identifier of the item you are processing.
 
 ## Members
 
@@ -45,5 +41,4 @@ such as the identifier of the item you are processing.
 | [ContainsAnnotations](cref:Meziantou.Framework.Language.SyntaxNode.ContainsAnnotations) | Says whether a node, or anything below it, has an annotation |
 | [CopyAnnotationsTo](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.CopyAnnotationsTo) | Copies the annotations of a node to another, such as its replacement |
 
-A replacement does not inherit the annotations of the node it replaces: copy them with [CopyAnnotationsTo](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.CopyAnnotationsTo) when the
-replacement must be found again.
+A replacement does not inherit the annotations of the node it replaces: copy them with [CopyAnnotationsTo](cref:Meziantou.Framework.Language.SyntaxNodeExtensions.CopyAnnotationsTo) when the replacement must be found again.

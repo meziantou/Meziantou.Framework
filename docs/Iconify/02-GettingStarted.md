@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.Iconify` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Iconify" />
 
-The package contains the source generator too: there is no other package to add. The generator requires C# 14, the
-default language version of .NET 10.
+The package contains the source generator too: there is no other package to add. The generator requires C# 14, the default language version of .NET 10.
 
 ## Declare the icon sets
 
-Add an `IconifyIconSet` item for each icon set to the project file. The `Include` is the prefix of the icon set, as
-shown on [icon-sets.iconify.design](https://icon-sets.iconify.design):
+Add an `IconifyIconSet` item for each icon set to the project file. The `Include` is the prefix of the icon set, as shown on [icon-sets.iconify.design](https://icon-sets.iconify.design):
 
 ```xml
 <ItemGroup>
@@ -23,13 +21,11 @@ shown on [icon-sets.iconify.design](https://icon-sets.iconify.design):
 </ItemGroup>
 ```
 
-The first build downloads `json/mdi.json` from the [iconify/icon-sets](https://github.com/iconify/icon-sets)
-repository, and the next builds read it from the cache, so they work offline.
+The first build downloads `json/mdi.json` from the [iconify/icon-sets](https://github.com/iconify/icon-sets) repository, and the next builds read it from the cache, so they work offline.
 
 ## Use the icons
 
-The generator adds a property to the [Iconify](cref:Meziantou.Framework.Iconify) class for each icon set, and a
-property for each icon to its `Icons`:
+The generator adds a property to the [Iconify](cref:Meziantou.Framework.Iconify) class for each icon set, and a property for each icon to its `Icons`:
 
 <!-- ref:../../samples/Meziantou.Framework.Iconify.Samples/Program.cs;region=Iconify_StaticIcon;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -42,18 +38,12 @@ Console.WriteLine(home.Svg);    // <svg xmlns="http://www.w3.org/2000/svg" width
 <!-- endref -->
 
 - [Body](cref:Meziantou.Framework.IconifyIcon.Body) is the content of the `svg` element: paths, shapes and groups.
-- [Left](cref:Meziantou.Framework.IconifyIcon.Left), [Top](cref:Meziantou.Framework.IconifyIcon.Top),
-  [Width](cref:Meziantou.Framework.IconifyIcon.Width) and [Height](cref:Meziantou.Framework.IconifyIcon.Height) are
-  the view box.
-- [Svg](cref:Meziantou.Framework.IconifyIcon.Svg) is the full SVG image. Its `width` and `height` attributes are the
-  size of the view box.
+- [Left](cref:Meziantou.Framework.IconifyIcon.Left), [Top](cref:Meziantou.Framework.IconifyIcon.Top), [Width](cref:Meziantou.Framework.IconifyIcon.Width) and [Height](cref:Meziantou.Framework.IconifyIcon.Height) are the view box.
+- [Svg](cref:Meziantou.Framework.IconifyIcon.Svg) is the full SVG image. Its `width` and `height` attributes are the size of the view box.
 
-The rotations and flips that the icon set declares are already applied to the body and to the view box. The aliases of
-the icon set are icons too: they have their own property.
+The rotations and flips that the icon set declares are already applied to the body and to the view box. The aliases of the icon set are icons too: they have their own property.
 
-The names of the icons are converted to PascalCase: `account-circle-outline` becomes `AccountCircleOutline`. A name
-that starts with a digit gets a `_` prefix (`4k` becomes `_4k`). When two names give the same property name, the
-shortest name keeps it, and the others get a number (`123` is `_123`, `1-2-3` is `_1232`).
+The names of the icons are converted to PascalCase: `account-circle-outline` becomes `AccountCircleOutline`. A name that starts with a digit gets a `_` prefix (`4k` becomes `_4k`). When two names give the same property name, the shortest name keeps it, and the others get a number (`123` is `_123`, `1-2-3` is `_1232`).
 
 Each icon set also has a `Prefix` and an `Info` property, which gives its name, author and license:
 
@@ -92,19 +82,13 @@ An `Include` that ends with `.json` is a local file in the IconifyJSON format, f
 
 ### Pin the version
 
-Without `Version`, the build downloads the latest file of the `master` branch, then keeps using the cached copy: two
-machines can build different icons. Pin the version to a tag of the iconify/icon-sets repository for reproducible
-builds.
+Without `Version`, the build downloads the latest file of the `master` branch, then keeps using the cached copy: two machines can build different icons. Pin the version to a tag of the iconify/icon-sets repository for reproducible builds.
 
-The cache is the `iconify` folder of the intermediate output folder (`obj/iconify`). Set the `IconifyCacheDirectory`
-property to share it between projects, and delete it to download the files again. A build downloads each file once,
-even when several target frameworks or projects use it, and never replaces a cached file, so the builds that run in
-parallel can share the cache.
+The cache is the `iconify` folder of the intermediate output folder (`obj/iconify`). Set the `IconifyCacheDirectory` property to share it between projects, and delete it to download the files again. A build downloads each file once, even when several target frameworks or projects use it, and never replaces a cached file, so the builds that run in parallel can share the cache.
 
 ### Make the generated types public
 
-The generated types are `internal`, so each assembly has its own icons. To expose them to other assemblies, set the
-`IconifyVisibility` property:
+The generated types are `internal`, so each assembly has its own icons. To expose them to other assemblies, set the `IconifyVisibility` property:
 
 ```xml
 <PropertyGroup>

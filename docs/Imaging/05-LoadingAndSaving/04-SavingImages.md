@@ -3,8 +3,7 @@ title: Saving images
 description: Save to a file or a stream, choose the format and its settings, handle what the format cannot store.
 ---
 
-[Save](cref:Meziantou.Framework.Imaging.Image.Save) encodes an image to a file or a stream. This page shows how the format is chosen, what is checked before
-anything is written, and how to tell the library what to do with what the format cannot store.
+[Save](cref:Meziantou.Framework.Imaging.Image.Save) encodes an image to a file or a stream. This page shows how the format is chosen, what is checked before anything is written, and how to tell the library what to do with what the format cannot store.
 
 ## Choose the format from the extension
 
@@ -41,16 +40,9 @@ Any other extension throws an `ArgumentException`. The JPEG 2000 extensions `.jp
 
 To choose the format from a name or a request rather than from the path of the file:
 
-- [ImageEncoder.FromFileExtension](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FromFileExtension) returns the
-  encoder of this table for an extension, with or without its period (`.png` or `png`).
-- [ImageEncoder.Create](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.Create) returns the default encoder of an
-  [ImageFormat](cref:Meziantou.Framework.Imaging.ImageFormat).
-- [ImageFormatInfo](cref:Meziantou.Framework.Imaging.ImageFormatInfo) gives the name of a format, its media type (to set a
-  `Content-Type`), its other media types and its extensions, the preferred one first.
-  [TryGetByFileExtension](cref:Meziantou.Framework.Imaging.ImageFormatInfo.TryGetByFileExtension) and
-  [TryGetByMimeType](cref:Meziantou.Framework.Imaging.ImageFormatInfo.TryGetByMimeType) find the format of an extension or
-  of a media type, such as the value of an `Accept` or `Content-Type` header item. Each extension and each media type
-  belongs to one format only.
+- [ImageEncoder.FromFileExtension](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FromFileExtension) returns the encoder of this table for an extension, with or without its period (`.png` or `png`).
+- [ImageEncoder.Create](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.Create) returns the default encoder of an [ImageFormat](cref:Meziantou.Framework.Imaging.ImageFormat).
+- [ImageFormatInfo](cref:Meziantou.Framework.Imaging.ImageFormatInfo) gives the name of a format, its media type (to set a `Content-Type`), its other media types and its extensions, the preferred one first. [TryGetByFileExtension](cref:Meziantou.Framework.Imaging.ImageFormatInfo.TryGetByFileExtension) and [TryGetByMimeType](cref:Meziantou.Framework.Imaging.ImageFormatInfo.TryGetByMimeType) find the format of an extension or of a media type, such as the value of an `Accept` or `Content-Type` header item. Each extension and each media type belongs to one format only.
 
 ## Choose the format and its settings
 
@@ -67,15 +59,11 @@ image.Frames[0].Save("first.jpg",                         // JPEG stores one fra
 ```
 <!-- endref -->
 
-The encoders are in the [Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespace. They are immutable: create one and reuse it
-for every image, from any thread. Each format page lists the settings of its encoder: see
-[Supported formats](../10-Formats/01-Overview.md).
+The encoders are in the [Meziantou.Framework.Imaging.Formats](cref:Meziantou.Framework.Imaging.Formats) namespace. They are immutable: create one and reuse it for every image, from any thread. Each format page lists the settings of its encoder: see [Supported formats](../10-Formats/01-Overview.md).
 
 ## What is checked before writing
 
-A save checks the whole image against the output before writing anything: the animation, the poster frame, the
-durations, the alpha, the precision and the metadata. When the format cannot store the image as it is, the save throws
-an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) and writes nothing:
+A save checks the whole image against the output before writing anything: the animation, the poster frame, the durations, the alpha, the precision and the metadata. When the format cannot store the image as it is, the save throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) and writes nothing:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/LoadingExamples.cs;region=Imaging_SaveValidation;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -96,8 +84,7 @@ public static bool TrySaveAsJpeg(Image image, string path)
 ```
 <!-- endref -->
 
-The exception names the format and the feature ([Format](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Format), [Feature](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Feature)). The settings that allow a conversion are on the
-encoder:
+The exception names the format and the feature ([Format](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Format), [Feature](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException.Feature)). The settings that allow a conversion are on the encoder:
 
 | The image has | The output cannot store it | Setting |
 | --- | --- | --- |
@@ -113,8 +100,7 @@ The complete list is in [Pixel formats](../04-Concepts/05-PixelFormats.md#nothin
 
 ## Metadata
 
-[ImageEncoder.MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling) decides what happens to metadata the output format cannot store, such as an ICC profile
-in a GIF file, an EXIF orientation in a BMP file or a cursor hotspot in a PNG file:
+[ImageEncoder.MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.MetadataHandling) decides what happens to metadata the output format cannot store, such as an ICC profile in a GIF file, an EXIF orientation in a BMP file or a cursor hotspot in a PNG file:
 
 | Value | Effect |
 | --- | --- |
@@ -122,9 +108,7 @@ in a GIF file, an EXIF orientation in a BMP file or a cursor hotspot in a PNG fi
 | [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) | Drops what the format cannot store, writes the rest |
 | [MetadataHandling.Strip](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strip) | Writes no optional metadata |
 
-The animation settings and the frame durations are never affected. A malformed EXIF, ICC or XMP payload that you set
-yourself is rejected when you save. Which format stores what is described in
-[Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
+The animation settings and the frame durations are never affected. A malformed EXIF, ICC or XMP payload that you set yourself is rejected when you save. Which format stores what is described in [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).
 
 ## Floating-point images
 
@@ -140,24 +124,15 @@ yourself is rejected when you save. Which format stores what is described in
 | [DpxEncoder](cref:Meziantou.Framework.Imaging.Formats.DpxEncoder) | As 32-bit floats, with the default bit depth or a `BitDepth` of 32 |
 | [DdsEncoder](cref:Meziantou.Framework.Imaging.Formats.DdsEncoder), [Ktx2Encoder](cref:Meziantou.Framework.Imaging.Formats.Ktx2Encoder) | With the default texture format (the depth of the pixels) or a floating-point or signed one: 16 and 32-bit floats, BC6H, signed BC4 and BC5 (and signed EAC for KTX 2.0) |
 
-Every other encoder, and these ones with the other settings, rejects them before writing,
-unless [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) gives the options of their reduction to 16-bit integers: a tone mapping
-for the highlights, or clipping. The floating-point gray formats are stored the same way, and are reduced to
-[Gray16](cref:Meziantou.Framework.Imaging.Gray16) or [La32](cref:Meziantou.Framework.Imaging.La32) (widened to [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) for an encoder that does not store them). See
-[Pixel formats](../04-Concepts/05-PixelFormats.md#floating-point-and-high-dynamic-range).
+Every other encoder, and these ones with the other settings, rejects them before writing, unless [ImageEncoder.FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) gives the options of their reduction to 16-bit integers: a tone mapping for the highlights, or clipping. The floating-point gray formats are stored the same way, and are reduced to [Gray16](cref:Meziantou.Framework.Imaging.Gray16) or [La32](cref:Meziantou.Framework.Imaging.La32) (widened to [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) for an encoder that does not store them). See [Pixel formats](../04-Concepts/05-PixelFormats.md#floating-point-and-high-dynamic-range).
 
 ## Files are published atomically
 
-A save to a path writes a temporary file in the destination directory, and renames it to the destination only once
-the encoding succeeded. On a failure or a cancellation, an existing file at the destination is left untouched and the
-temporary file is deleted, so a reader of the destination never sees a half-written image. The library does not flush
-the file to the disk (`fsync`): the publication is atomic, but it is not guaranteed to survive a crash of the machine.
+A save to a path writes a temporary file in the destination directory, and renames it to the destination only once the encoding succeeded. On a failure or a cancellation, an existing file at the destination is left untouched and the temporary file is deleted, so a reader of the destination never sees a half-written image. The library does not flush the file to the disk (`fsync`): the publication is atomic, but it is not guaranteed to survive a crash of the machine.
 
-The new file keeps the permissions of the file it replaces: on Unix, the temporary file is created with its mode, and on
-Windows, the replacement keeps its access control list. A file that is not readable by others stays so.
+The new file keeps the permissions of the file it replaces: on Unix, the temporary file is created with its mode, and on Windows, the replacement keeps its access control list. A file that is not readable by others stays so.
 
-The same holds for [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync), for [ImageCollection.Save](cref:Meziantou.Framework.Imaging.ImageCollection.Save) and for the [writers](05-StreamingReadersAndWriters.md) that
-write to a path.
+The same holds for [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync), for [ImageCollection.Save](cref:Meziantou.Framework.Imaging.ImageCollection.Save) and for the [writers](05-StreamingReadersAndWriters.md) that write to a path.
 
 ## Save to a stream
 
@@ -177,9 +152,6 @@ public static async Task<byte[]> EncodeAsPngAsync(Image image, CancellationToken
 <!-- endref -->
 
 - Writing starts at the current position of the stream, and the stream is left open.
-- A TIFF file needs a stream that can seek: the encoder writes the pixels first, then goes back to write the offsets
-  of the header. A stream that cannot seek is rejected before anything is written.
-- A stream is written as the encoding goes: after a failure, the bytes already written remain, and nothing is
-  finalized. Write to a `MemoryStream` or a temporary file first when the destination must not receive a partial
-  image.
+- A TIFF file needs a stream that can seek: the encoder writes the pixels first, then goes back to write the offsets of the header. A stream that cannot seek is rejected before anything is written.
+- A stream is written as the encoding goes: after a failure, the bytes already written remain, and nothing is finalized. Write to a `MemoryStream` or a temporary file first when the destination must not receive a partial image.
 - [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync) writes with asynchronous I/O and accepts a `CancellationToken`.

@@ -5,8 +5,7 @@ description: Decide what happens with unknown, missing and duplicate keys, fill 
 
 ## Unknown keys
 
-A key that matches no member, or no entry of a `KeyValuePair<,>`, is skipped. To reject it, which catches typos in configuration files, set
-[UnmappedMemberHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnmappedMemberHandling) to [Disallow](cref:Meziantou.Framework.Yaml.YamlUnmappedMemberHandling.Disallow):
+A key that matches no member, or no entry of a `KeyValuePair<,>`, is skipped. To reject it, which catches typos in configuration files, set [UnmappedMemberHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnmappedMemberHandling) to [Disallow](cref:Meziantou.Framework.Yaml.YamlUnmappedMemberHandling.Disallow):
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializerOptions_With;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -20,8 +19,7 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Product>("Id: 1\nP
 ```
 <!-- endref -->
 
-[\[YamlUnmappedMemberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlUnmappedMemberHandlingAttribute) sets the behavior for one type, whatever the options say. To keep the unknown keys
-instead, see [Extra keys](#extra-keys).
+[\[YamlUnmappedMemberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlUnmappedMemberHandlingAttribute) sets the behavior for one type, whatever the options say. To keep the unknown keys instead, see [Extra keys](#extra-keys).
 
 Keys are matched with the names of the members exactly. Set [PropertyNameCaseInsensitive](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.PropertyNameCaseInsensitive) to ignore the case.
 
@@ -33,33 +31,23 @@ A missing key leaves the member with the value set by the constructor, except fo
 - the properties declared with the `required` keyword;
 - the members marked with [\[YamlRequired\]](cref:Meziantou.Framework.Yaml.Serialization.YamlRequiredAttribute).
 
-These throw a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when their key is missing. See [Objects](03-SupportedTypes.md#objects) for the
-constructors and for how `null` values are handled.
+These throw a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when their key is missing. See [Objects](03-SupportedTypes.md#objects) for the constructors and for how `null` values are handled.
 
 ## Duplicate keys
 
-A mapping, whether it is an object, a dictionary or a pair, that contains the same key twice throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) to
-[YamlDuplicateKeyHandling.LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins) or [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins) to accept it and keep one of the values.
-With [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins), the value of a duplicate key is skipped without being read, so it does not have to be valid for
-the type of the value. When a dictionary is [filled](#fill-existing-collections), the keys it already holds are not
-duplicates: their values are replaced.
+A mapping, whether it is an object, a dictionary or a pair, that contains the same key twice throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) to [YamlDuplicateKeyHandling.LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins) or [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins) to accept it and keep one of the values. With [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins), the value of a duplicate key is skipped without being read, so it does not have to be valid for the type of the value. When a dictionary is [filled](#fill-existing-collections), the keys it already holds are not duplicates: their values are replaced.
 
 ## Numbers in strings
 
-A quoted number, such as `"8080"`, is read into a numeric member like a plain one, unless
-[UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set. [\[YamlNumberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNumberHandlingAttribute) changes how
-numbers are handled for a member or a type:
+A quoted number, such as `"8080"`, is read into a numeric member like a plain one, unless [UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set. [\[YamlNumberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNumberHandlingAttribute) changes how numbers are handled for a member or a type:
 
-- [AllowNamedFloatingPointLiterals](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowNamedFloatingPointLiterals) reads and writes the special values of the floating-point types as the quoted
-  `"NaN"`, `"Infinity"` and `"-Infinity"`, instead of the YAML `.nan`, `.inf` and `-.inf`.
-- [AllowReadingFromString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowReadingFromString) reads a quoted number, or a number tagged with `!!str`, when
-  [UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set, which makes it a string. It also lets a quoted number select a numeric case of a [C# union](09-Unions.md#numbers-in-strings).
+- [AllowNamedFloatingPointLiterals](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowNamedFloatingPointLiterals) reads and writes the special values of the floating-point types as the quoted `"NaN"`, `"Infinity"` and `"-Infinity"`, instead of the YAML `.nan`, `.inf` and `-.inf`.
+- [AllowReadingFromString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowReadingFromString) reads a quoted number, or a number tagged with `!!str`, when [UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set, which makes it a string. It also lets a quoted number select a numeric case of a [C# union](09-Unions.md#numbers-in-strings).
 - [WriteAsString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.WriteAsString) writes the numbers quoted: see [Numbers as strings](05-OutputFormat.md#numbers-as-strings).
 
 ## Fill existing collections
 
-By default, a member is replaced by a new value. With [YamlObjectCreationHandling.Populate](cref:Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate), the serializer adds the
-items to the collection that the member already holds, or sets the members of the object that it already holds:
+By default, a member is replaced by a new value. With [YamlObjectCreationHandling.Populate](cref:Meziantou.Framework.Yaml.YamlObjectCreationHandling.Populate), the serializer adds the items to the collection that the member already holds, or sets the members of the object that it already holds:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlObjectCreationHandlingTests.cs;region=YamlObjectCreationHandling_Settings;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -106,18 +94,13 @@ Assert.Equal("Id: 1\nColor: red\n", YamlSerializer.Serialize(product)); // writt
 ```
 <!-- endref -->
 
-The member must be a [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), or a `Dictionary<string, TValue>`, `IDictionary<string, TValue>` or
-`IReadOnlyDictionary<string, TValue>` whose values are `object` or [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode). With [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) values, or a
-[YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), the extra content keeps its original form instead of being converted to .NET values. A type can have one
-extension data member only.
+The member must be a [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), or a `Dictionary<string, TValue>`, `IDictionary<string, TValue>` or `IReadOnlyDictionary<string, TValue>` whose values are `object` or [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode). With [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) values, or a [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping), the extra content keeps its original form instead of being converted to .NET values. A type can have one extension data member only.
 
-For a read-only dictionary, the serializer creates a `Dictionary<string, TValue>` with the current entries and the new
-ones, and assigns it, so the member must have a setter.
+For a read-only dictionary, the serializer creates a `Dictionary<string, TValue>` with the current entries and the new ones, and assigns it, so the member must have a setter.
 
 ## Run code around serialization
 
-Implement [IYamlOnSerializing](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnSerializing), [IYamlOnSerialized](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnSerialized), [IYamlOnDeserializing](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnDeserializing) or [IYamlOnDeserialized](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnDeserialized) to run code
-before or after an object is written or read, for instance to validate it after reading:
+Implement [IYamlOnSerializing](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnSerializing), [IYamlOnSerialized](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnSerialized), [IYamlOnDeserializing](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnDeserializing) or [IYamlOnDeserialized](cref:Meziantou.Framework.Yaml.Serialization.IYamlOnDeserialized) to run code before or after an object is written or read, for instance to validate it after reading:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlLifecycleCallbackTests.cs;region=IYamlOnSerializing_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp

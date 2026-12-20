@@ -32,11 +32,7 @@ plot.Add(new SankeyMark<Flow>(flows, source: flow => flow.Source, target: flow =
 
 ## Chord diagram
 
-A [ChordMark\<T\>](cref:Meziantou.Framework.Charts.ChordMark{T}) draws a row per flow, like a Sankey diagram, but
-around a circle: each node is an arc as long as the total of the flows that leave it, and each pair of nodes is joined
-by a ribbon whose two ends are as wide as the flows in each direction. A ribbon takes the color of the node of its
-larger flow. Unlike a Sankey diagram, the flows may form cycles, and a node may flow to itself. The rows that have the
-same source and target add up, and the values count as in a Sankey diagram.
+A [ChordMark\<T\>](cref:Meziantou.Framework.Charts.ChordMark{T}) draws a row per flow, like a Sankey diagram, but around a circle: each node is an arc as long as the total of the flows that leave it, and each pair of nodes is joined by a ribbon whose two ends are as wide as the flows in each direction. A ribbon takes the color of the node of its larger flow. Unlike a Sankey diagram, the flows may form cycles, and a node may flow to itself. The rows that have the same source and target add up, and the values count as in a Sankey diagram.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_Chord;format=md-fenced-code-block;dedent=true -->
 ```csharp

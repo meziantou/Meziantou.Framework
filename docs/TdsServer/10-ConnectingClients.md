@@ -3,9 +3,7 @@ title: Connecting clients
 description: The connection strings and client APIs that work with the server, from logins to stored procedure calls.
 ---
 
-The server speaks the protocol of SQL Server, so clients connect with their usual SQL Server API. The library is tested
-with `Microsoft.Data.SqlClient`, which this page uses, and with the ODBC drivers of SQL Server (see
-[Connect with ODBC](#connect-with-odbc)).
+The server speaks the protocol of SQL Server, so clients connect with their usual SQL Server API. The library is tested with `Microsoft.Data.SqlClient`, which this page uses, and with the ODBC drivers of SQL Server (see [Connect with ODBC](#connect-with-odbc)).
 
 ## Connection strings
 
@@ -57,13 +55,11 @@ Assert.Equal("Reporting", context.ApplicationName);
 | `MultipleActiveResultSets` | `True` to keep several readers open on one connection. See [Concurrency](05-HandlingQueries.md#concurrency). |
 | `Integrated Security` | `True` for Windows authentication, when the authentication handler runs the SSPI exchange. See [Integrated Windows authentication](04-Authentication.md#integrated-windows-authentication-sspi). |
 
-Do not set an `Authentication` mode other than SQL Password: the server does not support Microsoft Entra ID
-authentication.
+Do not set an `Authentication` mode other than SQL Password: the server does not support Microsoft Entra ID authentication.
 
 ## Connect with an instance name
 
-A client given an instance name (`host\instance`) instead of a port asks the SQL Server Browser service of the host for
-the port, on UDP port 1434. Call [EnableSqlServerBrowser](cref:Meziantou.Framework.Tds.TdsServerOptions.EnableSqlServerBrowser) to answer these requests with the port of the first TCP endpoint:
+A client given an instance name (`host\instance`) instead of a port asks the SQL Server Browser service of the host for the port, on UDP port 1434. Call [EnableSqlServerBrowser](cref:Meziantou.Framework.Tds.TdsServerOptions.EnableSqlServerBrowser) to answer these requests with the port of the first TCP endpoint:
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_SqlServerBrowser;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -102,23 +98,15 @@ builder.AddTdsServer(options =>
 ```
 <!-- endref -->
 
-- The responder answers the requests for one instance name, without case sensitivity, and the requests that list the
-  instances of the host. It ignores the requests for the dedicated administrator connection (DAC).
-- The client also sends the instance name when it connects. The TCP endpoints accept any instance name, so a client
-  that reaches the port another way, without the SQL Server Browser, connects too.
-- Clients only send their requests to port 1434, and one program can listen on it per address. It fails to start when
-  the port is in use, for instance by the SQL Server Browser service of a local SQL Server.
-- Like the TCP endpoints, it binds to the loopback address by default. Pass `bindAddress` to answer the clients of
-  other machines.
-- For more settings (the server name, an existing [TdsSqlServerBrowserOptions](cref:Meziantou.Framework.Tds.TdsSqlServerBrowserOptions)), set
-  [SqlServerBrowser](cref:Meziantou.Framework.Tds.TdsServerOptions.SqlServerBrowser). With [TdsServer](cref:Meziantou.Framework.Tds.TdsServer), port `0` binds a free UDP port, which [SqlServerBrowserPort](cref:Meziantou.Framework.Tds.TdsServer.SqlServerBrowserPort)
-  returns, to test the protocol without the client.
+- The responder answers the requests for one instance name, without case sensitivity, and the requests that list the instances of the host. It ignores the requests for the dedicated administrator connection (DAC).
+- The client also sends the instance name when it connects. The TCP endpoints accept any instance name, so a client that reaches the port another way, without the SQL Server Browser, connects too.
+- Clients only send their requests to port 1434, and one program can listen on it per address. It fails to start when the port is in use, for instance by the SQL Server Browser service of a local SQL Server.
+- Like the TCP endpoints, it binds to the loopback address by default. Pass `bindAddress` to answer the clients of other machines.
+- For more settings (the server name, an existing [TdsSqlServerBrowserOptions](cref:Meziantou.Framework.Tds.TdsSqlServerBrowserOptions)), set [SqlServerBrowser](cref:Meziantou.Framework.Tds.TdsServerOptions.SqlServerBrowser). With [TdsServer](cref:Meziantou.Framework.Tds.TdsServer), port `0` binds a free UDP port, which [SqlServerBrowserPort](cref:Meziantou.Framework.Tds.TdsServer.SqlServerBrowserPort) returns, to test the protocol without the client.
 
 ## Run queries
 
-A command without parameters reaches the query handler as a SQL batch, a command with parameters as a call to
-`sp_executesql`. See [Handling queries](05-HandlingQueries.md#request-types). The results are read as usual, including
-several result sets and informational messages:
+A command without parameters reaches the query handler as a SQL batch, a command with parameters as a call to `sp_executesql`. See [Handling queries](05-HandlingQueries.md#request-types). The results are read as usual, including several result sets and informational messages:
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_ReadResultSets;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -147,8 +135,7 @@ Assert.Equal(["2 products found"], messages);
 
 ## Call stored procedures
 
-Set `CommandType.StoredProcedure`, and the name of the procedure as the command text (`connection` is an open
-`SqlConnection`):
+Set `CommandType.StoredProcedure`, and the name of the procedure as the command text (`connection` is an open `SqlConnection`):
 
 <!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_CallStoredProcedure;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -162,25 +149,16 @@ Assert.Equal("Alice", name);
 ```
 <!-- endref -->
 
-The query handler receives the name in [ProcedureName](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.ProcedureName) and the parameters in [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters). With the
-[query engine](07-QueryEngine.md#stored-procedures), the call runs the delegate registered under that name.
+The query handler receives the name in [ProcedureName](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.ProcedureName) and the parameters in [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters). With the [query engine](07-QueryEngine.md#stored-procedures), the call runs the delegate registered under that name.
 
 ## Connect with ODBC
 
-Applications such as Visual FoxPro, Access and Excel connect through an ODBC driver. The library is tested with the
-`SQL Server` driver, which is part of Windows. It speaks an older version of the protocol, TDS 7.1, so it reads the
-date and time types as text (see [Column types](06-ReturningResults.md#column-types)). The tests also run with
-`ODBC Driver 17 for SQL Server` and `ODBC Driver 18 for SQL Server` on the machines where they are installed. A
-connection string names the driver, the host and port of the server, and the credentials the authentication handler
-receives:
-`Driver={SQL Server};Server=127.0.0.1,1433;Database=Sales;Uid=app;Pwd=...`.
+Applications such as Visual FoxPro, Access and Excel connect through an ODBC driver. The library is tested with the `SQL Server` driver, which is part of Windows. It speaks an older version of the protocol, TDS 7.1, so it reads the date and time types as text (see [Column types](06-ReturningResults.md#column-types)). The tests also run with `ODBC Driver 17 for SQL Server` and `ODBC Driver 18 for SQL Server` on the machines where they are installed. A connection string names the driver, the host and port of the server, and the credentials the authentication handler receives: `Driver={SQL Server};Server=127.0.0.1,1433;Database=Sales;Uid=app;Pwd=...`.
 
-`ODBC Driver 18 for SQL Server` encrypts the connection by default. Add `Encrypt=no` when the server has no
-certificate, or configure one (see [Encryption](09-Encryption.md)).
+`ODBC Driver 18 for SQL Server` encrypts the connection by default. Add `Encrypt=no` when the server has no certificate, or configure one (see [Encryption](09-Encryption.md)).
 
 ## What clients see
 
 - `ExecuteNonQuery` returns -1: the server does not report the number of affected rows.
-- After an error returned by the server, `SqlClient` closes the connection. See
-  [Return an error](06-ReturningResults.md#return-an-error).
+- After an error returned by the server, `SqlClient` closes the connection. See [Return an error](06-ReturningResults.md#return-an-error).
 - `BeginTransaction` fails with "Unsupported packet type": the server has no transactions.

@@ -15,8 +15,7 @@ The library does not run containers itself: it drives a container runtime instal
 
 ## Automatic detection
 
-A definition uses [ContainerRuntime.Auto](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.Auto) unless you set another runtime. It uses the first runtime of this list that
-is available:
+A definition uses [ContainerRuntime.Auto](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.Auto) unless you set another runtime. It uses the first runtime of this list that is available:
 
 1. `wslc`, on Windows.
 1. Apple's `container`, on macOS.
@@ -24,16 +23,11 @@ is available:
 1. The `docker` CLI.
 1. The `podman` CLI.
 
-A runtime is available when its command line is found on the `PATH` (the Docker Engine API needs none) and its daemon
-answers. A daemon that is installed but stopped does not count: start Docker Desktop, the Podman machine, or Apple's
-`container` service (`container system start`) before the tests. The first runtime that answers is kept for the rest of
-the process; when none answers, the next attempt probes them again, so a daemon started later is still found.
+A runtime is available when its command line is found on the `PATH` (the Docker Engine API needs none) and its daemon answers. A daemon that is installed but stopped does not count: start Docker Desktop, the Podman machine, or Apple's `container` service (`container system start`) before the tests. The first runtime that answers is kept for the rest of the process; when none answers, the next attempt probes them again, so a daemon started later is still found.
 
 When no runtime is available, [StartAsync](cref:Meziantou.Framework.TemporaryContainers.TemporaryContainer.StartAsync) throws an `InvalidOperationException` that lists the runtimes it looked for.
 
-On a machine that has several runtimes, the order matters: a Mac with both Apple's `container` and Docker Desktop
-uses Apple's `container` as long as its service runs, and a Windows machine with `wslc` uses it. Choose the runtime
-explicitly to use another one.
+On a machine that has several runtimes, the order matters: a Mac with both Apple's `container` and Docker Desktop uses Apple's `container` as long as its service runs, and a Windows machine with `wslc` uses it. Choose the runtime explicitly to use another one.
 
 ## Choose a runtime
 
@@ -46,8 +40,7 @@ definition.Runtime = ContainerRuntime.Podman; // ContainerRuntime.Auto by defaul
 ```
 <!-- endref -->
 
-To let each developer and build agent choose, read the runtime from the environment and check that it answers before
-the tests:
+To let each developer and build agent choose, read the runtime from the environment and check that it answers before the tests:
 
 <!-- ref:../../samples/Meziantou.Framework.TemporaryContainers.Samples/DocumentationExamples.cs;region=TemporaryContainers_RuntimeFromEnvironment;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -64,27 +57,16 @@ if (!await runtime.IsSupportedAsync())
 ```
 <!-- endref -->
 
-[IsSupportedAsync](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.IsSupportedAsync) runs a command or opens a connection to the daemon. It caches a success, not a failure.
-[VolumeDefinition.Runtime](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.Runtime) chooses the runtime of a volume the same way.
+[IsSupportedAsync](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntime.IsSupportedAsync) runs a command or opens a connection to the daemon. It caches a success, not a failure. [VolumeDefinition.Runtime](cref:Meziantou.Framework.TemporaryContainers.VolumeDefinition.Runtime) chooses the runtime of a volume the same way.
 
 ## Connect to a Docker daemon
 
-The `docker` and `podman` runtimes connect wherever their command line is configured to (contexts, `DOCKER_HOST`).
-The Docker Engine API runtime finds the daemon the way the docker CLI does, and uses the first source that is set:
+The `docker` and `podman` runtimes connect wherever their command line is configured to (contexts, `DOCKER_HOST`). The Docker Engine API runtime finds the daemon the way the docker CLI does, and uses the first source that is set:
 
-1. `DOCKER_HOST`: `unix://`, `npipe://`, `tcp://`, `http://` or `https://`. As with the docker CLI, a `tcp://` address
-   without a port uses port 2375, with or without TLS, and an address without a host uses `localhost`:
-   `tcp://docker.example.com` is `tcp://docker.example.com:2375`, and `tcp://:2376` is `tcp://localhost:2376`.
-   An IPv6 address is written between brackets, followed only by the port: the runtime rejects the addresses that the
-   docker CLI rejects, such as `tcp://[::1/64]` or a user name with `[`. It also rejects an address that contains a
-   bidirectional control character, whose host would not resolve, and a user name with `@`.
+1. `DOCKER_HOST`: `unix://`, `npipe://`, `tcp://`, `http://` or `https://`. As with the docker CLI, a `tcp://` address without a port uses port 2375, with or without TLS, and an address without a host uses `localhost`: `tcp://docker.example.com` is `tcp://docker.example.com:2375`, and `tcp://:2376` is `tcp://localhost:2376`. An IPv6 address is written between brackets, followed only by the port: the runtime rejects the addresses that the docker CLI rejects, such as `tcp://[::1/64]` or a user name with `[`. It also rejects an address that contains a bidirectional control character, whose host would not resolve, and a user name with `@`.
 2. The docker context named by `DOCKER_CONTEXT`.
-3. The current context of `config.json` (`currentContext`, set by `docker context use`). The configuration directory is
-   `DOCKER_CONFIG`, `~/.docker` by default. A context reached over TCP uses the TLS certificates stored with it, and
-   honors `skip-tls-verify`. Like the docker CLI, the runtime uses the address of a context as written: a `tcp://`
-   address without a port connects to port 80, or 443 with TLS, so write the port of the daemon in the context.
-4. Otherwise, or with the `default` context, the sockets of the usual distributions, in this order, and the
-   `docker_engine` named pipe on Windows:
+3. The current context of `config.json` (`currentContext`, set by `docker context use`). The configuration directory is `DOCKER_CONFIG`, `~/.docker` by default. A context reached over TCP uses the TLS certificates stored with it, and honors `skip-tls-verify`. Like the docker CLI, the runtime uses the address of a context as written: a `tcp://` address without a port connects to port 80, or 443 with TLS, so write the port of the daemon in the context.
+4. Otherwise, or with the `default` context, the sockets of the usual distributions, in this order, and the `docker_engine` named pipe on Windows:
 
    | Socket | Daemon |
    | --- | --- |
@@ -96,23 +78,17 @@ The Docker Engine API runtime finds the daemon the way the docker CLI does, and 
    | `$XDG_RUNTIME_DIR/docker.sock` (`/run/user/$UID` on Linux) | Rootless Docker |
    | `$XDG_RUNTIME_DIR/podman/podman.sock` | Podman |
 
-A `DOCKER_HOST` or a context that cannot be used (a missing context, an `ssh://` address) is not replaced by another
-daemon: the runtime is unavailable, as the docker CLI would fail.
+A `DOCKER_HOST` or a context that cannot be used (a missing context, an `ssh://` address) is not replaced by another daemon: the runtime is unavailable, as the docker CLI would fail.
 
 For `DOCKER_HOST` with `tcp://` or `https://`, TLS follows the environment variables of the docker CLI:
 
-- `DOCKER_TLS_VERIFY` turns on TLS and verifies the daemon certificate against the authorities of `ca.pem`. The file
-  can hold several certificates, such as an intermediate authority and its root.
+- `DOCKER_TLS_VERIFY` turns on TLS and verifies the daemon certificate against the authorities of `ca.pem`. The file can hold several certificates, such as an intermediate authority and its root.
 - `DOCKER_TLS` alone turns on TLS without verifying the daemon certificate.
-- The `ca.pem`, `cert.pem` and `key.pem` files are read from `DOCKER_CERT_PATH`, the configuration directory by default.
-  `cert.pem` and `key.pem` are the client certificate, when the daemon requires one.
+- The `ca.pem`, `cert.pem` and `key.pem` files are read from `DOCKER_CERT_PATH`, the configuration directory by default. `cert.pem` and `key.pem` are the client certificate, when the daemon requires one.
 
-When no daemon answers, the "not available" exception lists each endpoint the runtime tried and why it failed. The
-[Logger](cref:Meziantou.Framework.TemporaryContainers.ContainerLoggingOptions.Logger) of a container logs, at the `Debug`
-level, the endpoint the Docker Engine API uses, or why the Auto runtime did not use it.
+When no daemon answers, the "not available" exception lists each endpoint the runtime tried and why it failed. The [Logger](cref:Meziantou.Framework.TemporaryContainers.ContainerLoggingOptions.Logger) of a container logs, at the `Debug` level, the endpoint the Docker Engine API uses, or why the Auto runtime did not use it.
 
-A daemon on another machine publishes the ports of the containers on that machine: see
-[Connect to a remote daemon](04-Configuration/04-Ports.md#connect-to-a-remote-daemon) for the address to connect to.
+A daemon on another machine publishes the ports of the containers on that machine: see [Connect to a remote daemon](04-Configuration/04-Ports.md#connect-to-a-remote-daemon) for the address to connect to.
 
 ## Runtime differences
 
@@ -131,7 +107,6 @@ A daemon on another machine publishes the ports of the containers on that machin
 | [Reaper](07-Cleanup.md#remove-the-containers-as-soon-as-the-process-dies) | Yes | Yes | No | No |
 | Log timestamps, [ContainerLogsOptions.Since and Until](cref:Meziantou.Framework.TemporaryContainers.ContainerLogsOptions.Since) | Yes | Yes | No | Yes, clock of the WSL virtual machine |
 
-The Docker Engine API cannot send [ExecOptions.StandardInput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardInput) to a daemon reached over a named pipe, the default on
-Windows: use the `docker` runtime there.
+The Docker Engine API cannot send [ExecOptions.StandardInput](cref:Meziantou.Framework.TemporaryContainers.ExecOptions.StandardInput) to a daemon reached over a named pipe, the default on Windows: use the `docker` runtime there.
 
 Every runtime reports a failed operation with a [ContainerRuntimeException](cref:Meziantou.Framework.TemporaryContainers.ContainerRuntimeException). See [Troubleshooting](10-Troubleshooting.md).

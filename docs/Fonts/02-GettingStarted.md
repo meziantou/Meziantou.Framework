@@ -9,13 +9,11 @@ Add the `Meziantou.Framework.Fonts` package to a project:
 
 <InstallNuGetPackage Id="Meziantou.Framework.Fonts" />
 
-The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Fonts;`, and
-`using Meziantou.Framework;` for the Unicode types ([UnicodeScript](cref:Meziantou.Framework.UnicodeScript)).
+The examples of this documentation omit the `using` directives: they need `using Meziantou.Framework.Fonts;`, and `using Meziantou.Framework;` for the Unicode types ([UnicodeScript](cref:Meziantou.Framework.UnicodeScript)).
 
 ## Load a font and read it
 
-[FontLoader.Load](cref:Meziantou.Framework.Fonts.FontLoader.Load) reads a font file and gives its faces. A [PooledFontEnvironment](cref:Meziantou.Framework.Fonts.PooledFontEnvironment) gives the limits of the font code
-and the storage of its temporary buffers:
+[FontLoader.Load](cref:Meziantou.Framework.Fonts.FontLoader.Load) reads a font file and gives its faces. A [PooledFontEnvironment](cref:Meziantou.Framework.Fonts.PooledFontEnvironment) gives the limits of the font code and the storage of its temporary buffers:
 
 <!-- ref:../../tests/Meziantou.Framework.Imaging.Tests/FontTests.cs;region=Fonts_LoadFontFace;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -36,13 +34,10 @@ static string DescribeFont(string path)
 ```
 <!-- endref -->
 
-With the regular face of Noto Sans, the result is
-`Noto Sans Regular: 1000 units per em, 'A' is glyph 34, 639 units wide`.
+With the regular face of Noto Sans, the result is `Noto Sans Regular: 1000 units per em, 'A' is glyph 34, 639 units wide`.
 
-- A font file gives one face, and a font collection (`.ttc`, `.otc`) one face per font. The format is detected from
-  the content, never from the file name; WOFF and WOFF2 files are expanded in memory.
-- The values of a font are in font units: divide them by [UnitsPerEm](cref:Meziantou.Framework.Fonts.FontFace.UnitsPerEm) and multiply them by the size of the text to
-  get pixels or points.
+- A font file gives one face, and a font collection (`.ttc`, `.otc`) one face per font. The format is detected from the content, never from the file name; WOFF and WOFF2 files are expanded in memory.
+- The values of a font are in font units: divide them by [UnitsPerEm](cref:Meziantou.Framework.Fonts.FontFace.UnitsPerEm) and multiply them by the size of the text to get pixels or points.
 - [MapCodePoint](cref:Meziantou.Framework.Fonts.FontFace.MapCodePoint) gives the glyph of a character, or 0, the missing glyph, when the font does not have it.
 - Load a font once and reuse it: a [FontFace](cref:Meziantou.Framework.Fonts.FontFace) is immutable and can be used by several threads at the same time.
 

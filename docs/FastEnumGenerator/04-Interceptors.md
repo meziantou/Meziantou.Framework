@@ -3,9 +3,7 @@ title: Interceptors
 description: Make the existing System.Enum calls run the generated code, without changing the call sites.
 ---
 
-The generated methods are only used where your code calls them. Interceptors are another way: the compiler replaces
-the `System.Enum` calls on the listed enums by calls to the generated code, so existing code gets it without any
-change. They are disabled by default, because they change what a line of code does without changing how it looks.
+The generated methods are only used where your code calls them. Interceptors are another way: the compiler replaces the `System.Enum` calls on the listed enums by calls to the generated code, so existing code gets it without any change. They are disabled by default, because they change what a line of code does without changing how it looks.
 
 ## Enable interceptors
 
@@ -17,8 +15,7 @@ Set `MeziantouFastEnumInterceptors` in the project file:
 </PropertyGroup>
 ```
 
-Interceptors require C# 12 or later: with an older version, nothing is intercepted. The package adds the namespace of
-the generated interceptors to the `InterceptorsNamespaces` property for you.
+Interceptors require C# 12 or later: with an older version, nothing is intercepted. The package adds the namespace of the generated interceptors to the `InterceptorsNamespaces` property for you.
 
 The code stays the same, and its results too:
 
@@ -52,18 +49,11 @@ These calls are intercepted when the enum is listed in a `FastEnumAttribute`:
 
 `Parse` and `TryParse` are intercepted for a `string` and for a `ReadOnlySpan<char>` value.
 
-The behavior does not change: `GetNames` and `GetValues` still return a new array that the caller owns, ordered by
-value, `GetName` still returns `null` for an undeclared value, `HasFlag` still throws when the flag is of another
-enum type, and `Parse` still throws the same exception, with the same message, for an invalid value. `Parse` and
-`TryParse` read the declared names, not the [metadata names](03-GeneratedMembers.md#use-metadata-names).
+The behavior does not change: `GetNames` and `GetValues` still return a new array that the caller owns, ordered by value, `GetName` still returns `null` for an undeclared value, `HasFlag` still throws when the flag is of another enum type, and `Parse` still throws the same exception, with the same message, for an invalid value. `Parse` and `TryParse` read the declared names, not the [metadata names](03-GeneratedMembers.md#use-metadata-names).
 
 ## Limitations
 
-- Only the generic overloads, such as `Enum.GetNames<TEnum>()`, are intercepted. The overloads that take a `Type`
-  return `object` or `Array`, which an interceptor cannot change.
-- `Parse` and `TryParse` are intercepted only on the target frameworks with the span-based `Enum.TryParse` overloads
-  (.NET Core 2.1, .NET Standard 2.1 and later), which the generated parser calls for numeric values.
-- `ToString()` and `HasFlag()` are declared on `System.Enum`, so the value is still boxed at the call site, as it is
-  without interceptors. The gain is to skip the reflection, not the allocation of the box.
-- To find the call sites, the generator inspects every call to `ToString`, `HasFlag`, `IsDefined`, `GetName`,
-  `GetNames`, `GetValues`, `Parse` and `TryParse` in the project, which costs more in the IDE than the default mode.
+- Only the generic overloads, such as `Enum.GetNames<TEnum>()`, are intercepted. The overloads that take a `Type` return `object` or `Array`, which an interceptor cannot change.
+- `Parse` and `TryParse` are intercepted only on the target frameworks with the span-based `Enum.TryParse` overloads (.NET Core 2.1, .NET Standard 2.1 and later), which the generated parser calls for numeric values.
+- `ToString()` and `HasFlag()` are declared on `System.Enum`, so the value is still boxed at the call site, as it is without interceptors. The gain is to skip the reflection, not the allocation of the box.
+- To find the call sites, the generator inspects every call to `ToString`, `HasFlag`, `IsDefined`, `GetName`, `GetNames`, `GetValues`, `Parse` and `TryParse` in the project, which costs more in the IDE than the default mode.

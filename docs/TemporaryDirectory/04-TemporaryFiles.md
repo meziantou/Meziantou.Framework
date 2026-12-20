@@ -5,8 +5,7 @@ description: Create a temporary file with a generated name, a name of your choic
 
 ## Create a temporary file
 
-[TemporaryFile.Create](cref:Meziantou.Framework.TemporaryFile.Create) creates an empty file and returns a [TemporaryFile](cref:Meziantou.Framework.TemporaryFile) that deletes it when disposed. It has three
-overloads:
+[TemporaryFile.Create](cref:Meziantou.Framework.TemporaryFile.Create) creates an empty file and returns a [TemporaryFile](cref:Meziantou.Framework.TemporaryFile) that deletes it when disposed. It has three overloads:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryFile_Create;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -29,16 +28,12 @@ using var atPath = TemporaryFile.Create(FullPath.Combine(Path.GetTempPath(), $"c
 | `Create(string fileNameOrPath)` with a rooted path, or `Create(FullPath)` | At the path you choose | The file |
 
 - The generated names contain the UTC date and time and a GUID, so they are unique.
-- A relative path can contain folders, such as `data/input.csv`: they are created in the unique folder, and deleted
-  with it.
-- On Linux and macOS, only the current user can read and write the file. The `MezTF` folder is checked as the root
-  folder of a temporary folder is: [Create](cref:Meziantou.Framework.TemporaryFile.Create) throws an `UnauthorizedAccessException` when it belongs to another user or is a
-  symbolic link (see [the shared root folder](03-TemporaryDirectories.md#the-shared-root-folder-on-linux)).
+- A relative path can contain folders, such as `data/input.csv`: they are created in the unique folder, and deleted with it.
+- On Linux and macOS, only the current user can read and write the file. The `MezTF` folder is checked as the root folder of a temporary folder is: [Create](cref:Meziantou.Framework.TemporaryFile.Create) throws an `UnauthorizedAccessException` when it belongs to another user or is a symbolic link (see [the shared root folder](03-TemporaryDirectories.md#the-shared-root-folder-on-linux)).
 
 ## Choose the file name
 
-Tools often expect a given file name or extension. Pass the name: the file is created in a folder of its own, so the name
-cannot collide with another file, and that folder is deleted with the file:
+Tools often expect a given file name or extension. Pass the name: the file is created in a folder of its own, so the name cannot collide with another file, and that folder is deleted with the file:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryFile_Lifetime;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -60,13 +55,11 @@ Assert.False(Directory.Exists(filePath.Parent));
 ```
 <!-- endref -->
 
-[TemporaryFile](cref:Meziantou.Framework.TemporaryFile) converts implicitly to `string`, to [FullPath](cref:Meziantou.Framework.FullPath) and to `FileInfo`, so the instance itself can be passed to
-`File.WriteAllText` or to any API that takes a path.
+[TemporaryFile](cref:Meziantou.Framework.TemporaryFile) converts implicitly to `string`, to [FullPath](cref:Meziantou.Framework.FullPath) and to `FileInfo`, so the instance itself can be passed to `File.WriteAllText` or to any API that takes a path.
 
 ## Create the file at a given path
 
-Pass a full path to create the file exactly there. The file must not exist yet: an existing file is never adopted, so
-disposing the instance cannot delete data it did not create:
+Pass a full path to create the file exactly there. The file must not exist yet: an existing file is never adopted, so disposing the instance cannot delete data it did not create:
 
 <!-- ref:../../tests/Meziantou.Framework.TemporaryDirectory.Tests/TemporaryDirectoryTests.cs;region=TemporaryFile_AtPath;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -87,8 +80,6 @@ Assert.False(File.Exists(path));
 
 ## Several files
 
-When you need several files, or files whose names you do not control, use a
-[temporary directory](03-TemporaryDirectories.md): every file in it is deleted with it.
+When you need several files, or files whose names you do not control, use a [temporary directory](03-TemporaryDirectories.md): every file in it is deleted with it.
 
-To create a file with a unique name that you delete yourself, use [FullPath.CreateTempFile](cref:Meziantou.Framework.FullPath.CreateTempFile): see
-[Create a temporary file](../FullPath/03-CreatingPaths.md#create-a-temporary-file).
+To create a file with a unique name that you delete yourself, use [FullPath.CreateTempFile](cref:Meziantou.Framework.FullPath.CreateTempFile): see [Create a temporary file](../FullPath/03-CreatingPaths.md#create-a-temporary-file).

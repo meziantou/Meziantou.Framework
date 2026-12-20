@@ -3,8 +3,7 @@ title: Concurrent collections
 description: Share a set or a list between threads with ConcurrentHashSet and SynchronizedList, and run several list operations atomically.
 ---
 
-The collections are in the [Meziantou.Framework.Collections.Concurrent](cref:Meziantou.Framework.Collections.Concurrent) namespace. To bind a collection to a UI control,
-see [Observable collection](07-ObservableCollection.md).
+The collections are in the [Meziantou.Framework.Collections.Concurrent](cref:Meziantou.Framework.Collections.Concurrent) namespace. To bind a collection to a UI control, see [Observable collection](07-ObservableCollection.md).
 
 ## A thread-safe set with ConcurrentHashSet
 
@@ -19,8 +18,7 @@ Assert.Contains(1, set);
 ```
 <!-- endref -->
 
-Pass an `IEqualityComparer<T>` to the constructor to decide which values are equal. [Add](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.Add) returns `false` when the set
-already contains an equal value, which makes it a thread-safe "first time I see this value" check:
+Pass an `IEqualityComparer<T>` to the constructor to decide which values are equal. [Add](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.Add) returns `false` when the set already contains an equal value, which makes it a thread-safe "first time I see this value" check:
 
 <!-- ref:../../tests/Meziantou.Framework.Threading.Tests/ConcurrentHashSetTests.cs;region=ConcurrentHashSet_Comparer;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -36,16 +34,13 @@ Assert.True(set.Remove("bob"));
 ```
 <!-- endref -->
 
-- [ConcurrentHashSet\<T\>](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}) implements `ISet<T>` and `IReadOnlySet<T>`: [UnionWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.UnionWith), [IntersectWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IntersectWith), [ExceptWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.ExceptWith),
-  [SymmetricExceptWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.SymmetricExceptWith), and the comparison methods are available.
-- The comparison methods ([IsSubsetOf](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IsSubsetOf), [IsSupersetOf](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IsSupersetOf), [Overlaps](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.Overlaps), [SetEquals](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.SetEquals) and the proper variants) do not take a
-  snapshot of the set. When other threads modify the set while they run, their result is only an approximation.
+- [ConcurrentHashSet\<T\>](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}) implements `ISet<T>` and `IReadOnlySet<T>`: [UnionWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.UnionWith), [IntersectWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IntersectWith), [ExceptWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.ExceptWith), [SymmetricExceptWith](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.SymmetricExceptWith), and the comparison methods are available.
+- The comparison methods ([IsSubsetOf](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IsSubsetOf), [IsSupersetOf](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IsSupersetOf), [Overlaps](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.Overlaps), [SetEquals](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.SetEquals) and the proper variants) do not take a snapshot of the set. When other threads modify the set while they run, their result is only an approximation.
 - [IsEmpty](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.IsEmpty) and [Count](cref:Meziantou.Framework.Collections.Concurrent.ConcurrentHashSet{T}.Count) give the state at the time of the call.
 
 ## A thread-safe list with SynchronizedList
 
-[SynchronizedList\<T\>](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}) is a list whose members are each protected by a lock. Enumerating it enumerates a copy taken at the
-start of the enumeration, so other threads can modify the list meanwhile:
+[SynchronizedList\<T\>](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}) is a list whose members are each protected by a lock. Enumerating it enumerates a copy taken at the start of the enumeration, so other threads can modify the list meanwhile:
 
 <!-- ref:../../tests/Meziantou.Framework.Threading.Tests/SynchronizedListTests.cs;region=SynchronizedList_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -66,9 +61,7 @@ Assert.Equal([1, 2, 3], list);
 ```
 <!-- endref -->
 
-Each member is atomic, but a sequence of members is not: `if (!list.Contains(item)) list.Add(item);` can add the item
-twice, and reading `list[list.Count - 1]` can throw when another thread removes an item in between. Run such sequences in
-[Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute), which holds the lock while your code works on the underlying `List<T>`. [Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute) can also return a value:
+Each member is atomic, but a sequence of members is not: `if (!list.Contains(item)) list.Add(item);` can add the item twice, and reading `list[list.Count - 1]` can throw when another thread removes an item in between. Run such sequences in [Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute), which holds the lock while your code works on the underlying `List<T>`. [Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute) can also return a value:
 
 <!-- ref:../../tests/Meziantou.Framework.Threading.Tests/SynchronizedListTests.cs;region=SynchronizedList_ExecuteWithResult;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -87,7 +80,6 @@ Assert.Equal(["a"], list);
 ```
 <!-- endref -->
 
-- Keep the code passed to [Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute) short, and do not block or acquire other locks in it: every other member of the list
-  waits while it runs.
+- Keep the code passed to [Execute](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.Execute) short, and do not block or acquire other locks in it: every other member of the list waits while it runs.
 - Each enumeration copies the whole list. Avoid enumerating a large list in a hot path.
 - The constructors accept an initial capacity, a sequence or a span of items. [EnsureCapacity](cref:Meziantou.Framework.Collections.Concurrent.SynchronizedList{T}.EnsureCapacity) grows the underlying list.

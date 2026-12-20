@@ -29,8 +29,7 @@ var bytes = pdf.ToByteArray();
 ```
 <!-- endref -->
 
-[PrintToPdf](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintExtensions.PrintToPdf) returns a [PdfDocument](cref:Meziantou.Framework.Pdf.PdfDocument), or writes the PDF to a stream. It takes the [PrintOptions](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions) of the printing (the size
-of the pages, the margins, the header and the footer) and the [PdfPrintOptions](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions) of the PDF:
+[PrintToPdf](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintExtensions.PrintToPdf) returns a [PdfDocument](cref:Meziantou.Framework.Pdf.PdfDocument), or writes the PDF to a stream. It takes the [PrintOptions](cref:Meziantou.Framework.WebPlatform.Dom.PrintOptions) of the printing (the size of the pages, the margins, the header and the footer) and the [PdfPrintOptions](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions) of the PDF:
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.PdfRendering.Tests/PdfPrintTests.cs;region=WebPlatformPdf_PrintOptions;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -58,36 +57,18 @@ context.PrintToPdf(stream, new PrintOptions
 
 ## What the PDF contains
 
-- **Text** that can be selected, searched and extracted: the glyphs of the fonts the layout used, embedded as subsets, at
-  the positions the layout computed. Each instance of a variable font (such as the bold of the bundled sans-serif font)
-  is embedded as a static font. The text that is drawn as paths has an invisible text at its place, so it can be
-  selected, searched and extracted too: the fonts whose license does not allow embedding, the color glyphs made of
-  layers, the tall brackets and radicals of MathML, and the runs with a character the font does not have. The text of a
-  transparent color has one as well.
-- **Images**, embedded once each. A JPEG image is embedded as it is. The browsing context needs a [RenderingBackend](cref:Meziantou.Framework.WebPlatform.Rendering.RenderingBackend)
-  ([ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackend)) to keep the bytes of the images.
-- **Links**: the `a` elements, of HTML and of SVG, are link annotations; a link to a fragment of the document goes to its place in the PDF. The
-  description of a link is its accessible name: its `aria-label`, its text or the alternate text of its image. A link in
-  `aria-hidden` content, or around an `aria-hidden` icon, can be followed too.
+- **Text** that can be selected, searched and extracted: the glyphs of the fonts the layout used, embedded as subsets, at the positions the layout computed. Each instance of a variable font (such as the bold of the bundled sans-serif font) is embedded as a static font. The text that is drawn as paths has an invisible text at its place, so it can be selected, searched and extracted too: the fonts whose license does not allow embedding, the color glyphs made of layers, the tall brackets and radicals of MathML, and the runs with a character the font does not have. The text of a transparent color has one as well.
+- **Images**, embedded once each. A JPEG image is embedded as it is. The browsing context needs a [RenderingBackend](cref:Meziantou.Framework.WebPlatform.Rendering.RenderingBackend) ([ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackend)) to keep the bytes of the images.
+- **Links**: the `a` elements, of HTML and of SVG, are link annotations; a link to a fragment of the document goes to its place in the PDF. The description of a link is its accessible name: its `aria-label`, its text or the alternate text of its image. A link in `aria-hidden` content, or around an `aria-hidden` icon, can be followed too.
 - **Bookmarks**: the headings are the outline of the document.
 - **Metadata**: the title, the language, the author, the description and the keywords of the document.
-- **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,
-  figures with their alternate text, links), and the decorations are artifacts. Screen readers read it in the order of
-  the HTML document, even when CSS shows the content in another order (`order`, `position`, `float`): write the elements
-  in the order they should be read. The content of a shadow tree is read in its place, with the content of its slots.
-- **Roles**: the `role` attribute is used like the HTML elements: `heading` (with `aria-level`), `list`, `table`, `img`,
-  `navigation`, and so on. The cells of a `<table role="presentation">` are blocks, not cells. A part that is not in the
-  element it needs, such as a `listitem` without a `list`, is a block too. A content that is directly in a table, a row or
-  a list, such as a heading in a `role="table"`, is in a cell or an item added for it.
-- **Tables**: the spans of the cells stop at the edges of the table, and the short rows end with an empty cell, so that
-  the rows have the same number of columns.
-- **Nested documents**: the content of an `iframe` is in the structure, at the place of the `iframe`. Its `title` attribute
-  is the title of the group. `aria-hidden="true"` on the `iframe` makes its content an artifact.
+- **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables, figures with their alternate text, links), and the decorations are artifacts. Screen readers read it in the order of the HTML document, even when CSS shows the content in another order (`order`, `position`, `float`): write the elements in the order they should be read. The content of a shadow tree is read in its place, with the content of its slots.
+- **Roles**: the `role` attribute is used like the HTML elements: `heading` (with `aria-level`), `list`, `table`, `img`, `navigation`, and so on. The cells of a `<table role="presentation">` are blocks, not cells. A part that is not in the element it needs, such as a `listitem` without a `list`, is a block too. A content that is directly in a table, a row or a list, such as a heading in a `role="table"`, is in a cell or an item added for it.
+- **Tables**: the spans of the cells stop at the edges of the table, and the short rows end with an empty cell, so that the rows have the same number of columns.
+- **Nested documents**: the content of an `iframe` is in the structure, at the place of the `iframe`. Its `title` attribute is the title of the group. `aria-hidden="true"` on the `iframe` makes its content an artifact.
 - **Languages**: the `lang` attribute of the elements, inline ones included, so that each text is read in its language.
-- **Generated content**: the text of `::before`, `::after` and `::marker` is read at its place. An alternative text
-  replaces it: `content: "⚠" / "Warning"` is read "Warning", and `content: "★" / ""` is an artifact.
-- **Repeated content**: the headers and the footers of the pages (the margin boxes of `@page`, such as a page number) are artifacts. The shadows and the stroke of a text are artifacts: the text is read once. The header and the footer of a table, and the `position: fixed` elements, are painted on each page
-  and read once.
+- **Generated content**: the text of `::before`, `::after` and `::marker` is read at its place. An alternative text replaces it: `content: "⚠" / "Warning"` is read "Warning", and `content: "★" / ""` is an artifact.
+- **Repeated content**: the headers and the footers of the pages (the margin boxes of `@page`, such as a page number) are artifacts. The shadows and the stroke of a text are artifacts: the text is read once. The header and the footer of a table, and the `position: fixed` elements, are painted on each page and read once.
 
 ## PDF options
 
@@ -104,12 +85,8 @@ context.PrintToPdf(stream, new PrintOptions
 
 ## What is drawn as an image
 
-PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other
-than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale)
-pixels per CSS pixel, in place. Their text is an invisible text at the same place, with its structure elements: it can be
-selected, searched, extracted and read.
+PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) pixels per CSS pixel, in place. Their text is an invisible text at the same place, with its structure elements: it can be selected, searched, extracted and read.
 
 ## Telemetry
 
-Each call to `PrintToPdf` creates a `webplatform.print` activity, with the number of pages, and records its duration. The
-layout of the pages is one of its children. See [Telemetry](../11-Telemetry.md).
+Each call to `PrintToPdf` creates a `webplatform.print` activity, with the number of pages, and records its duration. The layout of the pages is one of its children. See [Telemetry](../11-Telemetry.md).

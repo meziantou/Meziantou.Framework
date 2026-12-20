@@ -3,19 +3,16 @@ title: Deterministic snapshots
 description: Scrub GUIDs, dates, JSON and XML values and whole lines, and show invisible characters.
 ---
 
-A snapshot must be the same on every run and every machine. Values that change from one run to the next (GUIDs, the
-current time, the user name) make a test fail for no reason: replace them before the comparison.
+A snapshot must be the same on every run and every machine. Values that change from one run to the next (GUIDs, the current time, the user name) make a test fail for no reason: replace them before the comparison.
 
 There are two places to do it:
 
-- **During serialization**, with the options of the human-readable serializer: you get the actual values, and can
-  replace a value by type wherever it appears.
+- **During serialization**, with the options of the human-readable serializer: you get the actual values, and can replace a value by type wherever it appears.
 - **After serialization**, with scrubbers: they rewrite the text, line by line.
 
 ## Scrub values by type
 
-[ScrubValue\<T\>](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubValue) replaces each distinct value of a type with `<Type>_<index>`. Equal values get the same replacement, so
-the snapshot still shows which values are the same:
+[ScrubValue\<T\>](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubValue) replaces each distinct value of a type with `<Type>_<index>`. Equal values get the same replacement, so the snapshot still shows which values are the same:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_ScrubValue;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -79,8 +76,7 @@ InlineSnapshot
 
 ## Relative dates
 
-[UseRelativeDateTime](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeDateTime) writes `DateTime` values as their difference with a reference time. [UseRelativeDateTimeOffset](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeDateTimeOffset)
-and [UseRelativeTimeSpan](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeTimeSpan) do the same for `DateTimeOffset` and `TimeSpan` values:
+[UseRelativeDateTime](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeDateTime) writes `DateTime` values as their difference with a reference time. [UseRelativeDateTimeOffset](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeDateTimeOffset) and [UseRelativeTimeSpan](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.UseRelativeTimeSpan) do the same for `DateTimeOffset` and `TimeSpan` values:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_RelativeDateTime;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -109,8 +105,7 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-[ScrubXmlAttribute](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubXmlAttribute) and [ScrubXmlNode](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubXmlNode) replace the attributes and nodes an XPath selects in XML values. Overloads take an
-`IXmlNamespaceResolver` for namespaced documents:
+[ScrubXmlAttribute](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubXmlAttribute) and [ScrubXmlNode](cref:Meziantou.Framework.InlineSnapshotTesting.HumanReadableSerializerScrubExtensions.ScrubXmlNode) replace the attributes and nodes an XPath selects in XML values. Overloads take an `IXmlNamespaceResolver` for namespaced documents:
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_ScrubXmlAttribute;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -171,15 +166,11 @@ InlineSnapshot
 ```
 <!-- endref -->
 
-[ScrubUserName](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettingsScrubberExtensions.ScrubUserName) and [ScrubMachineName](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettingsScrubberExtensions.ScrubMachineName) replace the name of the current user and of the machine where they form a whole
-word, ignoring case. For anything else, derive from [Scrubber](cref:Meziantou.Framework.InlineSnapshotTesting.Scrubber), implement `Scrub(string text)`, and add an instance to
-[InlineSnapshotSettings.Scrubbers](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Scrubbers).
+[ScrubUserName](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettingsScrubberExtensions.ScrubUserName) and [ScrubMachineName](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettingsScrubberExtensions.ScrubMachineName) replace the name of the current user and of the machine where they form a whole word, ignoring case. For anything else, derive from [Scrubber](cref:Meziantou.Framework.InlineSnapshotTesting.Scrubber), implement `Scrub(string text)`, and add an instance to [InlineSnapshotSettings.Scrubbers](cref:Meziantou.Framework.InlineSnapshotTesting.InlineSnapshotSettings.Scrubbers).
 
 ## Invisible characters
 
-When spaces, tabs or line endings matter, write them as visible characters. Line endings are shown as control pictures
-(`␍`, `␊`) followed by a normalized line break, a tab as `␉`, a space as `␠` only at the start or the end of a line, and
-other space characters as their code point (`<U+00A0>`):
+When spaces, tabs or line endings matter, write them as visible characters. Line endings are shown as control pictures (`␍`, `␊`) followed by a normalized line break, a tab as `␉`, a space as `␠` only at the start or the end of a line, and other space characters as their code point (`<U+00A0>`):
 
 <!-- ref:../../tests/Meziantou.Framework.InlineSnapshotTesting.Tests/InlineSnapshotTests.cs;region=InlineSnapshot_InvisibleCharacters;format=md-fenced-code-block;dedent=true -->
 ```csharp

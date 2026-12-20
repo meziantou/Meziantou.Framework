@@ -828,4 +828,15 @@ public sealed class TextLayoutTests : IDisposable
         var document = Load("<!DOCTYPE html><style>body { margin: 0; font: 20px/1 'Noto Sans CJK JP' }</style><div lang=zh-hans>\u56FD\uFF08<span id=s>\u2018</span>\u56FD</div>", cjkFont: true);
         Assert.Equal(10, GetRect(document, "s").Width);
     }
+
+    [Theory]
+    [InlineData("\u56FD<b>1</b> <b>2</b> <b>3</b> \uFF08<span id=s>\u2018</span>")]
+    [InlineData("\uFF08<span id=s>\u2018</span><b>1</b> <b>2</b> <b>3</b> \u56FD")]
+    public void TextSpacingTrim_PunctuationTakesTheScriptOfTheParagraphAcrossTextsWithoutScript(string content)
+    {
+        // The texts without a script around the quote are shaped apart (the padding of their elements is a shaping boundary):
+        // each one searches the script of the text around it, and the quote still finds the Han character beyond them
+        var document = Load($"<!DOCTYPE html><style>body {{ margin: 0; font: 20px/1 'Noto Sans CJK JP' }} b {{ font-weight: normal; padding: 0 1px }} #s {{ vertical-align: top }}</style><div lang=zh-hans>{content}</div>", cjkFont: true);
+        Assert.Equal(10, GetRect(document, "s").Width);
+    }
 }

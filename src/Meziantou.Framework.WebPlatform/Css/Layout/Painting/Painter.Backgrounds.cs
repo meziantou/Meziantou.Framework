@@ -236,6 +236,10 @@ internal sealed partial class Painter
             return;
         }
 
+        // (most boxes have no background: the geometry of their background is not computed)
+        if (GetColor(style, "background-color").IsTransparent && !HasBackgroundImages(fragment, style))
+            return;
+
         // https://drafts.csswg.org/css-page-3/#painting: as in the browsers, the background of a page box covers the whole page
         // sheet (its margins included, whatever its background-clip); its images are positioned in the page box
         PhysicalRect? paintingBox = fragment.Box.PseudoElement == Cascade.StyleEngine.PageContextPseudoElement && fragment.Parent is BoxFragment sheet
@@ -330,6 +334,14 @@ internal sealed partial class Painter
     }
 
     /// <summary>
+    /// Returns whether a box paints the images of its background. As in Chromium, the inline boxes have no background image in
+    /// forced colors mode: it would be painted above the backplate of the text (https://drafts.csswg.org/css-color-adjust-1/#forced,
+    /// see PaintBackplates).
+    /// </summary>
+    private static bool HasBackgroundImages(BoxFragment fragment, ComputedStyle style)
+        => style.GetComputedValue("background-image") is not ("none" or "") && !(fragment.Box.IsInlineBox && style.IsForcedColorsAdjusted);
+
+    /// <summary>
     /// Paints a background of a style in a border box with the given border widths and paddings.
     /// <paramref name="layoutBorderBox"/> is the border box before its snapping to the device pixels, when it is known;
     /// <paramref name="bleedInset"/> moves the edges of the border box painting area inside of the borders (see <see cref="GetBackgroundBleedInset"/>).
@@ -339,10 +351,7 @@ internal sealed partial class Painter
     private void PaintBackground(BoxFragment fragment, ComputedStyle style, PhysicalRect borderBox, Sides<double> border, Sides<double> padding, PhysicalRect? layoutBorderBox = null, Sides<double> bleedInset = default, PhysicalRect? paintingBox = null)
     {
         var color = GetColor(style, "background-color");
-
-        // As in Chromium, the inline boxes have no background image in forced colors mode: it would be painted above the
-        // backplate of the text (https://drafts.csswg.org/css-color-adjust-1/#forced, see PaintBackplates)
-        var hasImages = style.GetComputedValue("background-image") is not ("none" or "") && !(fragment.Box.IsInlineBox && style.IsForcedColorsAdjusted);
+        var hasImages = HasBackgroundImages(fragment, style);
         if (color.IsTransparent && !hasImages)
             return;
 

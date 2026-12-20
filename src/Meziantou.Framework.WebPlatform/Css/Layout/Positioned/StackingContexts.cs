@@ -1,4 +1,3 @@
-using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -83,28 +82,15 @@ internal static class StackingContexts
             }
         }
 
-        // https://drafts.csswg.org/css-color-4/#transparency
-        if (double.TryParse(style.GetComputedValue("opacity"), NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) && opacity < 1)
+        // The opacity, the isolation, the blending, the clip path, the mask and the view transition name, and the will-change
+        // values that do the same
+        if (layout.HasStackingContextEffects)
             return true;
 
-        if (style.GetComputedValue("isolation") == "isolate" || style.GetComputedValue("mix-blend-mode") != "normal"
-            || style.GetComputedValue("clip-path") != "none" || style.GetComputedValue("mask-image") is not ("none" or "")
-            || style.GetComputedValue("mask-border-source") is not ("none" or "") || style.GetComputedValue("view-transition-name") is not ("none" or ""))
-        {
-            return true;
-        }
-
-        // https://drafts.csswg.org/css-will-change/#will-change: "If any non-initial value of a property would create a stacking
-        // context on the element, specifying that property in will-change must create a stacking context on the element"
-        // (z-index on the boxes it applies to: the positioned boxes, the flex items and the grid items)
+        // https://drafts.csswg.org/css-will-change/#will-change: z-index on the boxes it applies to (the positioned boxes, the flex
+        // items and the grid items)
         foreach (var property in layout.WillChangeProperties)
         {
-            if (property is "opacity" or "isolation" or "mix-blend-mode" or "clip-path" or "mask" or "mask-image" or "mask-border" or "mask-border-source"
-                or "view-transition-name" or "position")
-            {
-                return true;
-            }
-
             if (property == "z-index" && (layout.IsPositioned || IsFlexOrGridItem(box)))
                 return true;
         }

@@ -57,4 +57,6 @@ The parameters are combined in this order, and the last one of a name wins: the 
 - `param(--name)` passes the value of the custom property `--name` of the element; `param(--name: )` passes an empty value.
 - In an SVG document, a number without a unit substituted in an attribute is invalid, as with `var()`: pass `param(--x: 50px)` to an image that uses `x="env(--x, 0)"`.
 
+The values of the `param()` modifiers are serialized token by token: the comments are dropped, and `/**/` is written between two tokens that would otherwise be read back as one. `param(--x: ""a/**/-.2)` is serialized `param(--x: ""a/**/-0.2)`, not `""a-0.2`, which would be read as the name `a-0` followed by `.2`.
+
 The computed value of `link-parameters` is the list as specified, after the substitution of `var()`: `getComputedStyle(element).getPropertyValue("link-parameters")` returns `param(--a <color>: currentcolor)` unchanged.

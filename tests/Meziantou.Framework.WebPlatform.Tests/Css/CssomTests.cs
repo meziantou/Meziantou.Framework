@@ -415,6 +415,20 @@ public sealed class CssomTests
         reparsed.ReplaceSync(text);
         Assert.Equal(text, reparsed.CssRules[0].CssText);
 
+        // A number written with a minus sign is not read as a part of the name before it: "-" is a name code point
+        sheet.ReplaceSync("a { background: url(\"a.svg\" param(--x: \"\"a/**/-.2 1px/**/-2)) }");
+        text = sheet.CssRules[0].CssText;
+        Assert.Contains("param(--x: \"\"a/**/-0.2 1px/**/-2)", text, StringComparison.Ordinal);
+        reparsed.ReplaceSync(text);
+        Assert.Equal(text, reparsed.CssRules[0].CssText);
+
+        // A unit, an exponent or a fraction after a number written without its own unit ("2%" written ".02") is separated
+        sheet.ReplaceSync("a { background: url(\"a.svg\" param(--x: scale(2%V) scale(2%/**/e3))) }");
+        text = sheet.CssRules[0].CssText;
+        Assert.Contains("param(--x: scale(0.02/**/V) scale(0.02/**/e3))", text, StringComparison.Ordinal);
+        reparsed.ReplaceSync(text);
+        Assert.Equal(text, reparsed.CssRules[0].CssText);
+
         // In a media query, 0e0 is not an <integer>: it is written 0.0
         sheet.ReplaceSync("@media (0e0e1) { a { color: red } }");
         Assert.Equal("(0.0\\65 1)", ((CssMediaRule)sheet.CssRules[0]).Media.MediaText);

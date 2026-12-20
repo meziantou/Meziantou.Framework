@@ -664,10 +664,23 @@ internal sealed class CssColor
         return result < 0 ? result + 360 : result;
     }
 
+    /// <summary>
+    /// The largest magnitude of the saturation, lightness, whiteness and blackness (as fractions: 1 is 100%) used by the
+    /// conversions to sRGB. An infinite value (e.g. 1e999% or calc(infinity * 1%)) would give NaN channels (infinity minus
+    /// infinity, infinity divided by infinity), which are serialized as calc(NaN) and read back as other colors (fuzz
+    /// regression): it is replaced by this value, which gives the limit of the channels (e.g. hwb(0 1e999% 0%) is white). It
+    /// is far larger than the values of the colors, which are converted as before.
+    /// </summary>
+    private const double MaxComponentMagnitude = 1e12;
+
+    private static double LimitComponent(double value) => Math.Clamp(value, -MaxComponentMagnitude, MaxComponentMagnitude);
+
     /// <summary>https://drafts.csswg.org/css-color-4/#hsl-to-rgb</summary>
     internal static (double R, double G, double B) HslToRgb(double hue, double saturation, double lightness)
     {
         hue = NormalizeHue(hue);
+        saturation = LimitComponent(saturation);
+        lightness = LimitComponent(lightness);
         double F(double n)
         {
             var k = (n + (hue / 30)) % 12;
@@ -681,6 +694,8 @@ internal sealed class CssColor
     /// <summary>https://drafts.csswg.org/css-color-4/#hwb-to-rgb</summary>
     internal static (double R, double G, double B) HwbToRgb(double hue, double white, double black)
     {
+        white = LimitComponent(white);
+        black = LimitComponent(black);
         if (white + black >= 1)
         {
             var gray = white / (white + black);

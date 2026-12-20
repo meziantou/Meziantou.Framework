@@ -41,7 +41,7 @@ public static partial class WebPlatformFuzzTargets
     /// </summary>
     public static void Style(string input)
     {
-        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
+        using var context = new BrowsingContext(StyleOptions);
         var document = context.Navigate("https://example.com/", _ => input);
         var elements = document.QuerySelectorAll("*").Cast<Element>().Take(StyleMaxElements).ToArray();
         var engine = document.GetStyleEngine();
@@ -112,24 +112,18 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        // The values of a second document are read in the reverse order (the values are stored by property index), and the
-        // values of a third one in the same order: the values that differ between two documents (e.g. random() draws a value
-        // for each document) are not compared
+        // The values of a second document are read in the reverse order (the values are stored by property index). The two
+        // documents compute the same values: their clock does not move and random() draws the same value in both
         var reversed = ReadComputedValues(input, reverse: true);
-        var repeated = ReadComputedValues(input, reverse: false);
         var names = StylePropertyNames.Value;
-        for (var i = 0; i < Math.Min(Math.Min(reversed.Length, repeated.Length), elements.Length); i++)
+        for (var i = 0; i < Math.Min(reversed.Length, elements.Length); i++)
         {
             var style = window.GetComputedStyle(elements[i]);
             // oblique 0deg is an oblique style for the font matching, but it serializes as normal
             FuzzAssert.True(style.GetPropertyValue("font-style") != "oblique 0deg", $"The resolved font-style of <{elements[i].LocalName}> is oblique 0deg instead of normal");
             for (var j = 0; j < names.Length; j++)
             {
-                var value = style.GetPropertyValue(names[j]);
-                if (value == repeated[i][j])
-                {
-                    FuzzAssert.Equal(value, reversed[i][j], $"The computed value of {names[j]} of <{elements[i].LocalName}> depends on the order in which the properties are read");
-                }
+                FuzzAssert.Equal(style.GetPropertyValue(names[j]), reversed[i][j], $"The computed value of {names[j]} of <{elements[i].LocalName}> depends on the order in which the properties are read");
             }
         }
     }
@@ -137,7 +131,7 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>Loads the document in a new browsing context and reads the computed values of all the properties of its first elements, in the order of <see cref="StylePropertyNames"/> or in the reverse order.</summary>
     private static string[][] ReadComputedValues(string input, bool reverse)
     {
-        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
+        using var context = new BrowsingContext(StyleOptions);
         var document = context.Navigate("https://example.com/", _ => input);
         var names = StylePropertyNames.Value;
         var result = new List<string[]>();
@@ -218,7 +212,39 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(ReferenceEquals(list, svgImage.GetDisplayList(new PhysicalSize(10, 10), linkParameters: again)), "The rendering of the SVG image is not cached by its parameters");
     }
 
-    /// <summary>A clock that does not move: the two documents of the style target compute the same animated values.</summary>
+    /// <summary>The options of the documents of the style target: they compute the same animated and random values.</summary>
+    private static BrowsingContextOptions StyleOptions => new() { TimeProvider = FrozenTimeProvider.Instance, Random = new ConstantRandom() };
+
+    /// <summary>
+    /// A generator that always draws the same value: random() gives the same values in the documents of the style target,
+    /// whatever the order in which they are drawn (the documents compute the styles of their elements in different orders).
+    /// </summary>
+    private sealed class ConstantRandom : Random
+    {
+        protected override double Sample() => 0.5;
+
+        public override double NextDouble() => 0.5;
+
+        public override int Next() => int.MaxValue / 2;
+
+        public override int Next(int maxValue) => maxValue / 2;
+
+        public override int Next(int minValue, int maxValue) => minValue + (int)(((long)maxValue - minValue) / 2);
+
+        public override long NextInt64() => long.MaxValue / 2;
+
+        public override long NextInt64(long maxValue) => maxValue / 2;
+
+        public override long NextInt64(long minValue, long maxValue) => minValue + (long)(((Int128)maxValue - minValue) / 2);
+
+        public override float NextSingle() => 0.5f;
+
+        public override void NextBytes(byte[] buffer) => buffer.AsSpan().Fill(0x80);
+
+        public override void NextBytes(Span<byte> buffer) => buffer.Fill(0x80);
+    }
+
+    /// <summary>A clock that does not move: the documents of the style target compute the same animated values.</summary>
     private sealed class FrozenTimeProvider : TimeProvider
     {
         public static FrozenTimeProvider Instance { get; } = new();

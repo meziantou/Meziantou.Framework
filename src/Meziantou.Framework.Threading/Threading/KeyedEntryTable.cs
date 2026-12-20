@@ -103,23 +103,36 @@ internal sealed class KeyedEntryTable<TKey, TEntry>
     {
         var shard = GetShard(key);
         ThreadInterruptedException? interrupted = null;
-        while (true)
+        var lockTaken = false;
+        try
         {
-            try
+            // Only the acquisition of the monitor is retried. Once the monitor is held, the reference is removed
+            // exactly once: an exception thrown after the decrement (e.g. by a comparer interrupted while the
+            // entry is removed) must not lead to a second decrement, which would let a release evict an entry
+            // that is still in use.
+            while (true)
             {
-                lock (shard)
+                try
                 {
-                    if (--entry.ReferenceCount == 0)
-                    {
-                        shard.Remove(key);
-                    }
+                    Monitor.Enter(shard, ref lockTaken);
+                    break;
                 }
-
-                break;
+                catch (ThreadInterruptedException ex)
+                {
+                    interrupted ??= ex;
+                }
             }
-            catch (ThreadInterruptedException ex)
+
+            if (--entry.ReferenceCount == 0)
             {
-                interrupted ??= ex;
+                shard.Remove(key);
+            }
+        }
+        finally
+        {
+            if (lockTaken)
+            {
+                Monitor.Exit(shard);
             }
         }
 

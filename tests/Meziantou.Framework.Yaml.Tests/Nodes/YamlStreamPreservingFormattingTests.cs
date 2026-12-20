@@ -486,6 +486,14 @@ public sealed class YamlStreamPreservingFormattingTests
         AssertPreserved("key:    # Comment\n  last: |+\n    new\n\n# deep\n", stream);
     }
 
+    [Fact]
+    public void CommentAfterAnEntryRemovedAfterAnEmptyBlockScalar_IsNotPartOfTheBlockScalar()
+    {
+        var stream = Load("? \n- |\ny: |\n    By four\n   # comment\n");
+        Root(stream).Remove("y");
+        AssertPreserved("? \n- |\n# comment\n", stream);
+    }
+
     private static void AssertPreserved(string expected, YamlStream stream)
     {
         var text = stream.ToStringPreservingFormatting().ReplaceLineEndings("\n");

@@ -212,38 +212,11 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(ReferenceEquals(list, svgImage.GetDisplayList(new PhysicalSize(10, 10), linkParameters: again)), "The rendering of the SVG image is not cached by its parameters");
     }
 
-    /// <summary>The options of the documents of the style target: they compute the same animated and random values.</summary>
-    private static BrowsingContextOptions StyleOptions => new() { TimeProvider = FrozenTimeProvider.Instance, Random = new ConstantRandom() };
-
     /// <summary>
-    /// A generator that always draws the same value: random() gives the same values in the documents of the style target. A
-    /// seeded generator would also work today, but only as long as every document draws its values in the same order, which
-    /// the target does not control (the pseudo-elements it checks first in one document, the other users of the generator...).
+    /// The options of the documents of the style target: they compute the same animated and random values. Each document gets
+    /// a generator with the same seed, and draws its random() values in the same order (the order of the elements in the tree).
     /// </summary>
-    private sealed class ConstantRandom : Random
-    {
-        protected override double Sample() => 0.5;
-
-        public override double NextDouble() => 0.5;
-
-        public override int Next() => int.MaxValue / 2;
-
-        public override int Next(int maxValue) => maxValue / 2;
-
-        public override int Next(int minValue, int maxValue) => minValue + (int)(((long)maxValue - minValue) / 2);
-
-        public override long NextInt64() => long.MaxValue / 2;
-
-        public override long NextInt64(long maxValue) => maxValue / 2;
-
-        public override long NextInt64(long minValue, long maxValue) => minValue + (long)(((Int128)maxValue - minValue) / 2);
-
-        public override float NextSingle() => 0.5f;
-
-        public override void NextBytes(byte[] buffer) => buffer.AsSpan().Fill(0x80);
-
-        public override void NextBytes(Span<byte> buffer) => buffer.Fill(0x80);
-    }
+    private static BrowsingContextOptions StyleOptions => new() { TimeProvider = FrozenTimeProvider.Instance, Random = new Random(42) };
 
     /// <summary>A clock that does not move: the documents of the style target compute the same animated values.</summary>
     private sealed class FrozenTimeProvider : TimeProvider

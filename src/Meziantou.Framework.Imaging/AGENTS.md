@@ -1081,7 +1081,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   rejection also comes from `Identify`, except the ones of the compressed data. The entries of a `TiffDirectory` and the
   tables of the blocks of its page (`ReadTable`) are charged to the scope until the directory is disposed: whoever reads a
   directory disposes it when nothing retains it or its page anymore (the collection reader when it is disposed, a
-  `DngDocument` with all of its directories, a `DngRawImage` with its document). `TiffBlockReader` turns a strip or a
+  `DngDocument` with all of its directories, a `DngRawImage` with its document). What else a page retains goes through
+  `TiffDirectory.Retain` or `ChargeRetained`: every page of a document can point at the same JPEG header or tables, so a
+  collection keeps one copy per place of the file (`TiffSharedValues`). `TiffBlockReader` turns a strip or a
   tile into rows of samples (fill order, compression, predictor, YCbCr data units) and `TiffRowExpander` turns the rows
   into pixels (packed samples, palette, inks). The decompressed size of a block is always known first: a decompressor
   fills a buffer of that size, it never grows one, and it never repairs data. LZW, PackBits and the CCITT compressions

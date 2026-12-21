@@ -7,10 +7,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class TiffCollectionReader : ImageCollectionReader
 {
     private readonly TiffPage[] _pages;
+    private readonly TiffSharedValues _sharedValues;
 
-    private TiffCollectionReader(RandomAccessInput input, ImageConfiguration configuration, TiffPage[] pages)
+    private TiffCollectionReader(RandomAccessInput input, ImageConfiguration configuration, TiffPage[] pages, TiffSharedValues sharedValues)
         : base(input, configuration)
-        => _pages = pages;
+    {
+        _pages = pages;
+        _sharedValues = sharedValues;
+    }
 
     public override ImageFormat Format => ImageFormat.Tiff;
 
@@ -37,6 +41,7 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
         var first = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         var directories = new List<TiffDirectory> { first };
         var pages = new List<TiffPage>();
+        var sharedValues = new TiffSharedValues(source.Scope);
         try
         {
             if (DngDocument.IsDng(first))
@@ -46,10 +51,11 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
             foreach (var directory in TiffDirectoryChain.Enumerate(source, header, configuration.Limits, first))
             {
                 directories.Add(directory);
+                directory.SharedValues = sharedValues;
                 pages.Add(TiffPage.Resolve(directory, pages.Count, context));
             }
 
-            return new TiffCollectionReader(input, configuration, [.. pages]);
+            return new TiffCollectionReader(input, configuration, [.. pages], sharedValues);
         }
         catch
         {
@@ -58,6 +64,7 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
                 directory.Dispose();
             }
 
+            sharedValues.Dispose();
             throw;
         }
     }
@@ -82,6 +89,8 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
         {
             page.Directory.Dispose();
         }
+
+        _sharedValues.Dispose();
     }
 
     protected override Image DecodeCore(int index, RandomAccessSource source, ImageDecodeRequest request, ImageCodecContext context)

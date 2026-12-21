@@ -1066,34 +1066,37 @@ internal sealed unsafe partial class Machine
             {
                 var parameterCount = callee!.DefinedType.Parameters.Length;
                 CopySlots(stack, sp - parameterCount, fp, parameterCount);
-                if (callee is CodeFunction tailInterpreted)
+                if (callee is not CodeFunction tailInterpreted || !IsInterpreted(tailInterpreted))
                 {
-                    var calleeCode = tailInterpreted.Code;
-                    if (calleeCode.Compiled is null && !(ShouldCompile(calleeCode) && CompileForCall(tailInterpreted)))
+                    exception = CallExternalTail(callee, fp, instance);
+                    stack = _stack;
+                    if (exception is not null)
                     {
-                        function = tailInterpreted;
-                        instrs = calleeCode.Interpreted;
-                        instance = tailInterpreted.Instance;
-                        sp = EnterFrame(calleeCode, fp);
-                        stack = _stack;
-                        pc = 0;
-                        CheckInterrupt();
-                        continue;
+                        // The frame of the tail call is gone: the handlers of the caller handle the exception
+                        unwindCurrentFrame = true;
+                        goto HandleException;
                     }
+
+                    if (_tailCallee is not CodeFunction tailCallee)
+                    {
+                        arity = callee.DefinedType.Results.Length;
+                        sp = fp + arity;
+                        goto DoReturn;
+                    }
+
+                    // The .NET code made a tail call to an interpreted function: its arguments are at the frame pointer
+                    _tailCallee = null;
+                    tailInterpreted = tailCallee;
                 }
 
-                exception = CallExternal(callee, fp, fp + parameterCount, instance);
+                function = tailInterpreted;
+                instrs = function.Code.Interpreted;
+                instance = function.Instance;
+                sp = EnterFrame(function.Code, fp);
                 stack = _stack;
-                if (exception is not null)
-                {
-                    // The frame of the tail call is gone: the handlers of the caller handle the exception
-                    unwindCurrentFrame = true;
-                    goto HandleException;
-                }
-
-                arity = callee.DefinedType.Results.Length;
-                sp = fp + arity;
-                goto DoReturn;
+                pc = 0;
+                CheckInterrupt();
+                continue;
             }
 
         DoReturn:

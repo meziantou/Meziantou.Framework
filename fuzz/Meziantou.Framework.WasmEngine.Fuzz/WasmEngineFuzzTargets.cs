@@ -762,6 +762,25 @@ public static class WasmEngineFuzzTargets
               (type $a (array (mut i16)))
               (func (export "new") (result (ref $a)) (array.new $a (i32.const 7) (i32.const 3))))
             """),
+        ("tail-calls", """
+            (module
+              (type $step (func (param i32 i64) (result i64)))
+              (table $table 1 funcref)
+              (elem (table $table) (i32.const 0) func $even)
+              (elem declare func $even)
+              (func $even (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (local.get 1))))
+                (return_call $odd (i32.sub (local.get 0) (i32.const 1)) (i64.add (local.get 1) (i64.const 3))))
+              (func $odd (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (i64.const 0))))
+                (return_call_indirect $table (type $step) (i32.sub (local.get 0) (i32.const 1)) (local.get 1) (i32.const 0)))
+              (func (export "ref") (param i32) (result i64)
+                (return_call_ref $step (i32.and (local.get 0) (i32.const 15)) (i64.const 2) (ref.func $even)))
+              (func $swap (export "swap") (param $n i32) (param $a v128) (param $b f64) (result v128 f64) (local $c f64)
+                (if (i32.eqz (local.tee $n (i32.and (local.get $n) (i32.const 15)))) (then (return (local.get $a) (f64.add (local.get $b) (local.get $c)))))
+                (local.set $c (f64.const 1))
+                (return_call $swap (i32.sub (local.get $n) (i32.const 1)) (f64x2.splat (local.get $b)) (f64x2.extract_lane 1 (local.get $a)))))
+            """),
         ("gc-objects", """
             (module
               (type $base (sub (struct (field (mut i32)))))

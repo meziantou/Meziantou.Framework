@@ -97,6 +97,8 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo MachineJitExecute = GetMethod(typeof(Machine), nameof(Machine.JitExecute));
     private static readonly MethodInfo MachineCheckInterruptSlow = GetMethod(typeof(Machine), nameof(Machine.CheckInterruptSlow));
     private static readonly FieldInfo MachineInterruptRequested = typeof(Machine).GetField(nameof(Machine._interruptRequested), BindingFlags.NonPublic | BindingFlags.Instance)!;
+    private static readonly FieldInfo MachineTailCallee = typeof(Machine).GetField(nameof(Machine._tailCallee), BindingFlags.NonPublic | BindingFlags.Instance)!;
+    private static readonly FieldInfo MachineTailCaller = typeof(Machine).GetField(nameof(Machine._tailCaller), BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly MethodInfo MemoryBase = typeof(ManagedMemory).GetProperty(nameof(ManagedMemory.Base))!.GetMethod!;
     private static readonly MethodInfo MemoryUnsharedByteLength = typeof(ManagedMemory).GetProperty(nameof(ManagedMemory.UnsharedByteLength))!.GetMethod!;
     private static readonly MethodInfo MachineJitCheckStack = GetMethod(typeof(Machine), nameof(Machine.JitCheckStack));
@@ -122,7 +124,7 @@ internal sealed partial class IlCompiler
     private readonly List<DefinedType> _types = [];
 
     // Whether the method takes the parameters as arguments and returns the result (see CompiledCode.Typed)
-    private readonly bool _typed;
+    private bool _typed;
 
     // Whether the method starts at a loop of a running interpreted call (see CompileOsr)
     private readonly bool _osr;
@@ -442,9 +444,18 @@ internal sealed partial class IlCompiler
             ref readonly var ins = ref _instrs[pc];
             switch (ins.Op)
             {
+                case Op.ReturnCall when IsSelfTailCall(in ins):
+                    AddTarget(0);
+                    break;
+
                 case Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef:
-                    // The tail calls do not use the stack of .NET in the interpreter only
-                    return false;
+                    // The machine makes the tail call when the method returns (see EmitTailCall): the callers of the function
+                    // call it with the machine. The interpreted call of an OSR method does not expect a tail call
+                    if (_osr)
+                        return false;
+
+                    _typed = false;
+                    break;
 
                 case Op.Unreachable or Op.Return or Op.End or Op.Throw or Op.ThrowRef:
                     break;
@@ -498,11 +509,11 @@ internal sealed partial class IlCompiler
 
             switch (ins.Op)
             {
-                case Op.Call:
+                case Op.Call or Op.ReturnCall:
                     UseFunctionType(_module.Functions[ins.I0]);
                     break;
 
-                case Op.CallIndirect or Op.CallRef:
+                case Op.CallIndirect or Op.CallRef or Op.ReturnCallIndirect or Op.ReturnCallRef:
                     _hasRefs = true;
                     UseFunctionType(_module.Types[ins.I1]);
                     break;
@@ -557,6 +568,10 @@ internal sealed partial class IlCompiler
             ref readonly var ins = ref _instrs[pc];
             switch (ins.Op)
             {
+                case Op.ReturnCall when IsSelfTailCall(in ins):
+                    AddLoop(0, pc);
+                    break;
+
                 case Op.Call or Op.CallIndirect or Op.CallRef or Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef:
                     _makesCalls = true;
                     break;
@@ -800,7 +815,7 @@ internal sealed partial class IlCompiler
             {
                 GetGlobal(ins.I0);
             }
-            else if (ins.Op is Op.TableGet or Op.TableSet or Op.CallIndirect)
+            else if (ins.Op is Op.TableGet or Op.TableSet or Op.CallIndirect or Op.ReturnCallIndirect)
             {
                 GetTable(ins.I0);
             }
@@ -1335,6 +1350,10 @@ internal sealed partial class IlCompiler
             case Op.Call or Op.CallIndirect or Op.CallRef:
                 return EmitCall(pc, in ins, h) && (TakeCallInlined() || EmitReloadMemories());
 
+            case Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef:
+                EmitTailCall(pc, in ins, h);
+                return true;
+
             case Op.Throw:
             {
                 var count = _pops[pc];
@@ -1647,7 +1666,7 @@ internal sealed partial class IlCompiler
             if (IsTyped(callee.Parameters, callee.Results) && callee.Parameters.Length == parameters && callee.Results.Length == results)
             {
                 var calleeCode = _module.Code[ins.I0 - _module.ImportedFunctionCount];
-                if (ReferenceEquals(calleeCode, _code))
+                if (_typed && ReferenceEquals(calleeCode, _code))
                 {
                     // A recursive call: the method calls itself
                     _il.Emit(OpCodes.Ldarg_0);
@@ -1741,6 +1760,112 @@ internal sealed partial class IlCompiler
 
         _il.MarkLabel(done);
         return true;
+    }
+
+    /// <summary>Whether a <c>return_call</c> calls the function itself.</summary>
+    private bool IsSelfTailCall(in Instr ins) => ins.I0 >= _module.ImportedFunctionCount && ReferenceEquals(_module.Code[ins.I0 - _module.ImportedFunctionCount], _code);
+
+    /// <summary>
+    /// A tail call: the function itself is a loop. For the other functions, the method writes the function and its
+    /// arguments, and returns: the machine calls the function (see <see cref="Machine._tailCallee"/>).
+    /// </summary>
+    private void EmitTailCall(int pc, in Instr ins, int h)
+    {
+        var bottom = h - _pops[pc];
+        if (ins.Op == Op.ReturnCall && IsSelfTailCall(in ins))
+        {
+            for (var i = 0; i < _code.Locals.Length; i++)
+            {
+                if (i < _code.ParameterCount)
+                {
+                    Copy(_stackA[bottom + i], _localA[i]);
+                    Copy(StackB(bottom + i), _localB[i]);
+                    Copy(StackR(bottom + i), _localR[i]);
+                }
+                else
+                {
+                    EmitClearLocal(i);
+                }
+            }
+
+            EmitFloatParameters(_code.Locals.Length);
+            EmitCheckInterrupt();
+            _il.Emit(OpCodes.Br, _labels[0]);
+            return;
+        }
+
+        var parameters = _pops[pc];
+        SetPc(pc);
+        switch (ins.Op)
+        {
+            case Op.ReturnCall:
+                _il.Emit(OpCodes.Ldarg_2);
+                _il.Emit(OpCodes.Call, InstanceFunctions);
+                EmitInt(ins.I0);
+                _il.Emit(OpCodes.Ldelem_Ref);
+                break;
+
+            case Op.ReturnCallIndirect:
+                parameters--;
+                _il.Emit(OpCodes.Ldloc, GetTable(ins.I0));
+                EmitTableAddress(in ins, h);
+                EmitLoadType(_types.Count);
+                _types.Add(_module.Types[ins.I1]);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CallIndirectTarget)));
+                break;
+
+            default:
+                parameters--;
+                _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CallRefTarget)));
+                break;
+        }
+
+        _il.Emit(OpCodes.Stloc, _callee);
+        _il.Emit(OpCodes.Ldarg_1);
+        EmitLoadArgument(FpArgument);
+        EmitInt(Math.Max(parameters, 1));
+        _il.Emit(OpCodes.Add);
+        _il.Emit(OpCodes.Call, MachineJitStack);
+        _il.Emit(OpCodes.Stloc, _slots);
+        for (var i = 0; i < parameters; i++)
+        {
+            EmitSlotAddress(_slots, baseLocal: null, i);
+            EmitStoreSlot(_stackA[bottom + i], StackB(bottom + i), StackR(bottom + i));
+        }
+
+        _il.Emit(OpCodes.Ldarg_1);
+        _il.Emit(OpCodes.Ldloc, _callee);
+        _il.Emit(OpCodes.Stfld, MachineTailCallee);
+        _il.Emit(OpCodes.Ldarg_1);
+        _il.Emit(OpCodes.Ldarg_2);
+        _il.Emit(OpCodes.Stfld, MachineTailCaller);
+        if (_inTry)
+        {
+            _il.Emit(OpCodes.Leave, _returnLabel);
+        }
+        else
+        {
+            EmitReturn(result: null);
+        }
+    }
+
+    /// <summary>Sets the bits and the reference of a local to zero (see <see cref="EmitFloatParameters"/> for its floating-point or vector local).</summary>
+    private void EmitClearLocal(int index)
+    {
+        _il.Emit(OpCodes.Ldc_I8, 0L);
+        _il.Emit(OpCodes.Stloc, _localA[index]);
+        if (_localB[index] is { } b)
+        {
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+            _il.Emit(OpCodes.Stloc, b);
+        }
+
+        if (_localR[index] is { } r)
+        {
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Stloc, r);
+        }
     }
 
     /// <summary>Reads the typed entry of an imported function and its instance (see <see cref="ManagedFunction.Typed"/>): null when the function is not compiled yet, or is a host function.</summary>

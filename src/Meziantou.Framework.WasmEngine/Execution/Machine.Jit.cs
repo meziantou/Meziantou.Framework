@@ -162,13 +162,60 @@ internal sealed unsafe partial class Machine
     /// </summary>
     internal void JitCall(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
     {
+        if (callee.Entry is { } entry)
+        {
+            // The code ran before: it cannot throw the exception of the invalid programs. The frames of the machine are the
+            // same as in the caller: its limit of depth is right, and the machine reads its other fields when the code
+            // calls it only
+            if (depth >= _jitDepthLimit)
+                throw Traps.StackOverflow();
+
+            entry(this, callee.TypedInstance!, fp, depth + 1);
+            if (_tailCallee is not null)
+            {
+                JitCallTailCallees(fp, depth);
+            }
+        }
+        else
+        {
+            JitCallMachine(caller, callee, fp, top, depth);
+        }
+    }
+
+    /// <summary>Calls the function that the callee of <see cref="JitCall"/> tail-calls, and the functions that this one tail-calls.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitCallTailCallees(int fp, int depth)
+    {
+        while (TakeTailCall(out var caller) is { } callee)
+        {
+            if (callee.Entry is { } entry)
+            {
+                entry(this, callee.TypedInstance!, fp, depth + 1);
+            }
+            else
+            {
+                JitCallMachine(caller!, callee, fp, fp + callee.DefinedType.Parameters.Length, depth);
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitCallMachine(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
+    {
         var savedTop = _top;
         var savedDepth = _nativeDepth;
         _top = top;
         _nativeDepth = depth;
         try
         {
-            Call(callee, fp, caller);
+            if (callee is HostFunction host)
+            {
+                CallHost(host, fp, caller);
+            }
+            else
+            {
+                Call(callee, fp, caller);
+            }
         }
         finally
         {

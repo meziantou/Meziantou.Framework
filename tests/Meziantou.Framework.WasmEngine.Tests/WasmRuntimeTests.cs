@@ -2210,6 +2210,96 @@ public sealed class WasmRuntimeTests
         }
     }
 
+    /// <summary>The tail calls do not use the stack, and the ones of the compiled code give the results of the interpreter.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void TailCalls(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field (mut i32))))
+              (type $step (func (param i32 i64) (result i64)))
+              (tag $tag (param i32))
+              (table $table 4 funcref)
+              (elem (table $table) (i32.const 0) func $even $odd $wrong)
+              (elem declare func $even $odd)
+              (func $even (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (local.get 1))))
+                (return_call $odd (i32.sub (local.get 0) (i32.const 1)) (i64.add (local.get 1) (i64.const 3))))
+              (func $odd (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (i64.sub (i64.const 0) (local.get 1)))))
+                (return_call_indirect $table (type $step) (i32.sub (local.get 0) (i32.const 1)) (i64.mul (local.get 1) (i64.const 5)) (i32.const 0)))
+              (func $wrong (param i32) (result i32) (local.get 0))
+              (func (export "mutual") (param i32) (result i64) (call $even (local.get 0) (i64.const 1)))
+              (func (export "ref") (param $n i32) (param $null i32) (result i64)
+                (return_call_ref $step (local.get $n) (i64.const 2) (if (result (ref null $step)) (local.get $null) (then (ref.null $step)) (else (ref.func $odd)))))
+              (func (export "indirect") (param $index i32) (result i64)
+                (return_call_indirect $table (type $step) (i32.const 3) (i64.const 1) (local.get $index)))
+              ;; The locals that are not parameters are zero again in each call
+              (func $self (param $n i32) (param $d f64) (param $s (ref null $s)) (param $v v128) (result f64)
+                (local $count i32) (local $f f32) (local $r (ref null $s)) (local $w v128) (local $x f64)
+                (local.set $count (i32.add (local.get $count) (i32.const 1)))
+                (local.set $f (f32.add (local.get $f) (f32.const 0.5)))
+                (local.set $w (i32x4.add (local.get $w) (local.get $v)))
+                (local.set $x (f64.add (local.get $x) (f64.const 2)))
+                (if (i32.eqz (local.get $n))
+                  (then (return (f64.add (f64.add (local.get $d) (local.get $x)) (f64.convert_i32_s (struct.get $s 0 (local.get $s)))))))
+                (if (i32.eqz (ref.is_null (local.get $r))) (then (unreachable)))
+                (local.set $r (local.get $s))
+                (return_call $self
+                  (i32.sub (local.get $n) (i32.const 1))
+                  (f64.add (local.get $d) (f64.add (f64.promote_f32 (local.get $f)) (f64.convert_i32_s (local.get $count))))
+                  (struct.new $s (i32.add (struct.get $s 0 (local.get $s)) (i32x4.extract_lane 2 (local.get $w))))
+                  (i8x16.shuffle 4 5 6 7 8 9 10 11 12 13 14 15 0 1 2 3 (local.get $v) (local.get $v))))
+              (func (export "self") (param i32) (result f64)
+                (call $self (local.get 0) (f64.const 0.25) (struct.new $s (i32.const 10)) (v128.const i32x4 1 2 3 4)))
+              ;; The arguments are read before the parameters are written
+              (func $swap (export "swap") (param $n i32) (param $a i32) (param $b i32) (result i32 i32)
+                (if (i32.eqz (local.get $n)) (then (return (local.get $a) (local.get $b))))
+                (return_call $swap (i32.sub (local.get $n) (i32.const 1)) (local.get $b) (local.get $a)))
+              (func $throw (param i32) (result i32) (throw $tag (local.get 0)))
+              ;; The handlers of the function do not catch the exceptions of its tail callee
+              (func $tail-throw (param i32) (result i32)
+                (block $caught (result i32)
+                  (try_table (result i32) (catch $tag $caught)
+                    (if (i32.eqz (local.get 0)) (then (throw $tag (i32.const 100))))
+                    (return_call $throw (local.get 0)))))
+              (func (export "exception") (param i32) (result i32)
+                (block $caught (result i32)
+                  (try_table (result i32) (catch $tag $caught)
+                    (i32.add (call $tail-throw (local.get 0)) (i32.const 1000))))))
+            """)));
+
+        WasmValue[] CallAll(string name, params int[] arguments) => instance.GetFunction(name)!.Call([.. arguments.Select(WasmValue.FromI32)]);
+        WasmValue Call(string name, params int[] arguments) => CallAll(name, arguments)[0];
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(20, Call("mutual", 2).I64);
+            Assert.Equal(-23, Call("mutual", 3).I64);
+            Assert.Equal(-2, Call("ref", 0, 0).I64);
+            Assert.Equal(-23, Call("mutual", 3).I64);
+            Assert.Throws<WasmTrapException>(() => Call("ref", 0, 1));
+            Assert.Equal(-23, Call("indirect", 0).I64);
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 2));
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 3));
+            Assert.Throws<WasmTrapException>(() => Call("indirect", 4));
+
+            // 0.25 + 3 * 1.5 + 2 + 10 + the lanes 3, 4 and 1
+            Assert.Equal(24.75, Call("self", 3).F64);
+            Assert.Equal([2, 1], CallAll("swap", 3, 1, 2).Select(value => value.I32));
+            Assert.Equal(1100, Call("exception", 0).I32);
+            Assert.Equal(7, Call("exception", 7).I32);
+        }
+
+        Call("mutual", 1_000_000);
+        Assert.Equal([1, 2], CallAll("swap", 1_000_000, 1, 2).Select(value => value.I32));
+    }
+
     /// <summary>The compiled code reads and writes the GC objects without the machine: the results and the traps are the ones of the interpreter.</summary>
     [Theory]
     [InlineData(-1)]

@@ -332,7 +332,13 @@ internal abstract class ManagedFunction : WasmFunction
     /// </summary>
     public Delegate? Typed;
 
-    /// <summary>The instance of a compiled function (the argument of <see cref="Typed"/>), or null.</summary>
+    /// <summary>
+    /// The .NET code of a compiled function (<see cref="CompiledCode.Compiled"/>), once the machine called the function, or
+    /// null: it ran without errors, so the compiled callers call it without the machine (see <see cref="Machine.JitCall"/>).
+    /// </summary>
+    public JitFunction? Entry;
+
+    /// <summary>The instance of a compiled function (the argument of <see cref="Typed"/> and of <see cref="Entry"/>), or null.</summary>
     public ManagedInstance? TypedInstance;
 
     private protected ManagedFunction(ManagedStore store, DefinedType type, object? hostState)

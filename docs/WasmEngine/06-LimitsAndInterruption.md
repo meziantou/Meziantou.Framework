@@ -98,7 +98,7 @@ Assert.Equal(6765, fib.Call(WasmValue.FromI32(20))[0].I32);
 
 - In a Native AOT application, the functions are always interpreted.
 - The interpreter runs the frequent sequences of instructions as one operation, such as the two `local.get` of an addition, or the comparison and the `br_if` that end a loop. It prepares them when it runs a function for the first time: an interpreted function uses about 40 more bytes per instruction.
-- A function that uses the tail calls (`return_call`, `return_call_indirect`, `return_call_ref`), or that has a very large number of locals, is interpreted.
+- A function that has a very large number of locals is interpreted.
 - The compiled functions behave as the interpreted ones: the same results, traps and interruptions. A deep recursion traps with `StackOverflow` too, at another depth: the compiled functions use the stack of .NET.
 - The calls between compiled functions are the fastest when the parameters and the result of the callee are numbers (`i32`, `i64`, `f32`, `f64`, at most 8 parameters and one result): the arguments are passed directly, without the stack of the interpreter. This applies to the direct calls, to the calls of the functions imported from another instance, and to the indirect calls (`call_indirect`, `call_ref`). The other calls, and the calls of host functions, go through the stack of the interpreter.
 - The small functions of a module that make no calls and have no loops (up to 32 instructions) are inlined into their compiled callers of the same module: their calls cost nothing.

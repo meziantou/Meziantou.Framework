@@ -131,6 +131,49 @@ internal sealed unsafe partial class Machine
     /// </summary>
     public void Call(ManagedFunction function, int fp, ManagedInstance? caller)
     {
+        CallUntilTailCall(function, fp, caller);
+        if (_tailCallee is not null)
+        {
+            CallTailCallees(fp);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallTailCallees(int fp)
+    {
+        while (TakeTailCall(out var caller) is { } callee)
+        {
+            CallUntilTailCall(callee, fp, caller);
+        }
+    }
+
+    /// <summary>
+    /// The function that the .NET code tail-calls (<c>return_call</c>): the code writes the arguments at its frame pointer and
+    /// this field, and returns; the machine calls the function instead of the .NET code, so that the tail calls do not use
+    /// the stack of .NET.
+    /// </summary>
+    internal ManagedFunction? _tailCallee;
+
+    /// <summary>The instance of the function that makes the tail call (the caller of a host function).</summary>
+    internal ManagedInstance? _tailCaller;
+
+    /// <summary>Returns the pending tail call, and resets it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ManagedFunction? TakeTailCall(out ManagedInstance? caller)
+    {
+        caller = null;
+        if (_tailCallee is not { } callee)
+            return null;
+
+        caller = _tailCaller;
+        _tailCallee = null;
+        _tailCaller = null;
+        return callee;
+    }
+
+    /// <summary>Calls a function as <see cref="Call"/>, but leaves the tail call of its .NET code to the caller (see <see cref="TakeTailCall"/>).</summary>
+    private void CallUntilTailCall(ManagedFunction function, int fp, ManagedInstance? caller)
+    {
         if (function is CodeFunction code)
         {
             var compiledCode = code.Code;
@@ -157,6 +200,10 @@ internal sealed unsafe partial class Machine
     /// <summary>Counts the calls of an interpreted function: whether it must be compiled to .NET code.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool ShouldCompile(CompiledCode code) => _compilationThreshold >= 0 && !code.CompilationFailed && ++code.CallCount > _compilationThreshold;
+
+    /// <summary>Whether a called function is interpreted: it is not compiled, and this call does not compile it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsInterpreted(CodeFunction function) => function.Code.Compiled is null && !(ShouldCompile(function.Code) && CompileForCall(function));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void TryCompile(CodeFunction function)
@@ -211,18 +258,21 @@ internal sealed unsafe partial class Machine
         _jitDepthLimit = _maxFrames - _frameCount;
         try
         {
+        Start:
             compiled(this, function.Instance, fp, depth);
-            if (function.Code.PendingTyped is { } typed)
+            if (function.Entry is null)
             {
-                // The code ran: the JIT of .NET compiled it, so the compiled callers can call it directly
-                Volatile.Write(ref function.Code.Typed, typed);
-                function.Code.PendingTyped = null;
+                PublishEntries(function, compiled);
             }
 
-            // The compiled callers that find the function at run time read the typed entry of the function
-            if (function.Typed is null && function.Code.Typed is { } published)
+            if (_tailCallee is CodeFunction { Code.Compiled: { } nextCompiled } next)
             {
-                Volatile.Write(ref function.Typed, published);
+                // A tail call to another compiled function: it replaces the frame
+                _tailCallee = null;
+                _tailCaller = null;
+                function = next;
+                compiled = nextCompiled;
+                goto Start;
             }
         }
         catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
@@ -238,6 +288,25 @@ internal sealed unsafe partial class Machine
             _jitDepthLimit = savedLimit;
             _top = savedTop;
         }
+    }
+
+    /// <summary>Publishes the entries of a function whose code ran: the JIT of .NET compiled it, so the compiled callers can call it directly.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PublishEntries(CodeFunction function, JitFunction compiled)
+    {
+        if (function.Code.PendingTyped is { } typed)
+        {
+            Volatile.Write(ref function.Code.Typed, typed);
+            function.Code.PendingTyped = null;
+        }
+
+        // The compiled callers that find the function at run time read the entries of the function
+        if (function.Typed is null && function.Code.Typed is { } published)
+        {
+            Volatile.Write(ref function.Typed, published);
+        }
+
+        Volatile.Write(ref function.Entry, compiled);
     }
 
     private void CallHost(HostFunction function, int fp, ManagedInstance? caller)
@@ -411,7 +480,9 @@ internal sealed unsafe partial class Machine
         }
     }
 
-    /// <summary>Calls a function that is not interpreted by the running loop, and returns the WebAssembly exception it throws, or null.</summary>
+    /// <summary>
+    /// Calls a function that is not interpreted by the running loop, and returns the WebAssembly exception it throws, or null.
+    /// </summary>
     private ManagedException? CallExternal(ManagedFunction function, int fp, int top, ManagedInstance caller)
     {
         var savedTop = _top;
@@ -427,6 +498,40 @@ internal sealed unsafe partial class Machine
         }
         finally
         {
+            _top = savedTop;
+        }
+    }
+
+    /// <summary>
+    /// Calls a function as <see cref="CallExternal"/> for a tail call of the running loop, and the functions that it
+    /// tail-calls, until a function that the loop interprets, which it leaves in <see cref="_tailCallee"/>: the loop does not
+    /// call itself, so the tail calls between the interpreted and the compiled functions do not use the stack of .NET.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ManagedException? CallExternalTail(ManagedFunction function, int fp, ManagedInstance caller)
+    {
+        var savedTop = _top;
+        try
+        {
+            while (true)
+            {
+                _top = fp + function.DefinedType.Parameters.Length;
+                CallUntilTailCall(function, fp, caller);
+                if (_tailCallee is not { } callee || (callee is CodeFunction code && IsInterpreted(code)))
+                    return null;
+
+                function = callee;
+                caller = _tailCaller!;
+                _tailCallee = null;
+            }
+        }
+        catch (WasmThrowException ex) when (ex.Exception is ManagedException exception)
+        {
+            return exception;
+        }
+        finally
+        {
+            _tailCaller = null;
             _top = savedTop;
         }
     }

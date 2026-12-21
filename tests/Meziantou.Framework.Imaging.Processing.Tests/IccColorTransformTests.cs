@@ -337,6 +337,20 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void SamplesAboveACurveThatEndsWithAConstantContinueItsLastSlope()
+    {
+        // The curve reaches 1 at 1/8 of its entries: the slope of a sample above 1 is the one of the last interval that
+        // is not constant, over the entries that are
+        foreach (var count in new[] { 9, 1025, 65535 })
+        {
+            var last = (count - 1) / 8;
+            Assert.True(IccInverseCurve.TryCreateSampled([.. Enumerable.Range(0, count).Select(i => Math.Min(1.0, (double)i / last))], out var curve));
+            var step = 1.0 / last / (count - last);
+            Assert.Equal(1 + (0.5 / step / (count - 1)), curve.EvaluateUnbounded(1.5), 1e-6 * count);
+        }
+    }
+
+    [Fact]
     public void FloatingPointSamplesOutsideTheUnitRangeNeedMatrixBasedProfiles()
     {
         // A lookup table has no values outside its grid: such a conversion cannot keep the samples, and says so

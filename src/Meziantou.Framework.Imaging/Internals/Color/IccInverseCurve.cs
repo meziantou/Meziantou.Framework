@@ -28,6 +28,9 @@ internal sealed class IccInverseCurve
     private readonly double[]? _envelope;
     private readonly bool _decreasing;
 
+    /// <summary>The slope of the last interval of a sampled curve that is not constant, per entry.</summary>
+    private readonly double _lastStep;
+
     private IccInverseCurve(int function, double g, double a, double b, double c, double d, double e, double f)
     {
         (_function, _g, _a, _b, _c, _d, _e, _f) = (function, g, a, b, c, d, e, f);
@@ -42,6 +45,15 @@ internal sealed class IccInverseCurve
         _function = FunctionSampled;
         _envelope = envelope;
         _decreasing = decreasing;
+
+        // The curve is not constant: an entry differs from the last one
+        var index = envelope.Length - 2;
+        while (index > 0 && envelope[index] == envelope[^1])
+        {
+            index--;
+        }
+
+        _lastStep = (envelope[^1] - envelope[index]) / (envelope.Length - 1 - index);
     }
 
     /// <summary>Gets the inverse of the identity curve.</summary>
@@ -143,14 +155,7 @@ internal sealed class IccInverseCurve
                 return EvaluateSampled(y);
 
             // Beyond the last entry: the slope of the last interval that rises
-            var index = envelope.Length - 2;
-            while (index > 0 && envelope[index] == last)
-            {
-                index--;
-            }
-
-            var step = (last - envelope[index]) / (envelope.Length - 1 - index);
-            return 1 + ((y - last) / step / (envelope.Length - 1));
+            return 1 + ((y - last) / _lastStep / (envelope.Length - 1));
         }
 
         if (y <= 1)

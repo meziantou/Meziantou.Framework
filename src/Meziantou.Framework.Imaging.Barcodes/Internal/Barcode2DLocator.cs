@@ -866,6 +866,9 @@ internal static class Barcode2DLocator
     private static readonly int[] Pdf417StopReversed = [1, 2, 1, 1, 1, 3, 1, 1, 7];
     private static readonly int[] Pdf417StartReversed = [1, 1, 1, 1, 1, 1, 8];
 
+    // Rounded up from 587.5 modules 1.2 times as wide as those of the start pattern
+    private const int MaximumPdf417Width = 706;
+
     private static void LocatePdf417(BinaryImage image, List<Barcode2DImageResult> results, int maximumResults, CancellationToken cancellationToken)
     {
         // The rows of the symbol are rows of the image, or its columns for a turned symbol
@@ -975,8 +978,10 @@ internal static class Barcode2DLocator
         }
     }
 
-    private static void FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, ReadOnlySpan<double> positions, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
+    /// <returns>The number of places compared with a stop pattern.</returns>
+    internal static long FindPdf417Rows(BinaryImage image, ReadOnlySpan<int> runs, ReadOnlySpan<double> positions, int line, bool vertical, List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows)
     {
+        var comparisons = 0L;
         for (var i = 1; i + 8 <= runs.Length; i += 2)
         {
             foreach (var reversed in (ReadOnlySpan<bool>)[false, true])
@@ -996,10 +1001,14 @@ internal static class Barcode2DLocator
                 if (!MatchesPattern(runs, i, first, out var moduleSize))
                     continue;
 
-                // The stop pattern of the same row, starting with a dark run: 17 modules per codeword, the module size of the start pattern
+                // The stop pattern of the same row, starting with a dark run: 17 modules per codeword, the module size of the
+                // start pattern. The widest rows have 30 data columns (587.5 modules with the rounding below), whose modules
+                // are at most 20% wider than those of the start pattern: a stop pattern farther is the one of another row.
                 var firstStop = i + first.Length + ((i + first.Length) % 2 == 0 ? 1 : 0);
-                for (var j = firstStop; j + last.Length <= runs.Length; j += 2)
+                var maximumEnd = positions[i] + (moduleSize * MaximumPdf417Width);
+                for (var j = firstStop; j + last.Length <= runs.Length && positions[j + last.Length] <= maximumEnd; j += 2)
                 {
+                    comparisons++;
                     if (!MatchesPattern(runs, j, last, out var lastModuleSize) || Math.Abs(lastModuleSize - moduleSize) > moduleSize * 0.4)
                         continue;
 
@@ -1029,6 +1038,8 @@ internal static class Barcode2DLocator
                 }
             }
         }
+
+        return comparisons;
     }
 
     private static bool MatchesPattern(ReadOnlySpan<int> runs, int start, int[] pattern, out double moduleSize)

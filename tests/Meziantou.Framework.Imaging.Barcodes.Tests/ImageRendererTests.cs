@@ -1992,6 +1992,30 @@ public sealed class ImageRendererTests
         Assert.InRange(tests, 1000, 5 * 20_000);
     }
 
+    [Fact]
+    public void ReadBarcodes2D_Pdf417StopPatternIsLookedForInTheWidestSymbol()
+    {
+        // The start pattern of a PDF417 symbol, over and over: the stop pattern of each one is looked for as far as the
+        // widest symbol, 706 modules (42 start patterns of 4 dark runs), not up to the end of the row
+        using var binary = CreateBinaryImage(8, 8, (_, _) => false);
+        int[] start = [8, 1, 1, 1, 1, 1, 1, 3];
+        const int Count = 3000;
+        int[] runs = [4, .. Enumerable.Repeat(start, Count).SelectMany(pattern => pattern)];
+        var positions = new double[runs.Length + 1];
+        for (var i = 0; i < runs.Length; i++)
+        {
+            positions[i + 1] = positions[i] + runs[i];
+        }
+
+        List<(int Line, double Start, double End, int Columns, bool[] Modules)> rows = [];
+        Assert.InRange(Internal.Barcode2DLocator.FindPdf417Rows(binary, runs, positions, line: 0, vertical: false, rows), 100 * Count, 200 * Count);
+        Assert.Empty(rows);
+
+        // The widest symbol, with 30 data columns, is read
+        using var widest = Barcode2D.CreatePdf417(new string('A', 1000), new Pdf417Options { Columns = 30 }).ToImage(new Barcode2DRenderOptions { ModuleSize = 2 });
+        Assert.Equal(new string('A', 1000), Assert.Single(widest.ReadBarcodes2D(cancellationToken: TestContext.Current.CancellationToken)).Text);
+    }
+
     // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)
     private static List<int> GetRuns(int length, Func<int, bool> isDark)
     {

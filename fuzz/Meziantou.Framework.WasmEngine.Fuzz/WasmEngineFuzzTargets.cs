@@ -289,11 +289,12 @@ public static class WasmEngineFuzzTargets
         CompareWithInterpreter(data.ToArray());
     }
 
-    /// <summary>Runs a module with the interpreter, with the compiled code, and with the calls that continue in compiled code (OSR), and checks that the outcomes agree.</summary>
+    /// <summary>Runs a module with the interpreter, with the compiled code, and with the calls that continue in compiled code (OSR) and with the interruptions of the loops, and checks that the outcomes agree.</summary>
     internal static void CompareWithInterpreter(byte[] bytes)
     {
         CompareWithInterpreter(bytes, CompiledRuntime);
         CompareWithInterpreter(bytes, OsrRuntime);
+        CompareWithInterpreter(bytes, InterruptedRuntime);
     }
 
     /// <summary>Runs a module with the interpreter and with another runtime, and checks that the outcomes agree.</summary>
@@ -361,6 +362,9 @@ public static class WasmEngineFuzzTargets
 
     // The calls continue in .NET code from the first iteration of their loops (OSR)
     private static readonly WasmRuntime OsrRuntime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024, CompilationThreshold = int.MaxValue, OsrThreshold = 1 });
+
+    // The compiled loops leave their method at each iteration, and continue in the OSR method
+    private static readonly WasmRuntime InterruptedRuntime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024, CompilationThreshold = 0, InterruptsAllLoops = true });
 
     private static List<WasmExtern>? CreateImports(WasmStore store, WasmModule module)
     {

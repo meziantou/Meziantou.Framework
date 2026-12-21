@@ -61,6 +61,35 @@ internal sealed unsafe partial class Machine
     }
 
     /// <summary>
+    /// Checks the stack of .NET for a small frame (see <see cref="_jitStackBound"/>), and that the stack of the machine has at
+    /// least <paramref name="size"/> slots: the frame of a function whose loops can be interrupted.
+    /// </summary>
+    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitEnterSmallFrame(int size)
+    {
+        byte probe = 0;
+        if ((nuint)(&probe) < _jitStackBound)
+        {
+            JitCheckStack();
+        }
+
+        if (size > _highWater || size > _stack.Length)
+        {
+            JitStack(size);
+        }
+    }
+
+    /// <summary>Checks the stack of .NET (see <see cref="JitCheckStack"/>), and the stack of the machine (see <see cref="JitEnterSmallFrame"/>).</summary>
+    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitEnterLargeFrame(int size)
+    {
+        JitCheckStack();
+        JitStack(size);
+    }
+
+    /// <summary>
     /// Checks the stack of .NET before the machine calls .NET code: the check of .NET runs when the frame is below
     /// <see cref="_jitStackBound"/>, or when the bound was computed on another thread (the machine can run on another
     /// thread than before).
@@ -102,8 +131,7 @@ internal sealed unsafe partial class Machine
 
             try
             {
-                osr = IlCompiler.CompileOsr(function, out var loops);
-                code.OsrLoops = loops;
+                osr = CompileOsr(code, function.Instance);
             }
 #pragma warning disable CA1031 // A failure of the compiler must not fail the call: the function is interpreted
             catch (Exception ex) when (!JitOps.ThrowOnInvalidProgram && ex is not OutOfMemoryException)
@@ -114,8 +142,6 @@ internal sealed unsafe partial class Machine
 
             if (osr is null)
                 return false;
-
-            Volatile.Write(ref code.Osr, osr);
         }
 
         var entry = Array.IndexOf(code.OsrLoops, pc);
@@ -132,7 +158,7 @@ internal sealed unsafe partial class Machine
         _jitDepthLimit = _maxFrames - _frameCount;
         try
         {
-            osr(this, function.Instance, fp, depth, entry);
+            RunOsr(osr, code, function.Instance, fp, depth, entry);
             return true;
         }
         catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
@@ -151,6 +177,50 @@ internal sealed unsafe partial class Machine
             _jitDepthLimit = savedLimit;
             _top = savedTop;
         }
+    }
+
+    private static JitOsrFunction? CompileOsr(CompiledCode code, ManagedInstance instance)
+    {
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+            return null;
+
+        var osr = IlCompiler.CompileOsr(code, instance.Module.Info, out var loops);
+        if (osr is not null)
+        {
+            code.OsrLoops = loops;
+            Volatile.Write(ref code.Osr, osr);
+        }
+
+        return osr;
+    }
+
+    /// <summary>The instruction of the loop at which an OSR method returned, because the machine interrupts it, or -1 when the method ended.</summary>
+    internal int _interruptedLoop = -1;
+
+    private void RunOsr(JitOsrFunction osr, CompiledCode code, ManagedInstance instance, int fp, int depth, int entry)
+    {
+        osr(this, instance, fp, depth, entry);
+        while (_interruptedLoop >= 0)
+        {
+            entry = Array.IndexOf(code.OsrLoops, _interruptedLoop);
+            _interruptedLoop = -1;
+            CheckInterruptSlow();
+            osr(this, instance, fp, depth, entry);
+        }
+    }
+
+    /// <summary>
+    /// Calls the action of the store for a frame of .NET code that left its loop <paramref name="loop"/>, and runs the rest of the
+    /// function: the frame at <paramref name="fp"/> has the locals and the operands of the loop, then the results.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitContinueInterruptedLoop(CompiledCode code, ManagedInstance instance, int fp, int depth, int loop)
+    {
+        CheckInterruptSlow();
+
+        // The function is already compiled, so its OSR method can be compiled too. Two threads can compile it
+        var osr = Volatile.Read(ref code.Osr) ?? CompileOsr(code, instance) ?? throw new InvalidOperationException("The OSR method of the function " + code.Name + " cannot be compiled");
+        RunOsr(osr, code, instance, fp, depth, Array.IndexOf(code.OsrLoops, loop));
     }
 
     /// <summary>The exception of a frame deeper than <see cref="_jitDepthLimit"/>.</summary>

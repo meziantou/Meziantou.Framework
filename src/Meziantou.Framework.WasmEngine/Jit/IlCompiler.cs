@@ -91,10 +91,13 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo InstanceTables = typeof(ManagedInstance).GetProperty(nameof(ManagedInstance.Tables))!.GetMethod!;
     private static readonly MethodInfo MachineStack = typeof(Machine).GetProperty(nameof(Machine.Stack))!.GetMethod!;
     private static readonly MethodInfo MachineJitStack = GetMethod(typeof(Machine), nameof(Machine.JitStack));
+    private static readonly MethodInfo MachineJitEnterSmallFrame = GetMethod(typeof(Machine), nameof(Machine.JitEnterSmallFrame));
+    private static readonly MethodInfo MachineJitEnterLargeFrame = GetMethod(typeof(Machine), nameof(Machine.JitEnterLargeFrame));
     private static readonly MethodInfo MachineJitCall = GetMethod(typeof(Machine), nameof(Machine.JitCall));
     private static readonly MethodInfo MachineJitExecute = GetMethod(typeof(Machine), nameof(Machine.JitExecute));
     private static readonly MethodInfo MachineCheckInterruptSlow = GetMethod(typeof(Machine), nameof(Machine.CheckInterruptSlow));
     private static readonly FieldInfo MachineInterruptRequested = typeof(Machine).GetField(nameof(Machine._interruptRequested), BindingFlags.NonPublic | BindingFlags.Instance)!;
+    private static readonly FieldInfo MachineInterruptedLoop = typeof(Machine).GetField(nameof(Machine._interruptedLoop), BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly FieldInfo MachineTailCallee = typeof(Machine).GetField(nameof(Machine._tailCallee), BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly FieldInfo MachineTailCaller = typeof(Machine).GetField(nameof(Machine._tailCaller), BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly MethodInfo MemoryBase = typeof(ManagedMemory).GetProperty(nameof(ManagedMemory.Base))!.GetMethod!;
@@ -471,6 +474,7 @@ internal sealed partial class IlCompiler
         var parts = 1 + (_hasV128 ? 1 : 0) + (_hasRefs ? 1 : 0);
         _methodLocals = (_code.Locals.Length + _code.MaxStackHeight) * parts;
         AnalyzeControl();
+        PrepareLoopExits();
         return _methodLocals <= MaxMethodLocals;
     }
 
@@ -661,7 +665,19 @@ internal sealed partial class IlCompiler
         }
 
         _il.Emit(OpCodes.Ldarg_1);
-        _il.Emit(OpCodes.Call, MachineJitCheckStack);
+        if (_liveLocals is not null)
+        {
+            // The exits of the loops write the frame
+            EmitLoadArgument(FpArgument);
+            EmitInt(_code.FrameSize);
+            _il.Emit(OpCodes.Add);
+            _il.Emit(OpCodes.Call, small ? MachineJitEnterSmallFrame : MachineJitEnterLargeFrame);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Call, MachineJitCheckStack);
+        }
+
         _il.MarkLabel(stackChecked);
 
         EmitCheckInterrupt();
@@ -993,10 +1009,12 @@ internal sealed partial class IlCompiler
         CopyOperands(source, destination, arity);
         if (target <= pc)
         {
-            EmitCheckInterrupt();
+            EmitLoop(target);
         }
-
-        _il.Emit(OpCodes.Br, _labels[target]);
+        else
+        {
+            _il.Emit(OpCodes.Br, _labels[target]);
+        }
     }
 
     private void SetPc(int pc)
@@ -1038,6 +1056,7 @@ internal sealed partial class IlCompiler
                 return false;
         }
 
+        EmitLoopExits();
         if (_outOfBoundsLabel is { } outOfBounds)
         {
             _il.MarkLabel(outOfBounds);
@@ -1603,8 +1622,7 @@ internal sealed partial class IlCompiler
                 }
             }
 
-            EmitCheckInterrupt();
-            _il.Emit(OpCodes.Br, _labels[0]);
+            EmitLoop(0);
             return;
         }
 

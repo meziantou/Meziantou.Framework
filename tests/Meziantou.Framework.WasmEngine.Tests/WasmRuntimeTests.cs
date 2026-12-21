@@ -2383,6 +2383,95 @@ public sealed class WasmRuntimeTests
         }
     }
 
+    /// <summary>The compiled loops leave their method when the host interrupts them, and continue with the same locals and operands.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Interruption_ContinuesTheLoops(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold, InterruptsAllLoops = true });
+        var checks = 0;
+        var limit = int.MaxValue;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (++checks > limit)
+                    throw new OperationCanceledException("The limit is reached");
+            },
+        });
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field (mut i32))))
+              (memory 1 2)
+              (func $all (export "all") (param $n i32) (param $unused i64) (result f64 i32 i64 v128)
+                (local $l i64) (local $f f32) (local $d f64) (local $v v128) (local $r (ref null $s)) (local $dead i64)
+                (local.set $r (struct.new $s (i32.const 100)))
+                (local.set $f (f32.const -0.5))
+                (local.set $l (i64.const -5))
+                (loop $next
+                  (local.set $dead (i64.const 7))
+                  (local.set $l (i64.add (local.get $l) (i64.mul (local.get $dead) (i64.const 0x100000000))))
+                  (local.set $f (f32.add (local.get $f) (f32.const 0.25)))
+                  (local.set $d (f64.sub (local.get $d) (f64.const 1.5)))
+                  (local.set $v (i64x2.add (local.get $v) (v128.const i64x2 1 -2)))
+                  (struct.set $s 0 (local.get $r) (i32.add (struct.get $s 0 (local.get $r)) (local.get $n)))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (f64.add (local.get $d) (f64.promote_f32 (local.get $f)))
+                (struct.get $s 0 (local.get $r))
+                (local.get $l)
+                (local.get $v))
+              ;; The operands below a loop and its parameters
+              (func (export "operands") (param $n i32) (result i32)
+                (local $sum i32)
+                (i32.const 1000)
+                (i32.const 1)
+                (loop $next (param i32) (result i32)
+                  (i32.mul (i32.const 2))
+                  (local.set $sum (i32.add (local.get $sum) (i32.const 1)))
+                  (br_if $next (i32.lt_u (local.get $sum) (local.get $n))))
+                (i32.add)
+                (i32.add (local.get $sum)))
+              ;; A call of a function with loops in a loop, and a memory that grows
+              (func (export "nested") (param $n i32) (result f64)
+                (local $sum f64)
+                (loop $next
+                  (call $all (local.get $n) (i64.const 0))
+                  (drop) (drop) (drop)
+                  (local.set $sum (f64.add (local.get $sum)))
+                  (drop (memory.grow (i32.eqz (memory.size (;0;)))))
+                  (i32.store offset=65532 (i32.const 0) (i32.add (i32.load offset=65532 (i32.const 0)) (local.get $n)))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (f64.add (local.get $sum) (f64.convert_i32_s (i32.load offset=65532 (i32.const 0)))))
+              ;; A tail call of the function itself is a loop
+              (func $count (export "count") (param $n i32) (param $sum i64) (result i64)
+                (if (i32.eqz (local.get $n)) (then (return (local.get $sum))))
+                (return_call $count (i32.sub (local.get $n) (i32.const 1)) (i64.add (local.get $sum) (i64.extend_i32_u (local.get $n)))))
+              (func (export "infinite") (loop $next (br $next))))
+            """)));
+
+        for (var i = 0; i < 3; i++)
+        {
+            var results = instance.GetFunction("all")!.Call(WasmValue.FromI32(4), WasmValue.FromI64(0));
+            Assert.Equal(-6 + 0.5, results[0].F64);
+            Assert.Equal(110, results[1].I32);
+            Assert.Equal((4L * 7 * 0x1_0000_0000) - 5, results[2].I64);
+            Assert.Equal((4L, -8L), (results[3].V128Low, results[3].V128High));
+            Assert.Equal(1000 + 32 + 5, instance.GetFunction("operands")!.Call(WasmValue.FromI32(5))[0].I32);
+            Assert.Equal(15, instance.GetFunction("count")!.Call(WasmValue.FromI32(5), WasmValue.FromI64(0))[0].I64);
+        }
+
+        // -1.25 * n - 0.5 for each call, then 3 + 2 + 1
+        Assert.Equal((-1.25 * 6) - 1.5 + 6, instance.GetFunction("nested")!.Call(WasmValue.FromI32(3))[0].F64);
+        Assert.True(checks > 0);
+
+        checks = 0;
+        limit = 1000;
+        Assert.Throws<OperationCanceledException>(() => instance.GetFunction("infinite")!.Call());
+        Assert.Equal(1001, checks);
+    }
+
     /// <summary>The compiled functions pass the references, the vectors and several results to each other without the stack of the machine.</summary>
     [Theory]
     [InlineData(-1)]

@@ -37,6 +37,9 @@ public sealed class WasmRuntimeOptions
     /// <summary>The number of loop iterations of an interpreted function after which a running call continues in .NET code (OSR), or null for 100 times <see cref="CompilationThreshold"/> (the tests set it).</summary>
     internal int? OsrThreshold { get; init; }
 
+    /// <summary>Whether the machines check the interruption at each iteration of the loops, instead of when the timer asks for it (the tests set it).</summary>
+    internal bool InterruptsAllLoops { get; init; }
+
     /// <summary>
     /// Gets the factory of the <see cref="Meter"/> of the metrics of the runtime (see the <c>Meziantou.Framework.WasmEngine</c>
     /// meter), or <see langword="null"/> to use a meter shared by the runtimes.

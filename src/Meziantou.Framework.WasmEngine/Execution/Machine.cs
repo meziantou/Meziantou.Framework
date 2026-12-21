@@ -64,6 +64,8 @@ internal sealed unsafe partial class Machine
         _compilationThreshold = _runtime.Options.CompilationThreshold;
         _osrThreshold = _compilationThreshold < 0 ? int.MaxValue : _runtime.Options.OsrThreshold ?? Math.Max(_compilationThreshold, 1) * OsrIterationsPerCall;
 
+        _interruptRequested = _runtime.Options.InterruptsAllLoops;
+
         // Only the stores that can interrupt their code are asked to call their action
         if (store.Options.CheckInterrupt is not null)
         {
@@ -618,7 +620,7 @@ internal sealed unsafe partial class Machine
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void CheckInterruptSlow()
     {
-        Volatile.Write(ref _interruptRequested, value: false);
+        Volatile.Write(ref _interruptRequested, _runtime.Options.InterruptsAllLoops);
         if (_store.Options.CheckInterrupt is not { } checkInterrupt)
             return;
 

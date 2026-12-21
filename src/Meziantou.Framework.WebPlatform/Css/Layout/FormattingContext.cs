@@ -432,6 +432,10 @@ internal abstract class FormattingContext
                 context.ScrollbarRelayoutDepth--;
             }
         }
+        else
+        {
+            context.ReachedRelayoutLimit = true;
+        }
 
         context.SetLastScrollbars(box, scrollbars);
         return fragment;

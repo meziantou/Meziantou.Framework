@@ -735,6 +735,31 @@ public sealed class IncrementalLayoutTests : IDisposable
         Assert.Equal(count + 1, engine.LayoutCount);
     }
 
+    [Theory]
+    [InlineData("line-clamp: 1")]
+    [InlineData("line-clamp: auto; max-height: 15px")]
+    public void Verification_NestedLineClampContainers_UsesALayoutThatDoesNotReachTheLimitOfRelayouts(string style)
+    {
+        // Without the layout result cache, the nested containers are laid out again so many times that the last ones are not clamped
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat($"<div style='{style}'>aa<br>", 20)) + $"<div id=last style='{style}'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", 21)) + "<p id=p>a</p>");
+            var engine = document.GetLayoutEngine();
+            var height = engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height;
+            Find(document, "#p").TextContent = "b";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Find(document, "#last").TextContent = "c";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Assert.True(engine.LayoutCacheHitCount > 0);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
     [Fact]
     public void Verification_DeepTree_DoesNotOverflowTheStack()
     {

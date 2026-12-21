@@ -123,17 +123,29 @@ internal sealed partial class LayoutEngine
     /// A pass that lays out a size container in several sizes (e.g. without, then with the scrollbar of the viewport) builds its
     /// contents again for each of them, and so does the verification: the fragments are then of other instances of the same
     /// boxes. The boxes in the tree are the ones of the verification, whose fragments replace the ones of the incremental layout.
+    /// A verification without the cache lays out nested boxes more often than any layout of the document: when it reaches a limit
+    /// of the number of these layouts (see <see cref="LayoutContext.ReachedRelayoutLimit"/>), its result is not the one of the
+    /// document. The reference is then the first layout of a new document, which only uses the results of its own pass.
     /// </remarks>
     private LayoutContext VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
     {
         var verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = false };
         var contentsVersion = _boxTree!.ContentsVersion;
         var full = LayoutViewport(verificationContext, viewport);
+        var usesOwnResults = verificationContext.ReachedRelayoutLimit;
+        if (usesOwnResults)
+        {
+            LayoutCacheGeneration++;
+            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true };
+            full = LayoutViewport(verificationContext, viewport);
+        }
+
         var rebuiltBoxes = _boxTree.ContentsVersion != contentsVersion;
         if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
 
-        if (!rebuiltBoxes)
+        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document)
+        if (!rebuiltBoxes && !usesOwnResults)
             return context;
 
         _root = full;

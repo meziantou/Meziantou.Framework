@@ -1949,6 +1949,29 @@ public sealed class ImageRendererTests
     }
 
     [Fact]
+    public void ReadQRCodes_ManyFinderPatterns_KeepsTheMostLikelyTriples()
+    {
+        // 900 finder patterns: every one of them can be in the same symbol as most of the others, and their right isosceles
+        // triangles are millions
+        using var image = CreateFinderPatternTiles(240, 240);
+        using var luminance = Internal.Luminance.Create(image);
+        using var binary = Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
+        var finders = Internal.PatternFinder.Find(binary, Internal.PatternFinder.FinderRatios, TestContext.Current.CancellationToken);
+        Assert.HasCount(900, finders);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var triples = Internal.QRCodeLocator.FindTriples(finders, TestContext.Current.CancellationToken);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 64 * 1024 * 1024);
+        Assert.InRange(triples.Count, 10_000, 131_072);
+
+        // The best ones first, in the order of their patterns
+        for (var i = 1; i < triples.Count; i++)
+        {
+            Assert.True(triples[i - 1].CompareTo(triples[i]) < 0);
+        }
+    }
+
+    [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
     public void CenterGrid_FindsTheFirstCenterAroundAPoint()
     {
@@ -2014,6 +2037,25 @@ public sealed class ImageRendererTests
         // The widest symbol, with 30 data columns, is read
         using var widest = Barcode2D.CreatePdf417(new string('A', 1000), new Pdf417Options { Columns = 30 }).ToImage(new Barcode2DRenderOptions { ModuleSize = 2 });
         Assert.Equal(new string('A', 1000), Assert.Single(widest.ReadBarcodes2D(cancellationToken: TestContext.Current.CancellationToken)).Text);
+    }
+
+    // An image tiled with finder patterns of QR codes, with modules of a pixel
+    private static Image<Rgba32> CreateFinderPatternTiles(int width, int height)
+    {
+        var image = new Image<Rgba32>(width, height, Colors.White);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var (column, row) = (x % 8, y % 8);
+                if (column < 7 && row < 7 && Math.Max(Math.Abs(column - 3), Math.Abs(row - 3)) is not 2)
+                {
+                    image.Frames[0][x, y] = Colors.Black;
+                }
+            }
+        }
+
+        return image;
     }
 
     // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)

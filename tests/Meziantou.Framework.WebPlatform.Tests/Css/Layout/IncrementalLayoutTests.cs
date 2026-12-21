@@ -703,6 +703,122 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertIncremental(document, () => Find(document, "#a").ClassList.Remove("tall"));
     }
 
+    [Theory]
+    [InlineData("display: flex", "")]
+    [InlineData("display: grid; grid-template-columns: max-content 1fr", "")]
+    [InlineData("", "float: left")]
+    [InlineData("", "display: inline-block")]
+    [InlineData("float: left", "")]
+    public void Layout_RemovedAutomaticScrollbar_GivesBackItsSpace(string container, string item)
+    {
+        // (the box is sized from its intrinsic width before the layout that finds that its scrollbar is not needed anymore)
+        var html = $"<div style='{container}'><div id=scroll style='overflow: auto; height: 50px; {item}'>some text<div id=tall style='height: 200px'></div></div></div>";
+        var document = Parse(html);
+        var engine = document.GetLayoutEngine();
+        var tall = engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width;
+        var change = Find(document, "#tall");
+        change.SetAttribute("style", "height: 10px");
+        var small = engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width;
+        Assert.Equal(tall - 15, small, 0.001);
+
+        var newDocument = Parse(html.Replace("200px", "10px", StringComparison.Ordinal));
+        Assert.Equal(newDocument.GetLayoutEngine().Dump(), engine.Dump());
+
+        // The scrollbar appears again
+        change.SetAttribute("style", "height: 200px");
+        Assert.Equal(tall, engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width, 0.001);
+
+        // Only the layout that removes the scrollbar has a pass more than the one of a new document
+        var count = engine.LayoutCount;
+        Find(document, "#scroll").FirstChild!.TextContent = "same width?";
+        engine.EnsureLayout();
+        Assert.Equal(count + 1, engine.LayoutCount);
+    }
+
+    [Theory]
+    [InlineData("line-clamp: 1")]
+    [InlineData("line-clamp: auto; max-height: 15px")]
+    public void Verification_NestedLineClampContainers_UsesALayoutThatDoesNotReachTheLimitOfRelayouts(string style)
+    {
+        // Without the layout result cache, the nested containers are laid out again so many times that the last ones are not clamped
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat($"<div style='{style}'>aa<br>", 20)) + $"<div id=last style='{style}'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", 21)) + "<p id=p>a</p>");
+            var engine = document.GetLayoutEngine();
+            var height = engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height;
+            Find(document, "#p").TextContent = "b";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Find(document, "#last").TextContent = "c";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Assert.True(engine.LayoutCacheHitCount > 0);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Theory]
+    [InlineData("display: flex; flex-direction: column", "")]
+    [InlineData("display: flex; flex-direction: column; height: 300px", "")]
+    [InlineData("display: flex; flex-direction: column; height: 300px", "flex: 1 1 auto")]
+    public void Verification_NestedLineClampContainersInFlexContainers_DoesNotUseTheMeasuresOfTheLayoutThatReachedTheLimit(string flexContainer, string flexItem)
+    {
+        // The flex containers measure their items: the measures of the layout that reached the limit of relayouts are not the ones
+        // of the reference
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat($"<div style='line-clamp: 1'>aa<br><div style='{flexContainer}'><div style='{flexItem}'>", 3))
+                + string.Concat(Enumerable.Repeat("<div style='line-clamp: 1'>aa<br>", 14)) + "<div id=last style='line-clamp: 1'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", 24)) + "<p id=p>a</p>");
+            var engine = document.GetLayoutEngine();
+            var height = engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height;
+            Find(document, "#p").TextContent = "b";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Assert.True(engine.LayoutCacheHitCount > 0);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Verification_DeepTree_DoesNotOverflowTheStack()
+    {
+        var document = Parse("<div id=root></div>");
+        var element = Find(document, "#root");
+        for (var i = 0; i < 20_000; i++)
+        {
+            var child = document.CreateElement("div");
+            element.AppendChild(child);
+            element = child;
+        }
+
+        element.TextContent = "text";
+        var first = BoxTree.Build(document);
+        var second = BoxTree.Build(document);
+        var difference = RunOnSmallStack(() => BoxTreeBuilder.DescribeDifference(first, second));
+        Assert.Null(difference);
+        Assert.StartsWith("block <div> inline-children", BoxTree.Describe(first.GetPrincipalBox(element)!), StringComparison.Ordinal);
+
+        // A difference of the deepest box is found
+        element.TextContent = "other";
+        Assert.Equal("text \"other\": the text run is text \"text\"", RunOnSmallStack(() => BoxTreeBuilder.DescribeDifference(first, BoxTree.Build(document))));
+
+        static string? RunOnSmallStack(Func<string?> action)
+        {
+            string? result = null;
+            var thread = new Thread(() => result = action(), maxStackSize: 256 * 1024);
+            thread.Start();
+            thread.Join();
+            return result;
+        }
+    }
+
     [Fact]
     public void Layout_BlockStepSizes()
     {

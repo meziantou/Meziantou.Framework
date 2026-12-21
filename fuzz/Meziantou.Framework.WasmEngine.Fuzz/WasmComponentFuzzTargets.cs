@@ -343,7 +343,8 @@ public static class WasmComponentFuzzTargets
     /// <summary>A memory and a realloc function that allocates after the previous allocation, and grows the memory.</summary>
     private static CanonicalOptions CreateOptions(WasmStore store, ComponentStringEncoding encoding, byte[]? content)
     {
-        var memory = store.CreateMemory(new WasmMemoryType(1, 256));
+        const ulong MaxPages = 256;
+        var memory = store.CreateMemory(new WasmMemoryType(1, MaxPages));
         content?.AsSpan(0, Math.Min(content.Length, (int)WasmMemoryType.PageSize)).CopyTo(memory.GetSpan());
         var next = 1024UL;
         var realloc = store.CreateFunction(new WasmFunctionType([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]), (arguments, results) =>
@@ -354,16 +355,16 @@ public static class WasmComponentFuzzTargets
             var newLength = (uint)arguments[3].I32;
             var pointer = (next + alignment - 1) / alignment * alignment;
             next = pointer + newLength;
-            while (next > (ulong)memory.GetSpan().Length)
+            var length = (ulong)memory.GetSpan().Length;
+            if (next > length)
             {
-                try
-                {
-                    memory.Grow(1);
-                }
-                catch (WasmException)
-                {
+                // Each growth copies the memory: it at least doubles, so that the copies stay proportional to the size
+                var pages = length / WasmMemoryType.PageSize;
+                var missing = (next - length + WasmMemoryType.PageSize - 1) / WasmMemoryType.PageSize;
+                if (pages + missing > MaxPages)
                     throw new FuzzOutOfMemoryException();
-                }
+
+                memory.Grow(Math.Max(missing, Math.Min(pages, MaxPages - pages)));
             }
 
             var span = memory.GetSpan();

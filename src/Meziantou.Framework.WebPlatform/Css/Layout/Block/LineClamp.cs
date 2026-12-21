@@ -249,7 +249,10 @@ internal sealed class LineClamp
         // containers were laid out again MaxNestedRelayouts times in the pass, they are not clamped, which keeps the cost of deeply
         // nested containers linear in their depth
         if (context.LineClampDepth > 0 && context.NestedLineClampRelayoutCount >= MaxNestedRelayouts)
+        {
+            context.ReachedRelayoutLimit = true;
             return Finish(result, measure, clamped: false);
+        }
 
         int? clampPoint = null;
         if (maxLines is not null && measure._maxLinesPoint >= 0 && measure._hasContentAfterMaxLines)

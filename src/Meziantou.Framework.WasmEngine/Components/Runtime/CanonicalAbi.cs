@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.WasmEngine.Components.Binary;
@@ -14,6 +15,16 @@ internal enum LiftLowerDirection
 /// <summary>The context of a conversion between component values and core values (canonical ABI "LiftLowerContext").</summary>
 internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOptions options, ComponentInstanceState instance, object? borrowScope = null)
 {
+    /// <summary>The approximate size of an object (an array, a string, a case) without its elements.</summary>
+    private const int ObjectSize = 48;
+
+    /// <summary>
+    /// The size of the .NET objects that the values lifted by the call can still use (see <see cref="WasmStoreOptions.MaxComponentValuesSize"/>).
+    /// The canonical ABI limits the length of each list and of each string only, so nested lists whose ranges overlap describe
+    /// a huge number of values with a few bytes of memory.
+    /// </summary>
+    private long _remainingLiftedSize = instance.Store.Store.Options.MaxComponentValuesSize;
+
     public LiftLowerDirection Direction { get; } = direction;
 
     public CanonicalOptions Options { get; } = options;
@@ -24,6 +35,20 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     public object? BorrowScope { get; } = borrowScope;
 
     public LiftLowerContext ReverseDirection() => new(Direction == LiftLowerDirection.Lift ? LiftLowerDirection.Lower : LiftLowerDirection.Lift, Options, Instance, BorrowScope);
+
+    /// <summary>Counts an object that contains <paramref name="count"/> values, before it is allocated. Traps when the values of the call are too large (see <see cref="WasmStoreOptions.MaxComponentValuesSize"/>).</summary>
+    public void CountLiftedValues(ulong count) => CountLiftedObject(count, Unsafe.SizeOf<ComponentValue>());
+
+    /// <summary>Counts an object that contains <paramref name="count"/> elements of <paramref name="elementSize"/> bytes, before it is allocated.</summary>
+    public void CountLiftedObject(ulong count, int elementSize)
+    {
+        // The count is less than 2^32, so the size does not overflow
+        _remainingLiftedSize -= ObjectSize + ((long)count * elementSize);
+        ComponentTrap.ThrowIf(_remainingLiftedSize < 0, "lifted values are too large");
+    }
+
+    /// <summary>Starts a new count: the values lifted before belong to another operation, such as the previous part of the buffer of a stream.</summary>
+    public void ResetLiftedSize() => _remainingLiftedSize = Instance.Store.Store.Options.MaxComponentValuesSize;
 
     public WasmMemory Memory => Options.Memory ?? throw ComponentTrap.Create("canonical option `memory` is required");
 
@@ -346,7 +371,7 @@ internal static class CanonicalAbi
                 return LoadVariant(cx, pointer, (ComponentVariantType)despecialized, type);
             case ComponentValueTypeKind.Flags:
                 var flags = (ComponentFlagsType)despecialized;
-                return UnpackFlags(LoadInt(cx, pointer, (int)ElemSize(cx, flags)), flags);
+                return UnpackFlags(cx, LoadInt(cx, pointer, (int)ElemSize(cx, flags)), flags);
             case ComponentValueTypeKind.Own:
                 return LiftOwn(cx, LoadInt(cx, pointer, 4), (ComponentOwnType)despecialized);
             case ComponentValueTypeKind.Borrow:
@@ -416,6 +441,9 @@ internal static class CanonicalAbi
         ComponentTrap.ThrowIf(byteLength > MaxStringByteLength, "string content out-of-bounds");
         ComponentTrap.ThrowIf(pointer != AlignTo(pointer, alignment), "unaligned pointer");
         ComponentTrap.ThrowIf(pointer + byteLength > cx.MemoryLength || pointer > cx.MemoryLength, "string pointer/length out of bounds of memory");
+
+        // At most one UTF-16 code unit per byte, or per 2 bytes for UTF-16
+        cx.CountLiftedObject(ReferenceEquals(encoding, StrictUtf16) ? byteLength / 2 : byteLength, sizeof(char));
         string value;
         try
         {
@@ -452,8 +480,12 @@ internal static class CanonicalAbi
     public static ComponentValue LoadListFromValidRange(LiftLowerContext cx, ulong pointer, ulong length, ComponentValueType elementType)
     {
         if (elementType.Kind == ComponentValueTypeKind.U8)
+        {
+            cx.CountLiftedObject(length, sizeof(byte));
             return ComponentValue.FromByteArray(cx.Bytes.Slice((int)pointer, (int)length).ToArray());
+        }
 
+        cx.CountLiftedValues(length);
         var size = ElemSize(cx, elementType);
         var values = new ComponentValue[length];
         if (IsNumber(elementType.Kind))
@@ -554,6 +586,7 @@ internal static class CanonicalAbi
 
     private static ComponentValue LoadRecord(LiftLowerContext cx, ulong pointer, ComponentRecordType record)
     {
+        cx.CountLiftedValues((ulong)record.Fields.Length);
         var fields = new ComponentValue[record.Fields.Length];
         for (var i = 0; i < fields.Length; i++)
         {
@@ -579,13 +612,15 @@ internal static class CanonicalAbi
             _ => "invalid variant discriminant",
         });
 
+        cx.CountLiftedValues(1);
         var @case = variant.Cases[(int)index];
         pointer = AlignTo(pointer, MaxCaseAlignment(cx, variant));
         return @case.Type is { } type ? ComponentValue.FromCase(@case.Name, Load(cx, pointer, type)) : ComponentValue.FromCase(@case.Name);
     }
 
-    private static ComponentValue UnpackFlags(ulong value, ComponentFlagsType flags)
+    private static ComponentValue UnpackFlags(LiftLowerContext cx, ulong value, ComponentFlagsType flags)
     {
+        cx.CountLiftedObject((ulong)BitOperations.PopCount(value), IntPtr.Size);
         var labels = new List<string>();
         for (var i = 0; i < flags.Labels.Length; i++)
         {
@@ -1392,6 +1427,7 @@ internal static class CanonicalAbi
                 var list = (ComponentListType)despecialized;
                 if (list.FixedLength is { } length)
                 {
+                    cx.CountLiftedValues((ulong)length);
                     var elements = new ComponentValue[length];
                     for (var i = 0; i < length; i++)
                     {
@@ -1405,6 +1441,7 @@ internal static class CanonicalAbi
                 return LoadListFromRange(cx, listPointer, values.NextPointer(cx), list.ElementType);
             case ComponentValueTypeKind.Record:
                 var record = (ComponentRecordType)despecialized;
+                cx.CountLiftedValues((ulong)record.Fields.Length);
                 var fields = new ComponentValue[record.Fields.Length];
                 for (var i = 0; i < fields.Length; i++)
                 {
@@ -1415,7 +1452,7 @@ internal static class CanonicalAbi
             case ComponentValueTypeKind.Variant:
                 return LiftFlatVariant(cx, values, (ComponentVariantType)despecialized, type);
             case ComponentValueTypeKind.Flags:
-                return UnpackFlags((uint)values.Next().I32, (ComponentFlagsType)despecialized);
+                return UnpackFlags(cx, (uint)values.Next().I32, (ComponentFlagsType)despecialized);
             case ComponentValueTypeKind.Own:
                 return LiftOwn(cx, (uint)values.Next().I32, (ComponentOwnType)despecialized);
             case ComponentValueTypeKind.Borrow:
@@ -1442,6 +1479,7 @@ internal static class CanonicalAbi
             _ => "invalid variant discriminant",
         });
 
+        cx.CountLiftedValues(1);
         var @case = variant.Cases[(int)caseIndex];
         var consumed = 0;
         ComponentValue? payload = null;

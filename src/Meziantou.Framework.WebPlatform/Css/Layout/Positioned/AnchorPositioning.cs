@@ -291,7 +291,14 @@ internal static class AnchorPositioning
     /// Returns whether the box being laid out is nested in a box with position options (laid out with one of them), and the nested
     /// boxes with position options were laid out <see cref="MaxNestedOptionLayouts"/> times in the pass: it does not try other position options.
     /// </summary>
-    private static bool IsNestedOptionBudgetUsedUp(LayoutContext context) => context.AnchorPositionOptionDepth > 0 && context.NestedAnchorPositionOptionCount >= MaxNestedOptionLayouts;
+    private static bool IsNestedOptionBudgetUsedUp(LayoutContext context)
+    {
+        if (context.AnchorPositionOptionDepth == 0 || context.NestedAnchorPositionOptionCount < MaxNestedOptionLayouts)
+            return false;
+
+        context.ReachedRelayoutLimit = true;
+        return true;
+    }
 
     /// <summary>
     /// Makes the children of an anchor-positioned box inherit the style it is laid out with: "The resulting styles are applied to

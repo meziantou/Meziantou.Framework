@@ -194,11 +194,22 @@ internal sealed class ManagedStore : WasmStore
         {
             Machine.Invoke(function, arguments, results);
         }
-        catch (WasmTrapException ex)
+        catch (WasmTrapException ex) when (RecordTrap(ex))
         {
-            _runtime.Telemetry.RecordTrap(ex);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Records a trap, and returns <see langword="false"/>: it is the filter of a catch clause that does not catch the exception. A
+    /// catch clause that throws it again would run above the frames that the exception leaves, and so would the one of each
+    /// caller: when WebAssembly code and host functions call each other until the stack of .NET is exhausted, the few
+    /// kilobytes that each of the thousands of clauses adds would overflow it, which ends the process.
+    /// </summary>
+    private bool RecordTrap(WasmTrapException trap)
+    {
+        _runtime.Telemetry.RecordTrap(trap);
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -221,7 +232,13 @@ internal sealed class ManagedStore : WasmStore
             _runtime.Telemetry.RecordInstantiate(Stopwatch.GetElapsedTime(start), exception: null);
             return instance;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (RecordFailure(ex))
+        {
+            throw;
+        }
+
+        // (a filter that does not catch the exception, see RecordTrap: a start function can instantiate a module)
+        bool RecordFailure(Exception ex)
         {
             if (ex is WasmTrapException trap)
             {
@@ -230,7 +247,7 @@ internal sealed class ManagedStore : WasmStore
 
             WasmEngineTelemetry.SetError(activity, ex);
             _runtime.Telemetry.RecordInstantiate(Stopwatch.GetElapsedTime(start), ex);
-            throw;
+            return false;
         }
     }
 
@@ -346,6 +363,9 @@ internal sealed class ManagedStore : WasmStore
 
         if (info.Start >= 0)
         {
+            // The functions that have code check the stack of .NET, but the start function can be a host function that
+            // instantiates the module again
+            Machine.JitCheckStack();
             Machine.Invoke(instance.Functions[info.Start], [], [], caller: instance);
         }
 

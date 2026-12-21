@@ -454,6 +454,46 @@ public sealed class ScrollMarkerTests : IDisposable
     }
 
     [Fact]
+    public void TargetCurrent_WhenAGroupIsRemoved_KeepsTheStateOfTheSnapshotUntilTheNextOne()
+    {
+        // The links of the removed group are in the outer group: the state of all the links changes with the next snapshot of the
+        // rendering steps, not for the links whose styles are computed again before it
+        var document = Parse("""
+            <style>
+              .group { scroll-target-group: auto; }
+              #scroller { width: 200px; height: 100px; overflow: hidden; }
+              #scroller > div { height: 100px; }
+              a { color: rgb(255, 0, 0); }
+              a:target-current { color: rgb(0, 128, 0); }
+              a:target-after { width: 10px; }
+            </style>
+            <div class=group><div id=inner class=group><a id=l1 href="#a">a</a><a id=l2 href="#b">b</a></div></div>
+            <div id=scroller><div id=a></div><div id=b></div></div>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        RunFrames();
+        Assert.Equal("rgb(0, 128, 0)", GetColor("l1"));
+
+        Get(document, "inner").ClassList.Remove("group");
+        engine.EnsureLayout();
+        Assert.Equal("rgb(0, 128, 0)", GetColor("l1"));
+
+        // The style of the link is computed again
+        Get(document, "l1").SetAttribute("style", "height: 1px");
+        Assert.Equal("rgb(0, 128, 0)", GetColor("l1"));
+        Assert.True(Get(document, "l2").Matches(":target-after"));
+
+        // The next snapshot chooses the active marker of the outer group
+        Get(document, "scroller").ScrollTop = 100;
+        RunFrames();
+        Assert.Equal("rgb(255, 0, 0)", GetColor("l1"));
+        Assert.Equal("rgb(0, 128, 0)", GetColor("l2"));
+
+        string GetColor(string id) => document.DefaultView!.GetComputedStyle(Get(document, id)).GetPropertyValue("color");
+    }
+
+    [Fact]
     public void GroupThatDependsOnItsOwnState_DoesNotLayOutWithoutEnd()
     {
         // The container is not a scroll marker group anymore once a link is current, and becomes one again without a current

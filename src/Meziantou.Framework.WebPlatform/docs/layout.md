@@ -509,7 +509,10 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
   edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). When the
   verification builds the contents of a size container again, the boxes are compared by what they are generated for, and its
-  fragments replace the ones of the pass. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
+  fragments replace the ones of the pass. A layout without the cache reaches the limits of the number of layouts of nested
+  containers (`LayoutContext.ReachedRelayoutLimit`: the line clamps, the scrollbars, the anchor fallbacks, the allowed wraps)
+  in documents where the layout with the cache does not, and is not a reference then: the document is compared to a layout
+  that uses the cache but no result of a previous pass, the first layout of a new document. `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1` disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
 - **Algorithms.** The cache is outside of the formatting contexts: a new input of a layout algorithm must be in the
   constraint space (or make the layout not kept with `PreventLayoutCaching`), and a new change of the state of the block
   formatting context must be recorded as an operation.
@@ -4381,7 +4384,10 @@ that are 0, the default alignment of `position-area`, the center of the default 
   pass displays scrollbars that were not assumed (`ContainerBox.ScrollbarGuttersPass`/`AssumedScrollbars`, checked when the
   fragments are indexed), `LayoutEngine.UpdateLayout` lays out the document once more, with these scrollbars as the first
   guess ("UAs must start with the assumption that no scrollbars are needed, and recalculate sizes if it turns out they
-  are"). The
+  are"). When a layout pass assumed scrollbars that it does not display (the contents, the style or the available space changed
+  since the last layout), the sizes keep space for them: `LayoutEngine.DiscardWrongScrollbarGuesses` forgets the scrollbars of
+  the scroll containers whose gutters were assumed, and the document is laid out again without guess, once, so that the result
+  is the one of a new document. The
   gutters are subtracted from the content box (a definite size keeps its `box-sizing` meaning), added to the automatic sizes
   (shrink-to-fit, `auto` block size), and the border box is at least the borders and paddings (a box too small for its gutters is overflowed by them, as in the browsers). The viewport does the
   same (`LayoutEngine.LayoutViewport`): its scrollbars are outside of the initial containing block (the `clientWidth` of the
@@ -4814,7 +4820,9 @@ only implementation) where the specification is silent or differs. The selectors
 - **State** (a snapshot, like the [scroll-state container queries](#scroll-state-container-queries-layoutenginescrollstatequeriescs-scrollingscrollstatesnapshotcs)):
   `UpdateScrollMarkerSnapshots` runs in the "snapshot post-layout state steps" of the rendering steps, and at the end of a
   layout pass for the groups and the buttons that were not in the previous snapshot (a forced style update sees their initial
-  state). A change increments `ScrollMarkerSnapshotVersion`, which is part of the version of the styles (a new generation of
+  state). `:target-current`, `:target-before` and `:target-after` match the positions that the markers had in their groups at
+  the last snapshot (`_scrollMarkerPositions`): a group that a layout changes or removes keeps matching the same markers until
+  the version changes, else the styles that were kept would differ from the new ones. A change increments `ScrollMarkerSnapshotVersion`, which is part of the version of the styles (a new generation of
   styles, then a new box tree and layout), only once a selector matched the state. The rendering steps lay out the documents
   whose style sheets declare `scroll-marker-group` or `scroll-target-group` or style a `::scroll-button()`
   (`StyleEngine.MayHaveScrollNavigationControls`), and a scroll requests a rendering update when the document has controls.

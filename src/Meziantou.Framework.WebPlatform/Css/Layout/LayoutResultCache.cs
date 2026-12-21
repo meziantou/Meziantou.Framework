@@ -369,6 +369,34 @@ internal static class LayoutResultCache
     /// <param name="rebuiltBoxes">Whether the layout of <paramref name="full"/> built boxes again: the boxes of the fragments are compared by what they are generated for, not by reference.</param>
     internal static string? DescribeDifference(Fragment incremental, Fragment full, bool rebuiltBoxes = false)
     {
+        // (in tree order, without recursion: the fragment tree can be deep)
+        var stack = new Stack<(Fragment? Parent, Fragment Incremental, Fragment Full)>();
+        stack.Push((null, incremental, full));
+        while (stack.TryPop(out var item))
+        {
+            if (item.Parent is not null && !ReferenceEquals(item.Incremental.Parent, item.Parent))
+                return $"{Describe(item.Full)}: the parent of the fragment is not its parent in the tree";
+
+            if (DescribeFragmentDifference(item.Incremental, item.Full, rebuiltBoxes) is { } difference)
+                return difference;
+
+            var children = item.Incremental.ChildrenSpan;
+            var fullChildren = item.Full.ChildrenSpan;
+            if (children.Length != fullChildren.Length)
+                return $"{Describe(item.Full)}: {children.Length} children instead of {fullChildren.Length}";
+
+            for (var i = children.Length - 1; i >= 0; i--)
+            {
+                stack.Push((item.Incremental, children[i], fullChildren[i]));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns a description of the first difference between two fragments, without their descendants (see <see cref="DescribeDifference"/>).</summary>
+    private static string? DescribeFragmentDifference(Fragment incremental, Fragment full, bool rebuiltBoxes)
+    {
         const double Tolerance = 1e-6;
         if (incremental.GetType() != full.GetType() || !(ReferenceEquals(incremental.Box, full.Box) || (rebuiltBoxes && IsSameBox(incremental.Box, full.Box))))
             return $"{Describe(full)}: the fragment is {Describe(incremental)}";
@@ -408,20 +436,6 @@ internal static class LayoutResultCache
                 break;
         }
 
-        var children = incremental.ChildrenSpan;
-        var fullChildren = full.ChildrenSpan;
-        if (children.Length != fullChildren.Length)
-            return $"{Describe(full)}: {children.Length} children instead of {fullChildren.Length}";
-
-        for (var i = 0; i < children.Length; i++)
-        {
-            if (!ReferenceEquals(children[i].Parent, incremental))
-                return $"{Describe(fullChildren[i])}: the parent of the fragment is not its parent in the tree";
-
-            if (DescribeDifference(children[i], fullChildren[i], rebuiltBoxes) is { } difference)
-                return difference;
-        }
-
         return null;
 
         static bool IsSameBox(LayoutBox? box, LayoutBox? other)
@@ -433,21 +447,21 @@ internal static class LayoutResultCache
             };
 
         static bool Equal(double x, double y) => Math.Abs(x - y) <= Tolerance || (double.IsNaN(x) && double.IsNaN(y)) || x == y;
+    }
 
-        static string Describe(Fragment fragment)
+    private static string Describe(Fragment fragment)
+    {
+        var box = fragment.Box is { } layoutBox ? BoxTree.Describe(layoutBox) : "line box";
+        var path = new System.Text.StringBuilder(box);
+        for (var parent = fragment.Parent; parent is not null && path.Length < 400; parent = parent.Parent)
         {
-            var box = fragment.Box is { } layoutBox ? BoxTree.Dump(layoutBox).Split('\n')[0].Trim() : "line box";
-            var path = new System.Text.StringBuilder(box);
-            for (var parent = fragment.Parent; parent is not null && path.Length < 400; parent = parent.Parent)
+            if (parent.Box is ContainerBox { Element: { } element })
             {
-                if (parent.Box is ContainerBox { Element: { } element })
-                {
-                    path.Append(" in <").Append(element.LocalName).Append(element.Id is { Length: > 0 } id ? "#" + id : "").Append('>');
-                }
+                path.Append(" in <").Append(element.LocalName).Append(element.Id is { Length: > 0 } id ? "#" + id : "").Append('>');
             }
-
-            return path.ToString();
         }
+
+        return path.ToString();
     }
 
     /// <summary>

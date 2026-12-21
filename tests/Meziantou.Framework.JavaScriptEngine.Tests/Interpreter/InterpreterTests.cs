@@ -581,6 +581,7 @@ public sealed class InterpreterTests
     [InlineData("function get(o, k) { return o[k]; } function set(o, k, v) { 'use strict'; try { o[k] = v; return o[k]; } catch (e) { return e.constructor.name; } } var a = new Uint8Array(new Uint8Array([1, 2]).buffer.transferToImmutable()); [get(a, 1), set(a, 1, 5), get(a, 1), get(a, 2)].join()", "2,TypeError,2,")]
     [InlineData("var d = a => a.length + ':' + Object.keys(a).map(k => k + '=' + a[k]).join(); var r = []; r.push(d(Array(5).fill(1)), d(Array(5).fill('x', 1, -1)), d([1, , 3].fill(NaN, 1)), d([1, 'a', , 4].fill(null)), d([1, 2, 3].fill('b', 1, 2)), d(['a', 'b'].fill(7)), d([].fill(1)), d(Array(100).fill(0).fill(1, 98)).slice(-9)); var s = [1, 2, 3, 4]; s.shift(); s.length = 6; r.push(d(s.fill(5, 2)), d(s.concat(1))); var f = Object.freeze([1, 2]); try { f.fill(0); } catch (e) { r.push(e.name, d(f)); } var p = Object.preventExtensions([1, , 3]); try { p.fill(0); } catch (e) { r.push(e.name, d(p)); } var acc = [1, 2, 3]; Object.defineProperty(acc, 1, { set(v) { r.push('set' + v); }, get() { return 'g'; }, enumerable: true }); r.push(d(acc.fill(9))); class A extends Array { } r.push(d(new A(3).fill(2)), new A(3).fill(2) instanceof A); var h = Array(3); Object.setPrototypeOf(h, Object.create(Array.prototype, { 1: { set(v) { r.push('proto' + v); } } })); r.push(d(h.fill(4))); r.join('|')", "5:0=1,1=1,2=1,3=1,4=1|5:1=x,2=x,3=x|3:0=1,1=NaN,2=NaN|4:0=null,1=null,2=null,3=null|3:0=1,1=b,2=3|2:0=7,1=7|0:|98=1,99=1|6:0=2,1=3,2=5,3=5,4=5,5=5|7:0=2,1=3,2=5,3=5,4=5,5=5,6=1|TypeError|2:0=1,1=2|TypeError|3:0=0,2=3|set9|3:0=9,1=g,2=9|3:0=2,1=2,2=2|true|proto4|3:0=4,2=4")]
     [InlineData("var r = []; var target; class Base { constructor() { return target ?? this; } } class F extends Base { x = 1; length = 2; 0 = 'i'; #p = 3; #q = 4; get #a() { return this.#p; } set #a(v) { this.#p = v; } set #w(v) { this.#q = v; } #m() { return this.#q; } static read(o) { o.#a++; o.#w = 9; try { o.#w; } catch (e) { r.push(e.name); } try { o.#m = 1; } catch (e) { r.push(e.name); } return o.#a + ',' + o.#m(); } } function make(t) { target = t; try { const o = new F(); r.push(JSON.stringify(Object.getOwnPropertyDescriptors(o)), F.read(o)); } catch (e) { r.push(e.name); } } for (let i = 0; i < 3; i++) { make(null); make([]); make([1, 2, 3]); make({ get x() { return 5; } }); make(new Proxy({}, { defineProperty(t, k, d) { r.push('trap ' + String(k)); return Reflect.defineProperty(t, k, d); } })); make(Object.freeze({})); make(Object.defineProperty({}, 'x', { value: 1 })); make(new String('s')); make(new Uint8Array(2)); make(() => { }); } r.join('|')", "TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|trap x|trap length|trap 0|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"1\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"name\":{\"value\":\"\",\"writable\":false,\"enumerable\":false,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|trap x|trap length|trap 0|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"1\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"name\":{\"value\":\"\",\"writable\":false,\"enumerable\":false,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|trap x|trap length|trap 0|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|TypeError|TypeError|TypeError|{\"0\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"1\":{\"value\":0,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9|TypeError|TypeError|{\"0\":{\"value\":\"i\",\"writable\":true,\"enumerable\":true,\"configurable\":true},\"length\":{\"value\":2,\"writable\":true,\"enumerable\":true,\"configurable\":true},\"name\":{\"value\":\"\",\"writable\":false,\"enumerable\":false,\"configurable\":true},\"x\":{\"value\":1,\"writable\":true,\"enumerable\":true,\"configurable\":true}}|4,9")]
+    [InlineData("var r = []; var names = s => { const m = [...s.matchAll(/at (?:Object\\.)?((?:new |get )?\\w+)(?: \\[as \\w+\\])? \\([^()]*:(\\d+)\\)/g)]; return m.slice(0, m.findIndex(x => x[1] === 'caller') + 1).map(x => x[1] + ':' + x[2]).join('<'); }; function read(o) { return o.g; } function calc(o) { const d = o.a - 1; return d < 0 ? o : +o + d; } function P(o) { this.v = o.g; } function Q(o) { return o; } class K { constructor(o) { this.k = o.g; } } function deep(o) { return o.deep; } var o = { a: 5, get g() { return names(new Error('x').stack); }, valueOf() { return 7; } }; var bad = { get g() { throw new TypeError('bad ' + names(new Error('y').stack)); }, a: 1n }; var rec = { get deep() { return deep(this); } }; function caller(v) { try { read(v); } catch (e) { r.push('c:' + e.message); } try { return [read(v), calc(v), new P(v).v, new K(v).k, new Q(v) === v, new Q(1) instanceof Q].join(); } catch (e) { return e.name + ':' + e.message + ':' + names(e.stack); } finally { r.push(v === null ? 'null' : typeof v); } } for (let i = 0; i < 4; i++) { r.push(caller(o), caller(bad), caller({ a: 0 }), caller(null), caller(o)); for (const f of [() => calc(bad), () => K(o), () => new calc(o).a]) { try { r.push(String(f())); } catch (e) { r.push(e.message); } } try { deep(rec); } catch (e) { r.push(e.name); } } [r.length, ...new Set(r)].join('|')", "64|object|c:bad get g:627<read:259<caller:735|c:Cannot read properties of null (reading 'g')|null|get g:517<read:259<caller:800,11,get g:517<P:358<caller:822,get g:517<K:429<caller:834,true,true|TypeError:bad get g:627<read:259<caller:800:get g:598<read:259<caller:800|,[object Object],,,true,true|TypeError:Cannot read properties of null (reading 'g'):read:259<caller:800|Cannot mix BigInt and other types, use explicit conversions|Class constructor K cannot be invoked without 'new'|undefined|RangeError")]
     public void Jit_Evaluate(string code, string expected)
     {
         Assert.Equal(expected, Run(code));
@@ -685,9 +686,9 @@ public sealed class InterpreterTests
         Assert.Equal(new JitCodeKey(template1), new JitCodeKey(template2));
 
         var cache = new JitCodeCache(capacity: 4);
-        var code1 = cache.GetOrCompile(template1);
+        var code1 = cache.GetOrCompile(template1, out _);
         Assert.NotNull(code1);
-        Assert.Same(code1, cache.GetOrCompile(template2));
+        Assert.Same(code1, cache.GetOrCompile(template2, out _));
         Assert.Equal(1, cache.Count);
     }
 
@@ -717,7 +718,7 @@ public sealed class InterpreterTests
         Assert.Equal(3, realm.Execute("function f(a) { return a + 1; } function g(a) { return a + 1; } f(1) + g(0)").AsNumber());
 
         var cache = new JitCodeCache(capacity: 4);
-        Assert.NotSame(cache.GetOrCompile(GetTemplate(realm, "f")), cache.GetOrCompile(GetTemplate(realm, "g")));
+        Assert.NotSame(cache.GetOrCompile(GetTemplate(realm, "f"), out _), cache.GetOrCompile(GetTemplate(realm, "g"), out _));
         Assert.Equal(2, cache.Count);
     }
 
@@ -732,23 +733,23 @@ public sealed class InterpreterTests
         Assert.Equal(6, realm2.Execute(Code).AsNumber());
 
         var cache = new JitCodeCache(capacity: 2);
-        var a = cache.GetOrCompile(GetTemplate(realm1, "a"));
-        var b = cache.GetOrCompile(GetTemplate(realm1, "b"));
-        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
+        var a = cache.GetOrCompile(GetTemplate(realm1, "a"), out _);
+        var b = cache.GetOrCompile(GetTemplate(realm1, "b"), out _);
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a"), out _));
 
         // b is the least recently used entry: c evicts it
-        var c = cache.GetOrCompile(GetTemplate(realm1, "c"));
+        var c = cache.GetOrCompile(GetTemplate(realm1, "c"), out _);
         Assert.Equal(2, cache.Count);
-        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a")));
-        Assert.Same(c, cache.GetOrCompile(GetTemplate(realm2, "c")));
+        Assert.Same(a, cache.GetOrCompile(GetTemplate(realm2, "a"), out _));
+        Assert.Same(c, cache.GetOrCompile(GetTemplate(realm2, "c"), out _));
 
-        var b2 = cache.GetOrCompile(GetTemplate(realm2, "b"));
+        var b2 = cache.GetOrCompile(GetTemplate(realm2, "b"), out _);
         Assert.NotNull(b2);
         Assert.NotSame(b, b2);
         Assert.Equal(2, cache.Count);
 
         // a was evicted by b
-        Assert.NotSame(a, cache.GetOrCompile(GetTemplate(realm1, "a")));
+        Assert.NotSame(a, cache.GetOrCompile(GetTemplate(realm1, "a"), out _));
     }
 
     [Fact]
@@ -760,8 +761,8 @@ public sealed class InterpreterTests
     [Fact]
     public void JitCompiler_BytecodeCompiledForADebuggerIsNotCompiled()
     {
-        Assert.NotNull(JitCompiler.Compile(new JitCodeKey([(int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
-        Assert.Null(JitCompiler.Compile(new JitCodeKey([(int)OpCode.DebugStatement, (int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f")));
+        Assert.NotNull(JitCompiler.Compile(new JitCodeKey([(int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f"), out _));
+        Assert.Null(JitCompiler.Compile(new JitCodeKey([(int)OpCode.DebugStatement, (int)OpCode.PushUndefined, (int)OpCode.Return], registerCount: 1, maxStack: 1, [], "f"), out _));
     }
 
     [Fact]

@@ -32,6 +32,7 @@ internal sealed class FunctionTemplate
     private string[]? _parameterNames;
     private int _completionRegister = -1;
     private Interpreter.JitCode? _jitCode;
+    private Interpreter.JitCode? _leafJitCode;
 
     public required string Name { get; init; }
 
@@ -72,6 +73,15 @@ internal sealed class FunctionTemplate
     /// <summary>Gets the .NET code compiled from the bytecode once the function is hot (<see cref="Interpreter.JitCompiler"/>), or null.</summary>
     public Interpreter.JitCode? JitCode => Volatile.Read(ref _jitCode);
 
+    /// <summary>
+    /// Gets <see cref="JitCode"/> when it runs the function from its start to its return, or null: its callers do not need
+    /// the interpreter (<see cref="Interpreter.JsInterpreter.CallLeaf"/>).
+    /// </summary>
+    public Interpreter.JitCode? LeafJitCode => Volatile.Read(ref _leafJitCode);
+
+    /// <summary>The function is not called without the interpreter anymore: <see cref="LeafJitCode"/> is null.</summary>
+    internal void DisableLeafCalls() => Volatile.Write(ref _leafJitCode, null);
+
     /// <summary>Gets or sets the number of calls and loop iterations counted to decide when to compile the function (not synchronized: an estimate).</summary>
     public int HotCount { get; set; }
 
@@ -90,9 +100,10 @@ internal sealed class FunctionTemplate
             IsJitCompilationAttempted = true;
             var compile = Interpreter.JitCompiler.IsSupported ? JsEngineTelemetry.StartCompile(JsCodeKind.Jit, traced: false) : default;
             Interpreter.JitCode? jitCode;
+            bool isLeaf;
             try
             {
-                jitCode = Interpreter.JitCodeCache.Shared.GetOrCompile(this);
+                jitCode = Interpreter.JitCodeCache.Shared.GetOrCompile(this, out isLeaf);
             }
             catch (Exception ex) when (compile.Fail(ex))
             {
@@ -103,6 +114,10 @@ internal sealed class FunctionTemplate
             if (jitCode is not null)
             {
                 Interlocked.CompareExchange(ref _jitCode, jitCode, comparand: null);
+                if (isLeaf)
+                {
+                    Volatile.Write(ref _leafJitCode, jitCode);
+                }
             }
         }
 

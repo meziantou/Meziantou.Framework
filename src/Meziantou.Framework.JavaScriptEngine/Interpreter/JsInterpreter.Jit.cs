@@ -587,6 +587,25 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool JitCall(Frame frame, ref JsValue function, int argumentCount, int functionIndex)
     {
+        if (function.Cell is not JsClosure closure || !CanRunInline(closure))
+            return JitTailCall(frame, ref function, argumentCount, functionIndex);
+
+        if (closure.Template.LeafJitCode is not { } leaf)
+            return false;
+
+        frame.Sp = functionIndex;
+        var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
+        function = CallLeafFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), leaf, operandCount: 1);
+        return true;
+    }
+
+    /// <summary>
+    /// As <see cref="JitCall"/>, for a tail call: the interpreter does the calls of the closures, whose frame may replace
+    /// the frame of the caller.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool JitTailCall(Frame frame, ref JsValue function, int argumentCount, int functionIndex)
+    {
         var callee = function;
         if (callee.Cell is JsClosure closure ? CanRunInline(closure) : !callee.IsCallable)
             return false;
@@ -595,6 +614,73 @@ internal static partial class JsInterpreter
         var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
         function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
+    }
+
+    /// <summary>
+    /// Calls a leaf function (<see cref="CallLeaf"/>) for an instruction of the compiled code. The
+    /// position of the caller is after the call while the callee runs, as for the frames pushed by the interpreter (the
+    /// stack traces), and at the call when an exception leaves the callee (the search of a handler).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue CallLeafFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
+    {
+        var engine = frame.Realm.Engine;
+        engine.CheckCallDepth();
+        var pc = caller.Pc;
+        caller.Pc = pc + 1 + operandCount;
+        try
+        {
+            return CallLeaf(frame, code, engine);
+        }
+        catch (Exception) when (RestorePosition(caller, pc))
+        {
+            throw;
+        }
+
+        // The filter runs before the one of the run of the caller, which searches a handler
+        static bool RestorePosition(Frame caller, int pc)
+        {
+            caller.Pc = pc;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs a frame whose function runs from its start to its return in the compiled code (<see cref="FunctionTemplate.LeafJitCode"/>),
+    /// without the dispatch loop: as <see cref="Run"/>, but the function has no handler. The caller checked the depth of the calls.
+    /// </summary>
+    private static JsValue CallLeaf(Frame frame, JitCode code, JsEngine engine)
+    {
+        var previousRealm = engine.CurrentRealm;
+        engine.CallDepth++;
+        engine.SwitchRealm(frame.Realm);
+        engine.PushFrame(frame);
+        try
+        {
+            code(frame, engine);
+            JsValue result;
+            if ((OpCode)frame.Code.Code[frame.Pc] == OpCode.Return)
+            {
+                result = frame.Values[frame.Sp - 1];
+            }
+            else
+            {
+                // An instruction left to the interpreter: the property of null of a TypeError. The next calls use the
+                // interpreter, which finds a handler in the callers without a .NET exception.
+                frame.Code.DisableLeafCalls();
+                var current = frame;
+                result = Execute(ref current, frame, engine);
+            }
+
+            return frame.IsConstruct ? GetConstructResult(frame, result, previousRealm ?? frame.Realm) : result;
+        }
+        finally
+        {
+            engine.PopFrame();
+            engine.SwitchRealm(previousRealm);
+            engine.CallDepth--;
+            engine.FramePool.Return(frame);
+        }
     }
 
     /// <summary>function thisValue argumentList -> result, for a call that does not push a frame; false when the interpreter does the call.</summary>
@@ -615,13 +701,25 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool JitNew(Frame frame, ref JsValue constructorSlot, int argumentCount, int spread, int constructorIndex)
     {
-        if (constructorSlot.Cell is JsClosure closure && CanConstructInline(closure))
-            return false;
+        var closure = constructorSlot.Cell as JsClosure;
+        JitCode? leaf = null;
+        if (closure is not null && CanConstructInline(closure))
+        {
+            leaf = closure.Template.LeafJitCode;
+            if (leaf is null || !closure.IsConstructor || closure.IsDerivedConstructor)
+                return false;
+        }
 
         frame.Sp = constructorIndex;
         var arguments = spread != 0
             ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
             : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
+        if (leaf is not null)
+        {
+            constructorSlot = CallLeafFromCompiledCode(frame, CreateConstructFrame(closure!, arguments, closure!), leaf, operandCount: 1 - spread);
+            return true;
+        }
+
         var constructor = GetConstructor(frame, constructorSlot);
         constructorSlot = constructor.Construct(arguments, constructor);
         return true;

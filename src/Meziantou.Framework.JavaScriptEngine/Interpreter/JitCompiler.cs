@@ -140,8 +140,11 @@ internal sealed class JitCompiler
     /// the constants, the keys, the objects and the inline caches are read from the frame when the code runs), so the code
     /// can run the frames of every function whose key is equal (<see cref="JitCodeCache"/>).
     /// </summary>
-    public static JitCode? Compile(JitCodeKey key)
+    /// <param name="key">The bytecode.</param>
+    /// <param name="isLeaf">Whether the code runs from the start of the function to its return (see <see cref="IsLeaf"/>).</param>
+    public static JitCode? Compile(JitCodeKey key, out bool isLeaf)
     {
+        isLeaf = false;
         if (!RuntimeFeature.IsDynamicCodeSupported || key.Code.Length > MaxCodeLength)
             return null;
 
@@ -149,6 +152,7 @@ internal sealed class JitCompiler
         if (!compiler.Analyze())
             return null;
 
+        isLeaf = compiler._isLeaf;
         return compiler.Emit();
     }
 
@@ -1435,7 +1439,7 @@ internal sealed class JitCompiler
                 EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
-                EmitCall(nameof(JsInterpreter.JitCall));
+                EmitCall(op == OpCode.Call ? nameof(JsInterpreter.JitCall) : nameof(JsInterpreter.JitTailCall));
                 EmitExitIfFalse(pc, d);
                 EmitSlotRangeResult(d - operand1 - 2, 0, 1);
                 break;

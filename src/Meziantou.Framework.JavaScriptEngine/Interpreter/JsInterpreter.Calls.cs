@@ -176,6 +176,9 @@ internal static partial class JsInterpreter
             return StartGeneratorOrAsyncFunction(closure, thisArgument, arguments);
 
         engine.CheckCallDepth();
+        if (template.LeafJitCode is { } leaf && engine.IsCompilationEnabled)
+            return CallLeaf(CreateCallFrame(closure, thisArgument, arguments, newTarget), leaf, engine);
+
         engine.CallDepth++;
         try
         {

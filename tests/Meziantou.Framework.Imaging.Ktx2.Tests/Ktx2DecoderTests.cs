@@ -874,6 +874,7 @@ public sealed class Ktx2DecoderTests
         return data;
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The reader disposes its input.")]
     private static Ktx2CollectionReader OpenCollection(byte[] data, ImageConfiguration? configuration = null) => Ktx2CollectionReader.Create(RandomAccessInput.Create(data), configuration ?? ImageConfiguration.Default);
 
     private static Image<Rgba32> DecodeEntry(Ktx2CollectionReader reader, int index)

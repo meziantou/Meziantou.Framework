@@ -469,7 +469,7 @@ public sealed class IcoCodecTests
         }
 
         var data = SharedPayload(png.ImageData(4, 4).End().ToArray(), entries: 500);
-        var source = new CountingInput(data);
+        using var source = new CountingInput(data);
         var context = new ImageCodecContext(ImageConfiguration.Default, "Test", XunitCancellationToken);
         var (_, representations) = IcoDirectory.Read(new RandomAccessSource(source, context, ImageFormat.Ico), context);
         Assert.HasCount(500, representations);

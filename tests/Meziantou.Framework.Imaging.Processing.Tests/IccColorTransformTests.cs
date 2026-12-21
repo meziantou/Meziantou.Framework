@@ -2291,7 +2291,7 @@ public sealed class IccColorTransformTests
     [Fact]
     public void TheProcessingElementsOfAConversionAreBoundedByTheColorsOfTheImage()
     {
-        // About 60,000 units per color: 4 megapixels at most
+        // About 60,000 units per color: 74,000 pixels at most
         var function = "in " + string.Join(' ', Enumerable.Repeat("0.99 gama", 6500)) + " out";
         var scale = Element("matf", 1, 3, Floats(0.9642f, 1, 0.8249f, 0, 0, 0));
         var gray = IccMaxProfile("scnr", "GRAY", "XYZ ", ("A2B0", Mpe(1, 3, CalculatorElement(1, 1, [], function), scale)));
@@ -2301,14 +2301,14 @@ public sealed class IccColorTransformTests
             small.ConvertColorProfile(GrayGamma);
         }
 
-        using var image = new Image<Gray8>(2200, 2200);
+        using var image = new Image<Gray8>(300, 300);
         image.Metadata.IccProfile = gray;
         Assert.Throws<ImageResourceLimitException>(() => image.ConvertColorProfile(GrayGamma, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Same(gray, image.Metadata.IccProfile);
 
         // The CMYK colors that a decoder or a change of pixel format converts
         var cmyk = IccMaxProfile("prtr", "CMYK", "XYZ ", ("A2B0", Mpe(4, 3, CalculatorElement(4, 1, [], function), scale)));
-        using var inks = new Image<Cmyk32>(2200, 2200);
+        using var inks = new Image<Cmyk32>(300, 300);
         inks.Metadata.IccProfile = cmyk;
         Assert.Throws<ImageResourceLimitException>(() => inks.CloneAs<Rgb24>(new PixelConversionOptions { CmykConversion = CmykPixelConversionOptions.Default }));
         foreach (var encoder in new ImageEncoder[] { new TiffEncoder { Compression = TiffCompression.Deflate }, new JpegEncoder() })
@@ -2317,6 +2317,23 @@ public sealed class IccColorTransformTests
             inks.Save(stream, encoder);
             stream.Position = 0;
             Assert.Throws<ImageResourceLimitException>(() => Image.Load<Rgb24>(stream, new ImageDecodeOptions { CmykConversion = CmykConversionOptions.Default }));
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 1L << 40, null)]
+    [InlineData(500, 1L << 20, 1L << 21)]
+    [InlineData(6500, 1L << 16, 1L << 17)]
+    public void TheCostOfAConversionFollowsTheColorsOfTheImage(int powers, long accepted, long? rejected)
+    {
+        // Each power costs 9 units: 900 per color pass at any size, 4,500 up to 1.7 million colors, 58,500 up to 76,000
+        var function = "in " + string.Join(' ', Enumerable.Repeat("0.99 gama", powers)) + " out";
+        var profile = IccMaxProfile("scnr", "GRAY", "XYZ ", ("A2B0", Mpe(1, 3, CalculatorElement(1, 1, [], function), Element("matf", 1, 3, Floats(0.9642f, 1, 0.8249f, 0, 0, 0)))));
+        var pipeline = IccColorTransform.Create(profile, GrayGamma).Pipeline;
+        pipeline.EnsureWithinBudget(accepted);
+        if (rejected is { } colors)
+        {
+            Assert.Throws<ImageResourceLimitException>(() => pipeline.EnsureWithinBudget(colors));
         }
     }
 

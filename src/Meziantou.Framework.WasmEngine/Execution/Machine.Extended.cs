@@ -650,7 +650,7 @@ internal sealed unsafe partial class Machine
     }
 #pragma warning restore MA0051
 
-    private static int CheckArrayLength(uint length)
+    internal static int CheckArrayLength(uint length)
     {
         if (length > MaxArrayLength)
             throw Traps.ArrayTooLarge();

@@ -524,6 +524,7 @@ internal sealed partial class IlCompiler
                     if (ins.Op is >= Op.GcPrefix and < Op.MiscPrefix)
                     {
                         _hasRefs = true;
+                        _hasV128 |= UsesVectorFields(in ins);
                     }
                     else if (Op.IsSimd(ins.Op))
                     {
@@ -1400,14 +1401,14 @@ internal sealed partial class IlCompiler
 
             case Op.TableGet:
                 _il.Emit(OpCodes.Ldloc, GetTable(ins.I0));
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                EmitTableAddress(in ins, h);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.TableGet)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
                 return true;
 
             case Op.TableSet:
                 _il.Emit(OpCodes.Ldloc, GetTable(ins.I0));
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                EmitTableAddress(in ins, h - 1);
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.TableSet)));
                 return true;
@@ -1504,10 +1505,7 @@ internal sealed partial class IlCompiler
             case Op.BrOnCast or Op.BrOnCastFail:
             {
                 var skip = _il.DefineLabel();
-                _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
-                EmitLoadInstr(pc);
-                _il.Emit(OpCodes.Ldarg_2);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.Matches)));
+                EmitMatches(h - 1, (WasmHeapKind)(ins.Flags >> CastFlags.HeapShift), ins.I2, (ins.Flags & CastFlags.Nullable) != 0);
                 _il.Emit(op == Op.BrOnCast ? OpCodes.Brfalse : OpCodes.Brtrue, skip);
                 var kept = _code.BranchTables[ins.I1];
                 EmitBranch(pc, ins.I0, h - kept.Arity, kept.Height, (ins.Flags & CastFlags.NeedsCopy) != 0 ? kept.Arity : 0);
@@ -1519,6 +1517,9 @@ internal sealed partial class IlCompiler
                 return false;
 
             default:
+                if (TryEmitGc(in ins, h))
+                    return true;
+
                 return EmitFallback(pc, h) && EmitReloadMemories();
         }
     }
@@ -1682,7 +1683,7 @@ internal sealed partial class IlCompiler
         }
     }
 
-    /// <summary>Pushes the type of an indirect call (see <see cref="JitClosure.Types"/>).</summary>
+    /// <summary>Pushes the type of an indirect call or of a GC instruction (see <see cref="JitClosure.Types"/>).</summary>
     private void EmitLoadType(int typeSlot)
     {
         _il.Emit(OpCodes.Ldarg_0);
@@ -1906,7 +1907,7 @@ internal sealed class JitClosure
     /// <summary>The code of the functions of the module that the function calls (their typed entries, see <see cref="CompiledCode.Typed"/>).</summary>
     public required CompiledCode[] Callees;
 
-    /// <summary>The types of the indirect calls of the function.</summary>
+    /// <summary>The types of the indirect calls and of the GC instructions of the function.</summary>
     public required DefinedType[] Types;
 }
 

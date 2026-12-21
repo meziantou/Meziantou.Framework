@@ -2204,6 +2204,197 @@ public sealed class WasmRuntimeTests
         }
     }
 
+    /// <summary>The compiled code reads and writes the GC objects without the machine: the results and the traps are the ones of the interpreter.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void GcObjects_WithTheirStorageTypes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $empty (struct))
+              (type $base (sub (struct (field $i32 (mut i32)))))
+              (type $derived (sub $base (struct (field $i32 (mut i32)) (field $i8 (mut i8)) (field $i16 (mut i16)) (field $i64 (mut i64)) (field $f32 (mut f32)) (field $f64 (mut f64)) (field $ref (mut (ref null $base))))))
+              (type $other (sub $base (struct (field $i32 (mut i32)) (field f32))))
+              (type $vector (struct (field $v (mut v128))))
+              (type $bytes (sub (array (mut i8))))
+              (type $bytes2 (sub $bytes (array (mut i8))))
+              (type $shorts (array (mut i16)))
+              (type $ints (array (mut i32)))
+              (type $longs (array (mut i64)))
+              (type $singles (array (mut f32)))
+              (type $doubles (array (mut f64)))
+              (type $refs (array (mut anyref)))
+              (type $vectors (array (mut v128)))
+              (type $function (func (result i32)))
+              (table $table 3 anyref)
+              (func $f (type $function) (i32.const 7))
+              (elem declare func $f)
+              (func $create (param $n i32) (result (ref $derived))
+                (struct.new $derived (local.get $n) (i32.const 0x1FF) (i32.const 0x18000) (i64.const -5) (f32.const 1.5) (f64.const -2.5) (struct.new $base (i32.const 3))))
+              (func (export "fields") (param $n i32) (result i64) (local $s (ref null $derived)) (local $sum i64)
+                (local.set $s (call $create (local.get $n)))
+                (struct.set $derived $i32 (local.get $s) (i32.add (struct.get $derived $i32 (local.get $s)) (i32.const 1)))
+                (local.set $sum (i64.extend_i32_s (struct.get $base $i32 (local.get $s))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 1000)) (i64.extend_i32_s (struct.get_s $derived $i8 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 1000)) (i64.extend_i32_s (struct.get_u $derived $i8 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 100000)) (i64.extend_i32_s (struct.get_s $derived $i16 (local.get $s)))))
+                (local.set $sum (i64.add (i64.mul (local.get $sum) (i64.const 100000)) (i64.extend_i32_s (struct.get_u $derived $i16 (local.get $s)))))
+                (struct.set $derived $f64 (local.get $s) (f64.add (struct.get $derived $f64 (local.get $s)) (f64.promote_f32 (struct.get $derived $f32 (local.get $s)))))
+                (struct.set $derived $f32 (local.get $s) (f32.mul (struct.get $derived $f32 (local.get $s)) (f32.const 2)))
+                (local.set $sum (i64.add (local.get $sum) (i64.trunc_f64_s (f64.add (struct.get $derived $f64 (local.get $s)) (f64.promote_f32 (struct.get $derived $f32 (local.get $s)))))))
+                (local.set $sum (i64.add (local.get $sum) (struct.get $derived $i64 (local.get $s))))
+                (i64.add (local.get $sum) (i64.extend_i32_s (struct.get $base $i32 (struct.get $derived $ref (local.get $s))))))
+              (func (export "default") (result i32)
+                (i32.add (struct.get $derived $i32 (struct.new_default $derived)) (ref.is_null (struct.get $derived $ref (struct.new_default $derived)))))
+              (func (export "null-field") (result i32) (struct.get $base $i32 (ref.null $base)))
+              (func (export "null-set") (struct.set $base $i32 (ref.null $base) (i32.const 1)))
+              ;; The function has no vector instruction: only the types of the fields and of the elements are vectors
+              (global $source (ref $vector) (struct.new $vector (v128.const i64x2 11 22)))
+              (global $target (ref $vector) (struct.new $vector (v128.const i64x2 0 0)))
+              (global $vectors (ref $vectors) (array.new_default $vectors (i32.const 4)))
+              (func $copy (struct.set $vector $v (global.get $target) (struct.get $vector $v (global.get $source))))
+              (func $copy-element
+                (array.set $vectors (global.get $vectors) (i32.const 1) (struct.get $vector $v (global.get $source)))
+                (array.set $vectors (global.get $vectors) (i32.const 2) (array.get $vectors (global.get $vectors) (i32.const 1))))
+              (func (export "vector") (result i64)
+                (call $copy)
+                (call $copy-element)
+                (i64.add
+                  (i64.mul (i64x2.extract_lane 1 (struct.get $vector $v (global.get $target))) (i64.const 100))
+                  (i64x2.extract_lane 1 (array.get $vectors (global.get $vectors) (i32.const 2)))))
+              (func (export "bytes") (param $n i32) (param $value i32) (result i32) (local $a (ref null $bytes))
+                (local.set $a (array.new $bytes (local.get $value) (i32.const 4)))
+                (array.set $bytes (local.get $a) (i32.const 2) (i32.const 0x1FE))
+                (i32.add (i32.mul (array.get_s $bytes (local.get $a) (local.get $n)) (i32.const 1000)) (array.get_u $bytes (local.get $a) (local.get $n))))
+              (func (export "shorts") (param $n i32) (param $value i32) (result i32) (local $a (ref null $shorts))
+                (local.set $a (array.new_fixed $shorts 3 (i32.const 1) (local.get $value) (i32.const 0x1FFFE)))
+                (i32.add (i32.mul (array.get_s $shorts (local.get $a) (local.get $n)) (i32.const 1000)) (array.get_u $shorts (local.get $a) (local.get $n))))
+              (func (export "numbers") (param $n i32) (result f64)
+                (local $i (ref null $ints)) (local $l (ref null $longs)) (local $f (ref null $singles)) (local $d (ref null $doubles))
+                (local.set $i (array.new_fixed $ints 2 (i32.const -3) (i32.const 4)))
+                (local.set $l (array.new_default $longs (i32.const 2)))
+                (array.set $longs (local.get $l) (local.get $n) (i64.const -9000000000))
+                (local.set $f (array.new $singles (f32.const 0.5) (i32.const 2)))
+                (local.set $d (array.new_fixed $doubles 2 (f64.const 0.25) (f64.const 100)))
+                (f64.add
+                  (f64.add (f64.convert_i32_s (array.get $ints (local.get $i) (local.get $n))) (f64.convert_i64_s (array.get $longs (local.get $l) (local.get $n))))
+                  (f64.add (f64.promote_f32 (array.get $singles (local.get $f) (local.get $n))) (array.get $doubles (local.get $d) (local.get $n)))))
+              (func (export "references") (param $n i32) (result i32) (local $a (ref null $refs))
+                (local.set $a (array.new $refs (ref.i31 (i32.const 9)) (i32.const 3)))
+                (array.set $refs (local.get $a) (i32.const 1) (call $create (i32.const 42)))
+                (array.copy $refs $refs (local.get $a) (i32.const 0) (local.get $a) (i32.const 1) (i32.const 2))
+                (i32.add
+                  (struct.get $base $i32 (ref.cast (ref $base) (array.get $refs (local.get $a) (local.get $n))))
+                  (i31.get_u (ref.cast (ref i31) (array.get $refs (local.get $a) (i32.sub (array.len (local.get $a)) (i32.const 1)))))))
+              (func (export "copy") (param $to i32) (param $from i32) (param $count i32) (result i32) (local $a (ref null $bytes))
+                (local.set $a (array.new_fixed $bytes 5 (i32.const 1) (i32.const 2) (i32.const 3) (i32.const 4) (i32.const 5)))
+                (array.copy $bytes $bytes (local.get $a) (local.get $to) (local.get $a) (local.get $from) (local.get $count))
+                (i32.add
+                  (i32.mul (i32.const 1000) (array.get_u $bytes (local.get $a) (i32.const 1)))
+                  (i32.add (i32.mul (i32.const 100) (array.get_u $bytes (local.get $a) (i32.const 2))) (array.get_u $bytes (local.get $a) (i32.const 3)))))
+              (func (export "null-array") (result i32) (array.get $ints (ref.null $ints) (i32.const 0)))
+              (func (export "null-length") (result i32) (array.len (ref.null $ints)))
+              (func (export "too-large") (result i32) (array.len (array.new_default $ints (i32.const -1))))
+              ;; The bits of the tests of a value: each type, then the same types with null
+              (func $value (param $n i32) (result anyref)
+                (if (i32.eq (local.get $n) (i32.const 1)) (then (return (struct.new_default $base))))
+                (if (i32.eq (local.get $n) (i32.const 2)) (then (return (call $create (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 3)) (then (return (struct.new_default $other))))
+                (if (i32.eq (local.get $n) (i32.const 4)) (then (return (array.new_default $bytes (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 5)) (then (return (array.new_default $bytes2 (i32.const 1)))))
+                (if (i32.eq (local.get $n) (i32.const 6)) (then (return (ref.i31 (i32.const 1)))))
+                (ref.null any))
+              (func (export "test") (param $n i32) (result i32) (local $v anyref) (local $bits i32)
+                (local.set $v (call $value (local.get $n)))
+                (local.set $bits (ref.test (ref $base) (local.get $v)))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref $derived) (local.get $v)) (i32.const 1))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null $base) (local.get $v)) (i32.const 2))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref $bytes) (local.get $v)) (i32.const 3))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null $bytes2) (local.get $v)) (i32.const 4))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref i31) (local.get $v)) (i32.const 5))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref struct) (local.get $v)) (i32.const 6))))
+                (local.set $bits (i32.or (local.get $bits) (i32.shl (ref.test (ref null array) (local.get $v)) (i32.const 7))))
+                (i32.or (local.get $bits) (i32.shl (ref.eq (ref.cast (ref null eq) (local.get $v)) (ref.i31 (i32.const 1))) (i32.const 8))))
+              (func (export "cast") (param $n i32) (result i32)
+                (struct.get $base $i32 (ref.cast (ref null $base) (call $value (local.get $n)))))
+              (func (export "branch") (param $n i32) (result i32)
+                (block $derived (result (ref $derived))
+                  (block $null (result anyref)
+                    (br_on_cast_fail $null anyref (ref $base)
+                      (br_on_cast $derived anyref (ref $derived) (call $value (local.get $n))))
+                    (return (i32.add (struct.get $base $i32) (i32.const 100))))
+                  (return (i32.add (ref.is_null) (i32.const 200))))
+                (struct.get $derived $i32))
+              (func (export "function") (result i32)
+                (i32.add (ref.test (ref $function) (ref.func $f)) (ref.test (ref null nofunc) (ref.func $f))))
+              (func (export "i31") (param $n i32) (result i64)
+                (i64.add
+                  (i64.mul (i64.extend_i32_s (i31.get_s (ref.i31 (local.get $n)))) (i64.const 1000000000))
+                  (i64.extend_i32_s (i31.get_u (ref.i31 (local.get $n))))))
+              (func (export "null-i31") (result i32) (i31.get_s (ref.null i31)))
+              (func (export "table") (param $n i32) (result i32)
+                (table.set $table (i32.const 1) (ref.i31 (i32.const 5)))
+                (table.set $table (local.get $n) (ref.i31 (i32.const 6)))
+                (i31.get_s (ref.cast (ref i31) (table.get $table (i32.const 1)))))
+              (func (export "table-get") (param $n i32) (result i32) (ref.is_null (table.get $table (local.get $n)))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        WasmValue Call(string name, params int[] arguments) => instance.GetFunction(name)!.Call(Array.ConvertAll(arguments, WasmValue.FromI32)) is [var result] ? result : default;
+
+        // i32 = 11, i8 = 0xFF, i16 = 0x8000, then f64 = -2.5 + 1.5 and f32 = 3, i64 = -5, and the i32 of the reference
+        Assert.Equal((((((((11L * 1000) - 1) * 1000) + 255) * 100000) - 32768) * 100000) + 32768 + 2 - 5 + 3, Call("fields", 10).I64);
+        Assert.Equal(1, Call("default").I32);
+        Assert.Throws<WasmTrapException>(() => Call("null-field"));
+        Assert.Throws<WasmTrapException>(() => Call("null-set"));
+        Assert.Equal(2222, Call("vector").I64);
+
+        Assert.Equal((-128 * 1000) + 128, Call("bytes", 0, 0x180).I32);
+        Assert.Equal((-2 * 1000) + 254, Call("bytes", 2, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("bytes", 4, 0));
+        Assert.Throws<WasmTrapException>(() => Call("bytes", -1, 0));
+        Assert.Equal((-32768 * 1000) + 32768, Call("shorts", 1, 0x18000).I32);
+        Assert.Equal((-2 * 1000) + 65534, Call("shorts", 2, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("shorts", 3, 0));
+        Assert.Equal(-3 - 9000000000d + 0.5 + 0.25, Call("numbers", 0).F64);
+        Assert.Equal(4 - 9000000000d + 0.5 + 100, Call("numbers", 1).F64);
+        Assert.Throws<WasmTrapException>(() => Call("numbers", 2));
+        Assert.Equal(42 + 9, Call("references", 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("references", 1));
+        Assert.Throws<WasmTrapException>(() => Call("references", 3));
+        Assert.Equal(1000 + 200 + 3, Call("copy", 1, 0, 4).I32);
+        Assert.Equal(3000 + 400 + 5, Call("copy", 0, 1, 4).I32);
+        Assert.Equal(2000 + 300 + 4, Call("copy", 5, 5, 0).I32);
+        Assert.Throws<WasmTrapException>(() => Call("copy", 2, 0, 4));
+        Assert.Throws<WasmTrapException>(() => Call("copy", 0, 2, 4));
+        Assert.Throws<WasmTrapException>(() => Call("copy", -1, 0, 2));
+        Assert.Throws<WasmTrapException>(() => Call("null-array"));
+        Assert.Throws<WasmTrapException>(() => Call("null-length"));
+        Assert.Throws<WasmTrapException>(() => Call("too-large"));
+
+        // The bits: base, derived, null base, bytes, null bytes2, i31, struct, null array, i31 of the same value
+        int[] expectedTests = [0b0_1001_0100, 0b0_0100_0101, 0b0_0100_0111, 0b0_0100_0101, 0b0_1000_1000, 0b0_1001_1000, 0b1_0010_0000];
+        Assert.Equal(expectedTests, Enumerable.Range(0, 7).Select(n => Call("test", n).I32));
+        Assert.Equal(1, Call("cast", 2).I32);
+        Assert.Equal(0, Call("cast", 3).I32);
+        Assert.Throws<WasmTrapException>(() => Call("cast", 0));
+        Assert.Throws<WasmTrapException>(() => Call("cast", 4));
+        int[] expectedBranches = [201, 100, 1, 100, 200, 200, 200];
+        Assert.Equal(expectedBranches, Enumerable.Range(0, 7).Select(n => Call("branch", n).I32));
+        Assert.Equal(1, Call("function").I32);
+        Assert.Equal((-1 * 1000000000L) + 0x7FFF_FFFF, Call("i31", -1).I64);
+        Assert.Equal((-0x4000_0000 * 1000000000L) + 0x4000_0000, Call("i31", 0x4000_0000).I64);
+        Assert.Throws<WasmTrapException>(() => Call("null-i31"));
+        Assert.Equal(5, Call("table", 0).I32);
+        Assert.Equal(6, Call("table", 1).I32);
+        Assert.Throws<WasmTrapException>(() => Call("table", 3));
+        Assert.Throws<WasmTrapException>(() => Call("table", -1));
+        Assert.Equal(1, Call("table-get", 2).I32);
+        Assert.Throws<WasmTrapException>(() => Call("table-get", 3));
+    }
+
     /// <summary>The bytes of a memory move to an array when the host asks for them, in the middle of the code that uses the memory.</summary>
     [Theory]
     [InlineData(-1)]

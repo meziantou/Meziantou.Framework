@@ -60,27 +60,155 @@ internal static unsafe class JitOps
             throw Traps.NullReference();
     }
 
-    public static long RefEq(object? left, object? right) => RuntimeTypes.RefEquals(left, right) ? 1 : 0;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long RefEq(object? left, object? right) => ReferenceEquals(left, right) || RuntimeTypes.RefEquals(left, right) ? 1 : 0;
 
-    /// <summary>Whether a reference matches the type of a <c>br_on_cast</c> or a <c>br_on_cast_fail</c>.</summary>
-    public static bool Matches(object? reference, ref Instr ins, ManagedInstance instance) => RuntimeTypes.Matches(reference, (WasmHeapKind)(ins.Flags >> CastFlags.HeapShift), instance.GetHeapType(ins.I2), (ins.Flags & CastFlags.Nullable) != 0);
+    /// <summary>Whether a reference matches the type of a cast or of a test.</summary>
+    public static bool IsOfType(object? reference, int heap, DefinedType? type, bool nullable) => RuntimeTypes.Matches(reference, (WasmHeapKind)heap, type, nullable);
 
-    public static object? TableGet(ManagedTable table, long indexValue)
+    /// <summary><see cref="IsOfType"/> with a struct type: the type of the object is often the expected one.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsStructOfType(object? reference, DefinedType type, bool nullable)
     {
-        var index = table.Info.Is64 ? (ulong)indexValue : (uint)indexValue;
+        if (reference is GcStruct structure)
+            return ReferenceEquals(structure.DefinedType, type) || structure.DefinedType.IsSubtypeOf(type);
+
+        return reference is null && nullable;
+    }
+
+    /// <summary><see cref="IsOfType"/> with an array type.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsArrayOfType(object? reference, DefinedType type, bool nullable)
+    {
+        if (reference is GcArray array)
+            return ReferenceEquals(array.DefinedType, type) || array.DefinedType.IsSubtypeOf(type);
+
+        return reference is null && nullable;
+    }
+
+    public static Exception CastFailureTrap() => Traps.CastFailure();
+
+    public static object CreateI31(long value) => new WasmI31Reference((int)(value << 33 >> 33));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetI31Signed(object? reference) => ((WasmI31Reference?)reference ?? throw Traps.NullI31Reference()).Value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetI31Unsigned(object? reference) => GetI31Signed(reference) & 0x7FFF_FFFF;
+
+    /// <remarks>The compiler converts the index of a 32-bit table.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static object? TableGet(ManagedTable table, ulong index)
+    {
         if (index >= table.Size)
             throw Traps.OutOfBoundsTable();
 
         return table.Elements[(int)index];
     }
 
-    public static void TableSet(ManagedTable table, long indexValue, object? value)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void TableSet(ManagedTable table, ulong index, object? value)
     {
-        var index = table.Info.Is64 ? (ulong)indexValue : (uint)indexValue;
         if (index >= table.Size)
             throw Traps.OutOfBoundsTable();
 
         table.Elements[(int)index] = value;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // GC objects
+    // ------------------------------------------------------------------------------------------------------------
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ref Slot StructField(object? reference, int index) => ref ((GcStruct?)reference ?? throw Traps.NullStructureReference()).Fields[index];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static GcArray GetArray(object? reference) => (GcArray?)reference ?? throw Traps.NullArrayReference();
+
+    public static object CreateArray(DefinedType type, long length) => new GcArray(type, Machine.CheckArrayLength((uint)length));
+
+    public static object CreateArrayOfNumbers(DefinedType type, long length, long value)
+    {
+        var array = new GcArray(type, Machine.CheckArrayLength((uint)length));
+        array.Fill(0, array.Length, new Slot { A = value });
+        return array;
+    }
+
+    public static object CreateArrayOfReferences(DefinedType type, long length, object? value)
+    {
+        var array = new GcArray(type, Machine.CheckArrayLength((uint)length));
+        array.Fill(0, array.Length, new Slot { R = value });
+        return array;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetArrayLength(object? reference) => GetArray(reference).Length;
+
+    public static void CopyArray(object? destinationReference, long destinationOffset, object? sourceReference, long sourceOffset, long count)
+    {
+        var destination = GetArray(destinationReference);
+        var source = GetArray(sourceReference);
+        if ((ulong)(uint)destinationOffset + (uint)count > (ulong)destination.Length || (ulong)(uint)sourceOffset + (uint)count > (ulong)source.Length)
+            throw Traps.OutOfBoundsArray();
+
+        destination.CopyFrom(source, (int)sourceOffset, (int)destinationOffset, (int)count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ref T Element<T>(T[] elements, long index)
+    {
+        if ((uint)index >= (uint)elements.Length)
+            throw Traps.OutOfBoundsArray();
+
+        return ref elements[(uint)index];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetByteElement(object? array, long index) => Element(GetArray(array).Bytes, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetSByteElement(object? array, long index) => (sbyte)Element(GetArray(array).Bytes, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SetByteElement(object? array, long index, long value) => Element(GetArray(array).Bytes, index) = (byte)value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetUInt16Element(object? array, long index) => (ushort)Element(GetArray(array).Shorts, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetInt16Element(object? array, long index) => Element(GetArray(array).Shorts, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SetInt16Element(object? array, long index, long value) => Element(GetArray(array).Shorts, index) = (short)value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetInt32Element(object? array, long index) => Element(GetArray(array).Ints, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SetInt32Element(object? array, long index, long value) => Element(GetArray(array).Ints, index) = (int)value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long GetInt64Element(object? array, long index) => Element(GetArray(array).Longs, index);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SetInt64Element(object? array, long index, long value) => Element(GetArray(array).Longs, index) = value;
+
+    public static object? GetReferenceElement(object? array, long index)
+    {
+        var elements = GetArray(array).References;
+        if ((uint)index >= (uint)elements.Length)
+            throw Traps.OutOfBoundsArray();
+
+        return elements[(uint)index];
+    }
+
+    public static void SetReferenceElement(object? array, long index, object? value)
+    {
+        var elements = GetArray(array).References;
+        if ((uint)index >= (uint)elements.Length)
+            throw Traps.OutOfBoundsArray();
+
+        elements[(uint)index] = value;
     }
 
     // ------------------------------------------------------------------------------------------------------------

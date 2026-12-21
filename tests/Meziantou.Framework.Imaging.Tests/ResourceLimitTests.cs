@@ -81,6 +81,44 @@ public sealed class ResourceLimitTests
     }
 
     [Fact]
+    public void RepeatedWorkIsBoundedByThePixelsOfTheInput()
+    {
+        var tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => tracker.Work.Charge(1));
+        Assert.Equal(ImageResourceLimitKind.Unknown, exception.Kind);
+
+        tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.ChargeFrame(new Size(5, 2));
+        tracker.ChargeFrame(new Size(5, 2), isPoster: true);
+        tracker.ChargeHiddenPixels(7);
+        tracker.ChargeScannedFrame();
+        tracker.Work.AddAllowance(3);
+        var allowance = WorkBudget.MinimumAllowance + (27 * WorkBudget.UnitsPerPixel) + 3;
+        Assert.Equal(allowance, tracker.Work.Allowance);
+        tracker.Work.Charge(allowance);
+        Assert.Throws<ImageResourceLimitException>(() => tracker.Work.Charge(1));
+    }
+
+    [Fact]
+    public void RepeatedWorkIsSharedWithTheEmbeddedDatastreamsAndSaturates()
+    {
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        var embedded = context.ForEmbeddedDatastream();
+        embedded.Tracker.ChargeFrame(new Size(4, 4));
+        Assert.Equal((0, 1), (context.Tracker.Frames, embedded.Tracker.Frames));
+        Assert.Equal(WorkBudget.MinimumAllowance + (16 * WorkBudget.UnitsPerPixel), context.Tracker.Work.Allowance);
+
+        embedded.Tracker.Work.Charge(context.Tracker.Work.Allowance);
+        Assert.Throws<ImageResourceLimitException>(() => context.Tracker.Work.Charge(1));
+        Assert.Throws<ImageResourceLimitException>(() => context.Tracker.Work.Charge(long.MaxValue));
+        Assert.Equal(long.MaxValue, embedded.Tracker.Work.Used);
+
+        context.Tracker.Work.AddPixels(long.MaxValue);
+        Assert.Equal(long.MaxValue, context.Tracker.Work.Allowance);
+    }
+
+    [Fact]
     public void AllLimitsAcceptTheirMaximumAndRejectNonPositiveValues()
     {
         var limits = new ImageResourceLimits

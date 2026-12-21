@@ -11,12 +11,23 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class InputResourceTracker
 {
     public InputResourceTracker(ImageResourceLimits limits)
+        : this(limits, new WorkBudget())
+    {
+    }
+
+    /// <summary>Initializes a tracker that shares the work budget of another one: the tracker of a datastream embedded in an input, or of a worker.</summary>
+    public InputResourceTracker(ImageResourceLimits limits, WorkBudget work)
     {
         ArgumentNullException.ThrowIfNull(limits);
+        ArgumentNullException.ThrowIfNull(work);
         Limits = limits;
+        Work = work;
     }
 
     public ImageResourceLimits Limits { get; }
+
+    /// <summary>Gets the budget of the work the input repeats. The pixels charged to this tracker add to its allowance.</summary>
+    public WorkBudget Work { get; }
 
     /// <summary>Gets the number of frames (displayed frames and poster) charged so far.</summary>
     public int Frames { get; private set; }
@@ -48,6 +59,7 @@ internal sealed class InputResourceTracker
 
         Frames = (int)frames;
         TotalPixels = totalPixels;
+        Work.AddPixels(canvas.Area);
     }
 
     /// <summary>
@@ -75,6 +87,7 @@ internal sealed class InputResourceTracker
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         TotalPixels = Charge(TotalPixels, count, Limits.MaxTotalPixels, ImageResourceLimitKind.TotalPixels);
+        Work.AddPixels(count);
     }
 
     /// <summary>Charges encoded bytes before they are consumed.</summary>

@@ -1725,8 +1725,10 @@ public class ProcessWrapperTests
     public async Task ProcessPipe_WriterFailsToStart_TheReaderCompletes()
     {
         var pipe = new ProcessPipe();
+        // findstr exits with code 1 when its input is empty
         var downstream = CreatePassthroughCommand()
             .WithInputStream(pipe)
+            .WithValidation(ProcessValidationMode.None)
             .ExecuteBufferedAsync();
 
         await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(async () => await ProcessWrapper.Create("this-executable-does-not-exist-" + Guid.NewGuid().ToString("N"))
@@ -2094,8 +2096,10 @@ public class ProcessWrapperTests
     public async Task ExecuteAsync_InterceptorDisablesARedirection_ClosesTheProcessPipeTarget()
     {
         var pipe = new ProcessPipe();
+        // findstr exits with code 1 when its input is empty
         var reader = CreatePassthroughCommand()
             .WithInputStream(pipe)
+            .WithValidation(ProcessValidationMode.None)
             .ExecuteBufferedAsync();
 
         var writer = ProcessWrapper.Create("dummy")

@@ -221,6 +221,85 @@
   "html/canvas/element/canvas-host/2d.canvas.host.type.name.html": {
     "total": 1
   },
+  "html/canvas/element/color-type/2d.color.type.float16.clearRect.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.clip.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.createImageBitmap.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.drawImage.canvas.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.fillRect.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.globalAlpha.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.globalCompositeOperation.html": {
+    "total": 4,
+    "failures": {
+      "Compositing and blending keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Compositing and blending keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.gradient.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.imageData.defaultPixelFormat.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.imageData.float16.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.imageData.serialize.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.imageData.unorm8.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.path.fill.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.path.stroke.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.path2d.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.pattern.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.reset.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.resize.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.shadow.html": {
+    "total": 4,
+    "failures": {
+      "Shadows keep float16 precision in a display-p3 canvas": "FAIL",
+      "Shadows keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.strokeRect.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.text.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.toneMapping.extended.html": {
+    "total": 4
+  },
+  "html/canvas/element/color-type/2d.color.type.float16.transform.html": {
+    "total": 4
+  },
   "html/canvas/element/color-type/2d.color.type.u8p3.to.f16srgb.to.u8p3.html": {
     "total": 1
   },
@@ -638,6 +717,9 @@
   "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.incomplete.removedsrc.html": {
     "total": 1
   },
+  "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.multiple.decoded.html": {
+    "total": 1
+  },
   "html/canvas/element/drawing-images-to-the-canvas/2d.drawImage.negativedest.html": {
     "total": 1
   },
@@ -830,6 +912,21 @@
   "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.invalidtype.html": {
     "total": 1
   },
+  "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.lightdark.colorscheme.html": {
+    "total": 1,
+    "failures": {
+      "light-dark() picks the color matching the canvas color-scheme": "FAIL"
+    }
+  },
+  "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.lightdark.html": {
+    "total": 1
+  },
+  "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.lightdark.invalid.html": {
+    "total": 1,
+    "failures": {
+      "Malformed and context-dependent light-dark() is ignored by fillStyle/strokeStyle": "FAIL"
+    }
+  },
   "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.parse.css-color-4-hsl-1.html": {
     "total": 1
   },
@@ -936,6 +1033,9 @@
     "total": 1
   },
   "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.parse.current.stylesheet.html": {
+    "total": 1
+  },
+  "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.parse.current.systemcolor.html": {
     "total": 1
   },
   "html/canvas/element/fill-and-stroke-styles/2d.fillStyle.parse.hex3.html": {
@@ -1283,6 +1383,15 @@
   "html/canvas/element/fill-and-stroke-styles/2d.gradient.interpolate.zerosize.strokeText.html": {
     "total": 1
   },
+  "html/canvas/element/fill-and-stroke-styles/2d.gradient.lightdark.html": {
+    "total": 1
+  },
+  "html/canvas/element/fill-and-stroke-styles/2d.gradient.lightdark.invalid.html": {
+    "total": 1,
+    "failures": {
+      "Malformed light-dark() throws SyntaxError in addColorStop()": "FAIL"
+    }
+  },
   "html/canvas/element/fill-and-stroke-styles/2d.gradient.linear.nonfinite.html": {
     "total": 1
   },
@@ -1586,6 +1695,9 @@
   "html/canvas/element/fill-and-stroke-styles/2d.strokeStyle.gradient.arc.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/fill-and-stroke-styles/2d.strokeStyle.lightdark.html": {
+    "total": 1
+  },
   "html/canvas/element/fill-and-stroke-styles/2d.strokeStyle.parse.current.notcached.html": {
     "total": 1
   },
@@ -1676,14 +1788,48 @@
   "html/canvas/element/filters/2d.filter.value.html": {
     "total": 1
   },
-  "html/canvas/element/global-hdr-headroom/attribute.html": {
-    "total": 1
+  "html/canvas/element/global-linear-hdr-headroom/attribute.tentative.html": {
+    "total": 2,
+    "failures": {
+      "CanvasRenderingContext2D: globalLinearHDRHeadroom default, setter, and getter": "FAIL",
+      "OffscreenCanvasRenderingContext2D: globalLinearHDRHeadroom default, setter, and getter": "FAIL"
+    }
   },
-  "html/canvas/element/global-hdr-headroom/clli-mdcv-png.html": {
-    "total": 4
+  "html/canvas/element/global-linear-hdr-headroom/clli-mdcv-png.tentative.html": {
+    "total": 4,
+    "failures": {
+      "CLLI 100, MDCV 5000": "FAIL",
+      "CLLI 500": "FAIL",
+      "MDCV 5000": "FAIL",
+      "No CLLI or MDCV": "FAIL"
+    }
   },
-  "html/canvas/element/global-hdr-headroom/iso21496-1-jpg.html": {
-    "total": 5
+  "html/canvas/element/global-linear-hdr-headroom/drawing-state.tentative.html": {
+    "total": 5,
+    "failures": {
+      "CanvasRenderingContext2D: globalLinearHDRHeadroom is reset by reset()": "FAIL",
+      "CanvasRenderingContext2D: globalLinearHDRHeadroom is saved and restored": "FAIL",
+      "OffscreenCanvasRenderingContext2D: globalLinearHDRHeadroom is reset by reset()": "FAIL",
+      "OffscreenCanvasRenderingContext2D: globalLinearHDRHeadroom is saved and restored": "FAIL",
+      "save(), restore(), and reset() apply globalLinearHDRHeadroom when drawing": "FAIL"
+    }
+  },
+  "html/canvas/element/global-linear-hdr-headroom/iso21496-1-jpg.tentative.html": {
+    "total": 5,
+    "failures": {
+      "base Rec2100 HLG, use base primaries": "FAIL",
+      "base Rec2100 PQ, alternate has no profile, use alternate primaries": "FAIL",
+      "base Rec2100 PQ, use base primaries": "FAIL",
+      "base sRGB, alternate Rec2020, use alternate primaries": "FAIL",
+      "base sRGB, use base primaries": "FAIL"
+    }
+  },
+  "html/canvas/element/global-linear-hdr-headroom/put-image-data.tentative.html": {
+    "total": 2,
+    "failures": {
+      "CanvasRenderingContext2D: putImageData() ignores globalLinearHDRHeadroom": "FAIL",
+      "OffscreenCanvasRenderingContext2D: putImageData() ignores globalLinearHDRHeadroom": "FAIL"
+    }
   },
   "html/canvas/element/layers/2d.layer.anisotropic-blur.isotropic.tentative.html": {
     "reftest": "PASS"
@@ -2096,6 +2242,9 @@
   "html/canvas/element/manual/draw-element-image/broken-image.tentative.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/manual/draw-element-image/canvas-content-attribute-reflection.tentative.html": {
+    "total": 425
+  },
   "html/canvas/element/manual/draw-element-image/canvas-content-drawable-stacking-context.tentative.html": {
     "reftest": "PASS"
   },
@@ -2195,6 +2344,9 @@
   "html/canvas/element/manual/draw-element-image/css-filter-reference-on-div.tentative.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/manual/draw-element-image/css-mask-clip-no-clip.tentative.html": {
+    "reftest": "PASS"
+  },
   "html/canvas/element/manual/draw-element-image/css-mask-on-div.tentative.html": {
     "reftest": "PASS"
   },
@@ -2242,6 +2394,9 @@
   },
   "html/canvas/element/manual/draw-element-image/dialog-paints-in-top-layer.tentative.html": {
     "reftest": "PASS"
+  },
+  "html/canvas/element/manual/draw-element-image/display-contents-slot-reassignment-crash.html": {
+    "crashtest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/display-contents.tentative.html": {
     "total": 2
@@ -2616,6 +2771,9 @@
   "html/canvas/element/manual/draw-element-image/privacy/fragment-mask-svg-ignored.tentative.https.sub.html": {
     "total": 1
   },
+  "html/canvas/element/manual/draw-element-image/privacy/grammar-markers-ignored.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/canvas/element/manual/draw-element-image/privacy/html-images-cors-allowed.tentative.https.sub.html": {
     "total": 1
   },
@@ -2627,6 +2785,9 @@
   },
   "html/canvas/element/manual/draw-element-image/privacy/iframes-ignored.tentative.https.sub.html": {
     "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/nested-canvas-open-popover-ignored.tentative.https.sub.html": {
+    "total": 2
   },
   "html/canvas/element/manual/draw-element-image/privacy/nested-tainted-canvas-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2730,6 +2891,9 @@
   "html/canvas/element/manual/draw-element-image/privacy/shape-image-svg-ignored.tentative.https.sub.html": {
     "total": 1
   },
+  "html/canvas/element/manual/draw-element-image/privacy/spelling-markers-ignored.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/canvas/element/manual/draw-element-image/privacy/subframe-cross-origin-background-image.tentative.https.sub.html": {
     "total": 1
   },
@@ -2738,6 +2902,18 @@
   },
   "html/canvas/element/manual/draw-element-image/privacy/subframe-cross-origin-html-images.tentative.https.sub.html": {
     "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-clip-path-outside-subtree-ignored.tentative.https.sub.html": {
+    "total": 1,
+    "failures": {
+      "drawElementImage ignores SVG clipPaths outside the canvas subtree and filters inside clipPaths": "FAIL"
+    }
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-clip-path-slot-assigned.tentative.https.sub.html": {
+    "total": 1,
+    "failures": {
+      "drawElementImage ignores SVG clipPaths slotted outside the canvas subtree and filters inside clipPaths": "FAIL"
+    }
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-images-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2760,17 +2936,38 @@
       "drawElementImage does not use SVG markers outside the subtree": "FAIL"
     }
   },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-clip-path-nested-filter.tentative.https.sub.html": {
+    "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter-drawable-toggled.tentative.https.sub.html": {
+    "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter-feimage-href-changed.tentative.https.sub.html": {
+    "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter-outside-subtree-ignored.tentative.https.sub.html": {
+    "total": 1,
+    "failures": {
+      "drawElementImage does not use masks outside the canvas subtree, or cross-origin feImages in masks inside it": "FAIL"
+    }
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter-slot-assigned.tentative.https.sub.html": {
+    "total": 1,
+    "failures": {
+      "drawElementImage does not use cross-origin feImages inside masks slotted into and out of the canvas subtree": "FAIL"
+    }
+  },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter.tentative.https.sub.html": {
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-nested-filter.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feImages on nested filtered SVG content inside masks": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-on-svg-content-ignored.tentative.https.sub.html": {
     "total": 1
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-pattern-iframe-moved-out-of-canvas.tentative.html": {
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-visited.tentative.https.sub.html": {
     "total": 1
@@ -2810,6 +3007,9 @@
     "failures": {
       "drawElementImage does not use SVG resources from outside the subtree": "FAIL"
     }
+  },
+  "html/canvas/element/manual/draw-element-image/privacy/svg/svg-resources-in-canvas-referenced-outside.tentative.https.sub.html": {
+    "reftest": "FAIL"
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-use-chained-outside-subtree-images-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2883,6 +3083,9 @@
   "html/canvas/element/manual/draw-element-image/scale.tentative.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/manual/draw-element-image/scroll-marker-on-canvas.tentative.html": {
+    "reftest": "PASS"
+  },
   "html/canvas/element/manual/draw-element-image/scroller-crash.tentative.html": {
     "crashtest": "PASS"
   },
@@ -2907,6 +3110,22 @@
   "html/canvas/element/manual/draw-element-image/svg-rect.tentative.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/manual/draw-element-image/top-layer-canvas-transform.tentative.html": {
+    "total": 3
+  },
+  "html/canvas/element/manual/draw-element-image/top-layer-direct-child.tentative.html": {
+    "total": 9,
+    "failures": {
+      "<dialog> child through display: contents under canvas keeps fixed position in top layer": "FAIL",
+      "Always-block popover exit transition remains out-of-flow while overlay transitions": "FAIL",
+      "Direct <dialog> child in top layer under fixed size-container canvas keeps fixed position without crashing": "FAIL",
+      "Direct [popover] child in top layer under fixed size-container canvas keeps fixed position without crashing": "FAIL",
+      "Direct [popover] child under anchor-sized canvas keeps fixed position on anchor resize without crashing": "FAIL",
+      "Popover exit transition keeps fixed position while overlay transitions": "FAIL",
+      "Toggling top-layer state on display: contents canvas child updates descendants": "FAIL",
+      "Toggling top-layer state updates position between static and fixed": "FAIL"
+    }
+  },
   "html/canvas/element/manual/draw-element-image/top-layer-not-painted-in-canvas.tentative.html": {
     "reftest": "PASS"
   },
@@ -2923,6 +3142,12 @@
       "drawElementImage repaints video frames": "TIMEOUT"
     }
   },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/createpattern_svg_image_element_view_fragment.html": {
+    "reftest": "PASS"
+  },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/createpattern_svg_image_view_fragment.html": {
+    "reftest": "PASS"
+  },
   "html/canvas/element/manual/drawing-images-to-the-canvas/desynchronized-crossorigin-snapshot-isolation.html": {
     "total": 10
   },
@@ -2935,14 +3160,31 @@
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_crossorigin.sub.html": {
     "total": 4
   },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_css_image_value_view_fragment.html": {
+    "reftest": "PASS"
+  },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_html_image.html": {
     "total": 127
   },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_1.html": {
     "total": 1
   },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_element_view_fragment.html": {
+    "total": 2,
+    "failures": {
+      "link-parameters on the SVG <image>": "FAIL"
+    }
+  },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_nonuniform_scale.html": {
     "total": 6
+  },
+  "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_view_fragment.html": {
+    "total": 7,
+    "failures": {
+      "link-parameters on the <img>": "FAIL",
+      "param() in the fragment directive": "FAIL",
+      "svgView() followed by param() in the fragment directive": "FAIL"
+    }
   },
   "html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_svg_image_with_foreign_object_does_not_taint.html": {
     "total": 1
@@ -3170,7 +3412,7 @@
     }
   },
   "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation.html": {
-    "total": 7
+    "total": 8
   },
   "html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html": {
     "harness": "ERROR",
@@ -3221,6 +3463,12 @@
   },
   "html/canvas/element/manual/imagebitmap/createImageBitmap-svg-resize.html": {
     "reftest": "PASS"
+  },
+  "html/canvas/element/manual/imagebitmap/createImageBitmap-svg-view-fragment.html": {
+    "total": 5,
+    "failures": {
+      "link-parameters on the <img>": "FAIL"
+    }
   },
   "html/canvas/element/manual/imagebitmap/createImageBitmap-transfer.html": {
     "total": 12
@@ -3713,6 +3961,9 @@
   "html/canvas/element/path-objects/2d.path.fill.overlap.html": {
     "total": 1
   },
+  "html/canvas/element/path-objects/2d.path.fill.repeated.after.many.html": {
+    "total": 1
+  },
   "html/canvas/element/path-objects/2d.path.fill.winding.add.html": {
     "total": 1
   },
@@ -4182,6 +4433,9 @@
     "total": 1
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.createImageBitmap.srgb.rgba.unorm8.html": {
+    "total": 1
+  },
+  "html/canvas/element/pixel-manipulation/2d.imageData.createImageBitmap.svg.dataURI.html": {
     "total": 1
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.get.basic.html": {
@@ -4763,6 +5017,9 @@
   "html/canvas/element/text/2d.text.drawing.style.fontKerning.with.uppercase.html": {
     "total": 1
   },
+  "html/canvas/element/text/2d.text.drawing.style.fontStretch.change.font.tentative.html": {
+    "total": 1
+  },
   "html/canvas/element/text/2d.text.drawing.style.fontStretch.settings.html": {
     "total": 1
   },
@@ -4895,24 +5152,6 @@
   "html/canvas/element/text/2d.text.measure.emHeights.html": {
     "total": 1
   },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-align.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-baseline.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-drawing-styles-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-font-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-options.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.fillTextCluster-range.tentative.html": {
-    "total": 1
-  },
   "html/canvas/element/text/2d.text.measure.fontBoundingBox-reduced-ascent.html": {
     "total": 1
   },
@@ -4925,90 +5164,10 @@
   "html/canvas/element/text/2d.text.measure.fontBoundingBox.html": {
     "total": 1
   },
-  "html/canvas/element/text/2d.text.measure.getActualBoundingBox-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.getActualBoundingBox-full-text.tentative.html": {
-    "total": 4
-  },
-  "html/canvas/element/text/2d.text.measure.getActualBoundingBox.tentative.html": {
-    "total": 6
-  },
-  "html/canvas/element/text/2d.text.measure.index-from-offset-edge-cases.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.index-from-offset-edges.tentative.html": {
-    "total": 10
-  },
-  "html/canvas/element/text/2d.text.measure.index-from-offset.tentative.html": {
-    "total": 40,
-    "failures": {
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align center, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align center, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align end, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align end, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align left, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align left, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align right, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align right, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align start, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align start, 10px letter spacing and no-directional-override.": "FAIL"
-    }
-  },
   "html/canvas/element/text/2d.text.measure.lang.html": {
     "total": 1
   },
   "html/canvas/element/text/2d.text.measure.lang.inherit.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.selection-rects-baselines.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.selection-rects-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.selection-rects.tentative.html": {
-    "total": 24,
-    "failures": {
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align center, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align center, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align left, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align left, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align right, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align right, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align center, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align center, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align left, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align left, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align right, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align right, 10px letter spacing, and no-directional-override.": "FAIL"
-    }
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-align.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-baseline.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-drawing-styles-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-font-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-options.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.strokeTextCluster-range.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.text-clusters-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.text-clusters-position.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/element/text/2d.text.measure.text-clusters-split.tentative.html": {
     "total": 1
   },
   "html/canvas/element/text/2d.text.measure.width.basic.html": {
@@ -5657,6 +5816,170 @@
   },
   "html/canvas/offscreen/canvas-host/2d.canvas.host.type.name.worker.js": {
     "total": 1
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.clearRect.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.clearRect.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.clip.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.clip.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.createImageBitmap.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.createImageBitmap.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.drawImage.canvas.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.drawImage.canvas.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.fillRect.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.fillRect.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.globalAlpha.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.globalAlpha.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.globalCompositeOperation.html": {
+    "total": 4,
+    "failures": {
+      "Compositing and blending keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Compositing and blending keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.globalCompositeOperation.worker.js": {
+    "total": 4,
+    "failures": {
+      "Compositing and blending keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Compositing and blending keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.gradient.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.gradient.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.defaultPixelFormat.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.defaultPixelFormat.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.float16.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.float16.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.serialize.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.serialize.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.unorm8.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.imageData.unorm8.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path.fill.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path.fill.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path.stroke.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path.stroke.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path2d.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.path2d.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.pattern.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.pattern.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.reset.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.reset.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.resize.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.resize.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.shadow.html": {
+    "total": 4,
+    "failures": {
+      "Shadows keep float16 precision in a display-p3 canvas": "FAIL",
+      "Shadows keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.shadow.worker.js": {
+    "total": 4,
+    "failures": {
+      "Shadows keep float16 precision in a display-p3 canvas": "FAIL",
+      "Shadows keep float16 precision in a display-p3-linear canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb canvas": "FAIL",
+      "Shadows keep float16 precision in a srgb-linear canvas": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.strokeRect.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.strokeRect.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.text.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.text.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.toneMapping.extended.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.toneMapping.extended.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.transferToImageBitmap.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.transferToImageBitmap.worker.js": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.transform.html": {
+    "total": 4
+  },
+  "html/canvas/offscreen/color-type/2d.color.type.float16.transform.worker.js": {
+    "total": 4
   },
   "html/canvas/offscreen/color-type/2d.color.type.u8p3.to.f16srgb.to.u8p3.html": {
     "total": 1
@@ -6432,6 +6755,12 @@
   "html/canvas/offscreen/drawing-images-to-the-canvas/2d.drawImage.floatsource.worker.js": {
     "total": 1
   },
+  "html/canvas/offscreen/drawing-images-to-the-canvas/2d.drawImage.multiple.decoded.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/drawing-images-to-the-canvas/2d.drawImage.multiple.decoded.worker.js": {
+    "total": 1
+  },
   "html/canvas/offscreen/drawing-images-to-the-canvas/2d.drawImage.negativedest.html": {
     "total": 1
   },
@@ -6760,6 +7089,30 @@
     "total": 1
   },
   "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.invalidtype.worker.js": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.dependent.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.dependent.worker.js": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.invalid.html": {
+    "total": 1,
+    "failures": {
+      "Malformed and context-dependent light-dark() is ignored by fillStyle/strokeStyle": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.invalid.worker.js": {
+    "total": 1,
+    "failures": {
+      "Malformed and context-dependent light-dark() is ignored by fillStyle/strokeStyle": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.lightdark.worker.js": {
     "total": 1
   },
   "html/canvas/offscreen/fill-and-stroke-styles/2d.fillStyle.parse.css-color-4-hsl-1.html": {
@@ -7728,6 +8081,24 @@
   "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.interpolate.zerosize.strokeText.worker.js": {
     "total": 1
   },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.lightdark.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.lightdark.invalid.html": {
+    "total": 1,
+    "failures": {
+      "Malformed light-dark() throws SyntaxError in addColorStop()": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.lightdark.invalid.worker.js": {
+    "total": 1,
+    "failures": {
+      "Malformed light-dark() throws SyntaxError in addColorStop()": "FAIL"
+    }
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.lightdark.worker.js": {
+    "total": 1
+  },
   "html/canvas/offscreen/fill-and-stroke-styles/2d.gradient.linear.nonfinite.html": {
     "total": 1
   },
@@ -8191,6 +8562,12 @@
     "total": 1
   },
   "html/canvas/offscreen/fill-and-stroke-styles/2d.strokeStyle.default.worker.js": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.strokeStyle.lightdark.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/fill-and-stroke-styles/2d.strokeStyle.lightdark.worker.js": {
     "total": 1
   },
   "html/canvas/offscreen/fill-and-stroke-styles/2d.strokeStyle.relativecolor.html": {
@@ -9190,11 +9567,29 @@
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.w.html": {
     "total": 4
   },
+  "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html": {
+    "total": 22,
+    "failures": {
+      "OffscreenCanvas with a placeholder canvas element transferred to a cross-site iframe": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a data: URL iframe": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a dedicated worker created by a shared worker": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a same-origin popup opened with noopener": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a same-site iframe with Origin-Agent-Cluster: ?1": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a sandboxed iframe": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a service worker": "FAIL",
+      "OffscreenCanvas with a placeholder canvas element transferred to a shared worker": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a cross-site iframe": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a data: URL iframe": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a dedicated worker created by a shared worker": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a same-origin popup opened with noopener": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a same-site iframe with Origin-Agent-Cluster: ?1": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a sandboxed iframe": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a service worker": "FAIL",
+      "OffscreenCanvas without a placeholder canvas element transferred to a shared worker": "FAIL"
+    }
+  },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html": {
     "total": 5
-  },
-  "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.sw.https.window.js": {
-    "total": 1
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html": {
     "total": 6
@@ -9653,6 +10048,12 @@
     "total": 1
   },
   "html/canvas/offscreen/path-objects/2d.path.fill.overlap.worker.js": {
+    "total": 1
+  },
+  "html/canvas/offscreen/path-objects/2d.path.fill.repeated.after.many.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/path-objects/2d.path.fill.repeated.after.many.worker.js": {
     "total": 1
   },
   "html/canvas/offscreen/path-objects/2d.path.fill.winding.add.html": {
@@ -11662,6 +12063,12 @@
   "html/canvas/offscreen/text/2d.text.drawing.style.fontKerning.worker.js": {
     "total": 1
   },
+  "html/canvas/offscreen/text/2d.text.drawing.style.fontStretch.change.font.tentative.html": {
+    "total": 1
+  },
+  "html/canvas/offscreen/text/2d.text.drawing.style.fontStretch.change.font.tentative.worker.js": {
+    "total": 1
+  },
   "html/canvas/offscreen/text/2d.text.drawing.style.fontStretch.settings.html": {
     "total": 1
   },
@@ -11908,42 +12315,6 @@
   "html/canvas/offscreen/text/2d.text.measure.emHeights.worker.js": {
     "total": 1
   },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-align.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-align.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-baseline.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-baseline.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-drawing-styles-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-drawing-styles-change.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-font-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-font-change.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-options.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-options.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-range.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.fillTextCluster-range.tentative.worker.js": {
-    "total": 1
-  },
   "html/canvas/offscreen/text/2d.text.measure.fontBoundingBox-reduced-ascent.html": {
     "total": 1
   },
@@ -11968,51 +12339,6 @@
   "html/canvas/offscreen/text/2d.text.measure.fontBoundingBox.worker.js": {
     "total": 1
   },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox-exceptions.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox-full-text.tentative.html": {
-    "total": 4
-  },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox-full-text.tentative.worker.js": {
-    "total": 4
-  },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox.tentative.html": {
-    "total": 6
-  },
-  "html/canvas/offscreen/text/2d.text.measure.getActualBoundingBox.tentative.worker.js": {
-    "total": 6
-  },
-  "html/canvas/offscreen/text/2d.text.measure.index-from-offset-edge-cases.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.index-from-offset-edge-cases.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.index-from-offset-edges.tentative.html": {
-    "total": 10
-  },
-  "html/canvas/offscreen/text/2d.text.measure.index-from-offset-edges.tentative.worker.js": {
-    "total": 10
-  },
-  "html/canvas/offscreen/text/2d.text.measure.index-from-offset.tentative.html": {
-    "total": 40,
-    "failures": {
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align center, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align center, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align end, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align end, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align left, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align left, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align right, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align right, 10px letter spacing and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align start, 10px letter spacing and directional-override.": "FAIL",
-      "Check that TextMetrics::getIndexFromOffset() matches its DOM equivalent, where possible, with direction rtl, text align start, 10px letter spacing and no-directional-override.": "FAIL"
-    }
-  },
   "html/canvas/offscreen/text/2d.text.measure.lang.html": {
     "total": 1
   },
@@ -12020,89 +12346,6 @@
     "total": 1
   },
   "html/canvas/offscreen/text/2d.text.measure.lang.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.selection-rects-baselines.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.selection-rects-baselines.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.selection-rects-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.selection-rects-exceptions.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.selection-rects.tentative.html": {
-    "total": 24,
-    "failures": {
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align center, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align center, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align left, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align left, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align right, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction ltr, text align right, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align center, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align center, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align left, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align left, 10px letter spacing, and no-directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align right, 10px letter spacing, and directional-override.": "FAIL",
-      "Check that TextMetrics::getSelectionRects() matches its DOM equivalent, with direction rtl, text align right, 10px letter spacing, and no-directional-override.": "FAIL"
-    }
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-align.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-align.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-baseline.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-baseline.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-drawing-styles-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-drawing-styles-change.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-font-change.tentative.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-font-change.tentative.w.html": {
-    "reftest": "PASS"
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-options.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-options.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-range.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.strokeTextCluster-range.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-exceptions.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-exceptions.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-position.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-position.tentative.worker.js": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-split.tentative.html": {
-    "total": 1
-  },
-  "html/canvas/offscreen/text/2d.text.measure.text-clusters-split.tentative.worker.js": {
     "total": 1
   },
   "html/canvas/offscreen/text/2d.text.measure.width.basic.html": {

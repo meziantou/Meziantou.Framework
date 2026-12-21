@@ -32,11 +32,22 @@
     }
   },
   "file-system-access/opaque-origin.https.window.js": {
-    "total": 4,
+    "total": 15,
     "failures": {
       "navigator.storage.getDirectory() and showDirectoryPicker() must reject in a sandboxed iframe.": "FAIL",
       "navigator.storage.getDirectory() and showDirectoryPicker() must reject in a sandboxed opened window.": "FAIL",
-      "showDirectoryPicker() must be defined for data URI iframes.": "FAIL"
+      "showDirectoryPicker() must be defined for data URI iframes.": "FAIL",
+      "showDirectoryPicker() must reject with SecurityError in a data URI iframe even with transient user activation.": "FAIL",
+      "showDirectoryPicker() must reject with SecurityError in a sandboxed iframe even with transient user activation.": "FAIL",
+      "showDirectoryPicker() must reject with SecurityError in a sandboxed opened window even with transient user activation.": "FAIL",
+      "showOpenFilePicker() must be defined for data URI iframes.": "FAIL",
+      "showOpenFilePicker() must reject with SecurityError in a data URI iframe even with transient user activation.": "FAIL",
+      "showOpenFilePicker() must reject with SecurityError in a sandboxed iframe even with transient user activation.": "FAIL",
+      "showOpenFilePicker() must reject with SecurityError in a sandboxed opened window even with transient user activation.": "FAIL",
+      "showSaveFilePicker() must be defined for data URI iframes.": "FAIL",
+      "showSaveFilePicker() must reject with SecurityError in a data URI iframe even with transient user activation.": "FAIL",
+      "showSaveFilePicker() must reject with SecurityError in a sandboxed iframe even with transient user activation.": "FAIL",
+      "showSaveFilePicker() must reject with SecurityError in a sandboxed opened window even with transient user activation.": "FAIL"
     }
   },
   "file-system-access/sandboxed_FileSystemDirectoryHandle-move.https.any.js": {
@@ -45,10 +56,49 @@
   "file-system-access/sandboxed_FileSystemDirectoryHandle-move.https.any.js#dedicatedworker": {
     "total": 17
   },
-  "file-system-access/showPicker-errors.https.window.js": {
-    "total": 71,
+  "file-system-access/showDirectoryPicker.https.sub.html": {
+    "total": 3,
     "failures": {
+      "showDirectoryPicker() rejects with AbortError when dismissed.": "FAIL",
+      "showDirectoryPicker() selects a directory with readwrite mode.": "FAIL",
+      "showDirectoryPicker() selects a directory.": "FAIL"
+    }
+  },
+  "file-system-access/showOpenFilePicker.https.sub.html": {
+    "total": 4,
+    "failures": {
+      "showOpenFilePicker() accepts explicit options and types.": "FAIL",
+      "showOpenFilePicker() rejects with AbortError when dismissed.": "FAIL",
+      "showOpenFilePicker() selects a single file with default options.": "FAIL",
+      "showOpenFilePicker() selects multiple files when multiple is true.": "FAIL"
+    }
+  },
+  "file-system-access/showPicker-cross-origin.https.window.js": {
+    "total": 6,
+    "failures": {
+      "showDirectoryPicker() rejects with SecurityError in cross-site iframe with user activation.": "FAIL",
+      "showDirectoryPicker() rejects with SecurityError in same-site cross-origin iframe with user activation.": "FAIL",
+      "showOpenFilePicker() rejects with SecurityError in cross-site iframe with user activation.": "FAIL",
+      "showOpenFilePicker() rejects with SecurityError in same-site cross-origin iframe with user activation.": "FAIL",
+      "showSaveFilePicker() rejects with SecurityError in cross-site iframe with user activation.": "FAIL",
+      "showSaveFilePicker() rejects with SecurityError in same-site cross-origin iframe with user activation.": "FAIL"
+    }
+  },
+  "file-system-access/showPicker-errors.https.window.js": {
+    "total": 85,
+    "failures": {
+      "showDirectoryPicker: 32-character starting directory ID is valid.": "FAIL",
+      "showDirectoryPicker: Detached window without user activation rejects with SecurityError.": "FAIL",
       "showDirectoryPicker: Showing a picker requires user activation.": "FAIL",
+      "showDirectoryPicker: invalid permission mode.": "FAIL",
+      "showDirectoryPicker: starting directory ID cannot exceed 32 characters.": "FAIL",
+      "showDirectoryPicker: starting directory ID contains invalid characters.": "FAIL",
+      "showDirectoryPicker: starting directory can't be empty.": "FAIL",
+      "showDirectoryPicker: starting directory can't be null.": "FAIL",
+      "showDirectoryPicker: unknown well-known starting directory.": "FAIL",
+      "showOpenFilePicker: 16-character extension is valid.": "FAIL",
+      "showOpenFilePicker: 32-character starting directory ID is valid.": "FAIL",
+      "showOpenFilePicker: Detached window without user activation rejects with SecurityError.": "FAIL",
       "showOpenFilePicker: File picker requires at least one accepted type.": "FAIL",
       "showOpenFilePicker: MIME type can't be an empty string.": "FAIL",
       "showOpenFilePicker: MIME type can't have empty subtype.": "FAIL",
@@ -81,9 +131,12 @@
       "showOpenFilePicker: invalid extension \"txt\". extenstion does not start with \".\".": "FAIL",
       "showOpenFilePicker: starting directory ID cannot exceed 32 characters.": "FAIL",
       "showOpenFilePicker: starting directory ID contains invalid characters.": "FAIL",
-      "showOpenFilePicker: starting directory can\t be empty.": "FAIL",
-      "showOpenFilePicker: starting directory can\t be null.": "FAIL",
+      "showOpenFilePicker: starting directory can't be empty.": "FAIL",
+      "showOpenFilePicker: starting directory can't be null.": "FAIL",
       "showOpenFilePicker: unknown well-known starting directory.": "FAIL",
+      "showSaveFilePicker: 16-character extension is valid.": "FAIL",
+      "showSaveFilePicker: 32-character starting directory ID is valid.": "FAIL",
+      "showSaveFilePicker: Detached window without user activation rejects with SecurityError.": "FAIL",
       "showSaveFilePicker: File picker requires at least one accepted type.": "FAIL",
       "showSaveFilePicker: MIME type can't be an empty string.": "FAIL",
       "showSaveFilePicker: MIME type can't have empty subtype.": "FAIL",
@@ -116,9 +169,12 @@
       "showSaveFilePicker: invalid extension \"txt\". extenstion does not start with \".\".": "FAIL",
       "showSaveFilePicker: starting directory ID cannot exceed 32 characters.": "FAIL",
       "showSaveFilePicker: starting directory ID contains invalid characters.": "FAIL",
-      "showSaveFilePicker: starting directory can\t be empty.": "FAIL",
-      "showSaveFilePicker: starting directory can\t be null.": "FAIL",
+      "showSaveFilePicker: starting directory can't be empty.": "FAIL",
+      "showSaveFilePicker: starting directory can't be null.": "FAIL",
       "showSaveFilePicker: unknown well-known starting directory.": "FAIL"
     }
+  },
+  "file-system-access/showPicker-insecure-context.window.js": {
+    "total": 6
   }
 }

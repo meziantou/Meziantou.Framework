@@ -5,6 +5,18 @@
   "workers/SharedWorker-constructor.html": {
     "total": 7
   },
+  "workers/SharedWorker-creator-gone-broadcastchannel.https.window.js?extendedLifetime=false": {
+    "total": 2
+  },
+  "workers/SharedWorker-creator-gone-broadcastchannel.https.window.js?extendedLifetime=true": {
+    "total": 2
+  },
+  "workers/SharedWorker-creator-gone-storage.https.window.js?extendedLifetime=false": {
+    "total": 3
+  },
+  "workers/SharedWorker-creator-gone-storage.https.window.js?extendedLifetime=true": {
+    "total": 3
+  },
   "workers/SharedWorker-detach-frame-in-error-event.html": {
     "total": 1
   },
@@ -422,6 +434,18 @@
   "workers/dedicated-worker-in-data-url-context.window.js": {
     "total": 4
   },
+  "workers/dedicated-worker-in-shared-worker-inflight.https.window.js": {
+    "total": 5
+  },
+  "workers/dedicated-worker-in-shared-worker-messaging.https.window.js": {
+    "total": 6
+  },
+  "workers/dedicated-worker-in-shared-worker-tree-teardown.https.window.js": {
+    "total": 5
+  },
+  "workers/dedicated-worker-in-shared-worker.window.js": {
+    "total": 2
+  },
   "workers/dedicated-worker-parse-error-failure.html": {
     "total": 2
   },
@@ -725,6 +749,15 @@
   "workers/modules/dedicated-worker-import-referrer.html": {
     "total": 15
   },
+  "workers/modules/dedicated-worker-import-scripts.any.js": {
+    "total": 6
+  },
+  "workers/modules/dedicated-worker-import-scripts.any.js#dedicatedworker": {
+    "total": 6
+  },
+  "workers/modules/dedicated-worker-import-scripts.any.js#dedicatedworker-module": {
+    "total": 6
+  },
   "workers/modules/dedicated-worker-import.any.js": {
     "total": 9
   },
@@ -798,6 +831,9 @@
     "total": 1
   },
   "workers/opaque-origin.html": {
+    "total": 6
+  },
+  "workers/postMessage-ports.window.js": {
     "total": 6
   },
   "workers/postMessage_DataCloneErr.htm": {
@@ -936,7 +972,10 @@
     "total": 152
   },
   "workers/semantics/structured-clone/shared.html": {
-    "total": 152
+    "total": 152,
+    "failures": {
+      "OffscreenCanvas": "FAIL"
+    }
   },
   "workers/semantics/xhr/001.html": {
     "total": 1
@@ -958,6 +997,9 @@
   },
   "workers/shared-worker-from-blob-url.window.js": {
     "total": 4
+  },
+  "workers/shared-worker-identity.window.js": {
+    "total": 3
   },
   "workers/shared-worker-in-data-url-context.window.js": {
     "total": 2

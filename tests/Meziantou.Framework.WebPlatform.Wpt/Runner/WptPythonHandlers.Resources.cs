@@ -280,6 +280,42 @@ internal static partial class WptPythonHandlers
                 """;
         },
 
+        // referrer-policy/css-integration/resources/stylesheet.py: the css parameter as a style sheet, with the referrer-policy parameter as its Referrer-Policy header
+        ["/referrer-policy/css-integration/resources/stylesheet.py"] = (request, response, _) =>
+        {
+            response.Add("Content-Type", "text/css");
+            response.Add("Cache-Control", "no-store");
+            if (request.Get("referrer-policy") is { } referrerPolicy)
+            {
+                response.Add("Referrer-Policy", referrerPolicy);
+            }
+
+            response.Body = Encoding.Latin1.GetBytes(RequiredParameter(request, "css"));
+        },
+
+        // reporting/resources/redirect-secret.py: a redirect through the origins of the hops parameter to the target, whose query gets a secret that no report may disclose
+        ["/reporting/resources/redirect-secret.py"] = (request, response, _) =>
+        {
+            var target = RequiredParameter(request, "target");
+            var hops = (request.Get("hops") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            string location;
+            if (hops.Length > 0)
+            {
+                location = hops[0].TrimEnd('/') + request.Path + "?target=" + Uri.EscapeDataString(target) + (hops.Length > 1 ? "&hops=" + Uri.EscapeDataString(string.Join(',', hops[1..])) : "");
+            }
+            else
+            {
+                var fragmentIndex = target.IndexOf('#', StringComparison.Ordinal);
+                var (url, fragment) = fragmentIndex < 0 ? (target, "") : (target[..fragmentIndex], target[fragmentIndex..]);
+                var separator = !url.Contains('?', StringComparison.Ordinal) ? "?" : url.EndsWith("?", StringComparison.Ordinal) ? "" : "&";
+                location = url + separator + "secret=redirect-target-secret" + fragment;
+            }
+
+            response.Status = 302;
+            response.Set("Location", location);
+            response.Set("Cache-Control", "no-store");
+        },
+
         // A filter that makes a rectangle green, unless the referrer of the request contains no-referrer
         ["/referrer-policy/css-integration/svg/filter.py"] = (request, response, _) =>
         {

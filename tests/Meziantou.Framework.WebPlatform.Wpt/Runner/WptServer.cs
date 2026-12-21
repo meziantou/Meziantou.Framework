@@ -55,10 +55,14 @@ internal static partial class WptServer
     /// <summary>The subdomain of the configuration of wptserve that does not resolve (<c>not_subdomains</c>): its requests are network errors.</summary>
     private const string NotSubdomain = "nonexistent";
 
+    /// <summary>The port of the WebSocket server over HTTP/3, and of the HTTPS server of the pages of its tests.</summary>
+    public const int WebSocketHttp3Port = 11001;
+
     /// <summary>
     /// The ports of the servers. The <c>-local</c> and <c>-public</c> ports are the servers that wptserve runs for the tests of Local
     /// Network Access (the browsers treat them as the local and public address spaces): their port is chosen by wptserve
-    /// (<c>auto</c> in the configuration), and they serve the same files.
+    /// (<c>auto</c> in the configuration), and they serve the same files. The WebSocket server over HTTP/3 (<c>websocket-h3</c>, UDP)
+    /// and the HTTPS server that advertises it (<c>websocket-h3-https</c>, TCP) share their port, as in <c>tools/serve/serve.py</c>.
     /// </summary>
     private static readonly Dictionary<string, int[]> Ports = new(StringComparer.Ordinal)
     {
@@ -72,6 +76,8 @@ internal static partial class WptServer
         ["wss"] = [8889],
         ["h2"] = [9000],
         ["webtransport-h3"] = [11000],
+        ["websocket-h3"] = [WebSocketHttp3Port],
+        ["websocket-h3-https"] = [WebSocketHttp3Port],
     };
 
     /// <summary>The address space of the server of a URL: the one of its port (see <see cref="Ports"/>), the other servers listen on the loopback address.</summary>
@@ -92,7 +98,7 @@ internal static partial class WptServer
         && GetHostname(url) is var hostname
         && (hostname is Domain or AltDomain or "127.0.0.1" || hostname.EndsWith("." + Domain, StringComparison.Ordinal) || hostname.EndsWith("." + AltDomain, StringComparison.Ordinal))
         && !hostname.StartsWith(NotSubdomain + ".", StringComparison.Ordinal)
-        && (url.Port.Length == 0 || url.Port is var port && (url.Protocol == "http:" ? (int[])[.. Ports["http"], .. Ports["http-local"], .. Ports["http-public"]] : [.. Ports["https"], .. Ports["https-local"], .. Ports["https-public"], .. Ports["h2"]]).Any(p => p.ToString(CultureInfo.InvariantCulture) == port));
+        && (url.Port.Length == 0 || url.Port is var port && (url.Protocol == "http:" ? (int[])[.. Ports["http"], .. Ports["http-local"], .. Ports["http-public"]] : [.. Ports["https"], .. Ports["https-local"], .. Ports["https-public"], .. Ports["h2"], .. Ports["websocket-h3-https"]]).Any(p => p.ToString(CultureInfo.InvariantCulture) == port));
 
     /// <summary>
     /// Whether the host of a URL is the subdomain of the configuration of wptserve that does not resolve (<c>nonexistent</c>):
@@ -106,14 +112,14 @@ internal static partial class WptServer
 
     /// <summary>
     /// Whether a URL is served by the WebSocket server of wptserve: the hosts of <see cref="IsHost"/>, on the <c>ws</c> port for
-    /// the <c>http:</c> URLs and on the <c>wss</c> and <c>h2</c> ports for the <c>https:</c> URLs (the URL of the opening
-    /// handshake of a WebSocket has the <c>http</c> or <c>https</c> scheme).
+    /// the <c>http:</c> URLs and on the <c>wss</c>, <c>h2</c> and <c>websocket-h3</c> ports for the <c>https:</c> URLs (the URL
+    /// of the opening handshake of a WebSocket has the <c>http</c> or <c>https</c> scheme).
     /// </summary>
     public static bool IsWebSocketHost(Url url) => url.Protocol is "http:" or "https:"
         && GetHostname(url) is var hostname
         && (hostname is Domain or AltDomain || hostname.EndsWith("." + Domain, StringComparison.Ordinal) || hostname.EndsWith("." + AltDomain, StringComparison.Ordinal))
         && !hostname.StartsWith(NotSubdomain + ".", StringComparison.Ordinal)
-        && url.Port is var port && (url.Protocol == "http:" ? Ports["ws"] : [.. Ports["wss"], .. Ports["h2"]]).Any(p => p.ToString(CultureInfo.InvariantCulture) == port);
+        && url.Port is var port && (url.Protocol == "http:" ? Ports["ws"] : [.. Ports["wss"], .. Ports["h2"], .. Ports["websocket-h3"]]).Any(p => p.ToString(CultureInfo.InvariantCulture) == port);
 
     /// <summary>
     /// Whether a URL is served by the WebTransport server of wptserve (<c>tools/webtransport/h3</c>): the <c>https:</c> URLs of

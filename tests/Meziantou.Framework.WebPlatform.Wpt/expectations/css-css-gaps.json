@@ -872,6 +872,21 @@
   "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html": {
     "reftest": "PASS"
   },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-010.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-011.html": {
+    "reftest": "PASS"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-013.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-014.html": {
+    "reftest": "PASS"
+  },
   "css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html": {
     "reftest": "PASS"
   },

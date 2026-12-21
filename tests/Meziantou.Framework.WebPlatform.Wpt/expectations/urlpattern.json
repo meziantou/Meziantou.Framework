@@ -50,6 +50,9 @@
   "urlpattern/urlpattern-hasregexpgroups.any.js#sharedworker": {
     "total": 1
   },
+  "urlpattern/urlpattern-should-match-percent-encoded-username-and-password.html": {
+    "total": 3
+  },
   "urlpattern/urlpattern.any.js": {
     "total": 370
   },

@@ -123,6 +123,12 @@
   "web-animations/animation-model/side-effects-of-animations-current.html": {
     "reftest": "PASS"
   },
+  "web-animations/animation-model/side-effects-of-animations-fixedpos-cb-backdrop-filter.html": {
+    "reftest": "PASS"
+  },
+  "web-animations/animation-model/side-effects-of-animations-fixedpos-cb-filter.html": {
+    "reftest": "PASS"
+  },
   "web-animations/animation-model/side-effects-of-animations-in-effect.html": {
     "reftest": "PASS"
   },
@@ -133,6 +139,13 @@
     "total": 1,
     "failures": {
       "Animation triggers are handled before registered event listeners": "FAIL"
+    }
+  },
+  "web-animations/animation-trigger/event-trigger-constructor.tentative.html": {
+    "total": 2,
+    "failures": {
+      "EventTrigger rejects an omitted eventTarget": "FAIL",
+      "EventTrigger rejects an undefined eventTarget": "FAIL"
     }
   },
   "web-animations/animation-trigger/event-trigger-once.tentative.html": {
@@ -451,6 +464,12 @@
   "web-animations/interfaces/KeyframeEffect/iterationComposite.html": {
     "total": 1
   },
+  "web-animations/interfaces/KeyframeEffect/keyframe-offset-string-number.tentative.html": {
+    "total": 21,
+    "failures": {
+      "A keyframe sequence accepts the string offset 'calc(NaN)'": "FAIL"
+    }
+  },
   "web-animations/interfaces/KeyframeEffect/processing-a-keyframes-argument-001.html": {
     "total": 73
   },
@@ -539,6 +558,9 @@
   },
   "web-animations/responsive/fontWeight.html": {
     "total": 2
+  },
+  "web-animations/responsive/keyframe-effect-set-keyframes-rotated-clip.html": {
+    "reftest": "PASS"
   },
   "web-animations/responsive/lineHeight.html": {
     "total": 5
@@ -629,6 +651,9 @@
   },
   "web-animations/timing-model/animation-effects/phases-and-states.html": {
     "total": 11
+  },
+  "web-animations/timing-model/animation-effects/progress-at-end-of-multiple-iterations.html": {
+    "total": 12
   },
   "web-animations/timing-model/animation-effects/simple-iteration-progress.html": {
     "total": 49

@@ -56,6 +56,9 @@
   "fullscreen/api/document-fullscreen-keyboard-lock-change.window.js": {
     "total": 1
   },
+  "fullscreen/api/document-fullscreen-keyboard-lock-does-not-outlive-session.window.js": {
+    "total": 1
+  },
   "fullscreen/api/document-fullscreen-keyboard-lock-escape.window.js": {
     "total": 4
   },
@@ -108,6 +111,9 @@
     "total": 2
   },
   "fullscreen/api/element-request-fullscreen-and-move-to-iframe.html": {
+    "total": 1
+  },
+  "fullscreen/api/element-request-fullscreen-and-move-to-inactive-document-should-fail.html": {
     "total": 1
   },
   "fullscreen/api/element-request-fullscreen-and-move.html": {

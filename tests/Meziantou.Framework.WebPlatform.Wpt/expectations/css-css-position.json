@@ -56,6 +56,9 @@
   "css/css-position/containing-block-change-scrollframe.html": {
     "reftest": "PASS"
   },
+  "css/css-position/crashtests/abspos-move-removes-scrollbar.html": {
+    "crashtest": "PASS"
+  },
   "css/css-position/crashtests/content-visibility-abspos-continuations-crash.html": {
     "crashtest": "PASS"
   },
@@ -93,6 +96,12 @@
     "crashtest": "PASS"
   },
   "css/css-position/crashtests/position-absolute-crash-014.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-position/crashtests/position-fixed-in-activating-iframe-001.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-position/crashtests/position-fixed-in-activating-iframe-002.html": {
     "crashtest": "PASS"
   },
   "css/css-position/crashtests/scroll-tree-parent-construction.html": {
@@ -542,6 +551,12 @@
   "css/css-position/position-absolute-multicol-001.html": {
     "reftest": "PASS"
   },
+  "css/css-position/position-absolute-negative-sized-imcb-fit-content.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/position-absolute-negative-sized-imcb-static-position-opposite-direction.html": {
+    "reftest": "PASS"
+  },
   "css/css-position/position-absolute-padding-percentage.html": {
     "total": 2
   },
@@ -558,6 +573,9 @@
     "reftest": "PASS"
   },
   "css/css-position/position-absolute-replaced-with-display-table.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/position-absolute-root-element-dynamic-height.html": {
     "reftest": "PASS"
   },
   "css/css-position/position-absolute-root-element-flex.html": {
@@ -590,6 +608,15 @@
   "css/css-position/position-absolute-with-negative-sized-imcb.html": {
     "total": 30
   },
+  "css/css-position/position-change-after-display-change.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/position-change-after-width-change.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/position-change-in-nested-containing-blocks.html": {
+    "reftest": "PASS"
+  },
   "css/css-position/position-change.html": {
     "reftest": "PASS"
   },
@@ -609,6 +636,9 @@
     "reftest": "PASS"
   },
   "css/css-position/position-fixed-root-element-grid.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/position-fixed-scroll-nested-fixed-z-order.html": {
     "reftest": "PASS"
   },
   "css/css-position/position-fixed-scroll-nested-fixed.html": {
@@ -679,6 +709,9 @@
   },
   "css/css-position/position-relative-empty-inline.html": {
     "reftest": "PASS"
+  },
+  "css/css-position/position-relative-float-clearance-dynamic.html": {
+    "total": 1
   },
   "css/css-position/position-relative-root-percentage-top.html": {
     "reftest": "PASS"
@@ -932,10 +965,19 @@
   "css/css-position/sticky/position-sticky-escape-scroller-004.html": {
     "reftest": "PASS"
   },
+  "css/css-position/sticky/position-sticky-fixed-ancestor-001-print.html": {
+    "reftest": "FAIL"
+  },
   "css/css-position/sticky/position-sticky-fixed-ancestor-002.html": {
     "reftest": "PASS"
   },
   "css/css-position/sticky/position-sticky-fixed-ancestor-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/sticky/position-sticky-fixed-ancestor-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-position/sticky/position-sticky-fixed-ancestor-005.html": {
     "reftest": "PASS"
   },
   "css/css-position/sticky/position-sticky-fixed-ancestor-iframe.html": {
@@ -958,6 +1000,9 @@
   },
   "css/css-position/sticky/position-sticky-flexbox.html": {
     "reftest": "PASS"
+  },
+  "css/css-position/sticky/position-sticky-float-clearance-dynamic.html": {
+    "total": 4
   },
   "css/css-position/sticky/position-sticky-fractional-offset.html": {
     "reftest": "PASS"

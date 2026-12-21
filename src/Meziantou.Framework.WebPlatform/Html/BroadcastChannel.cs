@@ -166,10 +166,10 @@ public sealed class BroadcastChannel : EventTarget
     /// <summary>The channels of the browsing context group of the relevant global object (shared by its workers), or null.</summary>
     private List<BroadcastChannel>? GetChannels() => RelevantGlobal is { } global ? GetChannels(global) : null;
 
-    private static List<BroadcastChannel>? GetChannels(GlobalScope global) => global switch
+    internal static List<BroadcastChannel>? GetChannels(GlobalScope global) => global switch
     {
         Window window => window.BrowsingContext?.BroadcastChannels,
-        WorkerGlobalScope worker => worker.Agent.Owner is { } owner ? GetChannels(owner) : worker.Agent.GroupBrowsingContext?.BroadcastChannels,
+        WorkerGlobalScope worker => worker.Agent.BroadcastChannels,
         _ => null,
     };
 

@@ -331,6 +331,13 @@
   "service-workers/service-worker/clients-matchall.https.html": {
     "total": 1
   },
+  "service-workers/service-worker/clients-openwindow-invalid-url.https.window.js": {
+    "total": 5,
+    "failures": {
+      "openWindow() rejects with a TypeError for about:blank?foo#bar": "FAIL",
+      "openWindow() rejects with a TypeError for view-source://example.com": "FAIL"
+    }
+  },
   "service-workers/service-worker/controlled-dedicatedworker-postMessage.https.html": {
     "total": 4,
     "failures": {
@@ -699,6 +706,9 @@
   "service-workers/service-worker/navigation-redirect.https.html?default": {
     "total": 39
   },
+  "service-workers/service-worker/navigation-referrer.https.html": {
+    "total": 69
+  },
   "service-workers/service-worker/navigation-sets-cookie.https.html": {
     "total": 16
   },
@@ -800,6 +810,12 @@
   },
   "service-workers/service-worker/register-wait-forever-in-install-worker.https.html": {
     "total": 1
+  },
+  "service-workers/service-worker/registering-document-gone-broadcastchannel.https.window.js": {
+    "total": 1
+  },
+  "service-workers/service-worker/registering-document-gone-storage.https.window.js": {
+    "total": 3
   },
   "service-workers/service-worker/registration-basic.https.html": {
     "total": 3
@@ -952,6 +968,9 @@
   "service-workers/service-worker/static-router-no-fetch-handler.https.html": {
     "total": 3
   },
+  "service-workers/service-worker/static-router-race-network-and-fetch-handler-no-response.https.html": {
+    "total": 4
+  },
   "service-workers/service-worker/static-router-race-network-and-fetch-handler.https.html": {
     "total": 8
   },
@@ -960,6 +979,27 @@
   },
   "service-workers/service-worker/static-router-request-method.https.html": {
     "total": 4
+  },
+  "service-workers/service-worker/static-router-resource-timing.https.html": {
+    "total": 16,
+    "failures": {
+      "Cross-origin subresource with Timing-Allow-Origin exposes router source types": "FAIL",
+      "Cross-origin subresource without Timing-Allow-Origin does not expose router source types": "FAIL",
+      "Main resource fallback to the network when there is no cache entry and resource timing": "FAIL",
+      "Main resource load matched the rule with race-network-and-fetch-handler source, and the fetch handler response is faster than the server response": "FAIL",
+      "Main resource load matched the rule with race-network-and-fetch-handler source, and the server reseponse is faster than the fetch handler": "FAIL",
+      "Main resource load matched with the cache source and resource timing": "FAIL",
+      "Main resource load matched with the condition and resource timing": "FAIL",
+      "Main resource load not matched with the condition and resource timing": "FAIL",
+      "Main resource matched the rule with fetch-event source": "FAIL",
+      "Subresource load did not match with the cache and fallback to the network": "FAIL",
+      "Subresource load matched the rule fetch-event source": "FAIL",
+      "Subresource load matched the rule with race-network-and-fetch-handler source, and the fetch handler response is faster than the server response": "FAIL",
+      "Subresource load matched the rule with race-network-and-fetch-handler source, and the server reseponse is faster than the fetch handler": "FAIL",
+      "Subresource load matched with URLPattern condition": "FAIL",
+      "Subresource load matched with the cache source rule": "FAIL",
+      "Subresource load not matched with URLPattern condition": "FAIL"
+    }
   },
   "service-workers/service-worker/static-router-subresource.https.html": {
     "total": 18
@@ -993,9 +1033,6 @@
     "failures": {
       "FetchEvent fires for <a download> with destination \"\".": "FAIL"
     }
-  },
-  "service-workers/service-worker/tentative/static-router/static-router-resource-timing.https.html": {
-    "total": 16
   },
   "service-workers/service-worker/uncontrolled-page.https.html": {
     "total": 1
@@ -1059,10 +1096,7 @@
     "total": 1
   },
   "service-workers/service-worker/update-recovery.https.html": {
-    "total": 1,
-    "failures": {
-      "Recover from a bad service worker by updating after a failed navigation.": "FAIL"
-    }
+    "total": 1
   },
   "service-workers/service-worker/update-registration-with-type.https.html": {
     "total": 7

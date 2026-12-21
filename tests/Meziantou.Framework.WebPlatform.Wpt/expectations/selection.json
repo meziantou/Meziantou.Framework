@@ -65,14 +65,69 @@
   "selection/anonymous/setBaseAndExtent-start-or-end-in-anonymous-shadow-container.html": {
     "total": 11
   },
+  "selection/bidi/caret-around-contenteditable-false.tentative.html": {
+    "total": 20,
+    "failures": {
+      "Adjacent non-editable RTL inline span without spaces: ArrowLeft sweep": "FAIL",
+      "Adjacent non-editable RTL inline span without spaces: ArrowRight sweep": "FAIL",
+      "Adjacent non-editable RTL inline span without spaces: word ArrowLeft sweep": "FAIL",
+      "Embedded RTL in LTR before inline contenteditable=false: Left+Right reversible": "FAIL",
+      "RTL paragraph with inline contenteditable=false: ArrowLeft sweep": "FAIL",
+      "RTL paragraph with inline contenteditable=false: ArrowRight sweep": "FAIL",
+      "RTL paragraph with inline contenteditable=false: backward Shift+Arrow round-trip": "FAIL",
+      "RTL paragraph with inline contenteditable=false: forward Shift+Arrow round-trip": "FAIL"
+    }
+  },
+  "selection/bidi/caret-multiline-plaintext.tentative.html?blank-line": {
+    "total": 7
+  },
+  "selection/bidi/caret-multiline-plaintext.tentative.html?digit-line": {
+    "total": 4
+  },
+  "selection/bidi/caret-multiline-plaintext.tentative.html?opposite-script": {
+    "total": 7,
+    "failures": {
+      "Opposite-script plaintext paragraphs (abc / Hebrew / abc): Shift+word grow and shrink": "FAIL",
+      "Opposite-script plaintext paragraphs (abc / Hebrew / abc): word ArrowLeft sweep": "FAIL",
+      "Opposite-script plaintext paragraphs (abc / Hebrew / abc): word ArrowRight sweep": "FAIL"
+    }
+  },
+  "selection/bidi/caret-multiline-plaintext.tentative.html?same-line": {
+    "total": 5
+  },
   "selection/bidi/modify-extend-by-character.html": {
     "total": 28
+  },
+  "selection/bidi/modify-lineboundary-plaintext.tentative.html": {
+    "total": 8,
+    "failures": {
+      "Selection.modify(extend, left, lineboundary) uses resolved direction in LTR plaintext line inside dir=rtl": "FAIL",
+      "Selection.modify(extend, left, lineboundary) uses resolved direction in RTL plaintext line inside dir=ltr": "FAIL",
+      "Selection.modify(extend, right, lineboundary) uses resolved direction in LTR plaintext line inside dir=rtl": "FAIL",
+      "Selection.modify(extend, right, lineboundary) uses resolved direction in RTL plaintext line inside dir=ltr": "FAIL",
+      "Selection.modify(move, left, lineboundary) uses resolved direction in LTR plaintext line inside dir=rtl": "FAIL",
+      "Selection.modify(move, left, lineboundary) uses resolved direction in RTL plaintext line inside dir=ltr": "FAIL",
+      "Selection.modify(move, right, lineboundary) uses resolved direction in LTR plaintext line inside dir=rtl": "FAIL",
+      "Selection.modify(move, right, lineboundary) uses resolved direction in RTL plaintext line inside dir=ltr": "FAIL"
+    }
   },
   "selection/bidi/modify-move-by-character.html": {
     "total": 28
   },
   "selection/bidi/modify.tentative.html": {
     "total": 36
+  },
+  "selection/bidi/textarea-bidi-line-start.tentative.html": {
+    "total": 3
+  },
+  "selection/bidi/textarea-bidi-navigation.tentative.html": {
+    "total": 11,
+    "failures": {
+      "textarea dir=rtl unicode-bidi:plaintext blank line: plain ArrowLeft sweep": "FAIL",
+      "textarea dir=rtl unicode-bidi:plaintext blank line: plain ArrowRight sweep": "FAIL",
+      "textarea dir=rtl unicode-bidi:plaintext digit-only line: plain ArrowLeft sweep": "FAIL",
+      "textarea dir=rtl unicode-bidi:plaintext digit-only line: plain ArrowRight sweep": "FAIL"
+    }
   },
   "selection/canvas-click.html": {
     "total": 1
@@ -729,6 +784,12 @@
   },
   "selection/textcontrols/selectionchange.html": {
     "total": 60
+  },
+  "selection/toString-br.tentative.html": {
+    "total": 10,
+    "failures": {
+      "Selection.toString() ignores <br> when user-select is none or ancestor is inert": "FAIL"
+    }
   },
   "selection/toString-ff-bug-001.html": {
     "total": 1

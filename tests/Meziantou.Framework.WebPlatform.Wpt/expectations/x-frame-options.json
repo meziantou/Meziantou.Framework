@@ -14,6 +14,9 @@
   "x-frame-options/redirect.html": {
     "total": 1
   },
+  "x-frame-options/sameorigin-from-serviceworker.https.sub.html": {
+    "total": 7
+  },
   "x-frame-options/sameorigin.sub.html": {
     "total": 10
   }

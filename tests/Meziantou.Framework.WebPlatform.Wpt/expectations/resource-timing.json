@@ -5,6 +5,9 @@
   "resource-timing/SO-XO-SO-redirect-chain-tao.https.html": {
     "total": 4
   },
+  "resource-timing/TAO-fetch.any.js#dedicatedworker": {
+    "total": 4
+  },
   "resource-timing/TAO-match.html": {
     "total": 60
   },
@@ -260,6 +263,9 @@
   },
   "resource-timing/nextHopProtocol-is-tao-protected.https.html": {
     "total": 16
+  },
+  "resource-timing/no-entries-for-cached-image-of-cross-origin-css.html": {
+    "total": 2
   },
   "resource-timing/no-entries-for-cached-import-of-cross-origin-css.html": {
     "total": 3

@@ -197,7 +197,10 @@
   "css/css-view-transitions/far-away-capture.html": {
     "reftest": "PASS"
   },
-  "css/css-view-transitions/finished-promise-defers-cleanup.tentative.html": {
+  "css/css-view-transitions/finished-promise-defers-cleanup-after-timeout.tentative.html": {
+    "total": 1
+  },
+  "css/css-view-transitions/finished-promise-defers-cleanup.html": {
     "total": 1
   },
   "css/css-view-transitions/first-line-reparent-crash.html": {
@@ -477,6 +480,9 @@
     "reftest": "FAIL"
   },
   "css/css-view-transitions/navigation/hide-before-reveal.html": {
+    "total": 1
+  },
+  "css/css-view-transitions/navigation/inbound-transition-skipped-when-hidden.html": {
     "total": 1
   },
   "css/css-view-transitions/navigation/mismatched-snapshot-containing-block-size-skips.html": {
@@ -1157,6 +1163,9 @@
   "css/css-view-transitions/reset-state-after-scrolled-view-transition.html": {
     "reftest": "PASS"
   },
+  "css/css-view-transitions/retarget-pseudo-animation-after-skip-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-view-transitions/root-captured-as-different-tag.html": {
     "reftest": "PASS"
   },
@@ -1213,6 +1222,23 @@
     "failures": {
       "Scoped view transition with name auto on the scoped element": "FAIL"
     }
+  },
+  "css/css-view-transitions/scoped/auto-nesting-overflow-clip.html": {
+    "total": 11,
+    "failures": {
+      "UA rule sets view-transition-group: contain on non-root active scoped view transitions only": "FAIL",
+      "automatic overflow clip applies only to the scope element, not nested groups": "FAIL",
+      "clipping in old state alone still clips that axis": "FAIL",
+      "overflow-x: clip applies only overflow-x: clip to ::view-transition-group-children": "FAIL",
+      "overflow-y: clip applies only overflow-y: clip to ::view-transition-group-children": "FAIL",
+      "overflow: hidden applies overflow-x: clip and overflow-y: clip": "FAIL",
+      "paint containment applies overflow-x: clip and overflow-y: clip": "FAIL",
+      "per-axis clipping unions old and new states": "FAIL",
+      "per-axis clipping works with a custom view-transition-name on the scope": "FAIL"
+    }
+  },
+  "css/css-view-transitions/scoped/auto-nesting-per-axis-clip.html": {
+    "reftest": "FAIL"
   },
   "css/css-view-transitions/scoped/auto-nesting.html": {
     "reftest": "FAIL"
@@ -1272,6 +1298,9 @@
     "crashtest": "PASS"
   },
   "css/css-view-transitions/scoped/crashtests/mask-image.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-view-transitions/scoped/crashtests/move-scope-to-parent-document.html": {
     "crashtest": "PASS"
   },
   "css/css-view-transitions/scoped/crashtests/participating-scope.html": {
@@ -1417,10 +1446,21 @@
     "total": 4
   },
   "css/css-view-transitions/scoped/scope-during-transition-1.html": {
-    "total": 3
+    "harness": "ERROR",
+    "total": 3,
+    "failures": {
+      "view-transition-scope computed value remains none throughout a finished transition": "FAIL",
+      "view-transition-scope computed value remains none throughout an aborted transition": "FAIL"
+    }
   },
   "css/css-view-transitions/scoped/scope-during-transition-2.html": {
     "reftest": "PASS"
+  },
+  "css/css-view-transitions/scoped/scope-during-transition-capture.html": {
+    "total": 3,
+    "failures": {
+      "Active transition scopes outer capture regardless of view-transition-scope: none": "FAIL"
+    }
   },
   "css/css-view-transitions/scoped/scope-mathml-root.html": {
     "reftest": "FAIL"

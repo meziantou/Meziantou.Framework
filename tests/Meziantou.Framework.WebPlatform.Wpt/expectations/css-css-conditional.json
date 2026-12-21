@@ -323,6 +323,13 @@
   "css/css-conditional/container-queries/chrome-legacy-skip-recalc.html": {
     "reftest": "PASS"
   },
+  "css/css-conditional/container-queries/collapsed-text-minmax-abspos-relayout.html": {
+    "total": 2,
+    "failures": {
+      "Collapsed text after abspos during min/max pass does not skip abspos relayout": "FAIL",
+      "Leading collapsed text during min/max pass does not skip abspos relayout": "FAIL"
+    }
+  },
   "css/css-conditional/container-queries/column-spanner-in-container.html": {
     "total": 3
   },
@@ -546,6 +553,9 @@
   "css/css-conditional/container-queries/crashtests/chrome-bug-589815788-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-conditional/container-queries/crashtests/chrome-bug-591937781-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-conditional/container-queries/crashtests/chrome-custom-highlight-crash.html": {
     "crashtest": "PASS"
   },
@@ -643,6 +653,9 @@
     "crashtest": "PASS"
   },
   "css/css-conditional/container-queries/crashtests/pseudo-container-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-conditional/container-queries/crashtests/pseudo-element-disconnect-skipped-container-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-conditional/container-queries/crashtests/remove-dom-child-change-style.html": {

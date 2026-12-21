@@ -2,14 +2,52 @@
   "wai-aria/accessibility_properties_basic.tentative.html": {
     "total": 3
   },
+  "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html": {
+    "total": 20,
+    "failures": {
+      "aria-actions: a hint popover description includes the action": "FAIL",
+      "aria-actions: an aria-describedby description includes the action": "FAIL",
+      "aria-actions: an interestfor description includes the action": "FAIL",
+      "aria-actions: exclude an action behind a presentational wrapper": "FAIL",
+      "aria-actions: exclude an action behind an independently nameable wrapper": "FAIL",
+      "aria-actions: exclude an action behind one wrapper": "FAIL",
+      "aria-actions: exclude an action behind several wrappers": "FAIL",
+      "aria-actions: exclude an action inside a wrapping native label": "FAIL",
+      "aria-actions: exclude an action inside an aria-labelledby target": "FAIL",
+      "aria-actions: exclude an action inside an explicit native label": "FAIL",
+      "aria-actions: exclude an action inside an image input's hint naming target": "FAIL",
+      "aria-actions: exclude an action inside an interestfor naming target": "FAIL",
+      "aria-actions: exclude many referenced descendants without changing independent target names": "FAIL",
+      "aria-actions: preserve wrapper text surrounding an excluded action": "FAIL",
+      "aria-actions: querying the host does not change the action's own name": "FAIL",
+      "aria-actions: the current node's aria-actions do not replace the root node's IDREFs": "FAIL"
+    }
+  },
+  "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html": {
+    "total": 5,
+    "failures": {
+      "aria-actions: inserting a referenced descendant leaves the root node's name from content unchanged": "FAIL"
+    }
+  },
   "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html": {
-    "total": 1
+    "total": 5
   },
   "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html": {
-    "total": 1
+    "total": 7,
+    "failures": {
+      "aria-actions: exclude referenced child nodes and referenced descendants in one list": "FAIL"
+    }
+  },
+  "wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html": {
+    "total": 5,
+    "failures": {
+      "aria-actions: an IDREF cannot resolve into the host's shadow tree": "FAIL",
+      "aria-actions: exclude a referenced descendant assigned to a slot behind a shadow wrapper": "FAIL",
+      "aria-actions: exclude a referenced node assigned to a slot": "FAIL"
+    }
   },
   "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html": {
-    "total": 2
+    "total": 7
   },
   "wai-aria/aria-actions/idl-reflection.tentative.html": {
     "total": 20,

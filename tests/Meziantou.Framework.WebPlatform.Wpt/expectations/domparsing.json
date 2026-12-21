@@ -76,11 +76,66 @@
   "domparsing/createContextualFragment-xhtml.xhtml": {
     "total": 4
   },
+  "domparsing/createContextualFragment-xml-namespace-escaping.xhtml": {
+    "total": 28
+  },
   "domparsing/createContextualFragment.html": {
     "total": 35
   },
   "domparsing/domparser-spurious-attributes.html": {
     "total": 2
+  },
+  "domparsing/frameless-document-script-already-started.html": {
+    "total": 45
+  },
+  "domparsing/frameless-document-svg-script-already-started.tentative.html": {
+    "total": 66,
+    "failures": {
+      "DOMParser + cloneNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "DOMParser + cloneNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "DOMParser + cloneNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "DOMParser + cloneNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "DOMParser + cloneNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "DOMParser + cloneNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL",
+      "DOMParser + importNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "DOMParser + importNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "DOMParser + importNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "DOMParser + importNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "DOMParser + importNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "DOMParser + importNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + cloneNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "Document.parseHTMLUnsafe + importNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL",
+      "XHR + cloneNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "XHR + cloneNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "XHR + cloneNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "XHR + cloneNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "XHR + importNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "XHR + importNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "XHR + importNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "XHR + importNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + cloneNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: <svg><script> closed by </svg> stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: <svg><script> closed by breakout end tag </p> stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: <svg><script> closed by breakout start tag <p> stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: <svg><script> unclosed at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: unclosed <svg><script href> at EOF stays inert": "FAIL",
+      "createHTMLDocument + document.write + importNode: unclosed <svg><script xlink:href> at EOF stays inert": "FAIL"
+    }
   },
   "domparsing/html-insertion-methods-html-element.html": {
     "total": 26
@@ -214,11 +269,11 @@
   "domparsing/stream-html-reentrancy.html": {
     "total": 40,
     "failures": {
-      "streamAppendHTMLUnsafe: customized built-in <template for> upgrades at microtask checkpoint after patching": "FAIL",
+      "streamAppendHTMLUnsafe: customized built-in <template for> does not patch and upgrades at microtask checkpoint": "FAIL",
       "streamAppendHTMLUnsafe: customized built-in <template shadowrootmode> upgrades at microtask checkpoint after attaching shadow root": "FAIL",
-      "streamHTMLUnsafe: customized built-in <template for> upgrades at microtask checkpoint after patching": "FAIL",
+      "streamHTMLUnsafe: customized built-in <template for> does not patch and upgrades at microtask checkpoint": "FAIL",
       "streamHTMLUnsafe: customized built-in <template shadowrootmode> upgrades at microtask checkpoint after attaching shadow root": "FAIL",
-      "streamPrependHTMLUnsafe: customized built-in <template for> upgrades at microtask checkpoint after patching": "FAIL",
+      "streamPrependHTMLUnsafe: customized built-in <template for> does not patch and upgrades at microtask checkpoint": "FAIL",
       "streamPrependHTMLUnsafe: customized built-in <template shadowrootmode> upgrades at microtask checkpoint after attaching shadow root": "FAIL"
     }
   },

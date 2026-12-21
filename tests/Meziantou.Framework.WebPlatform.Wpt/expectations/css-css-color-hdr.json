@@ -15,5 +15,68 @@
       "e.style['dynamic-range-limit'] = \"dynamic-range-limit-mix(no-limit 0%, standard 0%)\" should not set the property value": "FAIL",
       "e.style['dynamic-range-limit'] = \"dynamic-range-limit-mix(no-limit 1%)\" should not set the property value": "FAIL"
     }
+  },
+  "css/css-color-hdr/parsing/color-computed-color-function.html": {
+    "total": 144
+  },
+  "css/css-color-hdr/parsing/color-invalid-color-function.html": {
+    "total": 44
+  },
+  "css/css-color-hdr/parsing/color-valid-color-function.html": {
+    "total": 102
+  },
+  "css/css-color-hdr/rec2100-hlg-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-hlg-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-hlg-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-hlg-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-hlg-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-hlg-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-linear-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-color-hdr/rec2100-pq-006.html": {
+    "reftest": "PASS"
   }
 }

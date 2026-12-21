@@ -218,6 +218,9 @@
   "css/css-shadow/host-functional-descendant-invalidation.html": {
     "total": 1
   },
+  "css/css-shadow/host-functional-subject-invalidation.html": {
+    "total": 9
+  },
   "css/css-shadow/host-has-001.tentative.html": {
     "reftest": "PASS"
   },
@@ -425,6 +428,9 @@
   "css/css-shadow/part/invalidation-part-pseudo.html": {
     "total": 1
   },
+  "css/css-shadow/part/many-nested-shadow-trees-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-shadow/part/multiple-parts.html": {
     "total": 3
   },
@@ -433,6 +439,12 @@
   },
   "css/css-shadow/part/part-after-combinator-invalidation.html": {
     "reftest": "PASS"
+  },
+  "css/css-shadow/part/part-details-content-before-invalidation.html": {
+    "total": 1
+  },
+  "css/css-shadow/part/part-details-content-invalidation.html": {
+    "total": 3
   },
   "css/css-shadow/part/part-mutation-pseudo.html": {
     "total": 1
@@ -474,6 +486,9 @@
     "total": 1
   },
   "css/css-shadow/part/simple.html": {
+    "total": 1
+  },
+  "css/css-shadow/part/slotted-and-part-invalidation.html": {
     "total": 1
   },
   "css/css-shadow/part/style-sharing.html": {
@@ -578,6 +593,15 @@
   "css/css-shadow/slot-non-html-display-value.html": {
     "total": 1
   },
+  "css/css-shadow/slotted-details-content-before.html": {
+    "reftest": "PASS"
+  },
+  "css/css-shadow/slotted-details-content-ruleset-invalidation.html": {
+    "total": 1
+  },
+  "css/css-shadow/slotted-details-content-slot-reassignment-invalidation.html": {
+    "total": 1
+  },
   "css/css-shadow/slotted-details-content.html": {
     "reftest": "PASS"
   },
@@ -631,6 +655,9 @@
   },
   "css/css-shadow/slotted-user-agent-part-invalidation.html": {
     "total": 1
+  },
+  "css/css-shadow/slotted-user-agent-part-many-slots-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-shadow/slotted-with-pseudo-element.html": {
     "reftest": "PASS"

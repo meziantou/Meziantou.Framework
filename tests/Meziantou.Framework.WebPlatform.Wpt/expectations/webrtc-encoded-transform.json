@@ -27,6 +27,18 @@
   "webrtc-encoded-transform/RTCRtpScriptTransform-write-rules.https.html": {
     "total": 10
   },
+  "webrtc-encoded-transform/RTCRtpScriptTransformer-generateKeyFrame.https.html": {
+    "total": 9,
+    "failures": {
+      "await generateKeyFrame, await generateKeyFrame should see an increase in count of keyframes": "FAIL",
+      "generateKeyFrame does not reject when the sender is negotiated inactive, and resumes succeeding when negotiated back to active": "FAIL",
+      "generateKeyFrame does not reject when the sender is stopped, even without negotiation": "FAIL",
+      "generateKeyFrame does not reject with a null track": "FAIL",
+      "generateKeyFrame does not throw for unset transforms": "FAIL",
+      "generateKeyFrame throws TypeError for invalid rid": "FAIL",
+      "generateKeyFrame() resolves with undefined for video sender, and throws for video receiver": "FAIL"
+    }
+  },
   "webrtc-encoded-transform/idlharness.https.window.js?exclude=.*SFrame.*": {
     "total": 53,
     "failures": {
@@ -111,7 +123,7 @@
     }
   },
   "webrtc-encoded-transform/script-transform-generateKeyFrame.https.html": {
-    "total": 10
+    "total": 9
   },
   "webrtc-encoded-transform/script-transform-sendKeyFrameRequest.https.html": {
     "total": 6

@@ -920,11 +920,7 @@
     "total": 36
   },
   "html/webappapis/scripting/processing-model-2/unhandled-promise-rejections/promise-resolution-order.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Promise rejection ordering": "TIMEOUT"
-    }
+    "total": 1
   },
   "html/webappapis/scripting/processing-model-2/window-onerror-event-throw-null.html": {
     "total": 1
@@ -1070,6 +1066,12 @@
     "total": 6
   },
   "html/webappapis/timers/arguments.html": {
+    "total": 2
+  },
+  "html/webappapis/timers/clear-due-timeout.any.js": {
+    "total": 2
+  },
+  "html/webappapis/timers/clear-due-timeout.any.js#dedicatedworker": {
     "total": 2
   },
   "html/webappapis/timers/clearinterval-from-callback.any.js": {

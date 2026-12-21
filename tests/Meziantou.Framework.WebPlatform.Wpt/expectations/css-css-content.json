@@ -56,6 +56,9 @@
   "css/css-content/element-replacement-gradient-details-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-content/element-replacement-gradient-on-img.html": {
+    "reftest": "PASS"
+  },
   "css/css-content/element-replacement-gradient-scale-root-crash.html": {
     "crashtest": "PASS"
   },
@@ -117,6 +120,15 @@
     "reftest": "PASS"
   },
   "css/css-content/pseudo-element-inline-box.html": {
+    "reftest": "PASS"
+  },
+  "css/css-content/pseudo-element-replaced-before-after.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-content/pseudo-element-replaced-checkmark.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-content/pseudo-element-replaced-dynamic.html": {
     "reftest": "PASS"
   },
   "css/css-content/quotes-001.html": {
@@ -222,6 +234,12 @@
     "reftest": "PASS"
   },
   "css/css-content/quotes-035.html": {
+    "reftest": "PASS"
+  },
+  "css/css-content/quotes-036.html": {
+    "reftest": "PASS"
+  },
+  "css/css-content/quotes-dynamic-remove.html": {
     "reftest": "PASS"
   },
   "css/css-content/quotes-first-letter-001.html": {

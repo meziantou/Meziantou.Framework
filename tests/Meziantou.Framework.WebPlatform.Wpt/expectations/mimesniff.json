@@ -6,7 +6,7 @@
     "total": 42
   },
   "mimesniff/mime-types/parsing.any.js": {
-    "total": 1904,
+    "total": 1900,
     "failures": {
       "\n\r\t x/x;x=x\n\r\t  (Blob/File)": "FAIL",
       " /x (Blob/File)": "FAIL",
@@ -126,7 +126,6 @@
       "x/x;(=x;bonus=x (Blob/File)": "FAIL",
       "x/x;)=x;bonus=x (Blob/File)": "FAIL",
       "x/x;,=x;bonus=x (Blob/File)": "FAIL",
-      "x/x;,=x;bonus=x (Request/Response)": "FAIL",
       "x/x;/=x;bonus=x (Blob/File)": "FAIL",
       "x/x;:=x;bonus=x (Blob/File)": "FAIL",
       "x/x;<=x;bonus=x (Blob/File)": "FAIL",
@@ -338,7 +337,6 @@
       "x/x;x=(;bonus=x (Blob/File)": "FAIL",
       "x/x;x=);bonus=x (Blob/File)": "FAIL",
       "x/x;x=,;bonus=x (Blob/File)": "FAIL",
-      "x/x;x=,;bonus=x (Request/Response)": "FAIL",
       "x/x;x=/;bonus=x (Blob/File)": "FAIL",
       "x/x;x=:;bonus=x (Blob/File)": "FAIL",
       "x/x;x=<;bonus=x (Blob/File)": "FAIL",
@@ -618,7 +616,7 @@
     }
   },
   "mimesniff/mime-types/parsing.any.js#dedicatedworker": {
-    "total": 1904,
+    "total": 1900,
     "failures": {
       "\n\r\t x/x;x=x\n\r\t  (Blob/File)": "FAIL",
       " /x (Blob/File)": "FAIL",
@@ -738,7 +736,6 @@
       "x/x;(=x;bonus=x (Blob/File)": "FAIL",
       "x/x;)=x;bonus=x (Blob/File)": "FAIL",
       "x/x;,=x;bonus=x (Blob/File)": "FAIL",
-      "x/x;,=x;bonus=x (Request/Response)": "FAIL",
       "x/x;/=x;bonus=x (Blob/File)": "FAIL",
       "x/x;:=x;bonus=x (Blob/File)": "FAIL",
       "x/x;<=x;bonus=x (Blob/File)": "FAIL",
@@ -950,7 +947,6 @@
       "x/x;x=(;bonus=x (Blob/File)": "FAIL",
       "x/x;x=);bonus=x (Blob/File)": "FAIL",
       "x/x;x=,;bonus=x (Blob/File)": "FAIL",
-      "x/x;x=,;bonus=x (Request/Response)": "FAIL",
       "x/x;x=/;bonus=x (Blob/File)": "FAIL",
       "x/x;x=:;bonus=x (Blob/File)": "FAIL",
       "x/x;x=<;bonus=x (Blob/File)": "FAIL",

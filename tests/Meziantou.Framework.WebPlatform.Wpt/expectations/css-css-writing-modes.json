@@ -1589,6 +1589,15 @@
   "css/css-writing-modes/crashtests/wm-body-propagation-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-writing-modes/crashtests/wm-propagation-body-inline-position-try-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-writing-modes/crashtests/wm-propagation-body-inline-size-container-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-writing-modes/crashtests/wm-propagation-body-inline-size-container-display-change-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-writing-modes/different-block-flow-dir-001.xht": {
     "reftest": "PASS"
   },
@@ -3788,6 +3797,9 @@
   "css/css-writing-modes/wm-propagation-body-dynamic-change-003.html": {
     "reftest": "PASS"
   },
+  "css/css-writing-modes/wm-propagation-body-inline-dynamic.html": {
+    "total": 1
+  },
   "css/css-writing-modes/wm-propagation-body-scroll-offset-htb-rtl.html": {
     "total": 3
   },
@@ -3805,6 +3817,12 @@
   },
   "css/css-writing-modes/writing-mode-horizontal-001r.html": {
     "reftest": "PASS"
+  },
+  "css/css-writing-modes/writing-mode-independent-formatting-context-dynamic-001.html": {
+    "total": 1
+  },
+  "css/css-writing-modes/writing-mode-independent-formatting-context-dynamic-002.html": {
+    "total": 1
   },
   "css/css-writing-modes/writing-mode-initial.html": {
     "reftest": "PASS"

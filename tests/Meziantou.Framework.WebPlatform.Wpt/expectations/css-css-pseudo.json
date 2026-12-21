@@ -92,6 +92,9 @@
   "css/css-pseudo/before-after-dynamic-custom-property-001.html": {
     "reftest": "PASS"
   },
+  "css/css-pseudo/before-after-marker-sheet-dynamic.html": {
+    "reftest": "PASS"
+  },
   "css/css-pseudo/before-as-flex-container.html": {
     "reftest": "PASS"
   },
@@ -122,6 +125,9 @@
   "css/css-pseudo/crashtests/first-letter-inherit-position.html": {
     "crashtest": "PASS"
   },
+  "css/css-pseudo/crashtests/first-letter-pseudo-content-change.html": {
+    "crashtest": "PASS"
+  },
   "css/css-pseudo/crashtests/first-line-marquee-crash.html": {
     "crashtest": "PASS"
   },
@@ -142,7 +148,11 @@
     "total": 1
   },
   "css/css-pseudo/events-on-pseudo-element-shadow-dom.html": {
-    "total": 6
+    "total": 8,
+    "failures": {
+      "event.pseudoTarget is preserved for slotted light-DOM element and cleared on redispatch": "FAIL",
+      "event.pseudoTarget stays null outside closed shadow DOM when originating element is detached or event is redispatched": "FAIL"
+    }
   },
   "css/css-pseudo/events-on-pseudo-element.tentative.html": {
     "harness": "TIMEOUT",
@@ -539,6 +549,9 @@
   "css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-inheritance.html": {
     "total": 6
   },
+  "css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-originating-color.html": {
+    "total": 36
+  },
   "css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-visited.html": {
     "total": 12
   },
@@ -867,6 +880,16 @@
   },
   "css/css-pseudo/marker-list-style-position.html": {
     "reftest": "PASS"
+  },
+  "css/css-pseudo/marker-not-matched-by-other-pseudo-selectors.html": {
+    "total": 5,
+    "failures": {
+      "::slotted() with :not(&) containing a pseudo-element does not match ::marker": "FAIL",
+      "Failed sub-match in :has(> &) with pseudo-element in parent rule does not match ::marker": "FAIL",
+      "Failed sub-match in :not(&) with pseudo-element in parent rule does not match ::marker": "FAIL",
+      "Failed sub-match in :nth-child(n of &, li) with pseudo-element in parent rule does not match ::marker": "FAIL",
+      "Failed sub-match in :nth-last-child(n of &, li) with pseudo-element in parent rule does not match ::marker": "FAIL"
+    }
   },
   "css/css-pseudo/marker-overflow-wrap.html": {
     "reftest": "FAIL"

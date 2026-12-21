@@ -1833,6 +1833,15 @@
       "XRFrame getViewerPose updates on the next frame for non-immersive sessions - webgl2": "FAIL"
     }
   },
+  "webxr/xrSession_requestAnimationFrame_time_origin.https.html": {
+    "total": 4,
+    "failures": {
+      "The time passed to the animation frame callbacks of an immersive session is relative to the time origin - webgl": "FAIL",
+      "The time passed to the animation frame callbacks of an immersive session is relative to the time origin - webgl2": "FAIL",
+      "The time passed to the animation frame callbacks of an inline session is relative to the time origin - webgl": "FAIL",
+      "The time passed to the animation frame callbacks of an inline session is relative to the time origin - webgl2": "FAIL"
+    }
+  },
   "webxr/xrSession_requestAnimationFrame_timestamp.https.html": {
     "total": 4,
     "failures": {
@@ -1937,10 +1946,10 @@
   "webxr/xrView_eyes.https.html": {
     "total": 4,
     "failures": {
-      "XRView.eye is correct for immersive sessions - webgl": "FAIL",
-      "XRView.eye is correct for immersive sessions - webgl2": "FAIL",
-      "XRView.eye is correct for non-immersive sessions - webgl": "FAIL",
-      "XRView.eye is correct for non-immersive sessions - webgl2": "FAIL"
+      "XRView.eye and XRView.index are correct for immersive sessions - webgl": "FAIL",
+      "XRView.eye and XRView.index are correct for immersive sessions - webgl2": "FAIL",
+      "XRView.eye and XRView.index are correct for non-immersive sessions - webgl": "FAIL",
+      "XRView.eye and XRView.index are correct for non-immersive sessions - webgl2": "FAIL"
     }
   },
   "webxr/xrView_match.https.html": {

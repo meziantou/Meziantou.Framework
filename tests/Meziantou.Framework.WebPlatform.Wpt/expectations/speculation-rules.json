@@ -52,7 +52,7 @@
     "total": 5
   },
   "speculation-rules/prefetch/cross-origin-cookies.https.html": {
-    "total": 1
+    "total": 3
   },
   "speculation-rules/prefetch/different-initiators-2.https.html": {
     "total": 1
@@ -213,7 +213,10 @@
     "total": 1
   },
   "speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html?include=afterResponse": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "PerformanceNavigationTiming data should show 'instantaneous' events completed beforehand": "FAIL"
+    }
   },
   "speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html?include=noPrefetch": {
     "total": 1
@@ -485,6 +488,9 @@
   "speculation-rules/prefetch/prefetch-single.https.html?from_protocol=https&to_protocol=https": {
     "total": 1
   },
+  "speculation-rules/prefetch/prefetch-status-wait.https.html": {
+    "total": 17
+  },
   "speculation-rules/prefetch/prefetch-status.https.html?status=200&should_prefetch=true": {
     "total": 1
   },
@@ -586,6 +592,9 @@
   },
   "speculation-rules/prefetch/same-origin-cookies.https.html?2-last": {
     "total": 1
+  },
+  "speculation-rules/prefetch/samesite-cookies-redirect.https.html": {
+    "total": 5
   },
   "speculation-rules/prefetch/sec-fetch-headers.https.html": {
     "total": 4
@@ -880,6 +889,9 @@
     "total": 1
   },
   "speculation-rules/prerender/fetch-intercepted-by-service-worker.https.html": {
+    "total": 1
+  },
+  "speculation-rules/prerender/headers-redirect.https.html": {
     "total": 1
   },
   "speculation-rules/prerender/headers.https.html": {

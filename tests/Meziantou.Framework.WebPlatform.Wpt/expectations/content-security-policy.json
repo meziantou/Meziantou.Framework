@@ -319,6 +319,13 @@
   "content-security-policy/form-action/form-action-src-redirect-blocked.sub.html": {
     "total": 1
   },
+  "content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html": {
+    "harness": "TIMEOUT",
+    "total": 7,
+    "failures": {
+      "A 'frame-ancestors' CSP directive allowing both 'self' and the cross-site parent on a service worker response allows nested A -> B -> A framing.": "TIMEOUT"
+    }
+  },
   "content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker.https.html": {
     "total": 1
   },
@@ -1795,6 +1802,27 @@
   "content-security-policy/reporting/report-frame-ancestors-no-parent-cookies.sub.html": {
     "total": 2
   },
+  "content-security-policy/reporting/report-frame-ancestors-no-referer.window.js": {
+    "total": 3,
+    "failures": {
+      "Cross-origin frame-ancestors violation report to embedded origin has no Referer header or referrer field": "FAIL",
+      "Cross-origin frame-ancestors violation report to embedder origin has no Referer header or referrer field": "FAIL",
+      "Same-origin frame-ancestors violation report has no Referer header or referrer field": "FAIL"
+    }
+  },
+  "content-security-policy/reporting/report-frame-ancestors-no-reporting-observer.html": {
+    "total": 2
+  },
+  "content-security-policy/reporting/report-frame-ancestors-no-resource-timing.html": {
+    "total": 3
+  },
+  "content-security-policy/reporting/report-frame-ancestors-no-service-worker.https.html": {
+    "total": 2,
+    "failures": {
+      "Enforced cross-origin frame-ancestors violation report bypasses embedding document service worker": "FAIL",
+      "Report-only cross-origin frame-ancestors violation report bypasses embedding document service worker": "FAIL"
+    }
+  },
   "content-security-policy/reporting/report-frame-ancestors-with-x-frame-options.sub.html": {
     "total": 1
   },
@@ -2442,15 +2470,19 @@
     "total": 1
   },
   "content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js?header": {
-    "total": 1,
+    "total": 8,
     "failures": {
-      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL"
+      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL",
+      "strict-dynamic-url should allow script inserted with createElement by an inline script allowed by its nonce": "FAIL",
+      "strict-dynamic-url should make 'unsafe-inline' be ignored for an inline script": "FAIL"
     }
   },
   "content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js?metatag": {
-    "total": 1,
+    "total": 8,
     "failures": {
-      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL"
+      "strict-dynamic-url should allow script dynamically inserted by an inline script allowed by its hash": "FAIL",
+      "strict-dynamic-url should allow script inserted with createElement by an inline script allowed by its nonce": "FAIL",
+      "strict-dynamic-url should make 'unsafe-inline' be ignored for an inline script": "FAIL"
     }
   },
   "content-security-policy/style-src-attr-elem/style-src-attr-allowed-src-blocked.html": {
@@ -2795,6 +2827,17 @@
       "url hashes should not allow script relative to a same-origin base URL by its absolute URL": "NOTRUN"
     }
   },
+  "content-security-policy/url-hashes/tentative/early-hints.h2.window.js": {
+    "harness": "TIMEOUT",
+    "total": 5,
+    "failures": {
+      "url hashes should allow script preloaded by Early Hints with a relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by Early Hints with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by Early Hints with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should not allow script preloaded by Early Hints by another URL string": "NOTRUN",
+      "url hashes should not allow script preloaded by Early Hints with a relative URL string by its absolute URL": "NOTRUN"
+    }
+  },
   "content-security-policy/url-hashes/tentative/header-and-meta.https.window.js": {
     "harness": "TIMEOUT",
     "total": 6,
@@ -2895,14 +2938,87 @@
       "url hashes should not allow dynamically inserted script transitively": "NOTRUN"
     }
   },
+  "content-security-policy/url-hashes/tentative/preload.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 9,
+    "failures": {
+      "url hashes should allow module script preloaded by <link rel=modulepreload> with a relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow module script preloaded by <link rel=modulepreload> with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by <link rel=preload> with a relative URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script preloaded by <link rel=preload> with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by a Link header with a relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by a Link header with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded with another URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script preloaded by a Link header by another URL string": "NOTRUN",
+      "url hashes should not allow script preloaded with another URL string by the URL string of the preload": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/preload.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "url hashes should allow module script preloaded by <link rel=modulepreload> with a relative URL string by its URL string": "NOTRUN",
+      "url hashes should allow module script preloaded by <link rel=modulepreload> with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded by <link rel=preload> with a relative URL string by its URL string": "TIMEOUT",
+      "url hashes should allow script preloaded by <link rel=preload> with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script preloaded with another URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script preloaded with another URL string by the URL string of the preload": "NOTRUN"
+    }
+  },
   "content-security-policy/url-hashes/tentative/report.https.window.js": {
     "harness": "TIMEOUT",
-    "total": 4,
+    "total": 8,
     "failures": {
       "violation report should contain the url hash of a script blocked in a dedicated worker": "NOTRUN",
       "violation report should contain the url hash of a script blocked in a document": "TIMEOUT",
       "violation report should contain the url hash of a script blocked in a service worker": "NOTRUN",
-      "violation report should contain the url hash of a script blocked in a shared worker": "NOTRUN"
+      "violation report should contain the url hash of a script blocked in a shared worker": "NOTRUN",
+      "violation report should contain the url hash of the URL string of a script blocked after a redirect": "NOTRUN",
+      "violation report should contain the url hash of the bare specifier of a blocked import": "NOTRUN",
+      "violation report should contain the url hash of the module specifier of a blocked import": "NOTRUN",
+      "violation report should contain the url hash of the relative URL string of a blocked script": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/source-expressions.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 15,
+    "failures": {
+      "an expression with a hash of the wrong length should be a url hash": "NOTRUN",
+      "an expression with an invalid character should not be a url hash": "NOTRUN",
+      "an expression with an unknown algorithm should not be a url hash": "NOTRUN",
+      "an expression with no hash should not be a url hash": "NOTRUN",
+      "hashes should allow an inline script by its content": "NOTRUN",
+      "hashes should not allow script by its URL string": "NOTRUN",
+      "url hashes should allow parser-inserted script despite 'strict-dynamic'": "NOTRUN",
+      "url hashes should allow script by its URL string in base64": "NOTRUN",
+      "url hashes should allow script by its URL string in base64url": "NOTRUN",
+      "url hashes should allow script by its URL string in uppercase": "NOTRUN",
+      "url hashes should allow script by its URL string with sha384": "TIMEOUT",
+      "url hashes should allow script by its URL string with sha512": "NOTRUN",
+      "url hashes should not allow an inline script by its content": "NOTRUN",
+      "url hashes should not allow script with a blob: URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script with a data: URL string by its URL string": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/source-expressions.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 15,
+    "failures": {
+      "an expression with a hash of the wrong length should be a url hash": "NOTRUN",
+      "an expression with an invalid character should not be a url hash": "NOTRUN",
+      "an expression with an unknown algorithm should not be a url hash": "NOTRUN",
+      "an expression with no hash should not be a url hash": "NOTRUN",
+      "hashes should allow an inline script by its content": "NOTRUN",
+      "hashes should not allow script by its URL string": "NOTRUN",
+      "url hashes should allow parser-inserted script despite 'strict-dynamic'": "NOTRUN",
+      "url hashes should allow script by its URL string in base64": "NOTRUN",
+      "url hashes should allow script by its URL string in base64url": "NOTRUN",
+      "url hashes should allow script by its URL string in uppercase": "NOTRUN",
+      "url hashes should allow script by its URL string with sha384": "TIMEOUT",
+      "url hashes should allow script by its URL string with sha512": "NOTRUN",
+      "url hashes should not allow an inline script by its content": "NOTRUN",
+      "url hashes should not allow script with a blob: URL string by its URL string": "NOTRUN",
+      "url hashes should not allow script with a data: URL string by its URL string": "NOTRUN"
     }
   },
   "content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js?header": {
@@ -3104,6 +3220,30 @@
       "worker-src should allow dedicated worker with an absolute URL string by its URL string": "NOTRUN",
       "worker-src should allow service worker with an absolute URL string by its URL string": "NOTRUN",
       "worker-src should allow shared worker with an absolute URL string by its URL string": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/worklets.https.window.js?header": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "url hashes should allow script imported by a worklet script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a worklet script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow worklet script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow worklet script with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should not allow script imported by a worklet script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow worklet script with a single-dot segment in its URL string by the URL string without it": "NOTRUN"
+    }
+  },
+  "content-security-policy/url-hashes/tentative/worklets.https.window.js?metatag": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "url hashes should allow script imported by a worklet script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow script imported by a worklet script with an absolute URL string by its URL string": "NOTRUN",
+      "url hashes should allow worklet script with a single-dot segment in its URL string by its URL string": "NOTRUN",
+      "url hashes should allow worklet script with an absolute URL string by its URL string": "TIMEOUT",
+      "url hashes should not allow script imported by a worklet script with a single-dot segment in its URL string by the URL string without it": "NOTRUN",
+      "url hashes should not allow worklet script with a single-dot segment in its URL string by the URL string without it": "NOTRUN"
     }
   },
   "content-security-policy/wasm-unsafe-eval/default-src-blocks-wasm-streaming.any.js": {

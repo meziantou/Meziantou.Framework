@@ -11,6 +11,40 @@ internal static partial class WptPythonHandlers
 
     private static readonly Dictionary<string, Handler> SpeculationRulesHandlers = new(StringComparer.Ordinal)
     {
+        // record-headers-and-redirect.py: records the speculation headers of the request, then redirects to the location; the retrieve parameter returns them
+        [PrerenderResources + "record-headers-and-redirect.py"] = (request, response, stash) =>
+        {
+            var key = RequiredParameter(request, "key");
+            if (request.Has("retrieve"))
+            {
+                if (stash.TakeValue(key, request.Path) is string recordedHeaders)
+                {
+                    response.Add("Content-Type", "application/json");
+                    response.Content = recordedHeaders;
+                }
+                else
+                {
+                    response.Status = 204;
+                }
+
+                return;
+            }
+
+            var headers = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var name in (ReadOnlySpan<string>)["sec-purpose", "sec-speculation-tags", "purpose"])
+            {
+                if (request.Header(name) is { } value)
+                {
+                    headers[name] = value;
+                }
+            }
+
+            stash.Put(key, System.Text.Json.JsonSerializer.Serialize(headers), request.Path);
+            response.Status = 302;
+            response.Set("Location", RequiredParameter(request, "location"));
+            response.Set("Cache-Control", "no-cache, no-store, must-revalidate");
+        },
+
         // prefetch.py: counts the prefetch requests of a UUID (JSON); a request that is not a prefetch reads and resets the count
         [PrefetchResources + "prefetch.py"] = (request, response, stash) =>
         {

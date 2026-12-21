@@ -73,7 +73,7 @@
     "total": 3
   },
   "css/css-typed-om/stylevalue-normalization/normalize-numeric.tentative.html": {
-    "total": 6
+    "total": 7
   },
   "css/css-typed-om/stylevalue-normalization/normalize-tokens.tentative.html": {
     "total": 16
@@ -321,8 +321,14 @@
   "css/css-typed-om/stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html": {
     "total": 34
   },
+  "css/css-typed-om/stylevalue-subclasses/numeric-objects/numeric-type-match-exponent.html": {
+    "total": 8
+  },
   "css/css-typed-om/stylevalue-subclasses/numeric-objects/parse.tentative.html": {
     "total": 23
+  },
+  "css/css-typed-om/stylevalue-subclasses/numeric-objects/to-incompatible-relative-units.html": {
+    "total": 8
   },
   "css/css-typed-om/stylevalue-subclasses/numeric-objects/to.tentative.any.js": {
     "total": 19
@@ -467,6 +473,9 @@
   },
   "css/css-typed-om/the-stylepropertymap/inline/iterable.tentative.html": {
     "total": 5
+  },
+  "css/css-typed-om/the-stylepropertymap/inline/set-append-unrepresentable-value.html": {
+    "total": 9
   },
   "css/css-typed-om/the-stylepropertymap/inline/set-shorthand.html": {
     "total": 4

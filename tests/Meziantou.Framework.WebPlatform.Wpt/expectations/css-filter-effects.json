@@ -551,10 +551,16 @@
   "css/filter-effects/feDropShadow-negative-deviation.svg": {
     "reftest": "PASS"
   },
+  "css/filter-effects/feGaussianBlur-edgeMode-duplicate.svg": {
+    "reftest": "PASS"
+  },
   "css/filter-effects/feGaussianBlur-negative-deviation.svg": {
     "reftest": "PASS"
   },
   "css/filter-effects/feGaussianBlur-stdDeviation-axis-zero.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feImage-external.html": {
     "reftest": "PASS"
   },
   "css/filter-effects/feImage-orientation.tentative.html": {
@@ -658,6 +664,51 @@
   },
   "css/filter-effects/felighting-no-light-source-style-update-crash.html": {
     "crashtest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-alpha-max-component.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-lighting-color-black.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-specularconstant-clamped.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-specularconstant-near-zero.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-specularconstant-zero.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/fespecularlighting-white-highlight-opaque.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-clamped-boundary.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-clamped.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-differs.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-fraction-toward-zero.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-initial-value.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-negative.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-truncate-negative.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-truncate-positive.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/feturbulence-seed-zero.html": {
+    "reftest": "PASS"
   },
   "css/filter-effects/filter-3d-child-behind-eye-plane.html": {
     "reftest": "PASS"
@@ -887,7 +938,7 @@
   "css/filter-effects/filter-url-cross-origin-iframe-006.tentative.sub.html": {
     "reftest": "FAIL"
   },
-  "css/filter-effects/filter-url-cross-origin-iframe-007.tentative.sub.html": {
+  "css/filter-effects/filter-url-cross-origin-iframe-007.tentative.html": {
     "reftest": "FAIL"
   },
   "css/filter-effects/filter-url-cross-origin-iframe-008.tentative.sub.html": {
@@ -1040,6 +1091,22 @@
   "css/filter-effects/parsing/filter-computed.html": {
     "total": 128
   },
+  "css/filter-effects/parsing/filter-function-invalid.html": {
+    "total": 28,
+    "failures": {
+      "e.style['background-image'] = \"filter('image.png', blur(3px))\" should not set the property value": "FAIL",
+      "e.style['background-image'] = \"filter(\\\"\\\", blur(3px))\" should not set the property value": "FAIL",
+      "e.style['background-image'] = \"filter(\\\"image.png\\\", blur(3px))\" should not set the property value": "FAIL"
+    }
+  },
+  "css/filter-effects/parsing/filter-function-valid.html": {
+    "total": 27,
+    "failures": {
+      "e.style['background-image'] = \"filter(url(\\\"image.png\\\"), blur(0))\" should set the property value": "FAIL",
+      "e.style['background-image'] = \"filter(url(\\\"image.png\\\"), drop-shadow(1px 2px 3px red))\" should set the property value": "FAIL",
+      "e.style['background-image'] = \"filter(url(\\\"image.png\\\"), hue-rotate(0))\" should set the property value": "FAIL"
+    }
+  },
   "css/filter-effects/parsing/filter-parsing-invalid.html": {
     "total": 91
   },
@@ -1072,6 +1139,36 @@
   },
   "css/filter-effects/parsing/lighting-color-parsing-valid.html": {
     "total": 5
+  },
+  "css/filter-effects/reference-filter-geometry-001.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/reference-filter-geometry-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/reference-filter-geometry-003.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/reference-filter-geometry-004.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/reference-filter-geometry-005.html": {
+    "reftest": "FAIL"
+  },
+  "css/filter-effects/reference-filter-geometry-006.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/reference-filter-geometry-007.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/reference-filter-geometry-008.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/reference-filter-geometry-009.html": {
+    "reftest": "PASS"
+  },
+  "css/filter-effects/reference-filter-geometry-010.html": {
+    "reftest": "PASS"
   },
   "css/filter-effects/reference-filter-update-on-attribute-change-001.html": {
     "reftest": "PASS"

@@ -468,6 +468,14 @@
   "infrastructure/testdriver/bidi/bluetooth/simulate_service.https.html": {
     "total": 1
   },
+  "infrastructure/testdriver/bidi/browser/set_file_dialog_behavior.sub.https.html": {
+    "total": 3,
+    "failures": {
+      "Accept the file dialog": "FAIL",
+      "Dismiss the file dialog": "FAIL",
+      "Reset the file dialog behavior": "FAIL"
+    }
+  },
   "infrastructure/testdriver/bidi/browsing_context/set_viewport.https.html": {
     "total": 2
   },

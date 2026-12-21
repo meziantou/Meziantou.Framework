@@ -50,6 +50,15 @@
   "IndexedDB/blob-delete-objectstore-db.any.js#dedicatedworker": {
     "total": 1
   },
+  "IndexedDB/blob-slice-put.any.js": {
+    "total": 2
+  },
+  "IndexedDB/blob-slice-put.any.js#dedicatedworker": {
+    "total": 2
+  },
+  "IndexedDB/blob-slice-put.any.js#sharedworker": {
+    "total": 2
+  },
   "IndexedDB/blob-valid-after-abort.any.js": {
     "total": 1
   },
@@ -189,13 +198,13 @@
     "total": 1
   },
   "IndexedDB/historical.any.js": {
-    "total": 15
+    "total": 21
   },
   "IndexedDB/historical.any.js#dedicatedworker": {
-    "total": 15
+    "total": 21
   },
   "IndexedDB/historical.any.js#sharedworker": {
-    "total": 15
+    "total": 21
   },
   "IndexedDB/idb-binary-key-detached.any.js": {
     "total": 2
@@ -627,6 +636,15 @@
     "total": 1
   },
   "IndexedDB/idbfactory-deleteDatabase-request-success.any.js#sharedworker": {
+    "total": 1
+  },
+  "IndexedDB/idbfactory-inherited-origin.window.js?urlType=blank": {
+    "total": 1
+  },
+  "IndexedDB/idbfactory-inherited-origin.window.js?urlType=origin": {
+    "total": 1
+  },
+  "IndexedDB/idbfactory-inherited-origin.window.js?urlType=srcdoc": {
     "total": 1
   },
   "IndexedDB/idbfactory-open-error-properties.any.js": {
@@ -1601,6 +1619,15 @@
   "IndexedDB/request-event-ordering-large-values.any.js#sharedworker": {
     "total": 1
   },
+  "IndexedDB/request-event-ordering-reads.any.js": {
+    "total": 1
+  },
+  "IndexedDB/request-event-ordering-reads.any.js#dedicatedworker": {
+    "total": 1
+  },
+  "IndexedDB/request-event-ordering-reads.any.js#sharedworker": {
+    "total": 1
+  },
   "IndexedDB/request-event-ordering-small-values.any.js": {
     "total": 1
   },
@@ -1882,13 +1909,13 @@
     }
   },
   "IndexedDB/value.any.js": {
-    "total": 8
+    "total": 9
   },
   "IndexedDB/value.any.js#dedicatedworker": {
-    "total": 8
+    "total": 9
   },
   "IndexedDB/value.any.js#sharedworker": {
-    "total": 8
+    "total": 9
   },
   "IndexedDB/value_recursive.any.js": {
     "total": 3

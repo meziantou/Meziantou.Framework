@@ -113,6 +113,9 @@
   "webmessaging/broadcastchannel/blobs.html": {
     "total": 2
   },
+  "webmessaging/broadcastchannel/cross-origin-redirect.window.js": {
+    "total": 2
+  },
   "webmessaging/broadcastchannel/cross-origin.html": {
     "total": 1
   },
@@ -121,6 +124,15 @@
   },
   "webmessaging/broadcastchannel/detached-iframe.html": {
     "total": 6
+  },
+  "webmessaging/broadcastchannel/inherited-origin.window.js?urlType=blank": {
+    "total": 2
+  },
+  "webmessaging/broadcastchannel/inherited-origin.window.js?urlType=origin": {
+    "total": 2
+  },
+  "webmessaging/broadcastchannel/inherited-origin.window.js?urlType=srcdoc": {
+    "total": 2
   },
   "webmessaging/broadcastchannel/interface.any.js": {
     "total": 13

@@ -11,6 +11,18 @@
   "container-timing/tentative/containertiming-attribute-removed.html": {
     "total": 2
   },
+  "container-timing/tentative/containertiming-body-background-image.html": {
+    "total": 1
+  },
+  "container-timing/tentative/containertiming-body-canvas-background-image-ignored.html": {
+    "total": 1,
+    "failures": {
+      "A body background painted by the canvas is not observed.": "FAIL"
+    }
+  },
+  "container-timing/tentative/containertiming-body-pseudo-background-image.html": {
+    "total": 1
+  },
   "container-timing/tentative/containertiming-body-with-child-img.html": {
     "total": 1
   },
@@ -58,6 +70,12 @@
   },
   "container-timing/tentative/containertiming-observe-no-paint.html": {
     "total": 1
+  },
+  "container-timing/tentative/containertiming-render-time.html": {
+    "total": 1,
+    "failures": {
+      "PerformanceContainerTiming exposes renderTime via PaintTimingMixin and serializes it in toJSON()": "FAIL"
+    }
   },
   "container-timing/tentative/containertiming-root-moved-with-movebefore.html": {
     "total": 1

@@ -26,6 +26,9 @@
   "css/css-break/abspos-in-opacity-003.html": {
     "reftest": "PASS"
   },
+  "css/css-break/abspos-in-opacity-dynamic.html": {
+    "reftest": "PASS"
+  },
   "css/css-break/abspos-inside-relpos-inside-monolithic.html": {
     "reftest": "PASS"
   },
@@ -353,6 +356,9 @@
   "css/css-break/br-clear-all.html": {
     "reftest": "PASS"
   },
+  "css/css-break/break-after-empty-block-after-margin-001.html": {
+    "reftest": "FAIL"
+  },
   "css/css-break/break-after-in-parallel-flow-crash.html": {
     "crashtest": "PASS"
   },
@@ -459,6 +465,12 @@
     "reftest": "PASS"
   },
   "css/css-break/break-inside-avoid-multicol-iframe-crash-print.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/break-inside-avoid-trailing-empty-block-001.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-break/break-inside-avoid-trailing-empty-block-002.html": {
     "reftest": "PASS"
   },
   "css/css-break/break-nested-float-in-table-001-print.html": {
@@ -1985,6 +1997,21 @@
   "css/css-break/grid/grid-item-skipped-fragmentainer.html": {
     "reftest": "PASS"
   },
+  "css/css-break/grid/grid-lanes/box-decoration-break-clone-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/box-decoration-break-clone-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-break/grid/grid-lanes/box-decoration-break-clone-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/box-decoration-break-clone-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/box-decoration-break-clone-005.html": {
+    "reftest": "PASS"
+  },
   "css/css-break/grid/grid-lanes/column-break-after-propagation-001.html": {
     "reftest": "PASS"
   },
@@ -2062,6 +2089,12 @@
   },
   "css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html": {
     "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/column-fragmented-baselines-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-break/grid/grid-lanes/column-fragmented-baselines-004.html": {
+    "reftest": "FAIL"
   },
   "css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html": {
     "reftest": "PASS"
@@ -2354,6 +2387,12 @@
   "css/css-break/grid/grid-lanes/row-breaks-018.html": {
     "total": 2
   },
+  "css/css-break/grid/grid-lanes/row-breaks-019.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/row-breaks-020.html": {
+    "reftest": "PASS"
+  },
   "css/css-break/grid/grid-lanes/row-early-breaks-001.html": {
     "reftest": "PASS"
   },
@@ -2527,6 +2566,15 @@
   },
   "css/css-break/grid/grid-lanes/row-single-lane-fragmentation-010.html": {
     "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/row-subgrid-fragmentation-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/row-subgrid-fragmentation-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-break/grid/grid-lanes/row-subgrid-fragmentation-003.html": {
+    "reftest": "FAIL"
   },
   "css/css-break/grid/grid-large-end-border-crash.html": {
     "crashtest": "PASS"
@@ -3665,6 +3713,15 @@
   "css/css-break/table/repeated-section/special-elements-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-break/table/repeated-section/svg-dynamic-opacity.tentative.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/table/repeated-section/svg-foreign-object-relayout-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-break/table/repeated-section/svg-foreign-object-starts-repeating-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-break/table/repeated-section/tall-monolithic-after-repeated-header.tentative.html": {
     "reftest": "PASS"
   },
@@ -3995,6 +4052,12 @@
   "css/css-break/trailing-child-margin-003.html": {
     "reftest": "PASS"
   },
+  "css/css-break/trailing-margin-before-empty-block-001-print.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/trailing-margin-before-empty-block-002-print.html": {
+    "reftest": "PASS"
+  },
   "css/css-break/transform-000.html": {
     "reftest": "PASS"
   },
@@ -4087,6 +4150,9 @@
   },
   "css/css-break/underflow-from-next-page-print.html": {
     "reftest": "FAIL"
+  },
+  "css/css-break/webkit-box-decoration-break-clone-inline-001.html": {
+    "reftest": "PASS"
   },
   "css/css-break/wide-line-after-floats-crash.html": {
     "crashtest": "PASS"

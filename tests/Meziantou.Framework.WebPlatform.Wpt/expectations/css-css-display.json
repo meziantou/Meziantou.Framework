@@ -35,6 +35,9 @@
   "css/css-display/display-contents-before-after-003.html": {
     "reftest": "PASS"
   },
+  "css/css-display/display-contents-before-oof-float-recalc-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-display/display-contents-block-001.html": {
     "reftest": "PASS"
   },
@@ -206,6 +209,12 @@
   "css/css-display/display-contents-slot-attach-whitespace.html": {
     "reftest": "PASS"
   },
+  "css/css-display/display-contents-slot-reassignment.html": {
+    "total": 2,
+    "failures": {
+      "Re-slotting display:contents and display:inline between block and ruby updates child inlinification": "FAIL"
+    }
+  },
   "css/css-display/display-contents-state-change-001.html": {
     "reftest": "PASS"
   },
@@ -337,6 +346,47 @@
   },
   "css/css-display/display-table-cell-on-button.html": {
     "reftest": "PASS"
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-computed.html": {
+    "total": 2
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-inheritance.html": {
+    "total": 2
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-invalid.html": {
+    "total": 9
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-none-computation.html": {
+    "total": 24,
+    "failures": {
+      "Changing the specified display does not override display-visibility: none": "FAIL",
+      "Dynamically toggling display-visibility restores the specified display": "FAIL",
+      "Removing a rule that sets display-visibility: none restores display": "FAIL",
+      "display-visibility: none applies to elements that default to display: inline": "FAIL",
+      "display-visibility: none computes display: block to none": "FAIL",
+      "display-visibility: none computes display: contents to none": "FAIL",
+      "display-visibility: none computes display: flex to none": "FAIL",
+      "display-visibility: none computes display: flow-root to none": "FAIL",
+      "display-visibility: none computes display: grid to none": "FAIL",
+      "display-visibility: none computes display: inline to none": "FAIL",
+      "display-visibility: none computes display: inline-block to none": "FAIL",
+      "display-visibility: none computes display: inline-flex to none": "FAIL",
+      "display-visibility: none computes display: inline-grid to none": "FAIL",
+      "display-visibility: none computes display: inline-table to none": "FAIL",
+      "display-visibility: none computes display: list-item to none": "FAIL",
+      "display-visibility: none computes display: table to none": "FAIL",
+      "display-visibility: none computes display: table-cell to none": "FAIL",
+      "display-visibility: none generates no boxes": "FAIL",
+      "display-visibility: none is not inherited by children": "FAIL",
+      "display-visibility: none wins over blockification from float/position": "FAIL",
+      "display-visibility: none wins over display: block !important": "FAIL"
+    }
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-none-rendering.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-display/display-visibility/tentative/display-visibility-valid.html": {
+    "total": 8
   },
   "css/css-display/display-with-float-dynamic.html": {
     "total": 1

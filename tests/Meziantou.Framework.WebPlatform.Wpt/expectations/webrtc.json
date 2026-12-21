@@ -152,6 +152,14 @@
       "TCP non-relay candidate without tcptype fails to parse": "FAIL"
     }
   },
+  "webrtc/RTCIceCandidatePair.https.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "getSelectedCandidatePair() returns null in \"new\" and \"closed\" states": "FAIL",
+      "selectedcandidatepairchange invalidates and replaces the cached RTCIceCandidatePair": "TIMEOUT"
+    }
+  },
   "webrtc/RTCIceConnectionState-candidate-pair.https.html": {
     "total": 1
   },
@@ -666,7 +674,7 @@
     "total": 2
   },
   "webrtc/RTCRtpSender-replaceTrack.https.html": {
-    "total": 11
+    "total": 12
   },
   "webrtc/RTCRtpSender-setParameters.html?interop-2026": {
     "total": 1

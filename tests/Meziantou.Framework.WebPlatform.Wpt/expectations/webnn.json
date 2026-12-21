@@ -2318,6 +2318,24 @@
       "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
     }
   },
+  "webnn/conformance_tests/subgraphs/decoder_layer.https.any.js?cpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/subgraphs/decoder_layer.https.any.js?gpu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
+  "webnn/conformance_tests/subgraphs/decoder_layer.https.any.js?npu": {
+    "total": 1,
+    "failures": {
+      "assert_implements(navigator.ml, 'missing navigator.ml')": "FAIL"
+    }
+  },
   "webnn/conformance_tests/tan.https.any.js?cpu": {
     "total": 1,
     "failures": {
@@ -7108,12 +7126,14 @@
     }
   },
   "webnn/validation_tests/pooling.https.any.js?cpu": {
-    "total": 57,
+    "total": 67,
     "failures": {
       "Test pool2d with default options.": "FAIL",
+      "Test pool2d with dilations equal to input dimensions.": "FAIL",
       "Test pool2d with explicit outputSizes ignored outputShapeRounding": "FAIL",
       "Test pool2d with layout=\"nchw\".": "FAIL",
       "Test pool2d with layout=\"nhwc\".": "FAIL",
+      "Test pool2d with padding larger than windowDimensions but smaller than effective window.": "FAIL",
       "Test pool2d with padding.": "FAIL",
       "Test pool2d with strides and asymmetric padding.": "FAIL",
       "Test pool2d with strides and padding.": "FAIL",
@@ -7128,6 +7148,12 @@
       "Throw if a stride is larger than the padded input height.": "FAIL",
       "Throw if a stride is larger than the padded input width.": "FAIL",
       "Throw if any window dimension is lesser than 1.": "FAIL",
+      "Throw if beginning height padding is equal to the effective window height.": "FAIL",
+      "Throw if beginning width padding is equal to the effective window width.": "FAIL",
+      "Throw if dilation height is larger than input height.": "FAIL",
+      "Throw if dilation width is larger than input width.": "FAIL",
+      "Throw if ending height padding is larger than the effective window height.": "FAIL",
+      "Throw if ending width padding is equal to the dilated effective window width.": "FAIL",
       "Throw if one dilation value is smaller than 1.": "FAIL",
       "Throw if one stride value is smaller than 1.": "FAIL",
       "Throw if outputSizes[0] is not greater than 0.": "FAIL",
@@ -7139,6 +7165,8 @@
       "Throw if the input height is too small to fill the pool window height.": "FAIL",
       "Throw if the input is not a 4-D tensor.": "FAIL",
       "Throw if the input width is too small to fill the pool window width.": "FAIL",
+      "Throw if the last pooling window along height lies entirely in padding with outputShapeRounding=\"ceil\".": "FAIL",
+      "Throw if the last pooling window along width lies entirely in padding with explicit outputSizes.": "FAIL",
       "Throw if the length of dilations is not 2.": "FAIL",
       "Throw if the length of output sizes is not 2.": "FAIL",
       "Throw if the length of padding is not 4.": "FAIL",
@@ -7170,12 +7198,14 @@
     }
   },
   "webnn/validation_tests/pooling.https.any.js?gpu": {
-    "total": 57,
+    "total": 67,
     "failures": {
       "Test pool2d with default options.": "FAIL",
+      "Test pool2d with dilations equal to input dimensions.": "FAIL",
       "Test pool2d with explicit outputSizes ignored outputShapeRounding": "FAIL",
       "Test pool2d with layout=\"nchw\".": "FAIL",
       "Test pool2d with layout=\"nhwc\".": "FAIL",
+      "Test pool2d with padding larger than windowDimensions but smaller than effective window.": "FAIL",
       "Test pool2d with padding.": "FAIL",
       "Test pool2d with strides and asymmetric padding.": "FAIL",
       "Test pool2d with strides and padding.": "FAIL",
@@ -7190,6 +7220,12 @@
       "Throw if a stride is larger than the padded input height.": "FAIL",
       "Throw if a stride is larger than the padded input width.": "FAIL",
       "Throw if any window dimension is lesser than 1.": "FAIL",
+      "Throw if beginning height padding is equal to the effective window height.": "FAIL",
+      "Throw if beginning width padding is equal to the effective window width.": "FAIL",
+      "Throw if dilation height is larger than input height.": "FAIL",
+      "Throw if dilation width is larger than input width.": "FAIL",
+      "Throw if ending height padding is larger than the effective window height.": "FAIL",
+      "Throw if ending width padding is equal to the dilated effective window width.": "FAIL",
       "Throw if one dilation value is smaller than 1.": "FAIL",
       "Throw if one stride value is smaller than 1.": "FAIL",
       "Throw if outputSizes[0] is not greater than 0.": "FAIL",
@@ -7201,6 +7237,8 @@
       "Throw if the input height is too small to fill the pool window height.": "FAIL",
       "Throw if the input is not a 4-D tensor.": "FAIL",
       "Throw if the input width is too small to fill the pool window width.": "FAIL",
+      "Throw if the last pooling window along height lies entirely in padding with outputShapeRounding=\"ceil\".": "FAIL",
+      "Throw if the last pooling window along width lies entirely in padding with explicit outputSizes.": "FAIL",
       "Throw if the length of dilations is not 2.": "FAIL",
       "Throw if the length of output sizes is not 2.": "FAIL",
       "Throw if the length of padding is not 4.": "FAIL",
@@ -7232,12 +7270,14 @@
     }
   },
   "webnn/validation_tests/pooling.https.any.js?npu": {
-    "total": 57,
+    "total": 67,
     "failures": {
       "Test pool2d with default options.": "FAIL",
+      "Test pool2d with dilations equal to input dimensions.": "FAIL",
       "Test pool2d with explicit outputSizes ignored outputShapeRounding": "FAIL",
       "Test pool2d with layout=\"nchw\".": "FAIL",
       "Test pool2d with layout=\"nhwc\".": "FAIL",
+      "Test pool2d with padding larger than windowDimensions but smaller than effective window.": "FAIL",
       "Test pool2d with padding.": "FAIL",
       "Test pool2d with strides and asymmetric padding.": "FAIL",
       "Test pool2d with strides and padding.": "FAIL",
@@ -7252,6 +7292,12 @@
       "Throw if a stride is larger than the padded input height.": "FAIL",
       "Throw if a stride is larger than the padded input width.": "FAIL",
       "Throw if any window dimension is lesser than 1.": "FAIL",
+      "Throw if beginning height padding is equal to the effective window height.": "FAIL",
+      "Throw if beginning width padding is equal to the effective window width.": "FAIL",
+      "Throw if dilation height is larger than input height.": "FAIL",
+      "Throw if dilation width is larger than input width.": "FAIL",
+      "Throw if ending height padding is larger than the effective window height.": "FAIL",
+      "Throw if ending width padding is equal to the dilated effective window width.": "FAIL",
       "Throw if one dilation value is smaller than 1.": "FAIL",
       "Throw if one stride value is smaller than 1.": "FAIL",
       "Throw if outputSizes[0] is not greater than 0.": "FAIL",
@@ -7263,6 +7309,8 @@
       "Throw if the input height is too small to fill the pool window height.": "FAIL",
       "Throw if the input is not a 4-D tensor.": "FAIL",
       "Throw if the input width is too small to fill the pool window width.": "FAIL",
+      "Throw if the last pooling window along height lies entirely in padding with outputShapeRounding=\"ceil\".": "FAIL",
+      "Throw if the last pooling window along width lies entirely in padding with explicit outputSizes.": "FAIL",
       "Throw if the length of dilations is not 2.": "FAIL",
       "Throw if the length of output sizes is not 2.": "FAIL",
       "Throw if the length of padding is not 4.": "FAIL",

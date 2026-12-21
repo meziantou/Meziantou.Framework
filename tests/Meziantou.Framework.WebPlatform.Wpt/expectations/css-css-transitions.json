@@ -107,6 +107,13 @@
   "css/css-transitions/changing-while-transition-004.html": {
     "total": 1
   },
+  "css/css-transitions/color-mix-interrupted-transition-serialization.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Typed OM serializes an overshooting step in an interrupted currentcolor transition": "FAIL",
+      "Typed OM serializes interrupted currentcolor transitions as nested color-mix() calls": "FAIL"
+    }
+  },
   "css/css-transitions/crashtests/clear-duration-in-transitionend.html": {
     "crashtest": "PASS"
   },
@@ -154,6 +161,15 @@
   },
   "css/css-transitions/disconnected-element-001.html": {
     "total": 6
+  },
+  "css/css-transitions/display-none-cancels-finished-transition.tentative.html": {
+    "total": 1,
+    "failures": {
+      "A finished CSS Transition is cancelled without an event when its element becomes display:none": "FAIL"
+    }
+  },
+  "css/css-transitions/display-none-exit-transition-not-cancelled.tentative.html": {
+    "total": 1
   },
   "css/css-transitions/display-none-no-animations.html": {
     "total": 1
@@ -221,6 +237,9 @@
   },
   "css/css-transitions/no-transition-for-unchanged-pointer-valued-properties.html": {
     "total": 1
+  },
+  "css/css-transitions/no-transition-from-css-animations.html": {
+    "total": 4
   },
   "css/css-transitions/non-rendered-element-001.html": {
     "total": 4

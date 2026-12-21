@@ -60,7 +60,7 @@
     "total": 149
   },
   "wasm/core/call_indirect.wast.js.html": {
-    "total": 350
+    "total": 352
   },
   "wasm/core/call_ref.wast.js.html": {
     "total": 49
@@ -81,7 +81,7 @@
     "total": 198
   },
   "wasm/core/elem.wast.js.html": {
-    "total": 379
+    "total": 383
   },
   "wasm/core/endianness.wast.js.html": {
     "total": 121
@@ -90,16 +90,16 @@
     "total": 9
   },
   "wasm/core/exceptions/tag.wast.js.html": {
-    "total": 26
+    "total": 40
   },
   "wasm/core/exceptions/throw.wast.js.html": {
     "total": 26
   },
   "wasm/core/exceptions/throw_ref.wast.js.html": {
-    "total": 21
+    "total": 30
   },
   "wasm/core/exceptions/try_table.wast.js.html": {
-    "total": 115
+    "total": 121
   },
   "wasm/core/exports.wast.js.html": {
     "total": 245
@@ -171,31 +171,36 @@
     "total": 4
   },
   "wasm/core/gc/br_on_cast.wast.js.html": {
-    "total": 51
+    "total": 58
   },
   "wasm/core/gc/br_on_cast_fail.wast.js.html": {
-    "total": 51
+    "total": 58
   },
   "wasm/core/gc/extern.wast.js.html": {
-    "total": 22
+    "total": 33,
+    "failures": {
+      "#28 Test that WebAssembly compilation succeeds (extern.wast:62)": "FAIL",
+      "#29 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (extern.wast:62)": "FAIL"
+    }
   },
   "wasm/core/gc/i31.wast.js.html": {
     "total": 88
   },
   "wasm/core/gc/ref_cast.wast.js.html": {
-    "total": 51
+    "total": 70
   },
   "wasm/core/gc/ref_eq.wast.js.html": {
     "total": 99
   },
   "wasm/core/gc/ref_test.wast.js.html": {
-    "total": 77
+    "total": 90
   },
   "wasm/core/gc/struct.wast.js.html": {
     "total": 69
   },
   "wasm/core/gc/type-subtyping.wast.js.html": {
-    "total": 293
+    "total": 303
   },
   "wasm/core/global.wast.js.html": {
     "total": 226
@@ -234,7 +239,7 @@
     "total": 100
   },
   "wasm/core/linking.wast.js.html": {
-    "total": 360
+    "total": 390
   },
   "wasm/core/load.wast.js.html": {
     "total": 160
@@ -289,6 +294,9 @@
   },
   "wasm/core/memory64/memory_copy64.wast.js.html": {
     "total": 4582
+  },
+  "wasm/core/memory64/memory_copy_mixed.wast.js.html": {
+    "total": 53
   },
   "wasm/core/memory64/memory_fill64.wast.js.html": {
     "total": 188
@@ -491,7 +499,7 @@
     "total": 14
   },
   "wasm/core/ref_func.wast.js.html": {
-    "total": 27
+    "total": 29
   },
   "wasm/core/ref_is_null.wast.js.html": {
     "total": 30
@@ -524,10 +532,10 @@
     "total": 123
   },
   "wasm/core/return_call.wast.js.html": {
-    "total": 97
+    "total": 105
   },
   "wasm/core/return_call_indirect.wast.js.html": {
-    "total": 145
+    "total": 147
   },
   "wasm/core/return_call_ref.wast.js.html": {
     "total": 96
@@ -764,10 +772,20 @@
     "total": 86
   },
   "wasm/core/unreached-invalid.wast.js.html": {
-    "total": 244
+    "total": 254,
+    "failures": {
+      "#114 Test that WebAssembly compilation fails (unreached-invalid.wast:722)": "FAIL",
+      "#115 Test that WebAssembly compilation fails (unreached-invalid.wast:733)": "FAIL",
+      "#116 Test that WebAssembly compilation fails (unreached-invalid.wast:748)": "FAIL",
+      "#117 Test that WebAssembly compilation fails (unreached-invalid.wast:761)": "FAIL",
+      "#241 Test that WebAssembly compilation fails (unreached-invalid.wast:722)": "FAIL",
+      "#242 Test that WebAssembly compilation fails (unreached-invalid.wast:733)": "FAIL",
+      "#243 Test that WebAssembly compilation fails (unreached-invalid.wast:748)": "FAIL",
+      "#244 Test that WebAssembly compilation fails (unreached-invalid.wast:761)": "FAIL"
+    }
   },
   "wasm/core/unreached-valid.wast.js.html": {
-    "total": 21
+    "total": 22
   },
   "wasm/core/unwind.wast.js.html": {
     "total": 54
@@ -822,6 +840,22 @@
   },
   "wasm/jsapi/constructor/validate.any.js#dedicatedworker": {
     "total": 62
+  },
+  "wasm/jsapi/custom-descriptors/configure-all.tentative.any.js": {
+    "harness": "ERROR",
+    "total": 0
+  },
+  "wasm/jsapi/custom-descriptors/configure-all.tentative.any.js#dedicatedworker": {
+    "harness": "ERROR",
+    "total": 0
+  },
+  "wasm/jsapi/custom-descriptors/prototype.tentative.any.js": {
+    "harness": "ERROR",
+    "total": 0
+  },
+  "wasm/jsapi/custom-descriptors/prototype.tentative.any.js#dedicatedworker": {
+    "harness": "ERROR",
+    "total": 0
   },
   "wasm/jsapi/esm-integration/exports.tentative.any.js": {
     "total": 1
@@ -1004,10 +1038,34 @@
     "total": 11
   },
   "wasm/jsapi/gc/exported-object.tentative.any.js": {
-    "total": 19
+    "total": 27,
+    "failures": {
+      "Reflect.set with receiver": "FAIL",
+      "delete (non-strict mode)": "FAIL",
+      "delete (strict mode)": "FAIL",
+      "freezing": "FAIL",
+      "preventExtensions": "FAIL",
+      "property assignment (non-strict mode)": "FAIL",
+      "property assignment on child object (non-strict mode)": "FAIL",
+      "property assignment on child object (strict mode)": "FAIL",
+      "sealing": "FAIL",
+      "setPrototypeOf": "FAIL"
+    }
   },
   "wasm/jsapi/gc/exported-object.tentative.any.js#dedicatedworker": {
-    "total": 19
+    "total": 27,
+    "failures": {
+      "Reflect.set with receiver": "FAIL",
+      "delete (non-strict mode)": "FAIL",
+      "delete (strict mode)": "FAIL",
+      "freezing": "FAIL",
+      "preventExtensions": "FAIL",
+      "property assignment (non-strict mode)": "FAIL",
+      "property assignment on child object (non-strict mode)": "FAIL",
+      "property assignment on child object (strict mode)": "FAIL",
+      "sealing": "FAIL",
+      "setPrototypeOf": "FAIL"
+    }
   },
   "wasm/jsapi/gc/i31.tentative.any.js": {
     "total": 6
@@ -1351,6 +1409,707 @@
   },
   "wasm/jsapi/tag/type.tentative.any.js#dedicatedworker": {
     "total": 3
+  },
+  "wasm/proposals/custom-descriptors/core/binary.wast.js.tentative.html": {
+    "total": 276
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/array_new_exact.wast.js.tentative.html": {
+    "total": 5,
+    "failures": {
+      "#2 Test that WebAssembly compilation succeeds (array_new_exact.wast:1)": "FAIL",
+      "#4 Test that WebAssembly compilation succeeds (array_new_exact.wast:1)": "FAIL",
+      "#5 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/binary-descriptors.wast.js.tentative.html": {
+    "total": 14,
+    "failures": {
+      "#12 Test that WebAssembly compilation succeeds (binary-descriptors.wast:66)": "FAIL",
+      "#13 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (binary-descriptors.wast:2)": "FAIL",
+      "#5 Test that WebAssembly compilation succeeds (binary-descriptors.wast:66)": "FAIL",
+      "#8 Test that WebAssembly compilation succeeds (binary-descriptors.wast:2)": "FAIL",
+      "#9 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq.wast.js.tentative.html": {
+    "total": 157,
+    "failures": {
+      "#100 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1852)": "FAIL",
+      "#101 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1853)": "FAIL",
+      "#102 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1855)": "FAIL",
+      "#103 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1856)": "FAIL",
+      "#104 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1857)": "FAIL",
+      "#105 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1858)": "FAIL",
+      "#106 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1859)": "FAIL",
+      "#107 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1861)": "FAIL",
+      "#108 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1862)": "FAIL",
+      "#109 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1863)": "FAIL",
+      "#110 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1864)": "FAIL",
+      "#111 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1865)": "FAIL",
+      "#112 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1867)": "FAIL",
+      "#113 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1868)": "FAIL",
+      "#114 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1869)": "FAIL",
+      "#115 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1870)": "FAIL",
+      "#116 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1872)": "FAIL",
+      "#117 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1873)": "FAIL",
+      "#118 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1874)": "FAIL",
+      "#119 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1875)": "FAIL",
+      "#120 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1877)": "FAIL",
+      "#121 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1878)": "FAIL",
+      "#122 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1879)": "FAIL",
+      "#123 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1880)": "FAIL",
+      "#124 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1882)": "FAIL",
+      "#125 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1883)": "FAIL",
+      "#126 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1884)": "FAIL",
+      "#127 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1885)": "FAIL",
+      "#128 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1887)": "FAIL",
+      "#129 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1888)": "FAIL",
+      "#130 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1889)": "FAIL",
+      "#131 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1890)": "FAIL",
+      "#132 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1892)": "FAIL",
+      "#133 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1893)": "FAIL",
+      "#134 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1894)": "FAIL",
+      "#135 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1895)": "FAIL",
+      "#136 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1897)": "FAIL",
+      "#137 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1898)": "FAIL",
+      "#138 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1899)": "FAIL",
+      "#139 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1900)": "FAIL",
+      "#140 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1902)": "FAIL",
+      "#141 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1903)": "FAIL",
+      "#142 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1904)": "FAIL",
+      "#143 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1905)": "FAIL",
+      "#144 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1907)": "FAIL",
+      "#145 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1908)": "FAIL",
+      "#146 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1909)": "FAIL",
+      "#147 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1910)": "FAIL",
+      "#148 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1912)": "FAIL",
+      "#149 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1913)": "FAIL",
+      "#150 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1914)": "FAIL",
+      "#151 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1915)": "FAIL",
+      "#152 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:1917)": "FAIL",
+      "#153 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#154 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1998)": "FAIL",
+      "#155 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1999)": "FAIL",
+      "#156 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:2000)": "FAIL",
+      "#157 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:2001)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:3)": "FAIL",
+      "#21 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:965)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:1122)": "FAIL",
+      "#29 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:1917)": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:456)": "FAIL",
+      "#31 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:3)": "FAIL",
+      "#32 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#33 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:456)": "FAIL",
+      "#34 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#52 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:965)": "FAIL",
+      "#53 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#60 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq.wast:1122)": "FAIL",
+      "#61 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#62 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1807)": "FAIL",
+      "#63 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1808)": "FAIL",
+      "#64 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1809)": "FAIL",
+      "#65 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1810)": "FAIL",
+      "#66 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1811)": "FAIL",
+      "#67 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1813)": "FAIL",
+      "#68 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1814)": "FAIL",
+      "#69 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1815)": "FAIL",
+      "#70 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1816)": "FAIL",
+      "#71 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1817)": "FAIL",
+      "#72 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1819)": "FAIL",
+      "#73 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1820)": "FAIL",
+      "#74 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1821)": "FAIL",
+      "#75 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1822)": "FAIL",
+      "#76 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1823)": "FAIL",
+      "#77 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1825)": "FAIL",
+      "#78 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1826)": "FAIL",
+      "#79 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1827)": "FAIL",
+      "#80 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1828)": "FAIL",
+      "#81 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1829)": "FAIL",
+      "#82 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1831)": "FAIL",
+      "#83 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1832)": "FAIL",
+      "#84 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1833)": "FAIL",
+      "#85 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1834)": "FAIL",
+      "#86 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1835)": "FAIL",
+      "#87 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1837)": "FAIL",
+      "#88 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1838)": "FAIL",
+      "#89 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1839)": "FAIL",
+      "#90 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1840)": "FAIL",
+      "#91 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1841)": "FAIL",
+      "#92 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1843)": "FAIL",
+      "#93 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1844)": "FAIL",
+      "#94 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1845)": "FAIL",
+      "#95 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1846)": "FAIL",
+      "#96 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1847)": "FAIL",
+      "#97 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1849)": "FAIL",
+      "#98 Test that a WebAssembly code traps (br_on_cast_desc_eq.wast:1850)": "FAIL",
+      "#99 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq.wast:1851)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq_fail.wast.js.tentative.html": {
+    "total": 157,
+    "failures": {
+      "#100 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1838)": "FAIL",
+      "#101 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1839)": "FAIL",
+      "#102 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1841)": "FAIL",
+      "#103 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1842)": "FAIL",
+      "#104 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1843)": "FAIL",
+      "#105 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1844)": "FAIL",
+      "#106 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1845)": "FAIL",
+      "#107 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1847)": "FAIL",
+      "#108 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1848)": "FAIL",
+      "#109 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1849)": "FAIL",
+      "#110 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1850)": "FAIL",
+      "#111 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1851)": "FAIL",
+      "#112 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1853)": "FAIL",
+      "#113 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1854)": "FAIL",
+      "#114 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1855)": "FAIL",
+      "#115 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1856)": "FAIL",
+      "#116 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1858)": "FAIL",
+      "#117 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1859)": "FAIL",
+      "#118 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1860)": "FAIL",
+      "#119 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1861)": "FAIL",
+      "#120 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1863)": "FAIL",
+      "#121 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1864)": "FAIL",
+      "#122 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1865)": "FAIL",
+      "#123 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1866)": "FAIL",
+      "#124 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1868)": "FAIL",
+      "#125 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1869)": "FAIL",
+      "#126 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1870)": "FAIL",
+      "#127 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1871)": "FAIL",
+      "#128 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1873)": "FAIL",
+      "#129 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1874)": "FAIL",
+      "#130 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1875)": "FAIL",
+      "#131 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1876)": "FAIL",
+      "#132 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1878)": "FAIL",
+      "#133 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1879)": "FAIL",
+      "#134 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1880)": "FAIL",
+      "#135 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1881)": "FAIL",
+      "#136 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1883)": "FAIL",
+      "#137 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1884)": "FAIL",
+      "#138 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1885)": "FAIL",
+      "#139 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1886)": "FAIL",
+      "#140 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1888)": "FAIL",
+      "#141 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1889)": "FAIL",
+      "#142 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1890)": "FAIL",
+      "#143 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1891)": "FAIL",
+      "#144 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1893)": "FAIL",
+      "#145 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1894)": "FAIL",
+      "#146 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1895)": "FAIL",
+      "#147 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1896)": "FAIL",
+      "#148 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1898)": "FAIL",
+      "#149 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1899)": "FAIL",
+      "#150 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1900)": "FAIL",
+      "#151 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1901)": "FAIL",
+      "#152 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:1903)": "FAIL",
+      "#153 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#154 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1984)": "FAIL",
+      "#155 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1985)": "FAIL",
+      "#156 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1986)": "FAIL",
+      "#157 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1987)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:3)": "FAIL",
+      "#21 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:950)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:1108)": "FAIL",
+      "#29 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:1903)": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:432)": "FAIL",
+      "#31 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:3)": "FAIL",
+      "#32 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#33 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:432)": "FAIL",
+      "#34 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#52 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:950)": "FAIL",
+      "#53 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#60 Test that WebAssembly compilation succeeds (br_on_cast_desc_eq_fail.wast:1108)": "FAIL",
+      "#61 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#62 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1793)": "FAIL",
+      "#63 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1794)": "FAIL",
+      "#64 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1795)": "FAIL",
+      "#65 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1796)": "FAIL",
+      "#66 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1797)": "FAIL",
+      "#67 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1799)": "FAIL",
+      "#68 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1800)": "FAIL",
+      "#69 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1801)": "FAIL",
+      "#70 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1802)": "FAIL",
+      "#71 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1803)": "FAIL",
+      "#72 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1805)": "FAIL",
+      "#73 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1806)": "FAIL",
+      "#74 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1807)": "FAIL",
+      "#75 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1808)": "FAIL",
+      "#76 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1809)": "FAIL",
+      "#77 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1811)": "FAIL",
+      "#78 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1812)": "FAIL",
+      "#79 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1813)": "FAIL",
+      "#80 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1814)": "FAIL",
+      "#81 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1815)": "FAIL",
+      "#82 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1817)": "FAIL",
+      "#83 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1818)": "FAIL",
+      "#84 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1819)": "FAIL",
+      "#85 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1820)": "FAIL",
+      "#86 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1821)": "FAIL",
+      "#87 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1823)": "FAIL",
+      "#88 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1824)": "FAIL",
+      "#89 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1825)": "FAIL",
+      "#90 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1826)": "FAIL",
+      "#91 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1827)": "FAIL",
+      "#92 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1829)": "FAIL",
+      "#93 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1830)": "FAIL",
+      "#94 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1831)": "FAIL",
+      "#95 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1832)": "FAIL",
+      "#96 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1833)": "FAIL",
+      "#97 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1835)": "FAIL",
+      "#98 Test that a WebAssembly code traps (br_on_cast_desc_eq_fail.wast:1836)": "FAIL",
+      "#99 Test that a WebAssembly code returns a specific result (br_on_cast_desc_eq_fail.wast:1837)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/descriptors.wast.js.tentative.html": {
+    "total": 129,
+    "failures": {
+      "#2 Test that WebAssembly compilation succeeds (descriptors.wast:3)": "FAIL",
+      "#27 Test that WebAssembly compilation succeeds (descriptors.wast:263)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (descriptors.wast:272)": "FAIL",
+      "#29 Test that WebAssembly compilation succeeds (descriptors.wast:281)": "FAIL",
+      "#30 Test that WebAssembly compilation succeeds (descriptors.wast:292)": "FAIL",
+      "#64 Test that WebAssembly compilation succeeds (descriptors.wast:3)": "FAIL",
+      "#65 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#90 Test that WebAssembly compilation succeeds (descriptors.wast:263)": "FAIL",
+      "#91 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#92 Test that WebAssembly compilation succeeds (descriptors.wast:272)": "FAIL",
+      "#93 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#94 Test that WebAssembly compilation succeeds (descriptors.wast:281)": "FAIL",
+      "#95 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#96 Test that WebAssembly compilation succeeds (descriptors.wast:292)": "FAIL",
+      "#97 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/exact-casts.wast.js.tentative.html": {
+    "total": 119,
+    "failures": {
+      "#10 Test that a WebAssembly code returns a specific result (exact-casts.wast:172)": "FAIL",
+      "#100 Test that a WebAssembly code traps (exact-casts.wast:614)": "FAIL",
+      "#101 Test that a WebAssembly code traps (exact-casts.wast:615)": "FAIL",
+      "#102 Test that a WebAssembly code traps (exact-casts.wast:616)": "FAIL",
+      "#103 Test that a WebAssembly code returns a specific result (exact-casts.wast:617)": "FAIL",
+      "#104 Test that a WebAssembly code traps (exact-casts.wast:619)": "FAIL",
+      "#105 Test that a WebAssembly code traps (exact-casts.wast:620)": "FAIL",
+      "#106 Test that a WebAssembly code traps (exact-casts.wast:621)": "FAIL",
+      "#107 Test that a WebAssembly code traps (exact-casts.wast:622)": "FAIL",
+      "#108 Test that a WebAssembly code returns a specific result (exact-casts.wast:624)": "FAIL",
+      "#109 Test that a WebAssembly code returns a specific result (exact-casts.wast:625)": "FAIL",
+      "#11 Test that a WebAssembly code returns a specific result (exact-casts.wast:173)": "FAIL",
+      "#110 Test that a WebAssembly code returns a specific result (exact-casts.wast:626)": "FAIL",
+      "#111 Test that a WebAssembly code returns a specific result (exact-casts.wast:627)": "FAIL",
+      "#112 Test that a WebAssembly code returns a specific result (exact-casts.wast:629)": "FAIL",
+      "#113 Test that a WebAssembly code returns a specific result (exact-casts.wast:630)": "FAIL",
+      "#114 Test that a WebAssembly code returns a specific result (exact-casts.wast:631)": "FAIL",
+      "#115 Test that a WebAssembly code returns a specific result (exact-casts.wast:632)": "FAIL",
+      "#116 Test that a WebAssembly code returns a specific result (exact-casts.wast:634)": "FAIL",
+      "#117 Test that a WebAssembly code returns a specific result (exact-casts.wast:635)": "FAIL",
+      "#118 Test that a WebAssembly code returns a specific result (exact-casts.wast:636)": "FAIL",
+      "#119 Test that a WebAssembly code returns a specific result (exact-casts.wast:637)": "FAIL",
+      "#12 Test that a WebAssembly code returns a specific result (exact-casts.wast:175)": "FAIL",
+      "#13 Test that a WebAssembly code returns a specific result (exact-casts.wast:176)": "FAIL",
+      "#14 Test that a WebAssembly code returns a specific result (exact-casts.wast:177)": "FAIL",
+      "#15 Test that a WebAssembly code traps (exact-casts.wast:178)": "FAIL",
+      "#16 Test that a WebAssembly code traps (exact-casts.wast:180)": "FAIL",
+      "#17 Test that a WebAssembly code traps (exact-casts.wast:181)": "FAIL",
+      "#18 Test that a WebAssembly code traps (exact-casts.wast:182)": "FAIL",
+      "#19 Test that a WebAssembly code returns a specific result (exact-casts.wast:183)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (exact-casts.wast:4)": "FAIL",
+      "#20 Test that a WebAssembly code traps (exact-casts.wast:185)": "FAIL",
+      "#21 Test that a WebAssembly code traps (exact-casts.wast:186)": "FAIL",
+      "#22 Test that a WebAssembly code traps (exact-casts.wast:187)": "FAIL",
+      "#23 Test that a WebAssembly code traps (exact-casts.wast:188)": "FAIL",
+      "#24 Test that a WebAssembly code traps (exact-casts.wast:190)": "FAIL",
+      "#25 Test that a WebAssembly code traps (exact-casts.wast:191)": "FAIL",
+      "#26 Test that a WebAssembly code traps (exact-casts.wast:192)": "FAIL",
+      "#27 Test that a WebAssembly code returns a specific result (exact-casts.wast:193)": "FAIL",
+      "#28 Test that a WebAssembly code traps (exact-casts.wast:195)": "FAIL",
+      "#29 Test that a WebAssembly code traps (exact-casts.wast:196)": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (exact-casts.wast:216)": "FAIL",
+      "#30 Test that a WebAssembly code traps (exact-casts.wast:197)": "FAIL",
+      "#31 Test that a WebAssembly code traps (exact-casts.wast:198)": "FAIL",
+      "#32 Test that a WebAssembly code returns a specific result (exact-casts.wast:200)": "FAIL",
+      "#33 Test that a WebAssembly code returns a specific result (exact-casts.wast:201)": "FAIL",
+      "#34 Test that a WebAssembly code returns a specific result (exact-casts.wast:202)": "FAIL",
+      "#35 Test that a WebAssembly code returns a specific result (exact-casts.wast:203)": "FAIL",
+      "#36 Test that a WebAssembly code returns a specific result (exact-casts.wast:205)": "FAIL",
+      "#37 Test that a WebAssembly code returns a specific result (exact-casts.wast:206)": "FAIL",
+      "#38 Test that a WebAssembly code returns a specific result (exact-casts.wast:207)": "FAIL",
+      "#39 Test that a WebAssembly code returns a specific result (exact-casts.wast:208)": "FAIL",
+      "#4 Test that WebAssembly compilation succeeds (exact-casts.wast:428)": "FAIL",
+      "#40 Test that a WebAssembly code returns a specific result (exact-casts.wast:210)": "FAIL",
+      "#41 Test that a WebAssembly code returns a specific result (exact-casts.wast:211)": "FAIL",
+      "#42 Test that a WebAssembly code returns a specific result (exact-casts.wast:212)": "FAIL",
+      "#43 Test that a WebAssembly code returns a specific result (exact-casts.wast:213)": "FAIL",
+      "#44 Test that WebAssembly compilation succeeds (exact-casts.wast:216)": "FAIL",
+      "#45 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#46 Test that a WebAssembly code returns a specific result (exact-casts.wast:382)": "FAIL",
+      "#47 Test that a WebAssembly code returns a specific result (exact-casts.wast:383)": "FAIL",
+      "#48 Test that a WebAssembly code returns a specific result (exact-casts.wast:384)": "FAIL",
+      "#49 Test that a WebAssembly code returns a specific result (exact-casts.wast:385)": "FAIL",
+      "#50 Test that a WebAssembly code returns a specific result (exact-casts.wast:387)": "FAIL",
+      "#51 Test that a WebAssembly code returns a specific result (exact-casts.wast:388)": "FAIL",
+      "#52 Test that a WebAssembly code returns a specific result (exact-casts.wast:389)": "FAIL",
+      "#53 Test that a WebAssembly code traps (exact-casts.wast:390)": "FAIL",
+      "#54 Test that a WebAssembly code traps (exact-casts.wast:392)": "FAIL",
+      "#55 Test that a WebAssembly code traps (exact-casts.wast:393)": "FAIL",
+      "#56 Test that a WebAssembly code traps (exact-casts.wast:394)": "FAIL",
+      "#57 Test that a WebAssembly code returns a specific result (exact-casts.wast:395)": "FAIL",
+      "#58 Test that a WebAssembly code traps (exact-casts.wast:397)": "FAIL",
+      "#59 Test that a WebAssembly code traps (exact-casts.wast:398)": "FAIL",
+      "#6 Test that WebAssembly compilation succeeds (exact-casts.wast:4)": "FAIL",
+      "#60 Test that a WebAssembly code traps (exact-casts.wast:399)": "FAIL",
+      "#61 Test that a WebAssembly code traps (exact-casts.wast:400)": "FAIL",
+      "#62 Test that a WebAssembly code traps (exact-casts.wast:402)": "FAIL",
+      "#63 Test that a WebAssembly code traps (exact-casts.wast:403)": "FAIL",
+      "#64 Test that a WebAssembly code traps (exact-casts.wast:404)": "FAIL",
+      "#65 Test that a WebAssembly code returns a specific result (exact-casts.wast:405)": "FAIL",
+      "#66 Test that a WebAssembly code traps (exact-casts.wast:407)": "FAIL",
+      "#67 Test that a WebAssembly code traps (exact-casts.wast:408)": "FAIL",
+      "#68 Test that a WebAssembly code traps (exact-casts.wast:409)": "FAIL",
+      "#69 Test that a WebAssembly code traps (exact-casts.wast:410)": "FAIL",
+      "#7 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#70 Test that a WebAssembly code returns a specific result (exact-casts.wast:412)": "FAIL",
+      "#71 Test that a WebAssembly code returns a specific result (exact-casts.wast:413)": "FAIL",
+      "#72 Test that a WebAssembly code returns a specific result (exact-casts.wast:414)": "FAIL",
+      "#73 Test that a WebAssembly code returns a specific result (exact-casts.wast:415)": "FAIL",
+      "#74 Test that a WebAssembly code returns a specific result (exact-casts.wast:417)": "FAIL",
+      "#75 Test that a WebAssembly code returns a specific result (exact-casts.wast:418)": "FAIL",
+      "#76 Test that a WebAssembly code returns a specific result (exact-casts.wast:419)": "FAIL",
+      "#77 Test that a WebAssembly code returns a specific result (exact-casts.wast:420)": "FAIL",
+      "#78 Test that a WebAssembly code returns a specific result (exact-casts.wast:422)": "FAIL",
+      "#79 Test that a WebAssembly code returns a specific result (exact-casts.wast:423)": "FAIL",
+      "#8 Test that a WebAssembly code returns a specific result (exact-casts.wast:170)": "FAIL",
+      "#80 Test that a WebAssembly code returns a specific result (exact-casts.wast:424)": "FAIL",
+      "#81 Test that a WebAssembly code returns a specific result (exact-casts.wast:425)": "FAIL",
+      "#82 Test that WebAssembly compilation succeeds (exact-casts.wast:428)": "FAIL",
+      "#83 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#84 Test that a WebAssembly code returns a specific result (exact-casts.wast:594)": "FAIL",
+      "#85 Test that a WebAssembly code returns a specific result (exact-casts.wast:595)": "FAIL",
+      "#86 Test that a WebAssembly code returns a specific result (exact-casts.wast:596)": "FAIL",
+      "#87 Test that a WebAssembly code returns a specific result (exact-casts.wast:597)": "FAIL",
+      "#88 Test that a WebAssembly code returns a specific result (exact-casts.wast:599)": "FAIL",
+      "#89 Test that a WebAssembly code returns a specific result (exact-casts.wast:600)": "FAIL",
+      "#9 Test that a WebAssembly code returns a specific result (exact-casts.wast:171)": "FAIL",
+      "#90 Test that a WebAssembly code returns a specific result (exact-casts.wast:601)": "FAIL",
+      "#91 Test that a WebAssembly code traps (exact-casts.wast:602)": "FAIL",
+      "#92 Test that a WebAssembly code traps (exact-casts.wast:604)": "FAIL",
+      "#93 Test that a WebAssembly code traps (exact-casts.wast:605)": "FAIL",
+      "#94 Test that a WebAssembly code traps (exact-casts.wast:606)": "FAIL",
+      "#95 Test that a WebAssembly code returns a specific result (exact-casts.wast:607)": "FAIL",
+      "#96 Test that a WebAssembly code traps (exact-casts.wast:609)": "FAIL",
+      "#97 Test that a WebAssembly code traps (exact-casts.wast:610)": "FAIL",
+      "#98 Test that a WebAssembly code traps (exact-casts.wast:611)": "FAIL",
+      "#99 Test that a WebAssembly code traps (exact-casts.wast:612)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/exact-func-import.wast.js.tentative.html": {
+    "total": 60,
+    "failures": {
+      "#10 Test that WebAssembly compilation succeeds (exact-func-import.wast:90)": "FAIL",
+      "#12 Test that WebAssembly compilation succeeds (exact-func-import.wast:129)": "FAIL",
+      "#14 Test that WebAssembly compilation succeeds (exact-func-import.wast:147)": "FAIL",
+      "#15 Test that WebAssembly compilation succeeds (exact-func-import.wast:155)": "FAIL",
+      "#16 Test that WebAssembly compilation succeeds (exact-func-import.wast:186)": "FAIL",
+      "#17 Test that WebAssembly compilation succeeds (exact-func-import.wast:219)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (exact-func-import.wast:1)": "FAIL",
+      "#20 Test that WebAssembly compilation succeeds (exact-func-import.wast:1)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (exact-func-import.wast:76)": "FAIL",
+      "#29 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#30 Test that WebAssembly compilation succeeds (exact-func-import.wast:83)": "FAIL",
+      "#31 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#32 Test that WebAssembly compilation succeeds (exact-func-import.wast:90)": "FAIL",
+      "#33 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#34 Test that a WebAssembly code returns a specific result (exact-func-import.wast:113)": "FAIL",
+      "#35 Test that a WebAssembly code returns a specific result (exact-func-import.wast:114)": "FAIL",
+      "#36 Test that a WebAssembly code returns a specific result (exact-func-import.wast:115)": "FAIL",
+      "#37 Test that a WebAssembly code returns a specific result (exact-func-import.wast:116)": "FAIL",
+      "#40 Test that WebAssembly compilation succeeds (exact-func-import.wast:129)": "FAIL",
+      "#42 Test that a WebAssembly module is unlinkable": "FAIL",
+      "#45 Test that WebAssembly compilation succeeds (exact-func-import.wast:147)": "FAIL",
+      "#46 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#47 Test that WebAssembly compilation succeeds (exact-func-import.wast:155)": "FAIL",
+      "#48 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#49 Test that a WebAssembly code returns a specific result (exact-func-import.wast:179)": "FAIL",
+      "#50 Test that a WebAssembly code returns a specific result (exact-func-import.wast:180)": "FAIL",
+      "#51 Test that a WebAssembly code returns a specific result (exact-func-import.wast:181)": "FAIL",
+      "#52 Test that a WebAssembly code returns a specific result (exact-func-import.wast:182)": "FAIL",
+      "#53 Test that WebAssembly compilation succeeds (exact-func-import.wast:186)": "FAIL",
+      "#54 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#55 Test that a WebAssembly code returns a specific result (exact-func-import.wast:210)": "FAIL",
+      "#56 Test that a WebAssembly code traps (exact-func-import.wast:211)": "FAIL",
+      "#57 Test that a WebAssembly code traps (exact-func-import.wast:212)": "FAIL",
+      "#58 Test that a WebAssembly code traps (exact-func-import.wast:213)": "FAIL",
+      "#59 Test that WebAssembly compilation succeeds (exact-func-import.wast:219)": "FAIL",
+      "#8 Test that WebAssembly compilation succeeds (exact-func-import.wast:76)": "FAIL",
+      "#9 Test that WebAssembly compilation succeeds (exact-func-import.wast:83)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/exact.wast.js.tentative.html": {
+    "total": 99,
+    "failures": {
+      "#16 Test that WebAssembly compilation succeeds (exact.wast:111)": "FAIL",
+      "#17 Test that WebAssembly compilation succeeds (exact.wast:125)": "FAIL",
+      "#18 Test that WebAssembly compilation succeeds (exact.wast:140)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (exact.wast:3)": "FAIL",
+      "#24 Test that WebAssembly compilation succeeds (exact.wast:246)": "FAIL",
+      "#25 Test that WebAssembly compilation succeeds (exact.wast:254)": "FAIL",
+      "#26 Test that WebAssembly compilation succeeds (exact.wast:262)": "FAIL",
+      "#27 Test that WebAssembly compilation succeeds (exact.wast:270)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (exact.wast:278)": "FAIL",
+      "#29 Test that WebAssembly compilation succeeds (exact.wast:289)": "FAIL",
+      "#30 Test that WebAssembly compilation succeeds (exact.wast:300)": "FAIL",
+      "#31 Test that WebAssembly compilation succeeds (exact.wast:308)": "FAIL",
+      "#32 Test that WebAssembly compilation succeeds (exact.wast:316)": "FAIL",
+      "#33 Test that WebAssembly compilation succeeds (exact.wast:324)": "FAIL",
+      "#34 Test that WebAssembly compilation succeeds (exact.wast:332)": "FAIL",
+      "#35 Test that WebAssembly compilation succeeds (exact.wast:341)": "FAIL",
+      "#40 Test that WebAssembly compilation succeeds (exact.wast:398)": "FAIL",
+      "#43 Test that WebAssembly compilation succeeds (exact.wast:3)": "FAIL",
+      "#44 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#58 Test that WebAssembly compilation succeeds (exact.wast:111)": "FAIL",
+      "#59 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#60 Test that WebAssembly compilation succeeds (exact.wast:125)": "FAIL",
+      "#61 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#62 Test that WebAssembly compilation succeeds (exact.wast:140)": "FAIL",
+      "#63 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#69 Test that WebAssembly compilation succeeds (exact.wast:246)": "FAIL",
+      "#70 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#71 Test that WebAssembly compilation succeeds (exact.wast:254)": "FAIL",
+      "#72 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#73 Test that WebAssembly compilation succeeds (exact.wast:262)": "FAIL",
+      "#74 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#75 Test that WebAssembly compilation succeeds (exact.wast:270)": "FAIL",
+      "#76 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#77 Test that WebAssembly compilation succeeds (exact.wast:278)": "FAIL",
+      "#78 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#79 Test that WebAssembly compilation succeeds (exact.wast:289)": "FAIL",
+      "#80 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#81 Test that WebAssembly compilation succeeds (exact.wast:300)": "FAIL",
+      "#82 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#83 Test that WebAssembly compilation succeeds (exact.wast:308)": "FAIL",
+      "#84 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#85 Test that WebAssembly compilation succeeds (exact.wast:316)": "FAIL",
+      "#86 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#87 Test that WebAssembly compilation succeeds (exact.wast:324)": "FAIL",
+      "#88 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#89 Test that WebAssembly compilation succeeds (exact.wast:332)": "FAIL",
+      "#90 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#91 Test that WebAssembly compilation succeeds (exact.wast:341)": "FAIL",
+      "#92 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#97 Test that WebAssembly compilation succeeds (exact.wast:398)": "FAIL",
+      "#98 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/ref_cast_desc_eq.wast.js.tentative.html": {
+    "total": 133,
+    "failures": {
+      "#100 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:885)": "FAIL",
+      "#101 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:886)": "FAIL",
+      "#102 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:888)": "FAIL",
+      "#103 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:889)": "FAIL",
+      "#104 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:890)": "FAIL",
+      "#105 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:891)": "FAIL",
+      "#106 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:893)": "FAIL",
+      "#107 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:894)": "FAIL",
+      "#108 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:895)": "FAIL",
+      "#109 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:896)": "FAIL",
+      "#110 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:898)": "FAIL",
+      "#111 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:899)": "FAIL",
+      "#112 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:900)": "FAIL",
+      "#113 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:901)": "FAIL",
+      "#114 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:903)": "FAIL",
+      "#115 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:904)": "FAIL",
+      "#116 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:905)": "FAIL",
+      "#117 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:906)": "FAIL",
+      "#118 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:908)": "FAIL",
+      "#119 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:909)": "FAIL",
+      "#120 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:910)": "FAIL",
+      "#121 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:911)": "FAIL",
+      "#122 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:913)": "FAIL",
+      "#123 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:914)": "FAIL",
+      "#124 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:915)": "FAIL",
+      "#125 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:916)": "FAIL",
+      "#126 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:918)": "FAIL",
+      "#127 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:919)": "FAIL",
+      "#128 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:920)": "FAIL",
+      "#129 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:921)": "FAIL",
+      "#130 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:923)": "FAIL",
+      "#131 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:924)": "FAIL",
+      "#132 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:925)": "FAIL",
+      "#133 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:926)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:3)": "FAIL",
+      "#20 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:493)": "FAIL",
+      "#22 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:3)": "FAIL",
+      "#23 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#24 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:168)": "FAIL",
+      "#25 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:168)": "FAIL",
+      "#42 Test that WebAssembly compilation succeeds (ref_cast_desc_eq.wast:493)": "FAIL",
+      "#43 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#44 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:818)": "FAIL",
+      "#45 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:819)": "FAIL",
+      "#46 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:820)": "FAIL",
+      "#47 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:821)": "FAIL",
+      "#48 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:822)": "FAIL",
+      "#49 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:824)": "FAIL",
+      "#50 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:825)": "FAIL",
+      "#51 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:826)": "FAIL",
+      "#52 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:827)": "FAIL",
+      "#53 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:828)": "FAIL",
+      "#54 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:830)": "FAIL",
+      "#55 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:831)": "FAIL",
+      "#56 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:832)": "FAIL",
+      "#57 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:833)": "FAIL",
+      "#58 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:834)": "FAIL",
+      "#59 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:836)": "FAIL",
+      "#60 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:837)": "FAIL",
+      "#61 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:838)": "FAIL",
+      "#62 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:839)": "FAIL",
+      "#63 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:840)": "FAIL",
+      "#64 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:842)": "FAIL",
+      "#65 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:843)": "FAIL",
+      "#66 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:844)": "FAIL",
+      "#67 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:845)": "FAIL",
+      "#68 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:846)": "FAIL",
+      "#69 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:848)": "FAIL",
+      "#70 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:849)": "FAIL",
+      "#71 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:850)": "FAIL",
+      "#72 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:851)": "FAIL",
+      "#73 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:852)": "FAIL",
+      "#74 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:854)": "FAIL",
+      "#75 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:855)": "FAIL",
+      "#76 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:856)": "FAIL",
+      "#77 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:857)": "FAIL",
+      "#78 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:858)": "FAIL",
+      "#79 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:860)": "FAIL",
+      "#80 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:861)": "FAIL",
+      "#81 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:862)": "FAIL",
+      "#82 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:863)": "FAIL",
+      "#83 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:864)": "FAIL",
+      "#84 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:866)": "FAIL",
+      "#85 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:867)": "FAIL",
+      "#86 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:868)": "FAIL",
+      "#87 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:869)": "FAIL",
+      "#88 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:870)": "FAIL",
+      "#89 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:872)": "FAIL",
+      "#90 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:873)": "FAIL",
+      "#91 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:874)": "FAIL",
+      "#92 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:875)": "FAIL",
+      "#93 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:876)": "FAIL",
+      "#94 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:878)": "FAIL",
+      "#95 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:879)": "FAIL",
+      "#96 Test that a WebAssembly code returns a specific result (ref_cast_desc_eq.wast:880)": "FAIL",
+      "#97 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:881)": "FAIL",
+      "#98 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:883)": "FAIL",
+      "#99 Test that a WebAssembly code traps (ref_cast_desc_eq.wast:884)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/ref_get_desc.wast.js.tentative.html": {
+    "total": 66,
+    "failures": {
+      "#11 Test that WebAssembly compilation succeeds (ref_get_desc.wast:159)": "FAIL",
+      "#17 Test that WebAssembly compilation succeeds (ref_get_desc.wast:253)": "FAIL",
+      "#18 Test that WebAssembly compilation succeeds (ref_get_desc.wast:293)": "FAIL",
+      "#19 Test that WebAssembly compilation succeeds (ref_get_desc.wast:420)": "FAIL",
+      "#2 Test that WebAssembly compilation succeeds (ref_get_desc.wast:3)": "FAIL",
+      "#20 Test that WebAssembly compilation succeeds (ref_get_desc.wast:439)": "FAIL",
+      "#22 Test that WebAssembly compilation succeeds (ref_get_desc.wast:3)": "FAIL",
+      "#23 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#24 Test that WebAssembly compilation succeeds (ref_get_desc.wast:37)": "FAIL",
+      "#25 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (ref_get_desc.wast:37)": "FAIL",
+      "#33 Test that WebAssembly compilation succeeds (ref_get_desc.wast:159)": "FAIL",
+      "#34 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#40 Test that WebAssembly compilation succeeds (ref_get_desc.wast:253)": "FAIL",
+      "#41 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#42 Test that WebAssembly compilation succeeds (ref_get_desc.wast:293)": "FAIL",
+      "#43 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#44 Test that a WebAssembly code traps (ref_get_desc.wast:400)": "FAIL",
+      "#45 Test that a WebAssembly code traps (ref_get_desc.wast:401)": "FAIL",
+      "#46 Test that a WebAssembly code traps (ref_get_desc.wast:402)": "FAIL",
+      "#47 Test that a WebAssembly code traps (ref_get_desc.wast:403)": "FAIL",
+      "#48 Test that a WebAssembly code traps (ref_get_desc.wast:404)": "FAIL",
+      "#49 Test that a WebAssembly code traps (ref_get_desc.wast:405)": "FAIL",
+      "#50 Test that a WebAssembly code traps (ref_get_desc.wast:406)": "FAIL",
+      "#51 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:408)": "FAIL",
+      "#52 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:409)": "FAIL",
+      "#53 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:410)": "FAIL",
+      "#54 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:411)": "FAIL",
+      "#55 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:412)": "FAIL",
+      "#56 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:413)": "FAIL",
+      "#57 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:414)": "FAIL",
+      "#58 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:415)": "FAIL",
+      "#59 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:416)": "FAIL",
+      "#60 Test that WebAssembly compilation succeeds (ref_get_desc.wast:420)": "FAIL",
+      "#61 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#62 Test that WebAssembly compilation succeeds (ref_get_desc.wast:439)": "FAIL",
+      "#63 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#64 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:464)": "FAIL",
+      "#65 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:465)": "FAIL",
+      "#66 Test that a WebAssembly code returns a specific result (ref_get_desc.wast:466)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/custom-descriptors/struct_new_desc.wast.js.tentative.html": {
+    "total": 84,
+    "failures": {
+      "#2 Test that WebAssembly compilation succeeds (struct_new_desc.wast:3)": "FAIL",
+      "#23 Test that WebAssembly compilation succeeds (struct_new_desc.wast:393)": "FAIL",
+      "#24 Test that WebAssembly compilation succeeds (struct_new_desc.wast:500)": "FAIL",
+      "#25 Test that WebAssembly compilation succeeds (struct_new_desc.wast:511)": "FAIL",
+      "#26 Test that WebAssembly compilation succeeds (struct_new_desc.wast:522)": "FAIL",
+      "#27 Test that WebAssembly compilation succeeds (struct_new_desc.wast:535)": "FAIL",
+      "#28 Test that WebAssembly compilation succeeds (struct_new_desc.wast:556)": "FAIL",
+      "#3 Test that WebAssembly compilation succeeds (struct_new_desc.wast:89)": "FAIL",
+      "#30 Test that WebAssembly compilation succeeds (struct_new_desc.wast:3)": "FAIL",
+      "#31 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#32 Test that WebAssembly compilation succeeds (struct_new_desc.wast:89)": "FAIL",
+      "#33 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#53 Test that WebAssembly compilation succeeds (struct_new_desc.wast:393)": "FAIL",
+      "#54 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#55 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:486)": "FAIL",
+      "#56 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:487)": "FAIL",
+      "#57 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:488)": "FAIL",
+      "#58 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:489)": "FAIL",
+      "#59 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:490)": "FAIL",
+      "#60 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:491)": "FAIL",
+      "#61 Test that a WebAssembly code traps (struct_new_desc.wast:492)": "FAIL",
+      "#62 Test that a WebAssembly code traps (struct_new_desc.wast:493)": "FAIL",
+      "#63 Test that a WebAssembly code traps (struct_new_desc.wast:494)": "FAIL",
+      "#64 Test that a WebAssembly code traps (struct_new_desc.wast:495)": "FAIL",
+      "#65 Test that a WebAssembly code traps (struct_new_desc.wast:496)": "FAIL",
+      "#66 Test that a WebAssembly code traps (struct_new_desc.wast:497)": "FAIL",
+      "#67 Test that WebAssembly compilation succeeds (struct_new_desc.wast:500)": "FAIL",
+      "#69 Test that a WebAssembly module is uninstantiable": "FAIL",
+      "#70 Test that WebAssembly compilation succeeds (struct_new_desc.wast:511)": "FAIL",
+      "#72 Test that a WebAssembly module is uninstantiable": "FAIL",
+      "#73 Test that WebAssembly compilation succeeds (struct_new_desc.wast:522)": "FAIL",
+      "#75 Test that a WebAssembly module is uninstantiable": "FAIL",
+      "#76 Test that WebAssembly compilation succeeds (struct_new_desc.wast:535)": "FAIL",
+      "#77 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#78 Test that WebAssembly compilation succeeds (struct_new_desc.wast:556)": "FAIL",
+      "#79 Test that WebAssembly instantiation succeeds": "FAIL",
+      "#80 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:588)": "FAIL",
+      "#81 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:589)": "FAIL",
+      "#82 Test that a WebAssembly code returns a specific result (struct_new_desc.wast:590)": "FAIL",
+      "#83 Test that a WebAssembly code traps (struct_new_desc.wast:591)": "FAIL",
+      "#84 Test that a WebAssembly code traps (struct_new_desc.wast:592)": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/gc/br_on_cast.wast.js.tentative.html": {
+    "total": 49,
+    "failures": {
+      "#4 Test that WebAssembly compilation succeeds (br_on_cast.wast:211)": "FAIL",
+      "#43 Test that WebAssembly compilation succeeds (br_on_cast.wast:211)": "FAIL",
+      "#44 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
+  },
+  "wasm/proposals/custom-descriptors/core/gc/br_on_cast_fail.wast.js.tentative.html": {
+    "total": 49,
+    "failures": {
+      "#4 Test that WebAssembly compilation succeeds (br_on_cast_fail.wast:226)": "FAIL",
+      "#43 Test that WebAssembly compilation succeeds (br_on_cast_fail.wast:226)": "FAIL",
+      "#44 Test that WebAssembly instantiation succeeds": "FAIL"
+    }
   },
   "wasm/proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html": {
     "total": 123

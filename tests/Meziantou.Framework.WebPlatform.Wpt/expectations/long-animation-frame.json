@@ -1,33 +1,33 @@
 {
-  "long-animation-frame/conditional-measure-iframe-time-origin.tentative.html": {
+  "long-animation-frame/annotation-measure-iframe-time-origin.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-measure-time-resolve.tentative.html": {
+  "long-animation-frame/annotation-measure-time-resolve.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-basic.tentative.html": {
+  "long-animation-frame/annotation-user-timing-basic.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-buffer-limit.tentative.html": {
+  "long-animation-frame/annotation-user-timing-buffer-limit.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-cross-origin-measure.tentative.html": {
+  "long-animation-frame/annotation-user-timing-cross-origin-measure.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-cross-origin.tentative.html": {
+  "long-animation-frame/annotation-user-timing-cross-origin.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-detached-window.tentative.html": {
+  "long-animation-frame/annotation-user-timing-detached-window.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
-  "long-animation-frame/conditional-user-timing-same-origin.tentative.html": {
+  "long-animation-frame/annotation-user-timing-same-origin.tentative.html": {
     "harness": "ERROR",
     "total": 0
   },
@@ -69,6 +69,13 @@
   "long-animation-frame/loaf-event-listener.html": {
     "total": 5
   },
+  "long-animation-frame/loaf-first-ui-event-cross-origin.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "Same-origin iframe UI events continue to populate firstUIEventTimestamp": "TIMEOUT"
+    }
+  },
   "long-animation-frame/loaf-first-ui-event.html": {
     "total": 5,
     "failures": {
@@ -108,6 +115,13 @@
   "long-animation-frame/loaf-onmessage.html": {
     "total": 6
   },
+  "long-animation-frame/loaf-paint-mixin-render-time.tentative.html": {
+    "total": 2,
+    "failures": {
+      "A non-painted LoAF entry returns null-safe PaintTimingMixin defaults (paintTime=0, presentationTime=null, renderTime=0)": "FAIL",
+      "A painted LoAF entry exposes renderTime via PaintTimingMixin and serializes it in toJSON()": "FAIL"
+    }
+  },
   "long-animation-frame/loaf-paint-mixin.html": {
     "total": 1,
     "failures": {
@@ -145,6 +159,13 @@
     "total": 10,
     "failures": {
       "LoAF script: http://web-platform.test:8000/long-animation-frame/resources/busy.js?import module-script,": "FAIL"
+    }
+  },
+  "long-animation-frame/loaf-script-count-cross-origin.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Cross-origin same-site iframe scripts are excluded from parent scriptCount": "FAIL",
+      "Same-origin iframe scripts continue to be included in parent scriptCount": "FAIL"
     }
   },
   "long-animation-frame/loaf-script-count.tentative.html": {

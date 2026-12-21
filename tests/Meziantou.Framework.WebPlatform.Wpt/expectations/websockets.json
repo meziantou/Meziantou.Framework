@@ -5,6 +5,9 @@
   "websockets/Close-1000-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-1000-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -12,6 +15,9 @@
     "total": 1
   },
   "websockets/Close-1000-reason.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-1000-reason.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-1000-reason.any.js?wss": {
@@ -23,6 +29,9 @@
   "websockets/Close-1000-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-1000-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -30,6 +39,9 @@
     "total": 1
   },
   "websockets/Close-1000-verify-code.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-1000-verify-code.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-1000-verify-code.any.js?wss": {
@@ -41,6 +53,9 @@
   "websockets/Close-1000.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-1000.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -48,6 +63,9 @@
     "total": 1
   },
   "websockets/Close-1000.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-1000.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-1000.any.js?wss": {
@@ -59,6 +77,9 @@
   "websockets/Close-1005-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1005-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-1005-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -66,6 +87,9 @@
     "total": 1
   },
   "websockets/Close-1005-verify-code.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-1005-verify-code.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-1005-verify-code.any.js?wss": {
@@ -77,6 +101,9 @@
   "websockets/Close-1005.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1005.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-1005.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -84,6 +111,9 @@
     "total": 1
   },
   "websockets/Close-1005.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-1005.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-1005.any.js?wss": {
@@ -95,6 +125,9 @@
   "websockets/Close-2999-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-2999-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-2999-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -102,6 +135,9 @@
     "total": 1
   },
   "websockets/Close-2999-reason.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-2999-reason.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-2999-reason.any.js?wss": {
@@ -113,6 +149,9 @@
   "websockets/Close-3000-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-3000-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-3000-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -120,6 +159,9 @@
     "total": 1
   },
   "websockets/Close-3000-reason.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-3000-reason.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-3000-reason.any.js?wss": {
@@ -131,6 +173,9 @@
   "websockets/Close-3000-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-3000-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-3000-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -138,6 +183,9 @@
     "total": 1
   },
   "websockets/Close-3000-verify-code.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-3000-verify-code.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-3000-verify-code.any.js?wss": {
@@ -149,6 +197,9 @@
   "websockets/Close-4999-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-4999-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-4999-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -156,6 +207,9 @@
     "total": 1
   },
   "websockets/Close-4999-reason.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-4999-reason.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-4999-reason.any.js?wss": {
@@ -167,6 +221,9 @@
   "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -174,6 +231,9 @@
     "total": 1
   },
   "websockets/Close-Reason-124Bytes.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-Reason-124Bytes.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-Reason-124Bytes.any.js?wss": {
@@ -185,6 +245,9 @@
   "websockets/Close-delayed.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-delayed.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-delayed.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -192,6 +255,9 @@
     "total": 1
   },
   "websockets/Close-delayed.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-delayed.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-delayed.any.js?wss": {
@@ -203,6 +269,9 @@
   "websockets/Close-onlyReason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-onlyReason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-onlyReason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -210,6 +279,9 @@
     "total": 1
   },
   "websockets/Close-onlyReason.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-onlyReason.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-onlyReason.any.js?wss": {
@@ -221,6 +293,9 @@
   "websockets/Close-readyState-Closed.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-readyState-Closed.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-readyState-Closed.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -228,6 +303,9 @@
     "total": 1
   },
   "websockets/Close-readyState-Closed.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-readyState-Closed.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-readyState-Closed.any.js?wss": {
@@ -239,6 +317,9 @@
   "websockets/Close-readyState-Closing.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-readyState-Closing.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-readyState-Closing.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -246,6 +327,9 @@
     "total": 1
   },
   "websockets/Close-readyState-Closing.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-readyState-Closing.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-readyState-Closing.any.js?wss": {
@@ -257,6 +341,9 @@
   "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -264,6 +351,9 @@
     "total": 1
   },
   "websockets/Close-reason-unpaired-surrogates.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-reason-unpaired-surrogates.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-reason-unpaired-surrogates.any.js?wss": {
@@ -275,6 +365,9 @@
   "websockets/Close-server-initiated-close.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-server-initiated-close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-server-initiated-close.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -282,6 +375,9 @@
     "total": 1
   },
   "websockets/Close-server-initiated-close.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-server-initiated-close.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-server-initiated-close.any.js?wss": {
@@ -293,6 +389,9 @@
   "websockets/Close-undefined.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-undefined.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Close-undefined.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -300,6 +399,9 @@
     "total": 1
   },
   "websockets/Close-undefined.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Close-undefined.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Close-undefined.any.js?wss": {
@@ -311,6 +413,9 @@
   "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -318,6 +423,9 @@
     "total": 1
   },
   "websockets/Create-asciiSep-protocol-string.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-asciiSep-protocol-string.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-asciiSep-protocol-string.any.js?wss": {
@@ -359,6 +467,9 @@
   "websockets/Create-extensions-empty.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-extensions-empty.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-extensions-empty.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -366,6 +477,9 @@
     "total": 1
   },
   "websockets/Create-extensions-empty.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-extensions-empty.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-extensions-empty.any.js?wss": {
@@ -395,6 +509,9 @@
   "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -402,6 +519,9 @@
     "total": 1
   },
   "websockets/Create-nonAscii-protocol-string.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-nonAscii-protocol-string.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-nonAscii-protocol-string.any.js?wss": {
@@ -419,6 +539,9 @@
   "websockets/Create-protocol-with-space.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-protocol-with-space.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-protocol-with-space.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -426,6 +549,9 @@
     "total": 1
   },
   "websockets/Create-protocol-with-space.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-protocol-with-space.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-protocol-with-space.any.js?wss": {
@@ -455,6 +581,9 @@
   "websockets/Create-protocols-repeated.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-protocols-repeated.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-protocols-repeated.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -462,6 +591,9 @@
     "total": 1
   },
   "websockets/Create-protocols-repeated.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-protocols-repeated.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-protocols-repeated.any.js?wss": {
@@ -494,6 +626,9 @@
   "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -501,6 +636,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-array-protocols.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-array-protocols.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-array-protocols.any.js?wss": {
@@ -512,6 +650,9 @@
   "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -519,6 +660,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-binaryType-blob.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-binaryType-blob.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-binaryType-blob.any.js?wss": {
@@ -530,6 +674,9 @@
   "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -537,6 +684,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-protocol-empty.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-protocol-empty.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-protocol-empty.any.js?wss": {
@@ -548,6 +698,9 @@
   "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -555,6 +708,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-protocol-setCorrectly.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js?wss": {
@@ -566,6 +722,9 @@
   "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -573,6 +732,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-protocol-string.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-protocol-string.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-protocol-string.any.js?wss": {
@@ -584,6 +746,9 @@
   "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -591,6 +756,9 @@
     "total": 1
   },
   "websockets/Create-valid-url-protocol.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url-protocol.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url-protocol.any.js?wss": {
@@ -602,6 +770,9 @@
   "websockets/Create-valid-url.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-valid-url.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -609,6 +780,9 @@
     "total": 1
   },
   "websockets/Create-valid-url.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-valid-url.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-valid-url.any.js?wss": {
@@ -620,6 +794,9 @@
   "websockets/Send-0byte-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-0byte-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-0byte-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -627,6 +804,9 @@
     "total": 1
   },
   "websockets/Send-0byte-data.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-0byte-data.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-0byte-data.any.js?wss": {
@@ -638,6 +818,9 @@
   "websockets/Send-65K-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-65K-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-65K-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -645,6 +828,9 @@
     "total": 1
   },
   "websockets/Send-65K-data.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-65K-data.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-65K-data.any.js?wss": {
@@ -656,6 +842,9 @@
   "websockets/Send-before-open.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-before-open.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-before-open.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -663,6 +852,9 @@
     "total": 1
   },
   "websockets/Send-before-open.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-before-open.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-before-open.any.js?wss": {
@@ -674,6 +866,9 @@
   "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -681,6 +876,9 @@
     "total": 1
   },
   "websockets/Send-binary-65K-arraybuffer.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-65K-arraybuffer.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-65K-arraybuffer.any.js?wss": {
@@ -692,6 +890,9 @@
   "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -699,6 +900,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybuffer.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybuffer.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybuffer.any.js?wss": {
@@ -710,6 +914,9 @@
   "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -717,6 +924,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float16.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float16.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float16.any.js?wss": {
@@ -728,6 +938,9 @@
   "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -735,6 +948,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float32.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float32.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float32.any.js?wss": {
@@ -746,6 +962,9 @@
   "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -753,6 +972,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float64.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float64.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-float64.any.js?wss": {
@@ -764,6 +986,9 @@
   "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -771,6 +996,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int16-offset.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js?wss": {
@@ -782,6 +1010,9 @@
   "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -789,6 +1020,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int32.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int32.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int32.any.js?wss": {
@@ -800,6 +1034,9 @@
   "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -807,6 +1044,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int8.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int8.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-int8.any.js?wss": {
@@ -818,6 +1058,9 @@
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -825,6 +1068,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wss": {
@@ -836,6 +1082,9 @@
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -843,6 +1092,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wss": {
@@ -854,6 +1106,9 @@
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -861,6 +1116,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wss": {
@@ -872,6 +1130,9 @@
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -879,6 +1140,9 @@
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wss": {
@@ -890,6 +1154,9 @@
   "websockets/Send-binary-blob.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-blob.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-binary-blob.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -897,6 +1164,9 @@
     "total": 1
   },
   "websockets/Send-binary-blob.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-binary-blob.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-binary-blob.any.js?wss": {
@@ -908,6 +1178,9 @@
   "websockets/Send-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -915,6 +1188,9 @@
     "total": 1
   },
   "websockets/Send-data.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-data.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-data.any.js?wss": {
@@ -926,6 +1202,9 @@
   "websockets/Send-data.worker.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-data.worker.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-data.worker.js?wss": {
     "total": 1
   },
@@ -933,6 +1212,9 @@
     "total": 1
   },
   "websockets/Send-null.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-null.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-null.any.js#dedicatedworker?wss": {
@@ -944,6 +1226,9 @@
   "websockets/Send-null.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-null.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-null.any.js?wss": {
     "total": 1
   },
@@ -951,6 +1236,9 @@
     "total": 1
   },
   "websockets/Send-paired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-paired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-paired-surrogates.any.js#dedicatedworker?wss": {
@@ -962,6 +1250,9 @@
   "websockets/Send-paired-surrogates.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-paired-surrogates.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-paired-surrogates.any.js?wss": {
     "total": 1
   },
@@ -969,6 +1260,9 @@
     "total": 1
   },
   "websockets/Send-unicode-data.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-unicode-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-unicode-data.any.js#dedicatedworker?wss": {
@@ -980,6 +1274,9 @@
   "websockets/Send-unicode-data.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-unicode-data.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-unicode-data.any.js?wss": {
     "total": 1
   },
@@ -987,6 +1284,9 @@
     "total": 1
   },
   "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wss": {
@@ -998,10 +1298,25 @@
   "websockets/Send-unpaired-surrogates.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-unpaired-surrogates.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Send-unpaired-surrogates.any.js?wss": {
     "total": 1
   },
   "websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js?wpt_flags=websocket-h3": {
     "total": 1,
     "failures": {
       "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "PRECONDITION_FAILED"
@@ -1013,10 +1328,34 @@
       "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
     }
   },
+  "websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
   "websockets/back-forward-cache-with-closed-websocket-connection.window.js": {
     "total": 1
   },
+  "websockets/back-forward-cache-with-closed-websocket-connection.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-closed-websocket-connection.window.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js": {
@@ -1025,10 +1364,31 @@
       "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
     }
   },
+  "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
   "websockets/back-forward-cache-with-open-websocket-connection.window.js": {
     "total": 1
   },
+  "websockets/back-forward-cache-with-open-websocket-connection.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection.window.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/basic-auth.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/basic-auth.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/basic-auth.any.js#dedicatedworker?wss": {
@@ -1037,10 +1397,16 @@
   "websockets/basic-auth.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/basic-auth.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/basic-auth.any.js#sharedworker?wss": {
     "total": 1
   },
   "websockets/basic-auth.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/basic-auth.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/basic-auth.any.js?wss": {
@@ -1053,10 +1419,7 @@
     "total": 1
   },
   "websockets/binary/001.html?wpt_flags=websocket-h3": {
-    "total": 1,
-    "failures": {
-      "WebSockets: Send/Receive blob, blob size less than network array buffer": "FAIL"
-    }
+    "total": 1
   },
   "websockets/binary/001.html?wss": {
     "total": 1
@@ -1065,6 +1428,9 @@
     "total": 1
   },
   "websockets/binary/002.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/binary/002.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/binary/002.html?wss": {
@@ -1076,6 +1442,9 @@
   "websockets/binary/004.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/binary/004.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/binary/004.html?wss": {
     "total": 1
   },
@@ -1083,6 +1452,9 @@
     "total": 1
   },
   "websockets/binary/005.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/binary/005.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/binary/005.html?wss": {
@@ -1094,6 +1466,9 @@
   "websockets/binaryType-wrong-value.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/binaryType-wrong-value.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/binaryType-wrong-value.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1101,6 +1476,9 @@
     "total": 1
   },
   "websockets/binaryType-wrong-value.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/binaryType-wrong-value.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/binaryType-wrong-value.any.js?wss": {
@@ -1112,6 +1490,9 @@
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1119,6 +1500,9 @@
     "total": 1
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wss": {
@@ -1130,6 +1514,9 @@
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wss": {
     "total": 1
   },
@@ -1137,6 +1524,9 @@
     "total": 6
   },
   "websockets/close-invalid.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 6
+  },
+  "websockets/close-invalid.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 6
   },
   "websockets/close-invalid.any.js#dedicatedworker?wss": {
@@ -1148,6 +1538,9 @@
   "websockets/close-invalid.any.js?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/close-invalid.any.js?wpt_flags=websocket-h3": {
+    "total": 6
+  },
   "websockets/close-invalid.any.js?wss": {
     "total": 6
   },
@@ -1155,6 +1548,9 @@
     "total": 1
   },
   "websockets/closing-handshake/002.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/closing-handshake/002.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/closing-handshake/002.html?wss": {
@@ -1166,6 +1562,9 @@
   "websockets/closing-handshake/003.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/closing-handshake/003.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/closing-handshake/003.html?wss": {
     "total": 1
   },
@@ -1173,6 +1572,9 @@
     "total": 1
   },
   "websockets/closing-handshake/004.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/closing-handshake/004.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/closing-handshake/004.html?wss": {
@@ -1184,6 +1586,9 @@
   "websockets/constructor.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1191,6 +1596,9 @@
     "total": 1
   },
   "websockets/constructor.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/constructor.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor.any.js?wss": {
@@ -1220,6 +1628,9 @@
   "websockets/constructor/005.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/005.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/005.html?wss": {
     "total": 1
   },
@@ -1227,6 +1638,9 @@
     "total": 1
   },
   "websockets/constructor/006.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/constructor/006.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor/006.html?wss": {
@@ -1253,6 +1667,9 @@
   "websockets/constructor/009.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/009.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/009.html?wss": {
     "total": 1
   },
@@ -1260,6 +1677,9 @@
     "total": 1
   },
   "websockets/constructor/010.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/constructor/010.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor/010.html?wss": {
@@ -1271,6 +1691,9 @@
   "websockets/constructor/011.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/011.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/011.html?wss": {
     "total": 1
   },
@@ -1278,6 +1701,9 @@
     "total": 1
   },
   "websockets/constructor/012.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/constructor/012.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor/012.html?wss": {
@@ -1289,10 +1715,16 @@
   "websockets/constructor/013.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/013.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/013.html?wss": {
     "total": 1
   },
   "websockets/constructor/014.html?default": {
+    "total": 1
+  },
+  "websockets/constructor/014.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor/014.html?wss": {
@@ -1304,6 +1736,9 @@
   "websockets/constructor/016.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/016.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/016.html?wss": {
     "total": 1
   },
@@ -1311,6 +1746,9 @@
     "total": 2
   },
   "websockets/constructor/017.html?wpt_flags=h2": {
+    "total": 2
+  },
+  "websockets/constructor/017.html?wpt_flags=websocket-h3": {
     "total": 2
   },
   "websockets/constructor/017.html?wss": {
@@ -1322,6 +1760,9 @@
   "websockets/constructor/018.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/018.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/018.html?wss": {
     "total": 1
   },
@@ -1331,6 +1772,9 @@
   "websockets/constructor/019.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/019.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/019.html?wss": {
     "total": 1
   },
@@ -1338,6 +1782,9 @@
     "total": 1
   },
   "websockets/constructor/020.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/constructor/020.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/constructor/020.html?wss": {
@@ -1358,10 +1805,20 @@
   "websockets/constructor/022.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/022.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/constructor/022.html?wss": {
     "total": 1
   },
   "websockets/constructor/option-bag.any.js#dedicatedworker?default": {
+    "total": 2,
+    "failures": {
+      "Empty option bag should be accepted": "FAIL",
+      "Option bag with protocols array should be accepted": "FAIL"
+    }
+  },
+  "websockets/constructor/option-bag.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 2,
     "failures": {
       "Empty option bag should be accepted": "FAIL",
@@ -1382,6 +1839,13 @@
       "Option bag with protocols array should be accepted": "FAIL"
     }
   },
+  "websockets/constructor/option-bag.any.js?wpt_flags=websocket-h3": {
+    "total": 2,
+    "failures": {
+      "Empty option bag should be accepted": "FAIL",
+      "Option bag with protocols array should be accepted": "FAIL"
+    }
+  },
   "websockets/constructor/option-bag.any.js?wss": {
     "total": 2,
     "failures": {
@@ -1390,6 +1854,17 @@
     }
   },
   "websockets/constructor/target-address-space.any.js#dedicatedworker?default": {
+    "total": 6,
+    "failures": {
+      "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
+      "WebSocket constructor with matching targetAddressSpace 'loopback' succeeds": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'local' fails connection": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'public' fails connection": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'private' throws TypeError as it is an unsupported legacy alias": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
+    }
+  },
+  "websockets/constructor/target-address-space.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 6,
     "failures": {
       "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
@@ -1422,6 +1897,17 @@
       "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
     }
   },
+  "websockets/constructor/target-address-space.any.js?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
+      "WebSocket constructor with matching targetAddressSpace 'loopback' succeeds": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'local' fails connection": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'public' fails connection": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'private' throws TypeError as it is an unsupported legacy alias": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
+    }
+  },
   "websockets/constructor/target-address-space.any.js?wss": {
     "total": 6,
     "failures": {
@@ -1436,16 +1922,25 @@
   "websockets/constructor/third-param-ignored.any.js#dedicatedworker?default": {
     "total": 3
   },
+  "websockets/constructor/third-param-ignored.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 3
+  },
   "websockets/constructor/third-param-ignored.any.js#dedicatedworker?wss": {
     "total": 3
   },
   "websockets/constructor/third-param-ignored.any.js#sharedworker?default": {
     "total": 3
   },
+  "websockets/constructor/third-param-ignored.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 3
+  },
   "websockets/constructor/third-param-ignored.any.js#sharedworker?wss": {
     "total": 3
   },
   "websockets/constructor/third-param-ignored.any.js?default": {
+    "total": 3
+  },
+  "websockets/constructor/third-param-ignored.any.js?wpt_flags=websocket-h3": {
     "total": 3
   },
   "websockets/constructor/third-param-ignored.any.js?wss": {
@@ -1457,6 +1952,9 @@
   "websockets/cookies/001.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/001.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/cookies/001.html?wss&wpt_flags=https": {
     "total": 1
   },
@@ -1464,6 +1962,9 @@
     "total": 1
   },
   "websockets/cookies/002.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/cookies/002.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/cookies/002.html?wss&wpt_flags=https": {
@@ -1475,16 +1976,25 @@
   "websockets/cookies/003.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/003.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/cookies/003.html?wss&wpt_flags=https": {
     "total": 1
   },
   "websockets/cookies/004.html?default": {
     "total": 1
   },
+  "websockets/cookies/004.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/cookies/004.html?wss&wpt_flags=https": {
     "total": 1
   },
   "websockets/cookies/005.html?default": {
+    "total": 1
+  },
+  "websockets/cookies/005.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/cookies/005.html?wss&wpt_flags=https": {
@@ -1496,6 +2006,9 @@
   "websockets/cookies/006.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/006.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/cookies/006.html?wss&wpt_flags=https": {
     "total": 1
   },
@@ -1503,6 +2016,9 @@
     "total": 1
   },
   "websockets/cookies/007.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/cookies/007.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/cookies/007.html?wss&wpt_flags=https": {
@@ -1523,6 +2039,9 @@
   "websockets/eventhandlers.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 4
   },
+  "websockets/eventhandlers.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 4
+  },
   "websockets/eventhandlers.any.js#dedicatedworker?wss": {
     "total": 4
   },
@@ -1532,6 +2051,9 @@
   "websockets/eventhandlers.any.js?wpt_flags=h2": {
     "total": 4
   },
+  "websockets/eventhandlers.any.js?wpt_flags=websocket-h3": {
+    "total": 4
+  },
   "websockets/eventhandlers.any.js?wss": {
     "total": 4
   },
@@ -1539,6 +2061,9 @@
     "total": 4
   },
   "websockets/extended-payload-length.html?wpt_flags=h2": {
+    "total": 4
+  },
+  "websockets/extended-payload-length.html?wpt_flags=websocket-h3": {
     "total": 4
   },
   "websockets/extended-payload-length.html?wss": {
@@ -1556,6 +2081,9 @@
   "websockets/interfaces/CloseEvent/clean-close.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/CloseEvent/clean-close.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/CloseEvent/clean-close.html?wss": {
     "total": 1
   },
@@ -1571,6 +2099,9 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wss": {
     "total": 1
   },
@@ -1578,6 +2109,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wss": {
@@ -1607,6 +2141,9 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wss": {
     "total": 1
   },
@@ -1620,6 +2157,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wss": {
@@ -1637,10 +2177,16 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-basic.html?default": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-basic.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-basic.html?wss": {
@@ -1652,6 +2198,9 @@
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1661,10 +2210,16 @@
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-connecting.html?default": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-connecting.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-connecting.html?wss": {
@@ -1673,10 +2228,16 @@
   "websockets/interfaces/WebSocket/close/close-multiple.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-multiple.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/close/close-multiple.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-nested.html?default": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-nested.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-nested.html?wss": {
@@ -1823,6 +2384,9 @@
   "websockets/interfaces/WebSocket/events/015.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/events/015.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/events/015.html?wss": {
     "total": 1
   },
@@ -1830,6 +2394,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/events/016.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/events/016.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/events/016.html?wss": {
@@ -1841,6 +2408,9 @@
   "websockets/interfaces/WebSocket/events/017.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/events/017.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/events/017.html?wss": {
     "total": 1
   },
@@ -1848,6 +2418,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/events/018.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/events/018.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/events/018.html?wss": {
@@ -1910,16 +2483,25 @@
   "websockets/interfaces/WebSocket/readyState/006.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/readyState/006.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/readyState/006.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/readyState/007.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/readyState/007.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/readyState/007.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/readyState/008.html?default": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/readyState/008.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/readyState/008.html?wss": {
@@ -1952,6 +2534,9 @@
   "websockets/interfaces/WebSocket/send/005.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/005.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/send/005.html?wss": {
     "total": 1
   },
@@ -1959,6 +2544,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/006.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/006.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/006.html?wss": {
@@ -1970,10 +2558,16 @@
   "websockets/interfaces/WebSocket/send/007.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/007.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/send/007.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/008.html?default": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/008.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/008.html?wss": {
@@ -1985,10 +2579,16 @@
   "websockets/interfaces/WebSocket/send/009.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/009.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/send/009.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/010.html?default": {
+    "total": 11
+  },
+  "websockets/interfaces/WebSocket/send/010.html?wpt_flags=websocket-h3": {
     "total": 11
   },
   "websockets/interfaces/WebSocket/send/010.html?wss": {
@@ -2000,6 +2600,9 @@
   "websockets/interfaces/WebSocket/send/011.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/011.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/interfaces/WebSocket/send/011.html?wss": {
     "total": 1
   },
@@ -2007,6 +2610,9 @@
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/012.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/012.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/012.html?wss": {
@@ -2060,6 +2666,9 @@
   "websockets/keeping-connection-open/001.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/keeping-connection-open/001.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/keeping-connection-open/001.html?wss": {
     "total": 1
   },
@@ -2075,6 +2684,12 @@
   "websockets/multi-globals/message-received.html": {
     "total": 2
   },
+  "websockets/multi-globals/message-received.html?default": {
+    "total": 2
+  },
+  "websockets/multi-globals/message-received.html?wpt_flags=websocket-h3": {
+    "total": 2
+  },
   "websockets/multi-globals/url-parsing/url-parsing.html": {
     "total": 1
   },
@@ -2082,6 +2697,9 @@
     "total": 1
   },
   "websockets/opening-handshake/001.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/opening-handshake/001.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/opening-handshake/001.html?wss": {
@@ -2093,10 +2711,19 @@
   "websockets/opening-handshake/002.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/opening-handshake/002.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/opening-handshake/002.html?wss": {
     "total": 1
   },
   "websockets/opening-handshake/003-sets-origin.worker.js": {
+    "total": 1
+  },
+  "websockets/opening-handshake/003-sets-origin.worker.js?default": {
+    "total": 1
+  },
+  "websockets/opening-handshake/003-sets-origin.worker.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/opening-handshake/003.html?default": {
@@ -2114,6 +2741,9 @@
   "websockets/opening-handshake/006.html?default": {
     "total": 1
   },
+  "websockets/opening-handshake/006.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/opening-handshake/006.html?wss": {
     "total": 1
   },
@@ -2126,10 +2756,25 @@
   "websockets/referrer.any.js#dedicatedworker": {
     "total": 1
   },
+  "websockets/referrer.any.js#dedicatedworker?default": {
+    "total": 1
+  },
+  "websockets/referrer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
+  "websockets/referrer.any.js?default": {
+    "total": 1
+  },
+  "websockets/referrer.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/remove-own-iframe-during-onerror.window.js?default": {
     "total": 1
   },
   "websockets/remove-own-iframe-during-onerror.window.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/remove-own-iframe-during-onerror.window.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/remove-own-iframe-during-onerror.window.js?wss": {
@@ -2150,10 +2795,19 @@
   "websockets/send-data-isolation.sub.html": {
     "total": 3
   },
+  "websockets/send-data-isolation.sub.html?default": {
+    "total": 3
+  },
+  "websockets/send-data-isolation.sub.html?wpt_flags=websocket-h3": {
+    "total": 3
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?default": {
     "total": 1
   },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wss": {
@@ -2165,6 +2819,9 @@
   "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wss": {
     "total": 1
   },
@@ -2174,10 +2831,16 @@
   "websockets/send-many-64K-messages-with-backpressure.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/send-many-64K-messages-with-backpressure.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js?wss": {
     "total": 1
   },
   "websockets/stream/tentative/abort.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 5
+  },
+  "websockets/stream/tentative/abort.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 5
   },
   "websockets/stream/tentative/abort.any.js#dedicatedworker?wss": {
@@ -2186,10 +2849,16 @@
   "websockets/stream/tentative/abort.any.js#sharedworker?wpt_flags=h2": {
     "total": 5
   },
+  "websockets/stream/tentative/abort.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 5
+  },
   "websockets/stream/tentative/abort.any.js#sharedworker?wss": {
     "total": 5
   },
   "websockets/stream/tentative/abort.any.js?wpt_flags=h2": {
+    "total": 5
+  },
+  "websockets/stream/tentative/abort.any.js?wpt_flags=websocket-h3": {
     "total": 5
   },
   "websockets/stream/tentative/abort.any.js?wss": {
@@ -2198,10 +2867,16 @@
   "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wss": {
@@ -2210,10 +2885,16 @@
   "websockets/stream/tentative/backpressure-receive.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-receive.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/stream/tentative/backpressure-receive.any.js?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wss": {
@@ -2222,10 +2903,16 @@
   "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/stream/tentative/backpressure-send.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js?wss": {
@@ -2237,6 +2924,9 @@
   "websockets/stream/tentative/close.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 27
   },
+  "websockets/stream/tentative/close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 27
+  },
   "websockets/stream/tentative/close.any.js#dedicatedworker?wss": {
     "total": 27
   },
@@ -2244,6 +2934,9 @@
     "total": 27
   },
   "websockets/stream/tentative/close.any.js#sharedworker?wpt_flags=h2": {
+    "total": 27
+  },
+  "websockets/stream/tentative/close.any.js#sharedworker?wpt_flags=websocket-h3": {
     "total": 27
   },
   "websockets/stream/tentative/close.any.js#sharedworker?wss": {
@@ -2255,10 +2948,16 @@
   "websockets/stream/tentative/close.any.js?wpt_flags=h2": {
     "total": 27
   },
+  "websockets/stream/tentative/close.any.js?wpt_flags=websocket-h3": {
+    "total": 27
+  },
   "websockets/stream/tentative/close.any.js?wss": {
     "total": 27
   },
   "websockets/stream/tentative/constructor.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 8
+  },
+  "websockets/stream/tentative/constructor.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 8
   },
   "websockets/stream/tentative/constructor.any.js#dedicatedworker?wss": {
@@ -2267,10 +2966,16 @@
   "websockets/stream/tentative/constructor.any.js#sharedworker?wpt_flags=h2": {
     "total": 8
   },
+  "websockets/stream/tentative/constructor.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 8
+  },
   "websockets/stream/tentative/constructor.any.js#sharedworker?wss": {
     "total": 8
   },
   "websockets/stream/tentative/constructor.any.js?wpt_flags=h2": {
+    "total": 8
+  },
+  "websockets/stream/tentative/constructor.any.js?wpt_flags=websocket-h3": {
     "total": 8
   },
   "websockets/stream/tentative/constructor.any.js?wss": {
@@ -2282,6 +2987,9 @@
   "websockets/stream/tentative/read.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/read.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/stream/tentative/read.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -2289,6 +2997,9 @@
     "total": 1
   },
   "websockets/stream/tentative/read.any.js#sharedworker?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/stream/tentative/read.any.js#sharedworker?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/stream/tentative/read.any.js#sharedworker?wss": {
@@ -2300,6 +3011,9 @@
   "websockets/stream/tentative/read.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/read.any.js?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/stream/tentative/read.any.js?wss": {
     "total": 1
   },
@@ -2307,6 +3021,9 @@
     "total": 7
   },
   "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wpt_flags=h2": {
+    "total": 7
+  },
+  "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 7
   },
   "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wss": {
@@ -2318,6 +3035,9 @@
   "websockets/stream/tentative/remote-close.any.js#sharedworker?wpt_flags=h2": {
     "total": 7
   },
+  "websockets/stream/tentative/remote-close.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 7
+  },
   "websockets/stream/tentative/remote-close.any.js#sharedworker?wss": {
     "total": 7
   },
@@ -2325,6 +3045,9 @@
     "total": 7
   },
   "websockets/stream/tentative/remote-close.any.js?wpt_flags=h2": {
+    "total": 7
+  },
+  "websockets/stream/tentative/remote-close.any.js?wpt_flags=websocket-h3": {
     "total": 7
   },
   "websockets/stream/tentative/remote-close.any.js?wss": {
@@ -2345,6 +3068,9 @@
   "websockets/stream/tentative/write.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/stream/tentative/write.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 6
+  },
   "websockets/stream/tentative/write.any.js#dedicatedworker?wss": {
     "total": 6
   },
@@ -2352,6 +3078,9 @@
     "total": 6
   },
   "websockets/stream/tentative/write.any.js#sharedworker?wpt_flags=h2": {
+    "total": 6
+  },
+  "websockets/stream/tentative/write.any.js#sharedworker?wpt_flags=websocket-h3": {
     "total": 6
   },
   "websockets/stream/tentative/write.any.js#sharedworker?wss": {
@@ -2363,6 +3092,9 @@
   "websockets/stream/tentative/write.any.js?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/stream/tentative/write.any.js?wpt_flags=websocket-h3": {
+    "total": 6
+  },
   "websockets/stream/tentative/write.any.js?wss": {
     "total": 6
   },
@@ -2370,6 +3102,9 @@
     "total": 1
   },
   "websockets/unload-a-document/001.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/unload-a-document/001.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/unload-a-document/001.html?wss": {
@@ -2387,6 +3122,12 @@
       "WebSockets: navigating top-level browsing context with closed websocket": "FAIL"
     }
   },
+  "websockets/unload-a-document/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating top-level browsing context with closed websocket": "FAIL"
+    }
+  },
   "websockets/unload-a-document/002.html?wss": {
     "total": 1,
     "failures": {
@@ -2396,7 +3137,25 @@
   "websockets/unload-a-document/003.html": {
     "total": 1
   },
+  "websockets/unload-a-document/003.html?default": {
+    "total": 1
+  },
+  "websockets/unload-a-document/003.html?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/unload-a-document/004.html": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
+    }
+  },
+  "websockets/unload-a-document/004.html?default": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
+    }
+  },
+  "websockets/unload-a-document/004.html?wpt_flags=websocket-h3": {
     "total": 1,
     "failures": {
       "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
@@ -2406,6 +3165,9 @@
     "total": 1
   },
   "websockets/unload-a-document/005.html?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/unload-a-document/005.html?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/unload-a-document/005.html?wss": {

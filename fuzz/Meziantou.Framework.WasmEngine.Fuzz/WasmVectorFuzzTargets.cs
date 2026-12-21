@@ -3,7 +3,7 @@ using Meziantou.Framework.Fuzzing;
 namespace Meziantou.Framework.WasmEngine.Fuzz;
 
 /// <summary>
-/// The vector instructions: the input selects the instructions of a valid function, which the interpreter and the compiled
+/// The vector instructions, and the numeric and atomic ones that use other types than their bits: the input selects the instructions of a valid function, which the interpreter and the compiled
 /// code run with the same result, traps, memory and global. The mutations of a binary module rarely give a valid function
 /// with several vector instructions, so this target writes the module.
 /// </summary>
@@ -18,8 +18,28 @@ public static class WasmVectorFuzzTargets
 
     // The locals of the function: two of each type, then the count of the loop and a vector for the NaNs
     private static readonly byte[] LocalTypes = [I32, I32, F32, F32, F64, F64, V128, V128];
+    private const byte I64 = 0x7E;
     private const byte LoopLocal = 8;
     private const byte VectorLocal = 9;
+    private const byte LongLocal = 10;
+
+    // The instructions with floating-point operands: the code, the type and the number of the operands, and the type of the result
+    private static readonly (byte[] Code, byte Operand, int Count, byte Result)[] FloatInstructions =
+    [
+        .. Enumerable.Range(0x8B, 7).Select(op => ((byte[])[(byte)op], F32, 1, F32)),
+        .. Enumerable.Range(0x92, 7).Select(op => ((byte[])[(byte)op], F32, 2, F32)),
+        .. Enumerable.Range(0x99, 7).Select(op => ((byte[])[(byte)op], F64, 1, F64)),
+        .. Enumerable.Range(0xA0, 7).Select(op => ((byte[])[(byte)op], F64, 2, F64)),
+        .. Enumerable.Range(0xA8, 4).Select(op => ((byte[])[(byte)op], op < 0xAA ? F32 : F64, 1, I32)),
+        .. Enumerable.Range(0xAE, 4).Select(op => ((byte[])[(byte)op], op < 0xB0 ? F32 : F64, 1, I64)),
+        .. Enumerable.Range(0, 8).Select(op => ((byte[])[0xFC, (byte)op], (op & 2) == 0 ? F32 : F64, 1, op < 4 ? I32 : I64)),
+        ([0xB6], F64, 1, F32),
+        ([0xBB], F32, 1, F64),
+        ([0xB2], I32, 1, F32),
+        ([0xB3], I32, 1, F32),
+        ([0xB7], I32, 1, F64),
+        ([0xB8], I32, 1, F64),
+    ];
 
     private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
@@ -29,7 +49,17 @@ public static class WasmVectorFuzzTargets
             yield return ("simd-" + opcode.ToString("x", System.Globalization.CultureInfo.InvariantCulture), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, (byte)opcode, (byte)(opcode >> 8), 0, 1, 2, 3, 0, (byte)opcode, (byte)(opcode >> 8), 2, 0, 1, 0]);
         }
 
-        for (var kind = 1; kind < 10; kind++)
+        for (var i = 0; i < FloatInstructions.Length; i++)
+        {
+            yield return ("float-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [1, 2, 0xC0, 0x7F, 0x90, 0xBF, 0xF0, 0x41, 0x20, 0xC0, 1, 2, 3, 4, 10, (byte)i, 0, 1, 0, 10, (byte)i, 1, 0, 1]);
+        }
+
+        for (var i = 0; i < 0x3F; i++)
+        {
+            yield return ("atomic-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [8, 0xF0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 12, 7, 0, 1, 0, 12, (byte)i, 0, 1, 1, 0, 0, 12, 0, 0, 0, 1]);
+        }
+
+        for (var kind = 1; kind < 13; kind++)
         {
             yield return ("mixed-" + kind.ToString(System.Globalization.CultureInfo.InvariantCulture), [0, 0, 0xC0, 0x7F, 1, 0, 0xA0, 0x7F, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x80, (byte)kind, 0, 1, 1, 0, 0xE4, 0, 1, 2, (byte)kind, 1, 0, 0]);
         }
@@ -100,7 +130,7 @@ public static class WasmVectorFuzzTargets
     private static void AppendStep(List<byte> code, ref ReadOnlySpan<byte> data)
     {
         var kind = FuzzReader.ReadByte(ref data);
-        switch (kind % 10)
+        switch (kind % 13)
         {
             default:
                 AppendVectorInstruction(code, FuzzReader.ReadByte(ref data) | ((FuzzReader.ReadByte(ref data) & 1) << 8), ref data);
@@ -189,6 +219,77 @@ public static class WasmVectorFuzzTargets
                 AppendOperand(code, F64, ref data);
                 code.AddRange([0x39, 0, 0]);
                 break;
+
+            case 10: // a floating-point instruction
+            {
+                var (operation, operand, count, result) = FuzzReader.Pick(FloatInstructions, FuzzReader.ReadByte(ref data));
+                for (var i = 0; i < count; i++)
+                {
+                    AppendOperand(code, operand, ref data);
+                }
+
+                code.AddRange(operation);
+                if (result is F32 or F64)
+                {
+                    AppendCanonicalNumber(code, result, GetLocal(result, FuzzReader.ReadByte(ref data)));
+                }
+                else
+                {
+                    if (result == I64)
+                    {
+                        // i64.xor with its high half
+                        code.AddRange([0x22, LongLocal, 0x42, 32, 0x88, 0x20, LongLocal, 0x85, 0xA7]);
+                    }
+
+                    AppendResult(code, I32, ref data);
+                }
+
+                break;
+            }
+
+            case 11: // i64.add128, i64.sub128, i64.mul_wide_s and i64.mul_wide_u: the halves are lanes of a vector
+            {
+                var operation = (byte)(0x13 + (FuzzReader.ReadByte(ref data) & 3));
+                for (var i = 0; i < (operation <= 0x14 ? 2 : 1); i++)
+                {
+                    var local = GetLocal(V128, FuzzReader.ReadByte(ref data));
+                    code.AddRange([0x20, local, 0xFD, 0x1D, 0, 0x20, local, 0xFD, 0x1D, 1]);
+                }
+
+                code.AddRange([0xFC, operation, 0x21, LongLocal, 0xFD, 0x12, 0x20, LongLocal, 0xFD, 0x1E, 1]);
+                AppendResult(code, V128, ref data);
+                break;
+            }
+
+            case 12: // an atomic access: the values of the i64 instructions are extended
+            {
+                var operation = 0x10 + (FuzzReader.ReadByte(ref data) % 0x3F);
+                var index = operation >= 0x1E ? (operation - 0x1E) % 7 : (operation - 0x10) % 7;
+                var isLong = index is 1 or 4 or 5 or 6;
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0x41, 0xF8, 0xFF, 3, 0x71]);
+                for (var i = operation switch { < 0x17 => 0, < 0x48 => 1, _ => 2 }; i > 0; i--)
+                {
+                    AppendOperand(code, I32, ref data);
+                    if (isLong)
+                    {
+                        code.Add(0xAC);
+                    }
+                }
+
+                // The alignment is the size of the access; an offset that is not aligned traps
+                code.AddRange([0xFE, (byte)operation, index switch { 0 or 6 => 2, 1 => 3, 2 or 4 => 0, _ => 1 }, (byte)(FuzzReader.ReadByte(ref data) & 0x18)]);
+                if (operation is >= 0x17 and < 0x1E)
+                    break;
+
+                if (isLong)
+                {
+                    code.Add(0xA7);
+                }
+
+                AppendResult(code, I32, ref data);
+                break;
+            }
         }
     }
 
@@ -338,20 +439,20 @@ public static class WasmVectorFuzzTargets
     private static byte[] CreateModule(List<byte> code)
     {
         var module = new List<byte> { 0, (byte)'a', (byte)'s', (byte)'m', 1, 0, 0, 0 };
-        AppendSection(1, [2, 0x60, 0, 5, V128, I32, I32, I32, 0x7E, 0x60, 2, V128, V128, 2, V128, V128]);
+        AppendSection(1, [2, 0x60, 0, 5, V128, I32, I32, I32, I64, 0x60, 2, V128, V128, 2, V128, V128]);
         AppendSection(3, [2, 0, 1]);
         AppendSection(5, [1, 0, 1]);
         AppendSection(6, [1, V128, 1, 0xFD, 0x0C, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0x0B]);
         AppendSection(7, [3, 3, (byte)'r', (byte)'u', (byte)'n', 0, 0, 1, (byte)'m', 2, 0, 1, (byte)'g', 3, 0]);
 
         // The local declarations: a group for each local
-        List<byte> body = [(byte)(LocalTypes.Length + 2)];
+        List<byte> body = [(byte)(LocalTypes.Length + 3)];
         foreach (var type in LocalTypes)
         {
             body.AddRange([1, type]);
         }
 
-        body.AddRange([1, I32, 1, V128]);
+        body.AddRange([1, I32, 1, V128, 1, I64]);
         body.AddRange(code);
         List<byte> functions = [2];
         AppendUnsigned(functions, body.Count);

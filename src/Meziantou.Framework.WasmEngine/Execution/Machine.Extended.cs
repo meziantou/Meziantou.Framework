@@ -22,7 +22,7 @@ internal sealed unsafe partial class Machine
 
 #pragma warning disable MA0051 // Method is too long
     /// <summary>Runs the instructions that are not in the main loop: GC objects, bulk memory, tables, vectors and atomics.</summary>
-    private void ExecuteExtended(in Instr ins, ManagedInstance instance, Slot[] stack, ref int sp)
+    private static void ExecuteExtended(in Instr ins, ManagedInstance instance, Slot[] stack, ref int sp)
     {
         switch (ins.Op)
         {
@@ -388,61 +388,23 @@ internal sealed unsafe partial class Machine
 
             case >= Op.I32AtomicLoad and <= Op.I64AtomicLoad32U:
             {
-                var memory = instance.Memories[ins.I0];
                 ref var slot = ref stack[sp - 1];
-                var (size, _) = GetAtomicAccess(ins.Op - Op.I32AtomicLoad);
-                var pointer = memory.GetAtomicAddress(Address(memory, slot.A), (ulong)ins.L0, size);
-                slot.A = size switch
-                {
-                    1 => Volatile.Read(ref *pointer),
-                    2 => Volatile.Read(ref *(ushort*)pointer),
-                    4 => ins.Op == Op.I32AtomicLoad ? Volatile.Read(ref *(int*)pointer) : Volatile.Read(ref *(uint*)pointer),
-                    _ => Volatile.Read(ref *(long*)pointer),
-                };
+                slot.A = AtomicLoad(ins.Op - Op.I32AtomicLoad, instance.Memories[ins.I0], slot.A, ins.L0);
                 break;
             }
 
             case >= Op.I32AtomicStore and <= Op.I64AtomicStore32:
-            {
                 sp -= 2;
-                var memory = instance.Memories[ins.I0];
-                var (size, _) = GetAtomicAccess(ins.Op - Op.I32AtomicStore);
-                var pointer = memory.GetAtomicAddress(Address(memory, stack[sp].A), (ulong)ins.L0, size);
-                var value = stack[sp + 1].A;
-
-                // The atomic accesses are sequentially consistent: the store is a full barrier, so that a later load
-                // cannot be ordered before it (Volatile.Write only has the release semantics)
-                switch (size)
-                {
-                    case 1:
-                        Interlocked.Exchange(ref *pointer, (byte)value);
-                        break;
-                    case 2:
-                        Interlocked.Exchange(ref *(ushort*)pointer, (ushort)value);
-                        break;
-                    case 4:
-                        Interlocked.Exchange(ref *(int*)pointer, (int)value);
-                        break;
-                    default:
-                        Interlocked.Exchange(ref *(long*)pointer, value);
-                        break;
-                }
-
+                AtomicStore(ins.Op - Op.I32AtomicStore, instance.Memories[ins.I0], stack[sp].A, ins.L0, stack[sp + 1].A);
                 break;
-            }
 
             case >= Op.AtomicRmwFirst and <= Op.AtomicRmwLast:
             {
                 var index = ins.Op - Op.AtomicRmwFirst;
-                var operation = index / 7;
-                var (size, is64) = GetAtomicAccess(index % 7);
-                var operandCount = operation == 6 ? 3 : 2;
+                var operandCount = index / 7 == 6 ? 3 : 2;
                 sp -= operandCount - 1;
-                var memory = instance.Memories[ins.I0];
                 ref var slot = ref stack[sp - 1];
-                var pointer = memory.GetAtomicAddress(Address(memory, slot.A), (ulong)ins.L0, size);
-                var old = AtomicReadModifyWrite(pointer, size, operation, stack[sp].A, operandCount == 3 ? stack[sp + 1].A : 0);
-                slot.A = is64 || size < 4 ? old : (int)old;
+                slot.A = AtomicReadModifyWrite(index, instance.Memories[ins.I0], slot.A, ins.L0, stack[sp].A, operandCount == 3 ? stack[sp + 1].A : 0);
                 break;
             }
 
@@ -658,7 +620,8 @@ internal sealed unsafe partial class Machine
         return (int)length;
     }
 
-    /// <summary>The size in bytes and whether the value is an i64, of an atomic access: i32, i64, i32 8, i32 16, i64 8, i64 16, i64 32.</summary>
+    /// <summary>The size of the access of an atomic instruction, in the order of the instructions of a group, and whether its value is an i64.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static (int Size, bool Is64) GetAtomicAccess(int index) => index switch
     {
         0 => (4, false),
@@ -670,8 +633,120 @@ internal sealed unsafe partial class Machine
         _ => (4, true),
     };
 
-    /// <summary>An atomic read-modify-write (add, sub, and, or, xor, xchg, cmpxchg): returns the previous value, zero-extended.</summary>
-    private static long AtomicReadModifyWrite(byte* pointer, int size, int operation, long operand, long replacement)
+    /// <summary>An atomic load: <paramref name="index"/> is the index of the instruction from <see cref="Op.I32AtomicLoad"/> (a constant in the compiled code, for which the JIT keeps one case).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static long AtomicLoad(int index, ManagedMemory memory, long address, long offset)
+    {
+        var (size, is64) = GetAtomicAccess(index);
+        var pointer = memory.GetAtomicAddress(Address(memory, address), (ulong)offset, size);
+        return size switch
+        {
+            1 => Volatile.Read(ref *pointer),
+            2 => Volatile.Read(ref *(ushort*)pointer),
+            4 => is64 ? Volatile.Read(ref *(uint*)pointer) : Volatile.Read(ref *(int*)pointer),
+            _ => Volatile.Read(ref *(long*)pointer),
+        };
+    }
+
+    /// <summary>An atomic store: <paramref name="index"/> is the index of the instruction from <see cref="Op.I32AtomicStore"/>.</summary>
+    /// <remarks>
+    /// The atomic accesses are sequentially consistent: the store is a full barrier, so that a later load cannot be ordered
+    /// before it (Volatile.Write only has the release semantics).
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void AtomicStore(int index, ManagedMemory memory, long address, long offset, long value)
+    {
+        var (size, _) = GetAtomicAccess(index);
+        var pointer = memory.GetAtomicAddress(Address(memory, address), (ulong)offset, size);
+        switch (size)
+        {
+            case 1:
+                Interlocked.Exchange(ref *pointer, (byte)value);
+                break;
+            case 2:
+                Interlocked.Exchange(ref *(ushort*)pointer, (ushort)value);
+                break;
+            case 4:
+                Interlocked.Exchange(ref *(int*)pointer, (int)value);
+                break;
+            default:
+                Interlocked.Exchange(ref *(long*)pointer, value);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// An atomic read-modify-write (add, sub, and, or, xor, xchg, cmpxchg): returns the previous value, zero-extended, or
+    /// sign-extended for an i32 of 32 bits. <paramref name="index"/> is the index of the instruction from <see cref="Op.AtomicRmwFirst"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static long AtomicReadModifyWrite(int index, ManagedMemory memory, long address, long offset, long operand, long replacement)
+    {
+        var (size, is64) = GetAtomicAccess(index % 7);
+        var pointer = memory.GetAtomicAddress(Address(memory, address), (ulong)offset, size);
+        switch (size)
+        {
+            case 1:
+                return AtomicReadModifyWriteSmall(pointer, size, index / 7, operand, replacement);
+
+            case 2:
+                return AtomicReadModifyWriteSmall(pointer, size, index / 7, operand, replacement);
+
+            case 4:
+            {
+                ref var target = ref *(int*)pointer;
+                var old = (index / 7) switch
+                {
+                    0 => Interlocked.Add(ref target, (int)operand) - (int)operand,
+                    1 => Interlocked.Add(ref target, -(int)operand) + (int)operand,
+                    2 => Interlocked.And(ref target, (int)operand),
+                    3 => Interlocked.Or(ref target, (int)operand),
+                    4 => AtomicXor(ref target, (int)operand),
+                    5 => Interlocked.Exchange(ref target, (int)operand),
+                    _ => Interlocked.CompareExchange(ref target, (int)replacement, (int)operand),
+                };
+                return is64 ? (uint)old : old;
+            }
+
+            default:
+            {
+                ref var target = ref *(long*)pointer;
+                return (index / 7) switch
+                {
+                    0 => Interlocked.Add(ref target, operand) - operand,
+                    1 => Interlocked.Add(ref target, -operand) + operand,
+                    2 => Interlocked.And(ref target, operand),
+                    3 => Interlocked.Or(ref target, operand),
+                    4 => AtomicXor(ref target, operand),
+                    5 => Interlocked.Exchange(ref target, operand),
+                    _ => Interlocked.CompareExchange(ref target, replacement, operand),
+                };
+            }
+        }
+    }
+
+    private static int AtomicXor(ref int target, int operand)
+    {
+        while (true)
+        {
+            var old = Volatile.Read(ref target);
+            if (Interlocked.CompareExchange(ref target, old ^ operand, old) == old)
+                return old;
+        }
+    }
+
+    private static long AtomicXor(ref long target, long operand)
+    {
+        while (true)
+        {
+            var old = Volatile.Read(ref target);
+            if (Interlocked.CompareExchange(ref target, old ^ operand, old) == old)
+                return old;
+        }
+    }
+
+    /// <summary>An atomic read-modify-write of 8 or 16 bits.</summary>
+    private static long AtomicReadModifyWriteSmall(byte* pointer, int size, int operation, long operand, long replacement)
     {
         static long Apply(int operation, long old, long operand, long replacement, long mask)
         {
@@ -687,54 +762,26 @@ internal sealed unsafe partial class Machine
             };
         }
 
-        switch (size)
+        if (size == 1)
         {
-            case 1:
+            ref var target = ref *pointer;
+            while (true)
             {
-                ref var target = ref *pointer;
-                while (true)
-                {
-                    var old = Volatile.Read(ref target);
-                    var value = (byte)Apply(operation, old, operand, replacement, 0xFF);
-                    if (Interlocked.CompareExchange(ref target, value, old) == old)
-                        return old;
-                }
+                var old = Volatile.Read(ref target);
+                var value = (byte)Apply(operation, old, operand, replacement, 0xFF);
+                if (Interlocked.CompareExchange(ref target, value, old) == old)
+                    return old;
             }
-
-            case 2:
+        }
+        else
+        {
+            ref var target = ref *(ushort*)pointer;
+            while (true)
             {
-                ref var target = ref *(ushort*)pointer;
-                while (true)
-                {
-                    var old = Volatile.Read(ref target);
-                    var value = (ushort)Apply(operation, old, operand, replacement, 0xFFFF);
-                    if (Interlocked.CompareExchange(ref target, value, old) == old)
-                        return old;
-                }
-            }
-
-            case 4:
-            {
-                ref var target = ref *(uint*)pointer;
-                while (true)
-                {
-                    var old = Volatile.Read(ref target);
-                    var value = (uint)Apply(operation, old, operand, replacement, 0xFFFF_FFFF);
-                    if (Interlocked.CompareExchange(ref target, value, old) == old)
-                        return old;
-                }
-            }
-
-            default:
-            {
-                ref var target = ref *(long*)pointer;
-                while (true)
-                {
-                    var old = Volatile.Read(ref target);
-                    var value = Apply(operation, old, operand, replacement, -1);
-                    if (Interlocked.CompareExchange(ref target, value, old) == old)
-                        return old;
-                }
+                var old = Volatile.Read(ref target);
+                var value = (ushort)Apply(operation, old, operand, replacement, 0xFFFF);
+                if (Interlocked.CompareExchange(ref target, value, old) == old)
+                    return old;
             }
         }
     }

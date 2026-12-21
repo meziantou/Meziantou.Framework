@@ -296,6 +296,63 @@ internal sealed partial class IlCompiler
                 _kinds[h - 2] = ValueKind.Bits;
                 return true;
 
+            case Op.F64Ceil:
+                return EmitDoubleCall(h, nameof(Numerics.Ceil));
+            case Op.F64Floor:
+                return EmitDoubleCall(h, nameof(Numerics.Floor));
+            case Op.F64Trunc:
+                return EmitDoubleCall(h, nameof(Numerics.Trunc));
+            case Op.F64Nearest:
+                return EmitDoubleCall(h, nameof(Numerics.Nearest));
+            case Op.F64Abs:
+                return EmitDoubleCall(h, nameof(Numerics.Abs));
+            case Op.F64Neg:
+                return EmitDoubleCall(h, nameof(Numerics.Neg));
+            case Op.F64Min:
+                return EmitDoubleCall(h, nameof(Numerics.Min), operands: 2);
+            case Op.F64Max:
+                return EmitDoubleCall(h, nameof(Numerics.Max), operands: 2);
+            case Op.F64Copysign:
+                return EmitDoubleCall(h, nameof(Numerics.CopySign), operands: 2);
+            case Op.F32Ceil:
+                return EmitSingleCall(h, nameof(Numerics.Ceil));
+            case Op.F32Floor:
+                return EmitSingleCall(h, nameof(Numerics.Floor));
+            case Op.F32Trunc:
+                return EmitSingleCall(h, nameof(Numerics.Trunc));
+            case Op.F32Nearest:
+                return EmitSingleCall(h, nameof(Numerics.Nearest));
+            case Op.F32Abs:
+                return EmitSingleCall(h, nameof(Numerics.Abs));
+            case Op.F32Neg:
+                return EmitSingleCall(h, nameof(Numerics.Neg));
+            case Op.F32Min:
+                return EmitSingleCall(h, nameof(Numerics.Min), operands: 2);
+            case Op.F32Max:
+                return EmitSingleCall(h, nameof(Numerics.Max), operands: 2);
+            case Op.F32Copysign:
+                return EmitSingleCall(h, nameof(Numerics.CopySign), operands: 2);
+
+            // The conversions to integers: the results are sign-extended (see JitOps)
+            case Op.I32TruncF32S or Op.I32TruncF64S:
+                return EmitFloatToInteger(h, ins.Op == Op.I32TruncF64S, nameof(Numerics.TruncI32), OpCodes.Conv_I8);
+            case Op.I32TruncF32U or Op.I32TruncF64U:
+                return EmitFloatToInteger(h, ins.Op == Op.I32TruncF64U, nameof(Numerics.TruncU32), OpCodes.Conv_I4, OpCodes.Conv_I8);
+            case Op.I64TruncF32S or Op.I64TruncF64S:
+                return EmitFloatToInteger(h, ins.Op == Op.I64TruncF64S, nameof(Numerics.TruncI64));
+            case Op.I64TruncF32U or Op.I64TruncF64U:
+                return EmitFloatToInteger(h, ins.Op == Op.I64TruncF64U, nameof(Numerics.TruncU64));
+
+            // The conversions of .NET saturate, and a NaN gives 0
+            case Op.I32TruncSatF32S or Op.I32TruncSatF64S:
+                return EmitFloatToInteger(h, ins.Op == Op.I32TruncSatF64S, method: null, OpCodes.Conv_I4, OpCodes.Conv_I8);
+            case Op.I32TruncSatF32U or Op.I32TruncSatF64U:
+                return EmitFloatToInteger(h, ins.Op == Op.I32TruncSatF64U, method: null, OpCodes.Conv_U4, OpCodes.Conv_I4, OpCodes.Conv_I8);
+            case Op.I64TruncSatF32S or Op.I64TruncSatF64S:
+                return EmitFloatToInteger(h, ins.Op == Op.I64TruncSatF64S, method: null, OpCodes.Conv_I8);
+            case Op.I64TruncSatF32U or Op.I64TruncSatF64U:
+                return EmitFloatToInteger(h, ins.Op == Op.I64TruncSatF64U, method: null, OpCodes.Conv_U8);
+
             // The conversions of integers: the operand is the bits of an integer
             case Op.F64ConvertI32S:
                 return EmitIntegerToFloat(h, ValueKind.F64, OpCodes.Conv_I4, OpCodes.Conv_R8);
@@ -419,6 +476,56 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Ldloc, ToSingle(h - 1));
         _il.Emit(operation);
         _il.Emit(OpCodes.Stloc, left);
+        return true;
+    }
+
+    /// <summary>Calls a method of <see cref="Numerics"/> with one or two <see cref="double"/> operands and a <see cref="double"/> result.</summary>
+    private bool EmitDoubleCall(int h, string method, int operands = 1)
+    {
+        for (var i = h - operands; i < h; i++)
+        {
+            _il.Emit(OpCodes.Ldloc, ToDouble(i));
+        }
+
+        _il.Emit(OpCodes.Call, typeof(Numerics).GetMethod(method, operands == 1 ? [typeof(double)] : [typeof(double), typeof(double)])!);
+        _il.Emit(OpCodes.Stloc, StackD(h - operands));
+        return true;
+    }
+
+    /// <summary>Calls a method of <see cref="Numerics"/> with one or two <see cref="float"/> operands and a <see cref="float"/> result.</summary>
+    private bool EmitSingleCall(int h, string method, int operands = 1)
+    {
+        for (var i = h - operands; i < h; i++)
+        {
+            _il.Emit(OpCodes.Ldloc, ToSingle(i));
+        }
+
+        _il.Emit(OpCodes.Call, typeof(Numerics).GetMethod(method, operands == 1 ? [typeof(float)] : [typeof(float), typeof(float)])!);
+        _il.Emit(OpCodes.Stloc, StackF(h - operands));
+        return true;
+    }
+
+    /// <summary>Converts the floating-point value of the slot h - 1 to the bits of an integer: a method of <see cref="Numerics"/>, whose parameter is a <see cref="double"/>, then the conversions of IL.</summary>
+    private bool EmitFloatToInteger(int h, bool isDouble, string? method, params ReadOnlySpan<OpCode> conversions)
+    {
+        _il.Emit(OpCodes.Ldloc, isDouble ? ToDouble(h - 1) : ToSingle(h - 1));
+        if (method is not null)
+        {
+            if (!isDouble)
+            {
+                _il.Emit(OpCodes.Conv_R8);
+            }
+
+            _il.Emit(OpCodes.Call, GetMethod(typeof(Numerics), method));
+        }
+
+        foreach (var conversion in conversions)
+        {
+            _il.Emit(conversion);
+        }
+
+        _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+        _kinds[h - 1] = ValueKind.Bits;
         return true;
     }
 

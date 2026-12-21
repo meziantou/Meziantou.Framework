@@ -2136,6 +2136,9 @@ public sealed class WasmRuntimeTests
                 (f32x4.sub (local.get 0) (v128.const i64x2 0 0)))
               (func (export "minus-zero-f64") (param v128) (result v128)
                 (f64x2.sub (local.get 0) (f64x2.splat (f64.const 0))))
+              (func (export "signaling-lane") (result i32) (local $f f32)
+                (local.set $f (f32x4.extract_lane 1 (i32x4.add (v128.const i32x4 0 0x7fa00000 0 0) (v128.const i32x4 0 1 0 0))))
+                (i32.reinterpret_f32 (local.get $f)))
               (func (export "plus-zero") (param v128) (result v128)
                 (f32x4.add (local.get 0) (f32x4.splat (f32.const -0)))))
             """));
@@ -2195,6 +2198,9 @@ public sealed class WasmRuntimeTests
             var lanes = Vector128.Create(result.V128Low, result.V128High).AsInt32();
             Assert.Equal(Vector128.Create(0x0040_0000), lanes & Vector128.Create(0x0040_0000));
         }
+
+        // It must not make a signaling NaN quiet when it computes the lane of a constant vector
+        Assert.Equal(0x7FA0_0001, Call("signaling-lane").I32);
 
         foreach (var name in (string[])["times-one-f64", "minus-zero-f64"])
         {
@@ -2393,6 +2399,113 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmTrapException>(() => Call("table", -1));
         Assert.Equal(1, Call("table-get", 2).I32);
         Assert.Throws<WasmTrapException>(() => Call("table-get", 3));
+    }
+
+    /// <summary>The atomic accesses of each size, on a memory that is shared or not.</summary>
+    [Theory]
+    [InlineData(-1, "")]
+    [InlineData(0, "")]
+    [InlineData(-1, " shared")]
+    [InlineData(0, " shared")]
+    public void AtomicAccesses(int threshold, string shared)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var operations = new StringBuilder();
+        string[] names = ["add", "sub", "and", "or", "xor", "xchg"];
+        (string Type, string Suffix, string Access, int Bits)[] sizes = [("i32", "", "", 32), ("i64", "", "", 64), ("i32", "_u", "8", 8), ("i32", "_u", "16", 16), ("i64", "_u", "8", 8), ("i64", "_u", "16", 16), ("i64", "_u", "32", 32)];
+        foreach (var (type, suffix, access, _) in sizes)
+        {
+            foreach (var name in names)
+            {
+                operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.{name}") (param i32 {type}) (result {type}) ({type}.atomic.rmw{access}.{name}{suffix} offset=8 (local.get 0) (local.get 1)))""");
+            }
+
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.cmpxchg") (param i32 {type} {type}) (result {type}) ({type}.atomic.rmw{access}.cmpxchg{suffix} offset=8 (local.get 0) (local.get 1) (local.get 2)))""");
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.load") (param i32) (result {type}) ({type}.atomic.load{access}{suffix} offset=8 (local.get 0)))""");
+            operations.Append(CultureInfo.InvariantCulture, $"""(func (export "{type}.{access}.store") (param i32 {type}) ({type}.atomic.store{access} offset=8 (local.get 0) (local.get 1)))""");
+        }
+
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""(module (memory 1 1{shared}) (func (export "read") (result i64) (i64.load (i32.const 16))) (func (export "write") (param i64) (i64.store (i32.const 16) (local.get 0))) {operations})"""));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        const ulong Initial = 0xF1E2_D3C4_B5A6_9788;
+        const ulong Operand = 0x8F0F_7F3F_9F1F_CFE7;
+        foreach (var (type, _, access, bits) in sizes)
+        {
+            var mask = bits == 64 ? ulong.MaxValue : (1UL << bits) - 1;
+            var initial = Initial & mask;
+            foreach (var name in names)
+            {
+                var expected = name switch { "add" => initial + Operand, "sub" => initial - Operand, "and" => initial & Operand, "or" => initial | Operand, "xor" => initial ^ Operand, _ => Operand };
+                AssertAccess(name, expected, initial, Operand);
+            }
+
+            // The access compares the bits of its size: the replacement is not written when they differ
+            AssertAccess("cmpxchg", Operand, initial, initial, Operand);
+            AssertAccess("cmpxchg", initial, initial, initial ^ 1, Operand);
+            AssertAccess("load", initial, initial);
+            AssertAccess("store", Operand, result: null, Operand);
+
+            void AssertAccess(string name, ulong expectedMemory, ulong? result, params ulong[] operands)
+            {
+                instance.GetFunction("write")!.Call(WasmValue.FromI64(unchecked((long)Initial)));
+                var function = instance.GetFunction($"{type}.{access}.{name}")!;
+                WasmValue[] GetArguments(int address) => [WasmValue.FromI32(address), .. operands.Select(operand => type == "i32" ? WasmValue.FromI32(unchecked((int)operand)) : WasmValue.FromI64(unchecked((long)operand)))];
+                var results = function.Call(GetArguments(8));
+                if (result is { } value)
+                {
+                    Assert.Equal(type == "i32" ? WasmValue.FromI32(unchecked((int)value)) : WasmValue.FromI64(unchecked((long)value)), Assert.Single(results));
+                }
+
+                Assert.Equal((Initial & ~mask) | (expectedMemory & mask), unchecked((ulong)instance.GetFunction("read")!.Call()[0].I64));
+                Assert.Contains("out of bounds", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(65528))).Message, StringComparison.Ordinal);
+                Assert.Contains("out of bounds", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(-8))).Message, StringComparison.Ordinal);
+                if (bits > 8)
+                {
+                    Assert.Contains("unaligned", Assert.Throws<WasmTrapException>(() => function.Call(GetArguments(1))).Message, StringComparison.Ordinal);
+                }
+            }
+        }
+    }
+
+    /// <summary>The 128-bit arithmetic: the carry, the borrow, and the high half of the products.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void WideArithmetic(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (func (export "add") (param i64 i64 i64 i64) (result i64 i64) (i64.add128 (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
+              (func (export "sub") (param i64 i64 i64 i64) (result i64 i64) (i64.sub128 (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
+              (func (export "mul_s") (param i64 i64) (result i64 i64) (i64.mul_wide_s (local.get 0) (local.get 1)))
+              (func (export "mul_u") (param i64 i64) (result i64 i64) (i64.mul_wide_u (local.get 0) (local.get 1))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        long[] values = [0, 1, -1, long.MinValue, long.MaxValue, 0x0123_4567_89AB_CDEF, unchecked((long)0xFEDC_BA98_7654_3210)];
+        foreach (var a in values)
+        {
+            foreach (var b in values)
+            {
+                AssertResult((UInt128)((Int128)a * b), "mul_s", a, b);
+                AssertResult((UInt128)(ulong)a * (ulong)b, "mul_u", a, b);
+                foreach (var c in values)
+                {
+                    var left = new UInt128((ulong)b, (ulong)a);
+                    var right = new UInt128((ulong)a, (ulong)c);
+                    AssertResult(unchecked(left + right), "add", a, b, c, a);
+                    AssertResult(unchecked(left - right), "sub", a, b, c, a);
+                }
+            }
+        }
+
+        void AssertResult(UInt128 expected, string name, params long[] arguments)
+        {
+            var results = instance.GetFunction(name)!.Call(Array.ConvertAll(arguments, WasmValue.FromI64));
+            Assert.Equal(expected, new UInt128((ulong)results[1].I64, (ulong)results[0].I64));
+        }
     }
 
     /// <summary>The bytes of a memory move to an array when the host asks for them, in the middle of the code that uses the memory.</summary>

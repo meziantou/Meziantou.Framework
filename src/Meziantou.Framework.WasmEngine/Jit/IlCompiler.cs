@@ -783,7 +783,7 @@ internal sealed partial class IlCompiler
                 continue;
 
             ref readonly var ins = ref _instrs[pc];
-            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow or Op.MemoryCopy or Op.MemoryFill || IsVectorAccess(ins.Op))
+            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow or Op.MemoryCopy or Op.MemoryFill or (>= Op.I32AtomicLoad and <= Op.AtomicRmwLast) || IsVectorAccess(ins.Op))
             {
                 GetMemory(ins.I0);
                 if (ins.Op is Op.MemoryCopy)
@@ -1444,6 +1444,56 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryFill)));
                 return true;
 
+            case Op.I64Add128:
+                // The carry is 1 when the low half wraps
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Add);
+                _il.Emit(OpCodes.Stloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Add);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Clt_Un);
+                _il.Emit(OpCodes.Conv_I8);
+                _il.Emit(OpCodes.Add);
+                _il.Emit(OpCodes.Stloc, _stackA[h - 3]);
+                return true;
+
+            case Op.I64Sub128:
+                // The borrow is 1 when the low half of the first number is smaller
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Sub);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Clt_Un);
+                _il.Emit(OpCodes.Conv_I8);
+                _il.Emit(OpCodes.Sub);
+                _il.Emit(OpCodes.Stloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Sub);
+                _il.Emit(OpCodes.Stloc, _stackA[h - 4]);
+                return true;
+
+            case Op.I64MulWideS or Op.I64MulWideU:
+                // The high half needs the two operands, the low half is the product
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Mul);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Call, GetJitOp(op == Op.I64MulWideS ? nameof(JitOps.MultiplyHighSigned) : nameof(JitOps.MultiplyHighUnsigned)));
+                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, _stackA[h - 2]);
+                return true;
+
+            case >= Op.I32AtomicLoad and <= Op.AtomicRmwLast:
+                EmitAtomic(in ins, h);
+                return true;
+
             // References
             case Op.RefNull:
                 _il.Emit(OpCodes.Ldnull);
@@ -1524,6 +1574,39 @@ internal sealed partial class IlCompiler
         }
     }
 #pragma warning restore MA0051
+
+    /// <summary>The atomic accesses: the methods of the machine select the operation with their first argument, a constant.</summary>
+    private void EmitAtomic(in Instr ins, int h)
+    {
+        var (method, first, operands) = ins.Op switch
+        {
+            <= Op.I64AtomicLoad32U => (nameof(Machine.AtomicLoad), Op.I32AtomicLoad, 0),
+            <= Op.I64AtomicStore32 => (nameof(Machine.AtomicStore), Op.I32AtomicStore, 1),
+            >= Op.AtomicRmwFirst + (6 * 7) => (nameof(Machine.AtomicReadModifyWrite), Op.AtomicRmwFirst, 2),
+            _ => (nameof(Machine.AtomicReadModifyWrite), Op.AtomicRmwFirst, 1),
+        };
+        EmitInt(ins.Op - first);
+        _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
+        for (var i = h - operands - 1; i < h; i++)
+        {
+            _il.Emit(OpCodes.Ldloc, _stackA[i]);
+            if (i == h - operands - 1)
+            {
+                _il.Emit(OpCodes.Ldc_I8, ins.L0);
+            }
+        }
+
+        if (method == nameof(Machine.AtomicReadModifyWrite) && operands == 1)
+        {
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+        }
+
+        _il.Emit(OpCodes.Call, GetMethod(typeof(Machine), method));
+        if (method != nameof(Machine.AtomicStore))
+        {
+            _il.Emit(OpCodes.Stloc, _stackA[h - operands - 1]);
+        }
+    }
 
     private bool EmitCall(int pc, in Instr ins, int h)
     {

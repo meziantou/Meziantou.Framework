@@ -401,7 +401,7 @@ internal static unsafe class JitOps
 
     public static long I32Clz(long a) => BitOperations.LeadingZeroCount((uint)a);
 
-    public static long I32Ctz(long a) => (uint)a == 0 ? 32 : BitOperations.TrailingZeroCount((uint)a);
+    public static long I32Ctz(long a) => BitOperations.TrailingZeroCount((uint)a);
 
     public static long I32Popcnt(long a) => BitOperations.PopCount((uint)a);
 
@@ -411,11 +411,14 @@ internal static unsafe class JitOps
 
     public static long I32Mul(long a, long b) => (int)a * (int)b;
 
-    public static long I32DivS(long a, long b) => Numerics.DivS((int)a, (int)b);
+    // The divisors 0 and -1 can trap, or overflow in .NET
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long I32DivS(long a, long b) => (uint)((int)b + 1) > 1 ? (int)a / (int)b : Numerics.DivS((int)a, (int)b);
 
     public static long I32DivU(long a, long b) => (int)Numerics.DivU((uint)a, (uint)b);
 
-    public static long I32RemS(long a, long b) => Numerics.RemS((int)a, (int)b);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long I32RemS(long a, long b) => (uint)((int)b + 1) > 1 ? (int)a % (int)b : Numerics.RemS((int)a, (int)b);
 
     public static long I32RemU(long a, long b) => (int)Numerics.RemU((uint)a, (uint)b);
 
@@ -437,7 +440,7 @@ internal static unsafe class JitOps
 
     public static long I64Clz(long a) => BitOperations.LeadingZeroCount((ulong)a);
 
-    public static long I64Ctz(long a) => a == 0 ? 64 : BitOperations.TrailingZeroCount(a);
+    public static long I64Ctz(long a) => BitOperations.TrailingZeroCount(a);
 
     public static long I64Popcnt(long a) => BitOperations.PopCount((ulong)a);
 
@@ -447,11 +450,13 @@ internal static unsafe class JitOps
 
     public static long I64Mul(long a, long b) => a * b;
 
-    public static long I64DivS(long a, long b) => Numerics.DivS(a, b);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long I64DivS(long a, long b) => (ulong)(b + 1) > 1 ? a / b : Numerics.DivS(a, b);
 
     public static long I64DivU(long a, long b) => (long)Numerics.DivU((ulong)a, (ulong)b);
 
-    public static long I64RemS(long a, long b) => Numerics.RemS(a, b);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long I64RemS(long a, long b) => (ulong)(b + 1) > 1 ? a % b : Numerics.RemS(a, b);
 
     public static long I64RemU(long a, long b) => (long)Numerics.RemU((ulong)a, (ulong)b);
 
@@ -568,6 +573,10 @@ internal static unsafe class JitOps
     public static long F64ConvertI64U(long a) => Numerics.Bits(Numerics.ConvertU64ToF64((ulong)a));
 
     public static long F64PromoteF32(long a) => Numerics.Bits(Numerics.Promote(Numerics.F32(a)));
+
+    public static long MultiplyHighSigned(long a, long b) => Math.BigMul(a, b, out _);
+
+    public static long MultiplyHighUnsigned(long a, long b) => (long)Math.BigMul((ulong)a, (ulong)b, out _);
 
     /// <summary>Returns its argument: the JIT of .NET does not see the value of a constant that the compiler passes to it (see <see cref="IlCompiler"/>).</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]

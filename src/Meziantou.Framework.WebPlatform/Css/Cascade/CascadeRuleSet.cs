@@ -258,6 +258,9 @@ internal sealed class CascadeRuleSet
     /// <summary>The rules of <see cref="_contentPseudoElementRules"/>, indexed as the rules of the set (see <see cref="MayHaveContentRulesFor"/>), or null when there is none.</summary>
     private CascadeRuleSet? _contentRules;
 
+    /// <summary>The rules of the ::before and ::after pseudo-elements that declare <c>content</c>, indexed as the rules of the set (see <see cref="GetCandidates"/>), or null when there is none.</summary>
+    public CascadeRuleSet? ContentRules => _contentRules;
+
     public List<CascadeRule> HostRules { get; } = [];
 
     public List<CascadeRule> SlottedRules { get; } = [];

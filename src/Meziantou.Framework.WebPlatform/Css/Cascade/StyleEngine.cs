@@ -78,6 +78,9 @@ internal sealed partial class StyleEngine
     /// <summary>The list of the matched declaration blocks of the last cascade, reused by the next one.</summary>
     private List<MatchedBlock>? _blocks;
 
+    /// <summary>The list of the blocks matched by <see cref="MatchesContentRule"/>, reused by the next call.</summary>
+    private List<MatchedBlock>? _contentRuleBlocks;
+
     /// <summary>The features of the ancestors of the element whose rules are being matched (see <see cref="MayMatchAncestors"/>).</summary>
     private readonly SelectorAncestorFilter _ancestorFilter = new();
 
@@ -502,7 +505,7 @@ internal sealed partial class StyleEngine
     /// <summary>
     /// Returns whether a pseudo-element of an element may have a content, and so generate a box: like
     /// <see cref="MayHavePseudoElementRules(Element, string)"/>, but for <c>::before</c> and <c>::after</c>, only the candidate rules
-    /// that declare <c>content</c> are checked (see <see cref="CascadeRuleSet.DeclaresContent"/>): a rule such as
+    /// that declare <c>content</c> are checked (see <see cref="CascadeRuleSet.DeclaresContent"/>), and matched: a rule such as
     /// <c>*::before { box-sizing: border-box }</c> would otherwise compute the style of the pseudo-elements of every element.
     /// </summary>
     public bool MayHaveGeneratedContent(Element element, string pseudoElement)
@@ -517,9 +520,48 @@ internal sealed partial class StyleEngine
         if (element.GetRoot() is not Dom.Document || element.AttachedShadowRoot is not null || element.Slottable?.AssignedSlot is not null)
             return true;
 
-        // (the selectors are not matched: the boxes of an element whose pseudo-elements have no style are not rebuilt when only
-        // the style of an ancestor or the state of the element changes, so the result must not depend on them)
-        return GetUserAgentRuleSet(_document, _environment!).MayHaveContentRulesFor(element, pseudoElement) || GetTreeStyles(_document).Rules.MayHaveContentRulesFor(element, pseudoElement);
+        var userAgentRules = GetUserAgentRuleSet(_document, _environment!);
+        var documentTree = GetTreeStyles(_document);
+        if (!userAgentRules.MayHaveContentRulesFor(element, pseudoElement) && !documentTree.Rules.MayHaveContentRulesFor(element, pseudoElement))
+            return false;
+
+        // A candidate rule declares content: when none of them matches, the pseudo-element has the initial content (normal), so
+        // its style is not computed (e.g. the a::before of a rule .reference a::before, for all the links of a page). The name of
+        // the pseudo-element is recorded as for a computed style, so that a change of the style of an ancestor or of the state of
+        // the element that may make a rule match builds the boxes of the element again (see DiscardPseudoElementStyles)
+        if (MatchesContentRule(userAgentRules, element, pseudoElement, 0) || MatchesContentRule(documentTree.Rules, element, pseudoElement, documentTree.Depth))
+            return true;
+
+        AddPseudoElementStyleName(element, pseudoElement);
+        return false;
+    }
+
+    /// <summary>Returns whether a rule of a set that declares <c>content</c> for a <c>::before</c> or <c>::after</c> pseudo-element matches the pseudo-element of an element, as the cascade matches it (see <see cref="CascadeCore"/>).</summary>
+    private bool MatchesContentRule(CascadeRuleSet ruleSet, Element element, string pseudoElement, int treeDepth)
+    {
+        if (ruleSet.ContentRules is not { } contentRules)
+            return false;
+
+        // (the list is reused by the next call; a nested call, e.g. for a container query, uses its own list)
+        var blocks = _contentRuleBlocks ?? [];
+        _contentRuleBlocks = null;
+        var context = new SelectorContext(_document) { UseInstanceRoot = _useInstanceRoot, VisitedLink = _cascadeVisitedLink };
+        try
+        {
+            foreach (var rules in contentRules.GetCandidates(element))
+            {
+                AddMatchingRules(blocks, rules, element, pseudoElement, context, GetContext(treeDepth));
+                if (blocks.Count > 0)
+                    return true;
+            }
+
+            return false;
+        }
+        finally
+        {
+            blocks.Clear();
+            _contentRuleBlocks = blocks;
+        }
     }
 
     /// <summary>

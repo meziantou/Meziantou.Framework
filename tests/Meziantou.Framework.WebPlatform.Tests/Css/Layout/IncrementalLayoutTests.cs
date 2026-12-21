@@ -100,6 +100,23 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GeneratedContent_FollowsTheChangesOfTheSiblingsAndOfTheStates()
+    {
+        // (a candidate rule that declares content and does not match yet does not compute the style of the pseudo-element: a
+        // change of a sibling or of the state of the element must still build its boxes again. The elements have no ::marker,
+        // whose style is computed for every list item)
+        var document = Parse("<style>.first + div::after { content: '+' } div:hover::before { content: '>' }</style><div id=a>a</div><div id=b>b</div>");
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Add("first"), patched: null);
+        Assert.NotNull(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "after"));
+        AssertIncremental(document, () => document.DesignatedElement = Find(document, "#b"), patched: null);
+        Assert.NotNull(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "before"));
+        AssertIncremental(document, () => document.DesignatedElement = null, patched: null);
+        Assert.Null(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "before"));
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Remove("first"), patched: null);
+        Assert.Null(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "after"));
+    }
+
+    [Fact]
     public void InsertedAndRemovedChildren_PatchTheBoxesOfTheParent()
     {
         var document = Parse("<div id=a>a<span>b</span></div><table><tbody id=body><tr><td>1</td></tr></tbody></table><p id=p>c</p>");

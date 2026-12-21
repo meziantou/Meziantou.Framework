@@ -238,6 +238,10 @@ public sealed partial class JsEngine
         CheckLimits();
     }
 
+    /// <summary>Counts an interrupt point as <see cref="CountInterruptPoint"/>; true when the limits must be checked (<see cref="CheckInterrupt"/>): the compiled code saves its values first.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool CountInterruptPointIsDue() => ++_interruptCounter >= _nextInterruptCheck;
+
     /// <summary>
     /// Throws a <see cref="JsTerminationException"/> when the running script must stop: the execution is canceled
     /// (<see cref="JsEngineOptions.CancellationToken"/>), a limit of <see cref="JsEngineOptions"/> or of an execution scope

@@ -350,6 +350,10 @@ public sealed class InterpreterTests
     [InlineData("function c(a, b, ...r) { return a + b + r.length; } function call(x) { for (var j = 0; j < 2; j++) x = x; return c(...x) + Math.max(...x) + Math.max(1, x[1], 3) + new Array(x[0], x[1]).length; } [call([1, 2, 3, 4]), call([5, 6])].join()", "14,25")]
     [InlineData("var f = new Function(Array.from({ length: 300 }, (_, i) => 'var v' + i + ' = ' + i + ';').join('') + 'var s = 0; for (var j = 0; j < 3; j++) { try { s += v299 + v0; if (j === 1) throw j; } catch (e) { s += 1000; } } return s;'); f() + f()", "3794")]
     [InlineData("class Base { constructor(...a) { this.base = a; } } class Child extends Base { constructor(...b) { for (var j = 0; j < 2; j++) b = b; super(1, 2, 3); this.child = b; } } var c = new Child(4, 5); c.child.join() + '|' + c.base.join()", "4,5|1,2,3")]
+    [InlineData("function f(o) { var a = 0, b = 0, s = ''; try { for (var i = 0; i < 10; i++) { a += i; b = (a * 3) | 0; s = s + i; if (i === 6) b = b ^ o; } } catch (e) { return [a, b, s, i, e].join(); } } var o = { valueOf() { throw 'v'; } }; f(o) + ';' + f(o)", "21,63,0123456,6,v;21,63,0123456,6,v")]
+    [InlineData("function h(o) { var n = 0; for (var x of [1, 2, 3]) { try { n += x; n = n - (x === 2 ? o : 0); } catch (e) { n += 100 * e; } } return n; } var o = { valueOf() { throw 1; } }; h(o) + ',' + h(o)", "106,106")]
+    [InlineData("function m(o) { var c = 0, d = 1; try { for (;;) { c += 3; d = d << 1; if (c > 9 && c < o) break; } } catch (e) { return c + ':' + d + ':' + e; } } var o = { valueOf() { throw 'x'; } }; m(o) + ',' + m(o)", "12:16:x,12:16:x")]
+    [InlineData("function t(o) { var a = 1, b = 2; try { for (var i = 0; i < 5; i++) { var c = a + b; a = b; b = c; } return `${a}-${b}-${o}`; } catch (e) { return a + ',' + b + ',' + e; } } var o = { toString() { throw 'ts'; } }; t(o) + ';' + t('ok')", "13,21,ts;13-21-ok")]
     public void Evaluate_CompiledCodeBuffer(string code, string expected)
     {
         Assert.Equal(expected, Run(code));

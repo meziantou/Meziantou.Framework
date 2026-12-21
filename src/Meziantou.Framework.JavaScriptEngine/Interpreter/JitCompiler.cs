@@ -33,7 +33,10 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// registers and the operand stack are in a local buffer of the compiled method while it runs
 /// (<see cref="JitFrameBuffers"/>), whose stores need no write barrier: the buffer is copied from the frame at the entry
 /// points, and the values that changed are copied back before an instruction of the interpreter, when the compiled code
-/// returns, and in an exception filter. The other functions write each slot about once between two copies, so they keep
+/// returns, and in an exception filter. In the smaller functions, the values are in separate locals, which the .NET JIT
+/// keeps in CPU registers (a buffer whose address is taken stays in memory, and each value read after a write waits for
+/// the store), and the buffer gets the values that changed before each instruction that may throw: the exception filter
+/// reads the buffer. The other functions write each slot about once between two copies, so they keep
 /// the values in the frame. The compiled code leaves to the interpreter the instructions that change the running frame (the calls that push a frame, return,
 /// throw, yield, await) and the paths the interpreter handles without a .NET exception (the TypeError of a property of
 /// null...). The interpreter enters the compiled code again when it enters a frame (a call, a return to the caller, a
@@ -56,6 +59,9 @@ internal sealed class JitCompiler
 
     /// <summary>The largest number of values copied between the frame and the buffer by inline code, instead of a helper.</summary>
     private const int InlineCopyLimit = 8;
+
+    /// <summary>The largest number of registers and slots of the operand stack kept in separate locals (which the .NET JIT can keep in CPU registers), instead of a buffer.</summary>
+    private const int MaxSlotLocals = 32;
     private static readonly int ValueSize = Unsafe.SizeOf<JsValue>();
     private static readonly ConcurrentDictionary<string, MethodInfo> Helpers = new(StringComparer.Ordinal);
 
@@ -68,6 +74,8 @@ internal sealed class JitCompiler
     private static readonly MethodInfo FrameSetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.SetMethod!;
     private static readonly MethodInfo TemplateGetConstants = typeof(FunctionTemplate).GetProperty(nameof(FunctionTemplate.Constants))!.GetMethod!;
     private static readonly MethodInfo CountInterruptPoint = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPoint), BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo CountInterruptPointIsDue = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPointIsDue), BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo CheckInterrupt = typeof(JsEngine).GetMethod(nameof(JsEngine.CheckInterrupt), BindingFlags.Instance | BindingFlags.Public)!;
     private static readonly MethodInfo Store = typeof(JsValue).GetMethod(nameof(JsValue.Store), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly MethodInfo StoreNumber = typeof(JsValue).GetMethod(nameof(JsValue.StoreNumber), BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly ConstructorInfo NumberConstructor = typeof(JsValue).GetConstructor([typeof(double)])!;
@@ -98,8 +106,16 @@ internal sealed class JitCompiler
     private ulong[] _dirtyRegisters = null!;
     private ulong[] _dirtyStack = null!;
     private LocalBuilder? _buffer;
+    // The registers and the slots of the operand stack in separate locals (null when they are only in the buffer), and at
+    // each instruction, the locals that may differ from the buffer
+    private LocalBuilder[]? _slots;
+    private ulong[]? _shadowRegisters;
+    private ulong[]? _shadowStack;
     private LocalBuilder _synced = null!;
     private ILLabel _return;
+
+    /// <summary>Gets whether the registers and the operand stack are in locals of the compiled method (a buffer, or separate locals and their copy in the buffer).</summary>
+    private bool HasLocalValues => _buffer is not null;
 
     private JitCompiler(JitCodeKey key)
     {
@@ -244,6 +260,10 @@ internal sealed class JitCompiler
         if (_bufferType is not null)
         {
             AnalyzeDirtyValues();
+            if (_key.RegisterCount + _key.MaxStack <= MaxSlotLocals)
+            {
+                AnalyzeShadowValues();
+            }
         }
 
         return true;
@@ -318,6 +338,99 @@ internal sealed class JitCompiler
 
         _dirtyRegisters = dirtyRegisters;
         _dirtyStack = dirtyStack;
+    }
+
+    /// <summary>
+    /// Computes, at each instruction, the registers and the slots of the operand stack whose locals may differ from the
+    /// buffer, when the values are in separate locals: the .NET JIT keeps them in CPU registers, but the exception filter
+    /// reads the buffer (a local used by a filter would stay in memory). The code copies these locals to the buffer before
+    /// each instruction that is not pure (<see cref="IsPure"/>), the only ones that may throw; the copies of the frame
+    /// write both.
+    /// </summary>
+    private void AnalyzeShadowValues()
+    {
+        var code = _code;
+        var shadowRegisters = new ulong[code.Length];
+        var shadowStack = new ulong[code.Length];
+        var visited = new bool[code.Length];
+        var pending = new Stack<int>();
+        for (var pc = 0; pc < code.Length; pc++)
+        {
+            if (_depths[pc] >= 0)
+            {
+                pending.Push(pc);
+            }
+        }
+
+        while (pending.TryPop(out var pc))
+        {
+            visited[pc] = true;
+            var op = (OpCode)code[pc];
+            var operandCount = BytecodeBuilder.GetOperandCount(op);
+            var operand1 = operandCount > 0 ? code[pc + 1] : 0;
+            var isPure = IsPure(op, pc, operand1);
+            var registers = isPure ? shadowRegisters[pc] : 0;
+            var stack = isPure ? shadowStack[pc] : 0;
+            if (op is OpCode.StoreLocal or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal)
+            {
+                registers |= 1UL << operand1;
+            }
+
+            var depth = _depths[pc];
+            var after = depth + BytecodeBuilder.GetStackEffect(op, operand1);
+            stack |= GetWrittenSlots(op, depth, after);
+
+            if (IsJump(op))
+            {
+                Propagate(operand1);
+            }
+
+            if (op is not (OpCode.Jump or OpCode.Throw or OpCode.Return or OpCode.ThrowError or OpCode.TailCallEval or OpCode.TailCallEvalSpread
+                or OpCode.GeneratorStart or OpCode.Yield or OpCode.Await))
+            {
+                Propagate(pc + 1 + operandCount);
+            }
+
+            void Propagate(int target)
+            {
+                if ((uint)target < (uint)code.Length && _depths[target] >= 0
+                    && (!visited[target] || (shadowRegisters[target] | registers) != shadowRegisters[target] || (shadowStack[target] | stack) != shadowStack[target]))
+                {
+                    shadowRegisters[target] |= registers;
+                    shadowStack[target] |= stack;
+                    pending.Push(target);
+                }
+            }
+        }
+
+        _shadowRegisters = shadowRegisters;
+        _shadowStack = shadowStack;
+    }
+
+    /// <summary>The slots of the operand stack an instruction may write (see <see cref="AnalyzeDirtyValues"/>), exactly for the frequent instructions.</summary>
+    private static ulong GetWrittenSlots(OpCode op, int depth, int after)
+    {
+        return op switch
+        {
+            OpCode.PushUndefined or OpCode.PushNull or OpCode.PushTrue or OpCode.PushFalse or OpCode.PushHole or OpCode.PushInt or OpCode.PushConst
+                or OpCode.Dup or OpCode.LoadLocal or OpCode.LoadLocalChecked or OpCode.LoadContext or OpCode.LoadContextChecked or OpCode.LoadGlobal
+                or OpCode.LoadArgument or OpCode.LoadArgumentsLength or OpCode.LoadThis or OpCode.NewObject or OpCode.NewArray or OpCode.CreateClosure
+                => GetSlotMask(depth, depth + 1),
+            OpCode.Add or OpCode.Subtract or OpCode.Multiply or OpCode.Divide or OpCode.Modulo
+                or OpCode.LeftShift or OpCode.RightShift or OpCode.UnsignedRightShift or OpCode.BitwiseAnd or OpCode.BitwiseOr or OpCode.BitwiseXor
+                or OpCode.Equal or OpCode.NotEqual or OpCode.StrictEqual or OpCode.StrictNotEqual
+                or OpCode.LessThan or OpCode.GreaterThan or OpCode.LessThanOrEqual or OpCode.GreaterThanOrEqual or OpCode.GetElement
+                => GetSlotMask(depth - 2, depth - 1),
+            OpCode.BitwiseNot or OpCode.ToNumber or OpCode.Negate or OpCode.ToNumeric or OpCode.LogicalNot or OpCode.TypeOf
+                or OpCode.Increment or OpCode.Decrement or OpCode.GetProperty
+                => GetSlotMask(depth - 1, depth),
+            OpCode.Pop or OpCode.StoreLocal or OpCode.StoreLocalChecked or OpCode.IncrementLocal or OpCode.DecrementLocal or OpCode.StoreContext
+                or OpCode.Jump or OpCode.JumpIfTrue or OpCode.JumpIfFalse or OpCode.JumpIfTrueKeep or OpCode.JumpIfFalseKeep
+                or OpCode.JumpIfNullishKeep or OpCode.JumpIfNotNullishKeep or OpCode.JumpIfNotUndefinedKeep or OpCode.JumpIfUndefinedPop
+                => 0,
+            _ when BytecodeBuilder.IsCompareJump(op) => 0,
+            _ => GetSlotMask(Math.Max(0, Math.Min(depth, after) - 3), Math.Max(depth, after)),
+        };
     }
 
     /// <summary>The bits of the slots [<paramref name="start"/>, <paramref name="end"/>) (the slots are below 64).</summary>
@@ -431,6 +544,15 @@ internal sealed class JitCompiler
             // of the local, so the .NET JIT knows the writes are not in the heap: no write barrier). The exception filter
             // copies them back to the frame.
             _buffer = il.DeclareLocal(_bufferType);
+            if (_shadowRegisters is not null)
+            {
+                _slots = new LocalBuilder[_key.RegisterCount + _key.MaxStack];
+                for (var i = 0; i < _slots.Length; i++)
+                {
+                    _slots[i] = il.DeclareLocal(typeof(JsValue));
+                }
+            }
+
             il.BeginExceptionBlock();
         }
         else
@@ -518,57 +640,104 @@ internal sealed class JitCompiler
     /// <summary>Copies the registers of the frame to the buffer.</summary>
     private void EmitLoadRegisters()
     {
-        if (_buffer is null || _key.RegisterCount == 0)
+        if (!HasLocalValues || _key.RegisterCount == 0)
             return;
 
         if (_key.RegisterCount <= InlineCopyLimit)
         {
             for (var register = 0; register < _key.RegisterCount; register++)
             {
-                EmitBufferReference(register);
+                EmitShadowReference(register);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitInt(register);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
                 _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
             }
-
-            return;
+        }
+        else
+        {
+            var il = _il;
+            il.Emit(EmitOpCodes.Ldloc, _values);
+            il.Emit(EmitOpCodes.Ldloca, _buffer!);
+            EmitInt(_key.RegisterCount);
+            EmitCall(nameof(JsInterpreter.JitLoadRegisters));
         }
 
-        var il = _il;
-        il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_key.RegisterCount);
-        EmitCall(nameof(JsInterpreter.JitLoadRegisters));
+        EmitLoadLocalsFromShadow(0, _key.RegisterCount);
+    }
+
+    /// <summary>Copies values of the buffer to their locals (when the values are in locals).</summary>
+    private void EmitLoadLocalsFromShadow(int start, int count)
+    {
+        if (_slots is null)
+            return;
+
+        for (var index = start; index < start + count; index++)
+        {
+            EmitShadowReference(index);
+            _il.Emit(EmitOpCodes.Ldobj, typeof(JsValue));
+            _il.Emit(EmitOpCodes.Stloc, _slots[index]);
+        }
+    }
+
+    /// <summary>Copies the locals that may differ from the buffer before the instruction at <paramref name="pc"/> to the buffer, which the exception filter copies to the frame.</summary>
+    private void EmitSyncShadow(int pc, int depth)
+    {
+        if (_slots is null)
+            return;
+
+        EmitSyncShadow(_shadowRegisters![pc], _shadowStack![pc] & GetSlotMask(0, depth));
+    }
+
+    private void EmitSyncShadow(ulong registers, ulong stack)
+    {
+        for (var mask = registers; mask != 0; mask &= mask - 1)
+        {
+            EmitSyncShadowValue(BitOperations.TrailingZeroCount(mask));
+        }
+
+        for (var mask = stack; mask != 0; mask &= mask - 1)
+        {
+            EmitSyncShadowValue(_key.RegisterCount + BitOperations.TrailingZeroCount(mask));
+        }
+    }
+
+    private void EmitSyncShadowValue(int index)
+    {
+        EmitShadowReference(index);
+        _il.Emit(EmitOpCodes.Ldloc, _slots![index]);
+        _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
     }
 
     /// <summary>Copies the <paramref name="depth"/> slots of the operand stack of the frame to the buffer.</summary>
     private void EmitLoadStack(int depth)
     {
-        if (_buffer is null || depth == 0)
+        if (!HasLocalValues || depth == 0)
             return;
 
         if (depth <= InlineCopyLimit)
         {
             for (var slot = 0; slot < depth; slot++)
             {
-                EmitBufferReference(_key.RegisterCount + slot);
+                EmitShadowReference(_key.RegisterCount + slot);
                 _il.Emit(EmitOpCodes.Ldloc, _values);
                 EmitAbsoluteIndex(slot);
                 _il.Emit(EmitOpCodes.Ldelem, typeof(JsValue));
                 _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
             }
-
-            return;
+        }
+        else
+        {
+            var il = _il;
+            il.Emit(EmitOpCodes.Ldloc, _values);
+            il.Emit(EmitOpCodes.Ldloca, _buffer!);
+            EmitInt(_key.RegisterCount);
+            il.Emit(EmitOpCodes.Ldloc, _stackBase);
+            EmitInt(depth);
+            EmitCall(nameof(JsInterpreter.JitLoadStack));
         }
 
-        var il = _il;
-        il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
-        EmitInt(_key.RegisterCount);
-        il.Emit(EmitOpCodes.Ldloc, _stackBase);
-        EmitInt(depth);
-        EmitCall(nameof(JsInterpreter.JitLoadStack));
+        EmitLoadLocalsFromShadow(_key.RegisterCount, depth);
     }
 
     /// <summary>
@@ -578,13 +747,39 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitSpillFrame(int pc, bool registers, int depth)
     {
-        if (_buffer is null)
+        if (!HasLocalValues)
             return;
 
         var dirtyRegisters = registers ? _dirtyRegisters[pc] : 0;
         var dirtyStack = depth == 0 ? 0 : _dirtyStack[pc] == ulong.MaxValue ? ulong.MaxValue : _dirtyStack[pc] & GetSlotMask(0, depth);
         if (dirtyRegisters == 0 && dirtyStack == 0)
             return;
+
+        if (_slots is not null)
+        {
+            // The locals are at most MaxSlotLocals: every register and slot has a bit
+            if (dirtyRegisters == ulong.MaxValue)
+            {
+                dirtyRegisters = GetSlotMask(0, _key.RegisterCount);
+            }
+
+            if (dirtyStack == ulong.MaxValue)
+            {
+                dirtyStack = GetSlotMask(0, depth);
+            }
+
+            for (var mask = dirtyRegisters; mask != 0; mask &= mask - 1)
+            {
+                EmitSpillSlot(BitOperations.TrailingZeroCount(mask), isRegister: true);
+            }
+
+            for (var mask = dirtyStack; mask != 0; mask &= mask - 1)
+            {
+                EmitSpillSlot(BitOperations.TrailingZeroCount(mask), isRegister: false);
+            }
+
+            return;
+        }
 
         if (dirtyRegisters != ulong.MaxValue && dirtyStack != ulong.MaxValue && BitOperations.PopCount(dirtyRegisters) + BitOperations.PopCount(dirtyStack) <= InlineCopyLimit)
         {
@@ -615,7 +810,7 @@ internal sealed class JitCompiler
 
         var il = _il;
         il.Emit(EmitOpCodes.Ldloc, _values);
-        il.Emit(EmitOpCodes.Ldloca, _buffer);
+        il.Emit(EmitOpCodes.Ldloca, _buffer!);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyRegisters);
         il.Emit(EmitOpCodes.Ldc_I8, (long)dirtyStack);
         EmitInt(_key.RegisterCount);
@@ -624,10 +819,28 @@ internal sealed class JitCompiler
         EmitCall(nameof(JsInterpreter.JitSpillFrame));
     }
 
+    /// <summary>Copies a register or a slot of the operand stack of the locals to the frame.</summary>
+    private void EmitSpillSlot(int index, bool isRegister)
+    {
+        _il.Emit(EmitOpCodes.Ldloc, _values);
+        if (isRegister)
+        {
+            EmitInt(index);
+        }
+        else
+        {
+            EmitAbsoluteIndex(index);
+        }
+
+        _il.Emit(EmitOpCodes.Ldelema, typeof(JsValue));
+        _il.Emit(EmitOpCodes.Ldloc, _slots![isRegister ? index : _key.RegisterCount + index]);
+        _il.Emit(EmitOpCodes.Call, Store);
+    }
+
     /// <summary>Sets what the frame holds while an instruction of the interpreter runs (1: the stack, 2: the registers): the exception filter must not overwrite the values it wrote.</summary>
     private void EmitSetSynced(int synced)
     {
-        if (_buffer is null)
+        if (!HasLocalValues)
             return;
 
         EmitInt(synced);
@@ -671,6 +884,7 @@ internal sealed class JitCompiler
         {
             // The position of the running instruction: the handlers, the locations of the errors, the stack traces
             EmitSetPc(pc);
+            EmitSyncShadow(pc, d);
         }
 
         if (TryEmitStoreToLocal(pc, op, operand1))
@@ -884,17 +1098,19 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitToNumber));
                 break;
             case OpCode.TemplateToString:
-                EmitSlot(d - operand1 - 2);
+                EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitInt(operand2);
                 EmitCall(nameof(JsInterpreter.JitTemplateToString));
+                EmitSlotRangeResult(d - operand1 - 2, operand1, 2);
                 break;
             case OpCode.TemplateConcat:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - operand1 - 1);
+                EmitSlotRange(d - operand1 - 1);
                 EmitInt(operand1);
                 EmitInt(operand2);
                 EmitCall(nameof(JsInterpreter.JitTemplateConcat));
+                EmitSlotRangeResult(d - operand1 - 1, 0, 1);
                 break;
             case OpCode.Equal:
             case OpCode.NotEqual:
@@ -1116,29 +1332,32 @@ internal sealed class JitCompiler
             case OpCode.Call:
             case OpCode.TailCall:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - operand1 - 2);
+                EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
                 EmitCall(nameof(JsInterpreter.JitCall));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(d - operand1 - 2, 0, 1);
                 break;
             case OpCode.CallSpread:
             case OpCode.TailCallSpread:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 3);
+                EmitSlotRange(d - 3);
                 EmitAbsoluteIndex(d - 3);
                 EmitCall(nameof(JsInterpreter.JitCallSpread));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(d - 3, 0, 1);
                 break;
             case OpCode.New:
             case OpCode.NewSpread:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(op == OpCode.New ? d - operand1 - 1 : d - 2);
+                EmitSlotRange(op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitInt(op == OpCode.New ? operand1 : 0);
                 EmitInt(op == OpCode.New ? 0 : 1);
                 EmitAbsoluteIndex(op == OpCode.New ? d - operand1 - 1 : d - 2);
                 EmitCall(nameof(JsInterpreter.JitNew));
                 EmitExitIfFalse(pc, d);
+                EmitSlotRangeResult(op == OpCode.New ? d - operand1 - 1 : d - 2, 0, 1);
                 break;
             case OpCode.CreateClosure:
                 _il.Emit(EmitOpCodes.Ldarg_0);
@@ -1331,8 +1550,22 @@ internal sealed class JitCompiler
 
     private void EmitCountInterruptPoint()
     {
+        if (_slots is null)
+        {
+            _il.Emit(EmitOpCodes.Ldarg_1);
+            _il.Emit(EmitOpCodes.Call, CountInterruptPoint);
+            return;
+        }
+
+        // The check of the limits may throw: the buffer gets the values of the locals first
+        var skip = _il.DefineLabel();
         _il.Emit(EmitOpCodes.Ldarg_1);
-        _il.Emit(EmitOpCodes.Call, CountInterruptPoint);
+        _il.Emit(EmitOpCodes.Call, CountInterruptPointIsDue);
+        _il.Emit(EmitOpCodes.Brfalse, skip);
+        EmitSyncShadow(GetSlotMask(0, _key.RegisterCount), GetSlotMask(0, _key.MaxStack));
+        _il.Emit(EmitOpCodes.Ldarg_1);
+        _il.Emit(EmitOpCodes.Callvirt, CheckInterrupt);
+        _il.MarkLabel(skip);
     }
 
     /// <summary>Leaves the instruction to the interpreter when the helper returned false.</summary>
@@ -1379,7 +1612,7 @@ internal sealed class JitCompiler
     /// <summary>A reference to a slot of the operand stack (the depth is checked by the analysis: it is below the size of the stack).</summary>
     private void EmitSlot(int depth)
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             EmitBufferReference(_key.RegisterCount + depth);
         }
@@ -1388,6 +1621,26 @@ internal sealed class JitCompiler
             EmitReference(_stack, depth);
         }
     }
+
+    /// <summary>
+    /// A reference to the first of consecutive slots of the operand stack, for a helper that reads them as a span: the slots
+    /// of the buffer when the values are in separate locals (the buffer has their values before an instruction that is not
+    /// pure, see <see cref="EmitSyncShadow(int, int)"/>), and <see cref="EmitSlotRangeResult"/> copies the results to the locals.
+    /// </summary>
+    private void EmitSlotRange(int depth)
+    {
+        if (_slots is null)
+        {
+            EmitSlot(depth);
+        }
+        else
+        {
+            EmitShadowReference(_key.RegisterCount + depth);
+        }
+    }
+
+    /// <summary>Copies the slots written by a helper that received <see cref="EmitSlotRange"/> to the locals: <paramref name="count"/> slots from the <paramref name="offset"/>th one.</summary>
+    private void EmitSlotRangeResult(int depth, int offset, int count) => EmitLoadLocalsFromShadow(_key.RegisterCount + depth + offset, count);
 
     private void EmitSlotValue(int depth)
     {
@@ -1402,7 +1655,7 @@ internal sealed class JitCompiler
     /// </summary>
     private void EmitStore()
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
         }
@@ -1423,7 +1676,7 @@ internal sealed class JitCompiler
     /// <summary>Stores the number on the evaluation stack to the slot below it (see <see cref="EmitStore"/>).</summary>
     private void EmitStoreNumber()
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             _il.Emit(EmitOpCodes.Newobj, NumberConstructor);
             _il.Emit(EmitOpCodes.Stobj, typeof(JsValue));
@@ -1444,7 +1697,7 @@ internal sealed class JitCompiler
     /// <summary>A reference to a register (the register is checked by the analysis: it is below the number of registers).</summary>
     private void EmitRegister(int register)
     {
-        if (_buffer is not null)
+        if (HasLocalValues)
         {
             EmitBufferReference(register);
         }
@@ -1454,8 +1707,20 @@ internal sealed class JitCompiler
         }
     }
 
-    /// <summary>A reference to a value of the buffer: the address of the local at a constant offset.</summary>
+    /// <summary>A reference to a register or a slot of the operand stack: its local, or the buffer.</summary>
     private void EmitBufferReference(int index)
+    {
+        if (_slots is not null)
+        {
+            _il.Emit(EmitOpCodes.Ldloca, _slots[index]);
+            return;
+        }
+
+        EmitShadowReference(index);
+    }
+
+    /// <summary>A reference to a value of the buffer: the address of the local at a constant offset.</summary>
+    private void EmitShadowReference(int index)
     {
         _il.Emit(EmitOpCodes.Ldloca, _buffer!);
         if (index != 0)

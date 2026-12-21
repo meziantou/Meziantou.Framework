@@ -1368,6 +1368,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - ETC1S blocks are ETC1 blocks (section 21.1): their texels are computed from the codebooks directly, the selector
     value indexing the modifiers in the order -b, -a, +a, +b. P-frames of a video need the indices of the previous
     frame: a collection entry decodes the frames before it without pixels (charged as hidden pixels).
+  - The entries of a collection share a level stream, the codebooks and the frames before a P-frame, so
+    `Ktx2CollectionCache` keeps them until the collection is disposed (decoding N entries would otherwise inflate N times
+    N images). It keeps every level, not the last one, since the order of the entries alternates the levels. It gives copies
+    under a lock and charges a decode as if nothing was kept, so that neither the lifetime of a buffer nor a limit depends
+    on the other decodes. The frames are kept at an interval that doubles when they take too much memory: any order of the
+    entries stays bounded. What must be repeated is charged to a `WorkBudget` of the collection.
+  - `Image.Load` inflates the whole base level for its first image, to check the length and the checksum of the stream.
   - Premultiplied alpha is rejected, never un-premultiplied. The color model 167 that basisu 2 writes for UASTC HDR
     (not in the specification) is `UnsupportedImageFeatureException`.
 - `ZLibStream` reports truncation as a clean end: check that the expected number of bytes was produced.

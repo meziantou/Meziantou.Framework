@@ -14,12 +14,12 @@ internal sealed class Etc1SIndices : IDisposable
     private const int SelectorHistoryRleCountThreshold = 3;
     private const int SelectorHistoryRleCountTotal = 1 << 6;
 
-    private readonly Etc1SCodebooks _codebooks;
+    private readonly Etc1SCodebooks? _codebooks;
     private readonly int _columns;
     private PooledBuffer? _color;
     private PooledBuffer? _alpha;
 
-    private Etc1SIndices(Etc1SCodebooks codebooks, int columns, PooledBuffer color, PooledBuffer? alpha)
+    private Etc1SIndices(Etc1SCodebooks? codebooks, int columns, PooledBuffer color, PooledBuffer? alpha)
     {
         _codebooks = codebooks;
         _columns = columns;
@@ -63,6 +63,39 @@ internal sealed class Etc1SIndices : IDisposable
         }
     }
 
+    /// <summary>Gets the bytes that <see cref="CopyTo"/> charges.</summary>
+    public long GetChargedSize(AllocationScope scope) => scope.GetChargedSize(_color!.Length) + (_alpha is null ? 0 : scope.GetChargedSize(_alpha.Length));
+
+    /// <summary>
+    /// Copies the indices into buffers of another scope. The copy has no codebooks: it is the reference of a next P-frame, and
+    /// gives no texels.
+    /// </summary>
+    public Etc1SIndices CopyTo(AllocationScope scope)
+    {
+        PooledBuffer? color = null;
+        PooledBuffer? alpha = null;
+        try
+        {
+            color = scope.Rent(_color!.Length, AllocationKind.DecoderState, clear: false);
+            _color.Span.CopyTo(color.Span);
+            if (_alpha is not null)
+            {
+                alpha = scope.Rent(_alpha.Length, AllocationKind.DecoderState, clear: false);
+                _alpha.Span.CopyTo(alpha.Span);
+            }
+
+            var copy = new Etc1SIndices(codebooks: null, _columns, color, alpha);
+            color = null;
+            alpha = null;
+            return copy;
+        }
+        finally
+        {
+            color?.Dispose();
+            alpha?.Dispose();
+        }
+    }
+
     /// <summary>Writes the 8-bit RGBA texels of a row of blocks: the colors of the first slice, and the red of the second slice as alpha.</summary>
     public void DecodeRow(int row, Span<byte> strip, int stride)
     {
@@ -92,7 +125,7 @@ internal sealed class Etc1SIndices : IDisposable
     {
         // An ETC1S block is an ETC1 block in differential mode with no delta, one intensity table and no flip (section 21.1);
         // a selector value 0 to 3 is the modifier -b, -a, +a, +b
-        var endpoint = _codebooks.Endpoints.Slice(endpointIndex * 4, 4);
+        var endpoint = _codebooks!.Endpoints.Slice(endpointIndex * 4, 4);
         var selector = _codebooks.Selectors.Slice(selectorIndex * 4, 4);
         var table = Etc1SModifiers.Slice(endpoint[3] * 4, 4);
         for (var y = 0; y < 4; y++)

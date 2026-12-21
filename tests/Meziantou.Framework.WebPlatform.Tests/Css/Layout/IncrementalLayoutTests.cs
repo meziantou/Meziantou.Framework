@@ -736,6 +736,39 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Verification_DeepTree_DoesNotOverflowTheStack()
+    {
+        var document = Parse("<div id=root></div>");
+        var element = Find(document, "#root");
+        for (var i = 0; i < 20_000; i++)
+        {
+            var child = document.CreateElement("div");
+            element.AppendChild(child);
+            element = child;
+        }
+
+        element.TextContent = "text";
+        var first = BoxTree.Build(document);
+        var second = BoxTree.Build(document);
+        var difference = RunOnSmallStack(() => BoxTreeBuilder.DescribeDifference(first, second));
+        Assert.Null(difference);
+        Assert.StartsWith("block <div> inline-children", BoxTree.Describe(first.GetPrincipalBox(element)!), StringComparison.Ordinal);
+
+        // A difference of the deepest box is found
+        element.TextContent = "other";
+        Assert.Equal("text \"other\": the text run is text \"text\"", RunOnSmallStack(() => BoxTreeBuilder.DescribeDifference(first, BoxTree.Build(document))));
+
+        static string? RunOnSmallStack(Func<string?> action)
+        {
+            string? result = null;
+            var thread = new Thread(() => result = action(), maxStackSize: 256 * 1024);
+            thread.Start();
+            thread.Join();
+            return result;
+        }
+    }
+
+    [Fact]
     public void Layout_BlockStepSizes()
     {
         // The space of the block step sizing inserted in the margins is aligned by the align-items of the parent (block-step-align: auto)

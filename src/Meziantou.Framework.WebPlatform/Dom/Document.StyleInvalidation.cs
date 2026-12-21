@@ -53,7 +53,11 @@ internal enum StyleInvalidationStates : byte
 /// The nodes inserted in (or removed from) the same element just after <paramref name="Child"/>, in order (see
 /// <see cref="StyleInvalidationLog.Add"/>), or null.
 /// </param>
-internal readonly record struct StyleInvalidation(StyleInvalidationKind Kind, Node Target, Node? Child = null, string? Name = null, string? Namespace = null, string? OldValue = null, string? NewValue = null, StyleInvalidationStates States = StyleInvalidationStates.None, List<Node>? NextChildren = null);
+/// <param name="RemovedHasScope">
+/// The elements whose match of <c>:has()</c> the removed nodes may change (see <see cref="Css.Cascade.StyleEngine.GetHasScopeOfRemovedElement"/>):
+/// it is computed when they are removed, as their next changes are not recorded.
+/// </param>
+internal readonly record struct StyleInvalidation(StyleInvalidationKind Kind, Node Target, Node? Child = null, string? Name = null, string? Namespace = null, string? OldValue = null, string? NewValue = null, StyleInvalidationStates States = StyleInvalidationStates.None, List<Node>? NextChildren = null, Css.Cascade.InvalidationScope RemovedHasScope = Css.Cascade.InvalidationScope.None);
 
 /// <summary>
 /// The changes of the connected nodes of a document since the computed styles were last updated, which the style engine of the
@@ -89,10 +93,14 @@ internal sealed class StyleInvalidationLog
             if (last.NextChildren is { } nextChildren)
             {
                 nextChildren.Add(child);
+                if ((last.RemovedHasScope | entry.RemovedHasScope) != last.RemovedHasScope)
+                {
+                    _entries[^1] = last with { RemovedHasScope = last.RemovedHasScope | entry.RemovedHasScope };
+                }
             }
             else
             {
-                _entries[^1] = last with { NextChildren = [child] };
+                _entries[^1] = last with { NextChildren = [child], RemovedHasScope = last.RemovedHasScope | entry.RemovedHasScope };
             }
 
             return;
@@ -107,16 +115,49 @@ internal sealed class StyleInvalidationLog
         _entries.Add(entry);
     }
 
+    /// <summary>The elements whose attributes changed, or whose children were removed, in the first <see cref="_changedElementEntryCount"/> entries.</summary>
+    private readonly HashSet<Node> _changedElements = new(ReferenceEqualityComparer.Instance);
+
+    private int _changedElementEntryCount;
+
+    /// <summary>
+    /// Returns whether an attribute of an inclusive descendant of a node changed, or whether a child of one was removed: the
+    /// features of the elements of the subtree are not the ones they had when the styles were last updated.
+    /// </summary>
+    public bool HasChangeInSubtree(Node root)
+    {
+        for (; _changedElementEntryCount < _entries.Count; _changedElementEntryCount++)
+        {
+            if (_entries[_changedElementEntryCount] is { Kind: StyleInvalidationKind.Attribute or StyleInvalidationKind.ChildRemoved } entry)
+            {
+                _changedElements.Add(entry.Target);
+            }
+        }
+
+        if (_changedElements.Count == 0)
+            return false;
+
+        for (Node? node = root; node is not null; node = node.GetNextInTreeOrder(root))
+        {
+            if (_changedElements.Contains(node))
+                return true;
+        }
+
+        return false;
+    }
+
     public void SetFull()
     {
+        Clear();
         IsFull = true;
-        _entries.Clear();
     }
 
     public void Clear()
     {
         IsFull = false;
         _entries.Clear();
+        _changedElements.Clear();
+        _changedElementEntryCount = 0;
     }
 }
 

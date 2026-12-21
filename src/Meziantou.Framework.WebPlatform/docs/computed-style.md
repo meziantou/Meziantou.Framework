@@ -220,7 +220,9 @@ styles builds it again. Which cached styles are discarded depends on the change:
   following siblings (and their subtrees), in the argument of `:has()` the anchors (the ancestors, and their siblings for the
   sibling relative selectors), in the argument of `:nth-child(… of S)` its siblings; the insertion or the removal of a child
   affects its siblings when a selector uses a structural pseudo-class (`:first-child`, `:nth-child()`...) or a sibling
-  combinator, its parent for `:empty`, its ancestors (and their siblings) for `:has()`, and its siblings when a declaration
+  combinator, its parent for `:empty`, its ancestors (and their siblings) for `:has()` when the child or a descendant has the id,
+  the class, the attribute or the type that the subject of an argument requires (`StyleInvalidationFeatures.GetHasScope`; any
+  element for an argument that requires none or has a sibling combinator, no text), and its siblings when a declaration
   uses `sibling-index()` or `sibling-count()`; the descendants of the outermost element with [auto
   directionality](https://html.spec.whatwg.org/multipage/dom.html#auto-directionality) are affected by the text changes.
   The cascade of each affected element runs again: when its cascaded values are the same (and nothing else its style

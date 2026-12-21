@@ -70,6 +70,9 @@ internal sealed partial class StyleEngine
         public List<StyleInvalidation>? Changes { get; init; }
 
         public List<(Element Element, string? PseudoElement)>? AnimationTargets { get; init; }
+
+        /// <summary>The rules that gave the <see cref="StyleInvalidation.RemovedHasScope"/> of the changes, or null.</summary>
+        public CascadeRuleSet? RemovedHasScopeRules { get; init; }
     }
 
     /// <summary>
@@ -108,6 +111,8 @@ internal sealed partial class StyleEngine
         }
 
         log.Clear();
+        var removedHasScopeRules = _removedHasScopeRules;
+        _removedHasScopeRules = null;
 
         List<(Element Element, string? PseudoElement)>? targets = null;
         if (_document.AnimationsOrNull is { } animations)
@@ -126,7 +131,7 @@ internal sealed partial class StyleEngine
             }
         }
 
-        return known ? new ElementInvalidations { Changes = changes, AnimationTargets = targets } : null;
+        return known ? new ElementInvalidations { Changes = changes, AnimationTargets = targets, RemovedHasScopeRules = removedHasScopeRules } : null;
     }
 
     /// <summary>
@@ -238,6 +243,32 @@ internal sealed partial class StyleEngine
         PresentationalHintRuleSet.Value.InvalidationFeatures,
         GetTreeStyles(_document).Rules.InvalidationFeatures,
     ];
+
+    /// <summary>The rules whose features gave the scopes of the elements removed since the last update of the styles (see <see cref="GetHasScopeOfRemovedElement"/>), or null.</summary>
+    private CascadeRuleSet? _removedHasScopeRules;
+
+    /// <summary>
+    /// Returns the elements whose match of <c>:has()</c> the removal of an element may change, relative to its parent, with the rules
+    /// of the last update of the styles: the styles are all invalidated when the style sheets of the document changed since then.
+    /// </summary>
+    internal InvalidationScope GetHasScopeOfRemovedElement(Element element)
+    {
+        if (_environment is null || !_trees.TryGetValue(_document, out var tree))
+            return InvalidationScope.Global;
+
+        if (!ReferenceEquals(_removedHasScopeRules, tree.Rules))
+        {
+            if (_removedHasScopeRules is not null)
+                return InvalidationScope.Global;
+
+            _removedHasScopeRules = tree.Rules;
+        }
+
+        return GetScope(GetUserAgentRuleSet(_document, _environment).InvalidationFeatures) | GetScope(PresentationalHintRuleSet.Value.InvalidationFeatures) | GetScope(tree.Rules.InvalidationFeatures);
+
+        InvalidationScope GetScope(StyleInvalidationFeatures features)
+            => features.HasScopeDependsOnElements && _document.StyleInvalidations.HasChangeInSubtree(element) ? features.Has : features.GetHasScope(element);
+    }
 
     /// <summary>Returns whether the cascaded values are the same.</summary>
     private static bool CascadesEqual(Dictionary<string, CascadedValue> x, Dictionary<string, CascadedValue> y, bool lenient = false)
@@ -433,6 +464,9 @@ internal sealed partial class StyleEngine
         private StyleInvalidationFeatures[] _features = [];
         private bool _usesTreeCountingFunctions;
         private bool _usesFunctions;
+
+        /// <summary>Whether the <see cref="StyleInvalidation.RemovedHasScope"/> of the changes are the ones of the rules of the document.</summary>
+        private bool _areRemovedHasScopesValid;
         private bool _rootChanged;
 
         /// <summary>Collects the elements affected by the changes; returns false when all the styles must be invalidated.</summary>
@@ -440,6 +474,7 @@ internal sealed partial class StyleEngine
         {
             _features = engine.GetInvalidationFeatures();
             var treeStyles = engine.GetTreeStyles(engine._document);
+            _areRemovedHasScopesValid = invalidations.RemovedHasScopeRules is null || ReferenceEquals(invalidations.RemovedHasScopeRules, treeStyles.Rules);
             _usesFunctions = treeStyles.FunctionRules.Count > 0;
             _usesTreeCountingFunctions = _usesFunctions || engine._inlineStylesUseTreeCountingFunctions || _features.Any(static features => features.UsesTreeCountingFunctions);
             if (invalidations.Changes is { } changes)
@@ -597,6 +632,7 @@ internal sealed partial class StyleEngine
             // (the nodes inserted in or removed from the element one after the other, see StyleInvalidationLog.Add)
             var changed = false;
             var elementChanged = false;
+            var hasScope = InvalidationScope.None;
             for (var i = -1; i < (change.NextChildren?.Count ?? 0); i++)
             {
                 var node = i < 0 ? child : change.NextChildren![i];
@@ -610,13 +646,25 @@ internal sealed partial class StyleEngine
                 // node removed before (its removal from the removed node is not recorded)
                 _removed.Add(node);
                 changed = true;
-                elementChanged |= node is Element;
+                if (node is Element changedElement)
+                {
+                    elementChanged = true;
+                    if (change.Kind == StyleInvalidationKind.ChildInserted)
+                    {
+                        hasScope |= GetScope(features => features.GetHasScope(changedElement));
+                    }
+                }
             }
 
             if (!changed || !parent.IsConnected)
                 return true;
 
-            return CollectChildren(parent, elementChanged);
+            if (elementChanged && change.Kind == StyleInvalidationKind.ChildRemoved)
+            {
+                hasScope = _areRemovedHasScopesValid ? change.RemovedHasScope : GetScope(static features => features.Has);
+            }
+
+            return CollectHas(parent, hasScope) && CollectChildren(parent, elementChanged);
         }
 
         private bool CollectText(StyleInvalidation change)
@@ -628,6 +676,20 @@ internal sealed partial class StyleEngine
                 return false;
 
             return CollectChildren(parent, elementChanged: false);
+        }
+
+        /// <summary>The scopes of <c>:has()</c> that were collected for the changes of the children of the elements (see <see cref="CollectHas"/>).</summary>
+        private readonly Dictionary<Element, InvalidationScope> _hasScopes = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Collects the elements whose match of <c>:has()</c> a change of the children of an element may change: the anchors are the ancestors of the children and their siblings.</summary>
+        private bool CollectHas(Element parent, InvalidationScope scope)
+        {
+            ref var collected = ref CollectionsMarshal.GetValueRefOrAddDefault(_hasScopes, parent, out _);
+            if ((collected | scope) == collected)
+                return true;
+
+            collected |= scope;
+            return Apply(scope, parent.FirstElementChild ?? parent);
         }
 
         /// <summary>The elements whose changes of children were collected (see <see cref="CollectChildren"/>), and whether an element child changed.</summary>
@@ -656,9 +718,9 @@ internal sealed partial class StyleEngine
                 _subtrees.Add(autoRoot);
             }
 
-            // The anchors of :has() are the ancestors of the children and their siblings. A change of a text only changes the match
-            // of the arguments with :empty (their scopes are in features.Empty) or :dir()
-            if ((elementChanged || autoRoot is not null) && !Apply(GetScope(static features => features.Has), parent.FirstElementChild ?? parent))
+            // A change of a text only changes the match of the arguments of :has() with :empty (their scopes are in features.Empty) or
+            // :dir(); see CollectHas for the inserted and the removed elements
+            if (autoRoot is not null && !CollectHas(parent, GetScope(static features => features.Has)))
                 return false;
 
             if (elementChanged)
@@ -876,7 +938,7 @@ internal sealed partial class StyleEngine
             {
                 if (node is Element element)
                 {
-                    Discard(element, keepBeforeChange: mayHaveTransitions && element.IsConnected);
+                    Discard(element, keepBeforeChange: mayHaveTransitions && element.IsConnected, isInserted: element.IsConnected);
                 }
             }
 
@@ -986,7 +1048,13 @@ internal sealed partial class StyleEngine
         public bool HasRetargetedAnimationOwners { get; private set; }
 
         /// <summary>Discards the styles of an element, of its pseudo-elements and of its descendants.</summary>
-        private void Discard(Element root, bool keepBeforeChange)
+        /// <param name="root">The element.</param>
+        /// <param name="keepBeforeChange">Whether the discarded styles are kept as the before-change styles.</param>
+        /// <param name="isInserted">
+        /// Whether the element was inserted: an element without style can contain elements with styles, that were moved into it
+        /// before its insertion (e.g. a new element that wraps elements of the document).
+        /// </param>
+        private void Discard(Element root, bool keepBeforeChange, bool isInserted = false)
         {
             // (the boxes of the descendants are built again with the boxes of the element). A removed element has no box anymore,
             // and an element without style (e.g. an inserted element) has no box yet: the boxes of their parent are built again
@@ -1037,8 +1105,8 @@ internal sealed partial class StyleEngine
                     }
                 }
 
-                // (the descendants of an element without style have no style: the styles of the ancestors are computed first)
-                node = NextSkippingChildren(node, root);
+                // (the other descendants of an element without style have no style: the styles of the ancestors are computed first)
+                node = isInserted ? node.GetNextInTreeOrder(root) : NextSkippingChildren(node, root);
             }
         }
     }

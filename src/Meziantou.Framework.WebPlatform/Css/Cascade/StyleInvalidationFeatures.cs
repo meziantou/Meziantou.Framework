@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Selectors;
+using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 
@@ -74,6 +75,121 @@ internal sealed class StyleInvalidationFeatures
 
     /// <summary>The scope of a change of the children of an element for <c>:has()</c>, relative to the element.</summary>
     public InvalidationScope Has { get; private set; }
+
+    /// <summary>
+    /// The scope of the insertion or of the removal of any element for <c>:has()</c>: the arguments that do not require a feature of
+    /// the elements they match (e.g. <c>:has(:not(.a))</c>), or whose match depends on the siblings (e.g. <c>:has(+ .a)</c>). The
+    /// other arguments are in <see cref="_hasFeatures"/>.
+    /// </summary>
+    private InvalidationScope _hasAnyElement;
+
+    /// <summary>The scope of the insertion or of the removal of an element with a feature (an id, a class, an attribute or a type) for the arguments of <c>:has()</c> whose subject requires it, or null.</summary>
+    private Dictionary<(HasFeatureKind Kind, string Name), InvalidationScope>? _hasFeatures;
+
+    private bool _hasAttributeFeatures;
+
+    /// <summary>Whether <see cref="GetHasScope"/> depends on the elements.</summary>
+    public bool HasScopeDependsOnElements => _hasFeatures is not null;
+
+    private enum HasFeatureKind : byte
+    {
+        Id,
+        Class,
+        Attribute,
+        Type,
+    }
+
+    private sealed class HasFeatureComparer : IEqualityComparer<(HasFeatureKind Kind, string Name)>
+    {
+        public static HasFeatureComparer Instance { get; } = new();
+
+        public bool Equals((HasFeatureKind Kind, string Name) x, (HasFeatureKind Kind, string Name) y) => x.Kind == y.Kind && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((HasFeatureKind Kind, string Name) obj) => HashCode.Combine(obj.Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+    }
+
+    /// <summary>
+    /// Returns the scope of the insertion or of the removal of an element and its descendants for <c>:has()</c>, relative to its
+    /// parent: the elements that a relative selector matches are descendants of its anchor, so the match of an anchor only changes
+    /// when an inserted or removed element has the feature that the subject of the relative selector requires.
+    /// </summary>
+    public InvalidationScope GetHasScope(Element root)
+    {
+        var scope = _hasAnyElement;
+        if (_hasFeatures is null)
+            return scope;
+
+        for (Node? node = root; node is not null && scope != Has; node = node.GetNextInTreeOrder(root))
+        {
+            if (node is not Element element)
+                continue;
+
+            scope |= GetFeatureScope(HasFeatureKind.Type, element.LocalName);
+            if (element.Id is { Length: > 0 } id)
+            {
+                scope |= GetFeatureScope(HasFeatureKind.Id, id);
+            }
+
+            foreach (var className in element.GetClassNames())
+            {
+                scope |= GetFeatureScope(HasFeatureKind.Class, className);
+            }
+
+            if (_hasAttributeFeatures)
+            {
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    scope |= GetFeatureScope(HasFeatureKind.Attribute, element.GetAttributeLocalName(i));
+                }
+            }
+        }
+
+        return scope;
+    }
+
+    private InvalidationScope GetFeatureScope(HasFeatureKind kind, string name) => _hasFeatures!.GetValueOrDefault((kind, name));
+
+    /// <summary>Adds an argument of <c>:has()</c> whose match affects the elements of a scope relative to the inserted or removed element (see <see cref="GetHasScope"/>).</summary>
+    private void AddHasArgument(ComplexSelector relative, InvalidationScope scope)
+    {
+        var isDescendant = relative.RelativeCombinator is null or Combinator.Descendant or Combinator.Child;
+        foreach (var combinator in relative.Combinators)
+        {
+            isDescendant &= combinator is Combinator.Descendant or Combinator.Child;
+        }
+
+        (HasFeatureKind Kind, string Name)? feature = null;
+        if (isDescendant)
+        {
+            foreach (var simple in relative.Compounds[^1].Selectors)
+            {
+                (HasFeatureKind Kind, string Name)? candidate = simple switch
+                {
+                    IdSelector id => (HasFeatureKind.Id, id.Id),
+                    ClassSelector @class => (HasFeatureKind.Class, @class.ClassName),
+                    AttributeSelector attribute => (HasFeatureKind.Attribute, attribute.LowercaseName),
+                    TypeSelector { LocalName: { } localName } => (HasFeatureKind.Type, localName),
+                    _ => null,
+                };
+
+                // (the most selective feature is the first one of the enumeration)
+                if (candidate is { } value && (feature is null || value.Kind < feature.Value.Kind))
+                {
+                    feature = value;
+                }
+            }
+        }
+
+        if (feature is not { } required)
+        {
+            _hasAnyElement |= scope;
+            return;
+        }
+
+        _hasFeatures ??= new(HasFeatureComparer.Instance);
+        _hasFeatures[required] = _hasFeatures.GetValueOrDefault(required) | scope;
+        _hasAttributeFeatures |= required.Kind == HasFeatureKind.Attribute;
+    }
 
     /// <summary>Whether a selector uses <c>:target</c> or <c>:target-within</c> (the target element depends on the ids of the elements).</summary>
     public bool UsesTarget { get; private set; }
@@ -276,6 +392,7 @@ internal sealed class StyleInvalidationFeatures
                 {
                     var anchorScope = relative.RelativeCombinator is null or Combinator.Descendant or Combinator.Child ? InvalidationScope.Ancestors : InvalidationScope.Ancestors | InvalidationScope.AncestorSiblings;
                     AddSelector(relative, Compose(scope, anchorScope));
+                    AddHasArgument(relative, anchors);
                 }
 
                 break;

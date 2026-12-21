@@ -126,6 +126,13 @@ internal sealed partial class IlCompiler
     // Whether the method takes the parameters as arguments and returns the result (see CompiledCode.Typed)
     private bool _typed;
 
+    // The method of the delegate of the typed entry
+    private readonly MethodInfo? _typedInvoke;
+
+    // The index of the frame pointer in the arguments of a typed method: after the closure and the other arguments of the
+    // delegate, and before the depth
+    private readonly int _typedFpArgument;
+
     // Whether the method starts at a loop of a running interpreted call (see CompileOsr)
     private readonly bool _osr;
     private DynamicMethod _method = null!;
@@ -204,22 +211,9 @@ internal sealed partial class IlCompiler
         _reachable = new bool[_instrs.Length];
         _isTarget = new bool[_instrs.Length];
         _labels = new Label[_instrs.Length];
-        _typed = !osr && IsTyped(code.Locals.AsSpan(0, code.ParameterCount), code.Results);
-    }
-
-    /// <summary>Whether the functions of a type have a typed entry (<see cref="CompiledCode.Typed"/>): numbers only, and one result at most.</summary>
-    private static bool IsTyped(ReadOnlySpan<ValType> parameters, ReadOnlySpan<ValType> results)
-    {
-        if (parameters.Length >= TypedInvokes.Length || results.Length > 1)
-            return false;
-
-        foreach (var parameter in parameters)
-        {
-            if (!parameter.IsNumeric)
-                return false;
-        }
-
-        return results.Length == 0 || results[0].IsNumeric;
+        _typedInvoke = osr ? null : GetTypedInvoke(code.Locals.AsSpan(0, code.ParameterCount), code.Results);
+        _typed = _typedInvoke is not null;
+        _typedFpArgument = _typed ? _typedInvoke!.GetParameters().Length - 1 : 0;
     }
 
     private static MethodInfo GetMethod([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, string name) => type.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)!;
@@ -248,14 +242,14 @@ internal sealed partial class IlCompiler
         // The method of an OSR entry takes the index of its loop (see CompileOsr)
         // The parameters of a typed method are before the frame pointer and the depth, so that the first ones are registers
         Type[] parameterTypes = _typed
-            ? [typeof(JitClosure), typeof(Machine), typeof(ManagedInstance), .. Enumerable.Repeat(typeof(long), _code.ParameterCount), typeof(int), typeof(int)]
+            ? [typeof(JitClosure), .. _typedInvoke!.GetParameters().Select(parameter => parameter.ParameterType)]
             : [typeof(JitClosure), typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)];
         if (_osr)
         {
             parameterTypes = [.. parameterTypes, typeof(int)];
         }
 
-        _method = new DynamicMethod("wasm$" + _code.Name + (_osr ? "$osr" : ""), _typed ? typeof(long) : typeof(void), parameterTypes, typeof(IlCompiler).Module, skipVisibility: true);
+        _method = new DynamicMethod("wasm$" + _code.Name + (_osr ? "$osr" : ""), _typed ? _typedInvoke!.ReturnType : typeof(void), parameterTypes, typeof(IlCompiler).Module, skipVisibility: true);
         _il = _method.GetILGenerator();
         DeclareLocals();
         EmitPrologue();
@@ -298,7 +292,7 @@ internal sealed partial class IlCompiler
             _il.BeginCatchBlock(typeof(WasmThrowException));
             EmitCatch(top);
             _il.EndExceptionBlock();
-            EmitReturn(_result);
+            EmitReturn();
         }
         else
         {
@@ -323,73 +317,16 @@ internal sealed partial class IlCompiler
 
         // The machine calls the entry, which reads the parameters from the stack and writes the result to it. The typed
         // method is published once the code ran (see Machine.CallCompiled): the JIT of .NET compiled it without errors
-        var invoke = TypedInvokes[_code.ParameterCount];
-        _code.PendingTyped = _method.CreateDelegate(invoke.DeclaringType!, closure);
+        _code.PendingTyped = _method.CreateDelegate(_typedInvoke!.DeclaringType!, closure);
         return CreateEntry(closure);
     }
 
-    /// <summary>Creates the method that calls the typed method with the parameters of the stack, and writes its result to the stack.</summary>
-    private JitFunction CreateEntry(JitClosure closure)
-    {
-        var entry = new DynamicMethod("wasm$" + _code.Name + "$entry", typeof(void), [typeof(JitClosure), typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)], typeof(IlCompiler).Module, skipVisibility: true);
-        var il = entry.GetILGenerator();
-        var slots = il.DeclareLocal(typeof(Slot[]));
-        il.Emit(OpCodes.Ldarg_1);
-        il.Emit(OpCodes.Call, MachineStack);
-        il.Emit(OpCodes.Stloc, slots);
-        il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Ldarg_1);
-        il.Emit(OpCodes.Ldarg_2);
-        for (var i = 0; i < _code.ParameterCount; i++)
-        {
-            il.Emit(OpCodes.Ldloc, slots);
-            il.Emit(OpCodes.Ldarg_3);
-            il.Emit(OpCodes.Ldc_I4, i);
-            il.Emit(OpCodes.Add);
-            il.Emit(OpCodes.Ldelema, typeof(Slot));
-            il.Emit(OpCodes.Ldfld, SlotA);
-        }
-
-        il.Emit(OpCodes.Ldarg_3);
-        il.Emit(OpCodes.Ldarg_S, (byte)4);
-        il.Emit(OpCodes.Call, _method);
-        if (_code.Results.Length == 0)
-        {
-            il.Emit(OpCodes.Pop);
-        }
-        else
-        {
-            // The stack can be larger than when the method started
-            var result = il.DeclareLocal(typeof(long));
-            il.Emit(OpCodes.Stloc, result);
-            il.Emit(OpCodes.Ldarg_1);
-            il.Emit(OpCodes.Ldarg_3);
-            il.Emit(OpCodes.Ldc_I4_1);
-            il.Emit(OpCodes.Add);
-            il.Emit(OpCodes.Call, MachineJitStack);
-            il.Emit(OpCodes.Ldarg_3);
-            il.Emit(OpCodes.Ldelema, typeof(Slot));
-            il.Emit(OpCodes.Ldloc, result);
-            il.Emit(OpCodes.Stfld, SlotA);
-        }
-
-        il.Emit(OpCodes.Ret);
-        return (JitFunction)entry.CreateDelegate(typeof(JitFunction), closure);
-    }
-
-    /// <summary>Returns: a typed method returns <paramref name="result"/>, or 0 when it is null.</summary>
-    private void EmitReturn(LocalBuilder? result)
+    /// <summary>Returns from the method, at its end: a typed method that has handlers returns the value that the try block left.</summary>
+    private void EmitReturn()
     {
         if (_typed)
         {
-            if (result is null)
-            {
-                _il.Emit(OpCodes.Ldc_I8, 0L);
-            }
-            else
-            {
-                _il.Emit(OpCodes.Ldloc, result);
-            }
+            _il.Emit(OpCodes.Ldloc, _result!);
         }
 
         _il.Emit(OpCodes.Ret);
@@ -667,9 +604,9 @@ internal sealed partial class IlCompiler
         if (_code.Handlers.Length > 0)
         {
             _pc = _il.DeclareLocal(typeof(int));
-            if (_typed && _code.Results.Length == 1)
+            if (_typed)
             {
-                _result = _il.DeclareLocal(typeof(long));
+                _result = _il.DeclareLocal(_method.ReturnType);
             }
         }
 
@@ -724,11 +661,7 @@ internal sealed partial class IlCompiler
         // The parameters: the arguments of a typed method, or the slots at the frame pointer
         if (_typed)
         {
-            for (var i = 0; i < _code.ParameterCount; i++)
-            {
-                EmitLoadArgument(3 + i);
-                _il.Emit(OpCodes.Stloc, _localA[i]);
-            }
+            EmitTypedParameters();
         }
         else
         {
@@ -819,10 +752,10 @@ internal sealed partial class IlCompiler
             {
                 GetTable(ins.I0);
             }
-            else if (ins.Op == Op.Call && ins.I0 < _module.ImportedFunctionCount && _module.Functions[ins.I0] is { } importType && IsTyped(importType.Parameters, importType.Results) && !_imports.ContainsKey(ins.I0))
+            else if (ins.Op == Op.Call && ins.I0 < _module.ImportedFunctionCount && _module.Functions[ins.I0] is { } importType && GetTypedInvoke(importType.Parameters, importType.Results) is { } importInvoke && !_imports.ContainsKey(ins.I0))
             {
                 // An imported function is the same for the instance: the code reads it and its typed entry once
-                _imports.Add(ins.I0, (_il.DeclareLocal(typeof(ManagedFunction)), _il.DeclareLocal(TypedInvokes[importType.Parameters.Length].DeclaringType!), _il.DeclareLocal(typeof(ManagedInstance))));
+                _imports.Add(ins.I0, (_il.DeclareLocal(typeof(ManagedFunction)), _il.DeclareLocal(importInvoke.DeclaringType!), _il.DeclareLocal(typeof(ManagedInstance))));
             }
         }
     }
@@ -846,7 +779,7 @@ internal sealed partial class IlCompiler
     private void EmitInt(int value) => _il.Emit(OpCodes.Ldc_I4, value);
 
     // The arguments of the method: a typed method has its parameters after the instance (see CompileMethod)
-    private int FpArgument => _typed ? 3 + _code.ParameterCount : 3;
+    private int FpArgument => _typed ? _typedFpArgument : 3;
 
     private int DepthArgument => FpArgument + 1;
 
@@ -1299,24 +1232,13 @@ internal sealed partial class IlCompiler
             {
                 if (_isInline)
                 {
-                    EmitInlineReturn(in ins, h);
-                    return true;
+                    EmitInlineReturn(h - ins.I1);
                 }
-
-                var result = ins.I1 == 0 ? null : _stackA[h - 1];
-                if (!_inTry)
+                else
                 {
-                    EmitReturn(result);
-                    return true;
+                    EmitTypedReturn(h - ins.I1);
                 }
 
-                if (result is not null)
-                {
-                    _il.Emit(OpCodes.Ldloc, result);
-                    _il.Emit(OpCodes.Stloc, _result!);
-                }
-
-                _il.Emit(OpCodes.Leave, _returnLabel);
                 return true;
             }
 
@@ -1341,7 +1263,7 @@ internal sealed partial class IlCompiler
                 }
                 else
                 {
-                    EmitReturn(result: null);
+                    _il.Emit(OpCodes.Ret);
                 }
 
                 return true;
@@ -1653,9 +1575,9 @@ internal sealed partial class IlCompiler
             _il.Emit(OpCodes.Ldloc, cachedImport.Typed);
             _il.Emit(OpCodes.Ldarg_1);
             _il.Emit(OpCodes.Ldloc, cachedImport.Instance);
-            EmitTypedArgumentsAfterInstance(bottom, parameters);
-            _il.Emit(OpCodes.Callvirt, TypedInvokes[parameters]);
-            EmitTypedResult(bottom, results);
+            EmitTypedArgumentsAfterInstance(bottom, _module.Functions[ins.I0].Parameters);
+            _il.Emit(OpCodes.Callvirt, GetTypedInvoke(_module.Functions[ins.I0].Parameters, _module.Functions[ins.I0].Results)!);
+            EmitTypedResults(bottom, _module.Functions[ins.I0].Results);
             _il.Emit(OpCodes.Br, done);
             _il.MarkLabel(general);
         }
@@ -1663,27 +1585,26 @@ internal sealed partial class IlCompiler
         if (staticCallee)
         {
             var callee = _module.Functions[ins.I0];
-            if (IsTyped(callee.Parameters, callee.Results) && callee.Parameters.Length == parameters && callee.Results.Length == results)
+            if (GetTypedInvoke(callee.Parameters, callee.Results) is { } invoke && callee.Parameters.Length == parameters && callee.Results.Length == results)
             {
                 var calleeCode = _module.Code[ins.I0 - _module.ImportedFunctionCount];
                 if (_typed && ReferenceEquals(calleeCode, _code))
                 {
                     // A recursive call: the method calls itself
                     _il.Emit(OpCodes.Ldarg_0);
-                    EmitTypedArguments(bottom, parameters);
+                    EmitTypedArguments(bottom, callee.Parameters);
                     _il.Emit(OpCodes.Call, _method);
-                    EmitTypedResult(bottom, results);
+                    EmitTypedResults(bottom, callee.Results);
                     return true;
                 }
 
-                if (TryEmitInline(calleeCode, bottom, results))
+                if (TryEmitInline(calleeCode, bottom))
                 {
                     _callInlined = true;
                     return true;
                 }
 
                 // A function of the module: its typed entry, once it is compiled, or the machine
-                var invoke = TypedInvokes[parameters];
                 var notCompiled = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldfld, ClosureCallees);
@@ -1694,9 +1615,9 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Brfalse, notCompiled);
                 _il.Emit(OpCodes.Castclass, invoke.DeclaringType!);
                 _callees.Add(calleeCode);
-                EmitTypedArguments(bottom, parameters);
+                EmitTypedArguments(bottom, callee.Parameters);
                 _il.Emit(OpCodes.Callvirt, invoke);
-                EmitTypedResult(bottom, results);
+                EmitTypedResults(bottom, callee.Results);
                 _il.Emit(OpCodes.Br, done);
                 _il.MarkLabel(notCompiled);
                 _il.Emit(OpCodes.Pop);
@@ -1716,9 +1637,9 @@ internal sealed partial class IlCompiler
             {
                 var typeSlot = _types.Count;
                 _types.Add(_module.Types[ins.I1]);
-                if (GetCallType(in ins) is var indirectType && IsTyped(indirectType.Parameters, indirectType.Results) && indirectType.Parameters.Length == parameters && indirectType.Results.Length == results)
+                if (GetCallType(in ins) is var indirectType && GetTypedInvoke(indirectType.Parameters, indirectType.Results) is { } indirectInvoke && indirectType.Parameters.Length == parameters && indirectType.Results.Length == results)
                 {
-                    EmitTypedIndirectCall(in ins, h, bottom, parameters, results, typeSlot, done);
+                    EmitTypedIndirectCall(in ins, h, bottom, indirectType, indirectInvoke, typeSlot, done);
                 }
 
                 _il.Emit(OpCodes.Ldloc, GetTable(ins.I0));
@@ -1735,9 +1656,9 @@ internal sealed partial class IlCompiler
         }
 
         _il.Emit(OpCodes.Stloc, _callee);
-        if (!staticCallee && import is null && GetCallType(in ins) is var callType && IsTyped(callType.Parameters, callType.Results) && callType.Parameters.Length == parameters && callType.Results.Length == results)
+        if (!staticCallee && import is null && GetCallType(in ins) is var callType && GetTypedInvoke(callType.Parameters, callType.Results) is { } dynamicInvoke && callType.Parameters.Length == parameters && callType.Results.Length == results)
         {
-            EmitDynamicTypedCall(bottom, parameters, results, done);
+            EmitDynamicTypedCall(bottom, callType, dynamicInvoke, done);
         }
 
         Spill(bottom, parameters, Math.Max(parameters, results));
@@ -1846,7 +1767,7 @@ internal sealed partial class IlCompiler
         }
         else
         {
-            EmitReturn(result: null);
+            _il.Emit(OpCodes.Ret);
         }
     }
 
@@ -1906,9 +1827,8 @@ internal sealed partial class IlCompiler
     /// <paramref name="done"/>. The other cases (an index out of the table, a null element, a host function, a subtype, a
     /// function that is not compiled) continue with the general path, which reports the traps.
     /// </summary>
-    private void EmitTypedIndirectCall(in Instr ins, int h, int bottom, int parameters, int results, int typeSlot, Label done)
+    private void EmitTypedIndirectCall(in Instr ins, int h, int bottom, DefinedType type, MethodInfo invoke, int typeSlot, Label done)
     {
-        var invoke = TypedInvokes[parameters];
         var general = _il.DefineLabel();
         var generalPop = _il.DefineLabel();
         var table = GetTable(ins.I0);
@@ -1939,9 +1859,9 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Ldarg_1);
         _il.Emit(OpCodes.Ldloc, _codeCallee);
         _il.Emit(OpCodes.Call, CodeFunctionInstance);
-        EmitTypedArgumentsAfterInstance(bottom, parameters);
+        EmitTypedArgumentsAfterInstance(bottom, type.Parameters);
         _il.Emit(OpCodes.Callvirt, invoke);
-        EmitTypedResult(bottom, results);
+        EmitTypedResults(bottom, type.Results);
         _il.Emit(OpCodes.Br, done);
         _il.MarkLabel(generalPop);
         _il.Emit(OpCodes.Pop);
@@ -1956,9 +1876,8 @@ internal sealed partial class IlCompiler
     /// to <paramref name="done"/>; otherwise, continues with the call by the machine. The callee has the type of the call
     /// (the link and the indirect calls check it): its parameters and its result are the same numbers.
     /// </summary>
-    private void EmitDynamicTypedCall(int bottom, int parameters, int results, Label done)
+    private void EmitDynamicTypedCall(int bottom, DefinedType type, MethodInfo invoke, Label done)
     {
-        var invoke = TypedInvokes[parameters];
         var notTypedPop = _il.DefineLabel();
 
         // A host function has no typed entry
@@ -1972,47 +1891,12 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Ldarg_1);
         _il.Emit(OpCodes.Ldloc, _callee);
         _il.Emit(OpCodes.Ldfld, FunctionTypedInstance);
-        EmitTypedArgumentsAfterInstance(bottom, parameters);
+        EmitTypedArgumentsAfterInstance(bottom, type.Parameters);
         _il.Emit(OpCodes.Callvirt, invoke);
-        EmitTypedResult(bottom, results);
+        EmitTypedResults(bottom, type.Results);
         _il.Emit(OpCodes.Br, done);
         _il.MarkLabel(notTypedPop);
         _il.Emit(OpCodes.Pop);
-    }
-
-    /// <summary>Pushes the arguments of a typed method (after the closure or the delegate): the machine, the instance, the parameters, the frame pointer (the scratch slots) and the depth.</summary>
-    private void EmitTypedArguments(int bottom, int parameters)
-    {
-        // The callee is a function of the same module: it has the same instance
-        _il.Emit(OpCodes.Ldarg_1);
-        _il.Emit(OpCodes.Ldarg_2);
-        EmitTypedArgumentsAfterInstance(bottom, parameters);
-    }
-
-    /// <summary>Pushes the parameters of a typed method, the frame pointer (the scratch slots) and the depth of the callee.</summary>
-    private void EmitTypedArgumentsAfterInstance(int bottom, int parameters)
-    {
-        for (var i = 0; i < parameters; i++)
-        {
-            _il.Emit(OpCodes.Ldloc, _stackA[bottom + i]);
-        }
-
-        _il.Emit(OpCodes.Ldloc, _scratch);
-        EmitLoadArgument(DepthArgument);
-        _il.Emit(OpCodes.Ldc_I4_1);
-        _il.Emit(OpCodes.Add);
-    }
-
-    private void EmitTypedResult(int bottom, int results)
-    {
-        if (results == 0)
-        {
-            _il.Emit(OpCodes.Pop);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Stloc, _stackA[bottom]);
-        }
     }
 
     /// <summary>Runs an instruction with the interpreter (<see cref="Machine.JitExecute"/>): its operands are written to the stack of the machine, and its results are read from it.</summary>

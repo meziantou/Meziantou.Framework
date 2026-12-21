@@ -15,10 +15,11 @@ internal sealed partial class IlCompiler
     /// <summary>The maximum number of locals of the inlined functions of a method: the JIT of .NET tracks a limited number of locals.</summary>
     private const int MaxInlinedLocals = 256;
 
-    // The state of a compiler that inlines a callee: the slot of the caller that receives the result, and the end of the
+    // The state of a compiler that inlines a callee: the slot of the caller that receives the first result, and the end of the
     // code of the callee
     private bool _isInline;
-    private LocalBuilder? _inlineResult;
+    private LocalBuilder[] _inlineCallerStack = [];
+    private int _inlineBottom;
     private Label _inlineEnd;
     private int _inlinedLocals;
     private bool _callInlined;
@@ -40,6 +41,12 @@ internal sealed partial class IlCompiler
         foreach (var local in code.Locals)
         {
             if (!local.IsNumeric)
+                return false;
+        }
+
+        foreach (var result in code.Results)
+        {
+            if (!result.IsNumeric)
                 return false;
         }
 
@@ -71,9 +78,9 @@ internal sealed partial class IlCompiler
 
     /// <summary>
     /// Emits the code of a function of the module instead of its call, when it is small (see <see cref="HasInlinableInstructions"/>):
-    /// its arguments are the operands of the caller from <paramref name="bottom"/>, and its result goes to the slot <paramref name="bottom"/>.
+    /// its arguments are the operands of the caller from <paramref name="bottom"/>, and its results go to the slots from <paramref name="bottom"/>.
     /// </summary>
-    private bool TryEmitInline(CompiledCode callee, int bottom, int results)
+    private bool TryEmitInline(CompiledCode callee, int bottom)
     {
         if (_isInline || _inlinedLocals >= MaxInlinedLocals || !HasInlinableInstructions(callee) || callee.GetStack(_module) is not { } stack)
             return false;
@@ -85,7 +92,8 @@ internal sealed partial class IlCompiler
         _inlinedLocals += inlined._methodLocals + callee.Locals.Length;
         inlined._il = _il;
         inlined._isInline = true;
-        inlined._inlineResult = results == 0 ? null : _stackA[bottom];
+        inlined._inlineCallerStack = _stackA;
+        inlined._inlineBottom = bottom;
         inlined._inlineEnd = _il.DefineLabel();
         inlined.DeclareLocals();
         inlined.EmitInlinePrologue(_stackA, bottom);
@@ -138,13 +146,13 @@ internal sealed partial class IlCompiler
         }
     }
 
-    /// <summary>The return of an inlined function: its result goes to the slot of the caller, and the code continues after the inlined code.</summary>
-    private void EmitInlineReturn(in Instr ins, int h)
+    /// <summary>The return of an inlined function: its results (its operands from <paramref name="bottom"/>) go to the slots of the caller, and the code continues after the inlined code.</summary>
+    private void EmitInlineReturn(int bottom)
     {
-        if (ins.I1 != 0 && _inlineResult is not null)
+        for (var i = 0; i < _code.Results.Length; i++)
         {
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            _il.Emit(OpCodes.Stloc, _inlineResult);
+            _il.Emit(OpCodes.Ldloc, _stackA[bottom + i]);
+            _il.Emit(OpCodes.Stloc, _inlineCallerStack[_inlineBottom + i]);
         }
 
         _il.Emit(OpCodes.Br, _inlineEnd);

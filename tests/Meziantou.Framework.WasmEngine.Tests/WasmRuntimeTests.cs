@@ -2300,6 +2300,88 @@ public sealed class WasmRuntimeTests
         Assert.Equal([1, 2], CallAll("swap", 1_000_000, 1, 2).Select(value => value.I32));
     }
 
+    /// <summary>The compiled functions pass the references, the vectors and several results to each other without the stack of the machine.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void Calls_WithParametersAndResultsOfAllTypes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var library = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (global $calls (mut i32) (i32.const 0))
+              (func $f (export "f") (param $n i32) (param $a anyref) (param $b f32) (param $v v128) (param $d f64) (param $l i64) (result v128 anyref f32 i64 f64)
+                (global.set $calls (i32.add (global.get $calls) (i32.const 1)))
+                (if (local.get $n) (then
+                  (return (call $f (i32.sub (local.get $n) (i32.const 1)) (local.get $a) (local.get $b) (i32x4.add (local.get $v) (v128.const i32x4 1 2 3 4)) (local.get $d) (i64.add (local.get $l) (i64.const 1))))))
+                (local.get $v) (local.get $a) (local.get $b) (local.get $l) (local.get $d))
+              (func (export "calls") (result i32) (global.get $calls)))
+            """)));
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (type $s (struct (field i32)))
+              (type $f (func (param i32 anyref f32 v128 f64 i64) (result v128 anyref f32 i64 f64)))
+              (type $many (func (param i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 i64 v128 anyref) (result i64)))
+              (tag $tag (param anyref))
+              (import "lib" "f" (func $f (type $f)))
+              (table funcref (elem $f $many $many12))
+              (func $sum (param $v v128) (param $a anyref) (param $b f32) (param $l i64) (param $d f64) (result f64)
+                (f64.add
+                  (f64.add (f64.convert_i32_s (i32x4.extract_lane 3 (local.get $v))) (f64.promote_f32 (local.get $b)))
+                  (f64.add
+                    (f64.add (f64.convert_i64_s (local.get $l)) (local.get $d))
+                    (f64.convert_i32_s (struct.get $s 0 (ref.cast (ref $s) (local.get $a)))))))
+              (func (export "import") (param $n i32) (result f64)
+                (call $sum (call $f (local.get $n) (struct.new $s (i32.const 1000)) (f32.const 0.5) (v128.const i32x4 10 20 30 40) (f64.const 0.25) (i64.const 100))))
+              (func (export "indirect") (param $n i32) (result f64)
+                (call $sum (call_indirect (type $f) (local.get $n) (struct.new $s (i32.const 2000)) (f32.const 0.5) (v128.const i32x4 10 20 30 40) (f64.const 0.25) (i64.const 100) (i32.const 0))))
+              ;; Too many parameters, then the largest number of them
+              (func $many (type $many)
+                (if (i64.eqz (local.get 0)) (then (return (i64.add (local.get 10) (i64x2.extract_lane 1 (local.get 11))))))
+                (call $many (i64.sub (local.get 0) (i64.const 1)) (local.get 1) (local.get 2) (local.get 3) (local.get 4) (local.get 5) (local.get 6) (local.get 7) (local.get 8) (local.get 9) (i64.add (local.get 10) (local.get 9)) (local.get 11) (local.get 12)))
+              (func $many12 (param i64 i64 i64 i64 i64 i64 i64 i64 i64 v128 anyref) (result anyref i64)
+                (if (i64.eqz (local.get 0)) (then (return (local.get 10) (i64.add (local.get 8) (i64x2.extract_lane 1 (local.get 9))))))
+                (call $many12 (i64.sub (local.get 0) (i64.const 1)) (local.get 1) (local.get 2) (local.get 3) (local.get 4) (local.get 5) (local.get 6) (local.get 7) (i64.add (local.get 8) (local.get 7)) (local.get 9) (local.get 10)))
+              (func (export "many") (result i64)
+                (call $many (i64.const 2) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 7) (i64.const 1) (v128.const i64x2 5 1000) (ref.null any)))
+              (func (export "many12") (result i64) (local $result i64)
+                (call $many12 (i64.const 2) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 7) (i64.const 1) (v128.const i64x2 5 1000) (struct.new $s (i32.const 50000)))
+                (local.set $result)
+                (i64.add (i64.extend_i32_s (struct.get $s 0 (ref.cast (ref $s)))) (local.get $result)))
+              ;; The results of a function that has handlers
+              (func $catch (param $n i32) (param $a anyref) (result anyref v128)
+                (block $caught (result anyref)
+                  (try_table (catch $tag $caught)
+                    (if (i32.eqz (local.get $n)) (then (return (local.get $a) (v128.const i64x2 1 2))))
+                    (if (i32.eq (local.get $n) (i32.const 1)) (then (throw $tag (local.get $a))))
+                    (return (call $catch (i32.sub (local.get $n) (i32.const 1)) (local.get $a))))
+                  (unreachable))
+                (v128.const i64x2 3 4))
+              (func (export "catch") (param $n i32) (result i64) (local $v v128)
+                (call $catch (local.get $n) (struct.new $s (i32.const 70)))
+                (local.set $v)
+                (i64.add (i64.extend_i32_s (struct.get $s 0 (ref.cast (ref $s)))) (i64x2.extract_lane 1 (local.get $v)))))
+            """)), new WasmImports().Define("lib", library));
+
+        WasmValue Call(string name, params int[] arguments) => instance.GetFunction(name)!.Call([.. arguments.Select(WasmValue.FromI32)])[0];
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(1140.75, Call("import", 0).F64);
+            Assert.Equal(1140.75 + (3 * 5), Call("import", 3).F64);
+            Assert.Equal(2140.75 + (3 * 5), Call("indirect", 3).F64);
+            Assert.Equal(1015, Call("many").I64);
+            Assert.Equal(51015, Call("many12").I64);
+            Assert.Equal(72, Call("catch", 0).I64);
+            Assert.Equal(74, Call("catch", 1).I64);
+            Assert.Equal(74, Call("catch", 5).I64);
+        }
+
+        Assert.Equal(90, library.GetFunction("calls")!.Call()[0].I32);
+    }
+
     /// <summary>The compiled code reads and writes the GC objects without the machine: the results and the traps are the ones of the interpreter.</summary>
     [Theory]
     [InlineData(-1)]

@@ -19,6 +19,7 @@ public static class WasmVectorFuzzTargets
     // The locals of the function: two of each type, then the count of the loop and a vector for the NaNs
     private static readonly byte[] LocalTypes = [I32, I32, F32, F32, F64, F64, V128, V128];
     private const byte I64 = 0x7E;
+    private const byte AnyRef = 0x6E;
     private const byte LoopLocal = 8;
     private const byte VectorLocal = 9;
     private const byte LongLocal = 10;
@@ -59,7 +60,7 @@ public static class WasmVectorFuzzTargets
             yield return ("atomic-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [8, 0xF0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 12, 7, 0, 1, 0, 12, (byte)i, 0, 1, 1, 0, 0, 12, 0, 0, 0, 1]);
         }
 
-        for (var kind = 1; kind < 13; kind++)
+        for (var kind = 1; kind < 14; kind++)
         {
             yield return ("mixed-" + kind.ToString(System.Globalization.CultureInfo.InvariantCulture), [0, 0, 0xC0, 0x7F, 1, 0, 0xA0, 0x7F, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x80, (byte)kind, 0, 1, 1, 0, 0xE4, 0, 1, 2, (byte)kind, 1, 0, 0]);
         }
@@ -130,7 +131,7 @@ public static class WasmVectorFuzzTargets
     private static void AppendStep(List<byte> code, ref ReadOnlySpan<byte> data)
     {
         var kind = FuzzReader.ReadByte(ref data);
-        switch (kind % 13)
+        switch (kind % 14)
         {
             default:
                 AppendVectorInstruction(code, FuzzReader.ReadByte(ref data) | ((FuzzReader.ReadByte(ref data) & 1) << 8), ref data);
@@ -290,6 +291,33 @@ public static class WasmVectorFuzzTargets
                 AppendResult(code, I32, ref data);
                 break;
             }
+
+            case 13: // a call, or an indirect call, of the function that has parameters and results of all the types
+                AppendOperand(code, I32, ref data);
+                AppendOperand(code, F32, ref data);
+                AppendOperand(code, F64, ref data);
+                AppendOperand(code, V128, ref data);
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0xFB, 0x1C]);
+                code.AddRange([0x41, 2]);
+                if ((FuzzReader.ReadByte(ref data) & 1) == 0)
+                {
+                    code.AddRange([0x10, 2]);
+                }
+                else
+                {
+                    code.AddRange([0x41, 0, 0x11, 2, 0]);
+                }
+
+                AppendResult(code, I32, ref data);
+
+                // The reference is an i31ref
+                code.AddRange([0xFB, 0x16, 0x6C, 0xFB, 0x1D]);
+                AppendResult(code, I32, ref data);
+                AppendResult(code, F64, ref data);
+                AppendResult(code, V128, ref data);
+                AppendResult(code, F32, ref data);
+                break;
         }
     }
 
@@ -439,11 +467,13 @@ public static class WasmVectorFuzzTargets
     private static byte[] CreateModule(List<byte> code)
     {
         var module = new List<byte> { 0, (byte)'a', (byte)'s', (byte)'m', 1, 0, 0, 0 };
-        AppendSection(1, [2, 0x60, 0, 5, V128, I32, I32, I32, I64, 0x60, 2, V128, V128, 2, V128, V128]);
-        AppendSection(3, [2, 0, 1]);
+        AppendSection(1, [3, 0x60, 0, 5, V128, I32, I32, I32, I64, 0x60, 2, V128, V128, 2, V128, V128, 0x60, 6, I32, F32, F64, V128, AnyRef, I32, 5, F32, V128, F64, AnyRef, I32]);
+        AppendSection(3, [3, 0, 1, 2]);
+        AppendSection(4, [1, 0x70, 0, 1]);
         AppendSection(5, [1, 0, 1]);
         AppendSection(6, [1, V128, 1, 0xFD, 0x0C, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0x0B]);
         AppendSection(7, [3, 3, (byte)'r', (byte)'u', (byte)'n', 0, 0, 1, (byte)'m', 2, 0, 1, (byte)'g', 3, 0]);
+        AppendSection(9, [1, 0, 0x41, 0, 0x0B, 1, 2]);
 
         // The local declarations: a group for each local
         List<byte> body = [(byte)(LocalTypes.Length + 3)];
@@ -454,10 +484,19 @@ public static class WasmVectorFuzzTargets
 
         body.AddRange([1, I32, 1, V128, 1, I64]);
         body.AddRange(code);
-        List<byte> functions = [2];
+        List<byte> functions = [3];
         AppendUnsigned(functions, body.Count);
         functions.AddRange(body);
         functions.AddRange([6, 0, 0x20, 1, 0x20, 0, 0x0B]);
+
+        // The function calls itself while its last parameter is not 0, and returns its parameters
+        List<byte> mixed =
+        [
+            0, 0x20, 5, 0x45, 0x04, 0x40, 0x20, 1, 0x20, 3, 0x20, 2, 0x20, 4, 0x20, 0, 0x0F, 0x0B,
+            0x20, 0, 0x41, 1, 0x6A, 0x20, 1, 0x20, 2, 0x20, 3, 0x20, 4, 0x20, 5, 0x41, 1, 0x6B, 0x10, 2, 0x0B,
+        ];
+        AppendUnsigned(functions, mixed.Count);
+        functions.AddRange(mixed);
         AppendSection(10, functions);
         return [.. module];
 

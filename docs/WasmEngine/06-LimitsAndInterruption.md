@@ -69,6 +69,8 @@ The runtime has one timer for its stores, which runs only while a store with a `
 | [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize) | The maximum length of a .NET array | A memory cannot grow beyond it |
 | [MaxTableElements](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxTableElements) | 10,000,000 | A table cannot grow beyond it (`table.grow` returns -1) |
 
+`MaxStackSize` also applies to a recursion that goes through host functions: a function that calls a host function, which calls the function again, traps with `StackOverflow`. The .NET stack of the thread is checked too, so the trap occurs earlier on a thread with a small stack or when the host functions use a lot of stack.
+
 ## Compilation to .NET code
 
 The functions are interpreted. When the platform supports dynamic code, a function is compiled to .NET code once it is called [CompilationThreshold](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.CompilationThreshold) times (100 by default): the JIT of .NET compiles it to native code, so the functions that run often are much faster. Set 0 to compile the functions on their first call, or a negative value to always interpret them.

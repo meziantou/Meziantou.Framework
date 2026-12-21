@@ -21,9 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 13 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (2 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -481,7 +480,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/appearance/appearance-transition-001.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/appearance/appearance-transition-002.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/appearance/appearance-transition-003.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-003.html) | Pass | 1 / 1 | C |  |  |
-| [`widgets/button-layout/align-content.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/align-content.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`widgets/button-layout/align-content.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/align-content.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | `align-content` does not apply to the `input` buttons |
 | [`widgets/button-layout/anonymous-button-content-box.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/anonymous-button-content-box.html) | Pass | 1 / 1 | CF |  |  |
 | [`widgets/button-layout/block-in-inline.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/block-in-inline.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/button-layout/button-dynamic-content.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/button-dynamic-content.html) | Pass | 1 / 1 | CFS |  |  |
@@ -557,7 +556,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/the-select-element/option-label-and-text.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/option-label-and-text.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/the-select-element/option-only-label.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/option-only-label.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/the-select-element/option-rm-label.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/option-rm-label.html) | Pass | 1 / 1 | CFS |  |  |
-| [`widgets/the-select-element/select-align-content.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-align-content.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`widgets/the-select-element/select-align-content.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-align-content.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | `align-content` does not apply to the drop-down `select` elements |
 | [`widgets/the-select-element/select-dir-invalidation.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-dir-invalidation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/the-select-element/select-flex-properties.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-flex-properties.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`widgets/the-select-element/select-flex-wrap.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/the-select-element/select-flex-wrap.tentative.html) | Pass | 1 / 1 |  |  |  |

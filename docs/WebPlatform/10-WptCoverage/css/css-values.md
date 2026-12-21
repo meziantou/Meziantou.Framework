@@ -10,18 +10,18 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 9,733 | 9,789 | 0 | 99% |
-| [Tentative](#tentative-tests) | 791 | 801 | 0 | 99% |
+| [Tentative](#tentative-tests) | 792 | 801 | 0 | 99% |
 | [Reftests](#reftests) | 228 | 231 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **10,774** | **10,843** | **0** | **99%** |
+| **All** | **10,775** | **10,843** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 3 (1 passed by two browsers or more)
 - **TEST BUG**: 11 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
-- *No reason documented*: 6
+- **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`attr-pseudo-elem-invalidation.html`](https://wpt.fyi/results/css/css-values/attr-pseudo-elem-invalidation.html) | Pass | 6 / 6 | CFS |  |  |
 | [`attr-pseudo-element-originating.html`](https://wpt.fyi/results/css/css-values/attr-pseudo-element-originating.html) | Pass | 6 / 6 | S |  |  |
 | [`attr-revert-rule.html`](https://wpt.fyi/results/css/css-values/attr-revert-rule.html) | Pass | 1 / 1 | CFS |  |  |
-| [`attr-security-animation.html`](https://wpt.fyi/results/css/css-values/attr-security-animation.html) | Fail | 12 / 14 | CS |  | *No reason documented* |
+| [`attr-security-animation.html`](https://wpt.fyi/results/css/css-values/attr-security-animation.html) | Fail | 12 / 14 | CS | BUG | 2 subtests: the value and the `attr()` taint of an animation below another animation with a neutral keyframe |
 | [`attr-security-if.html`](https://wpt.fyi/results/css/css-values/attr-security-if.html) | Fail | 18 / 22 | C | TEST BUG | 4 of 20 subtests: the subtests expect `image-set()` to be invalid at computed-value time when the resolution of an option is chosen by an `if()` whose condition uses an attr()-tainted value; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"): the `1x`/`3x` substitution value is tainted but the URLs of the options are not; Chrome passes because it also invalidates an `image-set()` whose resolution or `type()` is attr()-tainted, a rule that is not in the specification (see `attr-security-image-set.html`); Firefox passes these 4 subtests too, Safari fails them |
 | [`attr-security-image-set.html`](https://wpt.fyi/results/css/css-values/attr-security-image-set.html) | Fail | 6 / 16 | C | TEST BUG | 10 of 16 subtests: the test expects `image-set()` to be invalid at computed-value time when the resolution or the `type()` of an option comes from `attr()`; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"), and the URLs of the options are not tainted; Chrome passes because it invalidates an `image-set()` whose option selection (resolution or `type()`) is attr()-tainted, a Chromium rule not in the specification (no spec issue found); Firefox fails all 10, Safari the `-webkit-image-set()` ones |
 | [`attr-security-transition-2.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-2.html) | Pass | 1 / 1 | CFS |  |  |
@@ -116,7 +116,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`calc-size/calc-size-height-box-sizing.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-height-box-sizing.html) | Pass | 15 / 15 | CS |  |  |
 | [`calc-size/calc-size-height.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-height.html) | Pass | 37 / 37 | CS |  |  |
 | [`calc-size/calc-size-list-box.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-list-box.html) | Pass | 10 / 10 | CS |  |  |
-| [`calc-size/calc-size-min-max-sizes-007.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-min-max-sizes-007.html) | Fail | 4 / 10 |  |  | *No reason documented* |
+| [`calc-size/calc-size-min-max-sizes-007.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-min-max-sizes-007.html) | Fail | 4 / 10 |  | BUG | `min-width` and `min-height` with `calc-size(auto, ...)`: the size of the automatic minimum (0 for a block) is the one of the contents for the height, and the minimum width is ignored by the intrinsic sizes of the parent |
 | [`calc-size/calc-size-out-of-flow.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-out-of-flow.html) | Pass | 12 / 12 | CS |  |  |
 | [`calc-size/calc-size-parsing.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-parsing.html) | Pass | 94 / 94 | CS |  |  |
 | [`calc-size/calc-size-replaced-element.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-replaced-element.html) | Pass | 33 / 33 | S |  |  |
@@ -169,7 +169,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`if-style-invalidation.html`](https://wpt.fyi/results/css/css-values/if-style-invalidation.html) | Pass | 1 / 1 | CS |  |  |
 | [`if-supports-quirks.html`](https://wpt.fyi/results/css/css-values/if-supports-quirks.html) | Pass | 1 / 1 | CS |  |  |
 | [`inherit-function-basic.html`](https://wpt.fyi/results/css/css-values/inherit-function-basic.html) | Pass | 9 / 9 | C |  |  |
-| [`inherit-function-fallback-braces.html`](https://wpt.fyi/results/css/css-values/inherit-function-fallback-braces.html) | Fail | 0 / 7 |  |  | *No reason documented* |
+| [`inherit-function-fallback-braces.html`](https://wpt.fyi/results/css/css-values/inherit-function-fallback-braces.html) | Fail | 0 / 7 |  | NOT IMPLEMENTED | the fallback of `inherit()` in a `{}` block |
 | [`inherit-function-invalidation.html`](https://wpt.fyi/results/css/css-values/inherit-function-invalidation.html) | Pass | 4 / 4 | CFS |  |  |
 | [`inherit-function-parsing.html`](https://wpt.fyi/results/css/css-values/inherit-function-parsing.html) | Pass | 8 / 8 | CFS |  |  |
 | [`inherit-function-rule-recovery.html`](https://wpt.fyi/results/css/css-values/inherit-function-rule-recovery.html) | Pass | 6 / 6 | CFS |  |  |
@@ -213,9 +213,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`random-item-in-keyframe.html`](https://wpt.fyi/results/css/css-values/random-item-in-keyframe.html) | Pass | 1 / 1 | FS |  |  |
 | [`random-item-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-item-in-shorthand.html) | Pass | 8 / 8 | F |  |  |
 | [`random-item-invalid.html`](https://wpt.fyi/results/css/css-values/random-item-invalid.html) | Pass | 14 / 14 | CFS |  |  |
-| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Fail | 5 / 7 | FS |  | *No reason documented* |
+| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Fail | 5 / 7 | FS | NOT IMPLEMENTED | the `<random-key>` of `random-item()` in a `{}` block |
 | [`random-item-serialize.html`](https://wpt.fyi/results/css/css-values/random-item-serialize.html) | Pass | 15 / 15 | FS |  |  |
-| [`random-item-taint-animation.html`](https://wpt.fyi/results/css/css-values/random-item-taint-animation.html) | Fail | 2 / 4 |  |  | *No reason documented* |
+| [`random-item-taint-animation.html`](https://wpt.fyi/results/css/css-values/random-item-taint-animation.html) | Fail | 2 / 4 |  | BUG | 2 subtests: the animation taint of the selected item or of the key of `random-item()` does not make `animation-name` invalid |
 | [`random-item-unresolvable-argument.html`](https://wpt.fyi/results/css/css-values/random-item-unresolvable-argument.html) | Pass | 3 / 3 | FS |  |  |
 | [`random-item-valid.html`](https://wpt.fyi/results/css/css-values/random-item-valid.html) | Pass | 26 / 26 | FS |  |  |
 | [`random-ua-ident-custom-property.html`](https://wpt.fyi/results/css/css-values/random-ua-ident-custom-property.html) | Pass | 4 / 4 | none |  |  |
@@ -333,7 +333,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`random-unresolvable-argument.tentative.html`](https://wpt.fyi/results/css/css-values/random-unresolvable-argument.tentative.html) | Pass | 3 / 3 | CFS |  |  |
 | [`tree-counting/sibling-function-descriptors.tentative.html`](https://wpt.fyi/results/css/css-values/tree-counting/sibling-function-descriptors.tentative.html) | Fail | 9 / 10 | none | TEST BUG | the `sibling-count()` rule of the test has a `negative: linear-gradient(green, green)` descriptor that the test expects to be dropped, but an `<image>` is a valid `<symbol>` (https://drafts.csswg.org/css-counter-styles-3/#typedef-symbol), as `css/css-counter-styles/counter-style-at-rule/prefix-suffix-syntax.html` expects; the descriptors with `sibling-index()` and `sibling-count()` are dropped; the browsers pass because they do not support the image symbols |
 | [`tree-counting/sibling-function-media-query.tentative.html`](https://wpt.fyi/results/css/css-values/tree-counting/sibling-function-media-query.tentative.html) | Pass | 4 / 4 | CFS |  |  |
-| [`urls/referrer-policy/url-referrer-policy-restriction.tentative.html`](https://wpt.fyi/results/css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html) | Fail | 7 / 16 |  |  | *No reason documented* |
+| [`urls/referrer-policy/url-referrer-policy-restriction.tentative.html`](https://wpt.fyi/results/css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html) | Fail | 8 / 16 |  | NOT IMPLEMENTED | the proposed restriction of the `referrer-policy()` modifier of the URLs: it replaces the referrer policy of the document or of the style sheet, the tests expect that it can only make it stricter |
 | [`viewport-units-scroll-no-cycles-001.tentative.html`](https://wpt.fyi/results/css/css-values/viewport-units-scroll-no-cycles-001.tentative.html) | Pass | 1 / 1 | F |  |  |
 
 ## Reftests

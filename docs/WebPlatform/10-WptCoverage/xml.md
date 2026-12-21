@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of xml, and why the tests th
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -40,7 +40,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`xslt/html-output-rawtext-child-escaping.html`](https://wpt.fyi/results/xml/xslt/html-output-rawtext-child-escaping.html) | Pass | 9 / 9 |  |  |  |
 | [`xslt/import-stylesheet-child-load-reentrancy.html`](https://wpt.fyi/results/xml/xslt/import-stylesheet-child-load-reentrancy.html) | Timeout | 0 / 2 | S | TEST BUG | the test waits for `pi.sheet` of an `xml-stylesheet` processing instruction of type `text/xsl` (whose data does not even match the pseudo-attributes production) to become non-null; `sheet` is the associated CSS style sheet, and a processing instruction whose type is not a supported styling language has none (https://drafts.csswg.org/cssom-1/#requirements-on-user-agents-implementing-the-xml-stylesheet-processing-instruction, https://drafts.csswg.org/cssom-1/#dom-linkstyle-sheet): Safari passes as WebKit parses the pseudo-attributes with its XML parser as the attributes of a dummy element (which keeps the leading `type` and `href`) and exposes its `XSLStyleSheet` in `sheet`; the first subtest fails after 500 polls and the second times out |
 | [`xslt/transformToDocument-xml-scripting-support-disabled.html`](https://wpt.fyi/results/xml/xslt/transformToDocument-xml-scripting-support-disabled.html) | Pass | 9 / 9 | FS |  |  |
-| [`xslt/transformToFragment-html-output.window.js`](https://wpt.fyi/results/xml/xslt/transformToFragment-html-output.window.js) | Error | 1 / 6 |  |  | *No reason documented* |
+| [`xslt/transformToFragment-html-output.window.js`](https://wpt.fyi/results/xml/xslt/transformToFragment-html-output.window.js) | Error | 1 / 6 |  | NOT IMPLEMENTED | the `html` output method of `XSLTProcessor.transformToFragment()`: the nodes of the result tree are inserted as they are, where the test expects them to follow the rules of the HTML parser (raw text elements, `html`, `head` and `body` wrappers, scripts) |
 
 ## Tentative tests
 

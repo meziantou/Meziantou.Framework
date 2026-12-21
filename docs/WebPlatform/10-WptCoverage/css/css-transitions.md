@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 2
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -158,8 +157,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes.tentative.html) | Pass | 5 / 5 | FS |  |  |
 | [`KeyframeEffect-setKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-setKeyframes.tentative.html) | Pass | 8 / 8 | CFS |  |  |
 | [`KeyframeEffect-target.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-target.tentative.html) | Pass | 3 / 3 | CFS |  |  |
-| [`color-mix-interrupted-transition-serialization.tentative.html`](https://wpt.fyi/results/css/css-transitions/color-mix-interrupted-transition-serialization.tentative.html) | Fail | 0 / 2 |  |  | *No reason documented* |
-| [`display-none-cancels-finished-transition.tentative.html`](https://wpt.fyi/results/css/css-transitions/display-none-cancels-finished-transition.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`color-mix-interrupted-transition-serialization.tentative.html`](https://wpt.fyi/results/css/css-transitions/color-mix-interrupted-transition-serialization.tentative.html) | Fail | 0 / 2 |  | NOT IMPLEMENTED | the interpolation of a transition from `currentcolor` is an internal value: the CSS Typed OM serializes it as `-internal-color-mix()`, not as nested `color-mix()` functions |
+| [`display-none-cancels-finished-transition.tentative.html`](https://wpt.fyi/results/css/css-transitions/display-none-cancels-finished-transition.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | a finished transition is not canceled when its element becomes `display: none` |
 | [`display-none-exit-transition-not-cancelled.tentative.html`](https://wpt.fyi/results/css/css-transitions/display-none-exit-transition-not-cancelled.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`event-dispatch.tentative.html`](https://wpt.fyi/results/css/css-transitions/event-dispatch.tentative.html) | Pass | 30 / 30 | FS |  |  |
 | [`non-rendered-element-004.tentative.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-004.tentative.html) | Pass | 1 / 1 | CFS |  |  |

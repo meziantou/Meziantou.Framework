@@ -1576,8 +1576,7 @@
     "total": 4,
     "failures": {
       "cross-origin image in a style attribute with referrer-policy(unsafe-url) in a document with the default referrer policy sends the origin": "FAIL",
-      "cross-origin image in an external style sheet with Referrer-Policy: no-referrer with referrer-policy(unsafe-url) in a document with the default referrer policy sends no referrer": "FAIL",
-      "cross-origin image in an external style sheet with Referrer-Policy: no-referrer without modifiers in a document with the default referrer policy sends no referrer": "FAIL"
+      "cross-origin image in an external style sheet with Referrer-Policy: no-referrer with referrer-policy(unsafe-url) in a document with the default referrer policy sends no referrer": "FAIL"
     }
   },
   "css/css-values/urls/referrer-policy/url-referrer-policy-restriction.tentative.html?document-referrer-policy=no-referrer": {

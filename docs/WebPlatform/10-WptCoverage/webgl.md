@@ -19,14 +19,14 @@ description: "The results of the web-platform-tests of webgl, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`attached-shaders-after-delete.html`](https://wpt.fyi/results/webgl/attached-shaders-after-delete.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`attached-shaders-after-delete.html`](https://wpt.fyi/results/webgl/attached-shaders-after-delete.html) | Fail | 0 / 1 |  | BUG | `getAttachedShaders()` returns null for the current program once it is flagged for deletion |
 | [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Pass | 1 / 1 | CFS |  |  |
 | [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Pass | 1 / 1 | CFS |  |  |
 | [`compressedTexImage2D.html`](https://wpt.fyi/results/webgl/compressedTexImage2D.html) | Pass | 4 / 4 | CFS |  |  |

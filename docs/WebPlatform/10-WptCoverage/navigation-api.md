@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of navigation-api, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -145,7 +145,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigate-event/navigate-destination-getState-navigate.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-destination-getState-navigate.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigate-event/navigate-destination-getState-reload.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-destination-getState-reload.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigate-event/navigate-event-canintercept-cross-port.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-event-canintercept-cross-port.html) | Pass | 1 / 1 | CFS |  |  |
-| [`navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html) | Fail | 2 / 3 |  |  | *No reason documented* |
+| [`navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html) | Fail | 2 / 3 |  | BUG | 1 subtest: in a popup opened with a URL that has a user name and a password, `canIntercept` is false for a navigation to the same URL with another query, as if the document URL had no credentials |
 | [`navigate-event/navigate-form-get-sourceElement.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-get-sourceElement.html) | Pass | 2 / 2 | CFS |  |  |
 | [`navigate-event/navigate-form-get.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-get.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigate-event/navigate-form-reload.html`](https://wpt.fyi/results/navigation-api/navigate-event/navigate-form-reload.html) | Pass | 1 / 1 | CFS |  |  |

@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/css-anchor-position, 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (1 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -70,7 +70,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-name-multicol-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-name-multicol-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-multicol-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-name-mutation.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-mutation.html) | Pass | 15 / 15 | CFS |  |  |
-| [`anchor-name-shadow-higher-tree-rules.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-higher-tree-rules.html) | Fail | 1 / 5 |  |  | *No reason documented* |
+| [`anchor-name-shadow-higher-tree-rules.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-higher-tree-rules.html) | Fail | 1 / 5 |  | BUG | the tree-scoped anchor names: a name referenced by a `:host` or `::slotted()` rule of a shadow tree does not find the anchor defined in the tree of the host |
 | [`anchor-name-shadow-higher-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-higher-tree.html) | Fail | 0 / 1 | none | TEST BUG | the test expects an `anchor()` reference of a shadow tree to match the `anchor-name` of its host declared in the outer tree (the loosely matched tree-scoped names of w3c/csswg-drafts#9408); the browsers match the names of the same tree only, as `css/css-anchor-position/anchor-name-in-shadow.html` expects; no browser passes this test |
 | [`anchor-name-shadow-lower-tree.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-name-shadow-lower-tree.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-parse-invalid.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-parse-invalid.html) | Pass | 25 / 25 | CFS |  |  |

@@ -10,19 +10,19 @@ description: "The results of the web-platform-tests of connection-allowlist, and
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 352 | 398 | 0 | 88% |
+| [Tentative](#tentative-tests) | 364 | 398 | 0 | 91% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **352** | **398** | **0** | **88%** |
+| **All** | **364** | **398** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 14 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Tentative tests
 
@@ -87,11 +87,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/reporting-navigation-redirect-blocked.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-navigation-redirect-blocked.https.sub.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/reporting-navigation-redirect-report-only.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-navigation-redirect-report-only.https.sub.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/reporting-navigation-report-only.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-navigation-report-only.https.sub.html) | Pass | 1 / 1 | C |  |  |
-| [`tentative/reporting-prefetch-redirect.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js) | Fail | 2 / 20 |  |  | *No reason documented* |
+| [`tentative/reporting-prefetch-redirect.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js) | Fail | 14 / 20 |  | BUG, TEST BUG | 3 subtests of the enforced variant with `redirects=block`: a prefetch blocked at its redirect is discarded, so the next time the speculative loads are considered (e.g. when a subtest inserts other rules) it is started again, and reported again; 3 subtests of the report-only variant with `redirects=block`: the test expects one report for a prefetch redirected twice, and its comment says that Chromium reports a single redirect per request "whereas the spec currently evaluates every redirect" (https://w3c.github.io/connection-allowlists/#should-request-be-blocked-by-connection-allowlists): the library reports the two redirects |
 | [`tentative/reporting-report-only.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-report-only.https.sub.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/reporting-speculation-rules-prefetch-blocked.https.sub.html`](https://wpt.fyi/results/connection-allowlist/tentative/reporting-speculation-rules-prefetch-blocked.https.sub.html) | Pass | 2 / 2 | C |  |  |
 | [`tentative/service-worker-dedicated-worker.https.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-dedicated-worker.https.sub.window.js) | Pass | 3 / 3 | C |  |  |
-| [`tentative/service-worker-navigation-preload.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-navigation-preload.https.window.js) | Fail | 3 / 5 |  |  | *No reason documented* |
+| [`tentative/service-worker-navigation-preload.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-navigation-preload.https.window.js) | Fail | 3 / 5 |  | NOT IMPLEMENTED | the navigation preload request of a service worker is not checked against the `Connection-Allowlist` of the worker |
 | [`tentative/service-worker-navigation.sub.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-navigation.sub.https.window.js) | Pass | 2 / 2 | C |  |  |
 | [`tentative/service-worker-open-window.sub.https.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-open-window.sub.https.window.js) | Pass | 2 / 2 |  |  |  |
 | [`tentative/service-worker-reporting-url-sanitization.https.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/service-worker-reporting-url-sanitization.https.sub.window.js) | Pass | 1 / 1 | C |  |  |

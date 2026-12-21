@@ -12,24 +12,23 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 194,008 | 195,086 | 0 | 99% |
-| [Tentative](#tentative-tests) | 5,268 | 5,668 | 0 | 93% |
+| [Tentative](#tentative-tests) | 5,269 | 5,668 | 0 | 93% |
 | [Reftests](#reftests) | 26,786 | 27,405 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,309 | 1,310 | 0 | 99.9% |
-| **All** | **227,371** | **229,469** | **1** | **99%** |
+| **All** | **227,372** | **229,469** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 23 (10 passed by two browsers or more)
-- **TEST BUG**: 400 (42 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 177 (4 passed by two browsers or more)
+- **BUG**: 67 (13 passed by two browsers or more)
+- **TEST BUG**: 409 (42 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 393 (7 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
-- *No reason documented*: 269
 
 ## Stable tests
 
@@ -158,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-transitions`](css-transitions.md#tentative-tests) | 126 | 129 | 0 | 98% |
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 938 | 945 | 0 | 99% |
 | [`css-ui`](css-ui.md#tentative-tests) | 39 | 39 | 0 | 100% |
-| [`css-values`](css-values.md#tentative-tests) | 791 | 801 | 0 | 99% |
+| [`css-values`](css-values.md#tentative-tests) | 792 | 801 | 0 | 99% |
 | [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 38 | 43 | 0 | 88% |
 | [`css-writing-modes`](css-writing-modes.md#tentative-tests) | 3 | 3 | 0 | 100% |
 | [`CSS2`](CSS2.md#tentative-tests) | 78 | 78 | 0 | 100% |
@@ -167,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 116 | 140 | 0 | 83% |
-| **Total (45 directories)** | **5,268** | **5,668** | **0** | **93%** |
+| **Total (45 directories)** | **5,269** | **5,668** | **0** | **93%** |
 
 ## Reftests
 

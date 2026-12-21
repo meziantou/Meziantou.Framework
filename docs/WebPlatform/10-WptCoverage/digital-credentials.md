@@ -19,9 +19,8 @@ description: "The results of the web-platform-tests of digital-credentials, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3 (0 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -35,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`create-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |
 | [`create-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/create-non-fully-active.https.html) | Fail | 1 / 3 | none | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
 | [`create.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/create.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | C |  |  |
-| [`create.https.html`](https://wpt.fyi/results/digital-credentials/create.https.html) | Error | 0 / 4 |  |  | *No reason documented* |
+| [`create.https.html`](https://wpt.fyi/results/digital-credentials/create.https.html) | Error | 0 / 4 |  | TEST BUG | the tests create digital credentials with the `openid4vci` issuance protocol, which is not a value of `DigitalCredentialIssuanceProtocol` (`openid4vci-v1`, https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredentialissuanceprotocol): the request is filtered out, so `create()` rejects with a TypeError (and `set_virtual_wallet_behavior()` rejects the protocol with an invalid argument error) |
 | [`default-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/default-permissions-policy.https.sub.html) | Pass | 2 / 2 | C |  |  |
 | [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 | CS |  |  |
 | [`get-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 | C |  |  |

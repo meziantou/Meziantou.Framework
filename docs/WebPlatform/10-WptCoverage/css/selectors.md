@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/selectors, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 3
+- **BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -278,7 +278,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`not-complex.html`](https://wpt.fyi/results/css/selectors/not-complex.html) | Pass | 20 / 20 | CFS |  |  |
 | [`not-specificity.html`](https://wpt.fyi/results/css/selectors/not-specificity.html) | Pass | 8 / 8 | CFS |  |  |
 | [`nth-child-large-anplusb-clamp.html`](https://wpt.fyi/results/css/selectors/nth-child-large-anplusb-clamp.html) | Pass | 3 / 3 | CFS |  |  |
-| [`nth-child-large-negative-b-no-overflow.html`](https://wpt.fyi/results/css/selectors/nth-child-large-negative-b-no-overflow.html) | Fail | 5 / 7 |  |  | *No reason documented* |
+| [`nth-child-large-negative-b-no-overflow.html`](https://wpt.fyi/results/css/selectors/nth-child-large-negative-b-no-overflow.html) | Fail | 5 / 7 |  | BUG | `:nth-child(An+B)` with a B close to -2^31 overflows the 32-bit integers |
 | [`nth-last-child-invalid.html`](https://wpt.fyi/results/css/selectors/nth-last-child-invalid.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nth-last-of-type-namespace.html`](https://wpt.fyi/results/css/selectors/nth-last-of-type-namespace.html) | Pass | 2 / 2 | CFS |  |  |
 | [`nth-of-type-namespace.html`](https://wpt.fyi/results/css/selectors/nth-of-type-namespace.html) | Pass | 3 / 3 | CFS |  |  |
@@ -508,9 +508,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`class-prefix-selector-has-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-invalidation.tentative.html) | Pass | 8 / 8 | none |  |  |
 | [`class-prefix-selector-has-matching.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-matching.tentative.html) | Pass | 8 / 8 | none |  |  |
-| [`class-prefix-selector-invalidation-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation-quirks.tentative.html) | Fail | 2 / 4 |  |  | *No reason documented* |
+| [`class-prefix-selector-invalidation-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation-quirks.tentative.html) | Fail | 2 / 4 |  | NOT IMPLEMENTED | the tentative class prefix selectors (`.foo-*`) are case-sensitive in the documents in quirks mode |
 | [`class-prefix-selector-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation.tentative.html) | Pass | 3 / 3 | none |  |  |
-| [`class-prefix-selector-matching-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching-quirks.tentative.html) | Fail | 3 / 7 | none |  | *No reason documented* |
+| [`class-prefix-selector-matching-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching-quirks.tentative.html) | Fail | 3 / 7 | none | NOT IMPLEMENTED | the tentative class prefix selectors (`.foo-*`) are case-sensitive in the documents in quirks mode |
 | [`class-prefix-selector-matching.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching.tentative.html) | Pass | 18 / 18 | none |  |  |
 | [`class-prefix-selector-prefix-boundary-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-prefix-boundary-invalidation.tentative.html) | Pass | 6 / 6 |  |  |  |
 | [`class-prefix-selector-pseudo-class-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-pseudo-class-invalidation.tentative.html) | Pass | 6 / 6 |  |  |  |

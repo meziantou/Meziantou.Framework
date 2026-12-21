@@ -50,26 +50,26 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,285,568 | 2,300,485 | 45 | 99% |
-| [Tentative](#tentative-tests) | 35,496 | 43,656 | 1 | 81% |
+| [Stable](#stable-tests) | 2,285,879 | 2,300,495 | 45 | 99% |
+| [Tentative](#tentative-tests) | 35,662 | 43,656 | 1 | 82% |
 | [Reftests](#reftests) | 30,041 | 30,901 | 1 | 97% |
 | [Crash tests](#crash-tests) | 2,264 | 2,270 | 0 | 99.7% |
-| **All** | **2,353,369** | **2,377,312** | **47** | **99%** |
+| **All** | **2,353,846** | **2,377,322** | **47** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 30 (11 passed by two browsers or more)
-- **TEST BUG**: 950 (68 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,140 (42 passed by two browsers or more)
+- **BUG**: 144 (23 passed by two browsers or more)
+- **TEST BUG**: 962 (68 passed by two browsers or more)
+- **JS ENGINE**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,469 (45 passed by two browsers or more)
 - **REQUIRES**: 125 (5 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 111
-- **TEST RUNNER**: 92 (26 passed by two browsers or more)
+- **TEST RUNNER**: 91 (26 passed by two browsers or more)
 - **OUT OF SCOPE**: 112 (13 passed by two browsers or more)
 - **FLAKY**: 2 (2 passed by two browsers or more)
-- *No reason documented*: 594
 
 ## Stable tests
 
@@ -253,11 +253,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`selection`](selection.md) | 34,087 | 34,089 | 0 | 99.9% |
 | [`serial`](serial.md) | 139 | 139 | 0 | 100% |
 | [`server-timing`](server-timing.md) | 540 | 540 | 0 | 100% |
-| [`service-workers`](service-workers.md) | 3,180 | 3,310 | 4 | 96% |
+| [`service-workers`](service-workers.md) | 3,252 | 3,310 | 4 | 98% |
 | [`shadow-dom`](shadow-dom.md) | 9,005 | 9,015 | 0 | 99.8% |
 | [`shape-detection`](shape-detection.md) | 6 | 207 | 0 | 3% |
 | [`soft-navigation-heuristics`](soft-navigation-heuristics.md) | 1 | 1 | 0 | 100% |
-| [`speculation-rules`](speculation-rules.md) | 617 | 655 | 1 | 94% |
+| [`speculation-rules`](speculation-rules.md) | 618 | 655 | 1 | 94% |
 | [`speech-api`](speech-api.md) | 293 | 317 | 0 | 92% |
 | [`storage`](storage.md) | 252 | 252 | 0 | 100% |
 | [`storage-access-api`](storage-access-api.md) | 126 | 128 | 0 | 98% |
@@ -310,18 +310,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webrtc-priority`](webrtc-priority.md) | 9 | 9 | 0 | 100% |
 | [`webrtc-stats`](webrtc-stats.md) | 263 | 338 | 0 | 78% |
 | [`webrtc-svc`](webrtc-svc.md) | 2 | 67 | 0 | 3% |
-| [`websockets`](websockets.md) | 2,207 | 2,479 | 0 | 89% |
+| [`websockets`](websockets.md) | 2,431 | 2,489 | 0 | 98% |
 | [`webstorage`](webstorage.md) | 1,311 | 1,311 | 0 | 100% |
 | [`webtransport`](webtransport.md) | 1,058 | 1,106 | 0 | 96% |
 | [`webusb`](webusb.md) | 703 | 865 | 0 | 81% |
 | [`webvtt`](webvtt.md) | 251 | 251 | 0 | 100% |
 | [`webxr`](webxr.md) | 143 | 1,345 | 0 | 11% |
-| [`workers`](workers.md) | 1,584 | 1,599 | 0 | 99% |
+| [`workers`](workers.md) | 1,598 | 1,599 | 0 | 99.9% |
 | [`worklets`](worklets.md) | 284 | 286 | 0 | 99% |
 | [`x-frame-options`](x-frame-options.md) | 164 | 164 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,370 | 2,372 | 0 | 99.9% |
 | [`xml`](xml.md) | 83 | 90 | 0 | 92% |
-| **Total (246 directories)** | **2,285,568** | **2,300,485** | **45** | **99%** |
+| **Total (246 directories)** | **2,285,879** | **2,300,495** | **45** | **99%** |
 
 ## Tentative tests
 
@@ -333,14 +333,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clear-site-data`](clear-site-data.md#tentative-tests) | 12 | 12 | 0 | 100% |
 | [`clipboard-apis`](clipboard-apis.md#tentative-tests) | 38 | 46 | 0 | 83% |
 | [`compression`](compression.md#tentative-tests) | 0 | 3 | 0 | 0% |
-| [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 352 | 398 | 0 | 88% |
+| [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 364 | 398 | 0 | 91% |
 | [`console`](console.md#tentative-tests) | 1 | 1 | 0 | 100% |
 | [`container-timing`](container-timing.md#tentative-tests) | 56 | 58 | 0 | 97% |
 | [`content-security-policy`](content-security-policy.md#tentative-tests) | 55 | 412 | 0 | 13% |
 | [`cookies`](cookies.md#tentative-tests) | 36 | 39 | 0 | 92% |
 | [`cookiestore`](cookiestore.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`cors`](cors.md#tentative-tests) | 0 | 4 | 0 | 0% |
-| [`css`](css/01-Overview.md#tentative-tests) | 5,268 | 5,668 | 0 | 93% |
+| [`css`](css/01-Overview.md#tentative-tests) | 5,269 | 5,668 | 0 | 93% |
 | [`custom-elements`](custom-elements.md#tentative-tests) | 19 | 42 | 0 | 45% |
 | [`delegated-ink`](delegated-ink.md#tentative-tests) | 13 | 13 | 0 | 100% |
 | [`device-bound-session-credentials`](device-bound-session-credentials.md#tentative-tests) | 1 | 17 | 0 | 6% |
@@ -433,13 +433,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webmessaging`](webmessaging.md#tentative-tests) | 5 | 8 | 0 | 63% |
 | [`webrtc`](webrtc.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`webrtc-encoded-transform`](webrtc-encoded-transform.md#tentative-tests) | 8 | 49 | 0 | 16% |
-| [`websockets`](websockets.md#tentative-tests) | 504 | 666 | 0 | 76% |
+| [`websockets`](websockets.md#tentative-tests) | 657 | 666 | 0 | 99% |
 | [`webtransport`](webtransport.md#tentative-tests) | 0 | 2 | 0 | 0% |
 | [`window-management`](window-management.md#tentative-tests) | 15 | 29 | 0 | 52% |
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (112 directories)** | **35,496** | **43,656** | **1** | **81%** |
+| **Total (112 directories)** | **35,662** | **43,656** | **1** | **82%** |
 
 ## Reftests
 

@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of long-animation-frame, and
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 11
 
 ## Stable tests
 
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`loaf-duration-clamping.html`](https://wpt.fyi/results/long-animation-frame/loaf-duration-clamping.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-event-blocking-duration.html`](https://wpt.fyi/results/long-animation-frame/loaf-event-blocking-duration.html) | Pass | 1 / 1 | C |  |  |
 | [`loaf-event-listener.html`](https://wpt.fyi/results/long-animation-frame/loaf-event-listener.html) | Pass | 5 / 5 | C |  |  |
-| [`loaf-first-ui-event-cross-origin.html`](https://wpt.fyi/results/long-animation-frame/loaf-first-ui-event-cross-origin.html) | Timeout | 2 / 3 |  |  | *No reason documented* |
+| [`loaf-first-ui-event-cross-origin.html`](https://wpt.fyi/results/long-animation-frame/loaf-first-ui-event-cross-origin.html) | Timeout | 2 / 3 |  | BUG | 1 subtest: the UI events of a same-origin iframe do not give a long animation frame entry with a `firstUIEventTimestamp` (timeout) |
 | [`loaf-first-ui-event.html`](https://wpt.fyi/results/long-animation-frame/loaf-first-ui-event.html) | Fail | 4 / 5 | C | TEST RUNNER | `test_driver.send_keys()` dispatches the key events synchronously, while the script that calls it runs: the `keydown` listener runs in the script entry point of that script (https://w3c.github.io/long-animation-frames/#create-script-entry-point records nothing while a script is pending), so no `INPUT.onkeydown` script is reported; a browser dispatches them from the task of the user interaction |
 | [`loaf-forced-layout-duration.html`](https://wpt.fyi/results/long-animation-frame/loaf-forced-layout-duration.html) | Fail | 5 / 6 | C | NOT IMPLEMENTED | the subtest `forcedLayoutDuration and forcedStyleAndLayoutDuration are strictly positive after heavy forced layout work`: the library does not measure the time it spends on the styles and the layout: `styleDuration`, `layoutDuration` and the `forced*Duration` of the scripts are 0 (with the virtual clock of the runner, which only advances when it is read, they would be 0 anyway) |
 | [`loaf-forced-style-duration.html`](https://wpt.fyi/results/long-animation-frame/loaf-forced-style-duration.html) | Fail | 4 / 5 | C | NOT IMPLEMENTED | the subtest `forcedStyleDuration and forcedStyleAndLayoutDuration are strictly positive after heavy forced style work`: the library does not measure the time it spends on the styles and the layout: `styleDuration`, `layoutDuration` and the `forced*Duration` of the scripts are 0 (with the virtual clock of the runner, which only advances when it is read, they would be 0 anyway) |
@@ -76,18 +76,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`annotation-measure-iframe-time-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-measure-iframe-time-origin.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-measure-time-resolve.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-measure-time-resolve.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-basic.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-basic.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-buffer-limit.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-buffer-limit.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-cross-origin-measure.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-cross-origin-measure.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-cross-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-cross-origin.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-detached-window.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-detached-window.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
-| [`annotation-user-timing-same-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-same-origin.tentative.html) | Error | 0 / 1 |  |  | *No reason documented* |
+| [`annotation-measure-iframe-time-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-measure-iframe-time-origin.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-measure-time-resolve.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-measure-time-resolve.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-basic.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-basic.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-buffer-limit.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-buffer-limit.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-cross-origin-measure.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-cross-origin-measure.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-cross-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-cross-origin.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-detached-window.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-detached-window.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
+| [`annotation-user-timing-same-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/annotation-user-timing-same-origin.tentative.html) | Error | 0 / 1 |  | NOT IMPLEMENTED | the annotation user timing of the long animation frames, a Chromium experiment that the specification does not define |
 | [`loaf-congested-moment-worker.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-congested-moment-worker.tentative.html) | Timeout | 0 / 5 | none | NOT IMPLEMENTED | the long animation frames of the dedicated workers (the congested moments), a Chromium experiment (`LongAnimationFrameWorker`) that the specification does not define |
-| [`loaf-paint-mixin-render-time.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-paint-mixin-render-time.tentative.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`loaf-paint-mixin-render-time.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-paint-mixin-render-time.tentative.html) | Fail | 0 / 2 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
 | [`loaf-promise-import.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-promise-import.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`loaf-script-count-cross-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-count-cross-origin.tentative.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`loaf-script-count-cross-origin.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-count-cross-origin.tentative.html) | Fail | 0 / 2 |  | NOT IMPLEMENTED | the tentative `scriptCount` attribute of the long animation frame entries |
 | [`loaf-script-count.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-script-count.tentative.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | `scriptCount`, a Chromium experiment (`LongAnimationFrameWorker`) that the specification does not define |
 | [`loaf-stream-source-location.tentative.html`](https://wpt.fyi/results/long-animation-frame/loaf-stream-source-location.tentative.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the promises of the platform have no creation-time attribution (optional, https://w3c.github.io/long-animation-frames/#webidl-monkey-patches): the reactions of the promises of the streams are reported as `Promise.then`, without source location, not as `StreamPromise.resolve.then` |
 | [`performance-bind.tentative.html`](https://wpt.fyi/results/long-animation-frame/performance-bind.tentative.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | `performance.bind()` (the `user-entry-point` scripts), a Chromium experiment that the specification does not define |

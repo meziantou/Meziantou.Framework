@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of css/css-content, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 2
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -65,8 +65,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`pseudo-element-gradient.html`](https://wpt.fyi/results/css/css-content/pseudo-element-gradient.html) | Pass | 1 / 1 | CS |  |  |
 | [`pseudo-element-image-set.html`](https://wpt.fyi/results/css/css-content/pseudo-element-image-set.html) | Pass | 1 / 1 | S |  |  |
 | [`pseudo-element-inline-box.html`](https://wpt.fyi/results/css/css-content/pseudo-element-inline-box.html) | Pass | 1 / 1 | CFS |  |  |
-| [`pseudo-element-replaced-before-after.tentative.html`](https://wpt.fyi/results/css/css-content/pseudo-element-replaced-before-after.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`pseudo-element-replaced-checkmark.html`](https://wpt.fyi/results/css/css-content/pseudo-element-replaced-checkmark.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`pseudo-element-replaced-before-after.tentative.html`](https://wpt.fyi/results/css/css-content/pseudo-element-replaced-before-after.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | a `::before` or `::after` pseudo-element whose `content` is a single image is not a replaced element: `width` and `height` do not apply to it when it is inline, and its gradient takes the default size (300x150) |
+| [`pseudo-element-replaced-checkmark.html`](https://wpt.fyi/results/css/css-content/pseudo-element-replaced-checkmark.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | a `::checkmark` pseudo-element whose `content` is a single image is not a replaced element: its `width` and `height` do not size the image |
 | [`pseudo-element-replaced-dynamic.html`](https://wpt.fyi/results/css/css-content/pseudo-element-replaced-dynamic.html) | Pass | 1 / 1 |  |  |  |
 | [`quotes-001.html`](https://wpt.fyi/results/css/css-content/quotes-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`quotes-002.html`](https://wpt.fyi/results/css/css-content/quotes-002.html) | Pass | 1 / 1 | CFS |  |  |

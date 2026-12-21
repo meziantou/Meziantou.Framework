@@ -19,8 +19,9 @@ description: "The results of the web-platform-tests of css/css-display, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 8 (0 passed by two browsers or more)
-- *No reason documented*: 3
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -35,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`display-contents-focusable-001.html`](https://wpt.fyi/results/css/css-display/display-contents-focusable-001.html) | Pass | 1 / 1 | none |  |  |
 | [`display-contents-parsing-001.html`](https://wpt.fyi/results/css/css-display/display-contents-parsing-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-contents-pseudo-click-target.html`](https://wpt.fyi/results/css/css-display/display-contents-pseudo-click-target.html) | Pass | 1 / 1 | CFS |  |  |
-| [`display-contents-slot-reassignment.html`](https://wpt.fyi/results/css/css-display/display-contents-slot-reassignment.html) | Fail | 1 / 2 |  |  | *No reason documented* |
+| [`display-contents-slot-reassignment.html`](https://wpt.fyi/results/css/css-display/display-contents-slot-reassignment.html) | Fail | 1 / 2 |  | BUG | the inlinification of the children of a `display: contents` element is not updated when it is assigned to another slot |
 | [`display-contents-svg-anchor-child.html`](https://wpt.fyi/results/css/css-display/display-contents-svg-anchor-child.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-contents-svg-switch-child.html`](https://wpt.fyi/results/css/css-display/display-contents-svg-switch-child.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-contents-svg-tspan-child-character-positions.html`](https://wpt.fyi/results/css/css-display/display-contents-svg-tspan-child-character-positions.html) | Pass | 1 / 1 | CFS |  |  |
@@ -73,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`display-visibility/tentative/display-visibility-computed.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-computed.html) | Pass | 2 / 2 |  |  |  |
 | [`display-visibility/tentative/display-visibility-inheritance.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-inheritance.html) | Pass | 2 / 2 |  |  |  |
 | [`display-visibility/tentative/display-visibility-invalid.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-invalid.html) | Pass | 9 / 9 |  |  |  |
-| [`display-visibility/tentative/display-visibility-none-computation.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-none-computation.html) | Fail | 3 / 24 |  |  | *No reason documented* |
+| [`display-visibility/tentative/display-visibility-none-computation.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-none-computation.html) | Fail | 3 / 24 |  | NOT IMPLEMENTED | the tentative `display-visibility` property |
 | [`display-visibility/tentative/display-visibility-valid.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-valid.html) | Pass | 8 / 8 |  |  |  |
 | [`parsing/tentative/display-computed.html`](https://wpt.fyi/results/css/css-display/parsing/tentative/display-computed.html) | Pass | 10 / 10 | none |  |  |
 | [`parsing/tentative/display-valid.html`](https://wpt.fyi/results/css/css-display/parsing/tentative/display-valid.html) | Pass | 6 / 6 | none |  |  |
@@ -172,7 +173,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`display-on-svg-text-content-element.html`](https://wpt.fyi/results/css/css-display/display-on-svg-text-content-element.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-table-cell-dynamic-replaced.html`](https://wpt.fyi/results/css/css-display/display-table-cell-dynamic-replaced.html) | Pass | 1 / 1 | CFS |  |  |
 | [`display-table-cell-on-button.html`](https://wpt.fyi/results/css/css-display/display-table-cell-on-button.html) | Pass | 1 / 1 | CS |  |  |
-| [`display-visibility/tentative/display-visibility-none-rendering.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-none-rendering.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`display-visibility/tentative/display-visibility-none-rendering.html`](https://wpt.fyi/results/css/css-display/display-visibility/tentative/display-visibility-none-rendering.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `display-visibility` property |
 | [`invisibility/visibility-collapse-invalidation-001.html`](https://wpt.fyi/results/css/css-display/invisibility/visibility-collapse-invalidation-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`order-dynamic.html`](https://wpt.fyi/results/css/css-display/order-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
 | [`run-in/counter-increment-applies-to-011.xht`](https://wpt.fyi/results/css/css-display/run-in/counter-increment-applies-to-011.xht) | Pass | 1 / 1 | CFS |  |  |

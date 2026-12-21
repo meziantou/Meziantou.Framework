@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of css/css-forms, and why th
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 14 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`appearance-base-basic.html`](https://wpt.fyi/results/css/css-forms/appearance-base-basic.html) | Pass | 12 / 12 | C |  |  |
 | [`appearance-base-cursor.html`](https://wpt.fyi/results/css/css-forms/appearance-base-cursor.html) | Fail | 0 / 25 | C | TEST BUG | the test expects `cursor: default` for a `label`, `button`, `select`, checkboxes, radio buttons and range inputs (an earlier resolution of https://github.com/w3c/csswg-drafts/issues/14251), `text` for the text fields and `default` for the color, file and date and time inputs and `::picker(select)` (only proposed in the issue), but the CSS Working Group replaced these rules on 2026-10-21 with `cursor: pointer` for the buttons, `select`, `option`, checkboxes, radio buttons and the color, image and file selector buttons, `grab` for range inputs, `not-allowed` for disabled controls and `default` for read-only controls, and css-forms-1 has no cursor rules yet (https://drafts.csswg.org/css-forms-1/); Chrome, the only browser that passes, implements the earlier proposal of the author of the test |
-| [`button-base-appearance-computed-style.html`](https://wpt.fyi/results/css/css-forms/button-base-appearance-computed-style.html) | Fail | 1 / 19 |  |  | *No reason documented* |
+| [`button-base-appearance-computed-style.html`](https://wpt.fyi/results/css/css-forms/button-base-appearance-computed-style.html) | Fail | 1 / 19 |  | NOT IMPLEMENTED | the user agent styles of the buttons with `appearance: base` (the `color-mix()` colors of their default, focused, hovered and disabled states) |
 | [`checkbox-checkmark-animation.html`](https://wpt.fyi/results/css/css-forms/checkbox-checkmark-animation.html) | Pass | 1 / 1 | C |  |  |
 | [`input-file-base-appearance-computed.html`](https://wpt.fyi/results/css/css-forms/input-file-base-appearance-computed.html) | Fail | 0 / 1 | C | TEST BUG | the test expects a `border-radius` of 0.5em (10px) for `::file-selector-button`; the style sheet of the specification gives the buttons and the button-like controls `border-radius: 4px` (https://drafts.csswg.org/css-forms-1/#stylesheet-button), as resolved in https://github.com/w3c/csswg-drafts/issues/14308. Chrome, the only browser that passes, implements the earlier rounder radius |
 | [`input-text-base-appearance-computed-style.html`](https://wpt.fyi/results/css/css-forms/input-text-base-appearance-computed-style.html) | Fail | 0 / 1 | C | TEST BUG | the test expects `border-radius: 0px`, `align-items: normal` (initial) and `cursor: text` for a text field with base appearance: the style sheet of the specification gives it `border-radius: 4px` (https://drafts.csswg.org/css-forms-1/#stylesheet-text-inputs, resolved in https://github.com/w3c/csswg-drafts/issues/14308) and `align-items: unsafe center` (https://drafts.csswg.org/css-forms-1/#stylesheet-layout), and no cursor (the `text` cursor is only proposed in https://github.com/w3c/csswg-drafts/issues/14251). Chrome, the only browser that passes, implements an earlier version of the style sheet |

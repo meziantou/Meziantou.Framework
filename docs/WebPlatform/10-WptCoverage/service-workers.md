@@ -9,20 +9,20 @@ description: "The results of the web-platform-tests of service-workers, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,180 | 3,310 | 4 | 96% |
+| [Stable](#stable-tests) | 3,252 | 3,310 | 4 | 98% |
 | [Tentative](#tentative-tests) | 13 | 17 | 0 | 76% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 3 | 0 | 67% |
-| **All** | **3,196** | **3,331** | **4** | **96%** |
+| **All** | **3,268** | **3,331** | **4** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 16 (3 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (3 passed by two browsers or more)
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -87,7 +87,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/clients-matchall-on-evaluation.https.html`](https://wpt.fyi/results/service-workers/service-worker/clients-matchall-on-evaluation.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/clients-matchall-order.https.html`](https://wpt.fyi/results/service-workers/service-worker/clients-matchall-order.https.html) | Fail | 4 / 7 | F | TEST RUNNER | the three subtests of the uncontrolled windows expect the window of the WPT harness (`/testharness_runner.html`) among the clients; the subtests of the controlled windows pass |
 | [`service-worker/clients-matchall.https.html`](https://wpt.fyi/results/service-workers/service-worker/clients-matchall.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`service-worker/clients-openwindow-invalid-url.https.window.js`](https://wpt.fyi/results/service-workers/service-worker/clients-openwindow-invalid-url.https.window.js) | Fail | 3 / 5 |  |  | *No reason documented* |
+| [`service-worker/clients-openwindow-invalid-url.https.window.js`](https://wpt.fyi/results/service-workers/service-worker/clients-openwindow-invalid-url.https.window.js) | Fail | 3 / 5 |  | BUG | 2 subtests: `openWindow()` rejects a `view-source:` URL with an `InvalidAccessError`, the test expects a `TypeError` |
 | [`service-worker/controlled-dedicatedworker-postMessage.https.html`](https://wpt.fyi/results/service-workers/service-worker/controlled-dedicatedworker-postMessage.https.html) | Disabled | – | S | TEST RUNNER | the fetch handler of the service worker answers the script of the dedicated worker after a `setTimeout(1000)` of the service worker: the event loop of the runner does not advance the virtual clock while the dispatch of the fetch event and the fetch of the script of the worker are running, so the clock only advances by the 100 µs of each of its reads, between the waits of the loop; it exceeded the 60 s limit on Windows (15.6 ms timer period, now 1 ms) and on a loaded macOS machine when the whole suite ran. When it completes, 2 of its 4 subtests fail: the messages that the service worker posts to the client of `resultingClientId` during the fetch event do not reach the worker |
 | [`service-worker/controlled-iframe-postMessage.https.html`](https://wpt.fyi/results/service-workers/service-worker/controlled-iframe-postMessage.https.html) | Fail | 3 / 5 | FS | TEST BUG | the service worker calls `clients.get(event.resultingClientId)` while it handles the navigation, and only starts the timer that resolves its `respondWith()` once `get()` settles: the Service Workers specification waits for the client to be execution ready (https://w3c.github.io/ServiceWorker/#clients-get, step 2.1.2), i.e. for the document that the response creates, so the frame would never load (Chrome fails these subtests); the library resolves `get()` with undefined at once for a reserved client, and Firefox and Safari resolve it with the reserved client and queue its messages |
 | [`service-worker/controller-on-disconnect.https.html`](https://wpt.fyi/results/service-workers/service-worker/controller-on-disconnect.https.html) | Pass | 1 / 1 | CFS |  |  |
@@ -197,7 +197,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/navigation-redirect-resolution.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-redirect-resolution.https.html) | Pass | 3 / 3 | S |  |  |
 | [`service-worker/navigation-redirect-to-http.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-redirect-to-http.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/navigation-redirect.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-redirect.https.html) | Pass | 78 / 78 | C |  |  |
-| [`service-worker/navigation-referrer.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-referrer.https.html) | Timeout | 1 / 69 |  |  | *No reason documented* |
+| [`service-worker/navigation-referrer.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-referrer.https.html) | Pass | 69 / 69 |  |  |  |
 | [`service-worker/navigation-sets-cookie.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-sets-cookie.https.html) | Pass | 16 / 16 | CFS |  |  |
 | [`service-worker/navigation-timing-extended.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-timing-extended.https.html) | Pass | 1 / 1 | none |  |  |
 | [`service-worker/navigation-timing-sizes.https.html`](https://wpt.fyi/results/service-workers/service-worker/navigation-timing-sizes.https.html) | Pass | 3 / 3 | C |  |  |
@@ -276,11 +276,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/static-router-multiple-router-registrations.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-multiple-router-registrations.https.html) | Pass | 2 / 2 | CS |  |  |
 | [`service-worker/static-router-mutiple-conditions.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-mutiple-conditions.https.html) | Pass | 2 / 2 | CS |  |  |
 | [`service-worker/static-router-no-fetch-handler.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-no-fetch-handler.https.html) | Pass | 3 / 3 | CS |  |  |
-| [`service-worker/static-router-race-network-and-fetch-handler-no-response.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-race-network-and-fetch-handler-no-response.https.html) | Fail | 0 / 4 |  |  | *No reason documented* |
+| [`service-worker/static-router-race-network-and-fetch-handler-no-response.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-race-network-and-fetch-handler-no-response.https.html) | Pass | 4 / 4 |  |  |  |
 | [`service-worker/static-router-race-network-and-fetch-handler.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-race-network-and-fetch-handler.https.html) | Pass | 8 / 8 | CS |  |  |
 | [`service-worker/static-router-request-destination.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-request-destination.https.html) | Pass | 2 / 2 | CS |  |  |
 | [`service-worker/static-router-request-method.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-request-method.https.html) | Pass | 4 / 4 | CS |  |  |
-| [`service-worker/static-router-resource-timing.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-resource-timing.https.html) | Fail | 0 / 16 |  |  | *No reason documented* |
+| [`service-worker/static-router-resource-timing.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-resource-timing.https.html) | Fail | 0 / 16 |  | NOT IMPLEMENTED | the timings of the static routes of the service workers in the resource and navigation timing entries (`workerMatchedRouterSource`, `workerFinalRouterSource`...) |
 | [`service-worker/static-router-subresource.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-subresource.https.html) | Pass | 18 / 18 | CS |  |  |
 | [`service-worker/synced-state.https.html`](https://wpt.fyi/results/service-workers/service-worker/synced-state.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/uncontrolled-page.https.html`](https://wpt.fyi/results/service-workers/service-worker/uncontrolled-page.https.html) | Pass | 1 / 1 | CFS |  |  |

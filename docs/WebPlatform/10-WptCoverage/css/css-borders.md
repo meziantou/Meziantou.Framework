@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
+- **BUG**: 3 (1 passed by two browsers or more)
 - **TEST BUG**: 10 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 14
+- **NOT IMPLEMENTED**: 14 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -56,13 +55,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-radius-css-text.html`](https://wpt.fyi/results/css/css-borders/border-radius-css-text.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-radius-shorthand.html`](https://wpt.fyi/results/css/css-borders/border-radius-shorthand.html) | Pass | 3 / 3 | CFS |  |  |
 | [`border-shape/border-shape-animation.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-animation.html) | Pass | 100 / 100 | C |  |  |
-| [`border-shape/border-shape-bounding-client-rect.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-bounding-client-rect.html) | Fail | 1 / 5 |  |  | *No reason documented* |
+| [`border-shape/border-shape-bounding-client-rect.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-bounding-client-rect.html) | Fail | 1 / 5 |  | NOT IMPLEMENTED | `getBoundingClientRect()` and `getClientRects()` return the border box of a box with a `border-shape`, not the bounds of its shape |
 | [`border-shape/border-shape-circle-hit-test-overflow-clip-margin.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip-margin.html) | Pass | 1 / 1 | CF |  |  |
 | [`border-shape/border-shape-circle-hit-test-overflow-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-overflow-clip.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-circle-hit-test-siblings.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test-siblings.html) | Pass | 3 / 3 | C |  |  |
 | [`border-shape/border-shape-circle-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-hit-test.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-hit-test-outside-border-box-polygon.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box-polygon.html) | Pass | 6 / 6 |  |  |  |
-| [`border-shape/border-shape-hit-test-outside-border-box-scroller.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html) | Fail | 2 / 5 |  |  | *No reason documented* |
+| [`border-shape/border-shape-hit-test-outside-border-box-scroller.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html) | Fail | 2 / 5 |  | NOT IMPLEMENTED | the parts of a `border-shape` outside of the border box do not extend the scrollable overflow area, so the scroller of the test cannot be scrolled to them |
 | [`border-shape/border-shape-hit-test-outside-border-box-siblings.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box-siblings.html) | Pass | 3 / 3 |  |  |  |
 | [`border-shape/border-shape-hit-test-outside-border-box-writing-mode.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box-writing-mode.html) | Pass | 32 / 32 |  |  |  |
 | [`border-shape/border-shape-hit-test-outside-border-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-hit-test-outside-border-box.html) | Pass | 11 / 11 |  |  |  |
@@ -74,8 +73,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test-ref-boxes.html) | Pass | 3 / 3 | CF |  |  |
 | [`border-shape/border-shape-overflow-clip-margin-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test.html) | Pass | 1 / 1 | CF |  |  |
 | [`border-shape/border-shape-replaced-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-replaced-hit-test.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-scrollable-overflow-viewport.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-scrollable-overflow-viewport.html) | Fail | 1 / 2 |  |  | *No reason documented* |
-| [`border-shape/border-shape-scrollable-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-scrollable-overflow.html) | Fail | 4 / 15 |  |  | *No reason documented* |
+| [`border-shape/border-shape-scrollable-overflow-viewport.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-scrollable-overflow-viewport.html) | Fail | 1 / 2 |  | NOT IMPLEMENTED | the parts of a `border-shape` outside of the border box do not extend the scrollable overflow area of the document |
+| [`border-shape/border-shape-scrollable-overflow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-scrollable-overflow.html) | Fail | 4 / 15 |  | NOT IMPLEMENTED | the parts of a `border-shape` outside of the border box do not extend the scrollable overflow area of the scroll containers |
 | [`border-shape/border-shape-stacking-context-hit-test.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-stacking-context-hit-test.html) | Pass | 6 / 6 | C |  |  |
 | [`border-shorthand-keyword.html`](https://wpt.fyi/results/css/css-borders/border-shorthand-keyword.html) | Pass | 6 / 6 | CFS |  |  |
 | [`border-shorthands.html`](https://wpt.fyi/results/css/css-borders/border-shorthands.html) | Pass | 6 / 6 | CFS |  |  |
@@ -92,7 +91,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corner-shape/corner-shape-hittest.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-hittest.html) | Pass | 1 / 1 | CS |  |  |
 | [`corner-shape/corner-shape-interpolation.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-interpolation.html) | Pass | 478 / 478 | CFS |  |  |
 | [`corner-shape/corner-shape-invalid.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-invalid.html) | Pass | 71 / 71 | CFS |  |  |
-| [`corner-shape/corner-shape-offset-path-coord-box-003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-003.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`corner-shape/corner-shape-offset-path-coord-box-003.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-offset-path-coord-box-003.html) | Fail | 0 / 2 |  | BUG | `offset-path` with a coordinate box: the path follows the corners of the box, not its opposite `corner-shape` spikes, whose curves overlap |
 | [`corner-shape/corner-shape-outside-content-box.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-content-box.html) | Pass | 7 / 7 | S |  |  |
 | [`corner-shape/corner-shape-outside-corners.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-corners.html) | Pass | 5 / 5 | CS |  |  |
 | [`corner-shape/corner-shape-outside-left.html`](https://wpt.fyi/results/css/css-borders/corner-shape/corner-shape-outside-left.html) | Pass | 8 / 8 | CS |  |  |
@@ -318,22 +317,22 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-right-width-thick.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thick.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-right-width-thin.html`](https://wpt.fyi/results/css/css-borders/border-right-width-thin.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-absolute-coords-shape.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-absolute-coords-shape.tentative.html) | Pass | 1 / 1 |  |  |  |
-| [`border-shape/border-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-backdrop-filter.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`border-shape/border-shape-background-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-clip.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`border-shape/border-shape-background-extents.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-extents.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`border-shape/border-shape-backdrop-filter.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-backdrop-filter.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the `backdrop-filter` of a box is not clipped by its `border-shape` |
+| [`border-shape/border-shape-background-clip.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-clip.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the values of `background-clip` with a `border-shape`: the background areas do not follow the reference boxes of its shapes |
+| [`border-shape/border-shape-background-extents.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-extents.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the backgrounds do not extend to the parts of a `border-shape` that are outside of the border box |
 | [`border-shape/border-shape-background-origin-border-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin-border-box.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-background-origin.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`border-shape/border-shape-background-repeat.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-repeat.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`border-shape/border-shape-border-style.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-border-style.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`border-shape/border-shape-background-origin.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-origin.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the values of `background-origin` with a `border-shape` that extends outside of the border box |
+| [`border-shape/border-shape-background-repeat.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-background-repeat.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the repeated background images do not extend to the parts of a `border-shape` that are outside of the border box |
+| [`border-shape/border-shape-border-style.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-border-style.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the border styles other than `solid` along a `border-shape` |
 | [`border-shape/border-shape-circle-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-extent-keywords.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Fail | 0 / 1 | C |  | *No reason documented* |
+| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | a `border-shape` whose shape is collapsed does not clip the whole background |
 | [`border-shape/border-shape-combined-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-combined-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-double-shape-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-double-shape-default.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-dynamic-color.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-dynamic-color.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-ellipse-corner-keywords.tentative.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-corner-keywords.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-ellipse-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ellipse-extent-keywords.html) | Pass | 1 / 1 | CFS |  |  |
-| [`border-shape/border-shape-filter-drop-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-filter-drop-shadow.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`border-shape/border-shape-filter-drop-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-filter-drop-shadow.html) | Fail | 0 / 1 |  | BUG | the pixels of the edges of the `drop-shadow()` of a box with a `border-shape` differ by more than the fuzziness of the test (2 levels on 200 pixels) |
 | [`border-shape/border-shape-geometry-box.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-geometry-box.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-half-border-box-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-half-border-box-default.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-ignore-radius.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-ignore-radius.html) | Pass | 1 / 1 | C |  |  |
@@ -347,7 +346,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape/border-shape-outline-dashed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dashed.html) | Pass | 1 / 1 | none |  |  |
 | [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double-path-opaque-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path-opaque-border.html) | Pass | 1 / 1 |  |  |  |
-| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Fail | 0 / 1 | C |  | *No reason documented* |
+| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the outline of a box whose `border-shape` has two shapes |
 | [`border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html) | Pass | 1 / 1 |  |  |  |
 | [`border-shape/border-shape-outline-double-shape.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double.html) | Pass | 1 / 1 | C |  |  |

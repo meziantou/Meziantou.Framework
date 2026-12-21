@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of css/css-properties-values
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -97,7 +96,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`at-property-media-query.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-media-query.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-property-optional-initial-value.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-optional-initial-value.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-property-shadow.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-shadow.html) | Pass | 1 / 1 | none |  |  |
-| [`at-property-shorthand.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-shorthand.html) | Fail | 0 / 23 |  |  | *No reason documented* |
+| [`at-property-shorthand.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-shorthand.html) | Fail | 0 / 23 |  | NOT IMPLEMENTED | the shorthand syntax of the `@property` rules (`@property --p <length>: 10px`): the rule is invalid |
 | [`at-property-stylesheets.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-stylesheets.html) | Pass | 5 / 5 | CFS |  |  |
 | [`at-property-typedom.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-typedom.html) | Pass | 2 / 2 | CS |  |  |
 | [`at-property-viewport-units-dynamic.html`](https://wpt.fyi/results/css/css-properties-values-api/at-property-viewport-units-dynamic.html) | Pass | 1 / 1 | CFS |  |  |

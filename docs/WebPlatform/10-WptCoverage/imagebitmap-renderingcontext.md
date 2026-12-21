@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of imagebitmap-renderingcont
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 1
+- **BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -37,6 +37,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`transferFromImageBitmap-TransferToImageBitmap-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-offscreen.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transferFromImageBitmap-detached.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-detached.html) | Pass | 1 / 1 | CFS |  |  |
-| [`transferFromImageBitmap-exif-orientation.sub.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-exif-orientation.sub.html) | Fail | 24 / 32 |  |  | *No reason documented* |
+| [`transferFromImageBitmap-exif-orientation.sub.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-exif-orientation.sub.html) | Fail | 24 / 32 |  | BUG | 8 subtests: the bitmap that replaces a transferred cross-origin one in an `OffscreenCanvas` does not have the size of the canvas (`transferToImageBitmap()` called a second time) |
 | [`transferFromImageBitmap-null-offscreen.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null-offscreen.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transferFromImageBitmap-null.html`](https://wpt.fyi/results/imagebitmap-renderingcontext/transferFromImageBitmap-null.html) | Pass | 1 / 1 | CFS |  |  |

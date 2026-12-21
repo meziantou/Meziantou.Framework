@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of selection, and why the te
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 5
 
 ## Stable tests
 
@@ -131,12 +131,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`addRange.tentative.html`](https://wpt.fyi/results/selection/addRange.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`bidi/caret-around-contenteditable-false.tentative.html`](https://wpt.fyi/results/selection/bidi/caret-around-contenteditable-false.tentative.html) | Fail | 12 / 20 |  |  | *No reason documented* |
-| [`bidi/caret-multiline-plaintext.tentative.html`](https://wpt.fyi/results/selection/bidi/caret-multiline-plaintext.tentative.html) | Fail | 20 / 23 |  |  | *No reason documented* |
-| [`bidi/modify-lineboundary-plaintext.tentative.html`](https://wpt.fyi/results/selection/bidi/modify-lineboundary-plaintext.tentative.html) | Fail | 0 / 8 |  |  | *No reason documented* |
+| [`bidi/caret-around-contenteditable-false.tentative.html`](https://wpt.fyi/results/selection/bidi/caret-around-contenteditable-false.tentative.html) | Fail | 12 / 20 |  | BUG | the caret movements in bidirectional text stop before the end of the line next to a `contenteditable="false"` element |
+| [`bidi/caret-multiline-plaintext.tentative.html`](https://wpt.fyi/results/selection/bidi/caret-multiline-plaintext.tentative.html) | Fail | 20 / 23 |  | BUG | the word movements of the caret loop between the paragraphs of opposite directions with `unicode-bidi: plaintext` |
+| [`bidi/modify-lineboundary-plaintext.tentative.html`](https://wpt.fyi/results/selection/bidi/modify-lineboundary-plaintext.tentative.html) | Fail | 0 / 8 |  | BUG | `Selection.modify()` with `lineboundary` uses the `direction` of the block, not the resolved direction of a line with `unicode-bidi: plaintext` |
 | [`bidi/modify.tentative.html`](https://wpt.fyi/results/selection/bidi/modify.tentative.html) | Pass | 36 / 36 | CFS |  |  |
 | [`bidi/textarea-bidi-line-start.tentative.html`](https://wpt.fyi/results/selection/bidi/textarea-bidi-line-start.tentative.html) | Pass | 3 / 3 |  |  |  |
-| [`bidi/textarea-bidi-navigation.tentative.html`](https://wpt.fyi/results/selection/bidi/textarea-bidi-navigation.tentative.html) | Fail | 7 / 11 |  |  | *No reason documented* |
+| [`bidi/textarea-bidi-navigation.tentative.html`](https://wpt.fyi/results/selection/bidi/textarea-bidi-navigation.tentative.html) | Fail | 7 / 11 |  | BUG | the arrow keys do not move the caret of a right-to-left `textarea` with `unicode-bidi: plaintext` out of an empty or digit-only line |
 | [`contenteditable/initial-selection-on-focus.tentative.html`](https://wpt.fyi/results/selection/contenteditable/initial-selection-on-focus.tentative.html) | Pass | 151 / 151 | F |  |  |
 | [`contenteditable/modify-around-inline-element-boundary.tentative.html`](https://wpt.fyi/results/selection/contenteditable/modify-around-inline-element-boundary.tentative.html) | Pass | 36 / 36 | none |  |  |
 | [`contenteditable/modify.tentative.html`](https://wpt.fyi/results/selection/contenteditable/modify.tentative.html) | Pass | 15 / 15 | CFS |  |  |
@@ -169,7 +169,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shadow-dom/tentative/Selection-later-become-slotted-content.html`](https://wpt.fyi/results/selection/shadow-dom/tentative/Selection-later-become-slotted-content.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stringifier.tentative.html`](https://wpt.fyi/results/selection/stringifier.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stringifier_editable_element.tentative.html`](https://wpt.fyi/results/selection/stringifier_editable_element.tentative.html) | Pass | 12 / 12 | CF |  |  |
-| [`toString-br.tentative.html`](https://wpt.fyi/results/selection/toString-br.tentative.html) | Fail | 9 / 10 |  |  | *No reason documented* |
+| [`toString-br.tentative.html`](https://wpt.fyi/results/selection/toString-br.tentative.html) | Fail | 9 / 10 |  | BUG | 1 subtest: `Selection.toString()` gives a line break for a `br` element that is `user-select: none` or inert |
 
 ## Reftests
 

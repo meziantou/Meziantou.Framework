@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (1 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
+- **TEST BUG**: 8 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 25 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 3 (0 passed by two browsers or more)
-- *No reason documented*: 3
 
 ## Stable tests
 
@@ -126,7 +126,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`form-action/form-action-src-redirect-allowed-target-blank.sub.html`](https://wpt.fyi/results/content-security-policy/form-action/form-action-src-redirect-allowed-target-blank.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`form-action/form-action-src-redirect-allowed-target-frame.sub.html`](https://wpt.fyi/results/content-security-policy/form-action/form-action-src-redirect-allowed-target-frame.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`form-action/form-action-src-redirect-blocked.sub.html`](https://wpt.fyi/results/content-security-policy/form-action/form-action-src-redirect-blocked.sub.html) | Pass | 1 / 1 | C |  |  |
-| [`frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html`](https://wpt.fyi/results/content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html) | Timeout | 6 / 7 |  |  | *No reason documented* |
+| [`frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html`](https://wpt.fyi/results/content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html) | Timeout | 6 / 7 |  | TEST BUG | 1 subtest (timeout): the document A nested in a cross-site document B, itself embedded by A, has a storage key with a cross-site ancestor (https://storage.spec.whatwg.org/#storage-keys, partitioned as in Chromium), so the service worker that the test registers from a direct iframe of A does not control it, and the URL `sw-scope/frame.html`, which only the worker answers, is a 404 |
 | [`frame-ancestors/frame-ancestors-from-serviceworker.https.html`](https://wpt.fyi/results/content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`frame-ancestors/frame-ancestors-nested-cross-in-cross-none-block.html`](https://wpt.fyi/results/content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-none-block.html) | Pass | 1 / 1 | CFS |  |  |
 | [`frame-ancestors/frame-ancestors-nested-cross-in-cross-self-block.html`](https://wpt.fyi/results/content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-self-block.html) | Pass | 1 / 1 | CFS |  |  |
@@ -599,10 +599,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reporting/report-clips-sample.https.html`](https://wpt.fyi/results/content-security-policy/reporting/report-clips-sample.https.html) | Pass | 7 / 7 | CFS |  |  |
 | [`reporting/report-cross-origin-no-cookies.sub.html`](https://wpt.fyi/results/content-security-policy/reporting/report-cross-origin-no-cookies.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`reporting/report-frame-ancestors-no-parent-cookies.sub.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-parent-cookies.sub.html) | Pass | 2 / 2 | CF |  |  |
-| [`reporting/report-frame-ancestors-no-referer.window.js`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-referer.window.js) | Fail | 0 / 3 |  |  | *No reason documented* |
+| [`reporting/report-frame-ancestors-no-referer.window.js`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-referer.window.js) | Fail | 0 / 3 |  | BUG | the `status-code` of the report of a `frame-ancestors` violation is the one of the blocked response (200), the test expects 0 |
 | [`reporting/report-frame-ancestors-no-reporting-observer.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-reporting-observer.html) | Pass | 2 / 2 |  |  |  |
 | [`reporting/report-frame-ancestors-no-resource-timing.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-resource-timing.html) | Pass | 3 / 3 |  |  |  |
-| [`reporting/report-frame-ancestors-no-service-worker.https.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-service-worker.https.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`reporting/report-frame-ancestors-no-service-worker.https.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-no-service-worker.https.html) | Fail | 0 / 2 |  | BUG | the reports of the `frame-ancestors` violations go through the `fetch` event of the service worker, the test expects them to bypass it |
 | [`reporting/report-frame-ancestors-with-x-frame-options.sub.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors-with-x-frame-options.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`reporting/report-frame-ancestors.sub.html`](https://wpt.fyi/results/content-security-policy/reporting/report-frame-ancestors.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`reporting/report-multiple-violations-01.html`](https://wpt.fyi/results/content-security-policy/reporting/report-multiple-violations-01.html) | Pass | 2 / 2 | CFS |  |  |

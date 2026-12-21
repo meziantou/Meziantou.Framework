@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 1
+- **BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -110,7 +110,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scope-nesting.html`](https://wpt.fyi/results/css/css-cascade/scope-nesting.html) | Pass | 24 / 24 | CFS |  |  |
 | [`scope-overlapping-has.html`](https://wpt.fyi/results/css/css-cascade/scope-overlapping-has.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scope-proximity.html`](https://wpt.fyi/results/css/css-cascade/scope-proximity.html) | Pass | 5 / 5 | CFS |  |  |
-| [`scope-pseudo-element-matching.html`](https://wpt.fyi/results/css/css-cascade/scope-pseudo-element-matching.html) | Fail | 3 / 4 |  |  | *No reason documented* |
+| [`scope-pseudo-element-matching.html`](https://wpt.fyi/results/css/css-cascade/scope-pseudo-element-matching.html) | Fail | 3 / 4 |  | BUG | a selector of an inner `@scope` that does not match on `::before` still matches on `::marker` |
 | [`scope-rule-attr-with-colons.html`](https://wpt.fyi/results/css/css-cascade/scope-rule-attr-with-colons.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scope-shadow-host-outer-and-inner-scope.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow-host-outer-and-inner-scope.html) | Pass | 2 / 2 |  |  |  |
 | [`scope-shadow.html`](https://wpt.fyi/results/css/css-cascade/scope-shadow.html) | Pass | 9 / 9 | CFS |  |  |

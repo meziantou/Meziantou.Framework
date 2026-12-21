@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of css/css-position, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -360,7 +359,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`sticky/position-sticky-escape-scroller-002.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-escape-scroller-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sticky/position-sticky-escape-scroller-003.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-escape-scroller-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sticky/position-sticky-escape-scroller-004.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-escape-scroller-004.html) | Pass | 1 / 1 | CFS |  |  |
-| [`sticky/position-sticky-fixed-ancestor-001-print.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-fixed-ancestor-001-print.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`sticky/position-sticky-fixed-ancestor-001-print.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-fixed-ancestor-001-print.html) | Fail | 0 / 1 |  | BUG | a sticky element inside a fixed positioned box repeated on every printed page is not at its position of the first page: the red background of the box is visible |
 | [`sticky/position-sticky-fixed-ancestor-002.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-fixed-ancestor-002.html) | Pass | 1 / 1 | CS |  |  |
 | [`sticky/position-sticky-fixed-ancestor-003.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-fixed-ancestor-003.html) | Pass | 1 / 1 | CS |  |  |
 | [`sticky/position-sticky-fixed-ancestor-004.html`](https://wpt.fyi/results/css/css-position/sticky/position-sticky-fixed-ancestor-004.html) | Pass | 1 / 1 |  |  |  |

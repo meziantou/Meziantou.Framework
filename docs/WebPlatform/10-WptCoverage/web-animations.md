@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of web-animations, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 4 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
-- *No reason documented*: 2
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -173,12 +173,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation-model/animation-types/display.tentative.html`](https://wpt.fyi/results/web-animations/animation-model/animation-types/display.tentative.html) | Pass | 1 / 1 | CS |  |  |
 | [`animation-model/combining-effects/clamping-001.tentative.html`](https://wpt.fyi/results/web-animations/animation-model/combining-effects/clamping-001.tentative.html) | Fail | 4 / 12 | C | NOT IMPLEMENTED | the `opacity` keyframe values are clamped before the composition and the interpolation |
 | [`animation-trigger/event-trigger-before-handlers.tentative.html`](https://wpt.fyi/results/web-animations/animation-trigger/event-trigger-before-handlers.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`EventTrigger`, `TimelineTrigger`, Web Animations 2) |
-| [`animation-trigger/event-trigger-constructor.tentative.html`](https://wpt.fyi/results/web-animations/animation-trigger/event-trigger-constructor.tentative.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`animation-trigger/event-trigger-constructor.tentative.html`](https://wpt.fyi/results/web-animations/animation-trigger/event-trigger-constructor.tentative.html) | Fail | 0 / 2 |  | NOT IMPLEMENTED | the tentative `EventTrigger` interface |
 | [`animation-trigger/event-trigger-once.tentative.html`](https://wpt.fyi/results/web-animations/animation-trigger/event-trigger-once.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`EventTrigger`, `TimelineTrigger`, Web Animations 2) |
 | [`animation-trigger/event-trigger-repeat.tentative.html`](https://wpt.fyi/results/web-animations/animation-trigger/event-trigger-repeat.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`EventTrigger`, `TimelineTrigger`, Web Animations 2) |
 | [`interfaces/Animation/scroll-timeline-overallProgress.tentative.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/scroll-timeline-overallProgress.tentative.html) | Pass | 4 / 4 | CFS |  |  |
 | [`interfaces/DocumentTimeline/duration.tentative.html`](https://wpt.fyi/results/web-animations/interfaces/DocumentTimeline/duration.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`interfaces/KeyframeEffect/keyframe-offset-string-number.tentative.html`](https://wpt.fyi/results/web-animations/interfaces/KeyframeEffect/keyframe-offset-string-number.tentative.html) | Fail | 20 / 21 |  |  | *No reason documented* |
+| [`interfaces/KeyframeEffect/keyframe-offset-string-number.tentative.html`](https://wpt.fyi/results/web-animations/interfaces/KeyframeEffect/keyframe-offset-string-number.tentative.html) | Fail | 20 / 21 |  | BUG | 1 subtest: the keyframe offset `calc(NaN)` is rejected as out of range, the test expects it to be accepted |
 
 ## Reftests
 

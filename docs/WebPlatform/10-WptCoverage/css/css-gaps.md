@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 4 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 3
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -367,10 +366,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-007.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-007.html) | Pass | 1 / 1 | none |  |  |
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-008.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-008.html) | Pass | 1 / 1 | none |  |  |
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-009.html) | Pass | 1 / 1 | none |  |  |
-| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-010.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-010.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-010.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-010.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the row rules of a fragmented grid lanes container next to items of no height at the edges of the columns: the rules are not painted and the items are not in the expected columns |
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-011.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-011.html) | Pass | 1 / 1 |  |  |  |
-| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-013.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-013.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the row rules of a fragmented grid lanes container filled in reverse |
+| [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-013.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-013.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the row rules and the items of a fragmented grid lanes container with `box-decoration-break: clone`: in the second column, they are not at the offsets that the test expects after the cloned decorations |
 | [`grid-lanes/fragmentation/column-gap-decorations-fragmentation-014.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-014.html) | Pass | 1 / 1 |  |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-001.html) | Pass | 1 / 1 | none |  |  |
 | [`grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html`](https://wpt.fyi/results/css/css-gaps/grid-lanes/fragmentation/row-gap-decorations-fragmentation-002.html) | Pass | 1 / 1 | none |  |  |

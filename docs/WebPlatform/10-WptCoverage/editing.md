@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of editing, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 66 (5 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 24 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -198,7 +198,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`other/formatblock-preserving-selection.tentative.html`](https://wpt.fyi/results/editing/other/formatblock-preserving-selection.tentative.html) | Pass | 288 / 288 | F |  |  |
 | [`other/indent-preserving-selection.tentative.html`](https://wpt.fyi/results/editing/other/indent-preserving-selection.tentative.html) | Pass | 24 / 24 | CFS |  |  |
 | [`other/input-in-text-control-which-is-also-editing-host.tentative.html`](https://wpt.fyi/results/editing/other/input-in-text-control-which-is-also-editing-host.tentative.html) | Pass | 16 / 16 | CFS |  |  |
-| [`other/insert-html-into-text-control.tentative.html`](https://wpt.fyi/results/editing/other/insert-html-into-text-control.tentative.html) | Fail | 4 / 7 |  |  | *No reason documented* |
+| [`other/insert-html-into-text-control.tentative.html`](https://wpt.fyi/results/editing/other/insert-html-into-text-control.tentative.html) | Fail | 4 / 7 |  | BUG | the text that `insertHTML` inserts in a `textarea`: the contents of the `display: none` elements are kept, and the blocks and `br` elements do not give line breaks |
 | [`other/insert-list-preserving-selection.tentative.html`](https://wpt.fyi/results/editing/other/insert-list-preserving-selection.tentative.html) | Pass | 92 / 92 | CFS |  |  |
 | [`other/insert-paragraph-in-void-element.tentative.html`](https://wpt.fyi/results/editing/other/insert-paragraph-in-void-element.tentative.html) | Fail | 64 / 72 | none | TEST BUG | 8 of 72 subtests fail in every browser: for a caret set in an `<embed>` or a `<wbr>` in an `<h1>`, the second paragraph is expected to be a `<div>` (`<h1><br></h1><div><embed></div>`) where the library keeps the heading for the content that follows the caret (`<h1><br></h1><h1><embed></h1>`), and for a `<br>` alone in an `<li>` the test expects a second list item where the library, as the specification for an empty item, moves the item out of the list (`<div><br></div>`). |
 | [`other/insert-text-in-void-element.tentative.html`](https://wpt.fyi/results/editing/other/insert-text-in-void-element.tentative.html) | Fail | 42 / 48 | none | TEST BUG | 6 of 48 subtests, none of which passes in Chrome and Safari, with the caret set by script in a void element (the editing specification does not define a caret in a void element). As Chrome and Safari, the library inserts the text at the end of the text that precedes an inline void element, after the empty inline elements and the collapsed white space between them, or before the void element when no text precedes it. 3 subtests fail in every browser: `<span></span>{in <embed>}` is expected to give the text before the empty span (`abc<span></span><embed>`, the library gives `<span></span>abc<embed>`), and with a space between the empty span and an `<embed>` or a `<wbr>` the text is expected before the space (`abcdef<span></span> <embed>`), where the library inserts it after the space, which is rendered (a white space node is only collapsed before a block or a br): `abc<span></span> def<embed>`. 2 pass only in Chrome: `<span></span>{in <img> or <wbr>}`, expected `abc<span></span><img>`. 1 passes only in Firefox: `abc<span></span>\n{in <hr>}` is expected to give `abc<span></span>def<hr>`, the library keeps the line feed before the text inserted before the block `<hr>` (`abc<span></span>\ndef<hr>`) |

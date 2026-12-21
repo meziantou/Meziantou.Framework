@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-contain, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-animation-with-scroll-timeline-in-hidden-subtree.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-animation-with-scroll-timeline-in-hidden-subtree.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-auto-first-observation-immediate.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-first-observation-immediate.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-auto-focus-node-moves.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-focus-node-moves.html) | Pass | 2 / 2 |  |  |  |
-| [`content-visibility/content-visibility-auto-in-cross-origin-iframe.sub.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-in-cross-origin-iframe.sub.html) | Timeout | 0 / 1 |  |  | *No reason documented* |
+| [`content-visibility/content-visibility-auto-in-cross-origin-iframe.sub.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-in-cross-origin-iframe.sub.html) | Timeout | 0 / 1 |  | BUG | the contents of a `content-visibility: auto` element of a cross-origin iframe are not rendered once the iframe is scrolled into the viewport of the top-level page (timeout) |
 | [`content-visibility/content-visibility-auto-parent-resize-simplified-layout.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-parent-resize-simplified-layout.html) | Pass | 1 / 1 | CS |  |  |
 | [`content-visibility/content-visibility-auto-relevancy-updates.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-relevancy-updates.html) | Pass | 3 / 3 | CFS |  |  |
 | [`content-visibility/content-visibility-auto-state-changed-first-observation.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-state-changed-first-observation.html) | Pass | 2 / 2 | CFS |  |  |
@@ -97,7 +97,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-auto-text-fragment.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-text-fragment.html) | Pass | 2 / 2 | CS |  |  |
 | [`content-visibility/content-visibility-auto-top-layer-dirty-slots-and-move.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-top-layer-dirty-slots-and-move.html) | Pass | 3 / 3 | C |  |  |
 | [`content-visibility/content-visibility-auto-with-inline-size-containment.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-auto-with-inline-size-containment.html) | Pass | 2 / 2 | CFS |  |  |
-| [`content-visibility/content-visibility-containment-eligibility.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-containment-eligibility.html) | Fail | 4 / 9 |  |  | *No reason documented* |
+| [`content-visibility/content-visibility-containment-eligibility.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-containment-eligibility.html) | Fail | 4 / 9 |  | BUG | `content-visibility: hidden` skips the contents of boxes to which size containment does not apply (non-atomic inlines that were replaced, table cells, ruby boxes) |
 | [`content-visibility/content-visibility-forced-layout-client-rects.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-forced-layout-client-rects.html) | Pass | 5 / 5 | CFS |  |  |
 | [`content-visibility/content-visibility-hidden-boundingbox-query.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-boundingbox-query.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-hidden-dirty-parent-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-hidden-dirty-parent-recalc-root.html) | Pass | 1 / 1 | CFS |  |  |
@@ -112,7 +112,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-interpolation.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-interpolation.html) | Pass | 130 / 130 | CFS |  |  |
 | [`content-visibility/content-visibility-layout-containment-001.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-layout-containment-001.html) | Pass | 8 / 8 | CFS |  |  |
 | [`content-visibility/content-visibility-layout-paint-containment-001.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-layout-paint-containment-001.html) | Pass | 8 / 8 | CFS |  |  |
-| [`content-visibility/content-visibility-movebefore-view-transition.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-movebefore-view-transition.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`content-visibility/content-visibility-movebefore-view-transition.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-movebefore-view-transition.html) | Fail | 0 / 1 |  | BUG | `moveBefore()` on an element of an active view transition does not make its `content-visibility: auto` contents relevant to the user |
 | [`content-visibility/content-visibility-size-containment-001.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-size-containment-001.html) | Fail | 10 / 13 | none | TEST BUG | the size containment is expected as soon as the element stops being relevant to the user (before the next rendering update, which determines its proximity to the viewport), and its last remembered size (`content-visibility: auto` implies `contain-intrinsic-size: auto`) is ignored: all the browsers fail these subtests |
 | [`content-visibility/content-visibility-slot-reassignment-blocked-style.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-slot-reassignment-blocked-style.html) | Pass | 3 / 3 |  |  |  |
 | [`content-visibility/content-visibility-style-containment-001.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-style-containment-001.html) | Pass | 8 / 8 | CFS |  |  |
@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-svg-textpath.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg-textpath.html) | Pass | 2 / 2 | FS |  |  |
 | [`content-visibility/content-visibility-svg.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-svg.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-top-layer-detach-style-recalc-root.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-detach-style-recalc-root.html) | Pass | 1 / 1 | CS |  |  |
-| [`content-visibility/content-visibility-top-layer-remove-in-container-query.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-remove-in-container-query.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`content-visibility/content-visibility-top-layer-remove-in-container-query.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-top-layer-remove-in-container-query.html) | Fail | 0 / 1 |  | BUG | the layout outside of a query container changes when the picker of a `select` element it contains is closed |
 | [`content-visibility/content-visibility-transition-to-hidden-check-visibility.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-transition-to-hidden-check-visibility.html) | Pass | 1 / 1 |  |  |  |
 | [`content-visibility/content-visibility-vs-scrollIntoView-003.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-vs-scrollIntoView-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-web-animation-in-auto-subtree.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-web-animation-in-auto-subtree.html) | Pass | 1 / 1 | CFS |  |  |

@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of clipboard-apis, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -64,7 +64,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`permissions/readText-granted.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/readText-granted.https.html) | Pass | 1 / 1 | C |  |  |
 | [`permissions/writeText-denied.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/writeText-denied.https.html) | Pass | 1 / 1 | C |  |  |
 | [`permissions/writeText-granted.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/writeText-granted.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`text-write-read/async-write-read.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-write-read.https.html) | Fail | 2 / 6 | FS |  | *No reason documented* |
+| [`text-write-read/async-write-read.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-write-read.https.html) | Fail | 2 / 6 | FS | BUG | the decoding of the `text/plain` data written as bytes: a UTF-8 byte order mark is kept (`\uFEFFPA`) where the test expects the UTF-8 decode, which strips it, and the invalid sequences to be replaced |
 | [`text-write-read/async-write-readText.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-write-readText.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`text-write-read/async-writeText-read.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-writeText-read.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`text-write-read/async-writeText-readText.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-writeText-readText.https.html) | Pass | 2 / 2 | CFS |  |  |

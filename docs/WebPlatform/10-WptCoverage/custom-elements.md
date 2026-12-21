@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
-- *No reason documented*: 3
+- **NOT IMPLEMENTED**: 7 (2 passed by two browsers or more)
 
 ## Stable tests
 
@@ -72,7 +72,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`form-associated/fieldset-elements.html`](https://wpt.fyi/results/custom-elements/form-associated/fieldset-elements.html) | Pass | 1 / 1 | CFS |  |  |
 | [`form-associated/focusability.html`](https://wpt.fyi/results/custom-elements/form-associated/focusability.html) | Pass | 1 / 1 | CFS |  |  |
 | [`form-associated/form-associated-callback-form-attribute-removal.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-form-attribute-removal.html) | Pass | 3 / 3 | CFS |  |  |
-| [`form-associated/form-associated-callback-order-move.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-order-move.html) | Fail | 0 / 3 |  |  | *No reason documented* |
+| [`form-associated/form-associated-callback-order-move.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-order-move.html) | Fail | 0 / 3 |  | BUG | `moveBefore()` on a form-associated custom element calls `formAssociatedCallback` before `connectedMoveCallback` |
 | [`form-associated/form-associated-callback-order.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback-order.html) | Pass | 6 / 6 | CS |  |  |
 | [`form-associated/form-associated-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-associated-callback.html) | Pass | 5 / 5 | CFS |  |  |
 | [`form-associated/form-disabled-callback.html`](https://wpt.fyi/results/custom-elements/form-associated/form-disabled-callback.html) | Pass | 10 / 10 | CFS |  |  |
@@ -205,7 +205,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`registries/global-registry-access-timing.window.js`](https://wpt.fyi/results/custom-elements/registries/global-registry-access-timing.window.js) | Pass | 16 / 16 | F |  |  |
 | [`registries/global.window.js`](https://wpt.fyi/results/custom-elements/registries/global.window.js) | Pass | 5 / 5 | CFS |  |  |
 | [`registries/initial-about-blank.window.js`](https://wpt.fyi/results/custom-elements/registries/initial-about-blank.window.js) | Pass | 4 / 4 | S |  |  |
-| [`registries/parser-scoped-registry-will-execute-script.html`](https://wpt.fyi/results/custom-elements/registries/parser-scoped-registry-will-execute-script.html) | Error | 3 / 3 |  |  | *No reason documented* |
+| [`registries/parser-scoped-registry-will-execute-script.html`](https://wpt.fyi/results/custom-elements/registries/parser-scoped-registry-will-execute-script.html) | Error | 3 / 3 |  | BUG | the constructor of a custom element of a scoped registry, run by the parser of the frame: the test fails with an `InvalidStateError` ("The document of the callback is not fully active") |
 | [`registries/per-document.html`](https://wpt.fyi/results/custom-elements/registries/per-document.html) | Pass | 4 / 4 | S |  |  |
 | [`registries/pseudo-class-defined.window.js`](https://wpt.fyi/results/custom-elements/registries/pseudo-class-defined.window.js) | Pass | 3 / 3 | CFS |  |  |
 | [`registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml) | Pass | 4 / 4 | CFS |  |  |
@@ -256,7 +256,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Pass | 7 / 7 | F |  |  |
 | [`element-internals-behaviors.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-behaviors.tentative.html) | Fail | 1 / 18 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-behavior-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-behavior-accessibility.tentative.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
-| [`form-associated/ElementInternals-submit-behavior-default-invalidation.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior-default-invalidation.tentative.html) | Error | 0 / 3 |  |  | *No reason documented* |
+| [`form-associated/ElementInternals-submit-behavior-default-invalidation.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior-default-invalidation.tentative.html) | Error | 0 / 3 |  | NOT IMPLEMENTED | the tentative `HTMLSubmitButtonBehavior` interface of the form-associated custom elements |
 | [`form-associated/ElementInternals-submit-behavior-dialog.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-submit-behavior.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior.tentative.html) | Error | 0 / 1 | C | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`reactions/AriaMixin-string-attributes.tentative.html`](https://wpt.fyi/results/custom-elements/reactions/AriaMixin-string-attributes.tentative.html) | Pass | 8 / 8 | CFS |  |  |

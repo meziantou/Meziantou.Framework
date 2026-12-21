@@ -23,6 +23,9 @@ internal sealed class WptStash
     /// <summary>Whether the stash has a value for the key (a handler that takes a value and puts it back under the lock of the stash).</summary>
     public bool Contains(string key) => _values.ContainsKey(key);
 
+    /// <summary>Whether the stash has a value for the key and the path (see <see cref="Contains(string)"/>).</summary>
+    public bool Contains(string key, string path) => Contains(GetKey(key, path));
+
     public object? TakeValue(string key) => _values.TryRemove(key, out var value) ? value : null;
 
     /// <summary><c>stash.take(key, path)</c></summary>

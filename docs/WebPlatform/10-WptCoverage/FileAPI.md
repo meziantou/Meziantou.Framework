@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of FileAPI, and why the test
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **JS ENGINE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -105,7 +105,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`blob/Blob-constructor-large-part.tentative.window.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-large-part.tentative.window.js) | Fail | 0 / 5 |  |  | *No reason documented* |
+| [`blob/Blob-constructor-large-part.tentative.window.js`](https://wpt.fyi/results/FileAPI/blob/Blob-constructor-large-part.tentative.window.js) | Fail | 0 / 5 |  | JS ENGINE | optional subtests (`PRECONDITION_FAILED`): the engine cannot allocate the 2 GiB `ArrayBuffer` and strings that the test uses as the parts of the blobs (its byte arrays and strings are limited to 2^31 - 1 elements), so the `Blob` constructor is not reached |
 
 ## Reftests
 

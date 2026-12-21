@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of css/css-pseudo, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
+- **BUG**: 3 (1 passed by two browsers or more)
 - **TEST BUG**: 8 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -35,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`backdrop-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-pseudo-element-click.html) | Pass | 1 / 1 | C |  |  |
 | [`before-in-display-none-thcrash.html`](https://wpt.fyi/results/css/css-pseudo/before-in-display-none-thcrash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`chrome-486467574.html`](https://wpt.fyi/results/css/css-pseudo/chrome-486467574.html) | Pass | 1 / 1 | CFS |  |  |
-| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Fail | 6 / 8 | C |  | *No reason documented* |
+| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Fail | 6 / 8 | C | BUG | 2 subtests: the `pseudoTarget` of an event is not cleared when the event is dispatched again or when the originating element is removed from its shadow tree |
 | [`file-selector-button-inherit.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-inherit.html) | Pass | 1 / 1 | CFS |  |  |
 | [`first-letter-allowed-properties.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-allowed-properties.html) | Fail | 36 / 45 | none | NOT IMPLEMENTED | the animation properties on `::first-letter` (the browsers apply them, which https://drafts.csswg.org/css-pseudo-4/#first-letter-styling allows): they are not in the properties that apply to the pseudo-element, so they are ignored |
 | [`first-letter-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-animate.html) | Pass | 3 / 3 | S |  |  |
@@ -68,7 +67,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`marker-display-computed.html`](https://wpt.fyi/results/css/css-pseudo/marker-display-computed.html) | Pass | 8 / 8 | C |  |  |
 | [`marker-hit-testing.html`](https://wpt.fyi/results/css/css-pseudo/marker-hit-testing.html) | Pass | 20 / 20 | CF |  |  |
 | [`marker-intrinsic-contribution-001.html`](https://wpt.fyi/results/css/css-pseudo/marker-intrinsic-contribution-001.html) | Pass | 8 / 8 | FS |  |  |
-| [`marker-not-matched-by-other-pseudo-selectors.html`](https://wpt.fyi/results/css/css-pseudo/marker-not-matched-by-other-pseudo-selectors.html) | Fail | 0 / 5 |  |  | *No reason documented* |
+| [`marker-not-matched-by-other-pseudo-selectors.html`](https://wpt.fyi/results/css/css-pseudo/marker-not-matched-by-other-pseudo-selectors.html) | Fail | 0 / 5 |  | BUG | a nested selector whose parent rule has a pseudo-element (`:not(&)`, `:has(> &)`, `:nth-child(n of &)`) that does not match still matches on `::marker` |
 | [`marker-reverted-styles.html`](https://wpt.fyi/results/css/css-pseudo/marker-reverted-styles.html) | Pass | 8 / 8 | CFS |  |  |
 | [`marker-variable-computed-style.html`](https://wpt.fyi/results/css/css-pseudo/marker-variable-computed-style.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/highlight-pseudos.html`](https://wpt.fyi/results/css/css-pseudo/parsing/highlight-pseudos.html) | Pass | 40 / 40 | CS |  |  |

@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of wasm, and why the tests t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (2 passed by two browsers or more)
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
-- *No reason documented*: 18
+- **NOT IMPLEMENTED**: 19 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -86,7 +86,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`core/gc/binary-gc.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/binary-gc.wast.js.html) | Pass | 4 / 4 | CFS |  |  |
 | [`core/gc/br_on_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast.wast.js.html) | Pass | 58 / 58 | FS |  |  |
 | [`core/gc/br_on_cast_fail.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/br_on_cast_fail.wast.js.html) | Pass | 58 / 58 | FS |  |  |
-| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Fail | 30 / 33 | CFS |  | *No reason documented* |
+| [`core/gc/extern.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/extern.wast.js.html) | Fail | 30 / 33 | CFS | BUG | the module at line 62 of the test is rejected ("expected (ref extern), got (ref null extern)"): `extern.convert_any` and `any.convert_extern` do not keep the non-nullability of their operand |
 | [`core/gc/i31.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/i31.wast.js.html) | Pass | 88 / 88 | CFS |  |  |
 | [`core/gc/ref_cast.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_cast.wast.js.html) | Pass | 70 / 70 | CFS |  |  |
 | [`core/gc/ref_eq.wast.js.html`](https://wpt.fyi/results/wasm/core/gc/ref_eq.wast.js.html) | Pass | 99 / 99 | CFS |  |  |
@@ -280,7 +280,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`core/type-rec.wast.js.html`](https://wpt.fyi/results/wasm/core/type-rec.wast.js.html) | Pass | 66 / 66 | CFS |  |  |
 | [`core/type.wast.js.html`](https://wpt.fyi/results/wasm/core/type.wast.js.html) | Pass | 9 / 9 | CFS |  |  |
 | [`core/unreachable.wast.js.html`](https://wpt.fyi/results/wasm/core/unreachable.wast.js.html) | Pass | 86 / 86 | CFS |  |  |
-| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Fail | 246 / 254 | CF |  | *No reason documented* |
+| [`core/unreached-invalid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-invalid.wast.js.html) | Fail | 246 / 254 | CF | BUG | 4 invalid modules (lines 722, 733, 748 and 761 of the test) are accepted by the validation of the unreachable code |
 | [`core/unreached-valid.wast.js.html`](https://wpt.fyi/results/wasm/core/unreached-valid.wast.js.html) | Pass | 22 / 22 | CFS |  |  |
 | [`core/unwind.wast.js.html`](https://wpt.fyi/results/wasm/core/unwind.wast.js.html) | Pass | 54 / 54 | CFS |  |  |
 | [`core/utf8-custom-section-id.wast.js.html`](https://wpt.fyi/results/wasm/core/utf8-custom-section-id.wast.js.html) | Pass | 354 / 354 | CFS |  |  |
@@ -374,8 +374,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`jsapi/custom-descriptors/configure-all.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/custom-descriptors/configure-all.tentative.any.js) | Error | 0 / 2 |  |  | *No reason documented* |
-| [`jsapi/custom-descriptors/prototype.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/custom-descriptors/prototype.tentative.any.js) | Error | 0 / 2 |  |  | *No reason documented* |
+| [`jsapi/custom-descriptors/configure-all.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/custom-descriptors/configure-all.tentative.any.js) | Error | 0 / 2 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types are rejected ("malformed type") |
+| [`jsapi/custom-descriptors/prototype.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/custom-descriptors/prototype.tentative.any.js) | Error | 0 / 2 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types are rejected ("malformed type") |
 | [`jsapi/esm-integration/exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/exports.tentative.any.js) | Pass | 2 / 2 | none |  |  |
 | [`jsapi/esm-integration/global-exports-live-bindings.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports-live-bindings.tentative.any.js) | Pass | 4 / 4 | none |  |  |
 | [`jsapi/esm-integration/global-exports.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/esm-integration/global-exports.tentative.any.js) | Pass | 10 / 10 | none |  |  |
@@ -403,7 +403,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`jsapi/function/table.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/table.tentative.any.js) | Pass | 2 / 2 | none |  |  |
 | [`jsapi/function/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/function/type.tentative.any.js) | Pass | 4 / 4 | none |  |  |
 | [`jsapi/gc/casts.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/casts.tentative.any.js) | Pass | 22 / 22 | none |  |  |
-| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Fail | 34 / 54 | none |  | *No reason documented* |
+| [`jsapi/gc/exported-object.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/exported-object.tentative.any.js) | Fail | 34 / 54 | none | NOT IMPLEMENTED | 10 subtests: `[[Set]]` and `[[Delete]]` on a WebAssembly GC object throw an error, where the tests expect them to return false (ignored in non-strict mode), and the assignment to be made on an object that inherits from it |
 | [`jsapi/gc/i31.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/gc/i31.tentative.any.js) | Pass | 12 / 12 | none |  |  |
 | [`jsapi/global/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/global/type.tentative.any.js) | Pass | 26 / 26 | none |  |  |
 | [`jsapi/memory/constructor-shared.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/memory/constructor-shared.tentative.any.js) | Pass | 6 / 6 | none |  |  |
@@ -417,19 +417,19 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`jsapi/tag/toString.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/toString.tentative.any.js) | Pass | 4 / 4 | none |  |  |
 | [`jsapi/tag/type.tentative.any.js`](https://wpt.fyi/results/wasm/jsapi/tag/type.tentative.any.js) | Pass | 6 / 6 | none |  |  |
 | [`proposals/custom-descriptors/core/binary.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/binary.wast.js.tentative.html) | Pass | 276 / 276 |  |  |  |
-| [`proposals/custom-descriptors/core/custom-descriptors/array_new_exact.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/array_new_exact.wast.js.tentative.html) | Fail | 2 / 5 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/binary-descriptors.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/binary-descriptors.wast.js.tentative.html) | Fail | 8 / 14 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq.wast.js.tentative.html) | Fail | 48 / 157 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq_fail.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq_fail.wast.js.tentative.html) | Fail | 48 / 157 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/descriptors.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/descriptors.wast.js.tentative.html) | Fail | 114 / 129 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/exact-casts.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact-casts.wast.js.tentative.html) | Fail | 2 / 119 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/exact-func-import.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact-func-import.wast.js.tentative.html) | Fail | 23 / 60 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/exact.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact.wast.js.tentative.html) | Fail | 48 / 99 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/ref_cast_desc_eq.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/ref_cast_desc_eq.wast.js.tentative.html) | Fail | 34 / 133 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/ref_get_desc.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/ref_get_desc.wast.js.tentative.html) | Fail | 26 / 66 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/custom-descriptors/struct_new_desc.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/struct_new_desc.wast.js.tentative.html) | Fail | 43 / 84 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/gc/br_on_cast.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/gc/br_on_cast.wast.js.tentative.html) | Fail | 46 / 49 |  |  | *No reason documented* |
-| [`proposals/custom-descriptors/core/gc/br_on_cast_fail.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/gc/br_on_cast_fail.wast.js.tentative.html) | Fail | 46 / 49 |  |  | *No reason documented* |
+| [`proposals/custom-descriptors/core/custom-descriptors/array_new_exact.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/array_new_exact.wast.js.tentative.html) | Fail | 2 / 5 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/binary-descriptors.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/binary-descriptors.wast.js.tentative.html) | Fail | 8 / 14 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq.wast.js.tentative.html) | Fail | 48 / 157 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq_fail.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/br_on_cast_desc_eq_fail.wast.js.tentative.html) | Fail | 48 / 157 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/descriptors.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/descriptors.wast.js.tentative.html) | Fail | 114 / 129 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/exact-casts.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact-casts.wast.js.tentative.html) | Fail | 2 / 119 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/exact-func-import.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact-func-import.wast.js.tentative.html) | Fail | 23 / 60 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/exact.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/exact.wast.js.tentative.html) | Fail | 48 / 99 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/ref_cast_desc_eq.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/ref_cast_desc_eq.wast.js.tentative.html) | Fail | 34 / 133 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/ref_get_desc.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/ref_get_desc.wast.js.tentative.html) | Fail | 26 / 66 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/custom-descriptors/struct_new_desc.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/custom-descriptors/struct_new_desc.wast.js.tentative.html) | Fail | 43 / 84 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/gc/br_on_cast.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/gc/br_on_cast.wast.js.tentative.html) | Fail | 46 / 49 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
+| [`proposals/custom-descriptors/core/gc/br_on_cast_fail.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/custom-descriptors/core/gc/br_on_cast_fail.wast.js.tentative.html) | Fail | 46 / 49 |  | NOT IMPLEMENTED | the custom descriptors proposal of WebAssembly (https://github.com/WebAssembly/custom-descriptors): the modules that use the new types and instructions are rejected |
 | [`proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html`](https://wpt.fyi/results/wasm/proposals/wide-arithmetic/core/wide-arithmetic.wast.js.tentative.html) | Pass | 123 / 123 | FS |  |  |
 | [`serialization/memory/clone-error.tentative.https.any.js`](https://wpt.fyi/results/wasm/serialization/memory/clone-error.tentative.https.any.js) | Pass | 16 / 16 | CFS |  |  |
 | [`serialization/memory/messageport-via-sharedworker-success.tentative.https.html`](https://wpt.fyi/results/wasm/serialization/memory/messageport-via-sharedworker-success.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |

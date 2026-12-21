@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
+- **BUG**: 6 (1 passed by two browsers or more)
 - **TEST BUG**: 4 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -342,10 +341,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/clip-path-fixed-nested.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fixed-nested.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-fixed-scroll.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fixed-scroll.html) | Pass | 1 / 1 | CFS |  |  |
 | [`clip-path/clip-path-foreignobject-non-zero-xy.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-foreignobject-non-zero-xy.html) | Pass | 1 / 1 | CFS |  |  |
-| [`clip-path/clip-path-fractional-position-001.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`clip-path/clip-path-fractional-position-002.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-002.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`clip-path/clip-path-fractional-position-003.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-003.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`clip-path/clip-path-fractional-position-004.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-004.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`clip-path/clip-path-fractional-position-001.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-001.html) | Fail | 0 / 1 |  | BUG | a `clip-path` that covers the whole box is antialiased at the fractional position of the box, where the background of the box is snapped to the pixels: the edges of the background are partly cut off |
+| [`clip-path/clip-path-fractional-position-002.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-002.html) | Fail | 0 / 1 |  | BUG | a `clip-path` that covers the whole box is antialiased at the fractional position of the box, where the background of the box is snapped to the pixels: the edges of the background are partly cut off |
+| [`clip-path/clip-path-fractional-position-003.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-003.html) | Fail | 0 / 1 |  | BUG | a `clip-path` that covers the whole box is antialiased at the fractional position of the box, where the background of the box is snapped to the pixels: the edges of the background are partly cut off |
+| [`clip-path/clip-path-fractional-position-004.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-fractional-position-004.html) | Fail | 0 / 1 |  | BUG | a `clip-path` that covers the whole box is antialiased at the fractional position of the box, where the background of the box is snapped to the pixels: the edges of the background are partly cut off |
 | [`clip-path/clip-path-geometryBox-2.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-geometryBox-2.html) | Pass | 1 / 1 | CS |  |  |
 | [`clip-path/clip-path-halfBorderBox-1a.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1a.html) | Pass | 1 / 1 | none |  |  |
 | [`clip-path/clip-path-halfBorderBox-1b.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1b.html) | Pass | 1 / 1 | none |  |  |

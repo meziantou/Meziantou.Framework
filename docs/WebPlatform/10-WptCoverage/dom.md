@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 8 (2 passed by two browsers or more)
 - **TEST BUG**: 9 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 22 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 10
 
 ## Stable tests
 
@@ -313,7 +313,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/Document-getElementsByTagNameNS.html`](https://wpt.fyi/results/dom/nodes/Document-getElementsByTagNameNS.html) | Pass | 14 / 14 | CFS |  |  |
 | [`nodes/Document-implementation.html`](https://wpt.fyi/results/dom/nodes/Document-implementation.html) | Pass | 2 / 2 | CFS |  |  |
 | [`nodes/Document-importNode.html`](https://wpt.fyi/results/dom/nodes/Document-importNode.html) | Pass | 7 / 7 | CF |  |  |
-| [`nodes/Document-insertion-mutated-in-unload.https.html`](https://wpt.fyi/results/dom/nodes/Document-insertion-mutated-in-unload.https.html) | Fail | 0 / 8 |  |  | *No reason documented* |
+| [`nodes/Document-insertion-mutated-in-unload.https.html`](https://wpt.fyi/results/dom/nodes/Document-insertion-mutated-in-unload.https.html) | Fail | 0 / 8 |  | BUG | the insertion of a node in a document does not check its hierarchy again after the `unload` handlers of an iframe that the insertion removes added another element |
 | [`nodes/DocumentFragment-constructor.html`](https://wpt.fyi/results/dom/nodes/DocumentFragment-constructor.html) | Pass | 2 / 2 | CFS |  |  |
 | [`nodes/DocumentFragment-getElementById.html`](https://wpt.fyi/results/dom/nodes/DocumentFragment-getElementById.html) | Pass | 6 / 6 | CFS |  |  |
 | [`nodes/DocumentFragment-querySelectorAll-after-modification.html`](https://wpt.fyi/results/dom/nodes/DocumentFragment-querySelectorAll-after-modification.html) | Pass | 1 / 1 | CFS |  |  |
@@ -428,7 +428,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/Node-nodeName.html`](https://wpt.fyi/results/dom/nodes/Node-nodeName.html) | Pass | 6 / 6 | CFS |  |  |
 | [`nodes/Node-nodeValue.html`](https://wpt.fyi/results/dom/nodes/Node-nodeValue.html) | Pass | 7 / 7 | CFS |  |  |
 | [`nodes/Node-normalize-2.html`](https://wpt.fyi/results/dom/nodes/Node-normalize-2.html) | Pass | 2 / 2 | CFS |  |  |
-| [`nodes/Node-normalize.html`](https://wpt.fyi/results/dom/nodes/Node-normalize.html) | Fail | 6 / 8 | CFS |  | *No reason documented* |
+| [`nodes/Node-normalize.html`](https://wpt.fyi/results/dom/nodes/Node-normalize.html) | Fail | 6 / 8 | CFS | BUG | `normalize()` replaces the data of a text node even when the text nodes after it are empty: there is a `characterData` mutation record more than expected |
 | [`nodes/Node-parentElement.html`](https://wpt.fyi/results/dom/nodes/Node-parentElement.html) | Pass | 12 / 12 | CFS |  |  |
 | [`nodes/Node-parentNode.html`](https://wpt.fyi/results/dom/nodes/Node-parentNode.html) | Pass | 5 / 5 | CFS |  |  |
 | [`nodes/Node-properties.html`](https://wpt.fyi/results/dom/nodes/Node-properties.html) | Pass | 726 / 726 | CFS |  |  |
@@ -511,8 +511,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/append-on-Document.html`](https://wpt.fyi/results/dom/nodes/append-on-Document.html) | Pass | 5 / 5 | CFS |  |  |
 | [`nodes/attach-shadow-realm-after-adoption.html`](https://wpt.fyi/results/dom/nodes/attach-shadow-realm-after-adoption.html) | Pass | 5 / 5 | FS |  |  |
 | [`nodes/attr-identity-preserved-across-gc.html`](https://wpt.fyi/results/dom/nodes/attr-identity-preserved-across-gc.html) | Pass | 3 / 3 |  |  |  |
-| [`nodes/attr-realm-preserved-across-adoption-cases.html`](https://wpt.fyi/results/dom/nodes/attr-realm-preserved-across-adoption-cases.html) | Fail | 1 / 12 |  |  | *No reason documented* |
-| [`nodes/attr-realm-preserved-across-adoption.html`](https://wpt.fyi/results/dom/nodes/attr-realm-preserved-across-adoption.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`nodes/attr-realm-preserved-across-adoption-cases.html`](https://wpt.fyi/results/dom/nodes/attr-realm-preserved-across-adoption-cases.html) | Fail | 1 / 12 |  | BUG | the realm of an attribute is the one of the current document of its element: an `Attr` object of an element adopted by another document belongs to the realm of the new document, where the test expects the realm the attribute was created in |
+| [`nodes/attr-realm-preserved-across-adoption.html`](https://wpt.fyi/results/dom/nodes/attr-realm-preserved-across-adoption.html) | Fail | 0 / 1 |  | BUG | the realm of an attribute is the one of the current document of its element: an `Attr` object of an element adopted by another document belongs to the realm of the new document, where the test expects the realm the attribute was created in |
 | [`nodes/attributes-namednodemap-cross-document.window.js`](https://wpt.fyi/results/dom/nodes/attributes-namednodemap-cross-document.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`nodes/attributes-namednodemap.html`](https://wpt.fyi/results/dom/nodes/attributes-namednodemap.html) | Pass | 8 / 8 | CFS |  |  |
 | [`nodes/attributes.html`](https://wpt.fyi/results/dom/nodes/attributes.html) | Pass | 67 / 67 | CFS |  |  |
@@ -599,7 +599,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/moveBefore/focus-preserve.html`](https://wpt.fyi/results/dom/nodes/moveBefore/focus-preserve.html) | Pass | 5 / 5 | CF |  |  |
 | [`nodes/moveBefore/focus-within.html`](https://wpt.fyi/results/dom/nodes/moveBefore/focus-within.html) | Pass | 5 / 5 | CF |  |  |
 | [`nodes/moveBefore/form-associated-custom-element-reset.html`](https://wpt.fyi/results/dom/nodes/moveBefore/form-associated-custom-element-reset.html) | Pass | 4 / 4 | CF |  |  |
-| [`nodes/moveBefore/form-owner-after-move.html`](https://wpt.fyi/results/dom/nodes/moveBefore/form-owner-after-move.html) | Fail | 17 / 28 |  |  | *No reason documented* |
+| [`nodes/moveBefore/form-owner-after-move.html`](https://wpt.fyi/results/dom/nodes/moveBefore/form-owner-after-move.html) | Fail | 17 / 28 |  | BUG | `moveBefore()` does not reset the form owner of an element that the parser associated with a form that is not its ancestor |
 | [`nodes/moveBefore/fullscreen-preserve-ancestor.html`](https://wpt.fyi/results/dom/nodes/moveBefore/fullscreen-preserve-ancestor.html) | Pass | 1 / 1 |  |  |  |
 | [`nodes/moveBefore/fullscreen-preserve-cross-origin-iframe-ancestor.html`](https://wpt.fyi/results/dom/nodes/moveBefore/fullscreen-preserve-cross-origin-iframe-ancestor.html) | Pass | 1 / 1 |  |  |  |
 | [`nodes/moveBefore/fullscreen-preserve-into-display-none.html`](https://wpt.fyi/results/dom/nodes/moveBefore/fullscreen-preserve-into-display-none.html) | Pass | 1 / 1 |  |  |  |
@@ -623,7 +623,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/moveBefore/moveBefore-id-map.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-id-map.html) | Pass | 4 / 4 | CF |  |  |
 | [`nodes/moveBefore/moveBefore-image-map.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-image-map.html) | Pass | 3 / 3 | C |  |  |
 | [`nodes/moveBefore/moveBefore-img-fallback-shadow-detach.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-img-fallback-shadow-detach.html) | Pass | 1 / 1 |  |  |  |
-| [`nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html) | Error | 0 / 5 |  |  | *No reason documented* |
+| [`nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html) | Error | 0 / 5 |  | BUG | `moveBefore()` during the removal of the subtree that contains the new parent (from an event handler of an iframe that is destroyed) throws a `HierarchyRequestError`: the new parent is already disconnected |
 | [`nodes/moveBefore/moveBefore-into-display-none.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-into-display-none.html) | Pass | 1 / 1 | CF |  |  |
 | [`nodes/moveBefore/moveBefore-lang.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-lang.html) | Pass | 1 / 1 | CF |  |  |
 | [`nodes/moveBefore/moveBefore-legend-into-content-visibility-hidden.html`](https://wpt.fyi/results/dom/nodes/moveBefore/moveBefore-legend-into-content-visibility-hidden.html) | Pass | 1 / 1 |  |  |  |
@@ -719,7 +719,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ranges/Range-mutations-deleteData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-deleteData.html) | Pass | 564 / 564 | CFS |  |  |
 | [`ranges/Range-mutations-insertBefore.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-insertBefore.html) | Pass | 76 / 76 | CFS |  |  |
 | [`ranges/Range-mutations-insertData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-insertData.html) | Pass | 382 / 382 | CFS |  |  |
-| [`ranges/Range-mutations-normalize.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-normalize.html) | Fail | 5 / 6 | CFS |  | *No reason documented* |
+| [`ranges/Range-mutations-normalize.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-normalize.html) | Fail | 5 / 6 | CFS | BUG | 1 subtest: a range in an empty text node that `normalize()` removes is collapsed in the previous text node, where the test expects it in the parent |
 | [`ranges/Range-mutations-removeChild.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-removeChild.html) | Pass | 20 / 20 | CFS |  |  |
 | [`ranges/Range-mutations-replaceChild.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-replaceChild.html) | Pass | 60 / 60 | CFS |  |  |
 | [`ranges/Range-mutations-replaceData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-replaceData.html) | Pass | 1,146 / 1,146 | CFS |  |  |
@@ -777,9 +777,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-flatMap.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-flatMap.any.js) | Pass | 14 / 14 | C |  |  |
 | [`observable/tentative/observable-forEach.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.any.js) | Pass | 12 / 12 | C |  |  |
 | [`observable/tentative/observable-forEach.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.window.js) | Pass | 2 / 2 | C |  |  |
-| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Fail | 4 / 5 | C |  | *No reason documented* |
-| [`observable/tentative/observable-from.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.any.js) | Fail | 92 / 96 | none |  | *No reason documented* |
-| [`observable/tentative/observable-from.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.window.js) | Fail | 1 / 2 |  |  | *No reason documented* |
+| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Fail | 4 / 5 | C | BUG | the abort of an `Observable.from(asyncIterable)` subscription made by a timer runs the abort listeners before the microtasks that the test expects first |
+| [`observable/tentative/observable-from.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.any.js) | Fail | 92 / 96 | none | NOT IMPLEMENTED | the errors of the `return()` method of an iterable given to `Observable.from()` are thrown by `abort()`, where the updated tests expect them to be reported to the global object |
+| [`observable/tentative/observable-from.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.window.js) | Fail | 1 / 2 |  | NOT IMPLEMENTED | the errors of the `return()` method of an iterable given to `Observable.from()` are thrown by `abort()`, where the updated tests expect them to be reported to the global object (or ignored once the document is detached) |
 | [`observable/tentative/observable-inspect.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-inspect.any.js) | Pass | 26 / 26 | C |  |  |
 | [`observable/tentative/observable-last.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-last.any.js) | Pass | 10 / 10 | C |  |  |
 | [`observable/tentative/observable-map.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-map.any.js) | Pass | 12 / 12 | C |  |  |

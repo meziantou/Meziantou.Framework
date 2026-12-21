@@ -19,7 +19,8 @@ description: "The results of the web-platform-tests of container-timing, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 2
+- **BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Tentative tests
 
@@ -30,7 +31,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/containertiming-and-ignore-on-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-and-ignore-on-text-itself.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-attribute-removed.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-attribute-removed.html) | Pass | 2 / 2 | C |  |  |
 | [`tentative/containertiming-body-background-image.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-background-image.html) | Pass | 1 / 1 |  |  |  |
-| [`tentative/containertiming-body-canvas-background-image-ignored.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-canvas-background-image-ignored.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`tentative/containertiming-body-canvas-background-image-ignored.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-canvas-background-image-ignored.html) | Fail | 0 / 1 |  | BUG | the background image of the `body` element that is propagated to the canvas is observed as a paint of the container |
 | [`tentative/containertiming-body-pseudo-background-image.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-pseudo-background-image.html) | Pass | 1 / 1 |  |  |  |
 | [`tentative/containertiming-body-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-body-with-child-img.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-continue-after-pointermove.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-continue-after-pointermove.html) | Pass | 1 / 1 | C |  |  |
@@ -48,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/containertiming-observe-after-paint-without-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-observe-after-paints-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paints-with-buffering.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-observe-no-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-no-paint.html) | Pass | 1 / 1 | C |  |  |
-| [`tentative/containertiming-render-time.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-render-time.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`tentative/containertiming-render-time.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-render-time.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
 | [`tentative/containertiming-root-moved-with-movebefore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved-with-movebefore.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-root-moved.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-and-reinserted.html) | Pass | 2 / 2 | C |  |  |

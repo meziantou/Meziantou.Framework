@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-images, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 3 (1 passed by two browsers or more)
 - **TEST BUG**: 6 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
-- *No reason documented*: 3
 
 ## Stable tests
 
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/image-rendering-computed.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-computed.html) | Pass | 5 / 5 | none |  |  |
 | [`parsing/image-rendering-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-invalid.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/image-rendering-valid.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-valid.html) | Pass | 5 / 5 | none |  |  |
-| [`parsing/image-resolution-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-invalid.html) | Fail | 5 / 6 | CFS |  | *No reason documented* |
+| [`parsing/image-resolution-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-invalid.html) | Fail | 5 / 6 | CFS | BUG | a negative `<resolution>` is accepted in `image-resolution` |
 | [`parsing/image-resolution-valid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-valid.html) | Pass | 11 / 11 | none |  |  |
 | [`parsing/object-fit-computed.html`](https://wpt.fyi/results/css/css-images/parsing/object-fit-computed.html) | Pass | 6 / 6 | none |  |  |
 | [`parsing/object-fit-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/object-fit-invalid.html) | Pass | 5 / 5 | CFS |  |  |
@@ -287,8 +287,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`image-set/image-set-resolution-001.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`image-set/image-set-resolution-002.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`image-set/image-set-resolution-003.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-003.html) | Pass | 1 / 1 | CFS |  |  |
-| [`image-set/image-set-resolution-svg-background-border.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-svg-background-border.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`image-set/image-set-resolution-svg.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-svg.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`image-set/image-set-resolution-svg-background-border.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-svg-background-border.html) | Fail | 0 / 1 |  | BUG | the resolution of `image-set()` changes the natural size of the SVG images (`background-image` and `border-image`), it applies to the raster images only |
+| [`image-set/image-set-resolution-svg.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-resolution-svg.html) | Fail | 0 / 1 |  | BUG | the resolution of `image-set()` changes the natural size of the SVG images (an SVG image chosen at `2x` is twice as small), it applies to the raster images only |
 | [`image-set/image-set-type-first-match-rendering.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-type-first-match-rendering.html) | Pass | 1 / 1 | CFS |  |  |
 | [`image-set/image-set-type-rendering-2.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-type-rendering-2.html) | Pass | 1 / 1 | CFS |  |  |
 | [`image-set/image-set-type-rendering-3.html`](https://wpt.fyi/results/css/css-images/image-set/image-set-type-rendering-3.html) | Pass | 1 / 1 | CFS |  |  |

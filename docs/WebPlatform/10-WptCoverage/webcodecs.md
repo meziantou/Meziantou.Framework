@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of webcodecs, and why the te
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 31 (15 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 32 (15 passed by two browsers or more)
 
 ## Stable tests
 
@@ -82,7 +81,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`videoDecoder-h264-sei.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-h264-sei.https.any.js) | Fail | 0 / 4 | CFS | NOT IMPLEMENTED | the H.264 (AVC) codec: the decoders of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus, FLAC, Vorbis, VP8, AV1 and H.265) have no managed implementation of it |
 | [`videoDecoder-interlaced-h264.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-interlaced-h264.https.any.js) | Fail | 0 / 2 | CFS | NOT IMPLEMENTED | the H.264 (AVC) codec: the decoders of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus, FLAC, Vorbis, VP8, AV1 and H.265) have no managed implementation of it |
 | [`videoDecoder-reconfigure.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-reconfigure.https.any.js) | Fail | 24 / 42 | none | NOT IMPLEMENTED | the decoders of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus, FLAC, Vorbis, VP8, AV1 and H.265) have no managed implementation of H.264 and VP9 (variants: h264_annexb, h264_avc, vp9) |
-| [`videoDecoder-resolution-change.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-resolution-change.https.any.js) | Fail | 2 / 10 |  |  | *No reason documented* |
+| [`videoDecoder-resolution-change.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-resolution-change.https.any.js) | Fail | 2 / 10 |  | NOT IMPLEMENTED | an optional subtest (`PRECONDITION_FAILED`): the encoding of the AV1 videos |
 | [`videoFrame-alpha-discard.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha-discard.any.js) | Pass | 28 / 28 | S |  |  |
 | [`videoFrame-alpha-discard.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha-discard.window.js) | Pass | 8 / 8 | S |  |  |
 | [`videoFrame-alpha.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha.any.js) | Pass | 4 / 4 | CFS |  |  |

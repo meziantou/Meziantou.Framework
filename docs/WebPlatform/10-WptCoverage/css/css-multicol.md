@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 4
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -590,11 +590,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`spanner-in-child-after-parallel-flow-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`spanner-in-child-after-parallel-flow-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`spanner-in-child-after-parallel-flow-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-child-after-parallel-flow-004.html) | Pass | 1 / 1 | CF |  |  |
-| [`spanner-in-inline-filter-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`spanner-in-inline-filter-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-002.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`spanner-in-inline-filter-001.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-001.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the test expects a `column-span: all` box not to span the columns when it is in an inline box with a `filter` (which is the containing block of the fixed positioned descendants): the library lets it span the columns, and the fixed positioned boxes inside it are painted without the filter |
+| [`spanner-in-inline-filter-002.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-002.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the test expects a `column-span: all` box not to span the columns when it is in an inline box with a `filter` (which is the containing block of the fixed positioned descendants): the library lets it span the columns, and the fixed positioned boxes inside it are painted without the filter |
 | [`spanner-in-inline-filter-003.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-003.html) | Pass | 1 / 1 |  |  |  |
-| [`spanner-in-inline-filter-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-004.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`spanner-in-inline-filter-005.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-005.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`spanner-in-inline-filter-004.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-004.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the test expects a `column-span: all` box not to span the columns when it is in an inline box with a `filter` (which is the containing block of the fixed positioned descendants): the library lets it span the columns, and the fixed positioned boxes inside it are painted without the filter |
+| [`spanner-in-inline-filter-005.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-inline-filter-005.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the test expects a `column-span: all` box not to span the columns when it is in an inline box with a `filter` (which is the containing block of the fixed positioned descendants): the library lets it span the columns, and the fixed positioned boxes inside it are painted without the filter |
 | [`spanner-in-opacity.html`](https://wpt.fyi/results/css/css-multicol/spanner-in-opacity.html) | Pass | 1 / 1 | none |  |  |
 | [`subpixel-column-rule-width.tentative.html`](https://wpt.fyi/results/css/css-multicol/subpixel-column-rule-width.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`table/multicol-table-cell-001.xht`](https://wpt.fyi/results/css/css-multicol/table/multicol-table-cell-001.xht) | Pass | 1 / 1 | CS |  |  |

@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of touch-events, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
-- *No reason documented*: 3
+- **BUG**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -37,17 +37,17 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`single-touch-vertical-rl.html`](https://wpt.fyi/results/touch-events/single-touch-vertical-rl.html) | Pass | 1 / 1 | CF |  |  |
 | [`single-touch.html`](https://wpt.fyi/results/touch-events/single-touch.html) | Pass | 227 / 227 | F |  |  |
 | [`touch-globaleventhandler-interface.html`](https://wpt.fyi/results/touch-events/touch-globaleventhandler-interface.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | the `ontouchstart`, `ontouchend`, `ontouchmove` and `ontouchcancel` event handlers of `GlobalEventHandlers` are not exposed: "expose legacy touch event APIs" is false, as in the desktop browsers (the precondition of the test) |
-| [`touch-retargeting-dom-mutation.html`](https://wpt.fyi/results/touch-events/touch-retargeting-dom-mutation.html) | Fail | 4 / 7 |  |  | *No reason documented* |
+| [`touch-retargeting-dom-mutation.html`](https://wpt.fyi/results/touch-events/touch-retargeting-dom-mutation.html) | Fail | 4 / 7 |  | BUG | 3 subtests: the targets of the touches of a saved `TouchEvent` are not retargeted after its dispatch, so they give access to the nodes of a closed shadow tree |
 | [`touch-touchevent-constructor.html`](https://wpt.fyi/results/touch-events/touch-touchevent-constructor.html) | Pass | 5 / 5 | C |  |  |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`hover-state-after-tap-with-prior-mouse-position.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-after-tap-with-prior-mouse-position.tentative.html) | Fail | 4 / 5 |  |  | *No reason documented* |
+| [`hover-state-after-tap-with-prior-mouse-position.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-after-tap-with-prior-mouse-position.tentative.html) | Fail | 4 / 5 |  | BUG | 1 subtest: a tapped element loses `:hover` when the page is scrolled, the test expects it to be kept |
 | [`hover-state-caused-by-compatibility-mouse-events.tentative.html`](https://wpt.fyi/results/touch-events/hover-state-caused-by-compatibility-mouse-events.tentative.html) | Pass | 14 / 14 | F |  |  |
 | [`mouseevents-after-touchend.tentative.html`](https://wpt.fyi/results/touch-events/mouseevents-after-touchend.tentative.html) | Fail | 6 / 7 | F | NOT IMPLEMENTED | a tap of two fingers: a `touchend` is fired per touch, and the compatibility mouse events and the click of the primary touch are fired; the tentative test expects one `touchend` with both touches and no mouse event (only Gecko passes) |
-| [`touchmove-within-slop.tentative.html`](https://wpt.fyi/results/touch-events/touchmove-within-slop.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`touchmove-within-slop.tentative.html`](https://wpt.fyi/results/touch-events/touchmove-within-slop.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | a `touchmove` event is dispatched for the small movements that the browsers ignore (the touch slop) |
 
 ## Crash tests
 

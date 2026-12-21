@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-conditional, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`container-queries/calc-evaluation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/calc-evaluation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`container-queries/canvas-as-container-005.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-005.html) | Pass | 2 / 2 | CFS |  |  |
 | [`container-queries/canvas-as-container-006.html`](https://wpt.fyi/results/css/css-conditional/container-queries/canvas-as-container-006.html) | Pass | 2 / 2 | CFS |  |  |
-| [`container-queries/collapsed-text-minmax-abspos-relayout.html`](https://wpt.fyi/results/css/css-conditional/container-queries/collapsed-text-minmax-abspos-relayout.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`container-queries/collapsed-text-minmax-abspos-relayout.html`](https://wpt.fyi/results/css/css-conditional/container-queries/collapsed-text-minmax-abspos-relayout.html) | Fail | 0 / 2 |  | BUG | an absolutely positioned box next to a collapsed text is not laid out again after the min-content and max-content passes of its container |
 | [`container-queries/column-spanner-in-container.html`](https://wpt.fyi/results/css/css-conditional/container-queries/column-spanner-in-container.html) | Pass | 3 / 3 | CFS |  |  |
 | [`container-queries/comma-separated-invalidation.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-invalidation.html) | Pass | 3 / 3 | CFS |  |  |
 | [`container-queries/comma-separated-skip-invalid.html`](https://wpt.fyi/results/css/css-conditional/container-queries/comma-separated-skip-invalid.html) | Pass | 2 / 2 | CF |  |  |

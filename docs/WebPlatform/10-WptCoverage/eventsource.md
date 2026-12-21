@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of eventsource, and why the 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 1
+- **BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -80,7 +80,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`format-newlines.any.js`](https://wpt.fyi/results/eventsource/format-newlines.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`format-null-character.any.js`](https://wpt.fyi/results/eventsource/format-null-character.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`format-utf-8.any.js`](https://wpt.fyi/results/eventsource/format-utf-8.any.js) | Pass | 2 / 2 | FS |  |  |
-| [`last-event-id-reset.any.js`](https://wpt.fyi/results/eventsource/last-event-id-reset.any.js) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`last-event-id-reset.any.js`](https://wpt.fyi/results/eventsource/last-event-id-reset.any.js) | Fail | 0 / 2 |  | BUG | an empty `id` field does not clear the `Last-Event-ID` header of the next connections |
 | [`request-accept.any.js`](https://wpt.fyi/results/eventsource/request-accept.any.js) | Pass | 2 / 2 | CFS |  |  |
 | [`request-cache-control.any.js`](https://wpt.fyi/results/eventsource/request-cache-control.any.js) | Pass | 8 / 8 | CFS |  |  |
 | [`request-credentials.window.js`](https://wpt.fyi/results/eventsource/request-credentials.window.js) | Pass | 3 / 3 | CFS |  |  |

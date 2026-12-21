@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of css/filter-effects, and w
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
+- **BUG**: 7 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
-- *No reason documented*: 7
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -54,8 +53,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/color-interpolation-filters-parsing-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/color-interpolation-filters-parsing-invalid.html) | Pass | 3 / 3 | CFS |  |  |
 | [`parsing/color-interpolation-filters-parsing-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/color-interpolation-filters-parsing-valid.html) | Pass | 4 / 4 | CFS |  |  |
 | [`parsing/filter-computed.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-computed.html) | Pass | 128 / 128 | CFS |  |  |
-| [`parsing/filter-function-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-invalid.html) | Fail | 25 / 28 |  |  | *No reason documented* |
-| [`parsing/filter-function-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-valid.html) | Fail | 24 / 27 |  |  | *No reason documented* |
+| [`parsing/filter-function-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-invalid.html) | Fail | 25 / 28 |  | BUG | the `filter()` image function accepts arguments that the test expects to be invalid, such as `filter("image.png", blur(3px))` |
+| [`parsing/filter-function-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-valid.html) | Fail | 24 / 27 |  | BUG | the filters of the `filter()` image function are not serialized in their canonical form (`blur(0)` instead of `blur(0px)`, the color of `drop-shadow()` last) |
 | [`parsing/filter-parsing-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-parsing-invalid.html) | Pass | 91 / 91 | CFS |  |  |
 | [`parsing/filter-parsing-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-parsing-valid.html) | Pass | 144 / 144 | CFS |  |  |
 | [`parsing/flood-color-computed.html`](https://wpt.fyi/results/css/filter-effects/parsing/flood-color-computed.html) | Pass | 8 / 8 | CFS |  |  |
@@ -347,7 +346,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`filter-url-cross-origin-iframe-004.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-004.tentative.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative partial application of an SVG reference filter to an element that contains a cross-origin iframe (https://drafts.csswg.org/filter-effects-1/#clickjacking-attack): the filter applies to the other content of the element and not to the pixels of the iframe; the library drops the whole filter when the element contains cross-origin content (`Painter.Effects.cs:101-105`): the maroon half of the filtered ancestor is not turned green |
 | [`filter-url-cross-origin-iframe-005.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-005.tentative.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative partial application of an SVG reference filter to an element that contains a cross-origin iframe (https://drafts.csswg.org/filter-effects-1/#clickjacking-attack): the filter applies to the other content of the element and not to the pixels of the iframe; the library drops the whole filter when the element contains cross-origin content (`Painter.Effects.cs:101-105`): the filtered maroon box painted after the iframe, over its red half, must be green and on top of the unfiltered iframe; it stays maroon |
 | [`filter-url-cross-origin-iframe-006.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-006.tentative.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the tentative partial application of an SVG reference filter to an element that contains a cross-origin iframe (https://drafts.csswg.org/filter-effects-1/#clickjacking-attack): the filter applies to the other content of the element and not to the pixels of the iframe; the library drops the whole filter when the element contains cross-origin content (`Painter.Effects.cs:101-105`): with the filter on the root element, the maroon half of the page is not turned green |
-| [`filter-url-cross-origin-iframe-007.tentative.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-007.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`filter-url-cross-origin-iframe-007.tentative.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-007.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative partial application of an SVG reference filter to an element that contains a cross-origin iframe (https://drafts.csswg.org/filter-effects-1/#clickjacking-attack): the filter applies to the other content of the element and not to the pixels of the iframe; the library drops the whole filter when the element contains cross-origin content (`Painter.Effects.cs:101-105`), which also looks into the nested documents (`Painter.Effects.cs:191`): the filter on a same-origin iframe that contains a cross-site iframe must still apply to the maroon background of the same-origin document; it stays maroon |
 | [`filter-url-cross-origin-iframe-008.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-008.tentative.sub.html) | Pass | 1 / 1 | C |  |  |
 | [`filter-url-cross-origin-iframe-009.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-009.tentative.sub.html) | Pass | 1 / 1 | C |  |  |
 | [`filter-url-cross-origin-iframe-010.tentative.sub.html`](https://wpt.fyi/results/css/filter-effects/filter-url-cross-origin-iframe-010.tentative.sub.html) | Pass | 1 / 1 | C |  |  |
@@ -388,11 +387,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`lighting-region.html`](https://wpt.fyi/results/css/filter-effects/lighting-region.html) | Pass | 1 / 1 | CFS |  |  |
 | [`limiting-cone-angle.html`](https://wpt.fyi/results/css/filter-effects/limiting-cone-angle.html) | Pass | 1 / 1 | CFS |  |  |
 | [`morphology-mirrored.html`](https://wpt.fyi/results/css/filter-effects/morphology-mirrored.html) | Pass | 1 / 1 | CFS |  |  |
-| [`reference-filter-geometry-001.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`reference-filter-geometry-002.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-002.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`reference-filter-geometry-001.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-001.html) | Fail | 0 / 1 |  | BUG | the region of an SVG filter is not computed from the border box of the target element (or, for an inline box, from the union of its fragments), as the tests expect (https://github.com/w3c/csswg-drafts/issues/13964) |
+| [`reference-filter-geometry-002.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-002.html) | Fail | 0 / 1 |  | BUG | the region of an SVG filter is not computed from the border box of the target element (or, for an inline box, from the union of its fragments), as the tests expect (https://github.com/w3c/csswg-drafts/issues/13964) |
 | [`reference-filter-geometry-003.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-003.html) | Pass | 1 / 1 |  |  |  |
-| [`reference-filter-geometry-004.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-004.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`reference-filter-geometry-005.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-005.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`reference-filter-geometry-004.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-004.html) | Fail | 0 / 1 |  | BUG | the region of an SVG filter is not computed from the border box of the target element (or, for an inline box, from the union of its fragments), as the tests expect (https://github.com/w3c/csswg-drafts/issues/13964) |
+| [`reference-filter-geometry-005.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-005.html) | Fail | 0 / 1 |  | BUG | the region of an SVG filter is not computed from the border box of the target element (or, for an inline box, from the union of its fragments), as the tests expect (https://github.com/w3c/csswg-drafts/issues/13964) |
 | [`reference-filter-geometry-006.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-006.html) | Pass | 1 / 1 |  |  |  |
 | [`reference-filter-geometry-007.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-007.html) | Pass | 1 / 1 |  |  |  |
 | [`reference-filter-geometry-008.html`](https://wpt.fyi/results/css/filter-effects/reference-filter-geometry-008.html) | Pass | 1 / 1 |  |  |  |

@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-inline, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -299,7 +299,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-box-trim/text-box-trim-multicol-014.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-multicol-014.html) | Fail | 0 / 1 | F | TEST BUG | the trimming matches (only the first and the last `column-span: all` boxes are adjacent to the edges of the container: the columns between the spanners are not trimmed), but the 5 lines of the block between two spanners are balanced as 3 and 2 lines in two columns where the reference, which has one block per line, has 2, 2 and 1: the default `orphans: 2` and `widows: 2` forbid a column with the single last line of the block (css-break-3 #widows-orphans); only Firefox passes |
 | [`text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-on-button.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-on-button.html) | Pass | 1 / 1 | CFS |  |  |
-| [`text-box-trim/text-box-trim-on-input.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-on-input.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`text-box-trim/text-box-trim-on-input.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-on-input.html) | Fail | 0 / 1 |  | BUG | `text-box-trim` does not apply to the text of an `input` element |
 | [`text-box-trim/text-box-trim-pseudo-before-after-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-pseudo-before-after-002.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-box-trim/text-box-trim-ruby-end-001.html`](https://wpt.fyi/results/css/css-inline/text-box-trim/text-box-trim-ruby-end-001.html) | Pass | 1 / 1 | CFS |  |  |

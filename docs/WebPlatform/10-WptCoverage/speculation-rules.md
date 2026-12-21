@@ -9,21 +9,21 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 617 | 655 | 1 | 94% |
+| [Stable](#stable-tests) | 618 | 655 | 1 | 94% |
 | [Tentative](#tentative-tests) | 56 | 99 | 0 | 57% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **673** | **754** | **1** | **89%** |
+| **All** | **674** | **754** | **1** | **89%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -57,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prefetch/multiple-url.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/multiple-url.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`prefetch/mutate-rules.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/mutate-rules.https.html) | Pass | 3 / 3 | CFS |  |  |
 | [`prefetch/navigation-timing-delivery-type.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/navigation-timing-delivery-type.https.html) | Pass | 4 / 4 | CFS |  |  |
-| [`prefetch/navigation-timing-requestStart-responseStart.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html) | Fail | 3 / 4 | CFS |  | *No reason documented* |
+| [`prefetch/navigation-timing-requestStart-responseStart.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html) | Fail | 3 / 4 | CFS | BUG | the `requestStart` and `responseStart` of the navigation timing entry of a prefetched page are not equal |
 | [`prefetch/navigation-timing-sizes.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/navigation-timing-sizes.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`prefetch/no-http-cache-interference-inflight.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/no-http-cache-interference-inflight.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`prefetch/no-http-cache-interference-slow-error.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/no-http-cache-interference-slow-error.https.html) | Pass | 1 / 1 | CFS |  |  |
@@ -108,7 +108,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/csp-script-src-unsafe-inline.https.html`](https://wpt.fyi/results/speculation-rules/prerender/csp-script-src-unsafe-inline.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/fetch-blob.https.html`](https://wpt.fyi/results/speculation-rules/prerender/fetch-blob.https.html) | Pass | 2 / 2 | C |  |  |
 | [`prerender/fetch-intercepted-by-service-worker.https.html`](https://wpt.fyi/results/speculation-rules/prerender/fetch-intercepted-by-service-worker.https.html) | Pass | 1 / 1 | C |  |  |
-| [`prerender/headers-redirect.https.html`](https://wpt.fyi/results/speculation-rules/prerender/headers-redirect.https.html) | Timeout | 0 / 1 |  |  | *No reason documented* |
+| [`prerender/headers-redirect.https.html`](https://wpt.fyi/results/speculation-rules/prerender/headers-redirect.https.html) | Pass | 1 / 1 |  |  |  |
 | [`prerender/headers.https.html`](https://wpt.fyi/results/speculation-rules/prerender/headers.https.html) | Pass | 2 / 2 | C |  |  |
 | [`prerender/iframe-added-post-activation.https.html`](https://wpt.fyi/results/speculation-rules/prerender/iframe-added-post-activation.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/indexeddb.https.html`](https://wpt.fyi/results/speculation-rules/prerender/indexeddb.https.html) | Pass | 1 / 1 | C |  |  |

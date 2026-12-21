@@ -20,9 +20,8 @@ description: "The results of the web-platform-tests of css/css-ruby, and why the
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 8 (1 passed by two browsers or more)
 - **TEST RUNNER**: 5 (2 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -144,7 +143,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ruby-line-break-suppression-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-003.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-line-break-suppression-004.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-line-break-suppression-005.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-005.html) | Pass | 1 / 1 | CFS |  |  |
-| [`ruby-line-break-suppression-006.tentative.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-006.tentative.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`ruby-line-break-suppression-006.tentative.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-break-suppression-006.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the `br` and `wbr` elements whose line break is suppressed between the ruby boxes are not treated like white space |
 | [`ruby-line-breaking-001.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-001.html) | Pass | 1 / 1 | F |  |  |
 | [`ruby-line-breaking-002.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ruby-line-breaking-003.html`](https://wpt.fyi/results/css/css-ruby/ruby-line-breaking-003.html) | Pass | 1 / 1 | CF |  |  |

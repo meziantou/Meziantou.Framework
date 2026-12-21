@@ -19,11 +19,11 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 28 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 4 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -395,7 +395,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`history/the-history-interface/combination_history_006.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/combination_history_006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`history/the-history-interface/combination_history_007.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/combination_history_007.html) | Pass | 1 / 1 | CFS |  |  |
 | [`history/the-history-interface/history-associated-with-document.window.js`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history-associated-with-document.window.js) | Pass | 4 / 4 | none |  |  |
-| [`history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html) | Fail | 2 / 3 |  |  | *No reason documented* |
+| [`history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html) | Fail | 2 / 3 |  | BUG | 1 subtest: in a popup opened with a URL that has a user name and a password, `pushState()` rejects the same URL with another query (`SecurityError`), as if the document URL had no credentials |
 | [`history/the-history-interface/history-state-after-bfcache.window.js`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history-state-after-bfcache.window.js) | Pass | 1 / 1 | CF |  |  |
 | [`history/the-history-interface/history-state-after-fragment-navigation.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html) | Pass | 1 / 1 |  |  |  |
 | [`history/the-history-interface/history_back.html`](https://wpt.fyi/results/html/browsers/history/the-history-interface/history_back.html) | Pass | 1 / 1 | CFS |  |  |
@@ -812,7 +812,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/history-traversal/iframe-history-restore-on-container-traversal.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/iframe-history-restore-on-container-traversal.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-string.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-string.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-undefined.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-undefined.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html) | Fail | 2 / 3 |  |  | *No reason documented* |
+| [`browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/navigating-across-documents/reload-vs-form-submission-timing.tentative.html) | Fail | 2 / 3 |  | BUG | 1 subtest: a form submitted after `location.reload()` does not replace the reload |
 | [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html) | Pass | 3 / 3 | CS |  |  |
 | [`browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html) | Pass | 1 / 1 | CS |  |  |
 | [`origin/api/file-scheme-origin.tentative.any.js`](https://wpt.fyi/results/html/browsers/origin/api/file-scheme-origin.tentative.any.js) | Pass | 2 / 2 | none |  |  |

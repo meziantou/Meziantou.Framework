@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of forced-colors-mode, and w
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 4
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -42,14 +41,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode-54.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-54.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-60.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-60.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-61.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-61.html) | Pass | 1 / 1 | CFS |  |  |
-| [`forced-colors-mode-background-pairing-animation.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing-animation.html) | Fail | 0 / 2 |  |  | *No reason documented* |
-| [`forced-colors-mode-background-pairing-dynamic.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing-dynamic.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`forced-colors-mode-background-pairing-animation.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing-animation.html) | Fail | 0 / 2 |  | NOT IMPLEMENTED | the pairing of the system colors in forced colors mode (https://drafts.csswg.org/css-color-4/#system-color-pairings): the forced background is always `Canvas`, not the color paired with the system color of the text |
+| [`forced-colors-mode-background-pairing-dynamic.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing-dynamic.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the pairing of the system colors in forced colors mode (https://drafts.csswg.org/css-color-4/#system-color-pairings): the forced background is always `Canvas`, not the color paired with the system color of the text |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`forced-colors-mode-interest-button.tentative.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-interest-button.tentative.html) | Fail | 0 / 3 |  |  | *No reason documented* |
+| [`forced-colors-mode-interest-button.tentative.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-interest-button.tentative.html) | Fail | 0 / 3 |  | NOT IMPLEMENTED | the tentative `::interest-button` pseudo-element |
 
 ## Reftests
 
@@ -104,4 +103,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode-57.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-57.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-58.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-58.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forced-colors-mode-59.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-59.html) | Pass | 1 / 1 | CF |  |  |
-| [`forced-colors-mode-background-pairing.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`forced-colors-mode-background-pairing.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-background-pairing.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the pairing of the system colors in forced colors mode (https://drafts.csswg.org/css-color-4/#system-color-pairings): the forced background is always `Canvas`, not the color paired with the system color of the text |

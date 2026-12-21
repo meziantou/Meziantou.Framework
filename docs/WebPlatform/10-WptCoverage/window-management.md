@@ -19,15 +19,14 @@ description: "The results of the web-platform-tests of window-management, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`additional-windowing-controls.tentative.https.html`](https://wpt.fyi/results/window-management/additional-windowing-controls.tentative.https.html) | Pass | 5 / 5 | C |  |  |
-| [`always-on-top-iframe-and-navigation.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top-iframe-and-navigation.tentative.https.window.js) | Fail | 0 / 3 |  |  | *No reason documented* |
+| [`always-on-top-iframe-and-navigation.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top-iframe-and-navigation.tentative.https.window.js) | Fail | 0 / 3 |  | NOT IMPLEMENTED | the tentative always-on-top popups (the `alwaysOnTopPopup` attribute) |
 | [`always-on-top.tentative.https.window.js`](https://wpt.fyi/results/window-management/always-on-top.tentative.https.window.js) | Fail | 0 / 11 | none | NOT IMPLEMENTED | the tentative always-on-top popups: `window.alwaysOnTopPopup`, the `alwaysOnTop` feature of `window.open()` (granted with the `window-management` permission and permissions policy), and the restrictions of `moveTo()`, `moveBy()`, `resizeTo()` and `resizeBy()` on such a popup |
 | [`multi-screen-fullscreen-companion.tentative.https.html`](https://wpt.fyi/results/window-management/multi-screen-fullscreen-companion.tentative.https.html) | Pass | 3 / 3 | none |  |  |
 | [`multi-screen-fullscreen-enter.tentative.https.html`](https://wpt.fyi/results/window-management/multi-screen-fullscreen-enter.tentative.https.html) | Pass | 3 / 3 | C |  |  |

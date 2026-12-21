@@ -30,6 +30,35 @@ internal static partial class WptPythonHandlers
             response.Content = "<!DOCTYPE html>\n<script>\ntop.postMessage(" + JsonSerializer.Serialize(message) + ", \"*\");\n</script>\n" + (requiredPolicy ?? "None") + "\n";
         },
 
+        // webmcp/tool-source/resources/controlled-redirect.py: a redirect that waits for the request that releases it (up to 30 seconds)
+        ["/webmcp/tool-source/resources/controlled-redirect.py"] = (request, response, stash) =>
+        {
+            var key = RequiredParameter(request, "key");
+            if (request.Get("action") == "release")
+            {
+                stash.Put(key, "True", request.Path);
+                response.Content = "released";
+                return;
+            }
+
+            if (stash.TakeValue(key, request.Path) is null)
+            {
+                if (request.PollingElapsed < TimeSpan.FromSeconds(30))
+                {
+                    response.RetryAfter = TimeSpan.FromMilliseconds(10);
+                    return;
+                }
+
+                response.Status = 504;
+                response.Content = "The test did not release this redirect";
+                return;
+            }
+
+            response.Status = 302;
+            response.Set("Cache-Control", "no-store");
+            response.Set("Location", RequiredParameter(request, "location"));
+        },
+
         // beacon.py: counts the requests of a token in the stash; a query returns the count in the Count header
         ["/page-lifecycle/resources/beacon.py"] = (request, response, stash) =>
         {

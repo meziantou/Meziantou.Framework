@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of html/cross-origin-embedde
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -62,8 +62,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`credentialless/video.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/video.https.window.js) | Pass | 6 / 6 | CF |  |  |
 | [`credentialless/websocket.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/credentialless/websocket.https.window.js) | Pass | 3 / 3 | CFS |  |  |
 | [`cross-origin-iframe-navigates-to-own-blob.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-iframe-navigates-to-own-blob.https.html) | Pass | 1 / 1 | CF |  |  |
-| [`cross-origin-isolated-detached-iframe-first-use.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe-first-use.https.html) | Fail | 3 / 5 |  |  | *No reason documented* |
-| [`cross-origin-isolated-detached-iframe.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe.https.html) | Fail | 1 / 4 |  |  | *No reason documented* |
+| [`cross-origin-isolated-detached-iframe-first-use.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe-first-use.https.html) | Fail | 3 / 5 |  | BUG | `crossOriginIsolated` is false in the window of an iframe that is removed, the test expects the value of its agent cluster to be kept |
+| [`cross-origin-isolated-detached-iframe.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe.https.html) | Fail | 1 / 4 |  | BUG | `crossOriginIsolated` is false in the window of an iframe that is removed or navigated away from, the test expects the value of its agent cluster to be kept |
 | [`cross-origin-isolated-no-violation-report.https.html`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-no-violation-report.https.html) | Pass | 1 / 1 |  |  |  |
 | [`cross-origin-isolated-permission-iframe.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-iframe.https.window.js) | Pass | 8 / 8 | C |  |  |
 | [`cross-origin-isolated-permission-worker.https.window.js`](https://wpt.fyi/results/html/cross-origin-embedder-policy/cross-origin-isolated-permission-worker.https.window.js) | Pass | 15 / 15 | none |  |  |

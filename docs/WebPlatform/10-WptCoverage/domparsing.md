@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of domparsing, and why the t
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -130,7 +129,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`frameless-document-svg-script-already-started.tentative.html`](https://wpt.fyi/results/domparsing/frameless-document-svg-script-already-started.tentative.html) | Fail | 22 / 66 |  |  | *No reason documented* |
+| [`frameless-document-svg-script-already-started.tentative.html`](https://wpt.fyi/results/domparsing/frameless-document-svg-script-already-started.tentative.html) | Fail | 22 / 66 |  | NOT IMPLEMENTED | the SVG `script` elements parsed in a document without a browsing context are not marked as "already started": they run once they are imported or cloned into a document that has one |
 | [`stream-html-with-trusted-types-adopt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-adopt.tentative.html) | Pass | 24 / 24 | C |  |  |
 | [`stream-html-with-trusted-types-from-non-tt.tentative.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-from-non-tt.tentative.html) | Pass | 12 / 12 | C |  |  |
 

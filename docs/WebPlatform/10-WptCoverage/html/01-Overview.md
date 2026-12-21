@@ -21,15 +21,14 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (1 passed by two browsers or more)
+- **BUG**: 29 (2 passed by two browsers or more)
 - **TEST BUG**: 118 (4 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 474 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 507 (3 passed by two browsers or more)
 - **REQUIRES**: 120 (2 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 111
 - **TEST RUNNER**: 9 (3 passed by two browsers or more)
 - **OUT OF SCOPE**: 14 (2 passed by two browsers or more)
-- *No reason documented*: 60
 
 ## Stable tests
 

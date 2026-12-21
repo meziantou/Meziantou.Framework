@@ -892,11 +892,7 @@
     "total": 1
   },
   "speculation-rules/prerender/headers-redirect.https.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Prerender request headers are sent on both hops of a redirect": "TIMEOUT"
-    }
+    "total": 1
   },
   "speculation-rules/prerender/headers.https.html": {
     "total": 2

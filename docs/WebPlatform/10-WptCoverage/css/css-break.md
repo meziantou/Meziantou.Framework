@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of css/css-break, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
+- **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
-- *No reason documented*: 7
+- **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -194,7 +193,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`box-shadow-004.html`](https://wpt.fyi/results/css/css-break/box-shadow-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`box-shadow-005.html`](https://wpt.fyi/results/css/css-break/box-shadow-005.html) | Pass | 1 / 1 | CF |  |  |
 | [`br-clear-all.html`](https://wpt.fyi/results/css/css-break/br-clear-all.html) | Pass | 1 / 1 | CFS |  |  |
-| [`break-after-empty-block-after-margin-001.html`](https://wpt.fyi/results/css/css-break/break-after-empty-block-after-margin-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`break-after-empty-block-after-margin-001.html`](https://wpt.fyi/results/css/css-break/break-after-empty-block-after-margin-001.html) | Fail | 0 / 1 |  | BUG | the margin that collapses through an empty block at the end of a column is not truncated at the forced break after this block: the empty block is moved to the second column, and the content after the break to a third one |
 | [`break-at-end-container-edge-000.html`](https://wpt.fyi/results/css/css-break/break-at-end-container-edge-000.html) | Pass | 1 / 1 | C |  |  |
 | [`break-at-end-container-edge-001.html`](https://wpt.fyi/results/css/css-break/break-at-end-container-edge-001.html) | Pass | 1 / 1 | C |  |  |
 | [`break-at-end-container-edge-002.html`](https://wpt.fyi/results/css/css-break/break-at-end-container-edge-002.html) | Pass | 1 / 1 | C |  |  |
@@ -225,7 +224,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`break-inside-avoid-min-block-size-2.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-min-block-size-2.html) | Pass | 1 / 1 | CF |  |  |
 | [`break-inside-avoid-multicol-001-print.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-multicol-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`break-inside-avoid-multicol-iframe-crash-print.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-multicol-iframe-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
-| [`break-inside-avoid-trailing-empty-block-001.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-trailing-empty-block-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`break-inside-avoid-trailing-empty-block-001.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-trailing-empty-block-001.html) | Fail | 0 / 1 |  | BUG | the margin that collapses through an empty block at the end of a column is not truncated: a `break-inside: avoid` block that fits in the column is moved to the next one |
 | [`break-inside-avoid-trailing-empty-block-002.html`](https://wpt.fyi/results/css/css-break/break-inside-avoid-trailing-empty-block-002.html) | Pass | 1 / 1 |  |  |  |
 | [`break-nested-float-in-table-001-print.html`](https://wpt.fyi/results/css/css-break/break-nested-float-in-table-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`break-overflowed-block-dynamic-001.html`](https://wpt.fyi/results/css/css-break/break-overflowed-block-dynamic-001.html) | Pass | 1 / 1 | CFS |  |  |
@@ -691,7 +690,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-item-resumed-below-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-resumed-below-fragmentainer.html) | Fail | 0 / 1 | C | BUG | the grid avoids the floats, and in the strip its block size (157px) overlaps the 50x40px float, cleared below the 1px float at the top of the second column, which leaves no room beside it: the grid is placed below that float (40px down the second column) instead of beside the 1px float in the first column, as in the browsers (its first fragment is placed in the layout opportunity beside the floats of the strip, not of the first column); the item of the third row is then pushed to a third column, clipped, and the red box stays visible (the reference needs the monolithic block of that item at the start of the fragment of the grid below the float in the second column) |
 | [`grid/grid-item-skipped-fragmentainer.html`](https://wpt.fyi/results/css/css-break/grid/grid-item-skipped-fragmentainer.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/grid-lanes/box-decoration-break-clone-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-001.html) | Pass | 1 / 1 |  |  |  |
-| [`grid/grid-lanes/box-decoration-break-clone-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-002.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`grid/grid-lanes/box-decoration-break-clone-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-002.html) | Fail | 0 / 1 |  | BUG | the space of the cloned block-end border (`box-decoration-break: clone`) is not taken into account at a forced break inside a grid lanes container: the content overflows to a third column |
 | [`grid/grid-lanes/box-decoration-break-clone-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-003.html) | Pass | 1 / 1 |  |  |  |
 | [`grid/grid-lanes/box-decoration-break-clone-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-004.html) | Pass | 1 / 1 |  |  |  |
 | [`grid/grid-lanes/box-decoration-break-clone-005.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/box-decoration-break-clone-005.html) | Pass | 1 / 1 |  |  |  |
@@ -719,8 +718,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/column-early-breaks-020.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-020.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the fragmentation in the stacking axis of a grid lanes container with dense packing (`grid-lanes-pack: dense`): the items are placed as in a container that is not fragmented, then fragmented with the flow of the container, so the dense item is not moved before the spanner to honor its `widows` and `orphans` |
 | [`grid/grid-lanes/column-fragmented-baselines-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/column-fragmented-baselines-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-lanes/column-fragmented-baselines-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-003.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`grid/grid-lanes/column-fragmented-baselines-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-004.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`grid/grid-lanes/column-fragmented-baselines-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-003.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the baselines of a fragment of a grid lanes container are not synthesized from the first item of each track when it has no baseline: the first item with a text gives the baseline |
+| [`grid/grid-lanes/column-fragmented-baselines-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-004.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the last baselines of a fragment of a grid lanes container are not synthesized from the last item of each track when it has no baseline: the last item with a text gives the baseline |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html) | Pass | 1 / 1 | C |  |  |
@@ -878,8 +877,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/row-single-lane-fragmentation-009.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-single-lane-fragmentation-009.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid/grid-lanes/row-single-lane-fragmentation-010.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-single-lane-fragmentation-010.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid/grid-lanes/row-subgrid-fragmentation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-subgrid-fragmentation-001.html) | Pass | 1 / 1 |  |  |  |
-| [`grid/grid-lanes/row-subgrid-fragmentation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-subgrid-fragmentation-002.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`grid/grid-lanes/row-subgrid-fragmentation-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-subgrid-fragmentation-003.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`grid/grid-lanes/row-subgrid-fragmentation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-subgrid-fragmentation-002.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the rows spanned by a fragmented grid lanes subgrid do not grow when the fragmentation of an item expands one of them |
+| [`grid/grid-lanes/row-subgrid-fragmentation-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-subgrid-fragmentation-003.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the rows spanned by a fragmented grid lanes subgrid do not grow when the fragmentation of an item expands one of them, here for a subgrid that does not start at the first row |
 | [`grid/monolithic-overflow-001.tentative.html`](https://wpt.fyi/results/css/css-break/grid/monolithic-overflow-001.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/monolithic-overflow-002.tentative.html`](https://wpt.fyi/results/css/css-break/grid/monolithic-overflow-002.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid/monolithic-overflow-003.tentative.html`](https://wpt.fyi/results/css/css-break/grid/monolithic-overflow-003.tentative.html) | Pass | 1 / 1 | CF |  |  |

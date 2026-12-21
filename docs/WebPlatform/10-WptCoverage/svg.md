@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4 (0 passed by two browsers or more)
+- **BUG**: 6 (1 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 19 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
-- *No reason documented*: 10
 
 ## Stable tests
 
@@ -632,8 +631,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`struct/scripted/svg-getIntersectionList-006.svg`](https://wpt.fyi/results/svg/struct/scripted/svg-getIntersectionList-006.svg) | Pass | 1 / 1 | C |  |  |
 | [`struct/scripted/switch_reentrant_removal.html`](https://wpt.fyi/results/svg/struct/scripted/switch_reentrant_removal.html) | Fail | 0 / 1 | F | TEST BUG | the test requires an `unload` event fired in the document of an iframe while its ancestor is removed by `removeChild()`, after the removal: HTML's destroy a child navigable (run by the removing steps of the iframe) destroys the document without unloading it (https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document-and-its-descendants), and the library fires `unload` before the removal, as Safari does, so `child.parentNode` is still the `switch` in the handler (the harness reports the uncaught assertion as an error). Firefox passes because Gecko fires `unload` synchronously after the iframe has left the tree; Chrome does not fire it during `removeChild()` |
 | [`struct/scripted/use-composedpath-closed-shadow-tree.html`](https://wpt.fyi/results/svg/struct/scripted/use-composedpath-closed-shadow-tree.html) | Pass | 2 / 2 | CFS |  |  |
-| [`struct/scripted/use-event-handler-no-loss-of-events.html`](https://wpt.fyi/results/svg/struct/scripted/use-event-handler-no-loss-of-events.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`struct/scripted/use-event-listener-no-loss-of-events.html`](https://wpt.fyi/results/svg/struct/scripted/use-event-listener-no-loss-of-events.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`struct/scripted/use-event-handler-no-loss-of-events.html`](https://wpt.fyi/results/svg/struct/scripted/use-event-handler-no-loss-of-events.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the event listeners of the element instances of a `use` element: the events are dispatched to the `use` element, the handlers and the listeners of the referenced element do not run |
+| [`struct/scripted/use-event-listener-no-loss-of-events.html`](https://wpt.fyi/results/svg/struct/scripted/use-event-listener-no-loss-of-events.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the event listeners of the element instances of a `use` element: the events are dispatched to the `use` element, the handlers and the listeners of the referenced element do not run |
 | [`struct/scripted/use-external-reload-in-iframe.html`](https://wpt.fyi/results/svg/struct/scripted/use-external-reload-in-iframe.html) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/scripted/use-iframe-onload.html`](https://wpt.fyi/results/svg/struct/scripted/use-iframe-onload.html) | Pass | 1 / 1 | CFS |  |  |
 | [`struct/scripted/use-script-not-executed.html`](https://wpt.fyi/results/svg/struct/scripted/use-script-not-executed.html) | Pass | 6 / 6 | CFS |  |  |
@@ -749,7 +748,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGAnimatedLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedLengthList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLengthList.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedNumber-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-initial-values.html) | Pass | 102 / 102 | CFS |  |  |
-| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Fail | 126 / 129 | CFS |  | *No reason documented* |
+| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Fail | 126 / 129 | CFS | BUG | 3 subtests: a percentage in the `offset` attribute of a `stop` element is not reflected by `SVGStopElement.offset` (0 instead of 0.5) |
 | [`types/scripted/SVGAnimatedNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedNumberList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumberList.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedPreserveAspectRatio.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedPreserveAspectRatio.html) | Pass | 1 / 1 | CFS |  |  |
@@ -1041,7 +1040,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`layout/svg-use-symbol-width-print.html`](https://wpt.fyi/results/svg/layout/svg-use-symbol-width-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`layout/svg-with-percent-dimensions-relayout.html`](https://wpt.fyi/results/svg/layout/svg-with-percent-dimensions-relayout.html) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/reftests/fragment-directive-background.html`](https://wpt.fyi/results/svg/linking/reftests/fragment-directive-background.html) | Pass | 1 / 1 |  |  |  |
-| [`linking/reftests/fragment-directive-img.html`](https://wpt.fyi/results/svg/linking/reftests/fragment-directive-img.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`linking/reftests/fragment-directive-img.html`](https://wpt.fyi/results/svg/linking/reftests/fragment-directive-img.html) | Fail | 0 / 1 |  | BUG | the fragment directive (`:~:`) of the URL of an SVG image is not removed before the fragment is used to find its view |
 | [`linking/reftests/href-a-element-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/href-a-element-attr-change.html) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/reftests/href-feImage-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-feImage-element.html) | Pass | 1 / 1 | CFS |  |  |
 | [`linking/reftests/href-filter-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-filter-element.html) | Pass | 1 / 1 | CS |  |  |
@@ -1464,14 +1463,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`styling/css-linked-parameters/link-parameters-border-image.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-border-image.html) | Pass | 1 / 1 |  |  |  |
 | [`styling/css-linked-parameters/link-parameters-color-value.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-color-value.html) | Pass | 1 / 1 |  |  |  |
 | [`styling/css-linked-parameters/link-parameters-color.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-color.html) | Pass | 1 / 1 |  |  |  |
-| [`styling/css-linked-parameters/link-parameters-content-after-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-after-dynamic.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`styling/css-linked-parameters/link-parameters-content-after.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-after.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`styling/css-linked-parameters/link-parameters-content-before-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-before-dynamic.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`styling/css-linked-parameters/link-parameters-content-before.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-before.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`styling/css-linked-parameters/link-parameters-content-after-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-after-dynamic.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
+| [`styling/css-linked-parameters/link-parameters-content-after.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-after.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
+| [`styling/css-linked-parameters/link-parameters-content-before-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-before-dynamic.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
+| [`styling/css-linked-parameters/link-parameters-content-before.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-before.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
 | [`styling/css-linked-parameters/link-parameters-content-checkmark-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-checkmark-dynamic.html) | Pass | 1 / 1 |  |  |  |
 | [`styling/css-linked-parameters/link-parameters-content-checkmark.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-checkmark.html) | Pass | 1 / 1 |  |  |  |
-| [`styling/css-linked-parameters/link-parameters-content-marker-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-marker-dynamic.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`styling/css-linked-parameters/link-parameters-content-marker.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-marker.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`styling/css-linked-parameters/link-parameters-content-marker-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-marker-dynamic.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
+| [`styling/css-linked-parameters/link-parameters-content-marker.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-marker.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the CSS linked parameters (`link-parameters`) of the images in the `content` of the pseudo-elements |
 | [`styling/css-linked-parameters/link-parameters-content-picker-icon-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-picker-icon-dynamic.html) | Pass | 1 / 1 |  |  |  |
 | [`styling/css-linked-parameters/link-parameters-content-picker-icon.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-picker-icon.html) | Pass | 1 / 1 |  |  |  |
 | [`styling/css-linked-parameters/link-parameters-content-replaced-element-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-content-replaced-element-dynamic.html) | Pass | 1 / 1 |  |  |  |

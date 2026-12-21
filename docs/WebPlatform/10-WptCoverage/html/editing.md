@@ -20,9 +20,8 @@ description: "The results of the web-platform-tests of html/editing, and why the
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 4
 
 ## Stable tests
 
@@ -175,10 +174,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`editing-0/contenteditable/selection-in-contentEditable-at-turning-designMode-on-off.tentative.html`](https://wpt.fyi/results/html/editing/editing-0/contenteditable/selection-in-contentEditable-at-turning-designMode-on-off.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`editing-0/spelling-and-grammar-checking/custom-dictionary/arguments.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/arguments.tentative.https.html) | Fail | 0 / 28 |  |  | *No reason documented* |
-| [`editing-0/spelling-and-grammar-checking/custom-dictionary/frameless-document.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/frameless-document.tentative.https.html) | Fail | 0 / 7 |  |  | *No reason documented* |
-| [`editing-0/spelling-and-grammar-checking/custom-dictionary/idl.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/idl.tentative.https.html) | Fail | 0 / 12 |  |  | *No reason documented* |
-| [`editing-0/spelling-and-grammar-checking/custom-dictionary/ignored-inputs.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/ignored-inputs.tentative.https.html) | Fail | 0 / 30 |  |  | *No reason documented* |
+| [`editing-0/spelling-and-grammar-checking/custom-dictionary/arguments.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/arguments.tentative.https.html) | Fail | 0 / 28 |  | NOT IMPLEMENTED | the tentative custom dictionaries of the spell checkers (`document.spellCheckCustomDictionary`) |
+| [`editing-0/spelling-and-grammar-checking/custom-dictionary/frameless-document.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/frameless-document.tentative.https.html) | Fail | 0 / 7 |  | NOT IMPLEMENTED | the tentative custom dictionaries of the spell checkers (`document.spellCheckCustomDictionary`) |
+| [`editing-0/spelling-and-grammar-checking/custom-dictionary/idl.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/idl.tentative.https.html) | Fail | 0 / 12 |  | NOT IMPLEMENTED | the tentative custom dictionaries of the spell checkers (`document.spellCheckCustomDictionary`) |
+| [`editing-0/spelling-and-grammar-checking/custom-dictionary/ignored-inputs.tentative.https.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/ignored-inputs.tentative.https.html) | Fail | 0 / 30 |  | NOT IMPLEMENTED | the tentative custom dictionaries of the spell checkers (`document.spellCheckCustomDictionary`) |
 | [`editing-0/spelling-and-grammar-checking/custom-dictionary/secure-context.tentative.html`](https://wpt.fyi/results/html/editing/editing-0/spelling-and-grammar-checking/custom-dictionary/secure-context.tentative.html) | Pass | 2 / 2 |  |  |  |
 
 ## Reftests

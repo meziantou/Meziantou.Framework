@@ -73,11 +73,31 @@ public sealed class WptPythonHandlersTests
         Assert.Equal((ThreadCount * RequestCount).ToString(CultureInfo.InvariantCulture), Send(stash, "GET", url + "&check"));
     }
 
-    private static string Send(WptStash stash, string method, string url, string? body = null)
+    /// <summary>The script of the worker waits for the request that releases it.</summary>
+    [Fact]
+    public void ControllableWorkerScript_WaitsForItsRelease()
+    {
+        const string Url = "https://web-platform.test:8443/workers/support/dedicated-worker-in-shared-worker/controllable-script.py";
+        var stash = new WptStash();
+        Assert.Equal("pending", Send(stash, "GET", Url + "?action=poll_requested&reqKey=request"));
+
+        var script = Url + "?reqKey=request&relKey=release&tag=my-tag";
+        Assert.Equal(TimeSpan.FromMilliseconds(25), Handle(stash, "GET", script).RetryAfter);
+        Assert.Equal("requested", Send(stash, "GET", Url + "?action=poll_requested&reqKey=request"));
+
+        Assert.Equal("released", Send(stash, "GET", Url + "?action=release&relKey=release"));
+        var response = Handle(stash, "GET", script);
+        Assert.Null(response.RetryAfter);
+        Assert.Contains("\"my-tag\"", Encoding.UTF8.GetString(response.Body), StringComparison.Ordinal);
+    }
+
+    private static string Send(WptStash stash, string method, string url, string? body = null) => Encoding.UTF8.GetString(Handle(stash, method, url, body).Body);
+
+    private static WptHandlerResponse Handle(WptStash stash, string method, string url, string? body = null)
     {
         var request = new DocumentRequest(url) { Method = method, Body = body is null ? null : Encoding.UTF8.GetBytes(body) };
         var response = WptPythonHandlers.Handle(new WptHandlerRequest(new Url(url), request, []), stash);
         Assert.NotNull(response);
-        return Encoding.UTF8.GetString(response.Body);
+        return response;
     }
 }

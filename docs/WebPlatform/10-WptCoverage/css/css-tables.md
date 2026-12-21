@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-tables, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -161,7 +161,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/caption.html`](https://wpt.fyi/results/css/css-tables/tentative/caption.html) | Pass | 13 / 13 | C |  |  |
 | [`tentative/col-collapse-table-size.html`](https://wpt.fyi/results/css/css-tables/tentative/col-collapse-table-size.html) | Pass | 5 / 5 | CFS |  |  |
 | [`tentative/colgroup-col.html`](https://wpt.fyi/results/css/css-tables/tentative/colgroup-col.html) | Pass | 6 / 6 | CFS |  |  |
-| [`tentative/colspan-redistribution.html`](https://wpt.fyi/results/css/css-tables/tentative/colspan-redistribution.html) | Fail | 31 / 32 | C |  | *No reason documented* |
+| [`tentative/colspan-redistribution.html`](https://wpt.fyi/results/css/css-tables/tentative/colspan-redistribution.html) | Fail | 31 / 32 | C | BUG | 1 subtest (table 31): the distribution of the width of a cell that spans several columns over the columns of a table |
 | [`tentative/column-widths.html`](https://wpt.fyi/results/css/css-tables/tentative/column-widths.html) | Pass | 33 / 33 | CF |  |  |
 | [`tentative/element-sizing.html`](https://wpt.fyi/results/css/css-tables/tentative/element-sizing.html) | Pass | 2 / 2 | CF |  |  |
 | [`tentative/position-sticky-container.html`](https://wpt.fyi/results/css/css-tables/tentative/position-sticky-container.html) | Pass | 3 / 3 | CFS |  |  |
@@ -224,7 +224,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`collapsed-border-large-rowgroup-002.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-large-rowgroup-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`collapsed-border-overflow-001.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-001.html) | Pass | 1 / 1 |  |  |  |
 | [`collapsed-border-overflow-002.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-002.html) | Pass | 1 / 1 |  |  |  |
-| [`collapsed-border-overflow-003.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-003.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`collapsed-border-overflow-003.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-003.html) | Fail | 0 / 1 |  | BUG | the collapsed borders of the cells of a `visibility: collapse` row are not painted, the test expects the part of the border that overflows the collapsed row |
 | [`collapsed-border-overflow-004.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-004.html) | Pass | 1 / 1 |  |  |  |
 | [`collapsed-border-overflow-005.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-005.html) | Pass | 1 / 1 |  |  |  |
 | [`collapsed-border-overflow-006.html`](https://wpt.fyi/results/css/css-tables/collapsed-border-overflow-006.html) | Pass | 1 / 1 |  |  |  |

@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 49 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -123,7 +123,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-timelines/idlharness.window.js`](https://wpt.fyi/results/scroll-animations/scroll-timelines/idlharness.window.js) | Pass | 29 / 29 | CFS |  |  |
 | [`scroll-timelines/pause-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pause-animation.html) | Pass | 7 / 7 | CFS |  |  |
 | [`scroll-timelines/play-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/play-animation.html) | Pass | 16 / 16 | CFS |  |  |
-| [`scroll-timelines/progress-at-end-of-multiple-iterations.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/progress-at-end-of-multiple-iterations.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`scroll-timelines/progress-at-end-of-multiple-iterations.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/progress-at-end-of-multiple-iterations.html) | Fail | 0 / 2 |  | BUG | the current iteration of a scroll-driven animation at the end of its range is one too many (29 instead of 28 with 29 iterations), because of the rounding of the current time |
 | [`scroll-timelines/pseudo-element-scroll-source.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/pseudo-element-scroll-source.html) | Fail | 0 / 4 | none | NOT IMPLEMENTED | a scroll progress timeline whose scroller is a pseudo-element scroll container (`scroll(self x)` and `scroll-timeline` on a `::before` or `::after` with `overflow-x: auto`): the source of a `ScrollTimeline` is an element (`ScrollTimelineSource`), so the timeline reads the scrolling box of the originating element, which is not a scroll container, and stays inactive (`currentTime` is null); the scrolling boxes of the pseudo-elements of the layout (`LayoutEngine.TryGetScrollState(element, pseudoElement)`) are not used by the timelines |
 | [`scroll-timelines/reverse-animation.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/reverse-animation.html) | Pass | 11 / 11 | CFS |  |  |
 | [`scroll-timelines/scroll-animation-inactive-timeline.html`](https://wpt.fyi/results/scroll-animations/scroll-timelines/scroll-animation-inactive-timeline.html) | Pass | 4 / 4 | CFS |  |  |
@@ -283,7 +283,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`animation-trigger/animation-trigger-fill-mode-both.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-both.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of staying at its first keyframe until its trigger is activated (the screenshot shows it a frame after its start, slightly blue instead of green) |
 | [`animation-trigger/animation-trigger-fill-mode-none.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-fill-mode-none.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | animation triggers (`animation-trigger`, `timeline-trigger`, Web Animations 2): the properties are parsed but have no effect, so the animation plays immediately instead of waiting for its trigger (its first keyframe, red and translated, is displayed); only Chrome passes |
-| [`animation-trigger/animation-trigger-finished-rotate-clip.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-finished-rotate-clip.tentative.html) | Timeout | 0 / 1 |  |  | *No reason documented* |
+| [`animation-trigger/animation-trigger-finished-rotate-clip.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-finished-rotate-clip.tentative.html) | Timeout | 0 / 1 |  | BUG | a finished animation with an `animation-trigger` does not reach the state that the test waits for: the `reftest-wait` class is never removed |
 | [`animation-trigger/animation-trigger-important-override.tentative.html`](https://wpt.fyi/results/scroll-animations/animation-trigger/animation-trigger-important-override.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`css/animation-fill-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-fill-outside-range-test.html) | Pass | 1 / 1 | CFS |  |  |
 | [`css/animation-inactive-outside-range-test.html`](https://wpt.fyi/results/scroll-animations/css/animation-inactive-outside-range-test.html) | Pass | 1 / 1 | CFS |  |  |

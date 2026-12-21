@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-highlight-api, an
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -133,7 +133,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`painting/custom-highlight-painting-below-selection.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-selection.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/custom-highlight-painting-below-target-text.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-below-target-text.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/custom-highlight-painting-display-types.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-display-types.html) | Pass | 1 / 1 | CFS |  |  |
-| [`painting/custom-highlight-painting-glyph-overhang-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-glyph-overhang-001.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`painting/custom-highlight-painting-glyph-overhang-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-glyph-overhang-001.html) | Fail | 0 / 1 |  | BUG | the background of a custom highlight is painted over the ink of the previous glyph that overflows into the highlighted range, instead of below all the text |
 | [`painting/custom-highlight-painting-iframe-001.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/custom-highlight-painting-iframe-002.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`painting/custom-highlight-painting-iframe-003.html`](https://wpt.fyi/results/css/css-highlight-api/painting/custom-highlight-painting-iframe-003.html) | Pass | 1 / 1 | CFS |  |  |

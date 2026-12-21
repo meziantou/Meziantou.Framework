@@ -54,6 +54,43 @@ internal static partial class WptPythonHandlers
         [ServiceWorkerResources + "fetch-access-control.py"] = FetchAccessControl,
 
         // A redirect to the Redirect parameter, with the CORS headers of the query
+        [ServiceWorkerResources + "navigation-referrer-server.py"] = NavigationReferrerServer,
+        [ServiceWorkerResources + "static-router-race-network-no-response.py"] = (request, response, stash) =>
+        {
+            // A 404 response or a redirect, delayed by server_slow; the count parameter returns the number of requests of the token
+            var token = RequiredParameter(request, "token");
+            var isCount = request.Has("count");
+            int count;
+            lock (stash)
+            {
+                count = (stash.TakeValue(token, request.Path) is int value ? value : 0) + (isCount ? 0 : 1);
+                stash.Put(token, count, request.Path);
+            }
+
+            response.Add("Cache-Control", "no-store");
+            if (isCount)
+            {
+                response.Add("Content-Type", "text/plain");
+                response.Content = count.ToString(CultureInfo.InvariantCulture);
+                return;
+            }
+
+            if (request.Has("server_slow"))
+            {
+                response.Delay = TimeSpan.FromMilliseconds(200);
+            }
+
+            if (request.Has("redirect"))
+            {
+                response.Status = 302;
+                response.Add("Location", "/common/text-plain.txt");
+                return;
+            }
+
+            response.Status = 404;
+            response.Add("Content-Type", "text/plain");
+            response.Content = "Not found";
+        },
         [ServiceWorkerResources + "redirect.py"] = ServiceWorkerRedirect,
         [ServiceWorkerResources + "scope1/redirect.py"] = ServiceWorkerRedirect,
 
@@ -1051,6 +1088,54 @@ internal static partial class WptPythonHandlers
 
     /// <summary><c>str(random.random())</c></summary>
     private static string PythonRandom() => (System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MaxValue) / (double)int.MaxValue).ToString("R", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// service-workers/service-worker/resources/navigation-referrer-server.py: a page that navigates itself to the click or
+    /// assign parameter, or that reports its Referer header and its <c>document.referrer</c>.
+    /// </summary>
+    private static void NavigationReferrerServer(WptHandlerRequest request, WptHandlerResponse response, WptStash stash)
+    {
+        response.Set("Content-Type", "text/html");
+        foreach (var how in (ReadOnlySpan<string>)["click", "assign"])
+        {
+            if (request.Get(how) is not { } url)
+                continue;
+
+            response.Content = $$"""
+                <!DOCTYPE html>
+                <a id="link" href="{{System.Net.WebUtility.HtmlEncode(DecodeUtf8(url))}}">navigate self</a>
+                <script>
+                  self.addEventListener('load', () => {
+                    if ('{{how}}' === 'assign') {
+                      location.href = link.href;
+                    } else {
+                      link.click();
+                    }
+                  });
+                </script>
+                """;
+            return;
+        }
+
+        response.Content = $$"""
+
+            <script>
+              self.addEventListener('load', evt => {
+                const result = {
+                  referer: {{System.Text.Json.JsonSerializer.Serialize(request.Header("Referer") ?? "not set")}},
+                  documentReferrer: document.referrer,
+                };
+                const channel = new URLSearchParams(location.search).get('channel');
+                if (channel) {
+                  new BroadcastChannel(channel).postMessage(result);
+                  self.close();
+                } else {
+                  (self.opener || self.parent).postMessage(result, '*');
+                }
+              });
+            </script>
+            """;
+    }
 
     /// <summary>A file of the service-workers/service-worker directory (e.g. a file next to the handler).</summary>
     private static byte[] ReadServiceWorkerFile(string path) => ReadWptFile("service-workers/service-worker/" + path);

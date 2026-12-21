@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of css/css-sizing, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (0 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -356,8 +356,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html) | Pass | 1 / 1 | FS |  |  |
 | [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html) | Pass | 1 / 1 | CFS |  |  |
-| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-004.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html) | Fail | 0 / 1 |  | BUG | the bottom margin of the last child collapses through a parent whose height comes from its `aspect-ratio` |
+| [`aspect-ratio/block-aspect-ratio-with-margin-collapsing-004.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-004.html) | Fail | 0 / 1 |  | BUG | the bottom margin of the last child collapses through a parent whose `aspect-ratio` height is raised to the height of its contents |
 | [`aspect-ratio/fieldset-element-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-001.html) | Pass | 1 / 1 | FS |  |  |
 | [`aspect-ratio/fieldset-element-002.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/fieldset-element-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`aspect-ratio/flex-aspect-ratio-001.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/flex-aspect-ratio-001.html) | Pass | 1 / 1 | CFS |  |  |

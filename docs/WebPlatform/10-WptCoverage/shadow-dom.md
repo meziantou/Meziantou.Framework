@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 2 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 53 (0 passed by two browsers or more)
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -78,7 +78,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-post-dispatch-listenerless.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-listenerless.html) | Pass | 3 / 3 | CF |  |  |
 | [`event-post-dispatch-no-listeners.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-no-listeners.html) | Pass | 5 / 5 | CFS |  |  |
 | [`event-post-dispatch.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch.html) | Pass | 16 / 16 | CFS |  |  |
-| [`event-target-during-activation-behavior.html`](https://wpt.fyi/results/shadow-dom/event-target-during-activation-behavior.html) | Fail | 2 / 8 |  |  | *No reason documented* |
+| [`event-target-during-activation-behavior.html`](https://wpt.fyi/results/shadow-dom/event-target-during-activation-behavior.html) | Fail | 2 / 8 |  | BUG | the `target` of a `click` event is not retargeted while the activation behavior of an element of a shadow tree runs, and `DOMActivate` is not dispatched |
 | [`event-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-with-related-target.html) | Pass | 18 / 18 | CFS |  |  |
 | [`execcommand-insertList-in-shadow.html`](https://wpt.fyi/results/shadow-dom/execcommand-insertList-in-shadow.html) | Fail | 0 / 1 | CF | TEST BUG | expects the items of the removed list to be separated by `<br>`, as Chrome and Firefox do; the specification makes each of them a `<div>` (https://w3c.github.io/editing/docs/execCommand/#fix-disallowed-ancestors, the default single-line container name), which `editing/data/insertunorderedlist.js` also expects (`<ul><li>foo<li>[bar]<li>baz</ul>` gives `<div>[bar]</div>`) |
 | [`focus-navigation/delegatesFocus-highlight-sibling.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html) | Pass | 1 / 1 | CFS |  |  |
@@ -202,7 +202,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offsetParent-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetParent-across-shadow-boundaries.html) | Pass | 22 / 22 | CFS |  |  |
 | [`offsetTop-offsetLeft-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetTop-offsetLeft-across-shadow-boundaries.html) | Pass | 3 / 3 | CFS |  |  |
 | [`pointer-event-retargeting-leak.https.html`](https://wpt.fyi/results/shadow-dom/pointer-event-retargeting-leak.https.html) | Pass | 8 / 8 | CF |  |  |
-| [`retarget-cross-document-shadow-root.html`](https://wpt.fyi/results/shadow-dom/retarget-cross-document-shadow-root.html) | Fail | 5 / 6 |  |  | *No reason documented* |
+| [`retarget-cross-document-shadow-root.html`](https://wpt.fyi/results/shadow-dom/retarget-cross-document-shadow-root.html) | Fail | 5 / 6 |  | BUG | 1 subtest: `InputEvent.getTargetRanges()` returns the ranges that are in the shadow root of another document |
 | [`scroll-restore-shadow.html`](https://wpt.fyi/results/shadow-dom/scroll-restore-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-to-the-fragment-in-shadow-tree.html`](https://wpt.fyi/results/shadow-dom/scroll-to-the-fragment-in-shadow-tree.html) | Pass | 10 / 10 | CFS |  |  |
 | [`shadow-root-clonable.html`](https://wpt.fyi/results/shadow-dom/shadow-root-clonable.html) | Pass | 6 / 6 | CFS |  |  |

@@ -19,8 +19,7 @@ description: "The results of the web-platform-tests of css/mediaqueries, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 9 (0 passed by two browsers or more)
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 10 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -30,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`aspect-ratio-serialization.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-serialization.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-custom-media-cssom.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-cssom.html) | Pass | 10 / 10 | none |  |  |
 | [`at-custom-media-parsing.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-parsing.html) | Pass | 14 / 14 | none |  |  |
-| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Fail | 17 / 18 | CF |  | *No reason documented* |
+| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Fail | 17 / 18 | CF | NOT IMPLEMENTED | the `application` value of the `display-mode` media feature |
 | [`dynamic-range.html`](https://wpt.fyi/results/css/mediaqueries/dynamic-range.html) | Pass | 23 / 23 | C |  |  |
 | [`forced-colors.html`](https://wpt.fyi/results/css/mediaqueries/forced-colors.html) | Pass | 16 / 16 | CFS |  |  |
 | [`inverted-colors.html`](https://wpt.fyi/results/css/mediaqueries/inverted-colors.html) | Pass | 15 / 15 | CS |  |  |

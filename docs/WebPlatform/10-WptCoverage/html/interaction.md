@@ -19,10 +19,10 @@ description: "The results of the web-platform-tests of html/interaction, and why
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 7 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 113 (0 passed by two browsers or more)
 - **REQUIRES**: 105 (0 passed by two browsers or more)
   - `user-input`: 105
-- *No reason documented*: 7
 
 ## Stable tests
 
@@ -43,7 +43,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus/focus-selection.html`](https://wpt.fyi/results/html/interaction/focus/focus-selection.html) | Pass | 2 / 2 | CF |  |  |
 | [`focus/processing-model/blur-non-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/blur-non-focusable.html) | Pass | 3 / 3 | CF |  |  |
 | [`focus/processing-model/focus-fixup-rule-one-no-dialogs.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-fixup-rule-one-no-dialogs.html) | Pass | 8 / 8 | FS |  |  |
-| [`focus/processing-model/focusVisible-already-focused.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focusVisible-already-focused.html) | Fail | 0 / 2 |  |  | *No reason documented* |
+| [`focus/processing-model/focusVisible-already-focused.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focusVisible-already-focused.html) | Fail | 0 / 2 |  | BUG | the `focusVisible` option of `focus()` is ignored when the element already has the focus |
 | [`focus/processing-model/focusVisible.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focusVisible.html) | Pass | 5 / 5 | CFS |  |  |
 | [`focus/processing-model/legend-focusable.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend-focusable.html) | Pass | 1 / 1 | CS |  |  |
 | [`focus/processing-model/legend.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/legend.html) | Pass | 1 / 1 | CFS |  |  |
@@ -247,12 +247,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`focus/anchor-element-focus-ring.html`](https://wpt.fyi/results/html/interaction/focus/anchor-element-focus-ring.html) | Pass | 1 / 1 | CFS |  |  |
-| [`focus/processing-model/focus-after-preventScroll-focus-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-after-preventScroll-focus-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`focus/processing-model/focus-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-already-focused-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`focus/processing-model/focus-delegatesFocus-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-already-focused-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`focus/processing-model/focus-delegatesFocus-descendant-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-descendant-focused-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`focus/processing-model/focus-delegatesFocus-scroller-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-scroller-already-focused-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
-| [`focus/processing-model/focus-not-focusable-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-not-focusable-no-scroll.html) | Fail | 0 / 1 |  |  | *No reason documented* |
+| [`focus/processing-model/focus-after-preventScroll-focus-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-after-preventScroll-focus-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
+| [`focus/processing-model/focus-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-already-focused-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
+| [`focus/processing-model/focus-delegatesFocus-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-already-focused-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
+| [`focus/processing-model/focus-delegatesFocus-descendant-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-descendant-focused-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
+| [`focus/processing-model/focus-delegatesFocus-scroller-already-focused-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-delegatesFocus-scroller-already-focused-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
+| [`focus/processing-model/focus-not-focusable-no-scroll.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/focus-not-focusable-no-scroll.html) | Fail | 0 / 1 |  | BUG | `focus()` scrolls to the element when it is not focusable or when it (or its focus delegate) already has the focus, the tests expect it not to scroll |
 | [`focus/processing-model/scrollTo-origin-after-focus.html`](https://wpt.fyi/results/html/interaction/focus/processing-model/scrollTo-origin-after-focus.html) | Pass | 1 / 1 |  |  |  |
 
 ## Crash tests

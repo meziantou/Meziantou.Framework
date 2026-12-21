@@ -17,11 +17,17 @@ internal readonly struct IcoRepresentationBuilder(
     long length,
     Point? hotspot,
     int declaredWidth,
-    int declaredHeight)
+    int declaredHeight,
+    Dictionary<long, IcoPngChunkProbe> pngProbes)
 {
     private const int PngIhdrOffset = 8;
     private const int PngIhdrDataOffset = PngIhdrOffset + 8;
     private const int PngFirstChunkOffset = PngIhdrDataOffset + 13 + 4;
+
+    // Chunks can be as short as 12 bytes: their headers are read a block at a time. A block costs about as much as a small
+    // read of a file, in units of WorkBudget
+    private const int ChunkBlockLength = 512;
+    private const int UnitsPerChunkBlock = 2048;
 
     public IcoRepresentation Resolve()
     {
@@ -92,25 +98,58 @@ internal readonly struct IcoRepresentationBuilder(
         };
     }
 
-    /// <summary>Walks the chunk headers before the first <c>IDAT</c>, reading 8 bytes per chunk and skipping the data.</summary>
+    /// <summary>
+    /// Gets what the chunks before the image data tell. The entries that share a payload share the probe: the chunks are the
+    /// same whatever the length of the entry, which only has to reach the last chunk of the probe.
+    /// </summary>
     private (bool HasTransparency, bool IsAnimated) ProbePngChunks()
+    {
+        if (!pngProbes.TryGetValue(offset, out var probe))
+        {
+            probe = WalkPngChunks();
+            pngProbes.Add(offset, probe);
+        }
+
+        if (probe.LastChunkOffset + 12 > length)
+            throw NoImageData();
+
+        return (probe.HasTransparency, probe.IsAnimated);
+    }
+
+    /// <summary>
+    /// Walks the chunk headers up to the first <c>IDAT</c> and skips the data of the chunks. The headers are charged to the
+    /// encoded bytes. The payloads of a directory may overlap, so that each one walks the same chunks: the blocks read are
+    /// charged to the <see cref="WorkBudget"/>.
+    /// </summary>
+    private IcoPngChunkProbe WalkPngChunks()
     {
         var hasTransparency = false;
         var position = (long)PngFirstChunkOffset;
-        Span<byte> chunk = stackalloc byte[8];
+        Span<byte> buffer = stackalloc byte[ChunkBlockLength];
+        long blockStart = 0;
+        var blockLength = 0;
         while (position + 12 <= length)
         {
-            source.Read(offset + position, chunk);
+            if (position + 8 > blockStart + blockLength)
+            {
+                context.Tracker.Work.Charge(UnitsPerChunkBlock);
+                blockStart = position;
+                blockLength = (int)Math.Min(ChunkBlockLength, length - position);
+                source.Read(offset + blockStart, buffer[..blockLength], charge: false);
+            }
+
+            source.ChargeRead(8);
+            var chunk = buffer.Slice((int)(position - blockStart), 8);
             var dataLength = BinaryPrimitives.ReadUInt32BigEndian(chunk);
             if (dataLength > int.MaxValue)
                 throw Invalid(string.Create(CultureInfo.InvariantCulture, $"A chunk of the PNG payload of the icon directory entry {index} declares {dataLength} bytes."));
 
             var type = chunk[4..8];
             if (type.SequenceEqual("IDAT"u8))
-                return (hasTransparency, IsAnimated: false);
+                return new IcoPngChunkProbe(position, hasTransparency, IsAnimated: false);
 
             if (type.SequenceEqual("acTL"u8))
-                return (hasTransparency, IsAnimated: true);
+                return new IcoPngChunkProbe(position, hasTransparency, IsAnimated: true);
 
             if (type.SequenceEqual("tRNS"u8))
             {
@@ -120,8 +159,10 @@ internal readonly struct IcoRepresentationBuilder(
             position += 12 + dataLength;
         }
 
-        throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The PNG payload of the icon directory entry {index} has no image data."));
+        throw NoImageData();
     }
+
+    private InvalidImageContentException NoImageData() => Invalid(string.Create(CultureInfo.InvariantCulture, $"The PNG payload of the icon directory entry {index} has no image data."));
 
     private IcoRepresentation ResolveDib()
     {

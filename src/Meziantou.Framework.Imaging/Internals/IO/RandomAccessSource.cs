@@ -166,7 +166,10 @@ internal sealed class RandomAccessSource
         return true;
     }
 
-    private void ChargeRead(long count)
+    /// <summary>Charges bytes as <see cref="Read"/> does, for a reader that reads ahead without a charge.</summary>
+    /// <param name="count">The number of bytes (non-negative).</param>
+    /// <exception cref="ImageResourceLimitException">The cumulative number of bytes read exceeds <see cref="ImageResourceLimits.MaxEncodedBytes"/>.</exception>
+    public void ChargeRead(long count)
     {
         if (_rereads is null)
         {

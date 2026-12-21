@@ -1271,6 +1271,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   `JpegEncoderCodec` (one tile image, never larger than the image: LibRaw misreads wider tiles). The directory follows the
   data (seekable destination). Oracles: `dng_validate` (no warning, stages 1 and 2, its rendering within 0.003 of sRGB)
   and LibRaw `dcraw_emu -4 -o 0` (linear values; no float DNG, a gain of its own on monochrome data).
+- **ICO and CUR** (`Internals/Codecs/Ico`). Entries may share a payload: the chunks before the image data of a PNG
+  payload are walked once per offset (`IcoPngChunkProbe`), in blocks of 512 bytes. Overlapping payloads that start at
+  different offsets are walked again, so each block is charged to the `WorkBudget`.
 - **DDS** (`Internals/Codecs/Dds`, read only). `DdsHeader` validates the headers and computes the size and the offset of
   every surface (never from `dwPitchOrLinearSize`, which strict mode only checks against them); `DdsPixelLayout` resolves
   the pixel format to the lossless representation it decodes to; `DdsRowDecoder` turns a stored row (of pixels or of

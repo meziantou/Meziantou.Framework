@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// Probing a payload reads at most the PNG header chunks or the DIB header and palette, so describing a 10-representation
-/// icon costs a few hundred bytes of reads.
+/// icon costs a few hundred bytes of reads. The chunks of a payload that several entries share are read once.
 /// </para>
 /// </remarks>
 internal static class IcoDirectory
@@ -53,9 +53,10 @@ internal static class IcoDirectory
         source.EnsureRange(0, directoryLength);
         using var entries = source.ReadToBuffer(IcoFormat.HeaderLength, (long)count * IcoFormat.EntryLength);
         var representations = new IcoRepresentation[count];
+        var pngProbes = new Dictionary<long, IcoPngChunkProbe>();
         for (var i = 0; i < count; i++)
         {
-            representations[i] = ReadEntry(source, context, format, type, entries.Span.Slice(i * IcoFormat.EntryLength, IcoFormat.EntryLength), i, directoryLength);
+            representations[i] = ReadEntry(source, context, format, type, entries.Span.Slice(i * IcoFormat.EntryLength, IcoFormat.EntryLength), i, directoryLength, pngProbes);
         }
 
         return (format, representations);
@@ -92,7 +93,7 @@ internal static class IcoDirectory
         return candidate.BitsPerPixel > best.BitsPerPixel;
     }
 
-    private static IcoRepresentation ReadEntry(RandomAccessSource source, ImageCodecContext context, ImageFormat format, int type, ReadOnlySpan<byte> entry, int index, long directoryLength)
+    private static IcoRepresentation ReadEntry(RandomAccessSource source, ImageCodecContext context, ImageFormat format, int type, ReadOnlySpan<byte> entry, int index, long directoryLength, Dictionary<long, IcoPngChunkProbe> pngProbes)
     {
         var declaredWidth = IcoFormat.FromDimensionByte(entry[0]);
         var declaredHeight = IcoFormat.FromDimensionByte(entry[1]);
@@ -116,7 +117,7 @@ internal static class IcoDirectory
             hotspot = new Point(BinaryPrimitives.ReadUInt16LittleEndian(entry[4..]), BinaryPrimitives.ReadUInt16LittleEndian(entry[6..]));
         }
 
-        var builder = new IcoRepresentationBuilder(source, context, format, index, offset, length, hotspot, declaredWidth, declaredHeight);
+        var builder = new IcoRepresentationBuilder(source, context, format, index, offset, length, hotspot, declaredWidth, declaredHeight, pngProbes);
         return builder.Resolve();
     }
 }

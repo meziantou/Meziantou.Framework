@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.Tests.Codecs;
 
@@ -445,32 +446,108 @@ public sealed class IcoCodecTests
     [Theory]
     [InlineData(InputVariant.Span)]
     [InlineData(InputVariant.SeekableStream)]
-    public async Task EntriesSharingAPayloadAreBoundedByTheEncodedByteLimit(InputVariant variant)
+    public async Task OverlappingPayloadsAreBoundedByTheEncodedByteLimit(InputVariant variant)
     {
-        // Every entry points at the same PNG, whose chunk headers are probed again for each entry: a buffered input bounds
-        // these repeated reads too, instead of reading the payload once per entry for free
-        var png = new SyntheticImages.PngBuilder().Header(4, 4);
-        for (var i = 0; i < 200; i++)
-        {
-            png.Chunk("teSt", []);
-        }
-
-        var payload = png.ImageData(4, 4).End().ToArray();
-        const int Entries = 50;
-        var directoryLength = 6 + (Entries * 16);
-        var builder = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = payload });
-        for (var i = 1; i < Entries; i++)
-        {
-            builder.Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = [], LengthOverride = (uint)payload.Length, OffsetOverride = (uint)directoryLength });
-        }
-
-        var data = builder.Build();
+        // The payloads end with the same chunks, whose headers are read again for each entry: a buffered input bounds these
+        // repeated reads too, instead of reading them once per entry for free
+        var data = OverlappingPngPayloads(entries: 50, chunks: 200);
         var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length } } };
         var exception = await Assert.ThrowsAsync<ImageResourceLimitException>(() => InputVariants.LoadAsync(variant, data, ImageFormat.Ico, options, XunitCancellationToken));
         Assert.Equal(ImageResourceLimitKind.EncodedBytes, exception.Kind);
 
         using var image = await InputVariants.LoadAsync(variant, data, ImageFormat.Ico, options: null, XunitCancellationToken);
         Assert.Equal(new Size(4, 4), image.Size);
+    }
+
+    [Fact]
+    public void TheChunksOfAPayloadThatManyEntriesShareAreReadOnce()
+    {
+        var png = new SyntheticImages.PngBuilder().Header(4, 4);
+        for (var i = 0; i < 1000; i++)
+        {
+            png.Chunk("teSt", []);
+        }
+
+        var data = SharedPayload(png.ImageData(4, 4).End().ToArray(), entries: 500);
+        var source = new CountingInput(data);
+        var context = new ImageCodecContext(ImageConfiguration.Default, "Test", XunitCancellationToken);
+        var (_, representations) = IcoDirectory.Read(new RandomAccessSource(source, context, ImageFormat.Ico), context);
+        Assert.HasCount(500, representations);
+
+        // The directory, the signature and the header of each entry, and the 12,012 bytes of chunks
+        Assert.InRange(source.Reads, 0, 2 + (500 * 2) + 30);
+        Assert.InRange(context.Tracker.Work.Used, 0, WorkBudget.MinimumAllowance / 1000);
+    }
+
+    [Fact]
+    public void AnEntryThatEndsBeforeTheImageDataOfItsSharedPayloadIsInvalid()
+    {
+        // The second entry is too short to reach the image data that the first one finds
+        var payload = new SyntheticImages.PngBuilder().Header(4, 4).Chunk("teSt", []).ImageData(4, 4).End().ToArray();
+        var data = SharedPayload(payload, entries: 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(6 + 16 + 8), 33 + 12 + 11);
+        var exception = Assert.Throws<InvalidImageContentException>(() => Image.Identify(data));
+        Assert.Contains("entry 1 has no image data", exception.Message, StringComparison.Ordinal);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(6 + 16 + 8), 33 + 12 + 12);
+        Assert.Equal(new Size(4, 4), Image.Identify(data).Size);
+    }
+
+    [Fact]
+    public void OverlappingPayloadsThatRepeatTheirChunksAreRejected()
+    {
+        // 1,000 payloads that end with the same 8,000 chunks: 8 million chunk headers in a file of 153 KB
+        var data = OverlappingPngPayloads(entries: 1000, chunks: 8000);
+        Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data));
+        Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(data).Dispose());
+    }
+
+    /// <summary>Builds an icon whose entries point at the same PNG payload.</summary>
+    private static byte[] SharedPayload(byte[] payload, int entries)
+    {
+        var directoryLength = 6 + (entries * 16);
+        var builder = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = payload });
+        for (var i = 1; i < entries; i++)
+        {
+            builder.Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = [], LengthOverride = (uint)payload.Length, OffsetOverride = (uint)directoryLength });
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// Builds an icon whose PNG payloads start at different offsets and end with the same chunks: the first chunk of each one
+    /// skips the headers of the next ones.
+    /// </summary>
+    private static byte[] OverlappingPngPayloads(int entries, int chunks)
+    {
+        const int HeaderLength = 33;
+        const int Stride = HeaderLength + 8;
+        var png = new SyntheticImages.PngBuilder().Header(4, 4);
+        for (var i = 0; i < chunks; i++)
+        {
+            png.Chunk("teSt", []);
+        }
+
+        var last = png.ImageData(4, 4).End().ToArray();
+        var payload = new byte[((entries - 1) * Stride) + last.Length];
+        for (var i = 0; i < entries - 1; i++)
+        {
+            var start = payload.AsSpan(i * Stride);
+            last.AsSpan(0, HeaderLength).CopyTo(start);
+            BinaryPrimitives.WriteInt32BigEndian(start[HeaderLength..], ((entries - 1 - i) * Stride) - 12);
+            "skIp"u8.CopyTo(start[(HeaderLength + 4)..]);
+        }
+
+        last.CopyTo(payload, (entries - 1) * Stride);
+        var directoryLength = 6 + (entries * 16);
+        var builder = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = payload, LengthOverride = (uint)last.Length, OffsetOverride = (uint)(directoryLength + ((entries - 1) * Stride)) });
+        for (var i = 0; i < entries - 1; i++)
+        {
+            builder.Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = [], LengthOverride = (uint)(payload.Length - (i * Stride)), OffsetOverride = (uint)(directoryLength + (i * Stride)) });
+        }
+
+        return builder.Build();
     }
 
     [Fact]
@@ -510,5 +587,19 @@ public sealed class IcoCodecTests
         var pixels = new TPixel[image.Width * image.Height];
         image.Frames[0].CopyPixelDataTo(pixels);
         return pixels;
+    }
+
+    /// <summary>An input that counts its reads.</summary>
+    private sealed class CountingInput(byte[] data) : RandomAccessInput
+    {
+        public int Reads { get; private set; }
+
+        public override long Length => data.Length;
+
+        public override void Read(long offset, Span<byte> destination)
+        {
+            Reads++;
+            data.AsSpan((int)offset, destination.Length).CopyTo(destination);
+        }
     }
 }

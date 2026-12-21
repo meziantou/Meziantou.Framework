@@ -312,7 +312,12 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   runs from its start to its return. Its values are in locals without a buffer, and `FunctionTemplate.LeafJitCode` is
   called directly by the compiled code of its callers and by the built-in functions (`JsInterpreter.CallLeaf`). When a
   leaf function leaves its compiled code (the TypeError of a property of null), the interpreter ends the call, and the
-  next calls use the interpreter (`DisableLeafCalls`). Give a `Jit*` helper to an instruction that small functions use,
+  next calls use the interpreter (`DisableLeafCalls`). The other functions without handler, tail call or direct eval
+  (`JitCompiler.CanBeCalledDirectly`) are called by the compiled code of their callers too (`CallDirect`), with a frame
+  of the pool: the interpreter runs the rest of the call when the compiled code leaves an instruction to it. These calls
+  use the .NET stack, so at most 64 are nested (`MaxDirectCallDepth`): the next ones push their frames in the loop of the
+  interpreter. A function that throws is not called directly anymore, because a .NET exception would cross each level.
+  Give a `Jit*` helper to an instruction that small functions use,
   rather than leaving it to `ExecuteCold`: it copies the stack to the frame and back, and the function is not a leaf. The
   depth of the stack after such an instruction comes from `BytecodeBuilder.GetStackEffect`: when it is wrong, the compiled
   code returns to the interpreter each time. The accesses to own data properties that hit the first entry of their inline

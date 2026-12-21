@@ -590,11 +590,18 @@ internal static partial class JsInterpreter
         if (function.Cell is not JsClosure closure || !CanRunInline(closure))
             return JitTailCall(frame, ref function, argumentCount, functionIndex);
 
+        var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
         if (closure.Template.LeafJitCode is not { } leaf)
-            return false;
+        {
+            if (closure.Template.DirectJitCode is not { } direct || closure.Realm.Engine.DirectCallDepth >= MaxDirectCallDepth)
+                return false;
+
+            frame.Sp = functionIndex;
+            function = CallDirectFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), direct, operandCount: 1);
+            return true;
+        }
 
         frame.Sp = functionIndex;
-        var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
         function = CallLeafFromCompiledCode(frame, CreateLeafCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, closure.Realm.Engine), leaf, operandCount: 1);
         return true;
     }
@@ -642,6 +649,66 @@ internal static partial class JsInterpreter
         {
             caller.Pc = pc;
             return false;
+        }
+    }
+
+    // The largest number of nested direct calls: the next ones push their frames in the loop of the interpreter, so that a
+    // deep recursion does not use the .NET stack
+    private const int MaxDirectCallDepth = 64;
+
+    /// <summary>As <see cref="CallLeafFromCompiledCode"/>, for a function that is not a leaf (<see cref="CallDirect"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue CallDirectFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
+    {
+        var engine = frame.Realm.Engine;
+        engine.CheckCallDepth();
+        var pc = caller.Pc;
+        caller.Pc = pc + 1 + operandCount;
+        try
+        {
+            return CallDirect(frame, code, engine);
+        }
+        catch (Exception) when (LeaveDirectCall(caller, pc, frame.Code))
+        {
+            throw;
+        }
+
+        // The filter runs before the one of the run of the caller, which searches a handler. The next calls use the
+        // interpreter, which finds a handler in the callers without a .NET exception.
+        static bool LeaveDirectCall(Frame caller, int pc, FunctionTemplate callee)
+        {
+            caller.Pc = pc;
+            callee.DisableDirectCalls();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs the frame of a call from the compiled code: in the compiled code until its return, or in the interpreter from
+    /// the instruction that the compiled code leaves to it. As <see cref="Run"/>. The caller checked the depth of the calls.
+    /// </summary>
+    private static JsValue CallDirect(Frame frame, JitCode code, JsEngine engine)
+    {
+        var previousRealm = engine.CurrentRealm;
+        engine.CallDepth++;
+        engine.DirectCallDepth++;
+        engine.SwitchRealm(frame.Realm);
+        engine.PushFrame(frame);
+        try
+        {
+            code(frame, engine);
+            var result = (OpCode)frame.Code.Code[frame.Pc] == OpCode.Return
+                ? frame.Values[frame.Sp - 1]
+                : RunPushedFrame(frame, engine);
+            return frame.IsConstruct ? GetConstructResult(frame, result, previousRealm ?? frame.Realm) : result;
+        }
+        finally
+        {
+            engine.PopFrame();
+            engine.SwitchRealm(previousRealm);
+            engine.CallDepth--;
+            engine.DirectCallDepth--;
+            engine.FramePool.Return(frame);
         }
     }
 
@@ -720,9 +787,22 @@ internal static partial class JsInterpreter
         JitCode? leaf = null;
         if (closure is not null && CanConstructInline(closure))
         {
-            leaf = closure.Template.LeafJitCode;
-            if (leaf is null || !closure.IsConstructor)
+            if (!closure.IsConstructor)
                 return false;
+
+            leaf = closure.Template.LeafJitCode;
+            if (leaf is null)
+            {
+                if (closure.Template.DirectJitCode is not { } direct || closure.Realm.Engine.DirectCallDepth >= MaxDirectCallDepth)
+                    return false;
+
+                frame.Sp = constructorIndex;
+                var directArguments = spread != 0
+                    ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
+                    : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
+                constructorSlot = CallDirectFromCompiledCode(frame, CreateConstructFrame(closure, directArguments, closure), direct, operandCount: 1 - spread);
+                return true;
+            }
         }
 
         frame.Sp = constructorIndex;

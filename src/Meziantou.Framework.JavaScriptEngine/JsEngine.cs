@@ -56,6 +56,9 @@ public sealed partial class JsEngine : IDisposable
     /// <summary>Gets the depth of the running calls.</summary>
     internal int CallDepth { get; set; }
 
+    /// <summary>Gets or sets the number of nested calls that the compiled code does without the interpreter (<see cref="Interpreter.JsInterpreter.CallDirect"/>).</summary>
+    internal int DirectCallDepth { get; set; }
+
     /// <summary>Gets the free frames of the ordinary calls.</summary>
     internal Interpreter.FramePool FramePool { get; } = new();
 

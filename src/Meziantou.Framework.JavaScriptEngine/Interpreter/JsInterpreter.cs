@@ -70,6 +70,38 @@ internal static partial class JsInterpreter
         }
     }
 
+    /// <summary>The loop of <see cref="Run"/> for an entry frame that is already pushed, from its position: the caller pops it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue RunPushedFrame(Frame entry, JsEngine engine)
+    {
+        var frame = entry;
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    return Execute(ref frame, entry, engine);
+                }
+                catch (JsException ex) when (HandleException(ref frame, entry, engine, ex.Value, ex.Location, isFaultingFrame: true))
+                {
+                    engine.CurrentRealm = frame.Realm;
+                }
+            }
+        }
+        finally
+        {
+            while (!ReferenceEquals(frame, entry))
+            {
+                engine.PopFrame();
+                engine.CallDepth--;
+                var discarded = frame;
+                frame = frame.Parent!;
+                engine.FramePool.Return(discarded);
+            }
+        }
+    }
+
     /// <summary>Finds the handler of an exception in the frames of the run; false when the exception leaves the entry frame.</summary>
     private static bool HandleException(ref Frame frame, Frame entry, JsEngine engine, JsValue exception, JsSourceLocation? location, bool isFaultingFrame)
     {

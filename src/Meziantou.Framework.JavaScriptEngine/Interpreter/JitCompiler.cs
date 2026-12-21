@@ -42,8 +42,9 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// null...). The interpreter enters the compiled code again when it enters a frame (a call, a return to the caller, a
 /// handler, a resumed generator) or takes a backward jump, at the positions that are entry points of the compiled code.
 /// The calls of JavaScript functions push their frames in the loop of the interpreter, without .NET recursion, except the
-/// calls of the leaf functions (<see cref="IsLeaf"/>, <see cref="FunctionTemplate.LeafJitCode"/>): the compiled code
-/// calls their compiled code. A leaf function has its values in separate locals, without a buffer.
+/// calls of the leaf functions (<see cref="IsLeaf"/>, <see cref="FunctionTemplate.LeafJitCode"/>) and, up to a depth, of
+/// the functions without handler (<see cref="FunctionTemplate.DirectJitCode"/>): the compiled code calls their compiled
+/// code. A leaf function has its values in separate locals, without a buffer.
 /// </para>
 /// <para>
 /// The compiled code checks the depth of the stack when it is entered and after the instructions it runs in the
@@ -138,6 +139,23 @@ internal sealed class JitCompiler
 
     /// <summary>Gets whether the bytecode of a function (compiled by <see cref="FunctionTemplate.EnsureCompiled"/>) may be compiled: the runtime can compile code, and the function is not too large.</summary>
     public static bool CanCompile(FunctionTemplate template) => IsSupported && template.Code.Length <= MaxCodeLength;
+
+    /// <summary>Gets whether the compiled code of another function may call the compiled code of a function that is not a leaf: no handler, no tail call (it replaces the frame) and no suspension.</summary>
+    public static bool CanBeCalledDirectly(FunctionTemplate template)
+    {
+        if (template.Handlers.Length != 0)
+            return false;
+
+        var code = template.Code;
+        for (var pc = 0; pc < code.Length; pc += 1 + BytecodeBuilder.GetOperandCount((OpCode)code[pc]))
+        {
+            if ((OpCode)code[pc] is OpCode.TailCall or OpCode.TailCallSpread or OpCode.TailCallEval or OpCode.TailCallEvalSpread or OpCode.CallEval or OpCode.CallEvalSpread
+                or OpCode.GeneratorStart or OpCode.Yield or OpCode.Await)
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Compiles bytecode; null when it cannot be compiled. The compiler reads only the key (the IL references no object, and

@@ -62,6 +62,7 @@ internal sealed class ReadableGuestBuffer(ComponentValueType? elementType, LiftL
         ComponentValue[] values;
         if (ElementType is { } type)
         {
+            Context.ResetLiftedSize();
             var list = CanonicalAbi.LoadListFromValidRange(Context, Pointer, (ulong)count, type);
             values = list.ByteArray is { } bytes ? Array.ConvertAll(bytes, ComponentValue.FromU8) : (ComponentValue[])list.Object!;
             Pointer += (ulong)count * CanonicalAbi.ElemSize(Context, type);

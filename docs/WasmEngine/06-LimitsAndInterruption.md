@@ -71,6 +71,23 @@ The runtime has one timer for its stores, which runs only while a store with a `
 
 `MaxStackSize` also applies to a recursion that goes through host functions: a function that calls a host function, which calls the function again, traps with `StackOverflow`. The .NET stack of the thread is checked too, so the trap occurs earlier on a thread with a small stack or when the host functions use a lot of stack.
 
+## Values of the components
+
+The values that a [component](13-Components/01-Overview.md) gives to the host, or to another component, are copied from its memory to .NET objects. The Component Model limits the length of each list and of each string to 2<sup>28</sup> - 1 bytes, but not the total: a component can describe a huge number of values with a small memory, for instance with a list of lists that all have the same address.
+
+So the .NET objects of the values that a call copies from a component use at most about 512 MB: the arguments of a function that the component imports, the result of a function that it exports, or the elements that one read of a stream or a future takes. Beyond this limit, which is not configurable, the call traps with the message `lifted values are too large`. An approximate count is made before the objects are created:
+
+| Value | Size |
+| --- | --- |
+| Element of a list, field of a record or of a tuple | 24 bytes |
+| Element of a `list<u8>` | 1 byte |
+| Character of a string | 2 bytes for each byte of a UTF-8 or Latin-1 string, or for each code unit of a UTF-16 string |
+| Set flag | 8 bytes |
+| Each list, record, tuple, flags and string | 48 more bytes |
+| Each variant, enum, option and result | 72 more bytes |
+
+For example, a call can return about 512 MB of bytes in a `list<u8>`, or 22 million numbers in a `list<u32>`. Use a stream to transfer more data.
+
 ## Compilation to .NET code
 
 The functions are interpreted. When the platform supports dynamic code, a function is compiled to .NET code once it is called [CompilationThreshold](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.CompilationThreshold) times (100 by default): the JIT of .NET compiles it to native code, so the functions that run often are much faster. Set 0 to compile the functions on their first call, or a negative value to always interpret them.

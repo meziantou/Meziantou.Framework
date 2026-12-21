@@ -757,4 +757,51 @@ public sealed class WasmComponentTests
         static (ComponentValue[], ComponentValue[], byte[]) Floats<T>(T[] values, T[] expected, Func<T, ComponentValue> create, Func<T, byte[]> getBytes)
             => ([.. values.Select(create)], [.. expected.Select(create)], [.. expected.SelectMany(getBytes)]);
     }
+
+    [Theory]
+    [InlineData("(list (list u32))", 4)]
+    [InlineData("(list (list u8))", 1)]
+    [InlineData("(list string)", 1)]
+    [InlineData("(list (list (option u32)))", 8)]
+    public void LiftedValues_OverlappingRanges_AreLimited(string type, int elementSize)
+    {
+        // The elements of the outer list have the same pointer and length: a few KB of memory describe GBs of values
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm($$"""
+            (component
+              (core module $M
+                (memory (export "memory") 2)
+                (func (export "values") (param $count i32) (param $length i32) (result i32)
+                  (local $i i32)
+                  (block $end
+                    (loop $loop
+                      (br_if $end (i32.ge_u (local.get $i) (local.get $count)))
+                      (i32.store (i32.add (i32.const 65536) (i32.mul (local.get $i) (i32.const 8))) (i32.const 0))
+                      (i32.store (i32.add (i32.const 65540) (i32.mul (local.get $i) (i32.const 8))) (local.get $length))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                      (br $loop)))
+                  (i32.store (i32.const 65528) (i32.const 65536))
+                  (i32.store (i32.const 65532) (local.get $count))
+                  (i32.const 65528)))
+              (core instance $m (instantiate $M))
+              (type $values {{type}})
+              (export $exported "values-type" (type $values))
+              (func (export "values") (param "count" u32) (param "length" u32) (result $exported)
+                (canon lift (core func $m "values") (memory (core memory $m "memory")))))
+            """));
+        var length = (uint)(65520 / elementSize);
+
+        using (var store = runtime.CreateStore())
+        {
+            var values = store.InstantiateComponent(component).GetFunction("values")!.Call(ComponentValue.FromU32(20), ComponentValue.FromU32(length));
+            Assert.Equal(20, values!.Value.AsList().Count);
+        }
+
+        using (var store = runtime.CreateStore())
+        {
+            var function = store.InstantiateComponent(component).GetFunction("values")!;
+            var exception = Assert.Throws<WasmTrapException>(() => function.Call(ComponentValue.FromU32(8192), ComponentValue.FromU32(length)));
+            Assert.Contains("lifted values are too large", exception.Message);
+        }
+    }
 }

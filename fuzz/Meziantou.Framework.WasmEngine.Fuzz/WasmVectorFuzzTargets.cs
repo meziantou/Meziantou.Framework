@@ -60,6 +60,11 @@ public static class WasmVectorFuzzTargets
             yield return ("atomic-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [8, 0xF0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 12, 7, 0, 1, 0, 12, (byte)i, 0, 1, 1, 0, 0, 12, 0, 0, 0, 1]);
         }
 
+        for (var i = 0; i < 24; i++)
+        {
+            yield return ("operands-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [1, 2, 0xC0, 0x7F, 0x90, 0xBF, 0xF0, 0x41, 0x20, 0xC0, 1, 2, 3, 4, 14, 23, .. Enumerable.Range(0, 40).Select(index => (byte)((index * ((2 * i) + 1)) + i))]);
+        }
+
         for (var kind = 1; kind < 14; kind++)
         {
             yield return ("mixed-" + kind.ToString(System.Globalization.CultureInfo.InvariantCulture), [0, 0, 0xC0, 0x7F, 1, 0, 0xA0, 0x7F, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x80, (byte)kind, 0, 1, 1, 0, 0xE4, 0, 1, 2, (byte)kind, 1, 0, 0]);
@@ -131,7 +136,7 @@ public static class WasmVectorFuzzTargets
     private static void AppendStep(List<byte> code, ref ReadOnlySpan<byte> data)
     {
         var kind = FuzzReader.ReadByte(ref data);
-        switch (kind % 14)
+        switch (kind % 15)
         {
             default:
                 AppendVectorInstruction(code, FuzzReader.ReadByte(ref data) | ((FuzzReader.ReadByte(ref data) & 1) << 8), ref data);
@@ -318,6 +323,134 @@ public static class WasmVectorFuzzTargets
                 AppendResult(code, V128, ref data);
                 AppendResult(code, F32, ref data);
                 break;
+
+            case 14: // instructions that use the values of the stack in any order
+                AppendStackInstructions(code, ref data);
+                break;
+        }
+    }
+
+    /// <summary>Appends instructions whose operands are the values that the previous ones left on the stack: the locals, the constants and the results are read after other instructions, that write the locals too.</summary>
+    private static void AppendStackInstructions(List<byte> code, ref ReadOnlySpan<byte> data)
+    {
+        var stack = new List<byte>();
+        for (var count = FuzzReader.ReadByte(ref data) % 32; count > 0; count--)
+        {
+            var value = FuzzReader.ReadByte(ref data);
+            var top = stack.Count > 0 ? stack[^1] : (byte)0;
+            var hasTwo = stack.Count > 1 && stack[^2] == top;
+            switch (value & 7)
+            {
+                case 0 or 1: // a local
+                {
+                    var type = FuzzReader.Pick<byte>([I32, I32, I64, F32, F64, V128], (byte)(value >> 3));
+                    code.AddRange([0x20, type == I64 ? LongLocal : GetLocal(type, (byte)(value >> 7))]);
+                    stack.Add(type);
+                    break;
+                }
+
+                case 2: // a constant
+                    switch ((value >> 3) & 3)
+                    {
+                        case 0:
+                            code.Add(0x41);
+                            AppendSigned(code, FuzzReader.Pick<int>([0, 1, -1, 31, int.MinValue, 0x7F80_0001, 0x7FC0_0000, 0xFFFF], (byte)(value >> 5)));
+                            stack.Add(I32);
+                            break;
+                        case 1:
+                            code.Add(0x42);
+                            AppendSigned(code, FuzzReader.Pick<int>([0, 1, -1, 63, int.MinValue, 0x7F80_0001, 32, 0xFFFF], (byte)(value >> 5)));
+                            stack.Add(I64);
+                            break;
+                        case 2:
+                            code.Add(0x43);
+                            code.AddRange(BitConverter.GetBytes(FuzzReader.Pick<uint>([0, 0x8000_0000, 0x3F80_0000, 0xBF80_0000, 0x7F80_0001, 0x7FC0_0001, 0xFF80_0001, 0x4B00_0000], (byte)(value >> 5))));
+                            stack.Add(F32);
+                            break;
+                        default:
+                            code.Add(0x44);
+                            code.AddRange(BitConverter.GetBytes(FuzzReader.Pick<ulong>([0, 0x8000_0000_0000_0000, 0x3FF0_0000_0000_0000, 0xBFF0_0000_0000_0000, 0x7FF0_0000_0000_0001, 0x7FF8_0000_0000_0001, 0xFFF0_0000_0000_0001, 0x4330_0000_0000_0000], (byte)(value >> 5))));
+                            stack.Add(F64);
+                            break;
+                    }
+
+                    break;
+
+                case 3 when top != 0: // local.set and local.tee
+                    code.AddRange([(value & 8) != 0 ? (byte)0x22 : (byte)0x21, top == I64 ? LongLocal : GetLocal(top, (byte)(value >> 4))]);
+                    if ((value & 8) == 0)
+                    {
+                        stack.RemoveAt(stack.Count - 1);
+                    }
+
+                    break;
+
+                case 4 when hasTwo && top is I32 or I64:
+                {
+                    // The comparisons, then the arithmetic; most divisors are not 0
+                    var operation = (value >> 3) % 25;
+                    var isComparison = operation < 10;
+                    if (!isComparison && operation is >= 13 and <= 16)
+                    {
+                        code.AddRange(top == I32 ? [0x41, 6, 0x72] : [0x42, 6, 0x84]);
+                    }
+
+                    code.Add((byte)((top, isComparison) switch { (I32, true) => 0x46, (I32, false) => 0x6A - 10, (_, true) => 0x51, _ => 0x7C - 10 } + operation));
+                    stack.RemoveRange(stack.Count - 2, 2);
+                    stack.Add(isComparison ? I32 : top);
+                    break;
+                }
+
+                case 5 when top is not (0 or V128): // a unary instruction, or a conversion that keeps the bits
+                {
+                    var (operation, result) = top switch
+                    {
+                        I32 => FuzzReader.Pick<(byte, byte)>([(0x45, I32), (0x67, I32), (0x68, I32), (0x69, I32), (0xAC, I64), (0xAD, I64), (0xBE, F32), (0xC0, I32), (0xC1, I32)], (byte)(value >> 3)),
+                        I64 => FuzzReader.Pick<(byte, byte)>([(0x50, I32), (0x79, I64), (0x7A, I64), (0x7B, I64), (0xA7, I32), (0xBF, F64), (0xC2, I64), (0xC3, I64), (0xC4, I64)], (byte)(value >> 3)),
+                        F32 => FuzzReader.Pick<(byte, byte)>([(0xBC, I32), (0x8B, F32), (0x8C, F32)], (byte)(value >> 3)),
+                        _ => FuzzReader.Pick<(byte, byte)>([(0xBD, I64), (0x99, F64), (0x9A, F64)], (byte)(value >> 3)),
+                    };
+                    code.Add(operation);
+                    stack[^1] = result;
+                    break;
+                }
+
+                case 6 when top == I32 && (value & 8) == 0: // a load
+                {
+                    var operation = (byte)(0x28 + ((value >> 4) % 14));
+                    code.AddRange([0x41, 0xFF, 0xFF, 3, 0x71, operation, 0, (byte)(value & 1)]);
+                    stack[^1] = operation switch { 0x28 or (>= 0x2C and <= 0x2F) => I32, 0x2A => F32, 0x2B => F64, _ => I64 };
+                    break;
+                }
+
+                case 6 when top is not (0 or V128) && stack.Count > 1 && stack[^2] == I32: // a store
+                    code.AddRange([top switch { I32 => FuzzReader.Pick<byte>([0x36, 0x3A, 0x3B], (byte)(value >> 4)), I64 => FuzzReader.Pick<byte>([0x37, 0x3C, 0x3D, 0x3E], (byte)(value >> 4)), F32 => 0x38, _ => 0x39 }, 0, 0]);
+                    stack.RemoveRange(stack.Count - 2, 2);
+                    break;
+
+                case 7 when hasTwo: // a select
+                    code.AddRange([0x20, (byte)(value >> 7), 0x1B]);
+                    stack.RemoveAt(stack.Count - 1);
+                    break;
+
+                case 7 when top == I32: // a block that the condition leaves: the operands below are used after it
+                    code.AddRange([0x04, 0x40]);
+                    AppendSmallWrite();
+                    code.Add(0x0B);
+                    stack.RemoveAt(stack.Count - 1);
+                    break;
+
+                case 7:
+                    AppendSmallWrite();
+                    break;
+            }
+
+            void AppendSmallWrite() => code.AddRange([0x41, (byte)(value >> 3), 0x21, (byte)(value >> 7)]);
+        }
+
+        for (var i = stack.Count - 1; i >= 0; i--)
+        {
+            code.AddRange([0x21, stack[i] == I64 ? LongLocal : GetLocal(stack[i], (byte)i)]);
         }
     }
 

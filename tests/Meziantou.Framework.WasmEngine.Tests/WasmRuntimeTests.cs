@@ -2300,6 +2300,89 @@ public sealed class WasmRuntimeTests
         Assert.Equal([1, 2], CallAll("swap", 1_000_000, 1, 2).Select(value => value.I32));
     }
 
+    /// <summary>The compiled code reads the operands when an instruction uses them: they keep the value that they had when they were pushed.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void Operands_KeepTheirValueWhenLocalsChange(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory 1)
+              (tag $tag)
+              (func $increment (param i32) (result i32) (local.set 0 (i32.add (local.get 0) (i32.const 1))) (local.get 0))
+              (func (export "set") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                local.get $b
+                local.get $a
+                local.set $b
+                local.set $a
+                i32.const 10
+                i32.mul
+                local.get $b
+                i32.const 100
+                i32.mul
+                i32.add
+                local.get $a
+                i32.const 1000
+                i32.mul
+                i32.add)
+              (func (export "tee") (param $a i32) (param $b i32) (result i32)
+                (i32.sub (local.get $a) (i32.mul (local.tee $a (i32.add (local.get $a) (local.get $b))) (local.get $a))))
+              (func (export "select") (param $a i32) (param $b i32) (result i32)
+                (i32.add
+                  (select (local.get $a) (local.tee $a (local.get $b)) (i32.lt_s (local.get $a) (i32.const 5)))
+                  (local.get $a)))
+              (func (export "branch") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                (if (local.get $b) (then (local.set $a (i32.const 50))))
+                local.get $a
+                i32.add)
+              (func (export "call") (param $a i32) (param $b i32) (result i32)
+                (i32.add (i32.mul (local.get $a) (i32.const 7)) (i32.sub (call $increment (local.get $a)) (local.get $a))))
+              (func (export "catch") (param $a i32) (param $b i32) (result i32)
+                local.get $a
+                (block $caught
+                  (try_table (catch $tag $caught)
+                    (local.set $a (i32.const 50))
+                    (throw $tag)))
+                local.get $a
+                i32.add)
+              (func (export "store") (param $a i32) (param $b i32) (result i32)
+                (i32.store (local.get $a) (local.tee $a (i32.const 3)))
+                (i32.store offset=65532 (i32.const 0) (local.get $b))
+                (i32.add (i32.load (i32.const 3)) (i32.load (i32.const 65532))))
+              (func (export "bits") (param $a i32) (param $b i32) (result i32)
+                (local $f f32) (local $d f64)
+                (local.set $f (f32.reinterpret_i32 (i32.const 0x7f800001)))
+                (local.set $d (f64.reinterpret_i64 (i64.const 0x7ff0000000000001)))
+                (i32.and
+                  (i32.eq (i32.reinterpret_f32 (local.get $f)) (i32.const 0x7f800001))
+                  (i64.eq (i64.reinterpret_f64 (local.get $d)) (i64.const 0x7ff0000000000001))))
+              (func (export "out-of-bounds") (param $a i32) (param $b i32) (result i32)
+                (i32.load offset=65533 (i32.const 0))))
+            """)));
+
+        int Call(string name, int a, int b) => instance.GetFunction(name)!.Call(WasmValue.FromI32(a), WasmValue.FromI32(b))[0].I32;
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(2330, Call("set", 3, 2));
+            Assert.Equal(-22, Call("tee", 3, 2));
+            Assert.Equal(5, Call("select", 3, 2));
+            Assert.Equal(6, Call("branch", 3, 0));
+            Assert.Equal(53, Call("branch", 3, 1));
+            Assert.Equal(22, Call("call", 3, 0));
+            Assert.Equal(53, Call("catch", 3, 0));
+            Assert.Equal(12, Call("store", 3, 9));
+            Assert.Equal(1, Call("bits", 0, 0));
+            Assert.Throws<WasmTrapException>(() => Call("out-of-bounds", 0, 0));
+        }
+    }
+
     /// <summary>The compiled functions pass the references, the vectors and several results to each other without the stack of the machine.</summary>
     [Theory]
     [InlineData(-1)]

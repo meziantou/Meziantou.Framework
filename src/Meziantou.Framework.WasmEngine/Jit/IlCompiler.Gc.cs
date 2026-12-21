@@ -60,7 +60,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 EmitInt(ins.I0);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.StructField)));
-                EmitLoadSlot(_stackA[h - 1], type.Code == ValueCode.V128 ? StackB(h - 1) : null, type.IsRef ? StackR(h - 1) : null);
+                EmitLoadSlot(StackA(h - 1), type.Code == ValueCode.V128 ? StackB(h - 1) : null, type.IsRef ? StackR(h - 1) : null);
                 if (!type.IsRef)
                 {
                     EmitClearReference(h - 1);
@@ -69,7 +69,7 @@ internal sealed partial class IlCompiler
                 if (ins.Op != Op.StructGet)
                 {
                     // A packed field keeps the bits of the value that was written
-                    _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                    _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                     _il.Emit((ins.Op == Op.StructGetS, type.Code == ValueCode.I8) switch
                     {
                         (true, true) => OpCodes.Conv_I1,
@@ -78,7 +78,7 @@ internal sealed partial class IlCompiler
                         _ => OpCodes.Conv_U2,
                     });
                     _il.Emit(OpCodes.Conv_I8);
-                    _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                    _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 }
 
                 return true;
@@ -93,7 +93,7 @@ internal sealed partial class IlCompiler
 
             case Op.ArrayNewDefault:
                 EmitLoadGcType(_module.Types[ins.I1]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateArray)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
                 return true;
@@ -102,8 +102,8 @@ internal sealed partial class IlCompiler
             {
                 var element = _module.Types[ins.I1].Element.Type;
                 EmitLoadGcType(_module.Types[ins.I1]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-                _il.Emit(OpCodes.Ldloc, element.IsRef ? StackR(h - 2)! : _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
+                _il.Emit(OpCodes.Ldloc, element.IsRef ? StackR(h - 2)! : StackA(h - 2));
                 _il.Emit(OpCodes.Call, GetJitOp(element.IsRef ? nameof(JitOps.CreateArrayOfReferences) : nameof(JitOps.CreateArrayOfNumbers)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 2)!);
                 return true;
@@ -120,7 +120,7 @@ internal sealed partial class IlCompiler
                 {
                     _il.Emit(OpCodes.Dup);
                     _il.Emit(OpCodes.Ldc_I8, (long)i);
-                    _il.Emit(OpCodes.Ldloc, isReference ? StackR(bottom + i)! : _stackA[bottom + i]);
+                    _il.Emit(OpCodes.Ldloc, isReference ? StackR(bottom + i)! : StackA(bottom + i));
                     _il.Emit(OpCodes.Call, access.Set);
                 }
 
@@ -132,9 +132,9 @@ internal sealed partial class IlCompiler
             {
                 var isReference = _module.Types[ins.I1].Element.Type.IsRef;
                 _il.Emit(OpCodes.Ldloc, StackR(h - 2)!);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, ins.Op == Op.ArrayGetS ? access.GetSigned : access.Get);
-                _il.Emit(OpCodes.Stloc, isReference ? StackR(h - 2)! : _stackA[h - 2]);
+                _il.Emit(OpCodes.Stloc, isReference ? StackR(h - 2)! : StackA(h - 2));
                 if (!isReference)
                 {
                     EmitClearReference(h - 2);
@@ -145,31 +145,31 @@ internal sealed partial class IlCompiler
 
             case Op.ArraySet when GetElementAccess(ins.I1) is { } access:
                 _il.Emit(OpCodes.Ldloc, StackR(h - 3)!);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _module.Types[ins.I1].Element.Type.IsRef ? StackR(h - 1)! : _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, _module.Types[ins.I1].Element.Type.IsRef ? StackR(h - 1)! : StackA(h - 1));
                 _il.Emit(OpCodes.Call, access.Set);
                 return true;
 
             case Op.ArrayLen:
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.GetArrayLength)));
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 EmitClearReference(h - 1);
                 return true;
 
             case Op.ArrayCopy:
                 _il.Emit(OpCodes.Ldloc, StackR(h - 5)!);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 4));
                 _il.Emit(OpCodes.Ldloc, StackR(h - 3)!);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CopyArray)));
                 return true;
 
             case Op.RefTest or Op.RefTestNull:
                 EmitMatches(h - 1, (WasmHeapKind)ins.I0, ins.I1, ins.Flags != 0);
                 _il.Emit(OpCodes.Conv_I8);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 EmitClearReference(h - 1);
                 return true;
 
@@ -185,7 +185,7 @@ internal sealed partial class IlCompiler
             }
 
             case Op.RefI31:
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateI31)));
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
                 return true;
@@ -193,7 +193,7 @@ internal sealed partial class IlCompiler
             case Op.I31GetS or Op.I31GetU:
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Call, GetJitOp(ins.Op == Op.I31GetS ? nameof(JitOps.GetI31Signed) : nameof(JitOps.GetI31Unsigned)));
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 EmitClearReference(h - 1);
                 return true;
 
@@ -243,7 +243,7 @@ internal sealed partial class IlCompiler
         }
         else
         {
-            EmitStoreSlot(_stackA[h], type.Code == ValueCode.V128 ? StackB(h) : null, r: null);
+            EmitStoreSlot(StackA(h), type.Code == ValueCode.V128 ? StackB(h) : null, r: null);
         }
     }
 

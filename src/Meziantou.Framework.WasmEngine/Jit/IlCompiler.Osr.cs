@@ -65,7 +65,7 @@ internal sealed partial class IlCompiler
             for (var h = 0; h < _heights[loop]; h++)
             {
                 EmitSlotAddress(_slots, baseLocal: null, _code.Locals.Length + h);
-                EmitLoadSlot(_stackA[h], StackB(h), StackR(h));
+                EmitLoadSlot(StackA(h), StackB(h), StackR(h));
             }
 
             _il.Emit(OpCodes.Br, _labels[loop]);

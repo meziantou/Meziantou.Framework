@@ -34,8 +34,6 @@ internal sealed partial class IlCompiler
         typeof(JitTyped8).GetMethod(nameof(JitTyped8.Invoke))!,
     ];
 
-    private static readonly Dictionary<ushort, MethodInfo> UnaryOperations = [];
-    private static readonly Dictionary<ushort, MethodInfo> BinaryOperations = [];
     private static readonly Dictionary<ushort, MethodInfo> Loads = [];
     private static readonly Dictionary<ushort, MethodInfo> Stores = [];
     private static readonly Dictionary<string, MethodInfo> JitOpsMethods = new(StringComparer.Ordinal);
@@ -47,26 +45,26 @@ internal sealed partial class IlCompiler
     /// </summary>
     private static readonly Dictionary<ushort, (int Size, OpCode Access, OpCode Convert)> InlineAccesses = new()
     {
-        [Op.I32Load] = (4, OpCodes.Ldind_I4, OpCodes.Conv_I8),
+        [Op.I32Load] = (4, OpCodes.Ldind_I4, OpCodes.Nop),
         [Op.I64Load] = (8, OpCodes.Ldind_I8, OpCodes.Nop),
-        [Op.F32Load] = (4, OpCodes.Ldind_I4, OpCodes.Conv_I8),
-        [Op.F64Load] = (8, OpCodes.Ldind_I8, OpCodes.Nop),
-        [Op.I32Load8S] = (1, OpCodes.Ldind_I1, OpCodes.Conv_I8),
-        [Op.I32Load8U] = (1, OpCodes.Ldind_U1, OpCodes.Conv_U8),
-        [Op.I32Load16S] = (2, OpCodes.Ldind_I2, OpCodes.Conv_I8),
-        [Op.I32Load16U] = (2, OpCodes.Ldind_U2, OpCodes.Conv_U8),
+        [Op.F32Load] = (4, OpCodes.Ldind_R4, OpCodes.Nop),
+        [Op.F64Load] = (8, OpCodes.Ldind_R8, OpCodes.Nop),
+        [Op.I32Load8S] = (1, OpCodes.Ldind_I1, OpCodes.Nop),
+        [Op.I32Load8U] = (1, OpCodes.Ldind_U1, OpCodes.Nop),
+        [Op.I32Load16S] = (2, OpCodes.Ldind_I2, OpCodes.Nop),
+        [Op.I32Load16U] = (2, OpCodes.Ldind_U2, OpCodes.Nop),
         [Op.I64Load8S] = (1, OpCodes.Ldind_I1, OpCodes.Conv_I8),
         [Op.I64Load8U] = (1, OpCodes.Ldind_U1, OpCodes.Conv_U8),
         [Op.I64Load16S] = (2, OpCodes.Ldind_I2, OpCodes.Conv_I8),
         [Op.I64Load16U] = (2, OpCodes.Ldind_U2, OpCodes.Conv_U8),
         [Op.I64Load32S] = (4, OpCodes.Ldind_I4, OpCodes.Conv_I8),
         [Op.I64Load32U] = (4, OpCodes.Ldind_U4, OpCodes.Conv_U8),
-        [Op.I32Store] = (4, OpCodes.Stind_I4, OpCodes.Conv_I4),
+        [Op.I32Store] = (4, OpCodes.Stind_I4, OpCodes.Nop),
         [Op.I64Store] = (8, OpCodes.Stind_I8, OpCodes.Nop),
-        [Op.F32Store] = (4, OpCodes.Stind_I4, OpCodes.Conv_I4),
-        [Op.F64Store] = (8, OpCodes.Stind_I8, OpCodes.Nop),
-        [Op.I32Store8] = (1, OpCodes.Stind_I1, OpCodes.Conv_I4),
-        [Op.I32Store16] = (2, OpCodes.Stind_I2, OpCodes.Conv_I4),
+        [Op.F32Store] = (4, OpCodes.Stind_R4, OpCodes.Nop),
+        [Op.F64Store] = (8, OpCodes.Stind_R8, OpCodes.Nop),
+        [Op.I32Store8] = (1, OpCodes.Stind_I1, OpCodes.Nop),
+        [Op.I32Store16] = (2, OpCodes.Stind_I2, OpCodes.Nop),
         [Op.I64Store8] = (1, OpCodes.Stind_I1, OpCodes.Conv_I4),
         [Op.I64Store16] = (2, OpCodes.Stind_I2, OpCodes.Conv_I4),
         [Op.I64Store32] = (4, OpCodes.Stind_I4, OpCodes.Conv_I4),
@@ -144,12 +142,6 @@ internal sealed partial class IlCompiler
     // The calls and the loops of the function (see AnalyzeControl)
     private bool _makesCalls;
     private bool _hasLoops;
-    private LocalBuilder[] _localA = [];
-    private LocalBuilder?[] _localB = [];
-    private LocalBuilder?[] _localR = [];
-    private LocalBuilder[] _stackA = [];
-    private LocalBuilder[]? _stackB;
-    private LocalBuilder[]? _stackR;
     private LocalBuilder _scratch = null!;
     private LocalBuilder _slots = null!;
     private LocalBuilder _callee = null!;
@@ -181,15 +173,7 @@ internal sealed partial class IlCompiler
                 continue;
 
             var parameters = method.GetParameters();
-            if (method.ReturnType == typeof(long) && parameters.Length == 1 && parameters[0].ParameterType == typeof(long))
-            {
-                UnaryOperations[op] = method;
-            }
-            else if (method.ReturnType == typeof(long) && parameters.Length == 2 && parameters[0].ParameterType == typeof(long) && parameters[1].ParameterType == typeof(long))
-            {
-                BinaryOperations[op] = method;
-            }
-            else if (method.ReturnType == typeof(long) && parameters.Length == 3 && parameters[0].ParameterType == typeof(ManagedMemory))
+            if (method.ReturnType == typeof(long) && parameters.Length == 3 && parameters[0].ParameterType == typeof(ManagedMemory))
             {
                 Loads[op] = method;
             }
@@ -559,41 +543,7 @@ internal sealed partial class IlCompiler
 
     private void DeclareLocals()
     {
-        var locals = _code.Locals;
-        _localA = new LocalBuilder[locals.Length];
-        _localB = new LocalBuilder?[locals.Length];
-        _localR = new LocalBuilder?[locals.Length];
-        for (var i = 0; i < locals.Length; i++)
-        {
-            _localA[i] = _il.DeclareLocal(typeof(long));
-            if (locals[i].Code == ValueCode.V128)
-            {
-                _localB[i] = _il.DeclareLocal(typeof(long));
-            }
-            else if (locals[i].IsRef)
-            {
-                _localR[i] = _il.DeclareLocal(typeof(object));
-            }
-        }
-
-        var height = _code.MaxStackHeight;
-        _stackA = new LocalBuilder[height];
-        _stackB = _hasV128 ? new LocalBuilder[height] : null;
-        _stackR = _hasRefs ? new LocalBuilder[height] : null;
-        for (var h = 0; h < height; h++)
-        {
-            _stackA[h] = _il.DeclareLocal(typeof(long));
-            if (_stackB is not null)
-            {
-                _stackB[h] = _il.DeclareLocal(typeof(long));
-            }
-
-            if (_stackR is not null)
-            {
-                _stackR[h] = _il.DeclareLocal(typeof(object));
-            }
-        }
-
+        DeclareValues();
         _scratch = _il.DeclareLocal(typeof(int));
         _probe = _il.DeclareLocal(typeof(int));
         _slots = _il.DeclareLocal(typeof(Slot[]));
@@ -617,8 +567,6 @@ internal sealed partial class IlCompiler
                 _labels[pc] = _il.DefineLabel();
             }
         }
-
-        DeclareFloatLocals();
     }
 
     private LocalBuilder GetMemory(int index) => GetCached(_memories, index, typeof(ManagedMemory));
@@ -671,12 +619,9 @@ internal sealed partial class IlCompiler
             _il.Emit(OpCodes.Stloc, _slots);
             for (var i = 0; i < (_osr ? _code.Locals.Length : _code.ParameterCount); i++)
             {
-                EmitSlotAddress(_slots, baseLocal: null, i);
-                EmitLoadSlot(_localA[i], _localB[i], _localR[i]);
+                EmitLoadLocal(i);
             }
         }
-
-        EmitFloatParameters(_osr ? _code.Locals.Length : _code.ParameterCount);
 
         // The scratch slots of an OSR entry are after the interpreted frame (its operands are read by the loop entries)
         EmitLoadArgument(FpArgument);
@@ -864,10 +809,6 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Stfld, SlotA);
     }
 
-    private LocalBuilder? StackB(int height) => _stackB?[height];
-
-    private LocalBuilder? StackR(int height) => _stackR?[height];
-
     private void Copy(LocalBuilder? source, LocalBuilder? destination)
     {
         if (source is not null && destination is not null && source != destination)
@@ -883,7 +824,7 @@ internal sealed partial class IlCompiler
         if (source == destination)
             return;
 
-        Copy(_stackA[source], _stackA[destination]);
+        Copy(StackA(source), StackA(destination));
         Copy(StackB(source), StackB(destination));
         Copy(StackR(source), StackR(destination));
     }
@@ -909,7 +850,7 @@ internal sealed partial class IlCompiler
         for (var i = 0; i < count; i++)
         {
             EmitSlotAddress(_slots, _scratch, i);
-            EmitStoreSlot(_stackA[height + i], StackB(height + i), StackR(height + i));
+            EmitStoreSlot(StackA(height + i), StackB(height + i), StackR(height + i));
         }
     }
 
@@ -925,7 +866,7 @@ internal sealed partial class IlCompiler
         for (var i = 0; i < count; i++)
         {
             EmitSlotAddress(_slots, _scratch, i);
-            EmitLoadSlot(_stackA[height + i], StackB(height + i), StackR(height + i));
+            EmitLoadSlot(StackA(height + i), StackB(height + i), StackR(height + i));
         }
     }
 
@@ -957,61 +898,74 @@ internal sealed partial class IlCompiler
     private void EmitInlineAccess(in Instr ins, int h, (LocalBuilder Base, LocalBuilder Length) memory, (int Size, OpCode Access, OpCode Convert) access)
     {
         var isLoad = Loads.ContainsKey(ins.Op);
-        EmitInlineAddress(in ins, isLoad ? _stackA[h - 1] : _stackA[h - 2], memory, access.Size);
-        if (isLoad)
+        var kind = ins.Op switch
         {
-            if (access.Size > 1)
-            {
-                _il.Emit(OpCodes.Unaligned, (byte)1);
-            }
+            Op.F32Load or Op.F32Store => ValueKind.F32,
+            Op.F64Load or Op.F64Store => ValueKind.F64,
+            Op.I32Load or Op.I32Load8S or Op.I32Load8U or Op.I32Load16S or Op.I32Load16U or Op.I32Store or Op.I32Store8 or Op.I32Store16 => ValueKind.I32,
+            _ => ValueKind.Bits,
+        };
+        EmitInlineAddress(in ins, isLoad ? h - 1 : h - 2, memory, access.Size);
+        if (!isLoad)
+        {
+            Load(h - 1, kind);
+        }
 
-            _il.Emit(access.Access);
-            if (access.Convert != OpCodes.Nop)
-            {
-                _il.Emit(access.Convert);
-            }
+        // The small integers of the stack of the IL are 32-bit numbers
+        if (!isLoad && kind == ValueKind.Bits && access.Convert != OpCodes.Nop)
+        {
+            _il.Emit(access.Convert);
+        }
 
-            _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+        if (access.Size > 1)
+        {
+            _il.Emit(OpCodes.Unaligned, (byte)1);
+        }
+
+        _il.Emit(access.Access);
+        if (!isLoad)
+        {
+            SetBits(h - 2, h);
+            return;
+        }
+
+        if (kind == ValueKind.Bits && access.Convert != OpCodes.Nop)
+        {
+            _il.Emit(access.Convert);
+        }
+
+        Store(h - 1, kind);
+    }
+
+    // The end of the function that throws the trap of the accesses out of the bounds of the memories: one for all the
+    // accesses, because the JIT of .NET does not optimize the methods that have too many blocks
+    private Label? _outOfBoundsLabel;
+
+    /// <summary>Checks the bounds of an access of <paramref name="size"/> bytes at the address of the operand <paramref name="h"/>, and pushes the address of its first byte.</summary>
+    private void EmitInlineAddress(in Instr ins, int h, (LocalBuilder Base, LocalBuilder Length) memory, int size)
+    {
+        if (_operands[h].Location == ValueLocation.Constant)
+        {
+            _il.Emit(OpCodes.Ldc_I8, (uint)_operands[h].Constant + ins.L0);
         }
         else
         {
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            if (access.Convert != OpCodes.Nop)
+            Load(h, ValueKind.I32);
+            _il.Emit(OpCodes.Conv_U8);
+            if (ins.L0 != 0)
             {
-                _il.Emit(access.Convert);
+                _il.Emit(OpCodes.Ldc_I8, ins.L0);
+                _il.Emit(OpCodes.Add);
             }
-
-            if (access.Size > 1)
-            {
-                _il.Emit(OpCodes.Unaligned, (byte)1);
-            }
-
-            _il.Emit(access.Access);
-        }
-    }
-
-    /// <summary>Checks the bounds of an access of <paramref name="size"/> bytes at the address of a slot, and pushes the address of its first byte.</summary>
-    private void EmitInlineAddress(in Instr ins, LocalBuilder address, (LocalBuilder Base, LocalBuilder Length) memory, int size)
-    {
-        _il.Emit(OpCodes.Ldloc, address);
-        _il.Emit(OpCodes.Conv_U4);
-        _il.Emit(OpCodes.Conv_U8);
-        if (ins.L0 != 0)
-        {
-            _il.Emit(OpCodes.Ldc_I8, ins.L0);
-            _il.Emit(OpCodes.Add);
         }
 
         _il.Emit(OpCodes.Stloc, _effectiveAddress);
-        var inBounds = _il.DefineLabel();
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);
         _il.Emit(OpCodes.Ldc_I8, (long)size);
         _il.Emit(OpCodes.Add);
         _il.Emit(OpCodes.Ldloc, memory.Length);
-        _il.Emit(OpCodes.Ble_Un, inBounds);
-        _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.OutOfBoundsMemoryTrap)));
-        _il.Emit(OpCodes.Throw);
-        _il.MarkLabel(inBounds);
+        _outOfBoundsLabel ??= _il.DefineLabel();
+        _il.Emit(OpCodes.Bgt_Un, _outOfBoundsLabel.GetValueOrDefault());
 
         _il.Emit(OpCodes.Ldloc, memory.Base);
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);
@@ -1060,21 +1014,35 @@ internal sealed partial class IlCompiler
 
     private bool EmitBody()
     {
+        var fallsThrough = true;
         for (var pc = 0; pc < _instrs.Length; pc++)
         {
-            if (!_reachable[pc])
+            if (!_reachable[pc] || pc == _skippedPc)
                 continue;
 
             if (_isTarget[pc])
             {
                 // The branches to the instruction give it the bits of the operands
-                MaterializeAll(_heights[pc]);
-                SetBits(_heights[pc], _kinds.Length);
+                if (fallsThrough)
+                {
+                    MaterializeAll(_heights[pc]);
+                }
+
+                SetBits(0, _operands.Length);
             }
 
             _il.MarkLabel(_labels[pc]);
+            fallsThrough = _instrs[pc].Op is not (Op.Jump or Op.BrCopy or Op.BrTable or Op.Return or Op.End or Op.Unreachable or Op.Throw or Op.ThrowRef or Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef);
+            _currentPc = pc;
             if (!EmitInstruction(pc))
                 return false;
+        }
+
+        if (_outOfBoundsLabel is { } outOfBounds)
+        {
+            _il.MarkLabel(outOfBounds);
+            _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.OutOfBoundsMemoryTrap)));
+            _il.Emit(OpCodes.Throw);
         }
 
         return true;
@@ -1086,8 +1054,17 @@ internal sealed partial class IlCompiler
         ref readonly var ins = ref _instrs[pc];
         var h = _heights[pc];
         var op = ins.Op;
-        if (TryEmitFloat(in ins, h) || TryEmitVector(pc, h))
+        if (TryEmitMove(pc, h) is { } moved)
+            return moved;
+
+        if (TryEmitInteger(op, h) || TryEmitFloat(in ins, h) || TryEmitVector(pc, h))
             return true;
+
+        if (_inlineMemories.TryGetValue(ins.I0, out var inlineMemory) && InlineAccesses.TryGetValue(op, out var access))
+        {
+            EmitInlineAccess(in ins, h, inlineMemory, access);
+            return true;
+        }
 
         // The other instructions read and write the bits of their operands
         var pops = _pops[pc];
@@ -1101,45 +1078,22 @@ internal sealed partial class IlCompiler
         }
 
         SetBits(h - pops, pc + 1 < _instrs.Length ? Math.Max(_heights[pc + 1], h) : h);
-        if (UnaryOperations.TryGetValue(op, out var unary))
-        {
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            _il.Emit(OpCodes.Call, unary);
-            _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
-            return true;
-        }
-
-        if (BinaryOperations.TryGetValue(op, out var binary))
-        {
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            _il.Emit(OpCodes.Call, binary);
-            _il.Emit(OpCodes.Stloc, _stackA[h - 2]);
-            return true;
-        }
-
-        if (_inlineMemories.TryGetValue(ins.I0, out var inlineMemory) && InlineAccesses.TryGetValue(op, out var access))
-        {
-            EmitInlineAccess(in ins, h, inlineMemory, access);
-            return true;
-        }
-
         if (Loads.TryGetValue(op, out var load))
         {
             _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+            _il.Emit(OpCodes.Ldloc, StackA(h - 1));
             _il.Emit(OpCodes.Ldc_I8, ins.L0);
             _il.Emit(OpCodes.Call, load);
-            _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+            _il.Emit(OpCodes.Stloc, StackA(h - 1));
             return true;
         }
 
         if (Stores.TryGetValue(op, out var store))
         {
             _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+            _il.Emit(OpCodes.Ldloc, StackA(h - 2));
             _il.Emit(OpCodes.Ldc_I8, ins.L0);
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+            _il.Emit(OpCodes.Ldloc, StackA(h - 1));
             _il.Emit(OpCodes.Call, store);
             return true;
         }
@@ -1154,10 +1108,6 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Throw);
                 return true;
 
-            case Op.I32Const or Op.I64Const or Op.F32Const or Op.F64Const:
-                EmitConstantBits(in ins, h);
-                return true;
-
             // Control
             case Op.Jump:
                 EmitBranch(pc, ins.I0, 0, 0, 0);
@@ -1166,44 +1116,6 @@ internal sealed partial class IlCompiler
             case Op.BrCopy:
                 EmitBranch(pc, ins.I0, h - ins.I1, ins.I2, ins.I1);
                 return true;
-
-            case Op.JumpIfZero:
-            {
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-                _il.Emit(OpCodes.Conv_I4);
-                if (ins.I0 > pc)
-                {
-                    _il.Emit(OpCodes.Brfalse, _labels[ins.I0]);
-                }
-                else
-                {
-                    var skip = _il.DefineLabel();
-                    _il.Emit(OpCodes.Brtrue, skip);
-                    EmitBranch(pc, ins.I0, 0, 0, 0);
-                    _il.MarkLabel(skip);
-                }
-
-                return true;
-            }
-
-            case Op.BrIf:
-            {
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-                _il.Emit(OpCodes.Conv_I4);
-                if (ins.Flags == 0 && ins.I0 > pc)
-                {
-                    _il.Emit(OpCodes.Brtrue, _labels[ins.I0]);
-                }
-                else
-                {
-                    var skip = _il.DefineLabel();
-                    _il.Emit(OpCodes.Brfalse, skip);
-                    EmitBranch(pc, ins.I0, h - 1 - ins.I1, ins.I2, ins.Flags != 0 ? ins.I1 : 0);
-                    _il.MarkLabel(skip);
-                }
-
-                return true;
-            }
 
             case Op.BrTable:
             {
@@ -1214,7 +1126,7 @@ internal sealed partial class IlCompiler
                     stubs[i] = _il.DefineLabel();
                 }
 
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Conv_I4);
                 _il.Emit(OpCodes.Switch, stubs[..^1]);
                 _il.Emit(OpCodes.Br, stubs[^1]);
@@ -1223,20 +1135,6 @@ internal sealed partial class IlCompiler
                     var target = _code.BranchTables[ins.I0 + i];
                     _il.MarkLabel(stubs[i]);
                     EmitBranch(pc, target.Pc, h - 1 - target.Arity, target.Height, target.Arity);
-                }
-
-                return true;
-            }
-
-            case Op.Return or Op.End when _typed:
-            {
-                if (_isInline)
-                {
-                    EmitInlineReturn(h - ins.I1);
-                }
-                else
-                {
-                    EmitTypedReturn(h - ins.I1);
                 }
 
                 return true;
@@ -1254,7 +1152,7 @@ internal sealed partial class IlCompiler
                 for (var i = 0; i < arity; i++)
                 {
                     EmitSlotAddress(_slots, baseLocal: null, i);
-                    EmitStoreSlot(_stackA[h - arity + i], StackB(h - arity + i), StackR(h - arity + i));
+                    EmitStoreSlot(StackA(h - arity + i), StackB(h - arity + i), StackR(h - arity + i));
                 }
 
                 if (_inTry)
@@ -1268,9 +1166,6 @@ internal sealed partial class IlCompiler
 
                 return true;
             }
-
-            case Op.Call or Op.CallIndirect or Op.CallRef:
-                return EmitCall(pc, in ins, h) && (TakeCallInlined() || EmitReloadMemories());
 
             case Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef:
                 EmitTailCall(pc, in ins, h);
@@ -1300,7 +1195,7 @@ internal sealed partial class IlCompiler
             case Op.Select:
             {
                 var skip = _il.DefineLabel();
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Conv_I4);
                 _il.Emit(OpCodes.Brtrue, skip);
                 CopyOperand(h - 2, h - 3);
@@ -1309,25 +1204,12 @@ internal sealed partial class IlCompiler
             }
 
             // Variables
-            case Op.LocalGet:
-                Copy(_localA[ins.I0], _stackA[h]);
-                Copy(_localB[ins.I0], StackB(h));
-                Copy(_localR[ins.I0], StackR(h));
-                return true;
-
-            case Op.LocalSet:
-            case Op.LocalTee:
-                Copy(_stackA[h - 1], _localA[ins.I0]);
-                Copy(StackB(h - 1), _localB[ins.I0]);
-                Copy(StackR(h - 1), _localR[ins.I0]);
-                return true;
-
             case Op.GlobalGet:
             {
                 var type = _module.Globals[ins.I0].Type;
                 _il.Emit(OpCodes.Ldloc, GetGlobal(ins.I0));
                 _il.Emit(OpCodes.Ldflda, GlobalValue);
-                EmitLoadSlot(_stackA[h], type.Code == ValueCode.V128 ? StackB(h) : null, type.IsRef ? StackR(h) : null);
+                EmitLoadSlot(StackA(h), type.Code == ValueCode.V128 ? StackB(h) : null, type.IsRef ? StackR(h) : null);
                 return true;
             }
 
@@ -1336,7 +1218,7 @@ internal sealed partial class IlCompiler
                 var type = _module.Globals[ins.I0].Type;
                 _il.Emit(OpCodes.Ldloc, GetGlobal(ins.I0));
                 _il.Emit(OpCodes.Ldflda, GlobalValue);
-                EmitStoreSlot(_stackA[h - 1], type.Code == ValueCode.V128 ? StackB(h - 1) : null, type.IsRef ? StackR(h - 1) : null);
+                EmitStoreSlot(StackA(h - 1), type.Code == ValueCode.V128 ? StackB(h - 1) : null, type.IsRef ? StackR(h - 1) : null);
                 return true;
             }
 
@@ -1357,78 +1239,78 @@ internal sealed partial class IlCompiler
             case Op.MemorySize:
                 _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.MemorySize)));
-                _il.Emit(OpCodes.Stloc, _stackA[h]);
+                _il.Emit(OpCodes.Stloc, StackA(h));
                 return true;
 
             case Op.MemoryGrow:
                 _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.MemoryGrow)));
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 return EmitReloadMemories();
 
             // The bulk memory operations do not grow the memories: the inline accesses keep their address and size
             case Op.MemoryCopy:
                 _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
                 _il.Emit(OpCodes.Ldloc, GetMemory(ins.I1));
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 3));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryCopy)));
                 return true;
 
             case Op.MemoryFill:
                 _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 3));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.BulkMemoryFill)));
                 return true;
 
             case Op.I64Add128:
                 // The carry is 1 when the low half wraps
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 4));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Add);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 4]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 4));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 3));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Add);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 4));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Clt_Un);
                 _il.Emit(OpCodes.Conv_I8);
                 _il.Emit(OpCodes.Add);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 3]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 3));
                 return true;
 
             case Op.I64Sub128:
                 // The borrow is 1 when the low half of the first number is smaller
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 3]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 3));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Sub);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 4));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Clt_Un);
                 _il.Emit(OpCodes.Conv_I8);
                 _il.Emit(OpCodes.Sub);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 3]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 4]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 3));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 4));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
                 _il.Emit(OpCodes.Sub);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 4]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 4));
                 return true;
 
             case Op.I64MulWideS or Op.I64MulWideU:
                 // The high half needs the two operands, the low half is the product
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Mul);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 2]);
-                _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Ldloc, StackA(h - 2));
+                _il.Emit(OpCodes.Ldloc, StackA(h - 1));
                 _il.Emit(OpCodes.Call, GetJitOp(op == Op.I64MulWideS ? nameof(JitOps.MultiplyHighSigned) : nameof(JitOps.MultiplyHighUnsigned)));
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
+                _il.Emit(OpCodes.Stloc, StackA(h - 2));
                 return true;
 
             case >= Op.I32AtomicLoad and <= Op.AtomicRmwLast:
@@ -1454,7 +1336,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldnull);
                 _il.Emit(OpCodes.Ceq);
                 _il.Emit(OpCodes.Conv_I8);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 1));
                 _il.Emit(OpCodes.Ldnull);
                 _il.Emit(OpCodes.Stloc, StackR(h - 1)!);
                 return true;
@@ -1463,7 +1345,7 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Ldloc, StackR(h - 2)!);
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.RefEq)));
-                _il.Emit(OpCodes.Stloc, _stackA[h - 2]);
+                _il.Emit(OpCodes.Stloc, StackA(h - 2));
                 _il.Emit(OpCodes.Ldnull);
                 _il.Emit(OpCodes.Stloc, StackR(h - 2)!);
                 return true;
@@ -1530,7 +1412,7 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
         for (var i = h - operands - 1; i < h; i++)
         {
-            _il.Emit(OpCodes.Ldloc, _stackA[i]);
+            _il.Emit(OpCodes.Ldloc, StackA(i));
             if (i == h - operands - 1)
             {
                 _il.Emit(OpCodes.Ldc_I8, ins.L0);
@@ -1545,7 +1427,7 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Call, GetMethod(typeof(Machine), method));
         if (method != nameof(Machine.AtomicStore))
         {
-            _il.Emit(OpCodes.Stloc, _stackA[h - operands - 1]);
+            _il.Emit(OpCodes.Stloc, StackA(h - operands - 1));
         }
     }
 
@@ -1560,6 +1442,17 @@ internal sealed partial class IlCompiler
         var results = _heights[pc + 1] - bottom;
         if (parameters < 0 || results < 0)
             return false;
+
+        // The code reads the function, and the bits of the vectors, several times
+        MaterializeRange(bottom + parameters, h);
+        var parameterTypes = GetCallType(in ins).Parameters;
+        for (var i = 0; i < parameters; i++)
+        {
+            if (parameterTypes[i].Code == ValueCode.V128)
+            {
+                Materialize(bottom + i);
+            }
+        }
 
         SetPc(pc);
         var done = _il.DefineLabel();
@@ -1661,6 +1554,7 @@ internal sealed partial class IlCompiler
             EmitDynamicTypedCall(bottom, callType, dynamicInvoke, done);
         }
 
+        MaterializeRange(bottom, bottom + parameters);
         Spill(bottom, parameters, Math.Max(parameters, results));
         _il.Emit(OpCodes.Ldarg_1);
         // The instance of the function is the caller of a host function (see WasmCaller)
@@ -1695,13 +1589,13 @@ internal sealed partial class IlCompiler
         var bottom = h - _pops[pc];
         if (ins.Op == Op.ReturnCall && IsSelfTailCall(in ins))
         {
+            // The operands are bits: they do not read the parameters
             for (var i = 0; i < _code.Locals.Length; i++)
             {
                 if (i < _code.ParameterCount)
                 {
-                    Copy(_stackA[bottom + i], _localA[i]);
-                    Copy(StackB(bottom + i), _localB[i]);
-                    Copy(StackR(bottom + i), _localR[i]);
+                    Load(bottom + i, _localKinds[i]);
+                    _il.Emit(OpCodes.Stloc, _locals[i]);
                 }
                 else
                 {
@@ -1709,7 +1603,6 @@ internal sealed partial class IlCompiler
                 }
             }
 
-            EmitFloatParameters(_code.Locals.Length);
             EmitCheckInterrupt();
             _il.Emit(OpCodes.Br, _labels[0]);
             return;
@@ -1752,7 +1645,7 @@ internal sealed partial class IlCompiler
         for (var i = 0; i < parameters; i++)
         {
             EmitSlotAddress(_slots, baseLocal: null, i);
-            EmitStoreSlot(_stackA[bottom + i], StackB(bottom + i), StackR(bottom + i));
+            EmitStoreSlot(StackA(bottom + i), StackB(bottom + i), StackR(bottom + i));
         }
 
         _il.Emit(OpCodes.Ldarg_1);
@@ -1771,22 +1664,61 @@ internal sealed partial class IlCompiler
         }
     }
 
-    /// <summary>Sets the bits and the reference of a local to zero (see <see cref="EmitFloatParameters"/> for its floating-point or vector local).</summary>
-    private void EmitClearLocal(int index)
+    /// <summary>Reads a local of the function from its slot in the frame of the machine.</summary>
+    private void EmitLoadLocal(int index)
     {
-        _il.Emit(OpCodes.Ldc_I8, 0L);
-        _il.Emit(OpCodes.Stloc, _localA[index]);
-        if (_localB[index] is { } b)
+        EmitSlotAddress(_slots, baseLocal: null, index);
+        var kind = _localKinds[index];
+        if (kind == ValueKind.Reference)
         {
-            _il.Emit(OpCodes.Ldc_I8, 0L);
-            _il.Emit(OpCodes.Stloc, b);
+            _il.Emit(OpCodes.Ldfld, SlotR);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldfld, SlotA);
+            if (kind == ValueKind.V128)
+            {
+                EmitSlotAddress(_slots, baseLocal: null, index);
+                _il.Emit(OpCodes.Ldfld, SlotB);
+                _il.Emit(OpCodes.Call, BitsToVector);
+            }
+            else
+            {
+                EmitConvert(ValueKind.Bits, kind);
+            }
         }
 
-        if (_localR[index] is { } r)
+        _il.Emit(OpCodes.Stloc, _locals[index]);
+    }
+
+    /// <summary>Sets a local of the function to its default value.</summary>
+    private void EmitClearLocal(int index)
+    {
+        switch (_localKinds[index])
         {
-            _il.Emit(OpCodes.Ldnull);
-            _il.Emit(OpCodes.Stloc, r);
+            case ValueKind.I32:
+                _il.Emit(OpCodes.Ldc_I4_0);
+                break;
+            case ValueKind.F32:
+                _il.Emit(OpCodes.Ldc_R4, 0f);
+                break;
+            case ValueKind.F64:
+                _il.Emit(OpCodes.Ldc_R8, 0d);
+                break;
+            case ValueKind.Reference:
+                _il.Emit(OpCodes.Ldnull);
+                break;
+            case ValueKind.V128:
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Call, BitsToVector);
+                break;
+            default:
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                break;
         }
+
+        _il.Emit(OpCodes.Stloc, _locals[index]);
     }
 
     /// <summary>Reads the typed entry of an imported function and its instance (see <see cref="ManagedFunction.Typed"/>): null when the function is not compiled yet, or is a host function.</summary>
@@ -1804,7 +1736,7 @@ internal sealed partial class IlCompiler
     /// <summary>Pushes the index of an indirect call in its table (an unsigned 64-bit number): the operand of a 32-bit table is the low bits of its slot.</summary>
     private void EmitTableAddress(in Instr ins, int h)
     {
-        _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
+        _il.Emit(OpCodes.Ldloc, StackA(h - 1));
         if (!_module.Tables[ins.I0].Is64)
         {
             _il.Emit(OpCodes.Conv_U4);
@@ -1971,7 +1903,7 @@ internal sealed partial class IlCompiler
                     _il.Emit(OpCodes.Ldloc, payload);
                     EmitInt(k);
                     _il.Emit(OpCodes.Ldelema, typeof(Slot));
-                    EmitLoadSlot(_stackA[clause.Height + k], StackB(clause.Height + k), StackR(clause.Height + k));
+                    EmitLoadSlot(StackA(clause.Height + k), StackB(clause.Height + k), StackR(clause.Height + k));
                 }
             }
 

@@ -6,10 +6,9 @@ using System.Runtime.Intrinsics.Arm;
 namespace Meziantou.Framework.WasmEngine;
 
 /// <summary>
-/// The vectors: the <c>v128</c> locals and the operands that the vector instructions produce are <see cref="Vector128{T}"/>
-/// locals of the method, which the JIT of .NET keeps in the vector registers, and the instructions call the methods of
-/// <see cref="SimdOps"/> and <see cref="SimdMemory"/>, which it inlines. As for the floating-point values, the other
-/// instructions, the branches and their targets see the bits (<see cref="Slot.A"/> and <see cref="Slot.B"/>).
+/// The vectors: the values are <see cref="Vector128{T}"/> values, which the JIT of .NET keeps in the vector registers (see
+/// <see cref="ValueKind"/>), and the instructions call the methods of <see cref="SimdOps"/> and <see cref="SimdMemory"/>,
+/// which it inlines.
 /// </summary>
 internal sealed partial class IlCompiler
 {
@@ -39,11 +38,7 @@ internal sealed partial class IlCompiler
         return result;
     });
 
-    private LocalBuilder?[] _stackV = [];
-    private LocalBuilder?[] _localV = [];
     private bool _hasVectorArithmetic;
-
-    private LocalBuilder StackV(int h) => _stackV[h] ??= _il.DeclareLocal(typeof(Vector128<byte>));
 
     private void EmitBitsToVector(LocalBuilder low, LocalBuilder high)
     {
@@ -52,49 +47,12 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Call, BitsToVector);
     }
 
-    /// <summary>Makes the operand of the slot <paramref name="h"/> a vector local, and returns it.</summary>
-    private LocalBuilder ToVector(int h)
-    {
-        var v = StackV(h);
-        if (_kinds[h] != ValueKind.V128)
-        {
-            EmitBitsToVector(_stackA[h], _stackB![h]);
-            _il.Emit(OpCodes.Stloc, v);
-            _kinds[h] = ValueKind.V128;
-        }
-
-        return v;
-    }
-
-    private void StoreVector(int h)
-    {
-        _il.Emit(OpCodes.Stloc, StackV(h));
-        _kinds[h] = ValueKind.V128;
-    }
-
     private static bool IsVectorAccess(ushort op) => Op.IsSimd(op) && SimdMemory.GetAccessSize(op - Op.SimdPrefix) != 0;
 
     /// <summary>Emits an instruction with vectors, or returns false (the instruction reads and writes bits).</summary>
     private bool TryEmitVector(int pc, int h)
     {
         ref readonly var ins = ref _instrs[pc];
-        switch (ins.Op)
-        {
-            case Op.LocalGet when _localV[ins.I0] is { } v:
-                _il.Emit(OpCodes.Ldloc, v);
-                StoreVector(h);
-                return true;
-
-            case Op.LocalSet or Op.LocalTee when _localV[ins.I0] is { } v:
-                _il.Emit(OpCodes.Ldloc, ToVector(h - 1));
-                _il.Emit(OpCodes.Stloc, v);
-                return true;
-
-            case Op.Select when _kinds[h - 2] != ValueKind.Bits || _kinds[h - 3] != ValueKind.Bits:
-                EmitTypedSelect(h);
-                return true;
-        }
-
         if (!Op.IsSimd(ins.Op))
             return false;
 
@@ -108,8 +66,7 @@ internal sealed partial class IlCompiler
         switch (opcode)
         {
             case 0x0C: // v128.const
-                EmitVectorConstant(ins.L0, Instr.HighOperand(in ins));
-                StoreVector(h);
+                _operands[h] = new Operand { Kind = ValueKind.V128, Location = ValueLocation.Constant, Constant = ins.L0, ConstantHigh = Instr.HighOperand(in ins) };
                 return true;
 
             case 0x0D: // i8x16.shuffle
@@ -117,47 +74,49 @@ internal sealed partial class IlCompiler
                 return true;
 
             case >= 0x0F and <= 0x14: // splat
-                EmitSplat(pc, opcode, h);
+                EmitSplat(opcode, h);
                 return true;
 
             case 0x1F: // f32x4.extract_lane
-                _il.Emit(OpCodes.Ldloc, ToVector(h - 1));
+                Load(h - 1, ValueKind.V128);
                 EmitInt(ins.I1);
                 _il.Emit(OpCodes.Call, GetMethod(typeof(SimdOps), nameof(SimdOps.GetSingle)));
-                _il.Emit(OpCodes.Stloc, StackF(h - 1));
-                _kinds[h - 1] = ValueKind.F32;
+                Store(h - 1, ValueKind.F32);
                 return true;
 
             case 0x21: // f64x2.extract_lane
-                _il.Emit(OpCodes.Ldloc, ToVector(h - 1));
+                Load(h - 1, ValueKind.V128);
                 EmitInt(ins.I1);
                 _il.Emit(OpCodes.Call, GetMethod(typeof(SimdOps), nameof(SimdOps.GetDouble)));
-                _il.Emit(OpCodes.Stloc, StackD(h - 1));
-                _kinds[h - 1] = ValueKind.F64;
+                Store(h - 1, ValueKind.F64);
                 return true;
 
             case 0x15 or 0x16 or 0x18 or 0x19 or 0x1B or 0x1D: // extract_lane
-                _il.Emit(OpCodes.Ldloc, ToVector(h - 1));
+                Load(h - 1, ValueKind.V128);
                 EmitInt(ins.I1);
                 _il.Emit(OpCodes.Call, VectorMethods.Value[opcode]);
-                _il.Emit(OpCodes.Stloc, _stackA[h - 1]);
-                _kinds[h - 1] = ValueKind.Bits;
+                Store(h - 1, ValueKind.Bits);
                 return true;
 
             case 0x17 or 0x1A or 0x1C or 0x1E or 0x20 or 0x22: // replace_lane
             {
-                var isFloat = (opcode == 0x20 && _kinds[h - 1] == ValueKind.F32) || (opcode == 0x22 && _kinds[h - 1] == ValueKind.F64);
-                if (!isFloat)
+                var kind = (opcode, GetOperandKind(h - 1)) switch
                 {
-                    MaterializeRange(h - 1, h);
-                }
-
-                _il.Emit(OpCodes.Ldloc, ToVector(h - 2));
+                    (0x20, ValueKind.F32) => ValueKind.F32,
+                    (0x22, ValueKind.F64) => ValueKind.F64,
+                    _ => ValueKind.Bits,
+                };
+                Load(h - 2, ValueKind.V128);
                 EmitInt(ins.I1);
-                _il.Emit(OpCodes.Ldloc, !isFloat ? _stackA[h - 1] : opcode == 0x20 ? StackF(h - 1) : StackD(h - 1));
-                _il.Emit(OpCodes.Call, !isFloat ? VectorMethods.Value[opcode] : GetMethod(typeof(SimdOps), opcode == 0x20 ? nameof(SimdOps.WithSingle) : nameof(SimdOps.WithDouble)));
-                StoreVector(h - 2);
-                _kinds[h - 1] = ValueKind.Bits;
+                Load(h - 1, kind);
+                _il.Emit(OpCodes.Call, kind switch
+                {
+                    ValueKind.F32 => GetMethod(typeof(SimdOps), nameof(SimdOps.WithSingle)),
+                    ValueKind.F64 => GetMethod(typeof(SimdOps), nameof(SimdOps.WithDouble)),
+                    _ => VectorMethods.Value[opcode],
+                });
+                SetBits(h - 2, h);
+                Store(h - 2, ValueKind.V128);
                 return true;
             }
         }
@@ -167,56 +126,15 @@ internal sealed partial class IlCompiler
         var shape = FunctionCompiler.GetSimdShapeCode((uint)opcode);
         var pops = shape switch { 1 or 4 => 1, 3 => 3, _ => 2 };
         var bottom = h - pops;
-        if (shape == 5)
+        for (var i = bottom; i < h; i++)
         {
-            MaterializeRange(h - 1, h);
-            _il.Emit(OpCodes.Ldloc, ToVector(bottom));
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            _il.Emit(OpCodes.Conv_I4);
-        }
-        else
-        {
-            for (var i = bottom; i < h; i++)
-            {
-                _il.Emit(OpCodes.Ldloc, ToVector(i));
-            }
+            Load(i, shape == 5 && i == h - 1 ? ValueKind.I32 : ValueKind.V128);
         }
 
         _il.Emit(OpCodes.Call, method);
         SetBits(bottom, h);
-        if (shape == 4)
-        {
-            _il.Emit(OpCodes.Stloc, _stackA[bottom]);
-        }
-        else
-        {
-            StoreVector(bottom);
-        }
-
+        Store(bottom, shape == 4 ? ValueKind.Bits : ValueKind.V128);
         return true;
-    }
-
-    /// <summary>A select of floating-point values or of vectors: it copies their locals, not their bits.</summary>
-    private void EmitTypedSelect(int h)
-    {
-        var kind = _kinds[h - 3] == ValueKind.Bits ? _kinds[h - 2] : _kinds[h - 3];
-        Func<int, LocalBuilder> convert = kind switch
-        {
-            ValueKind.F64 => ToDouble,
-            ValueKind.F32 => ToSingle,
-            _ => ToVector,
-        };
-        var first = convert(h - 3);
-        var second = convert(h - 2);
-        var skip = _il.DefineLabel();
-        MaterializeRange(h - 1, h);
-        _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-        _il.Emit(OpCodes.Conv_I4);
-        _il.Emit(OpCodes.Brtrue, skip);
-        _il.Emit(OpCodes.Ldloc, second);
-        _il.Emit(OpCodes.Stloc, first);
-        _il.MarkLabel(skip);
-        SetBits(h - 2, h);
     }
 
     /// <summary>Pushes a constant vector: a constant of the operations that the JIT removes is a field when the function has these operations (see <see cref="JitConstants"/>).</summary>
@@ -248,35 +166,25 @@ internal sealed partial class IlCompiler
     /// <summary>Whether an instruction is an addition, a subtraction, a multiplication or a division of floating-point vectors: the relaxed fused multiplications are included.</summary>
     private static bool IsVectorArithmetic(ushort op) => op - Op.SimdPrefix is (>= 0xE4 and <= 0xE7) or (>= 0xF0 and <= 0xF3) or (>= 0x105 and <= 0x108);
 
-    private void EmitSplat(int pc, int opcode, int h)
+    private void EmitSplat(int opcode, int h)
     {
         // The splat of a constant is a constant vector: the JIT computes it too, but it must not see some of them
-        if (pc > 0 && !_isTarget[pc] && _instrs[pc - 1] is { Op: Op.I32Const or Op.I64Const or Op.F32Const or Op.F64Const } constant)
+        if (_operands[h - 1] is { Location: ValueLocation.Constant } constant)
         {
-            var vector = Simd.Splat(opcode, constant.L0).AsInt64();
-            EmitVectorConstant(vector.GetElement(0), vector.GetElement(1));
-            StoreVector(h - 1);
+            var vector = Simd.Splat(opcode, constant.Constant).AsInt64();
+            _operands[h - 1] = new Operand { Kind = ValueKind.V128, Location = ValueLocation.Constant, Constant = vector.GetElement(0), ConstantHigh = vector.GetElement(1) };
             return;
         }
 
-        if (opcode == 0x13 && _kinds[h - 1] == ValueKind.F32)
+        var (kind, method) = (opcode, GetOperandKind(h - 1)) switch
         {
-            _il.Emit(OpCodes.Ldloc, StackF(h - 1));
-            _il.Emit(OpCodes.Call, GetMethod(typeof(SimdOps), nameof(SimdOps.SplatSingle)));
-        }
-        else if (opcode == 0x14 && _kinds[h - 1] == ValueKind.F64)
-        {
-            _il.Emit(OpCodes.Ldloc, StackD(h - 1));
-            _il.Emit(OpCodes.Call, GetMethod(typeof(SimdOps), nameof(SimdOps.SplatDouble)));
-        }
-        else
-        {
-            MaterializeRange(h - 1, h);
-            _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
-            _il.Emit(OpCodes.Call, VectorMethods.Value[opcode]);
-        }
-
-        StoreVector(h - 1);
+            (0x13, ValueKind.F32) => (ValueKind.F32, GetMethod(typeof(SimdOps), nameof(SimdOps.SplatSingle))),
+            (0x14, ValueKind.F64) => (ValueKind.F64, GetMethod(typeof(SimdOps), nameof(SimdOps.SplatDouble))),
+            _ => (ValueKind.Bits, VectorMethods.Value[opcode]),
+        };
+        Load(h - 1, kind);
+        _il.Emit(OpCodes.Call, method);
+        Store(h - 1, ValueKind.V128);
     }
 
     /// <summary>
@@ -291,12 +199,10 @@ internal sealed partial class IlCompiler
         var secondLanes = ((lanes - Vector128.Create((byte)16)) | ~second).AsInt64();
         var usesFirst = second != Vector128<byte>.AllBitsSet;
         var usesSecond = second != Vector128<byte>.Zero;
-        var a = ToVector(h - 2);
-        var b = ToVector(h - 1);
         if (usesFirst && usesSecond && AdvSimd.Arm64.IsSupported)
         {
-            _il.Emit(OpCodes.Ldloc, a);
-            _il.Emit(OpCodes.Ldloc, b);
+            Load(h - 2, ValueKind.V128);
+            Load(h - 1, ValueKind.V128);
             EmitLanes(lanes.AsInt64());
             _il.Emit(OpCodes.Call, GetMethod(typeof(SimdOps), nameof(SimdOps.LookupArm64)));
         }
@@ -305,14 +211,14 @@ internal sealed partial class IlCompiler
             var swizzle = VectorMethods.Value[0x0E];
             if (usesFirst)
             {
-                _il.Emit(OpCodes.Ldloc, a);
+                Load(h - 2, ValueKind.V128);
                 EmitLanes(firstLanes);
                 _il.Emit(OpCodes.Call, swizzle);
             }
 
             if (usesSecond)
             {
-                _il.Emit(OpCodes.Ldloc, b);
+                Load(h - 1, ValueKind.V128);
                 EmitLanes(secondLanes);
                 _il.Emit(OpCodes.Call, swizzle);
             }
@@ -323,8 +229,8 @@ internal sealed partial class IlCompiler
             }
         }
 
-        _kinds[h - 1] = ValueKind.Bits;
-        StoreVector(h - 2);
+        SetBits(h - 2, h);
+        Store(h - 2, ValueKind.V128);
 
         void EmitLanes(Vector128<long> value)
         {
@@ -341,24 +247,22 @@ internal sealed partial class IlCompiler
         var isLane = opcode is >= 0x54 and <= 0x5B;
         var hasVector = isStore || isLane;
         var addressSlot = hasVector ? h - 2 : h - 1;
-        MaterializeRange(addressSlot, addressSlot + 1);
-        var vector = hasVector ? ToVector(h - 1) : null;
         if (_inlineMemories.TryGetValue(ins.I0, out var memory))
         {
-            EmitInlineAddress(in ins, _stackA[addressSlot], memory, size);
+            EmitInlineAddress(in ins, addressSlot, memory, size);
         }
         else
         {
             _il.Emit(OpCodes.Ldloc, GetMemory(ins.I0));
-            _il.Emit(OpCodes.Ldloc, _stackA[addressSlot]);
+            Load(addressSlot, ValueKind.Bits);
             _il.Emit(OpCodes.Ldc_I8, ins.L0);
             EmitInt(size);
             _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.GetMemoryAddress)));
         }
 
-        if (vector is not null)
+        if (hasVector)
         {
-            _il.Emit(OpCodes.Ldloc, vector);
+            Load(h - 1, ValueKind.V128);
         }
 
         if (isLane)
@@ -370,7 +274,7 @@ internal sealed partial class IlCompiler
         SetBits(addressSlot, h);
         if (!isStore)
         {
-            StoreVector(addressSlot);
+            Store(addressSlot, ValueKind.V128);
         }
     }
 }

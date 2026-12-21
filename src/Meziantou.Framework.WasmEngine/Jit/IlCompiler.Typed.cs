@@ -74,13 +74,17 @@ internal sealed partial class IlCompiler
         for (var i = 0; i < _code.ParameterCount; i++)
         {
             EmitLoadArgument(argument++);
-            var type = _code.Locals[i];
-            _il.Emit(OpCodes.Stloc, type.IsRef ? _localR[i]! : _localA[i]);
-            if (type.Code == ValueCode.V128)
+            if (_localKinds[i] == ValueKind.V128)
             {
                 EmitLoadArgument(argument++);
-                _il.Emit(OpCodes.Stloc, _localB[i]!);
+                _il.Emit(OpCodes.Call, BitsToVector);
             }
+            else if (_localKinds[i] != ValueKind.Reference)
+            {
+                EmitConvert(ValueKind.Bits, _localKinds[i]);
+            }
+
+            _il.Emit(OpCodes.Stloc, _locals[i]);
         }
     }
 
@@ -98,10 +102,15 @@ internal sealed partial class IlCompiler
     {
         for (var i = 0; i < parameters.Length; i++)
         {
-            _il.Emit(OpCodes.Ldloc, parameters[i].IsRef ? StackR(bottom + i)! : _stackA[bottom + i]);
             if (parameters[i].Code == ValueCode.V128)
             {
+                // The caller wrote the bits of the vectors
+                _il.Emit(OpCodes.Ldloc, StackA(bottom + i));
                 _il.Emit(OpCodes.Ldloc, StackB(bottom + i)!);
+            }
+            else
+            {
+                Load(bottom + i, parameters[i].IsRef ? ValueKind.Reference : ValueKind.Bits);
             }
         }
 
@@ -126,13 +135,17 @@ internal sealed partial class IlCompiler
         }
         else if (results[0].IsNumeric)
         {
-            _il.Emit(OpCodes.Stloc, _stackA[bottom]);
+            _il.Emit(OpCodes.Stloc, StackA(bottom));
         }
         else
         {
-            StoreVector(bottom);
-            MaterializeRange(bottom, bottom + 1);
-            SetBits(bottom, bottom + 1);
+            _il.Emit(OpCodes.Stloc, StackV(bottom));
+            _il.Emit(OpCodes.Ldloc, StackV(bottom));
+            _il.Emit(OpCodes.Call, VectorLowBits);
+            _il.Emit(OpCodes.Stloc, StackA(bottom));
+            _il.Emit(OpCodes.Ldloc, StackV(bottom));
+            _il.Emit(OpCodes.Call, VectorHighBits);
+            _il.Emit(OpCodes.Stloc, StackB(bottom)!);
         }
 
         if (results.Length == 1)
@@ -144,7 +157,7 @@ internal sealed partial class IlCompiler
         for (var i = 1; i < results.Length; i++)
         {
             EmitSlotAddress(_slots, _scratch, i);
-            EmitLoadSlot(_stackA[bottom + i], StackB(bottom + i), StackR(bottom + i));
+            EmitLoadSlot(StackA(bottom + i), StackB(bottom + i), StackR(bottom + i));
         }
     }
 
@@ -154,6 +167,7 @@ internal sealed partial class IlCompiler
         var results = _code.Results;
         if (results.Length > 1)
         {
+            MaterializeRange(bottom, bottom + results.Length);
             _il.Emit(OpCodes.Ldarg_1);
             EmitLoadArgument(FpArgument);
             EmitInt(results.Length);
@@ -163,7 +177,7 @@ internal sealed partial class IlCompiler
             for (var i = 1; i < results.Length; i++)
             {
                 EmitSlotAddress(_slots, baseLocal: null, i);
-                EmitStoreSlot(_stackA[bottom + i], StackB(bottom + i), StackR(bottom + i));
+                EmitStoreSlot(StackA(bottom + i), StackB(bottom + i), StackR(bottom + i));
             }
         }
 
@@ -171,17 +185,9 @@ internal sealed partial class IlCompiler
         {
             _il.Emit(OpCodes.Ldc_I8, 0L);
         }
-        else if (results[0].IsRef)
-        {
-            _il.Emit(OpCodes.Ldloc, StackR(bottom)!);
-        }
-        else if (results[0].IsNumeric)
-        {
-            _il.Emit(OpCodes.Ldloc, _stackA[bottom]);
-        }
         else
         {
-            EmitBitsToVector(_stackA[bottom], StackB(bottom)!);
+            Load(bottom, results[0].IsRef ? ValueKind.Reference : results[0].IsNumeric ? ValueKind.Bits : ValueKind.V128);
         }
 
         if (_inTry)

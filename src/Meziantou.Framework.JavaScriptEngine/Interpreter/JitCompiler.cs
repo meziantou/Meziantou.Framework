@@ -308,10 +308,7 @@ internal sealed class JitCompiler
             {
                 OpCode.Return or OpCode.LoadThis or OpCode.DefineField or OpCode.LoadArgumentsElement
                     or OpCode.RequireObjectCoercible or OpCode.RequireObjectCoercibleBase
-                    or OpCode.PushScope or OpCode.CopyScope
-                    or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.CreateArgumentsForRead or OpCode.GetTemplateObject or OpCode.CreateRegExp
-                    or OpCode.LoadFunction or OpCode.LoadNewTarget or OpCode.LoadHomeObject or OpCode.LoadSuperBase or OpCode.GetSuperProperty
-                    or OpCode.InitializeInstanceElements or OpCode.BindThis or OpCode.SuperCallForward => true,
+                    or OpCode.PushScope or OpCode.CopyScope => true,
                 OpCode.SuperCall => operand1 <= MaxInlineSuperCallArguments,
                 OpCode.GetPrivate or OpCode.SetPrivate => operand1 >= 0,
                 _ => false,
@@ -499,6 +496,12 @@ internal sealed class JitCompiler
             or OpCode.LoadGlobal or OpCode.StoreGlobal or OpCode.GetProperty or OpCode.SetProperty or OpCode.GetElement or OpCode.SetElement
             or OpCode.GetMethod or OpCode.ToPropertyKey or OpCode.InstanceOf or OpCode.NewObject or OpCode.NewArray or OpCode.ArrayAppend
             or OpCode.CreateClosure or OpCode.Jump
+            or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.CreateArgumentsForRead or OpCode.GetTemplateObject or OpCode.CreateRegExp
+            or OpCode.LoadFunction or OpCode.LoadNewTarget or OpCode.LoadHomeObject or OpCode.LoadSuperBase or OpCode.GetSuperProperty
+            or OpCode.InitializeInstanceElements or OpCode.BindThis or OpCode.SuperCallForward
+            or OpCode.Rot4 or OpCode.In or OpCode.LoadGlobalOrUndefined or OpCode.DeleteProperty or OpCode.DeleteElement
+            or OpCode.DefineFieldComputed or OpCode.DefineMethod or OpCode.CopyDataProperties or OpCode.ArrayAppendSpread
+            or OpCode.ForInPrepare or OpCode.IteratorNextOrUndefined or OpCode.IteratorIsDone or OpCode.IteratorClose
             || BytecodeBuilder.IsCompareJump(op);
     }
 
@@ -1058,6 +1061,13 @@ internal sealed class JitCompiler
                 EmitSlot(d - 1);
                 EmitCall(nameof(JsInterpreter.JitRot3));
                 break;
+            case OpCode.Rot4:
+                EmitSlot(d - 4);
+                EmitSlot(d - 3);
+                EmitSlot(d - 2);
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitRot4));
+                break;
 
             // ---- Registers and environments -----------------------------------------------------------------------
             case OpCode.LoadLocal:
@@ -1542,6 +1552,76 @@ internal sealed class JitCompiler
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
                 EmitCall(nameof(JsInterpreter.JitSuperCall));
+                break;
+
+            // ---- Properties, iterations and destructuring --------------------------------------------------------------
+            case OpCode.In:
+                EmitBinary(d, nameof(JsInterpreter.JitIn));
+                break;
+            case OpCode.LoadGlobalOrUndefined:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadGlobalOrUndefined), d, operand1);
+                break;
+            case OpCode.DeleteProperty:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitDeleteProperty));
+                break;
+            case OpCode.DeleteElement:
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitCall(nameof(JsInterpreter.JitDeleteElement));
+                break;
+            case OpCode.DefineFieldComputed:
+                EmitSlotValue(d - 3);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitDefineFieldComputed));
+                break;
+            case OpCode.DefineMethod:
+                EmitSlotValue(d - 3);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitInt(operand2);
+                EmitCall(nameof(JsInterpreter.JitDefineMethod));
+                break;
+            case OpCode.CopyDataProperties:
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitCopyDataProperties));
+                break;
+            case OpCode.ArrayAppendSpread:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 1);
+                EmitCall(nameof(JsInterpreter.JitArrayAppendSpread));
+                break;
+            case OpCode.ForInPrepare:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitForInPrepare));
+                break;
+            case OpCode.ForInNext:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitForInNext));
+                EmitConditionalJump(pc, operand1, jumpIfTrue: false);
+                break;
+            case OpCode.IteratorNextOrUndefined:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorNextOrUndefined));
+                break;
+            case OpCode.IteratorIsDone:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorIsDone));
+                break;
+            case OpCode.IteratorClose:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 1);
+                EmitCall(nameof(JsInterpreter.JitIteratorClose));
                 break;
 
             // ---- The instructions of the interpreter: they change the running frame, or suspend it ---------------------

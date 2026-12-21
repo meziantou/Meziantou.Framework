@@ -427,15 +427,20 @@ internal static partial class JsInterpreter
         var values = frame.Values;
         var pc = frame.Pc + 1;
         sp--;
-        var target = values[sp];
+        values[sp - 1] = In(values[sp - 1], values[sp]);
+        frame.Pc = pc;
+        return sp;
+    }
+
+    /// <summary>key in target</summary>
+    private static JsValue In(JsValue key, JsValue target)
+    {
         if (target.Cell is not JsObject targetObject)
         {
             throw ThrowHelper.CreateException(ErrorType.TypeError, "Cannot use 'in' operator to search for a key in " + JsOperations.DescribeForError(target));
         }
 
-        values[sp - 1] = JsValue.FromBoolean(targetObject.HasProperty(JsOperations.ToPropertyKey(values[sp - 1])));
-        frame.Pc = pc;
-        return sp;
+        return JsValue.FromBoolean(targetObject.HasProperty(JsOperations.ToPropertyKey(key)));
     }
 
     private static int ExecutePrivateIn(Frame frame, int sp)
@@ -778,23 +783,28 @@ internal static partial class JsInterpreter
         var pc = frame.Pc + 1;
         var isStrict = code[pc++] != 0;
         var keyValue = values[--sp];
-        var target = values[sp - 1];
-        var targetObject = JsOperations.ToObject(target);
-        values[sp - 1] = DeleteProperty(targetObject, JsOperations.ToPropertyKey(keyValue), isStrict);
+        values[sp - 1] = DeleteElement(values[sp - 1], keyValue, isStrict);
         frame.Pc = pc;
         return sp;
+    }
+
+    private static JsValue DeleteElement(JsValue target, JsValue key, bool isStrict)
+    {
+        var targetObject = JsOperations.ToObject(target);
+        return DeleteProperty(targetObject, JsOperations.ToPropertyKey(key), isStrict);
     }
 
     private static int ExecuteDefineFieldComputed(Frame frame, int sp)
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        var value = values[--sp];
-        var key = JsOperations.ToPropertyKey(values[--sp]);
-        ((JsObject)values[sp - 1].Cell!).CreateDataPropertyOrThrow(key, value);
+        sp -= 2;
+        DefineFieldComputed(values[sp - 1], values[sp], values[sp + 1]);
         frame.Pc = pc;
         return sp;
     }
+
+    private static void DefineFieldComputed(JsValue target, JsValue key, JsValue value) => ((JsObject)target.Cell!).CreateDataPropertyOrThrow(JsOperations.ToPropertyKey(key), value);
 
     private static int ExecuteDefineMethod(Frame frame, int sp)
     {
@@ -1231,18 +1241,12 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        var record = (IteratorRecord)values[sp - 1].Cell!;
-        if (record.Done)
-        {
-            values[sp - 1] = default;
-            frame.Pc = pc;
-            return sp;
-        }
-
-        values[sp - 1] = IteratorOperations.IteratorStepValue(record, out var value) ? value : default;
+        values[sp - 1] = IteratorNextOrUndefined((IteratorRecord)values[sp - 1].Cell!);
         frame.Pc = pc;
         return sp;
     }
+
+    private static JsValue IteratorNextOrUndefined(IteratorRecord record) => !record.Done && IteratorOperations.IteratorStepValue(record, out var value) ? value : default;
 
     private static int ExecuteIteratorRest(Frame frame, int sp)
     {
@@ -1304,14 +1308,18 @@ internal static partial class JsInterpreter
         var pc = frame.Pc + 1;
         var record = (IteratorRecord)values[--sp].Cell!;
         frame.Sp = sp;
+        CloseIterator(record);
+        frame.Pc = pc;
+        return sp;
+    }
+
+    private static void CloseIterator(IteratorRecord record)
+    {
         if (!record.Done)
         {
             record.Done = true;
             IteratorOperations.IteratorClose(record);
         }
-
-        frame.Pc = pc;
-        return sp;
     }
 
     private static int ExecuteIteratorCloseOnThrow(Frame frame, int sp)
@@ -1408,10 +1416,12 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        values[sp - 1] = new JsValue(new ForInEnumerator(JsOperations.ToObject(values[sp - 1])));
+        values[sp - 1] = CreateForInEnumerator(values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
+
+    private static JsValue CreateForInEnumerator(JsValue target) => new(new ForInEnumerator(JsOperations.ToObject(target)));
 
     private static int ExecuteForInNext(Frame frame, int sp)
     {

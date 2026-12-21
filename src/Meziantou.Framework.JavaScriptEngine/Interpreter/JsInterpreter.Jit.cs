@@ -796,6 +796,62 @@ internal static partial class JsInterpreter
         superConstructor = SuperCall(superConstructor, newTarget, arguments[..argumentCount]);
     }
 
+    // ---- Properties, iterations and destructuring ----------------------------------------------------------------------
+
+    /// <summary>a b c d -> d a b c</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitRot4(ref JsValue a, ref JsValue b, ref JsValue c, ref JsValue d)
+    {
+        var last = d;
+        d = c;
+        c = b;
+        b = a;
+        a = last;
+    }
+
+    internal static void JitIn(ref JsValue key, JsValue target) => key = In(key, target);
+
+    internal static void JitLoadGlobalOrUndefined(Frame frame, ref JsValue destination, int name) => destination = LoadGlobal(frame.Realm, frame.Code.Keys[name], throwIfMissing: false);
+
+    internal static void JitDeleteProperty(Frame frame, ref JsValue target, int name, int strict) => target = DeleteProperty(target, frame.Code.Keys[name], strict != 0);
+
+    internal static void JitDeleteElement(ref JsValue target, JsValue key, int strict) => target = DeleteElement(target, key, strict != 0);
+
+    internal static void JitDefineFieldComputed(JsValue target, JsValue key, JsValue value) => DefineFieldComputed(target, key, value);
+
+    internal static void JitDefineMethod(JsValue target, JsValue key, JsValue function, int kind, int enumerable) => DefineMethod((JsObject)target.Cell!, JsOperations.ToPropertyKey(key), (JsClosure)function.Cell!, kind, enumerable != 0);
+
+    internal static void JitCopyDataProperties(JsValue target, JsValue source) => PropertyOperations.CopyDataProperties((JsObject)target.Cell!, source, []);
+
+    internal static void JitArrayAppendSpread(Frame frame, JsValue array, JsValue iterable, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        AppendSpread((JsArray)array.Cell!, iterable);
+    }
+
+    internal static void JitForInPrepare(ref JsValue slot) => slot = CreateForInEnumerator(slot);
+
+    /// <summary>The next key replaces the enumerator; false when the loop ends.</summary>
+    internal static bool JitForInNext(ref JsValue slot)
+    {
+        if (!((ForInEnumerator)slot.Cell!).MoveNext(out var key))
+            return false;
+
+        slot = key;
+        return true;
+    }
+
+    internal static void JitIteratorNextOrUndefined(ref JsValue slot) => slot = IteratorNextOrUndefined((IteratorRecord)slot.Cell!);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitIteratorIsDone(ref JsValue slot) => slot = JsValue.FromBoolean(((IteratorRecord)slot.Cell!).Done);
+
+    internal static void JitIteratorClose(Frame frame, JsValue record, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        CloseIterator((IteratorRecord)record.Cell!);
+    }
+
     // ---- The buffer of the compiled code -------------------------------------------------------------------------------
 
     /// <summary>

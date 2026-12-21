@@ -291,23 +291,7 @@ internal static partial class JsInterpreter
         var code = frame.Code.Code;
         var pc = frame.Pc + 1;
         var index = code[pc++];
-        var arguments = frame.Arguments;
-        values[sp++] = JsArray.Create(frame.Realm, index < arguments.Length ? arguments[index..] : []);
-        frame.Pc = pc;
-        return sp;
-    }
-
-    private static int ExecuteLoadAllArguments(Frame frame, int sp)
-    {
-        var values = frame.Values;
-        var pc = frame.Pc + 1;
-        var list = new ArgumentList();
-        foreach (var argument in frame.Arguments)
-        {
-            list.Add(argument);
-        }
-
-        values[sp++] = new JsValue(list);
+        values[sp++] = CreateRestArguments(frame, index);
         frame.Pc = pc;
         return sp;
     }
@@ -381,12 +365,7 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        if (!frame.This.IsHole)
-        {
-            ThrowHelper.ThrowReferenceError("Super constructor may only be called once");
-        }
-
-        frame.This = values[sp - 1];
+        BindThis(frame, values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
@@ -885,7 +864,7 @@ internal static partial class JsInterpreter
     {
         var values = frame.Values;
         var pc = frame.Pc + 1;
-        values[sp - 1] = values[sp - 1].AsObject().GetPrototypeOf() is { } superPrototype ? new JsValue(superPrototype) : JsValue.Null;
+        values[sp - 1] = GetSuperBase(values[sp - 1]);
         frame.Pc = pc;
         return sp;
     }
@@ -1020,16 +999,20 @@ internal static partial class JsInterpreter
         var values = frame.Values;
         var code = frame.Code.Code;
         var pc = frame.Pc + 1;
-        JsValue[] arguments;
+        ReadOnlySpan<JsValue> arguments;
         if (op == OpCode.SuperCall)
         {
             var argumentCount = code[pc++];
-            arguments = values.AsSpan(sp - argumentCount, argumentCount).ToArray();
             sp -= argumentCount;
+            arguments = values.AsSpan(sp, argumentCount);
+        }
+        else if (op == OpCode.SuperCallForward)
+        {
+            arguments = frame.Arguments;
         }
         else
         {
-            arguments = GetSpreadArguments(values[--sp]).ToArray();
+            arguments = GetSpreadArguments(values[--sp]).Values;
         }
 
         var newTarget = values[--sp];

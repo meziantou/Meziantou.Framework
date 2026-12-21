@@ -39,6 +39,13 @@ internal static partial class JsInterpreter
         return obj;
     }
 
+    /// <summary>The array of a rest parameter: the arguments from an index.</summary>
+    private static JsArray CreateRestArguments(Frame frame, int index)
+    {
+        var arguments = frame.Arguments;
+        return JsArray.Create(frame.Realm, index < arguments.Length ? arguments[index..] : []);
+    }
+
     /// <summary>
     /// A new arguments object of a function whose arguments object is only read (FunctionInfo.HasSimpleArguments): it is
     /// not observable, and the parameters do not change, so the indices need not be mapped (callee is the function when

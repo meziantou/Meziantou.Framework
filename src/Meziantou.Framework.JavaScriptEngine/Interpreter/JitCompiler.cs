@@ -70,6 +70,9 @@ internal sealed class JitCompiler
     private static readonly MethodInfo FrameGetCode = typeof(Frame).GetProperty(nameof(Frame.Code))!.GetMethod!;
     private static readonly MethodInfo FrameGetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.GetMethod!;
     private static readonly MethodInfo FrameSetPc = typeof(Frame).GetProperty(nameof(Frame.Pc))!.SetMethod!;
+    /// <summary>The largest number of arguments of a super call that the compiled code gives to a helper as separate values.</summary>
+    internal const int MaxInlineSuperCallArguments = 3;
+
     private static readonly MethodInfo FrameGetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.GetMethod!;
     private static readonly MethodInfo FrameSetSp = typeof(Frame).GetProperty(nameof(Frame.Sp))!.SetMethod!;
     private static readonly MethodInfo TemplateGetConstants = typeof(FunctionTemplate).GetProperty(nameof(FunctionTemplate.Constants))!.GetMethod!;
@@ -305,7 +308,11 @@ internal sealed class JitCompiler
             {
                 OpCode.Return or OpCode.LoadThis or OpCode.DefineField or OpCode.LoadArgumentsElement
                     or OpCode.RequireObjectCoercible or OpCode.RequireObjectCoercibleBase
-                    or OpCode.PushScope or OpCode.CopyScope => true,
+                    or OpCode.PushScope or OpCode.CopyScope
+                    or OpCode.LoadRestArguments or OpCode.CreateArguments or OpCode.CreateArgumentsForRead or OpCode.GetTemplateObject or OpCode.CreateRegExp
+                    or OpCode.LoadFunction or OpCode.LoadNewTarget or OpCode.LoadHomeObject or OpCode.LoadSuperBase or OpCode.GetSuperProperty
+                    or OpCode.InitializeInstanceElements or OpCode.BindThis or OpCode.SuperCallForward => true,
+                OpCode.SuperCall => operand1 <= MaxInlineSuperCallArguments,
                 OpCode.GetPrivate or OpCode.SetPrivate => operand1 >= 0,
                 _ => false,
             };
@@ -1470,6 +1477,73 @@ internal sealed class JitCompiler
                 EmitCall(nameof(JsInterpreter.JitCreateClosure));
                 break;
 
+            // ---- The values of the frame, and super -----------------------------------------------------------------
+            case OpCode.LoadRestArguments:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadRestArguments), d, operand1);
+                break;
+            case OpCode.CreateArguments:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateArguments), d, operand1);
+                break;
+            case OpCode.CreateArgumentsForRead:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateArgumentsForRead), d, operand1);
+                break;
+            case OpCode.GetTemplateObject:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitGetTemplateObject), d, operand1);
+                break;
+            case OpCode.CreateRegExp:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitCreateRegExp), d, operand1);
+                break;
+            case OpCode.LoadFunction:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadFunction), d, operand: null);
+                break;
+            case OpCode.LoadNewTarget:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadNewTarget), d, operand: null);
+                break;
+            case OpCode.LoadHomeObject:
+                EmitLoadFrameValue(nameof(JsInterpreter.JitLoadHomeObject), d, operand: null);
+                break;
+            case OpCode.LoadSuperBase:
+                EmitSlot(d - 1);
+                EmitCall(nameof(JsInterpreter.JitLoadSuperBase));
+                break;
+            case OpCode.GetSuperProperty:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitInt(operand1);
+                EmitCall(nameof(JsInterpreter.JitGetSuperProperty));
+                break;
+            case OpCode.InitializeInstanceElements:
+                EmitSlotValue(d - 2);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitInitializeInstanceElements));
+                break;
+            case OpCode.BindThis:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlotValue(d - 1);
+                EmitCall(nameof(JsInterpreter.JitBindThis));
+                break;
+            case OpCode.SuperCallForward:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - 2);
+                EmitSlotValue(d - 1);
+                EmitAbsoluteIndex(d - 2);
+                EmitCall(nameof(JsInterpreter.JitSuperCallForward));
+                break;
+            case OpCode.SuperCall when operand1 <= MaxInlineSuperCallArguments:
+                _il.Emit(EmitOpCodes.Ldarg_0);
+                EmitSlot(d - operand1 - 2);
+                for (var i = 0; i <= MaxInlineSuperCallArguments; i++)
+                {
+                    // new.target, then the arguments (new.target again for those that are missing: they are not used)
+                    EmitSlotValue(d - operand1 - 1 + (i <= operand1 ? i : 0));
+                }
+
+                EmitInt(operand1);
+                EmitAbsoluteIndex(d - operand1 - 2);
+                EmitCall(nameof(JsInterpreter.JitSuperCall));
+                break;
+
             // ---- The instructions of the interpreter: they change the running frame, or suspend it ---------------------
             case OpCode.Throw:
             case OpCode.Return:
@@ -1616,6 +1690,19 @@ internal sealed class JitCompiler
         EmitAbsoluteIndex(depth);
         il.Emit(EmitOpCodes.Beq, _labels[target]);
         il.MarkLabel(skip);
+    }
+
+    /// <summary>A helper that writes a value of the frame to the next slot of the operand stack.</summary>
+    private void EmitLoadFrameValue(string helper, int d, int? operand)
+    {
+        _il.Emit(EmitOpCodes.Ldarg_0);
+        EmitSlot(d);
+        if (operand is { } value)
+        {
+            EmitInt(value);
+        }
+
+        EmitCall(helper);
     }
 
     private void EmitBinary(int d, string helper)

@@ -721,7 +721,7 @@ internal static partial class JsInterpreter
         if (closure is not null && CanConstructInline(closure))
         {
             leaf = closure.Template.LeafJitCode;
-            if (leaf is null || !closure.IsConstructor || closure.IsDerivedConstructor)
+            if (leaf is null || !closure.IsConstructor)
                 return false;
         }
 
@@ -742,6 +742,59 @@ internal static partial class JsInterpreter
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitCreateClosure(Frame frame, ref JsValue destination, int template) => destination = CreateClosure(frame, (FunctionTemplate)frame.Code.Objects[template]);
+
+    // ---- The values of the frame, and super -----------------------------------------------------------------------------
+
+    internal static void JitLoadRestArguments(Frame frame, ref JsValue destination, int index) => destination = CreateRestArguments(frame, index);
+
+    internal static void JitCreateArguments(Frame frame, ref JsValue destination, int mapped) => destination = CreateArgumentsObject(frame, mapped != 0);
+
+    internal static void JitCreateArgumentsForRead(Frame frame, ref JsValue destination, int mapped) => destination = CreateArgumentsForRead(frame, mapped != 0);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitLoadFunction(Frame frame, ref JsValue destination) => destination = frame.Function is { } function ? new JsValue(function) : default;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitLoadNewTarget(Frame frame, ref JsValue destination) => destination = frame.NewTarget is { } newTarget ? new JsValue(newTarget) : default;
+
+    internal static void JitLoadHomeObject(Frame frame, ref JsValue destination) => destination = frame.Function?.HomeObject is { } home ? new JsValue(home) : default;
+
+    internal static void JitGetTemplateObject(Frame frame, ref JsValue destination, int site) => destination = GetTemplateObject(frame.Realm, (TemplateSite)frame.Code.Objects[site]);
+
+    internal static void JitCreateRegExp(Frame frame, ref JsValue destination, int site) => destination = RegExpBuiltins.RegExpCreate(frame.Realm, (RegExpLiteralSite)frame.Code.Objects[site]);
+
+    internal static void JitLoadSuperBase(ref JsValue slot) => slot = GetSuperBase(slot);
+
+    /// <summary>thisValue superBase -> value</summary>
+    internal static void JitGetSuperProperty(Frame frame, ref JsValue thisValue, JsValue superBase, int name) => thisValue = ToSuperBaseObject(superBase).Get(frame.Code.Keys[name], thisValue);
+
+    /// <summary>object constructor -> object</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitInitializeInstanceElements(JsValue obj, JsValue constructor)
+    {
+        // Most classes have no field and no private method
+        if (constructor.Cell is JsClosure { HasInstanceElements: true } closure)
+        {
+            InitializeInstanceElements((JsObject)obj.Cell!, closure);
+        }
+    }
+
+    internal static void JitBindThis(Frame frame, JsValue value) => BindThis(frame, value);
+
+    /// <summary>superConstructor newTarget -> this: super(...) with the arguments of the frame.</summary>
+    internal static void JitSuperCallForward(Frame frame, ref JsValue superConstructor, JsValue newTarget, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        superConstructor = SuperCall(superConstructor, newTarget, frame.Arguments);
+    }
+
+    /// <summary>superConstructor newTarget argument1..N -> this, for N up to <see cref="JitCompiler.MaxInlineSuperCallArguments"/> (the arguments after N are not used).</summary>
+    internal static void JitSuperCall(Frame frame, ref JsValue superConstructor, JsValue newTarget, JsValue argument1, JsValue argument2, JsValue argument3, int argumentCount, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        ReadOnlySpan<JsValue> arguments = [argument1, argument2, argument3];
+        superConstructor = SuperCall(superConstructor, newTarget, arguments[..argumentCount]);
+    }
 
     // ---- The buffer of the compiled code -------------------------------------------------------------------------------
 

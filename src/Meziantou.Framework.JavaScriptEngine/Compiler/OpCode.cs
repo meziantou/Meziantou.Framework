@@ -523,8 +523,8 @@ internal enum OpCode
     /// <summary>superConstructor newTarget argumentsArray -> this</summary>
     SuperCallSpread,
 
-    /// <summary>-> list: the arguments of a derived default constructor (forwarded to super, see <see cref="NewArgumentList"/>)</summary>
-    LoadAllArguments,
+    /// <summary>superConstructor newTarget -> this: super(...args) of a derived default constructor, with the arguments of the call</summary>
+    SuperCallForward,
 
     /// <summary>specifier options -> promise: import()</summary>
     ImportCall,

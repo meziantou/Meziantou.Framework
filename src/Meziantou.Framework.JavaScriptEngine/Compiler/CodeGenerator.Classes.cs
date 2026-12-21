@@ -346,8 +346,7 @@ internal sealed partial class CodeGenerator
             builder.Emit(OpCode.LoadFunction);
             builder.Emit(OpCode.LoadSuperBase);
             builder.Emit(OpCode.LoadNewTarget);
-            builder.Emit(OpCode.LoadAllArguments);
-            builder.Emit(OpCode.SuperCallSpread);
+            builder.Emit(OpCode.SuperCallForward);
             builder.Emit(OpCode.BindThis);
             builder.Emit(OpCode.LoadFunction);
             builder.Emit(OpCode.InitializeInstanceElements);

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WasmEngine;
 
@@ -21,6 +22,12 @@ internal sealed partial class IlCompiler
     private const int MaxSmallFrameSize = 2048;
 
     /// <summary>
+    /// The maximum number of instructions of a function with a small frame. The JIT of .NET does not optimize the large methods:
+    /// their frames have tens of kilobytes whatever the estimated size, below the local whose address is compared to the bound.
+    /// </summary>
+    private const int MaxSmallFrameInstructions = 4096;
+
+    /// <summary>
     /// The maximum estimated size in bytes of the frame of a method: a function with a larger one (thousands of calls) is
     /// interpreted. The frame is allocated before the code checks the stack of .NET: it must fit in the stack that the check
     /// of the caller ensures.
@@ -30,6 +37,13 @@ internal sealed partial class IlCompiler
     // The size in the frame of the values that the JIT of .NET keeps for a call (measured)
     private const int DirectCallFrameSize = 8;
     private const int LargeCallFrameSize = 24;
+
+    // The size in the frame of the values of 100 bytes of IL. The JIT of .NET does not optimize the large methods: it keeps the
+    // values they compute in the frame. At most 15 bytes were measured in real modules (the runtime of .NET, a codec) and 33 in
+    // the worst code; with the vectors on x64, which have several copies in the frame, 50 to 116. The frame of the worst code of the
+    // maximum size is larger than MaxFrameSize, and fits in the 128 KB that the check of the caller ensures (to 2% for the scalars)
+    private const int FrameSizePer100BytesOfIL = 21;
+    private const int VectorFrameSizePer100BytesOfIL = 90;
 
     /// <summary>The methods of the typed entries (<see cref="CompiledCode.Typed"/>), by number of parameters.</summary>
     private static readonly MethodInfo[] TypedInvokes =
@@ -336,6 +350,9 @@ internal sealed partial class IlCompiler
                 return null;
         }
 
+        if (!FitsInStack())
+            return null;
+
         var closure = new JitClosure { Code = _code, Instrs = _instrs, Callees = [.. _callees], NumberCallees = CreateNumberCallees(), Types = [.. _types] };
         if (_osr)
             return _method.CreateDelegate(typeof(JitOsrFunction), closure);
@@ -514,11 +531,18 @@ internal sealed partial class IlCompiler
 
         var parts = 1 + (_hasV128 ? 1 : 0) + (_hasRefs ? 1 : 0);
         _methodLocals = (_code.Locals.Length + _code.MaxStackHeight) * parts;
-        // (the JIT of .NET keeps some of the vectors that the instructions compute in the frame: less than a byte per instruction)
         _frameSize = _hasV128 ? (_methodLocals * 16) + _instrs.Length : _methodLocals * 8;
         AnalyzeControl();
         PrepareLoopExits();
         return _methodLocals <= MaxMethodLocals && _frameSize <= MaxFrameSize;
+    }
+
+    /// <summary>Returns whether the frame of the method, once its code is emitted, is at most <see cref="MaxFrameSize"/> (see <see cref="FrameSizePer100BytesOfIL"/>).</summary>
+    private bool FitsInStack()
+    {
+        var hasLargeVectors = _hasV128 && RuntimeInformation.ProcessArchitecture != Architecture.Arm64;
+        var valuesSize = (long)_il.ILOffset * (hasLargeVectors ? VectorFrameSizePer100BytesOfIL : FrameSizePer100BytesOfIL) / 100;
+        return (_methodLocals * (_hasV128 ? 16L : 8L)) + valuesSize <= MaxFrameSize;
     }
 
     /// <summary>
@@ -684,7 +708,7 @@ internal sealed partial class IlCompiler
     private void EmitEntryChecks()
     {
         // A leaf function (see AnalyzeControl). The vectors are in two 64-bit locals, or in a 128-bit one
-        var small = _frameSize <= MaxSmallFrameSize;
+        var small = _frameSize <= MaxSmallFrameSize && _instrs.Length <= MaxSmallFrameInstructions;
         if (small && !_makesCalls && !_hasLoops && _code.Handlers.Length == 0)
             return;
 

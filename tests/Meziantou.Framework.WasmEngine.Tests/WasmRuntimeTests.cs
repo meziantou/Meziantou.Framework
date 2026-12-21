@@ -341,7 +341,11 @@ public sealed class WasmRuntimeTests
     [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 6000)]
     [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 1500)]
     [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 6000)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 400)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 1500)]
     [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 12000)]
+    [InlineData("(local.set 1 (i32.add (i32.div_s (i32.xor (local.get 1) (i32.const 5)) (i32.or (local.get 0) (i32.const 1))) (i32.trunc_sat_f64_s (f64.min (f64.convert_i32_s (local.get 1)) (f64.nearest (f64.convert_i32_u (local.get 0)))))))", 4000)]
+    [InlineData("(local.set 1 (i32.add (i32.div_s (i32.xor (local.get 1) (i32.const 5)) (i32.or (local.get 0) (i32.const 1))) (i32.trunc_sat_f64_s (f64.min (f64.convert_i32_s (local.get 1)) (f64.nearest (f64.convert_i32_u (local.get 0)))))))", 7000)]
     public void MaxStackSize_RecursionOfAFunctionWithALargeFrame_Traps(string call, int count)
     {
         // The JIT of .NET keeps the values of the calls and of the vectors in the frame: it is larger than the locals of the function

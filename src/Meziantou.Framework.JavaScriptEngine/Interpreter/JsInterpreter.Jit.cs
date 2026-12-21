@@ -293,8 +293,13 @@ internal static partial class JsInterpreter
         }
     }
 
+    /// <summary>
+    /// ToInt32 of a number: in (-2^63, 2^63), the conversion to long truncates exactly and its low 32 bits are the value
+    /// modulo 2^32 (the arithmetic of an int32 overflows the range of int: (h * 31 + i) | 0). A single comparison of the
+    /// absolute value: NaN is not below the limit.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ToInt32Fast(double value) => value is >= int.MinValue and <= int.MaxValue ? (int)value : JsOperations.DoubleToInt32(value);
+    private static int ToInt32Fast(double value) => Math.Abs(value) < 9223372036854775808.0 ? (int)(long)value : JsOperations.DoubleToInt32(value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitBitwiseNot(ref JsValue slot)
@@ -476,6 +481,7 @@ internal static partial class JsInterpreter
     internal static void JitSetProperty(Frame frame, ref JsValue target, JsValue value, int name, int cache)
     {
         SetProperty(frame, name, cache, target, value);
+
         JsValue.Store(ref target, value);
     }
 

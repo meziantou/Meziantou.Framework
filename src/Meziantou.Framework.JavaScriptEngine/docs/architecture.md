@@ -377,7 +377,7 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   positions of their properties are remembered: a removal, a reconfiguration or a compaction increments the epoch) or
   `InlineCachePrototype` (the absence of a property is remembered: any change does). A Get of a property that neither
   the receiver nor its prototypes have is cached too (`PropertyCacheKind.Absent`: undefined), such as an optional member
-  of an options object. GetElement has the index of its cache as only operand: a string key is cached by its instance
+  of an options object. GetElement has the index of its cache as only operand: a string or symbol key is cached by its instance
   (`PropertyCacheEntry.ElementKey`) and the map of the receiver, so a site that reads the properties of the same
   objects with the same key strings (e.g. the values of an enum object) neither converts the key nor compares strings;
   a site that misses too often (new key strings) is not cached anymore. The global lexical declarations increment

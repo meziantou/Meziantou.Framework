@@ -906,6 +906,93 @@ public sealed class AvifDecoderTests
         Assert.HasCount(200, images);
     }
 
+    // A copy of a file whose grid lists some of its tiles several times, or the same image from an item for each tile
+    private static byte[] RepeatTiles(byte[] data, bool distinctItems)
+    {
+        var builder = HeifFileBuilder.From(data);
+        foreach (var (_, _, tiles) in builder.References.Where(reference => reference.Type is "dimg").ToArray())
+        {
+            var sources = tiles.ToArray();
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var source = builder.GetItem(sources[i * i % 7 % 3]);
+                tiles[i] = source.Id;
+                if (!distinctItems)
+                    continue;
+
+                var item = builder.AddItem(builder.Items.Max(other => other.Id) + 1, source.Type, source.Data);
+                item.IsHidden = true;
+                foreach (var association in source.Associations)
+                {
+                    item.Associations.Add(association);
+                }
+
+                tiles[i] = item.Id;
+            }
+        }
+
+        return builder.Build();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(16)]
+    public void ATileThatAGridRepeatsIsDecodedOnce(int workers)
+    {
+        // A grid of 5 x 4 tiles, and the one of its alpha plane, which use three items each
+        var data = CreateLargeGrid(transparent: true);
+        using var expected = Image.Load(RepeatTiles(data, distinctItems: true), WithWorkers(workers));
+        var repeated = RepeatTiles(data, distinctItems: false);
+        using var image = Image.Load(repeated, WithWorkers(workers));
+        Assert.Equal(GetFrameBytes(expected.Frames[0]), GetFrameBytes(image.Frames[0]));
+        Assert.True(image.Owner.Scope.GetDiagnostics().TotalAllocations * 3 < expected.Owner.Scope.GetDiagnostics().TotalAllocations);
+        AssertRegionsAreCropsOfTheFullDecode(repeated);
+    }
+
+    [Fact]
+    public void ACodedItemIsInspectedOnceWhateverTheImagesThatUseIt()
+    {
+        // An overlay of two grids of 32 x 32 uses of the same item, by the two walks that inspect the items
+        var data = CreateOverlayOfGrids(uses: 2, tiles: 32);
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        using var parser = new HeifStructureParser(context, AvifBinding.Instance, StructureWalk.FullScan);
+        Assert.Equal(ParseStatus.Complete, parser.Parse(data, isEndOfInput: true, out _));
+        Assert.Equal((256, 128), (parser.GetResult().Width, parser.GetResult().Height));
+        Assert.Equal(1, parser.InspectedItemCount);
+    }
+
+    // An overlay of several uses of a grid whose tiles are all the same coded image
+    private static byte[] CreateOverlayOfGrids(int uses, int tiles)
+    {
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        coded.IsHidden = true;
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize((uint)tiles * 8, (uint)tiles * 4));
+        builder.AddItem(100, "iovl", OverlayDescriptor((ushort)(tiles * 8), (ushort)(tiles * 4), [.. Enumerable.Range(0, uses).Select(i => ((short)(i * 3), (short)i))]), size);
+        builder.AddItem(101, "grid", HeifFileBuilder.GridDescriptor(tiles, tiles, (uint)tiles * 8, (uint)tiles * 4), size).IsHidden = true;
+        builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(101u, uses)]));
+        builder.References.Add(("dimg", 101, [.. Enumerable.Repeat(coded.Id, tiles * tiles)]));
+        builder.PrimaryItemId = 100;
+        return builder.Build();
+    }
+
+    [Fact]
+    public void AnImageThatSeveralDerivationsUseIsBuiltOnceWhenItsSamplesCanBeKept()
+    {
+        // The overlay has the same image when the memory of the operation does not hold the samples of its input for the
+        // next use: the input is then decoded again
+        var once = CreateOverlayOfGrids(uses: 1, tiles: 32);
+        var data = CreateOverlayOfGrids(uses: 16, tiles: 32);
+        using var single = Image.Load(once);
+        using var expected = Image.Load(data);
+        Assert.InRange(expected.Owner.Scope.GetDiagnostics().TotalAllocations, 0, 2 * single.Owner.Scope.GetDiagnostics().TotalAllocations);
+
+        using var image = Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 1_000_000 } } });
+        Assert.Equal(GetFrameBytes(expected.Frames[0]), GetFrameBytes(image.Frames[0]));
+        Assert.True(image.Owner.Scope.GetDiagnostics().TotalAllocations > 4 * expected.Owner.Scope.GetDiagnostics().TotalAllocations);
+    }
+
     [Theory]
     [InlineData("iovl", 1024, false)]
     [InlineData("iovl", 1025, true)]

@@ -362,6 +362,15 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     codec of its primary item, or of its color track. A generic major brand (`mif1`, `msf1`, `miaf`) is claimed by
     `AvifCodec`; `ImageCodec.GetDetectedFormat` refines what `Image.DetectFormat` reports when the prefix holds the
     whole file type box. The pixel decoder is created by `HeifDecoder` once the format is resolved.
+  - Items, properties and references are shared: a few bytes can make thousands of tiles or images use the same long
+    property or the same coded item. `HeifMetaBox` indexes the references by item, keeps what was read of a property and
+    the grids and nodes that were resolved, and counts the uses (`CountImageUses`); never loop over `References` or read
+    a property again for each use. The walker inspects each coded item once (`GetBitstreamFormat`), and `HeifGridTiles`
+    copies a tile whose item is already in the planes instead of decoding it again. What must be decoded again (a row of
+    tiles that was already written, an image of a tree that was not kept) is charged to the `WorkBudget` by
+    `HeifDecodeObserver.ChargeDecoding`.
+  - The workers of `HeifGridTiles` use a part of the budget of the input (`WorkBudget.CreatePart`), committed on the
+    calling thread in the order of the tiles: the same files are rejected whatever the number of workers.
   - A sequence gives its samples to the decoder in decoding order (`OnSequenceSample`) and asks for its images in
     presentation order (`TryWriteSequenceFrame`): a codec that reorders its images needs later samples first.
   - The rules of a format that the other one does not have are tested in its own project (`AvifDecoderTests`,

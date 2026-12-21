@@ -90,6 +90,26 @@ internal sealed class InputResourceTracker
         Work.AddPixels(count);
     }
 
+    /// <summary>
+    /// Charges the hidden pixels and the work of a part of the input that a worker processed with a tracker of its own, whose
+    /// budget is a part of the one of this tracker (<see cref="WorkBudget.CreatePart"/>), when its turn comes.
+    /// </summary>
+    /// <param name="part">The tracker of the part.</param>
+    /// <returns><see langword="false"/> when the part must be processed again with this tracker (<see cref="WorkBudget.TryCommit"/>); nothing is charged.</returns>
+    /// <exception cref="ImageResourceLimitException">A limit is exceeded; the counter is unchanged.</exception>
+    public bool TryCommit(InputResourceTracker part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+
+        // The pixels are already in the allowance of the part
+        var totalPixels = Charge(TotalPixels, part.TotalPixels, Limits.MaxTotalPixels, ImageResourceLimitKind.TotalPixels);
+        if (!Work.TryCommit(part.Work))
+            return false;
+
+        TotalPixels = totalPixels;
+        return true;
+    }
+
     /// <summary>Charges encoded bytes before they are consumed.</summary>
     /// <param name="count">The number of bytes (non-negative).</param>
     /// <exception cref="ImageResourceLimitException">The limit is exceeded; the counter is unchanged.</exception>

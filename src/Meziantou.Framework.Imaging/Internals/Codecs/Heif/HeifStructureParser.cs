@@ -60,6 +60,11 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     private readonly int[] _incompleteHints = new int[3];
     private readonly int[] _incompleteHintVersions = [-1, -1, -1];
 
+    // The formats of the bitstreams that were read, of each coded item and of each configuration record: several images, and
+    // several tiles, may use the same ones, and their sizes are not bounded by the ones of the images
+    private readonly Dictionary<HeifItem, HeifBitstreamFormat> _itemFormats = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(int Offset, int Length), HeifBitstreamFormat?> _recordFormats = [];
+
     // The extents of the items beyond the first one of each: the data of an item is usually one extent
     private const int MaxExtraExtents = 1024;
     private int _extraExtents;
@@ -879,7 +884,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
                 if (node.Nclx is not null)
                     return;
 
-                var sequence = binding.ReadBitstreamFormat(_context.Scope, GetConfigurationRecord(node.Image, 0), GetItemData(node.Image.Tiles[0]), node.Image.OperatingPoints[0]);
+                var sequence = GetBitstreamFormat(node.Image, 0);
                 HeifYuvConverter.EnsureSupported(binding, sequence.MatrixCoefficients, sequence.IsMonochrome, sequence.SubsamplingX, sequence.SubsamplingY, sequence.ColorPrimaries, sequence.TransferCharacteristics);
                 if (!sequence.ColorDescriptionPresent)
                     return;
@@ -983,11 +988,37 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         for (var i = 0; i < image.Tiles.Length; i++)
         {
             // The operating point that the item selects must exist, as a load requires
-            var format = _binding.ReadBitstreamFormat(_context.Scope, GetConfigurationRecord(image, i), GetItemData(image.Tiles[i]), image.OperatingPoints[i]);
+            var format = GetBitstreamFormat(image, i);
             EnsureMatchesConfiguration(image, format);
             if (ReferenceEquals(image, _plan!.Color) && _plan.Root is null)
                 SetBitstreamColorDescription(format);
         }
+    }
+
+    /// <summary>Gets the number of coded items whose bitstream the walk read the headers of: a diagnostic.</summary>
+    public int InspectedItemCount { get; private set; }
+
+    // Reads the format of the bitstream of a coded item, whose operating point and configuration record are properties of
+    // the item, once whatever the number of images and tiles that use it
+    private HeifBitstreamFormat GetBitstreamFormat(HeifCodedImage image, int tile)
+    {
+        var item = image.Tiles[tile];
+        if (_itemFormats.TryGetValue(item, out var format))
+            return format;
+
+        InspectedItemCount++;
+        _context.CancellationToken.ThrowIfCancellationRequested();
+        var configuration = GetConfigurationRecord(image, tile);
+        var record = image.ConfigurationRecords[tile];
+        if (!_recordFormats.TryGetValue(record, out var recordFormat))
+        {
+            recordFormat = _binding.ReadBitstreamFormatOfRecord(_context.Scope, configuration);
+            _recordFormats.Add(record, recordFormat);
+        }
+
+        format = recordFormat ?? _binding.ReadBitstreamFormatOfData(_context.Scope, configuration, GetItemData(item), image.OperatingPoints[tile]);
+        _itemFormats.Add(item, format);
+        return format;
     }
 
     /// <summary>Verifies that the bitstream of a coded item has the sample format that its configuration record declares.</summary>

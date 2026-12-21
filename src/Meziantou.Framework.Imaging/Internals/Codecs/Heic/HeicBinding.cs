@@ -128,8 +128,11 @@ internal sealed class HeicBinding : HeifCodecBinding
         }
     }
 
-    public override HeifBitstreamFormat ReadBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
-        => ReadConfigurationBitstreamFormat(scope, configuration) ?? ReadDataBitstreamFormat(scope, configuration.IsEmpty ? 4 : HeicConfigurationRecord.GetNalUnitLengthSize(configuration), data);
+    public override HeifBitstreamFormat? ReadBitstreamFormatOfRecord(AllocationScope scope, ReadOnlySpan<byte> configuration)
+        => ReadConfigurationBitstreamFormat(scope, configuration);
+
+    public override HeifBitstreamFormat ReadBitstreamFormatOfData(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
+        => ReadDataBitstreamFormat(scope, configuration.IsEmpty ? 4 : HeicConfigurationRecord.GetNalUnitLengthSize(configuration), data);
 
     /// <summary>Gets the format of the sequence parameter set of a configuration record, or <see langword="null"/> when the record has none.</summary>
     public static HeifBitstreamFormat? ReadConfigurationBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration)

@@ -24,17 +24,45 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Memory: the canvas of each derivation being built on the path from the image to the input that is rendered, and
 /// one input at a time, all charged to the operation scope. The coded images that are decoded, and the canvas of each
 /// derivation, crop and rotation that is built, count toward <c>MaxTotalPixels</c> like the frames of a bitstream that
-/// are not shown: an image that several derivations use is built once for each use.
+/// are not shown: an image that several derivations use counts once for each use. It is built once as long as its samples
+/// can be kept, which takes a part of the memory of the operation only (<see cref="KeptImagesMemoryDivisor"/>): they are
+/// released as soon as the decoding may need their memory, and the image is then built again.
 /// </para>
 /// </remarks>
 internal sealed partial class AvifDecoder
 {
+    // The images that are kept for their next use take at most a quarter of MaxLiveAllocationBytes
+    private const int KeptImagesMemoryDivisor = 4;
+
+    // The bytes that the decoding of a coded image may need: some for each pixel (the planes of the frames, the state of
+    // the blocks, the converted samples), and what does not depend on the size
+    private const long DecodingBytesPerPixel = 64;
+    private const long DecodingBytes = 16 * 1024 * 1024;
+
+    // The images of the tree that several derivations use, or that one uses several times; the ones that are kept, with the
+    // pixels that they count for; and the coded images that were built
+    private readonly HashSet<HeifImageNode> _repeatedImages = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HeifImageNode, (Surface Surface, long Pixels)> _keptImages = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<HeifImageNode> _builtImages = new(ReferenceEqualityComparer.Instance);
+    private long _keptBytes;
+
     // Renders the image and writes the rows that its clean aperture keeps: the rotation and the mirroring of the image
     // itself are its orientation, like those of a coded image
     private void RenderDerivedImage(HeifStructureParser structure, HeifImagePlan plan, HeifImageNode root)
     {
         var max = plan.RootBitDepth > 8 ? ushort.MaxValue : byte.MaxValue;
+        var used = new HashSet<HeifImageNode>(ReferenceEqualityComparer.Instance);
+        root.ForEach(node =>
+        {
+            foreach (var input in node.Inputs)
+            {
+                if (!used.Add(input))
+                    _repeatedImages.Add(input);
+            }
+        });
+
         using var surface = RenderNode(structure, root, max, applyOperations: false);
+        ReleaseKeptImages();
         var crop = GetOutputArea(_request, plan.Crop, ImageFormat.Avif);
         var sink = _sink!;
         var bytesPerPixel = max > byte.MaxValue ? 8 : 4;
@@ -63,6 +91,48 @@ internal sealed partial class AvifDecoder
         }
     }
 
+    // Renders an input image of a derivation, with its own transformations, or gives the samples that were kept
+    private Surface RenderInput(HeifStructureParser structure, HeifImageNode node, int max)
+    {
+        if (!_repeatedImages.Contains(node))
+            return RenderNode(structure, node, max, applyOperations: true);
+
+        _context.CancellationToken.ThrowIfCancellationRequested();
+        if (_keptImages.TryGetValue(node, out var kept))
+        {
+            _context.Tracker.ChargeHiddenPixels(kept.Pixels);
+            return kept.Surface.AddReference();
+        }
+
+        var pixels = _context.Tracker.TotalPixels;
+        var surface = RenderNode(structure, node, max, applyOperations: true);
+        if (_keptBytes + surface.ByteCount <= _context.Scope.Limit / KeptImagesMemoryDivisor)
+        {
+            _keptImages.Add(node, (surface.AddReference(), _context.Tracker.TotalPixels - pixels));
+            _keptBytes += surface.ByteCount;
+        }
+
+        return surface;
+    }
+
+    // Releases the images that are kept when the operation may not have the memory it needs next without them
+    private void EnsureMemory(long bytes)
+    {
+        if (_keptImages.Count > 0 && _context.Scope.Limit - _context.Scope.LiveBytes < bytes)
+            ReleaseKeptImages();
+    }
+
+    private void ReleaseKeptImages()
+    {
+        foreach (var (surface, _) in _keptImages.Values)
+        {
+            surface.Dispose();
+        }
+
+        _keptImages.Clear();
+        _keptBytes = 0;
+    }
+
     // Renders an image of the tree: what its item reconstructs, then its own transformations
     private Surface RenderNode(HeifStructureParser structure, HeifImageNode node, int max, bool applyOperations)
     {
@@ -73,7 +143,7 @@ internal sealed partial class AvifDecoder
             surface = node.Kind switch
             {
                 HeifImageNodeKind.Coded => RenderCodedImage(structure, node, max),
-                HeifImageNodeKind.Identity => RenderNode(structure, node.Inputs[0], max, applyOperations: true),
+                HeifImageNodeKind.Identity => RenderInput(structure, node.Inputs[0], max),
                 HeifImageNodeKind.Grid => RenderGrid(structure, node, max),
                 _ => RenderOverlay(structure, node, max),
             };
@@ -101,9 +171,16 @@ internal sealed partial class AvifDecoder
     // A coded image and its alpha plane, converted with the color description of its item
     private Surface RenderCodedImage(HeifStructureParser structure, HeifImageNode node, int max)
     {
+        var size = node.Image.Size;
+        EnsureMemory(DecodingBytes + (DecodingBytesPerPixel * size.Width * size.Height));
+
+        // The coded items charge their own decoding when it is repeated: what is left is the copy of the tiles of a grid that
+        // repeats them, and the conversion of the samples
+        if (!_builtImages.Add(node))
+            _context.Tracker.Work.Charge((32L * (node.Image.Tiles.Length + (node.Alpha?.Tiles.Length ?? 0))) + (16L * size.Width * size.Height));
+
         using var color = DecodeImage(structure, node.Image, HeifGridWindow.All(node.Image));
         using var alpha = node.Alpha is null ? null : DecodeImage(structure, node.Alpha, HeifGridWindow.All(node.Alpha));
-        var size = node.Image.Size;
         _context.Tracker?.ChargeHiddenPixels((long)size.Width * size.Height * (alpha is null ? 1 : 2));
         var nclx = node.Nclx;
         var format = color.Format;
@@ -195,7 +272,7 @@ internal sealed partial class AvifDecoder
             surface = CreateSurface(size.Width, size.Height);
             for (var i = 0; i < node.Inputs.Length; i++)
             {
-                using var input = RenderNode(structure, node.Inputs[i], max, applyOperations: true);
+                using var input = RenderInput(structure, node.Inputs[i], max);
                 var (left, top) = (i % node.Columns * tile.Width, i / node.Columns * tile.Height);
                 var visibleWidth = Math.Min(tile.Width, size.Width - left);
                 for (var y = 0; y < Math.Min(tile.Height, size.Height - top); y++)
@@ -248,7 +325,7 @@ internal sealed partial class AvifDecoder
             {
                 long left = node.Offsets[i].X;
                 long top = node.Offsets[i].Y;
-                using var input = RenderNode(structure, node.Inputs[i], max, applyOperations: true);
+                using var input = RenderInput(structure, node.Inputs[i], max);
 
                 // The part of the layer that is on the canvas, computed in long: an offset can be -2^31, whose opposite is
                 // not an int. A layer outside the canvas draws nothing
@@ -353,13 +430,16 @@ internal sealed partial class AvifDecoder
     private Surface CreateSurface(int width, int height)
     {
         _context.Tracker?.ChargeHiddenPixels((long)width * height);
+        EnsureMemory(2 * Surface.GetByteCount(width, height));
         return new Surface(_context.Scope, width, height);
     }
 
-    // Straight red, green, blue and alpha samples, row by row
+    // Straight red, green, blue and alpha samples, row by row. An image that is kept for its next use has several owners,
+    // which only read it
     private sealed class Surface : IDisposable
     {
         private readonly Av1PooledArray<ushort> _samples;
+        private int _references = 1;
 
         public Surface(AllocationScope scope, int width, int height)
         {
@@ -372,8 +452,23 @@ internal sealed partial class AvifDecoder
 
         public int Height { get; }
 
+        public long ByteCount => GetByteCount(Width, Height);
+
+        public static long GetByteCount(int width, int height) => 8L * width * height;
+
         public Span<ushort> GetRow(int y) => _samples.Span.Slice(4 * Width * y, 4 * Width);
 
-        public void Dispose() => _samples.Dispose();
+        public Surface AddReference()
+        {
+            _references++;
+            return this;
+        }
+
+        public void Dispose()
+        {
+            _references--;
+            if (_references is 0)
+                _samples.Dispose();
+        }
     }
 }

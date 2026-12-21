@@ -26,8 +26,23 @@ internal sealed class WorkBudget
     /// <summary>The units each pixel of the input adds to the allowance.</summary>
     public const long UnitsPerPixel = 256;
 
-    private long _allowance = MinimumAllowance;
+    private readonly long _initialAllowance;
+    private long _allowance;
     private long _used;
+
+    // The largest use beyond what was added to the initial allowance
+    private long _peak;
+
+    public WorkBudget()
+        : this(MinimumAllowance)
+    {
+    }
+
+    private WorkBudget(long allowance)
+    {
+        _initialAllowance = allowance;
+        _allowance = allowance;
+    }
 
     /// <summary>Gets the units the input may use.</summary>
     public long Allowance => Volatile.Read(ref _allowance);
@@ -53,9 +68,52 @@ internal sealed class WorkBudget
     public void Charge(long units)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(units);
-        if (AddSaturating(ref _used, units) > Allowance)
-            throw new ImageResourceLimitException("The input repeats far more processing than its pixels and its encoded bytes justify.");
+        var used = AddSaturating(ref _used, units);
+        var allowance = Allowance;
+        var peak = used - (allowance - _initialAllowance);
+        var current = Volatile.Read(ref _peak);
+        while (peak > current)
+        {
+            var previous = Interlocked.CompareExchange(ref _peak, peak, current);
+            if (previous == current)
+                break;
+
+            current = previous;
+        }
+
+        if (used > allowance)
+            throw CreateException();
     }
+
+    /// <summary>
+    /// Creates the budget of a part of the input that a worker processes before its turn, such as a tile: what is left of this
+    /// one. <see cref="TryCommit"/> adds the part to this budget in its turn, so that the parts are accepted or rejected as if
+    /// they were processed one after the other.
+    /// </summary>
+    public WorkBudget CreatePart() => new(Math.Max(0, Allowance - Used));
+
+    /// <summary>Adds what a part (<see cref="CreatePart"/>) used, and what was added to its allowance, when its turn comes.</summary>
+    /// <param name="part">The budget of the part, whose processing ended, successfully or not.</param>
+    /// <returns>
+    /// <see langword="false"/> when the part was rejected with what was left when it was created, but would not be with what is
+    /// left now: nothing is added, and the part must be processed again with this budget.
+    /// </returns>
+    /// <exception cref="ImageResourceLimitException">The part uses more than what is left.</exception>
+    public bool TryCommit(WorkBudget part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        if (part._peak > Allowance - Used)
+            throw CreateException();
+
+        if (part._peak > part._initialAllowance)
+            return false;
+
+        AddAllowance(part.Allowance - part._initialAllowance);
+        Charge(part.Used);
+        return true;
+    }
+
+    private static ImageResourceLimitException CreateException() => new("The input repeats far more processing than its pixels and its encoded bytes justify.");
 
     private static long AddSaturating(ref long location, long value)
     {

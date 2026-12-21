@@ -25,6 +25,34 @@ internal abstract class HeifPlanarImage : IDisposable
     /// <returns>The samples of the row: at least the width of the plane.</returns>
     public virtual Span<ushort> GetRow(int plane, int y) => GetPlane(plane).GetRow(y);
 
+    /// <summary>Returns whether tiles of this size can be copied from one place of the planes to another: no sample belongs to two tiles.</summary>
+    /// <param name="image">The grid.</param>
+    public static bool CanCopyTiles(HeifCodedImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.TileSize.Width % (1 << image.SubsamplingX) is 0 && image.TileSize.Height % (1 << image.SubsamplingY) is 0;
+    }
+
+    /// <summary>Copies the samples of a tile to another tile (<see cref="CanCopyTiles"/>), at positions in luma samples.</summary>
+    /// <param name="fromX">The column of the first sample of the tile to copy.</param>
+    /// <param name="fromY">The row of the first sample of the tile to copy.</param>
+    /// <param name="toX">The column of the first sample of the tile that receives the samples.</param>
+    /// <param name="toY">The row of the first sample of the tile that receives the samples.</param>
+    /// <param name="size">The size of the tiles.</param>
+    public void CopyTile(int fromX, int fromY, int toX, int toY, Size size)
+    {
+        for (var plane = 0; plane < PlaneCount; plane++)
+        {
+            var subX = plane > 0 ? Format.SubsamplingX : 0;
+            var subY = plane > 0 ? Format.SubsamplingY : 0;
+            var width = size.Width >> subX;
+            for (var row = 0; row < size.Height >> subY; row++)
+            {
+                GetRow(plane, (fromY >> subY) + row).Slice(fromX >> subX, width).CopyTo(GetRow(plane, (toY >> subY) + row)[(toX >> subX)..]);
+            }
+        }
+    }
+
     public void Dispose()
     {
         Dispose(disposing: true);

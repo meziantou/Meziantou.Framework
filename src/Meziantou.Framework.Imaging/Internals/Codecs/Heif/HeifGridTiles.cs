@@ -35,77 +35,131 @@ internal static class HeifGridTiles
 
     /// <summary>
     /// Decodes the tiles of a grid and hands them to <paramref name="consume"/>, on the calling thread and in the order of the
-    /// tiles: <paramref name="consume"/> owns each decoded tile. <paramref name="prepare"/> runs on the calling thread, which
-    /// alone uses the structure parser and the input tracker; <paramref name="decode"/> runs on the workers, with a tracker of
-    /// its own whose hidden pixels are charged to the input once the turn of its tile comes. The errors are those of a
-    /// sequential decoding: the error of the first tile that fails, after the tiles before it are consumed (a cancellation
-    /// first). The decoded tiles that are not consumed are released.
+    /// tiles: <paramref name="consume"/> owns each decoded tile. <paramref name="charge"/> and <paramref name="prepare"/> run on
+    /// the calling thread, which alone uses the structure parser and the input tracker; <paramref name="decode"/> runs on the
+    /// workers, with a tracker of its own whose hidden pixels and work are charged to the input once the turn of its tile comes.
+    /// The errors are those of a sequential decoding: the error of the first tile that fails, after the tiles before it are
+    /// consumed (a cancellation first). The decoded tiles that are not consumed are released.
     /// </summary>
+    /// <remarks>
+    /// A grid may list an item many times: a tile whose item was already placed is copied from there with
+    /// <paramref name="copy"/>, when <paramref name="canCopy"/> allows it, instead of being decoded again.
+    /// </remarks>
     /// <param name="context">The decoding context.</param>
     /// <param name="image">The grid.</param>
+    /// <param name="charge">Charges the decoding of a tile, in the order of the tiles.</param>
     /// <param name="prepare">Reads what the decoding of a tile needs.</param>
     /// <param name="decode">Decodes a prepared tile, and checks it against the file.</param>
     /// <param name="release">Releases a decoded tile.</param>
     /// <param name="consume">Uses a decoded tile, and releases it.</param>
+    /// <param name="canCopy">Whether the samples of the tile given first, which has the same item, are still there when the turn of the second one comes.</param>
+    /// <param name="copy">Uses the samples of the tile given first for the second one.</param>
     /// <param name="sharesBatch">Whether a tile may be decoded in the batch that starts at another one; every tile when omitted.</param>
     /// <param name="selection">The indexes of the tiles to decode, in the order of the tiles (a region, <see cref="HeifGridWindow"/>); every tile when omitted.</param>
     public static void Decode<TPrepared, TDecoded>(
         ImageCodecContext context,
         HeifCodedImage image,
+        Action<int> charge,
         Func<int, TPrepared> prepare,
         Func<TPrepared, InputResourceTracker, TDecoded> decode,
         Action<TDecoded> release,
         Action<int, TDecoded> consume,
+        Func<int, int, bool> canCopy,
+        Action<int, int> copy,
         Func<int, int, bool>? sharesBatch = null,
         int[]? selection = null)
     {
         var tileCount = selection?.Length ?? image.Tiles.Length;
         var workers = GetWorkerCount(context, image, tileCount);
+
+        // The last tile of each item that is placed
+        var placed = new Dictionary<HeifItem, int>(ReferenceEqualityComparer.Instance);
         if (workers is 1)
         {
             for (var i = 0; i < tileCount; i++)
             {
                 var index = selection?[i] ?? i;
-                consume(index, decode(prepare(index), context.Tracker));
+                if (TryGetSource(index, out var source))
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    copy(source, index);
+                }
+                else
+                {
+                    charge(index);
+                    consume(index, decode(prepare(index), context.Tracker));
+                }
+
+                placed[image.Tiles[index]] = index;
             }
 
             return;
         }
 
+        // The tiles of a batch: the ones that are decoded, whose source is -1, and the ones that are copied
+        var batch = new List<(int Index, int Source)>();
         var tiles = new TPrepared[workers];
         var decoded = new TDecoded[workers];
         var owned = new bool[workers];
         var trackers = new InputResourceTracker?[workers];
         var errors = new ExceptionDispatchInfo?[workers];
-        var start = 0;
-        while (start < tileCount)
+        var next = 0;
+        while (next < tileCount)
         {
             // The batch ends at the first tile that cannot be prepared
             var count = 0;
-            while (count < workers && start + count < tileCount && (sharesBatch is null || sharesBatch(selection?[start] ?? start, selection?[start + count] ?? (start + count))))
+            var first = -1;
+            batch.Clear();
+            while (next < tileCount)
             {
+                var index = selection?[next] ?? next;
+                if (TryGetSource(index, out var source))
+                {
+                    batch.Add((index, source));
+                    placed[image.Tiles[index]] = index;
+                    next++;
+                    continue;
+                }
+
+                if (count == workers || (first >= 0 && sharesBatch is not null && !sharesBatch(first, index)))
+                    break;
+
+                if (first < 0)
+                    first = index;
+
+                batch.Add((index, -1));
+                placed[image.Tiles[index]] = index;
+                next++;
+                count++;
                 try
                 {
-                    tiles[count] = prepare(selection?[start + count] ?? (start + count));
-                    count++;
+                    tiles[count - 1] = prepare(index);
                 }
                 catch (Exception ex)
                 {
-                    errors[count] = ExceptionDispatchInfo.Capture(ex);
-                    count++;
+                    errors[count - 1] = ExceptionDispatchInfo.Capture(ex);
                     break;
                 }
             }
 
             try
             {
-                RowBands.RunParallel(count, k =>
+                for (var k = 0; k < count; k++)
+                {
+                    trackers[k] = new InputResourceTracker(HiddenPixelsRecording, context.Tracker.Work.CreatePart());
+                }
+
+                if (count > 0)
+                {
+                    RowBands.RunParallel(count, DecodeTile);
+                }
+
+                void DecodeTile(int k)
                 {
                     if (errors[k] is not null)
                         return;
 
-                    var tracker = new InputResourceTracker(HiddenPixelsRecording);
-                    trackers[k] = tracker;
+                    var tracker = trackers[k]!;
                     try
                     {
                         decoded[k] = decode(tiles[k], tracker);
@@ -115,7 +169,7 @@ internal static class HeifGridTiles
                     {
                         errors[k] = ExceptionDispatchInfo.Capture(ex);
                     }
-                });
+                }
 
                 for (var k = 0; k < count; k++)
                 {
@@ -123,16 +177,33 @@ internal static class HeifGridTiles
                         errors[k]!.Throw();
                 }
 
-                for (var k = 0; k < count; k++)
+                var slot = 0;
+                foreach (var (index, source) in batch)
                 {
-                    if (trackers[k] is { TotalPixels: > 0 and var hiddenPixels })
+                    if (source >= 0)
                     {
-                        context.Tracker.ChargeHiddenPixels(hiddenPixels);
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        copy(source, index);
+                        continue;
+                    }
+
+                    var k = slot++;
+                    charge(index);
+                    if (!context.Tracker.TryCommit(trackers[k]!))
+                    {
+                        // The worker had less left than the tile has in its turn
+                        if (owned[k])
+                            release(decoded[k]);
+
+                        owned[k] = false;
+                        errors[k] = null;
+                        decoded[k] = decode(tiles[k], context.Tracker);
+                        owned[k] = true;
                     }
 
                     errors[k]?.Throw();
                     owned[k] = false;
-                    consume(selection?[start + k] ?? (start + k), decoded[k]);
+                    consume(index, decoded[k]);
                 }
             }
             finally
@@ -149,8 +220,8 @@ internal static class HeifGridTiles
                     errors[k] = null;
                 }
             }
-
-            start += count;
         }
+
+        bool TryGetSource(int index, out int source) => placed.TryGetValue(image.Tiles[index], out source) && canCopy(source, index);
     }
 }

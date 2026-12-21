@@ -119,6 +119,40 @@ public sealed class ResourceLimitTests
     }
 
     [Fact]
+    public void ThePartsOfTheWorkOfAnInputAreChargedInTheirTurn()
+    {
+        // Two parts that are processed at the same time have what is left when they start: the second one is rejected in its
+        // turn, when the first one left too little
+        var tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance - 100);
+        var first = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        var second = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        first.Work.Charge(60);
+        second.Work.Charge(60);
+        Assert.True(tracker.TryCommit(first));
+        Assert.Throws<ImageResourceLimitException>(() => tracker.TryCommit(second));
+        Assert.Equal(WorkBudget.MinimumAllowance - 40, tracker.Work.Used);
+
+        // The pixels of a part count once
+        var third = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        third.ChargeHiddenPixels(10);
+        third.Work.Charge(50);
+        Assert.True(tracker.TryCommit(third));
+        Assert.Equal(10, tracker.TotalPixels);
+        Assert.Equal(WorkBudget.MinimumAllowance + (10 * WorkBudget.UnitsPerPixel), tracker.Work.Allowance);
+        Assert.Equal(WorkBudget.MinimumAllowance + 10, tracker.Work.Used);
+
+        // A part that fails with less than what is left in its turn is processed again
+        tracker = new InputResourceTracker(ImageResourceLimits.Default);
+        tracker.Work.Charge(WorkBudget.MinimumAllowance);
+        var fourth = new InputResourceTracker(ImageResourceLimits.Default, tracker.Work.CreatePart());
+        Assert.Throws<ImageResourceLimitException>(() => fourth.Work.Charge(5));
+        tracker.Work.AddAllowance(10);
+        Assert.False(tracker.TryCommit(fourth));
+        Assert.Equal(WorkBudget.MinimumAllowance, tracker.Work.Used);
+    }
+
+    [Fact]
     public void AllLimitsAcceptTheirMaximumAndRejectNonPositiveValues()
     {
         var limits = new ImageResourceLimits

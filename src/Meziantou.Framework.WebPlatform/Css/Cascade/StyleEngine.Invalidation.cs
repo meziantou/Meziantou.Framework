@@ -528,6 +528,17 @@ internal sealed partial class StyleEngine
             return scope;
         }
 
+        private InvalidationScope GetSiblingsScope(Element element)
+        {
+            var scope = InvalidationScope.None;
+            foreach (var features in _features)
+            {
+                scope |= features.GetSiblingsScope(element);
+            }
+
+            return scope;
+        }
+
         private bool CollectAttribute(StyleInvalidation change)
         {
             if (change.Target is not Element element || !element.IsConnected)
@@ -731,10 +742,9 @@ internal sealed partial class StyleEngine
 
             if (elementChanged)
             {
-                var positional = GetScope(static features => features.Positional | features.SiblingCombinators);
                 for (var sibling = parent.FirstElementChild; sibling is not null; sibling = sibling.NextElementSibling)
                 {
-                    if (!Apply(positional, sibling))
+                    if (!Apply(GetSiblingsScope(sibling), sibling))
                         return false;
 
                     // sibling-index() and sibling-count() depend on the position of the element (also in the keyframes of its animations)

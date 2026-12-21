@@ -64,11 +64,11 @@ internal sealed class StyleInvalidationFeatures
     // reference them, and collecting them again would add no feature (and take time exponential in the nesting depth)
     private HashSet<(SelectorList List, InvalidationScope Scope)>? _nestingParents;
 
-    /// <summary>The scope of a change of the position of an element among its siblings (<c>:first-child</c>, <c>:nth-child()</c>...), relative to each sibling.</summary>
-    public InvalidationScope Positional { get; private set; }
-
-    /// <summary>The scope of a change of the siblings of an element through a sibling combinator, relative to each sibling.</summary>
-    public InvalidationScope SiblingCombinators { get; private set; }
+    /// <summary>
+    /// The scopes of a change of the siblings of an element, relative to each sibling: the pseudo-classes that match the position
+    /// of an element (<c>:first-child</c>, <c>:nth-child()</c>...) and the sibling combinators.
+    /// </summary>
+    private readonly FeatureScopes _siblings = new();
 
     /// <summary>The scope of a change of the children of an element for <c>:empty</c>, relative to the element.</summary>
     public InvalidationScope Empty { get; private set; }
@@ -77,21 +77,15 @@ internal sealed class StyleInvalidationFeatures
     public InvalidationScope Has { get; private set; }
 
     /// <summary>
-    /// The scope of the insertion or of the removal of any element for <c>:has()</c>: the arguments that do not require a feature of
-    /// the elements they match (e.g. <c>:has(:not(.a))</c>), or whose match depends on the siblings (e.g. <c>:has(+ .a)</c>). The
-    /// other arguments are in <see cref="_hasFeatures"/>.
+    /// The scopes of the insertion or of the removal of an element for the arguments of <c>:has()</c>. They have no required feature
+    /// when the arguments do not require one of the elements they match (e.g. <c>:has(:not(.a))</c>).
     /// </summary>
-    private InvalidationScope _hasAnyElement;
-
-    /// <summary>The scope of the insertion or of the removal of an element with a feature (an id, a class, an attribute or a type) for the arguments of <c>:has()</c> whose subject requires it, or null.</summary>
-    private Dictionary<(HasFeatureKind Kind, string Name), InvalidationScope>? _hasFeatures;
-
-    private bool _hasAttributeFeatures;
+    private readonly FeatureScopes _hasArguments = new();
 
     /// <summary>Whether <see cref="GetHasScope"/> depends on the elements.</summary>
-    public bool HasScopeDependsOnElements => _hasFeatures is not null;
+    public bool HasScopeDependsOnElements => _hasArguments.DependsOnElements;
 
-    private enum HasFeatureKind : byte
+    private enum FeatureKind : byte
     {
         Id,
         Class,
@@ -99,14 +93,79 @@ internal sealed class StyleInvalidationFeatures
         Type,
     }
 
-    private sealed class HasFeatureComparer : IEqualityComparer<(HasFeatureKind Kind, string Name)>
+    private sealed class FeatureComparer : IEqualityComparer<(FeatureKind Kind, string Name)>
     {
-        public static HasFeatureComparer Instance { get; } = new();
+        public static FeatureComparer Instance { get; } = new();
 
-        public bool Equals((HasFeatureKind Kind, string Name) x, (HasFeatureKind Kind, string Name) y) => x.Kind == y.Kind && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+        public bool Equals((FeatureKind Kind, string Name) x, (FeatureKind Kind, string Name) y) => x.Kind == y.Kind && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
 
-        public int GetHashCode((HasFeatureKind Kind, string Name) obj) => HashCode.Combine(obj.Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+        public int GetHashCode((FeatureKind Kind, string Name) obj) => HashCode.Combine(obj.Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
     }
+
+    /// <summary>
+    /// The scopes of the changes that only matter for the elements that have a feature (an id, a class, an attribute or a type): the
+    /// compound selectors whose match may change require it. A change of the feature itself has its own scope.
+    /// </summary>
+    private sealed class FeatureScopes
+    {
+        /// <summary>The scope for any element: the compound selectors that require no feature.</summary>
+        private InvalidationScope _any;
+
+        private Dictionary<(FeatureKind Kind, string Name), InvalidationScope>? _features;
+        private bool _hasAttributes;
+
+        public bool DependsOnElements => _features is not null;
+
+        public void Add((FeatureKind Kind, string Name)? required, InvalidationScope scope)
+        {
+            if (required is not { } feature)
+            {
+                _any |= scope;
+                return;
+            }
+
+            _features ??= new(FeatureComparer.Instance);
+            _features[feature] = _features.GetValueOrDefault(feature) | scope;
+            _hasAttributes |= feature.Kind == FeatureKind.Attribute;
+        }
+
+        public InvalidationScope GetScope(Element element)
+        {
+            var scope = _any;
+            if (_features is null)
+                return scope;
+
+            scope |= GetFeatureScope(FeatureKind.Type, element.LocalName);
+            if (element.Id is { Length: > 0 } id)
+            {
+                scope |= GetFeatureScope(FeatureKind.Id, id);
+            }
+
+            foreach (var className in element.GetClassNames())
+            {
+                scope |= GetFeatureScope(FeatureKind.Class, className);
+            }
+
+            if (_hasAttributes)
+            {
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    scope |= GetFeatureScope(FeatureKind.Attribute, element.GetAttributeLocalName(i));
+                }
+            }
+
+            return scope;
+        }
+
+        private InvalidationScope GetFeatureScope(FeatureKind kind, string name) => _features!.GetValueOrDefault((kind, name));
+    }
+
+    /// <summary>
+    /// Returns the scope of a change of the siblings of an element (the insertion or the removal of one of them), relative to the
+    /// element: a compound selector that matches the position of the elements, or on the right of a sibling combinator, only
+    /// matches the elements that have the feature it requires.
+    /// </summary>
+    public InvalidationScope GetSiblingsScope(Element element) => _siblings.GetScope(element);
 
     /// <summary>
     /// Returns the scope of the insertion or of the removal of an element and its descendants for <c>:has()</c>, relative to its
@@ -115,80 +174,61 @@ internal sealed class StyleInvalidationFeatures
     /// </summary>
     public InvalidationScope GetHasScope(Element root)
     {
-        var scope = _hasAnyElement;
-        if (_hasFeatures is null)
-            return scope;
+        var scope = InvalidationScope.None;
+        if (!_hasArguments.DependsOnElements)
+            return _hasArguments.GetScope(root);
 
         for (Node? node = root; node is not null && scope != Has; node = node.GetNextInTreeOrder(root))
         {
-            if (node is not Element element)
-                continue;
-
-            scope |= GetFeatureScope(HasFeatureKind.Type, element.LocalName);
-            if (element.Id is { Length: > 0 } id)
+            if (node is Element element)
             {
-                scope |= GetFeatureScope(HasFeatureKind.Id, id);
-            }
-
-            foreach (var className in element.GetClassNames())
-            {
-                scope |= GetFeatureScope(HasFeatureKind.Class, className);
-            }
-
-            if (_hasAttributeFeatures)
-            {
-                for (var i = 0; i < element.AttributeCount; i++)
-                {
-                    scope |= GetFeatureScope(HasFeatureKind.Attribute, element.GetAttributeLocalName(i));
-                }
+                scope |= _hasArguments.GetScope(element);
             }
         }
 
         return scope;
     }
 
-    private InvalidationScope GetFeatureScope(HasFeatureKind kind, string name) => _hasFeatures!.GetValueOrDefault((kind, name));
-
-    /// <summary>Adds an argument of <c>:has()</c> whose match affects the elements of a scope relative to the inserted or removed element (see <see cref="GetHasScope"/>).</summary>
+    /// <summary>
+    /// Adds an argument of <c>:has()</c> whose match affects the elements of a scope relative to the inserted or removed element.
+    /// The element that its last compound selector matches is in the inserted or removed subtree (see <see cref="GetHasScope"/>),
+    /// or its match changes because of its siblings or of the siblings of one of its ancestors: these match the compound selector
+    /// on the right of a sibling combinator (see <see cref="GetSiblingsScope"/>).
+    /// </summary>
     private void AddHasArgument(ComplexSelector relative, InvalidationScope scope)
     {
-        var isDescendant = relative.RelativeCombinator is null or Combinator.Descendant or Combinator.Child;
-        foreach (var combinator in relative.Combinators)
+        _hasArguments.Add(GetRequiredFeature(relative.Compounds[^1]), scope);
+
+        // (the other sibling combinators are added with the selector, see AddSelector)
+        if (relative.RelativeCombinator is Combinator.NextSibling or Combinator.SubsequentSibling)
         {
-            isDescendant &= combinator is Combinator.Descendant or Combinator.Child;
+            _siblings.Add(GetRequiredFeature(relative.Compounds[0]), scope);
         }
+    }
 
-        (HasFeatureKind Kind, string Name)? feature = null;
-        if (isDescendant)
+    /// <summary>Returns the most selective feature that the elements matched by a compound selector have, or null.</summary>
+    private static (FeatureKind Kind, string Name)? GetRequiredFeature(CompoundSelector compound)
+    {
+        (FeatureKind Kind, string Name)? feature = null;
+        foreach (var simple in compound.Selectors)
         {
-            foreach (var simple in relative.Compounds[^1].Selectors)
+            (FeatureKind Kind, string Name)? candidate = simple switch
             {
-                (HasFeatureKind Kind, string Name)? candidate = simple switch
-                {
-                    IdSelector id => (HasFeatureKind.Id, id.Id),
-                    ClassSelector @class => (HasFeatureKind.Class, @class.ClassName),
-                    AttributeSelector attribute => (HasFeatureKind.Attribute, attribute.LowercaseName),
-                    TypeSelector { LocalName: { } localName } => (HasFeatureKind.Type, localName),
-                    _ => null,
-                };
+                IdSelector id => (FeatureKind.Id, id.Id),
+                ClassSelector @class => (FeatureKind.Class, @class.ClassName),
+                AttributeSelector attribute => (FeatureKind.Attribute, attribute.LowercaseName),
+                TypeSelector { LocalName: { } localName } => (FeatureKind.Type, localName),
+                _ => null,
+            };
 
-                // (the most selective feature is the first one of the enumeration)
-                if (candidate is { } value && (feature is null || value.Kind < feature.Value.Kind))
-                {
-                    feature = value;
-                }
+            // (the most selective feature is the first one of the enumeration)
+            if (candidate is { } value && (feature is null || value.Kind < feature.Value.Kind))
+            {
+                feature = value;
             }
         }
 
-        if (feature is not { } required)
-        {
-            _hasAnyElement |= scope;
-            return;
-        }
-
-        _hasFeatures ??= new(HasFeatureComparer.Instance);
-        _hasFeatures[required] = _hasFeatures.GetValueOrDefault(required) | scope;
-        _hasAttributeFeatures |= required.Kind == HasFeatureKind.Attribute;
+        return feature;
     }
 
     /// <summary>Whether a selector uses <c>:target</c> or <c>:target-within</c> (the target element depends on the ids of the elements).</summary>
@@ -291,16 +331,19 @@ internal sealed class StyleInvalidationFeatures
         return false;
     }
 
-    private void AddSelectorList(SelectorList list, InvalidationScope scope)
+    private void AddSelectorList(SelectorList list, InvalidationScope scope, (FeatureKind Kind, string Name)? subjectFeature = null)
     {
         foreach (var selector in list.Selectors)
         {
-            AddSelector(selector, scope);
+            AddSelector(selector, scope, subjectFeature);
         }
     }
 
     /// <summary>Adds the features of a complex selector whose subject is affected with <paramref name="subjectScope"/> by a change of its match.</summary>
-    private void AddSelector(ComplexSelector selector, InvalidationScope subjectScope)
+    /// <param name="selector">The selector.</param>
+    /// <param name="subjectScope">The scope of a change of the match of the selector.</param>
+    /// <param name="subjectFeature">The feature required by the compound selector whose pseudo-class has the selector as argument (e.g. <c>.a:not(:first-child)</c>), or null.</param>
+    private void AddSelector(ComplexSelector selector, InvalidationScope subjectScope, (FeatureKind Kind, string Name)? subjectFeature = null)
     {
         var last = selector.Compounds.Length - 1;
         for (var i = 0; i <= last; i++)
@@ -309,14 +352,17 @@ internal sealed class StyleInvalidationFeatures
             if (i < last && selector.Combinators[i] is Combinator.NextSibling or Combinator.SubsequentSibling)
             {
                 // A change of the siblings of the elements matched by the compound selector on its right
-                SiblingCombinators |= Compose(subjectScope, GetPositionScope(selector, i + 1));
+                _siblings.Add(GetFeature(i + 1), Compose(subjectScope, GetPositionScope(selector, i + 1)));
             }
 
+            var feature = GetFeature(i);
             foreach (var simple in selector.Compounds[i].Selectors)
             {
-                AddSimpleSelector(simple, position);
+                AddSimpleSelector(simple, position, feature);
             }
         }
+
+        (FeatureKind Kind, string Name)? GetFeature(int index) => GetRequiredFeature(selector.Compounds[index]) ?? (index == last ? subjectFeature : null);
     }
 
     /// <summary>
@@ -341,7 +387,7 @@ internal sealed class StyleInvalidationFeatures
         return InvalidationScope.Siblings;
     }
 
-    private void AddSimpleSelector(SimpleSelector simple, InvalidationScope scope)
+    private void AddSimpleSelector(SimpleSelector simple, InvalidationScope scope, (FeatureKind Kind, string Name)? feature)
     {
         switch (simple)
         {
@@ -374,12 +420,12 @@ internal sealed class StyleInvalidationFeatures
                 break;
 
             case PseudoClassSelector pseudoClass:
-                AddPseudoClass(pseudoClass, scope);
+                AddPseudoClass(pseudoClass, scope, feature);
                 break;
         }
     }
 
-    private void AddPseudoClass(PseudoClassSelector selector, InvalidationScope scope)
+    private void AddPseudoClass(PseudoClassSelector selector, InvalidationScope scope, (FeatureKind Kind, string Name)? feature)
     {
         _pseudoClasses[(int)selector.Kind] |= scope;
         switch (selector.Kind)
@@ -404,15 +450,18 @@ internal sealed class StyleInvalidationFeatures
             case PseudoClass.Is or PseudoClass.Where or PseudoClass.Not or PseudoClass.HostFunction or PseudoClass.HostContext:
                 if (selector.Argument is { } argument)
                 {
+                    // (the shadow host is not the element that the compound selector matches)
+                    var argumentFeature = selector.Kind is PseudoClass.Is or PseudoClass.Where or PseudoClass.Not ? feature : null;
+
                     // (the features of :host-context() are in the ancestors of the shadow host: the styles of the documents
                     // with shadow trees are not invalidated by element, see StyleEngine.Invalidation.cs)
-                    AddSelectorList(argument, scope);
+                    AddSelectorList(argument, scope, argumentFeature);
                 }
 
                 break;
 
             case PseudoClass.NthChild or PseudoClass.NthLastChild:
-                Positional |= scope;
+                _siblings.Add(feature, scope);
                 if (selector.Argument is { } filter)
                 {
                     // The elements counted by "of S": a change of their match changes the positions of their siblings
@@ -423,7 +472,7 @@ internal sealed class StyleInvalidationFeatures
 
             case PseudoClass.FirstChild or PseudoClass.LastChild or PseudoClass.OnlyChild or PseudoClass.FirstOfType or PseudoClass.LastOfType
                 or PseudoClass.OnlyOfType or PseudoClass.NthOfType or PseudoClass.NthLastOfType:
-                Positional |= scope;
+                _siblings.Add(feature, scope);
                 break;
 
             case PseudoClass.Empty:

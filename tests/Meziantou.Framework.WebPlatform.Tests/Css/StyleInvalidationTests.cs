@@ -535,6 +535,55 @@ public sealed class StyleInvalidationTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(".x:first-child .label { color: green }", true)]
+    [InlineData(".x:not(:nth-child(2)) .label { color: green }", true)]
+    [InlineData("i + .x .label { color: green }", false)]
+    [InlineData(".x:not(b + .x) .label { color: green }", true)]
+    [InlineData(".card:has(> i + .x) .label { color: green }", false)]
+    [InlineData(".card:has(> .x:first-child) .label { color: green }", true)]
+    [InlineData("i:has(+ .x) ~ .x .label { color: green }", false)]
+    [InlineData("i:has(+ .x .label) ~ .x .label { color: green }", false)]
+    public void Siblings_InsertionOrRemovalOfElements(string rule, bool isFirst)
+    {
+        var document = Parse($"<style>{rule} .none:has(+ .z) .label, .z:last-child .label {{ width: 1px }}</style><div class=card><p class=x id=x><span class=label id=label></span></p></div><div id=other><u id=u></u></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+        var (match, other) = isFirst ? (Green, "rgb(0, 0, 0)") : ("rgb(0, 0, 0)", Green);
+        Assert.Equal(match, Get(document, "#label", "color"));
+
+        // The siblings that the compound selectors cannot match
+        Find(document, "#u").Before(document.CreateElement("i"));
+        Find(document, "#u").Remove();
+        Assert.DoesNotContain("label", Restyled(document, before));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+
+        // An element is inserted before the one that the selectors match, then removed
+        var element = document.CreateElement(rule.Contains("b +", StringComparison.Ordinal) ? "b" : "i");
+        Find(document, "#x").Before(element);
+        Assert.Equal(other, Get(document, "#label", "color"));
+        element.Remove();
+        Assert.Equal(match, Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".x", "<p class=x></p>")]
+    [InlineData(".x span", "<p class=x><span></span></p>")]
+    [InlineData(":not(b)", "<p></p>")]
+    [InlineData("p ~ .x", "<p></p><p class=x></p>")]
+    public void Has_InsertionBetweenTheAnchorAndItsNextSibling(string argument, string markup)
+    {
+        // The rule does not apply to the anchor, which is checked as a sibling of the inserted element, but to its descendants
+        var document = Parse($"<style>.anchor:has(+ {argument}) u {{ color: green }}</style><div><i class=anchor><u id=label></u></i>{markup}</div>");
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        var element = document.CreateElement("b");
+        Find(document, ".anchor").After(element);
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        element.Remove();
+        Assert.Equal(Green, Get(document, "#label", "color"));
+    }
+
     [Fact]
     public void Has_ChangeOfAText()
     {

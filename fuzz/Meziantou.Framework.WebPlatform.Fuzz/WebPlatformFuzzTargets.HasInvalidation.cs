@@ -7,8 +7,9 @@ using Meziantou.Framework.WebPlatform.Dom;
 namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 /// <summary>
-/// The target of the invalidation of the styles for the selectors with <c>:has()</c>, when elements and texts are inserted, moved
-/// and removed (see <c>StyleInvalidationFeatures.GetHasScope</c>). The first character of the input selects the rules; each group
+/// The target of the invalidation of the styles for the selectors with <c>:has()</c>, the positions of the elements and the sibling
+/// combinators, when elements and texts are inserted, moved and removed (see <c>StyleInvalidationFeatures.GetHasScope</c> and
+/// <c>GetSiblingsScope</c>). The first character of the input selects the rules; each group
 /// of 2 characters changes an element, and the styles are updated with their verification
 /// (<see cref="StyleEngine.VerifyInvalidations"/>) after some of the changes: the other ones are updated together.
 /// </summary>
@@ -33,6 +34,18 @@ public static partial class WebPlatformFuzzTargets
         ".a:has(:is(.b, .c) > .a) p { color: green } :has(> .b) > .a { width: 1px }",
         ".a:has(.b:not(.c .b)) .c { color: green } .a:has(:nth-child(2 of .b)) { width: 1px }",
         ".a { &:has(.b) .c { color: green } .b:has(&) { width: 1px } }",
+        ".a:has(+ .b) { color: green }",
+        ".a:has(~ .c .b) { color: green } .b:has(+ * > .c) p { width: 1px }",
+        ".a:has(.b ~ p) .c { color: green }",
+        ".a:has(.b + .c > .a) { color: green } .c:has(.b:not(.a + .b)) { width: 1px }",
+        ".a:has(p:only-child) .c { color: green } .b:has(> :nth-child(2)) { width: 1px }",
+        ".a:first-child .c { color: green } .b:not(:last-child) { width: 1px }",
+        ".a:nth-last-child(2 of .c) p { color: green } p:is(.b, :first-of-type) { width: 1px }",
+        ".b + .a p { color: green } div:not(.a + div) { width: 1px }",
+        ".b ~ p .c { color: green } :not([title]) + #e5 { width: 1px }",
+        ".a { &:first-child .c { color: green } .b + & { width: 1px } }",
+        ".a:not(.b ~ .c .a) { color: green } * + [title] { width: 1px }",
+        ".c::before { content: 'x' } .a:first-child::before { content: 'y' } .a:has(+ .b)::after { content: 'z' }",
     ];
 
     private static string[] HasInvalidationTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString())];

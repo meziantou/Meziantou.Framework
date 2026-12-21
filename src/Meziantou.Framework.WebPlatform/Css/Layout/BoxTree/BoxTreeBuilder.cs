@@ -86,6 +86,8 @@ internal sealed partial class BoxTreeBuilder
             ContainIntrinsicSizeAutoBoxes = builder._containIntrinsicSizeAutoBoxes,
             ScrollControls = builder._scrollControls,
             Counters = builder._counters,
+            QuoteElements = builder._quoteElements,
+            QuoteDocumentLanguage = root.NodeDocument.PragmaSetDefaultLanguage,
         };
 
         builder.RecordUnpatchableFeatures(tree);
@@ -191,6 +193,12 @@ internal sealed partial class BoxTreeBuilder
             tree.Counters = builder._counters;
         }
 
+        // (the quotes of the contents built by the layout continue from the depth of the previous build)
+        if (builder._quoteElements is not null)
+        {
+            tree.IsPatchable = false;
+        }
+
         builder.RecordUnpatchableFeatures(tree);
     }
 
@@ -232,6 +240,11 @@ internal sealed partial class BoxTreeBuilder
             }
 
             builder.FixupContainer(region);
+        }
+
+        if (builder._quoteElements is not null)
+        {
+            tree.IsPatchable = false;
         }
 
         builder.RecordUnpatchableFeatures(tree);
@@ -907,8 +920,14 @@ internal sealed partial class BoxTreeBuilder
         }
 
         // The contents of a size or anchored container may be built again by the layout (see RebuildContents), from the same state
-        if (_quoteDepth != 0 && (style.Layout.ContainerType & (ContainerType.Size | ContainerType.InlineSize | ContainerType.Anchored)) != ContainerType.Normal)
+        if ((_quoteDepth != 0 || _patch is { UsesQuotes: true }) && (style.Layout.ContainerType & (ContainerType.Size | ContainerType.InlineSize | ContainerType.Anchored)) != ContainerType.Normal)
         {
+            if (_patch is not null)
+            {
+                // (the depth is the one of the boxes before the subtree, which the patch does not know)
+                _patch.NeedsQuoteDepth = true;
+            }
+
             (_containerQuoteDepths ??= new(ReferenceEqualityComparer.Instance))[contents] = _quoteDepth;
         }
 
@@ -1621,7 +1640,7 @@ internal sealed partial class BoxTreeBuilder
                     return;
 
                 case CssPreservedToken { Type: CssTokenType.Ident } keyword:
-                    AppendQuote(style, keyword.Value);
+                    AppendQuote(style, element, keyword.Value);
                     break;
 
                 case CssFunction function when InfraAscii.EqualsIgnoreAsciiCase(function.Name, "counter") || InfraAscii.EqualsIgnoreAsciiCase(function.Name, "counters"):
@@ -1672,9 +1691,9 @@ internal sealed partial class BoxTreeBuilder
     /// quotes property at the nesting level; no-open-quote and no-close-quote only change the level. A close-quote at the
     /// level 0 is not rendered.
     /// </summary>
-    private void AppendQuote(ComputedStyle style, string keyword)
+    private void AppendQuote(ComputedStyle style, Element element, string keyword)
     {
-        _usesQuotes = true;
+        (_quoteElements ??= new(ReferenceEqualityComparer.Instance)).Add(element);
         switch (InfraAscii.ToAsciiLowercase(keyword))
         {
             case "open-quote":

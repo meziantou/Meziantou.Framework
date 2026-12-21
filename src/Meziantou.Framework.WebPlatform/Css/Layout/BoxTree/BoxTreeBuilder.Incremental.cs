@@ -14,8 +14,8 @@ internal sealed partial class BoxTreeBuilder
     /// <summary>The state of a patch of the tree (see <see cref="TryPatch"/>) when the builder builds the boxes of a subtree, or null.</summary>
     private PatchState? _patch;
 
-    /// <summary>Whether the content of a pseudo-element uses quotes (their depth of nesting continues from the previous boxes in the tree order).</summary>
-    private bool _usesQuotes;
+    /// <summary>The elements whose pseudo-elements use quotes (see <see cref="BoxTree.QuoteElements"/>), or null.</summary>
+    private HashSet<Element>? _quoteElements;
 
     /// <summary>Whether a box is a run-in box (it is moved into the next block box by the fixup of its parent).</summary>
     private bool _usesRunIns;
@@ -27,6 +27,12 @@ internal sealed partial class BoxTreeBuilder
     {
         /// <summary>Whether the subtree read the counters of an element that the counters of the previous build do not have.</summary>
         public bool Failed { get; set; }
+
+        /// <summary>Whether the tree uses quotes (see <see cref="BoxTree.QuoteElements"/>).</summary>
+        public bool UsesQuotes { get; } = tree.QuoteElements is not null;
+
+        /// <summary>Whether the subtree needs the depth of nesting of the quotes of the boxes before it: the tree is built again.</summary>
+        public bool NeedsQuoteDepth { get; set; }
 
         /// <summary>The temporary parent of the new boxes, and the parent of the box they replace, which is their parent once patched.</summary>
         public (ContainerBox Temporary, ContainerBox Actual)? Parent { get; set; }
@@ -74,7 +80,7 @@ internal sealed partial class BoxTreeBuilder
     }
 
     private bool IsPatchable()
-        => !_usesQuotes && !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null && _reachedTopLayer is null
+        => !_usesRunIns && !_hasUntrackedCounterOperations && _firstLetterContainers.Count == 0 && _scrollControls is null && _reachedTopLayer is null
             && _reachedPickers is null && !_hasScopedViewTransitions && _counters is not { HasPseudoElementOperations: true };
 
     /// <summary>
@@ -99,7 +105,8 @@ internal sealed partial class BoxTreeBuilder
     /// <para>
     /// The counters of the previous build are kept: the patch fails when the counter operations of the boxes it builds again
     /// (counter-reset, counter-increment, counter-set, the list items, the style containment) are not the ones of the previous
-    /// boxes, or when a new element or pseudo-element reads the counters. The trees that use quotes, run-in boxes,
+    /// boxes, or when a new element or pseudo-element reads the counters. The depth of nesting of the quotes is kept too: the patch
+    /// fails when the subtrees contain quotes, or contained some (see <see cref="MayChangeQuotes"/>). The trees that use run-in boxes,
     /// <c>::first-letter</c> boxes, scroll navigation controls, the top layer or view transitions are built again.
     /// </para>
     /// </remarks>
@@ -145,6 +152,9 @@ internal sealed partial class BoxTreeBuilder
                 }
             }
 
+            if (MayChangeQuotes(tree, engine, roots))
+                return false;
+
             Element? failed = null;
             foreach (var root in roots)
             {
@@ -154,8 +164,12 @@ internal sealed partial class BoxTreeBuilder
                 if (++attempts > MaxPatchAttempts)
                     return false;
 
-                if (BuildPatchedSubtree(tree, engine, changed, root, documentElement) is not { } subtree)
+                if (BuildPatchedSubtree(tree, engine, changed, root, documentElement, out var needsQuoteDepth) is not { } subtree)
                 {
+                    // (the boxes of the ancestors contain the ones that need it)
+                    if (needsQuoteDepth)
+                        return false;
+
                     failed = root;
                     break;
                 }
@@ -207,6 +221,30 @@ internal sealed partial class BoxTreeBuilder
         for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
         {
             if (engine.GetStyle(ancestor).Layout.Display.IsNone)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns whether the subtrees to build again may change the depth of nesting of the quotes, which continues from the
+    /// previous boxes in tree order: an element whose pseudo-elements used quotes is in one of them (even when its boxes would be
+    /// kept: it may have moved in its parent), was removed from the document, or was moved in a subtree that is not rendered (the
+    /// changes of these subtrees are ignored). The marks of the quotes may change with the
+    /// language of the document, which is not a style.
+    /// </summary>
+    private static bool MayChangeQuotes(BoxTree tree, StyleEngine engine, HashSet<Element> roots)
+    {
+        if (tree.QuoteElements is not { } quoteElements)
+            return false;
+
+        if (roots.FirstOrDefault() is { } first && first.NodeDocument.PragmaSetDefaultLanguage != tree.QuoteDocumentLanguage)
+            return true;
+
+        foreach (var element in quoteElements)
+        {
+            if (!element.IsConnected || roots.Contains(element) || HasAncestorIn(roots, element) || IsInUnrenderedSubtree(engine, element))
                 return true;
         }
 
@@ -287,7 +325,7 @@ internal sealed partial class BoxTreeBuilder
     }
 
     /// <summary>Builds the boxes of an element in a temporary parent, or returns null when they cannot replace its principal box (see <see cref="TryPatch"/>).</summary>
-    private static PatchedSubtree? BuildPatchedSubtree(BoxTree tree, StyleEngine engine, HashSet<Element> changed, Element root, Element documentElement)
+    private static PatchedSubtree? BuildPatchedSubtree(BoxTree tree, StyleEngine engine, HashSet<Element> changed, Element root, Element documentElement, out bool needsQuoteDepth)
     {
         var previous = tree.GetPrincipalBox(root)!;
         var patch = new PatchState(tree, engine, changed);
@@ -295,7 +333,8 @@ internal sealed partial class BoxTreeBuilder
         var parent = new ContainerBox(ContainerBoxKind.Anonymous, previous.Parent!.Style, Display.Block, element: null);
         patch.Parent = (parent, previous.Parent);
         builder.BuildElement(root, parent);
-        if (patch.Failed || !builder.IsPatchable())
+        needsQuoteDepth = patch.NeedsQuoteDepth || builder._quoteElements is not null;
+        if (needsQuoteDepth || patch.Failed || !builder.IsPatchable())
             return null;
 
         if (parent.FirstChild is not ContainerBox box || !ReferenceEquals(box, parent.LastChild) || !ReferenceEquals(builder._boxes.GetValueOrDefault((root, null)), box))

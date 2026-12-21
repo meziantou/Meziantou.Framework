@@ -376,8 +376,9 @@ with their kind, style and display (the fixups of their parent give the same box
 - The counters of the previous build are kept (`BoxTree.Counters`): the patch fails when the counter operations of the
   rebuilt boxes (`counter-reset`, `counter-increment`, `counter-set`, the list items, the style containment) differ from
   the ones of the previous boxes, or when a new element or pseudo-element reads the counters (its marker, `counter()`).
-- The trees that use quotes (their depth continues from the previous content), run-in boxes, `::first-letter` boxes, scroll
-  navigation controls, the top layer, view transitions, shadow trees, or counter operations on pseudo-elements without box
+- The depth of the quotes continues from the previous content: the patch fails when the rebuilt subtrees contain quotes, or
+  contained some (`BoxTree.QuoteElements`), or a size container of a document that uses quotes.
+- The trees that use run-in boxes, `::first-letter` boxes, scroll navigation controls, the top layer, view transitions, shadow trees, or counter operations on pseudo-elements without box
   are built again (`BoxTree.IsPatchable`), as are the changes that are not known element by element (the style sheets, the
   environment, the fonts, the changes of the state of the form controls...) and `SetNeedsLayout(rebuildBoxTree: true)`.
 - The styles that the tree derives from the computed styles (the anonymous boxes, the symbols of the markers, the fieldset

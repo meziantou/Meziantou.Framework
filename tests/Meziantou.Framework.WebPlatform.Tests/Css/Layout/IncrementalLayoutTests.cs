@@ -247,10 +247,58 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
-    public void Quotes_BuildTheTreeAgain()
+    public void Quotes_AreKeptByTheChangesOfTheOtherElements()
+    {
+        var document = Parse("<style>.on { color: green } .open::before { content: open-quote } .container { container-type: inline-size }</style><div id=a><q>a <q id=inner>b</q></q></div><p id=p>c <i id=i>d</i></p><div id=c><div id=s>e</div></div><div><q>f</q></div>");
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#i").TextContent = "g");
+        AssertIncremental(document, () => Find(document, "#i").Remove());
+
+        // A size container needs the depth of the quotes before it, when its contents are built again by the layout
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("container"), patched: false);
+        AssertIncremental(document, () => Find(document, "#s").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("on"), patched: false);
+    }
+
+    [Fact]
+    public void Quotes_ChangedByAnElement_BuildTheTreeAgain()
+    {
+        var document = Parse("<style>.on { color: green } .open::before { content: open-quote } .none::before { content: no-open-quote } .contents::before { display: contents }</style><div id=d><q id=q>a</q><b id=b class=open>b</b></div><p id=p>c</p><p id=last><q>d</q></p><div style='display: none'><p id=hidden></p></div>");
+        AssertIncremental(document, () => Find(document, "#q").ClassList.Add("on"), patched: false);
+
+        // An element starts to use quotes, uses them without generating a text or a box, then does not use them anymore
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("open"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Replace("open", "none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("contents"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Remove("none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+
+        // The elements with quotes are moved, hidden and removed
+        AssertIncremental(document, () => Find(document, "#d").InsertBefore(Find(document, "#b"), Find(document, "#q")), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").SetAttribute("style", "display: none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").RemoveAttribute("style"), patched: false);
+
+        // (the changes of a subtree that is not rendered are ignored, not the quotes that were rendered before the move)
+        AssertIncremental(document, () => Find(document, "#hidden").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").Remove(), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Remove("on"));
+    }
+
+    [Fact]
+    public void Quotes_FollowTheLanguageOfTheDocument()
     {
         var document = Parse("<style>.on { color: green }</style><q>a</q><p id=p>b</p>");
-        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"), patched: false);
+        var meta = document.CreateElement("meta");
+        meta.SetAttribute("http-equiv", "content-language");
+        meta.SetAttribute("content", "fr");
+        AssertIncremental(document, () =>
+        {
+            document.Head!.Append(meta);
+            Find(document, "#p").ClassList.Add("on");
+        }, patched: false);
+        Assert.Contains("\u00AB", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
     }
 
     [Fact]

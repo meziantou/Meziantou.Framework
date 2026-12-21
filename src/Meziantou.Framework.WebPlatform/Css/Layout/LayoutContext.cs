@@ -201,6 +201,9 @@ internal sealed class LayoutContext
     /// </summary>
     public int Pass { get; }
 
+    /// <summary>The flex items that the flex layouts of the pass do not use anymore (see <see cref="FlexLayoutAlgorithm.FlexItem.Rent"/>).</summary>
+    internal List<FlexLayoutAlgorithm.FlexItem> FreeFlexItems { get; } = [];
+
     /// <summary>
     /// The version of the contents of the box tree when the pass started (see <see cref="BoxTree.ContentsVersion"/>): the layout
     /// result cache returns again in the pass only the fragments of a pass that did not build boxes again (see <see cref="LayoutResultCache"/>).

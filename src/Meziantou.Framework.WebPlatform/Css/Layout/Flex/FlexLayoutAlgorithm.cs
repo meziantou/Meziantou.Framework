@@ -169,6 +169,7 @@ internal sealed partial class FlexLayoutAlgorithm
             size += line.CrossSize;
         }
 
+        algorithm.ReturnItems();
         return size;
     }
 
@@ -190,21 +191,28 @@ internal sealed partial class FlexLayoutAlgorithm
     {
         var writingDirection = WritingDirection.FromStyle(box.Style.Layout);
         var algorithm = new FlexLayoutAlgorithm(context, box, new ContentArea(writingDirection, LogicalOffset.Zero, InlineSize: 0, contentBlockSize), isInlineSizeIndefinite: true, isMinContentConstraint: minContent);
-        algorithm.CollectItems();
+        var size = algorithm.ComputeRowIntrinsicSizeCore(contentBlockSize, minContent);
+        algorithm.ReturnItems();
+        return size;
+    }
+
+    private double ComputeRowIntrinsicSizeCore(double? contentBlockSize, bool minContent)
+    {
+        CollectItems();
 
         // https://drafts.csswg.org/css-flexbox-1/#definite-sizes: the cross size of the stretched items of a single-line container
         // with a definite cross size is definite (the percentages of their contents and their aspect ratio use it)
-        var stretches = !algorithm._properties.IsMultiLine && contentBlockSize is not null;
+        var stretches = !_properties.IsMultiLine && contentBlockSize is not null;
         var largest = 0d;
         var count = 0;
-        foreach (var item in algorithm._items)
+        foreach (var item in _items)
         {
-            algorithm.InitializeItem(item);
+            InitializeItem(item);
             if (item.IsCollapsed)
                 continue;
 
-            algorithm.ComputeHypotheticalMainSize(item);
-            var contributions = IntrinsicSizing.GetContribution(context, item.Box, writingDirection, contentBlockSize, stretches && item.Stretches, isFlexItem: true);
+            ComputeHypotheticalMainSize(item);
+            var contributions = IntrinsicSizing.GetContribution(_context, item.Box, _writingDirection, contentBlockSize, stretches && item.Stretches, isFlexItem: true);
             var contribution = (minContent ? contributions.MinContent : contributions.MaxContent) - item.OuterMainMargins;
             if (item.Grow == 0)
             {
@@ -234,26 +242,26 @@ internal sealed partial class FlexLayoutAlgorithm
         if (count == 0)
             return 0;
 
-        if (minContent && algorithm._properties.IsMultiLine)
+        if (minContent && _properties.IsMultiLine)
             return largest;
 
         // https://drafts.csswg.org/css-flexbox-2/#flex-line-count-property: a balanced container has at least flex-line-count
         // lines, also in an unlimited main size: its max-content size is its largest line (as in Blink, the lines are the ones of
         // the outer hypothetical main sizes of the items; WPT css/css-flexbox/balance/balance-line-count-intrinsic-001.html)
-        if (algorithm._properties.IsBalanced && algorithm._properties.LineCount > 1 && algorithm.GetBalancedLines(double.PositiveInfinity, collapse: true) is { } ends)
+        if (_properties.IsBalanced && _properties.LineCount > 1 && GetBalancedLines(double.PositiveInfinity, collapse: true) is { } ends)
         {
             var size = 0d;
             var start = 0;
             foreach (var end in ends)
             {
-                size = Math.Max(size, algorithm.ComputeLineIntrinsicSize(start, end));
+                size = Math.Max(size, ComputeLineIntrinsicSize(start, end));
                 start = end;
             }
 
             return size;
         }
 
-        return algorithm.ComputeLineIntrinsicSize(0, algorithm._items.Count);
+        return ComputeLineIntrinsicSize(0, _items.Count);
     }
 
     /// <summary>
@@ -330,6 +338,24 @@ internal sealed partial class FlexLayoutAlgorithm
 
     /// <summary>Lays out the items, adds their fragments to <paramref name="builder"/> and returns the block size of the contents and their baselines.</summary>
     public ContentLayoutResult Layout(FragmentBuilder builder)
+    {
+        var result = LayoutCore(builder);
+        ReturnItems();
+        return result;
+    }
+
+    /// <summary>Gives the items back to the pass, once the algorithm does not use them anymore (see <see cref="FlexItem.Return"/>).</summary>
+    private void ReturnItems()
+    {
+        foreach (var item in _items)
+        {
+            FlexItem.Return(_context, item);
+        }
+
+        _items.Clear();
+    }
+
+    private ContentLayoutResult LayoutCore(FragmentBuilder builder)
     {
         CollectItems();
         var hasCollapsedItems = false;
@@ -428,7 +454,7 @@ internal sealed partial class FlexLayoutAlgorithm
             var order = _properties.GetOrder(layout);
             needsSort |= order < previousOrder;
             previousOrder = order;
-            _items.Add(new FlexItem(childBox, layout, index, order));
+            _items.Add(FlexItem.Rent(_context, childBox, layout, index, order));
         }
 
         if (needsSort)
@@ -1983,7 +2009,8 @@ internal sealed partial class FlexLayoutAlgorithm
             _ => StaticPositionEdge.Start,
         };
 
-        var item = new FlexItem(box, box.Style.Layout, 0, 0) { WritingDirection = WritingDirection.FromStyle(box.Style.Layout) };
+        var item = FlexItem.Rent(_context, box, box.Style.Layout, 0, 0);
+        item.WritingDirection = WritingDirection.FromStyle(box.Style.Layout);
         var alignSelf = _properties.GetAlignSelf(item.Style);
         var crossAlign = ResolveSelfAlignment(item, alignSelf.Keyword);
 
@@ -2013,6 +2040,7 @@ internal sealed partial class FlexLayoutAlgorithm
             _isRow ? crossLogicalEdge : mainLogicalEdge,
             safeInline: _isRow ? safeMain : safeCross,
             safeBlock: _isRow ? safeCross : safeMain);
+        FlexItem.Return(_context, item);
 
         static (double Position, StaticPositionEdge Edge) ToLogicalEdge(StaticPositionEdge edge, bool reverse, double size) => edge switch
         {
@@ -2041,7 +2069,7 @@ internal sealed partial class FlexLayoutAlgorithm
     }
 
     /// <summary>The baseline-sharing group of an item (https://drafts.csswg.org/css-align-3/#baseline-sharing-group), aligned to the logical start or end side of the cross axis.</summary>
-    private enum BaselineGroup : byte
+    internal enum BaselineGroup : byte
     {
         None,
         Start,
@@ -2049,7 +2077,7 @@ internal sealed partial class FlexLayoutAlgorithm
     }
 
     /// <summary>A flex line (https://drafts.csswg.org/css-flexbox-1/#flex-line): a range of the items in order.</summary>
-    private sealed class FlexLine(int start, int end)
+    internal sealed class FlexLine(int start, int end)
     {
         public int Start { get; } = start;
 
@@ -2082,16 +2110,104 @@ internal sealed partial class FlexLayoutAlgorithm
     }
 
     /// <summary>A flex item (https://drafts.csswg.org/css-flexbox-1/#flex-item) and the state of its layout.</summary>
-    private sealed class FlexItem(ContainerBox box, LayoutStyle style, int index, int order)
+    /// <remarks>
+    /// The items are large (they contain their constraint space) and a flex container is laid out and measured several times in a
+    /// pass: they are used again by the next flex layouts of the pass (see <see cref="Rent"/> and <see cref="Return"/>).
+    /// </remarks>
+    internal sealed class FlexItem
     {
-        public ContainerBox Box { get; } = box;
+        private FlexItem(ContainerBox box, LayoutStyle style) => (Box, Style) = (box, style);
 
-        public LayoutStyle Style { get; } = style;
+        /// <summary>Returns an item of the pass that is not used anymore, or a new one: its state is the one of a new item.</summary>
+        public static FlexItem Rent(LayoutContext context, ContainerBox box, LayoutStyle style, int index, int order)
+        {
+            FlexItem item;
+            var freeItems = context.FreeFlexItems;
+            if (freeItems.Count > 0)
+            {
+                item = freeItems[^1];
+                freeItems.RemoveAt(freeItems.Count - 1);
+                item.Box = box;
+                item.Style = style;
+            }
+            else
+            {
+                item = new FlexItem(box, style);
+            }
+
+            item.Index = index;
+            item.Order = order;
+            return item;
+        }
+
+        /// <summary>Resets the state of an item, which the layout that rented it does not use anymore, and gives it back to the pass.</summary>
+        public static void Return(LayoutContext context, FlexItem item)
+        {
+            item.Reset();
+            context.FreeFlexItems.Add(item);
+        }
+
+        private void Reset()
+        {
+            WritingDirection = default;
+            MainIsInline = default;
+            IsCollapsed = default;
+            Strut = default;
+            Grow = default;
+            Shrink = default;
+            Align = default;
+            Safe = default;
+            Stretches = default;
+            MarginMainStart = default;
+            MarginMainEnd = default;
+            MarginCrossStart = default;
+            MarginCrossEnd = default;
+            AutoMarginMainStart = default;
+            AutoMarginMainEnd = default;
+            AutoMarginCrossStart = default;
+            AutoMarginCrossEnd = default;
+            UsedMarginMainStart = default;
+            UsedMarginMainEnd = default;
+            UsedMarginCrossStart = default;
+            UsedMarginCrossEnd = default;
+            MainPaddingBorder = default;
+            CrossPaddingBorder = default;
+            MainGutters = default;
+            CrossGutters = default;
+            CrossSizing = default;
+            HasDefiniteFlexBasis = default;
+            DefiniteCrossSize = default;
+            FlexBaseSize = default;
+            HypotheticalMainSize = default;
+            MinMainSize = default;
+            MaxMainSize = default;
+            TargetMainSize = default;
+            Frozen = default;
+            Violation = default;
+            HypotheticalCrossSize = default;
+            CrossSize = default;
+            UsedCrossSize = default;
+            BaselineGroup = default;
+            BaselineOffset = default;
+            BaselineFromLogicalStart = default;
+            Line = default;
+            MainPosition = default;
+            CrossPosition = default;
+            LogicalOffset = default;
+            Fragment = default;
+            Space = default;
+            LayoutUse = default;
+            HasAutomaticMinimumSize = default;
+        }
+
+        public ContainerBox Box { get; private set; }
+
+        public LayoutStyle Style { get; private set; }
 
         /// <summary>The position of the item among the children of the container (document order).</summary>
-        public int Index { get; } = index;
+        public int Index { get; private set; }
 
-        public int Order { get; } = order;
+        public int Order { get; private set; }
 
         public WritingDirection WritingDirection { get; set; }
 

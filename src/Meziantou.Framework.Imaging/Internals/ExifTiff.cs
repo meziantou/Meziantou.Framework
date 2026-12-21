@@ -254,34 +254,45 @@ internal static class ExifTiff
 
     /// <summary>
     /// Adds the bytes of the image of an IFD: a JPEG interchange format, or the strips of an uncompressed image. Beyond
-    /// <see cref="MaxStripRanges"/> strips, the bytes from the first strip to the end of the last one are added at once.
+    /// <see cref="MaxStripRanges"/> strips, the bytes from the first strip to the end of the last one are added at once. An
+    /// image without a usable length can hold any byte after its start: the bytes up to the end of the data are added, and the
+    /// caller keeps those the other directories use.
     /// </summary>
     private static void AddImageRanges(Span<byte> data, ExifStructure structure, IfdInfo ifd, List<(int Start, int End)> ranges, int length)
     {
-        var jpegOffset = ExifStructure.Find(ifd, JpegInterchangeFormatTag);
-        var jpegLength = ExifStructure.Find(ifd, JpegInterchangeFormatLengthTag);
-        if (jpegOffset is { Count: 1 } offsetEntry && jpegLength is { Count: 1 } lengthEntry
-            && structure.TryReadUnsigned(data, offsetEntry, out var start) && structure.TryReadUnsigned(data, lengthEntry, out var size))
+        if (ExifStructure.Find(ifd, JpegInterchangeFormatTag) is { Count: 1 } jpegOffset && structure.TryReadUnsigned(data, jpegOffset, out var start))
         {
-            AddRange(ranges, start, size, length);
+            uint size = 0;
+            if (ExifStructure.Find(ifd, JpegInterchangeFormatLengthTag) is { Count: 1 } jpegLength)
+            {
+                _ = structure.TryReadUnsigned(data, jpegLength, out size);
+            }
+
+            AddRange(ranges, start, size is 0 ? uint.MaxValue : size, length);
         }
 
         var stripOffsets = ExifStructure.Find(ifd, StripOffsetsTag);
         var stripCounts = ExifStructure.Find(ifd, StripByteCountsTag);
         // The strips are BYTE, SHORT or LONG values: their count is then bounded by the data, which holds them. An entry of
         // another type has no value to read, whatever its count (up to 4 billion)
-        if (stripOffsets is not { Type: 1 or TypeShort or TypeLong } offsetsEntry || stripCounts is not { Type: 1 or TypeShort or TypeLong } countsEntry || offsetsEntry.Count != countsEntry.Count)
+        if (stripOffsets is not { Type: 1 or TypeShort or TypeLong } offsetsEntry)
             return;
 
+        var sizes = stripCounts is { Type: 1 or TypeShort or TypeLong } countsEntry && countsEntry.Count == offsetsEntry.Count ? countsEntry : (IfdEntry?)null;
         var first = ulong.MaxValue;
         ulong end = 0;
         var stripCount = (int)offsetsEntry.Count;
         for (var i = 0; i < stripCount; i++)
         {
-            if (!structure.TryReadUnsigned(data, offsetsEntry, out var stripStart, i) || !structure.TryReadUnsigned(data, countsEntry, out var stripSize, i))
+            uint stripSize = uint.MaxValue;
+            if (!structure.TryReadUnsigned(data, offsetsEntry, out var stripStart, i) || (sizes is { } sizesEntry && !structure.TryReadUnsigned(data, sizesEntry, out stripSize, i)))
                 continue;
 
-            if (stripCount <= MaxStripRanges)
+            // An offset that cannot be the one of an image does not start the bytes to remove
+            if (stripStart < HeaderSize)
+                continue;
+
+            if (sizes is not null && stripCount <= MaxStripRanges)
             {
                 AddRange(ranges, stripStart, stripSize, length);
             }

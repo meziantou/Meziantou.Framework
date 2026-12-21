@@ -279,6 +279,13 @@ internal abstract class DecodedFrameSink : IDisposable
         var result = metadata.Clone();
         result.SourceFormat = Format;
         result.IccProfile = Plan.ColorProfile;
+
+        // Decoding an area is a crop: the EXIF thumbnail shows the whole image
+        if (Request.Region is not null)
+        {
+            result.ReconcileGeometry(Canvas);
+        }
+
         return result;
     }
 

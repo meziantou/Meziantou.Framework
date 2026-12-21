@@ -205,6 +205,8 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Stloc, StackR(clause.Height + payloadCount)!);
             }
 
+            // The label can be the start of a loop whose only backward branch is the clause
+            EmitCheckInterrupt();
             EmitInt(i + 1);
             _il.Emit(OpCodes.Stloc, _entry!);
             _il.Emit(OpCodes.Br, top);

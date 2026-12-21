@@ -251,6 +251,190 @@ public sealed class WasmRuntimeTests
         Assert.Throws<OperationCanceledException>(() => f.Call());
     }
 
+    [Theory]
+    [InlineData(-1, "thrown")]
+    [InlineData(-1, "called")]
+    [InlineData(0, "thrown")]
+    [InlineData(0, "called")]
+    [InlineData(100, "thrown")]
+    [InlineData(100, "called")]
+    public void Interruption_LoopsOfCatchClauses_AreInterrupted(int threshold, string name)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(10) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (tag $e)
+              (func $throw (throw $e))
+              (func (export "thrown")
+                (loop $l (try_table (catch_all $l) (throw $e)))
+                unreachable)
+              (func (export "called")
+                (loop $l (try_table (catch $e $l) (call $throw)))
+                unreachable))
+            """));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = cancellation.Token.ThrowIfCancellationRequested });
+        var f = store.Instantiate(module).GetFunction(name)!;
+        Assert.Throws<OperationCanceledException>(() => f.Call());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void Interruption_ActionCallsAFunctionOfTheStore_KeepsTheValuesOfTheInterruptedCode(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, InterruptionCheckInterval = TimeSpan.FromMilliseconds(1) });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory (export "memory") 1)
+              (func (export "action") (param i32) (result i32)
+                (local i32 i32 i32 i32)
+                (local.set 1 (i32.const -1)) (local.set 2 (i32.const -1)) (local.set 3 (i32.const -1)) (local.set 4 (i32.const -1))
+                (drop (memory.grow (i32.const 1)))
+                (i32.add (i32.add (local.get 1) (local.get 2)) (i32.add (local.get 3) (local.get 4))))
+              (func (export "count") (result i32)
+                (local $i i32) (local $j i32) (local $k i32)
+                (i32.const 1000)
+                (loop $l
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (local.set $j (i32.add (local.get $j) (i32.const 2)))
+                  (local.set $k (i32.add (local.get $k) (i32.const 3)))
+                  (br_if $l (i32.eqz (i32.load (i32.const 0)))))
+                (i32.sub (i32.add (local.get $i) (local.get $j)) (local.get $k))
+                (i32.add)))
+            """));
+        WasmInstance? instance = null;
+        var calls = 0;
+        var isRunning = false;
+        using var store = runtime.CreateStore(new WasmStoreOptions
+        {
+            CheckInterrupt = () =>
+            {
+                if (instance is null || isRunning)
+                    return;
+
+                isRunning = true;
+                try
+                {
+                    Assert.Equal(-4, instance.GetFunction("action")!.Call(WasmValue.FromI32(1))[0].I32);
+                }
+                finally
+                {
+                    isRunning = false;
+                }
+
+                // The loop ends after some interruptions
+                if (++calls == 5)
+                {
+                    instance.GetMemory("memory")!.GetSpan()[0] = 1;
+                }
+            },
+        });
+        instance = store.Instantiate(module);
+        Assert.Equal(1000, instance.GetFunction("count")!.Call()[0].I32);
+        Assert.True(calls >= 5);
+    }
+
+    [Theory]
+    [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 1500)]
+    [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 6000)]
+    [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 1500)]
+    [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 6000)]
+    [InlineData("(v128.store (i32.const 0) (i8x16.shuffle 0 17 2 19 4 21 6 23 8 25 10 27 12 29 14 31 (f64x2.add (v128.load (i32.const 16)) (v128.load (local.get 0))) (i32x4.splat (local.get 0))))", 12000)]
+    public void MaxStackSize_RecursionOfAFunctionWithALargeFrame_Traps(string call, int count)
+    {
+        // The JIT of .NET keeps the values of the calls and of the vectors in the frame: it is larger than the locals of the function
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory 1)
+              (table 1 funcref)
+              (elem (i32.const 0) $scalar)
+              (func $scalar (param i32) (result i32) (local.get 0))
+              (func $vector (param v128) (result v128) (i8x16.neg (local.get 0)))
+              (func $f (export "f") (param i32) (result i32)
+                (local i32)
+                {string.Concat(Enumerable.Repeat(call, count))}
+                (i32.add (local.get 1) (call $f (local.get 0)))))
+            """));
+        using var store = runtime.CreateStore();
+        var f = store.Instantiate(module).GetFunction("f")!;
+        Assert.Equal("call stack exhausted", Assert.Throws<WasmTrapException>(() => f.Call(WasmValue.FromI32(0))).Message);
+    }
+
+    [Fact]
+    public void NarrowValues_CompiledCode_RunsAsTheInterpreter()
+    {
+        // The JIT of .NET merges the operations with the loads of 1 or 2 bytes and with the sign extensions: some merged
+        // operations read 4 bytes, or use the number of bits of the narrow value
+        string[] values =
+        [
+            "(i32.load8_u (local.get 0))", "(i32.load8_s (local.get 0))", "(i32.load16_u (local.get 0))", "(i32.load16_s (local.get 0))",
+            "(i32.extend8_s (i32.load (local.get 0)))", "(i32.extend16_s (i32.load (local.get 0)))", "(i32.and (i32.load (local.get 0)) (i32.const 255))",
+            "(i32.load8_u (i32.const 65535))", "(i32.load16_s (i32.const 65534))", "(i32.wrap_i64 (i64.load8_s (local.get 0)))",
+        ];
+        string[] operations =
+        [
+            "(i32.reinterpret_f32 (f32.reinterpret_i32 {0}))", "(i32.reinterpret_f32 (f32.abs (f32.reinterpret_i32 {0})))",
+            "(i32x4.extract_lane 3 (f32x4.splat (f32.reinterpret_i32 {0})))", "(i32x4.extract_lane 1 (f32x4.replace_lane 1 (v128.const i32x4 0 0 0 0) (f32.reinterpret_i32 {0})))",
+            "(i32.rotl {0} (i32.const 10))", "(i32.rotl {0} (i32.const 0))", "(i32.rotl {0} (i32.const 31))", "(i32.rotl {0} (local.get 1))",
+            "(i32.rotr {0} (i32.const 10))", "(i32.rotr {0} (local.get 1))", "(i32.popcnt {0})", "(i32.clz {0})", "(i32.ctz {0})",
+            "(i32.shl {0} (i32.const 20))", "(i32.shr_u {0} (i32.const 5))", "(i32.shr_s {0} (i32.const 5))", "(i32.mul {0} {0})", "(i32.xor {0} (i32.const -1))",
+            "(i32.wrap_i64 (i64.rotl (i64.extend_i32_u {0}) (i64.const 10)))", "(i32.wrap_i64 (i64.popcnt (i64.extend_i32_s {0})))",
+            "(i32.wrap_i64 (i64.reinterpret_f64 (f64.reinterpret_i64 (i64.extend_i32_s {0}))))", "(i32.reinterpret_f32 (f32.convert_i32_s {0}))", "(i32.reinterpret_f32 (f32.convert_i32_u {0}))",
+        ];
+        var functions = operations.SelectMany(operation => values.Select(value => string.Format(CultureInfo.InvariantCulture, operation, value))).ToArray();
+        var bytes = WasmRuntime.WatToWasm("(module (memory 1) (data (i32.const 0) \"\\11\\92\\33\\94\\72\\ff\\ff\\ff\\00\\80\") (data (i32.const 65532) \"\\5a\\a5\\5a\\a5\")"
+            + string.Concat(functions.Select((function, index) => $"(func (export \"f{index}\") (param i32 i32) (result i32) {function})\n")) + ")");
+        using var interpreter = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = -1 });
+        using var compiler = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        using var interpreterStore = interpreter.CreateStore();
+        using var compilerStore = compiler.CreateStore();
+        var interpreted = interpreterStore.Instantiate(interpreter.Compile(bytes));
+        var compiled = compilerStore.Instantiate(compiler.Compile(bytes));
+        for (var i = 0; i < functions.Length; i++)
+        {
+            var name = "f" + i.ToString(CultureInfo.InvariantCulture);
+            for (var address = 0; address < 7; address++)
+            {
+                WasmValue[] arguments = [WasmValue.FromI32(address), WasmValue.FromI32(10 + address)];
+                Assert.Equal((functions[i], address, interpreted.GetFunction(name)!.Call(arguments)[0].I32), (functions[i], address, compiled.GetFunction(name)!.Call(arguments)[0].I32));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(64)]
+    [InlineData(65)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void MemoryFill_OfAConstantSize_IsReadByTheNextLoad(int size)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory 1)
+              (func (export "f") (param i32) (result i32)
+                (local i32)
+                (local.set 1 (i32.load (i32.const 64)))
+                (memory.fill (i32.const 60) (local.get 0) (i32.const {size}))
+                (i32.sub (i32.load (i32.const 64)) (local.get 1)))
+              (func (export "loop") (param i32) (result i32)
+                (local i32 i32)
+                (loop $l
+                  (local.set 2 (i32.add (local.get 2) (i32.load8_u (i32.const 70))))
+                  (memory.fill (i32.const 60) (local.get 1) (i32.const {size}))
+                  (br_if $l (i32.lt_u (local.tee 1 (i32.add (local.get 1) (i32.const 1))) (local.get 0))))
+                (local.get 2)))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        Assert.Equal(0x0505_0505, instance.GetFunction("f")!.Call(WasmValue.FromI32(5))[0].I32);
+        Assert.Equal(5 + (99 * 98 / 2), instance.GetFunction("loop")!.Call(WasmValue.FromI32(100))[0].I32);
+    }
+
     [Fact]
     public void Interruption_Timer_RunsWhileStoresCanBeInterrupted()
     {

@@ -15,9 +15,7 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo LeadingZeroCount64 = GetBitOperation(nameof(BitOperations.LeadingZeroCount), typeof(ulong));
     private static readonly MethodInfo TrailingZeroCount32 = GetBitOperation(nameof(BitOperations.TrailingZeroCount), typeof(uint));
     private static readonly MethodInfo TrailingZeroCount64 = GetBitOperation(nameof(BitOperations.TrailingZeroCount), typeof(ulong));
-    private static readonly MethodInfo PopCount32 = GetBitOperation(nameof(BitOperations.PopCount), typeof(uint));
     private static readonly MethodInfo PopCount64 = GetBitOperation(nameof(BitOperations.PopCount), typeof(ulong));
-    private static readonly MethodInfo RotateLeft32 = GetBitOperation(nameof(BitOperations.RotateLeft), typeof(uint), typeof(int));
     private static readonly MethodInfo RotateLeft64 = GetBitOperation(nameof(BitOperations.RotateLeft), typeof(ulong), typeof(int));
     private static readonly MethodInfo RotateRight32 = GetBitOperation(nameof(BitOperations.RotateRight), typeof(uint), typeof(int));
     private static readonly MethodInfo RotateRight64 = GetBitOperation(nameof(BitOperations.RotateRight), typeof(ulong), typeof(int));
@@ -111,7 +109,9 @@ internal sealed partial class IlCompiler
                 return true;
 
             case Op.I32Rotl:
-                EmitRotation(h, is32: true, RotateLeft32);
+                // A rotation to the right: with the constant count of a left rotation, the JIT of .NET rotates the 8 or 16 bits
+                // of a value that was just loaded or sign-extended from them
+                EmitRotation(h, is32: true, RotateRight32, negateCount: true);
                 return true;
 
             case Op.I32Rotr:
@@ -127,7 +127,12 @@ internal sealed partial class IlCompiler
                 return true;
 
             case Op.I32Popcnt:
-                EmitBitCount(h, is32: true, PopCount32);
+                // The bits of the 64-bit value: the JIT of .NET 11 counts the 8 or 16 bits of a value that was just loaded or
+                // sign-extended from them
+                Load(h - 1, ValueKind.I32);
+                _il.Emit(OpCodes.Conv_U8);
+                _il.Emit(OpCodes.Call, PopCount64);
+                Store(h - 1, ValueKind.I32);
                 return true;
 
             case Op.I64Eqz:
@@ -374,10 +379,15 @@ internal sealed partial class IlCompiler
         Store(h - 2, GetIntegerKind(is32));
     }
 
-    private void EmitRotation(int h, bool is32, MethodInfo method)
+    private void EmitRotation(int h, bool is32, MethodInfo method, bool negateCount = false)
     {
         Load(h - 2, GetIntegerKind(is32));
         Load(h - 1, ValueKind.I32);
+        if (negateCount)
+        {
+            _il.Emit(OpCodes.Neg);
+        }
+
         _il.Emit(OpCodes.Call, method);
         SetBits(h - 2, h);
         Store(h - 2, GetIntegerKind(is32));

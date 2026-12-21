@@ -696,6 +696,9 @@ internal sealed unsafe partial class Machine
         if (_store.Options.CheckInterrupt is not { } checkInterrupt)
             return;
 
+        // The action can call functions of the store: their frames are after all the slots that the interrupted code uses
+        var savedTop = _top;
+        _top = Math.Max(_top, _highWater);
         try
         {
             checkInterrupt();
@@ -704,6 +707,10 @@ internal sealed unsafe partial class Machine
         {
             _runtime.Telemetry.RecordInterruption();
             throw;
+        }
+        finally
+        {
+            _top = savedTop;
         }
     }
 

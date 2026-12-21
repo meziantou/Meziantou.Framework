@@ -26,7 +26,12 @@ internal sealed unsafe partial class Machine
         var unwindCurrentFrame = false;
         ManagedFunction? callee = null;
         ManagedException? exception = null;
-        CheckInterrupt();
+        if (Volatile.Read(ref _interruptRequested))
+        {
+            // The action can call functions, which can replace the stack
+            CheckInterruptSlow();
+            stack = _stack;
+        }
 
         while (true)
         {
@@ -1339,7 +1344,13 @@ internal sealed unsafe partial class Machine
 
         BackEdge:
             // A loop: the host can interrupt it, and a loop that runs many times continues in .NET code (OSR)
-            CheckInterrupt();
+            if (Volatile.Read(ref _interruptRequested))
+            {
+                // The action can call functions, which can replace the stack
+                CheckInterruptSlow();
+                stack = _stack;
+            }
+
             if (++function.Code.BackEdgeCount >= _osrThreshold && TryOsr(function, (int)fp, pc, out exception))
             {
                 stack = _stack;
@@ -1371,7 +1382,13 @@ internal sealed unsafe partial class Machine
                     sp = EnterFrame(calleeCode, (int)fp);
                     stack = _stack;
                     pc = 0;
-                    CheckInterrupt();
+                    if (Volatile.Read(ref _interruptRequested))
+                    {
+                        // The action can call functions, which can replace the stack
+                        CheckInterruptSlow();
+                        stack = _stack;
+                    }
+
                     continue;
                 }
             }
@@ -1420,7 +1437,13 @@ internal sealed unsafe partial class Machine
                 sp = EnterFrame(function.Code, (int)fp);
                 stack = _stack;
                 pc = 0;
-                CheckInterrupt();
+                if (Volatile.Read(ref _interruptRequested))
+                {
+                    // The action can call functions, which can replace the stack
+                    CheckInterruptSlow();
+                    stack = _stack;
+                }
+
                 continue;
             }
 
@@ -1476,6 +1499,14 @@ internal sealed unsafe partial class Machine
 
                     pc = clause.Pc;
                     exception = null;
+
+                    // The clause can be the only backward branch of a loop
+                    if (Volatile.Read(ref _interruptRequested))
+                    {
+                        CheckInterruptSlow();
+                        stack = _stack;
+                    }
+
                     break;
                 }
 

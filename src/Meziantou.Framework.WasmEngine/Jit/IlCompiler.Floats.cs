@@ -12,7 +12,7 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo DoubleToBits = GetMethod(typeof(BitConverter), nameof(BitConverter.DoubleToInt64Bits));
     private static readonly MethodInfo BitsToDouble = GetMethod(typeof(BitConverter), nameof(BitConverter.Int64BitsToDouble));
     private static readonly MethodInfo SingleToBits = GetMethod(typeof(BitConverter), nameof(BitConverter.SingleToInt32Bits));
-    private static readonly MethodInfo BitsToSingle = GetMethod(typeof(BitConverter), nameof(BitConverter.Int32BitsToSingle));
+    private static readonly MethodInfo BitsToSingle = GetMethod(typeof(JitOps), nameof(JitOps.BitsToSingle));
     private static readonly MethodInfo DoubleSqrt = GetMethod(typeof(Math), nameof(Math.Sqrt));
     private static readonly MethodInfo SingleSqrt = GetMethod(typeof(MathF), nameof(MathF.Sqrt));
     private static readonly MethodInfo ConvertU64ToF64 = GetMethod(typeof(Numerics), nameof(Numerics.ConvertU64ToF64));

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.WasmEngine;
@@ -341,7 +342,7 @@ internal static unsafe class JitOps
         var destination = (byte*)memory + (uint)destinationValue;
         if (count > 64)
         {
-            Unsafe.InitBlockUnaligned(destination, (byte)value, (uint)count);
+            FillBlock(destination, (byte)value, (uint)count);
         }
         else if (count >= 16)
         {
@@ -376,6 +377,21 @@ internal static unsafe class JitOps
             destination[count - 1] = (byte)value;
         }
     }
+
+    /// <summary>
+    /// Not inlined: the JIT of .NET would see a block of a constant size, and use again the values that the code loaded from the
+    /// memory before the block was written.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void FillBlock(byte* destination, byte value, uint count) => NativeMemory.Fill(destination, count, value);
+
+    /// <summary>
+    /// Returns the number that has the given bits. The value goes through 64 bits: with <see cref="BitConverter.Int32BitsToSingle"/>,
+    /// the JIT of .NET loads the 4 bytes at the address of an operand that is a load of 1 or 2 bytes (outside of the memory
+    /// for its last bytes).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float BitsToSingle(int bits) => Vector128.CreateScalarUnsafe((ulong)(uint)bits).AsSingle().ToScalar();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static long I32Load(ManagedMemory memory, long address, long offset) => Unsafe.ReadUnaligned<int>(Address(memory, address, offset, 4));

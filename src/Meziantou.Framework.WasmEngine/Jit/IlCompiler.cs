@@ -17,8 +17,19 @@ internal sealed partial class IlCompiler
     /// <summary>The maximum number of locals of a method: a larger function is interpreted.</summary>
     private const int MaxMethodLocals = 2048;
 
-    /// <summary>The maximum number of locals of a method whose frame is small (see <see cref="Machine._jitStackBound"/>).</summary>
-    private const int MaxSmallFrameLocals = 256;
+    /// <summary>The maximum estimated size in bytes of a small frame (see <see cref="Machine._jitStackBound"/>).</summary>
+    private const int MaxSmallFrameSize = 2048;
+
+    /// <summary>
+    /// The maximum estimated size in bytes of the frame of a method: a function with a larger one (thousands of calls) is
+    /// interpreted. The frame is allocated before the code checks the stack of .NET: it must fit in the stack that the check
+    /// of the caller ensures.
+    /// </summary>
+    private const int MaxFrameSize = 80 * 1024;
+
+    // The size in the frame of the values that the JIT of .NET keeps for a call (measured)
+    private const int DirectCallFrameSize = 8;
+    private const int LargeCallFrameSize = 24;
 
     /// <summary>The methods of the typed entries (<see cref="CompiledCode.Typed"/>), by number of parameters.</summary>
     private static readonly MethodInfo[] TypedInvokes =
@@ -166,6 +177,9 @@ internal sealed partial class IlCompiler
     private bool _hasV128;
     private bool _hasRefs;
     private int _methodLocals;
+
+    // The estimated size of the frame in bytes: the locals, and the values of the calls
+    private int _frameSize;
 
     // The calls and the loops of the function (see AnalyzeControl)
     private bool _makesCalls;
@@ -500,9 +514,11 @@ internal sealed partial class IlCompiler
 
         var parts = 1 + (_hasV128 ? 1 : 0) + (_hasRefs ? 1 : 0);
         _methodLocals = (_code.Locals.Length + _code.MaxStackHeight) * parts;
+        // (the JIT of .NET keeps some of the vectors that the instructions compute in the frame: less than a byte per instruction)
+        _frameSize = _hasV128 ? (_methodLocals * 16) + _instrs.Length : _methodLocals * 8;
         AnalyzeControl();
         PrepareLoopExits();
-        return _methodLocals <= MaxMethodLocals;
+        return _methodLocals <= MaxMethodLocals && _frameSize <= MaxFrameSize;
     }
 
     /// <summary>
@@ -526,6 +542,7 @@ internal sealed partial class IlCompiler
 
                 case Op.Call or Op.CallIndirect or Op.CallRef or Op.ReturnCall or Op.ReturnCallIndirect or Op.ReturnCallRef:
                     _makesCalls = true;
+                    _frameSize += ins.Op is Op.Call or Op.ReturnCall && !_hasV128 ? DirectCallFrameSize : LargeCallFrameSize;
                     break;
 
                 case Op.Jump or Op.BrCopy or Op.JumpIfZero or Op.BrIf or Op.BrOnNull or Op.BrOnNonNull or Op.BrOnCast or Op.BrOnCastFail:
@@ -667,7 +684,7 @@ internal sealed partial class IlCompiler
     private void EmitEntryChecks()
     {
         // A leaf function (see AnalyzeControl). The vectors are in two 64-bit locals, or in a 128-bit one
-        var small = (_hasV128 ? 2 : 1) * _methodLocals <= MaxSmallFrameLocals;
+        var small = _frameSize <= MaxSmallFrameSize;
         if (small && !_makesCalls && !_hasLoops && _code.Handlers.Length == 0)
             return;
 

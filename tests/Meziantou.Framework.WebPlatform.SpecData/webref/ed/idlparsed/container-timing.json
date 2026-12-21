@@ -8,13 +8,15 @@
       "constructors": {},
       "functions": {
         "Window": [
-          "PerformanceContainerTiming"
+          "PerformanceContainerTiming",
+          "ContentfulPaint",
+          "Performance"
         ]
       }
     },
     "idlNames": {
       "PerformanceContainerTiming": {
-        "fragment": "[Exposed=Window]\ninterface PerformanceContainerTiming : PerformanceEntry {\n    readonly attribute DOMString identifier;\n    readonly attribute DOMRectReadOnly intersectionRect;\n    readonly attribute unsigned long long size;\n    readonly attribute DOMHighResTimeStamp firstRenderTime;\n    readonly attribute HTMLElement? lastPaintedElement;\n    readonly attribute HTMLElement? rootElement;\n\n    [Default] object toJSON();\n};",
+        "fragment": "[Exposed=Window]\ninterface PerformanceContainerTiming : PerformanceEntry {\n    readonly attribute DOMString identifier;\n    readonly attribute HTMLElement? rootElement;\n    readonly attribute unsigned long long size;\n    readonly attribute ContentfulPaint largestNewElementPaint;\n    readonly attribute LargestContentfulPaint? largestContentfulPaint;\n    readonly attribute PerformancePaintTiming firstContentfulPaint;\n\n    [Default] object toJSON();\n};",
         "type": "interface",
         "name": "PerformanceContainerTiming",
         "inheritance": "PerformanceEntry",
@@ -37,19 +39,19 @@
           },
           {
             "type": "attribute",
-            "name": "intersectionRect",
+            "name": "rootElement",
             "idlType": {
               "type": "attribute-type",
               "extAttrs": [],
               "generic": "",
-              "nullable": false,
+              "nullable": true,
               "union": false,
-              "idlType": "DOMRectReadOnly"
+              "idlType": "HTMLElement"
             },
             "extAttrs": [],
             "special": "",
             "readonly": true,
-            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-intersectionrect"
+            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-rootelement"
           },
           {
             "type": "attribute",
@@ -69,51 +71,51 @@
           },
           {
             "type": "attribute",
-            "name": "firstRenderTime",
+            "name": "largestNewElementPaint",
             "idlType": {
               "type": "attribute-type",
               "extAttrs": [],
               "generic": "",
               "nullable": false,
               "union": false,
-              "idlType": "DOMHighResTimeStamp"
+              "idlType": "ContentfulPaint"
             },
             "extAttrs": [],
             "special": "",
             "readonly": true,
-            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-firstrendertime"
+            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-largestnewelementpaint"
           },
           {
             "type": "attribute",
-            "name": "lastPaintedElement",
+            "name": "largestContentfulPaint",
             "idlType": {
               "type": "attribute-type",
               "extAttrs": [],
               "generic": "",
               "nullable": true,
               "union": false,
-              "idlType": "HTMLElement"
+              "idlType": "LargestContentfulPaint"
             },
             "extAttrs": [],
             "special": "",
             "readonly": true,
-            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-lastpaintedelement"
+            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-largestcontentfulpaint"
           },
           {
             "type": "attribute",
-            "name": "rootElement",
+            "name": "firstContentfulPaint",
             "idlType": {
               "type": "attribute-type",
               "extAttrs": [],
               "generic": "",
-              "nullable": true,
+              "nullable": false,
               "union": false,
-              "idlType": "HTMLElement"
+              "idlType": "PerformancePaintTiming"
             },
             "extAttrs": [],
             "special": "",
             "readonly": true,
-            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-rootelement"
+            "href": "https://w3c.github.io/container-timing/#dom-performancecontainertiming-firstcontentfulpaint"
           },
           {
             "type": "operation",
@@ -152,6 +154,162 @@
         ],
         "partial": false,
         "href": "https://w3c.github.io/container-timing/#performancecontainertiming"
+      },
+      "ContentfulPaint": {
+        "fragment": "[Exposed=Window]\ninterface ContentfulPaint : PerformanceEntry {\n    readonly attribute DOMHighResTimeStamp loadTime;\n    readonly attribute unsigned long long size;\n    readonly attribute unsigned long naturalWidth;\n    readonly attribute unsigned long naturalHeight;\n    readonly attribute DOMString id;\n    readonly attribute Element? element;\n    readonly attribute USVString url;\n\n    [Default] object toJSON();\n};",
+        "type": "interface",
+        "name": "ContentfulPaint",
+        "inheritance": "PerformanceEntry",
+        "members": [
+          {
+            "type": "attribute",
+            "name": "loadTime",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "DOMHighResTimeStamp"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-loadtime"
+          },
+          {
+            "type": "attribute",
+            "name": "size",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "unsigned long long"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-size"
+          },
+          {
+            "type": "attribute",
+            "name": "naturalWidth",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "unsigned long"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-naturalwidth"
+          },
+          {
+            "type": "attribute",
+            "name": "naturalHeight",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "unsigned long"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-naturalheight"
+          },
+          {
+            "type": "attribute",
+            "name": "id",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "DOMString"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-id"
+          },
+          {
+            "type": "attribute",
+            "name": "element",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "Element"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-element"
+          },
+          {
+            "type": "attribute",
+            "name": "url",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "USVString"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-url"
+          },
+          {
+            "type": "operation",
+            "name": "toJSON",
+            "idlType": {
+              "type": "return-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "object"
+            },
+            "arguments": [],
+            "extAttrs": [
+              {
+                "type": "extended-attribute",
+                "name": "Default",
+                "rhs": null,
+                "arguments": []
+              }
+            ],
+            "special": "",
+            "href": "https://w3c.github.io/container-timing/#dom-contentfulpaint-tojson"
+          }
+        ],
+        "extAttrs": [
+          {
+            "type": "extended-attribute",
+            "name": "Exposed",
+            "rhs": {
+              "type": "identifier",
+              "value": "Window"
+            },
+            "arguments": []
+          }
+        ],
+        "partial": false,
+        "href": "https://w3c.github.io/container-timing/#contentfulpaint"
       }
     },
     "idlExtendedNames": {
@@ -161,6 +319,15 @@
           "type": "includes",
           "extAttrs": [],
           "target": "PerformanceContainerTiming",
+          "includes": "PaintTimingMixin"
+        }
+      ],
+      "ContentfulPaint": [
+        {
+          "fragment": "ContentfulPaint includes PaintTimingMixin;",
+          "type": "includes",
+          "extAttrs": [],
+          "target": "ContentfulPaint",
           "includes": "PaintTimingMixin"
         }
       ],
@@ -233,29 +400,100 @@
           "extAttrs": [],
           "partial": true
         }
+      ],
+      "Performance": [
+        {
+          "fragment": "[Exposed=Window]\npartial interface Performance {\n    PerformanceContainerTiming? getContainerTiming(HTMLElement element);\n};",
+          "type": "interface",
+          "name": "Performance",
+          "inheritance": null,
+          "members": [
+            {
+              "type": "operation",
+              "name": "getContainerTiming",
+              "idlType": {
+                "type": "return-type",
+                "extAttrs": [],
+                "generic": "",
+                "nullable": true,
+                "union": false,
+                "idlType": "PerformanceContainerTiming"
+              },
+              "arguments": [
+                {
+                  "type": "argument",
+                  "name": "element",
+                  "extAttrs": [],
+                  "idlType": {
+                    "type": "argument-type",
+                    "extAttrs": [],
+                    "generic": "",
+                    "nullable": false,
+                    "union": false,
+                    "idlType": "HTMLElement"
+                  },
+                  "default": null,
+                  "optional": false,
+                  "variadic": false
+                }
+              ],
+              "extAttrs": [],
+              "special": "",
+              "href": "https://w3c.github.io/container-timing/#dom-performance-getcontainertiming"
+            }
+          ],
+          "extAttrs": [
+            {
+              "type": "extended-attribute",
+              "name": "Exposed",
+              "rhs": {
+                "type": "identifier",
+                "value": "Window"
+              },
+              "arguments": []
+            }
+          ],
+          "partial": true
+        }
       ]
     },
     "globals": {},
     "exposed": {
       "Window": [
-        "PerformanceContainerTiming"
+        "PerformanceContainerTiming",
+        "ContentfulPaint",
+        "Performance"
       ]
     },
     "dependencies": {
       "PerformanceContainerTiming": [
         "PerformanceEntry",
-        "DOMRectReadOnly",
-        "DOMHighResTimeStamp",
         "HTMLElement",
+        "ContentfulPaint",
+        "LargestContentfulPaint",
+        "PerformancePaintTiming",
         "PaintTimingMixin"
       ],
-      "HTMLElement": []
+      "ContentfulPaint": [
+        "PerformanceEntry",
+        "DOMHighResTimeStamp",
+        "Element",
+        "PaintTimingMixin"
+      ],
+      "HTMLElement": [],
+      "Performance": [
+        "PerformanceContainerTiming",
+        "HTMLElement"
+      ]
     },
     "externalDependencies": [
       "PerformanceEntry",
-      "DOMRectReadOnly",
+      "HTMLElement",
+      "LargestContentfulPaint",
+      "PerformancePaintTiming",
       "DOMHighResTimeStamp",
-      "HTMLElement"
+      "Element",
+      "Performance"
     ],
     "hasObsoleteIdl": false
   }

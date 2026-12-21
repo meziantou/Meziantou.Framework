@@ -195,28 +195,28 @@
       "values": [
         {
           "name": "variations-avarv2",
-          "prose": "The variations-avarv2 tech refers to support for version 2 of OpenType axis variations [variations-avarv2], for flexible variation axis remapping.",
+          "prose": "The variations-avarv2 tech refers to support for version 2 of OpenType axis variations [variations-avarv2], for flexible variation axis remapping. This is also described in [OpenFontFormat] section 7.3.1.2 Table formats, Axis variation table version 2.0.",
           "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-variations-avarv2",
           "type": "value",
           "value": "variations-avarv2"
         },
         {
           "name": "variations-varcv1",
-          "prose": "The variations-varcv1 tech refers to support for enabling components to take advantage of variations [variations-varcv1], drastically reducing the filesize of variation fonts which are built from reusable components.",
+          "prose": "The variations-varcv1 tech refers to support for enabling components to take advantage of variations [variations-varcv1], drastically reducing the filesize of variation fonts which are built from reusable components. This is also described in [OpenFontFormat] section 7.3.10 VARC—Variable Composite Glyph Descriptions.",
           "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-variations-varcv1",
           "type": "value",
           "value": "variations-varcv1"
         },
         {
           "name": "cubic-glyf",
-          "prose": "The cubic-glyf tech refers to support for cubic curves in glyf outlines [cubic-glyf]. Previously, design tools which used cubic curves internally were required to approximate them as quadratic curves on export, reducing quality and increasing font size.",
+          "prose": "The cubic-glyf tech refers to support for cubic curves in GLYF outlines [OpenFontFormat] section 5.2.8.1.1 Simple glyph description. Previously, design tools which used cubic curves internally were required to approximate them as quadratic curves on export, reducing quality and increasing font size.",
           "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-cubic-glyf",
           "type": "value",
           "value": "cubic-glyf"
         },
         {
           "name": "glyph-id-24bit",
-          "prose": "The glyph-id-24bit tech refers to support for 24-bit glyph indices [glyph-id-24bit]. Previously, only 16-bit indices could be used, limiting the total number of glyphs to 64k and requiring larger designs to be exported as multiple fonts.",
+          "prose": "The glyph-id-24bit tech refers to support for 24-bit glyph indices [OpenFontFormat], sections 5.1.12 MAXP—Maximum Profile, for 24-bit fonts, 5.2.8 GLYF—Glyph data, and 5.2.9 LOCA—Index to location. Previously, only 16-bit indices could be used, limiting the total number of glyphs to 64k and requiring larger designs to be exported as multiple fonts.",
           "href": "https://drafts.csswg.org/css-fonts-5/#valdef-font-features-tech-glyph-id-24bit",
           "type": "value",
           "value": "glyph-id-24bit"

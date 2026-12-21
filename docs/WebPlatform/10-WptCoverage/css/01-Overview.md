@@ -11,17 +11,17 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 194,064 | 195,086 | 0 | 99% |
+| [Stable](#stable-tests) | 194,066 | 195,085 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,269 | 5,668 | 0 | 93% |
 | [Reftests](#reftests) | 26,926 | 27,405 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,309 | 1,310 | 0 | 99.9% |
-| **All** | **227,568** | **229,469** | **1** | **99%** |
+| **All** | **227,570** | **229,468** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 67 (13 passed by two browsers or more)
+- **BUG**: 66 (13 passed by two browsers or more)
 - **TEST BUG**: 409 (42 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 250 (7 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
@@ -102,7 +102,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-values`](css-values.md) | 9,733 | 9,789 | 0 | 99% |
 | [`css-variables`](css-variables.md) | 575 | 594 | 0 | 97% |
 | [`css-view-transitions`](css-view-transitions.md) | 1,435 | 1,454 | 0 | 99% |
-| [`css-viewport`](css-viewport.md) | 884 | 884 | 0 | 100% |
+| [`css-viewport`](css-viewport.md) | 883 | 883 | 0 | 100% |
 | [`css-will-change`](css-will-change.md) | 173 | 173 | 0 | 100% |
 | [`css-writing-modes`](css-writing-modes.md) | 416 | 424 | 0 | 98% |
 | [`CSS2`](CSS2.md) | 2,497 | 2,497 | 0 | 100% |
@@ -110,12 +110,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cssom-view`](cssom-view.md) | 2,557 | 2,672 | 0 | 96% |
 | [`fetching`](fetching.md) | 4 | 4 | 0 | 100% |
 | [`fill-stroke`](fill-stroke.md) | 377 | 395 | 0 | 95% |
-| [`filter-effects`](filter-effects.md) | 3,397 | 3,403 | 0 | 99.8% |
+| [`filter-effects`](filter-effects.md) | 3,400 | 3,403 | 0 | 99.9% |
 | [`geometry`](geometry.md) | 1,576 | 1,576 | 0 | 100% |
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,700 | 0 | 99.6% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,229 | 6,231 | 0 | 99.9% |
-| **Total (81 directories)** | **194,064** | **195,086** | **0** | **99%** |
+| **Total (81 directories)** | **194,066** | **195,085** | **0** | **99%** |
 
 ## Tentative tests
 

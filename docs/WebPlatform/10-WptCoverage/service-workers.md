@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of service-workers, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,252 | 3,310 | 4 | 98% |
+| [Stable](#stable-tests) | 3,268 | 3,310 | 4 | 99% |
 | [Tentative](#tentative-tests) | 13 | 17 | 0 | 76% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 3 | 0 | 67% |
-| **All** | **3,268** | **3,331** | **4** | **98%** |
+| **All** | **3,284** | **3,331** | **4** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 16 (3 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (3 passed by two browsers or more)
 
 ## Stable tests
@@ -280,7 +280,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/static-router-race-network-and-fetch-handler.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-race-network-and-fetch-handler.https.html) | Pass | 8 / 8 | CS |  |  |
 | [`service-worker/static-router-request-destination.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-request-destination.https.html) | Pass | 2 / 2 | CS |  |  |
 | [`service-worker/static-router-request-method.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-request-method.https.html) | Pass | 4 / 4 | CS |  |  |
-| [`service-worker/static-router-resource-timing.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-resource-timing.https.html) | Fail | 0 / 16 |  | NOT IMPLEMENTED | the timings of the static routes of the service workers in the resource and navigation timing entries (`workerMatchedRouterSource`, `workerFinalRouterSource`...) |
+| [`service-worker/static-router-resource-timing.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-resource-timing.https.html) | Pass | 16 / 16 |  |  |  |
 | [`service-worker/static-router-subresource.https.html`](https://wpt.fyi/results/service-workers/service-worker/static-router-subresource.https.html) | Pass | 18 / 18 | CS |  |  |
 | [`service-worker/synced-state.https.html`](https://wpt.fyi/results/service-workers/service-worker/synced-state.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/uncontrolled-page.https.html`](https://wpt.fyi/results/service-workers/service-worker/uncontrolled-page.https.html) | Pass | 1 / 1 | CFS |  |  |

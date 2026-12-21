@@ -45,6 +45,11 @@ public sealed class InteractionContentfulPaint : PerformanceEntry
     [IdlMember("presentationTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime")]
     public double? PresentationTime => _paintTimingInfo.PresentationTime;
 
+    /// <summary>Gets the time the content was painted: the presentation time, or the paint time when there is none.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
+    public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
+
     /// <summary>The paint timing info of the rendering update that painted the content.</summary>
     internal PaintTimingInfo PaintTimingInfo => _paintTimingInfo;
 }
@@ -95,6 +100,11 @@ public sealed class PerformanceSoftNavigation : PerformanceEntry
     /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime"/>
     [IdlMember("presentationTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime")]
     public double? PresentationTime => _paintTimingInfo.PresentationTime;
+
+    /// <summary>Gets the time the content was painted: the presentation time, or the paint time when there is none.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
+    public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
 
     /// <summary>Returns the largest contentful paint of the interaction so far (it changes while the interaction paints larger content).</summary>
     /// <seealso href="https://wicg.github.io/soft-navigations/#dom-performancesoftnavigation-getlargestinteractioncontentfulpaint"/>

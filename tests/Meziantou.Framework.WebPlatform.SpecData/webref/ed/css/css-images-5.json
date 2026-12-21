@@ -57,6 +57,102 @@
       "href": "https://drafts.csswg.org/css-images-5/#typedef-image-src",
       "type": "type",
       "value": "[ <url> | <string> ]"
+    },
+    {
+      "name": "<gradient>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-gradient",
+      "type": "type",
+      "value": "[ <linear-gradient()> | <repeating-linear-gradient()> | <radial-gradient()> | <repeating-radial-gradient()> | <conic-gradient()> | <repeating-conic-gradient()> | <2d-gradient> ]"
+    },
+    {
+      "name": "<2d-gradient>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-2d-gradient",
+      "type": "type",
+      "value": "[ <mesh-gradient()> | <freeform-gradient()> ]"
+    },
+    {
+      "name": "mesh-gradient()",
+      "value": "mesh-gradient( <color-interpolation-method>?, <mesh-point>#{2,} [ ';' <mesh-point>#{2,} ]+ )",
+      "href": "https://drafts.csswg.org/css-images-5/#funcdef-mesh-gradient",
+      "type": "function",
+      "values": [
+        {
+          "name": "<mesh-point>",
+          "value": "<mesh-point>",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-mesh-gradient-mesh-point",
+          "type": "value"
+        },
+        {
+          "name": "<mesh-absolute-position>",
+          "value": "<mesh-absolute-position>",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-mesh-gradient-mesh-absolute-position",
+          "type": "value"
+        },
+        {
+          "name": "<mesh-relative-position>",
+          "value": "<mesh-relative-position>",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-mesh-gradient-mesh-relative-position",
+          "type": "value"
+        },
+        {
+          "name": "<mesh-relative-control-point>",
+          "value": "<mesh-relative-control-point>",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-mesh-gradient-mesh-relative-control-point",
+          "type": "value"
+        }
+      ]
+    },
+    {
+      "name": "<mesh-point>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-mesh-point",
+      "type": "type",
+      "value": "<color> [ <mesh-absolute-position> | <mesh-relative-position> ]?"
+    },
+    {
+      "name": "<mesh-absolute-position>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-mesh-absolute-position",
+      "type": "type",
+      "value": "<position> [ with <position> [ / <position> ]{0,3} ]?"
+    },
+    {
+      "name": "<mesh-relative-position>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-mesh-relative-position",
+      "type": "type",
+      "value": "by <coordinate-pair> [ with <mesh-relative-control-point> [ / <mesh-relative-control-point> ]{0,3} ]?"
+    },
+    {
+      "name": "<mesh-relative-control-point>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-mesh-relative-control-point",
+      "type": "type",
+      "value": "<coordinate-pair> [from origin]?"
+    },
+    {
+      "name": "freeform-gradient()",
+      "value": "freeform-gradient( <color-interpolation-method>? , <freeform-color-stop># )",
+      "href": "https://drafts.csswg.org/css-images-5/#funcdef-freeform-gradient",
+      "type": "function",
+      "values": [
+        {
+          "name": "<position>",
+          "prose": "The position of the point within the gradient box.",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-freeform-gradient-position",
+          "type": "value",
+          "value": "<position>"
+        },
+        {
+          "name": "<number [-∞,∞]>",
+          "prose": "A number representing the freeform gradient weight of the point. The freeform gradient weight determines how much influence this point’s color dominates relative to the other points in the gradient. If omitted, the default value is 0.",
+          "href": "https://drafts.csswg.org/css-images-5/#valdef-freeform-gradient-number",
+          "type": "value",
+          "value": "<number [-∞,∞]>"
+        }
+      ]
+    },
+    {
+      "name": "<freeform-color-stop>",
+      "href": "https://drafts.csswg.org/css-images-5/#typedef-freeform-color-stop",
+      "type": "type",
+      "value": "<color> <position> [ / <number [-∞,∞]> ]?"
     }
   ]
 }

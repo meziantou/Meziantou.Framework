@@ -465,14 +465,14 @@
       "prose": "A named timeline range is a named segment of an animation timeline. The start of the segment is represented as 0% progress through the range; the end of the segment is represented as 100% progress through the range. Multiple named timeline ranges can be associated with a given timeline, and multiple such ranges can overlap. For example, the contain range of a view progress timeline overlaps with its cover range. Named timeline ranges are represented by the <timeline-range-name> value type, which indicates a CSS identifier representing one of the predefined named timeline ranges.",
       "href": "https://drafts.csswg.org/scroll-animations-1/#typedef-timeline-range-name",
       "type": "type"
+    },
+    {
+      "name": "<keyframe-selector>",
+      "type": "type",
+      "value": "from | to | <percentage [0,100]> | <timeline-range-name> <percentage>"
     }
   ],
   "warnings": [
-    {
-      "msg": "Missing definition",
-      "name": "<keyframe-selector>",
-      "value": "from | to | <percentage [0,100]> | <timeline-range-name> <percentage>"
-    },
     {
       "msg": "Dangling value",
       "name": "cover",

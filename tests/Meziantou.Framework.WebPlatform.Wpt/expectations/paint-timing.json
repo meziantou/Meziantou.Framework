@@ -177,15 +177,9 @@
     "total": 1
   },
   "paint-timing/with-paint-timing-mixin/render-time-visibility-change.tentative.html": {
-    "total": 1,
-    "failures": {
-      "Paint timing entry does not hang across visibilitychange and maintains renderTime === (presentationTime ?? paintTime)": "FAIL"
-    }
+    "total": 1
   },
   "paint-timing/with-paint-timing-mixin/render-time.tentative.html": {
-    "total": 1,
-    "failures": {
-      "PerformancePaintTiming exposes renderTime via PaintTimingMixin and serializes it in toJSON()": "FAIL"
-    }
+    "total": 1
   }
 }

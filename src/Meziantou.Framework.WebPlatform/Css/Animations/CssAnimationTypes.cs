@@ -174,7 +174,6 @@ internal static class CssAnimationTypes
         ["-webkit-user-select"] = CssInterpolationKind.Discrete,
 
         // A placeholder of css-backgrounds-4 ("see individual properties"), which is not a shorthand
-        ["background-tbd"] = CssInterpolationKind.NotAnimatable,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Returns whether the interpolation kind of the property is hand-written.</summary>

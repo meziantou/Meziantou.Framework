@@ -19,7 +19,6 @@ internal static class Binding_PerformanceElementTiming<TAdapter, TValue> where T
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_renderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromNumber((double)o.RenderTime); }
     private static TValue Get_loadTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromNumber((double)o.LoadTime); }
     private static TValue Get_intersectionRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.WrapFor(o, t, o.IntersectionRect); }
     private static TValue Get_identifier(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromString(o.Identifier); }
@@ -30,6 +29,7 @@ internal static class Binding_PerformanceElementTiming<TAdapter, TValue> where T
     private static TValue Get_url(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromString(o.Url); }
     private static TValue Get_paintTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromNumber((double)o.PaintTime); }
     private static TValue Get_presentationTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return (o.PresentationTime.HasValue ? r.FromNumber((double)o.PresentationTime.GetValueOrDefault()) : r.Adapter.Null); }
+    private static TValue Get_renderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding); return r.FromNumber((double)o.RenderTime); }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceElementTiming>(t, Binding);
@@ -40,7 +40,6 @@ internal static class Binding_PerformanceElementTiming<TAdapter, TValue> where T
     internal static void CollectAttributeValues(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue result)
     {
         Binding_PerformanceEntry<TAdapter, TValue>.CollectAttributeValues(r, t, result);
-        r.SetMember(result, "renderTime", Get_renderTime(r, t));
         r.SetMember(result, "loadTime", Get_loadTime(r, t));
         r.SetMember(result, "intersectionRect", Get_intersectionRect(r.GetRelevantRealm(t), t));
         r.SetMember(result, "identifier", Get_identifier(r, t));
@@ -50,10 +49,10 @@ internal static class Binding_PerformanceElementTiming<TAdapter, TValue> where T
         r.SetMember(result, "url", Get_url(r, t));
         r.SetMember(result, "paintTime", Get_paintTime(r, t));
         r.SetMember(result, "presentationTime", Get_presentationTime(r, t));
+        r.SetMember(result, "renderTime", Get_renderTime(r, t));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
-        r.DefineAttribute(instanceTarget, "renderTime", Get_renderTime, null);
         r.DefineAttribute(instanceTarget, "loadTime", Get_loadTime, null);
         r.DefineAttribute(instanceTarget, "intersectionRect", Get_intersectionRect, null);
         r.DefineAttribute(instanceTarget, "identifier", Get_identifier, null);
@@ -64,6 +63,7 @@ internal static class Binding_PerformanceElementTiming<TAdapter, TValue> where T
         r.DefineAttribute(instanceTarget, "url", Get_url, null);
         r.DefineAttribute(instanceTarget, "paintTime", Get_paintTime, null);
         r.DefineAttribute(instanceTarget, "presentationTime", Get_presentationTime, null);
+        r.DefineAttribute(instanceTarget, "renderTime", Get_renderTime, null);
         r.DefineOperation(instanceTarget, "toJSON", 0, Op_toJSON);
     }
 }

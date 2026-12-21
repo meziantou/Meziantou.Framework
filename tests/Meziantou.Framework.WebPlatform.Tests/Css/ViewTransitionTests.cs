@@ -121,7 +121,7 @@ public sealed class ViewTransitionTests : IDisposable
     }
 
     [Fact]
-    public void Lifecycle_CapturesTheOldStateThenCallsTheCallbackAndAnimates()
+    public async Task Lifecycle_CapturesTheOldStateThenCallsTheCallbackAndAnimates()
     {
         var document = Load(Page);
         var target = document.GetElementById("target")!;
@@ -168,6 +168,7 @@ public sealed class ViewTransitionTests : IDisposable
         // The pseudo-elements are removed once the animations are finished
         AdvanceFrames(12);
         Assert.True(transition.Finished.IsCompletedSuccessfully);
+        Assert.False((await transition.Finished).Skipped);
         Assert.Null(document.ActiveViewTransition);
         Assert.Empty(document.GetAnimations());
         Assert.Equal("none", GetComputed(document, "::view-transition-group(target)", "animation-name"));
@@ -276,7 +277,6 @@ public sealed class ViewTransitionTests : IDisposable
         Assert.Single(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-group(party)"));
     }
 
-#pragma warning disable WEBPLATEXP0035 // The shadowRoots option is a proposal
     [Fact]
     public void ShadowRoots_NamesOfTheShadowTreesParticipate()
     {
@@ -296,10 +296,9 @@ public sealed class ViewTransitionTests : IDisposable
         Assert.Single(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-group(inner)"));
         Assert.Equal("rgb(1, 2, 3)", GetComputed(document, "::view-transition-group(inner)", "color"));
     }
-#pragma warning restore WEBPLATEXP0035
 
     [Fact]
-    public void SkipTransition_CallsTheCallbackAndRejectsReady()
+    public async Task SkipTransition_CallsTheCallbackAndRejectsReady()
     {
         var document = Load(Page);
         var called = 0;
@@ -317,6 +316,7 @@ public sealed class ViewTransitionTests : IDisposable
         Assert.Equal(1, called);
         Assert.True(transition.UpdateCallbackDone.IsCompletedSuccessfully);
         Assert.True(transition.Finished.IsCompletedSuccessfully);
+        Assert.True((await transition.Finished).Skipped);
     }
 
     [Fact]
@@ -572,11 +572,11 @@ public sealed class ViewTransitionTests : IDisposable
               log.push(transition instanceof ViewTransition, [...transition.types].join('+'), document.activeViewTransition === transition);
               transition.updateCallbackDone.then(() => log.push('done'));
               transition.ready.then(() => log.push('ready:' + document.getAnimations().length));
-              transition.finished.then(() => { log.push('finished'); document.title = log.join(); });
+              transition.finished.then(result => { log.push('finished:' + result.skipped); document.title = log.join(); });
             </script>
             """, engine);
         AdvanceFrames(20);
-        Assert.Equal("true,a+b,true,update,done,ready:10,finished", document.Title);
+        Assert.Equal("true,a+b,true,update,done,ready:10,finished:false", document.Title);
     }
 
     // ----------------------------------------------------------------------------------------------------------------

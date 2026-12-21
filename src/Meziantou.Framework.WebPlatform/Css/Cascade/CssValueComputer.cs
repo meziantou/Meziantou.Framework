@@ -54,7 +54,6 @@ internal static partial class CssValueComputer
         ["font-palette"] = "normal",
         ["text-size-adjust"] = "auto",
         ["-webkit-text-size-adjust"] = "auto",
-        ["background-tbd"] = "none",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // https://drafts.csswg.org/css-fonts/#absolute-size-mapping (the sizes of the browsers)

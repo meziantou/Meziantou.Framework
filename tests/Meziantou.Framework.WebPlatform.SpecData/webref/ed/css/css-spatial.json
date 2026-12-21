@@ -32,7 +32,7 @@
         },
         {
           "name": "portal",
-          "prose": "Establishes two spatial contexts connected by a portal coinciding with the border box of the spatial container: a back spatial context behind the element consisting of a 3-dimensional “world” with its own independent coordinate system, which can be viewed through the spatial container’s portal (which acts as a window into this “world”). a front spatial context, which allows relative spatial positioning in front of the element’s plane just like page does, as well as behind it by extending through the portal into the the “world” of the back spatial context.",
+          "prose": "Establishes two spatial contexts connected by a portal coinciding with the border box of the spatial container: a back spatial context behind the element consisting of a 3-dimensional “world” with its own independent coordinate system, which can be viewed through the spatial container’s portal (which acts as a window into this “world”). a front spatial context, which allows relative spatial positioning in front of the element’s plane just like page does, as well as behind it by extending through the portal into the “world” of the back spatial context.",
           "href": "https://drafts.csswg.org/css-spatial-1/#valdef-spatial-portal",
           "type": "value",
           "value": "portal"
@@ -63,7 +63,7 @@
         },
         {
           "name": "auto",
-          "prose": "The stage expands from the world origin to contain the contents of the back spatial context on the indicated side.",
+          "prose": "The stage expands from the world origin to contain the contents of the back spatial context on the indicated side. This means that portal-stage: auto will always include the world origin. Is that what we want? The combination of portal-stage: auto (which sizes the stage based on its contents) and percentage inset values (which position the content based on the size of the stage) can give weird results.",
           "href": "https://drafts.csswg.org/css-spatial-1/#valdef-portal-stage-auto",
           "type": "value",
           "value": "auto"
@@ -95,7 +95,7 @@
         },
         {
           "name": "auto",
-          "prose": "The matrix required to fit the containing volume (or bounding sphere of the containing volume, in the case of portal-action: orbit) of the back spatial context into an axis-aligned rectangle whose sides align with content edges of the spatial container, and front aligns with the portal plane. If a <transform-list> is specified before auto, then it is applied to the containing volume prior to this calculation.",
+          "prose": "The matrix required to fit the containing volume (or bounding sphere of the containing volume, in the case of portal-action: orbit) of the back spatial context into an axis-aligned rectangle whose sides align with content edges of the spatial container, and front aligns with the portal plane. If a <transform-list> is specified before auto, then it is applied to the containing volume prior to this calculation. Integrate object-fit/etc. to manage mismatched aspect ratios.",
           "href": "https://drafts.csswg.org/css-spatial-1/#valdef-portal-transform-auto",
           "type": "value",
           "value": "auto"

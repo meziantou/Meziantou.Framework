@@ -21,6 +21,7 @@ internal static class Binding_PerformancePaintTiming<TAdapter, TValue> where TAd
 
     private static TValue Get_paintTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformancePaintTiming>(t, Binding); return r.FromNumber((double)o.PaintTime); }
     private static TValue Get_presentationTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformancePaintTiming>(t, Binding); return (o.PresentationTime.HasValue ? r.FromNumber((double)o.PresentationTime.GetValueOrDefault()) : r.Adapter.Null); }
+    private static TValue Get_renderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformancePaintTiming>(t, Binding); return r.FromNumber((double)o.RenderTime); }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformancePaintTiming>(t, Binding);
@@ -33,11 +34,13 @@ internal static class Binding_PerformancePaintTiming<TAdapter, TValue> where TAd
         Binding_PerformanceEntry<TAdapter, TValue>.CollectAttributeValues(r, t, result);
         r.SetMember(result, "paintTime", Get_paintTime(r, t));
         r.SetMember(result, "presentationTime", Get_presentationTime(r, t));
+        r.SetMember(result, "renderTime", Get_renderTime(r, t));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "paintTime", Get_paintTime, null);
         r.DefineAttribute(instanceTarget, "presentationTime", Get_presentationTime, null);
+        r.DefineAttribute(instanceTarget, "renderTime", Get_renderTime, null);
         r.DefineOperation(instanceTarget, "toJSON", 0, Op_toJSON);
     }
 }

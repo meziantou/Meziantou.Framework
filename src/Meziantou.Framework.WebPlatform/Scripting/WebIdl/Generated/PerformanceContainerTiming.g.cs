@@ -20,13 +20,20 @@ internal static class Binding_PerformanceContainerTiming<TAdapter, TValue> where
     };
 
     private static TValue Get_identifier(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromString(o.Identifier); }
-    private static TValue Get_intersectionRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.WrapFor(o, t, o.IntersectionRect); }
-    private static TValue Get_size(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.Size); }
-    private static TValue Get_firstRenderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.FirstRenderTime); }
-    private static TValue Get_lastPaintedElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.WrapFor(o, t, o.LastPaintedElement); }
     private static TValue Get_rootElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.WrapFor(o, t, o.RootElement); }
+    private static TValue Get_size(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.Size); }
     private static TValue Get_paintTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.PaintTime); }
     private static TValue Get_presentationTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return (o.PresentationTime.HasValue ? r.FromNumber((double)o.PresentationTime.GetValueOrDefault()) : r.Adapter.Null); }
+    private static TValue Get_renderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.RenderTime); }
+    #pragma warning disable WEBPLATEXP0038 // The binding exposes the experimental Web IDL member
+    private static TValue Get_intersectionRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.WrapFor(o, t, o.IntersectionRect); }
+    #pragma warning restore WEBPLATEXP0038
+    #pragma warning disable WEBPLATEXP0038 // The binding exposes the experimental Web IDL member
+    private static TValue Get_firstRenderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.FromNumber((double)o.FirstRenderTime); }
+    #pragma warning restore WEBPLATEXP0038
+    #pragma warning disable WEBPLATEXP0038 // The binding exposes the experimental Web IDL member
+    private static TValue Get_lastPaintedElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding); return r.WrapFor(o, t, o.LastPaintedElement); }
+    #pragma warning restore WEBPLATEXP0038
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceContainerTiming>(t, Binding);
@@ -38,22 +45,24 @@ internal static class Binding_PerformanceContainerTiming<TAdapter, TValue> where
     {
         Binding_PerformanceEntry<TAdapter, TValue>.CollectAttributeValues(r, t, result);
         r.SetMember(result, "identifier", Get_identifier(r, t));
-        r.SetMember(result, "intersectionRect", Get_intersectionRect(r.GetRelevantRealm(t), t));
         r.SetMember(result, "size", Get_size(r, t));
-        r.SetMember(result, "firstRenderTime", Get_firstRenderTime(r, t));
         r.SetMember(result, "paintTime", Get_paintTime(r, t));
         r.SetMember(result, "presentationTime", Get_presentationTime(r, t));
+        r.SetMember(result, "renderTime", Get_renderTime(r, t));
+        r.SetMember(result, "intersectionRect", Get_intersectionRect(r.GetRelevantRealm(t), t));
+        r.SetMember(result, "firstRenderTime", Get_firstRenderTime(r, t));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "identifier", Get_identifier, null);
-        r.DefineAttribute(instanceTarget, "intersectionRect", Get_intersectionRect, null);
-        r.DefineAttribute(instanceTarget, "size", Get_size, null);
-        r.DefineAttribute(instanceTarget, "firstRenderTime", Get_firstRenderTime, null);
-        r.DefineAttribute(instanceTarget, "lastPaintedElement", Get_lastPaintedElement, null);
         r.DefineAttribute(instanceTarget, "rootElement", Get_rootElement, null);
+        r.DefineAttribute(instanceTarget, "size", Get_size, null);
         r.DefineAttribute(instanceTarget, "paintTime", Get_paintTime, null);
         r.DefineAttribute(instanceTarget, "presentationTime", Get_presentationTime, null);
+        r.DefineAttribute(instanceTarget, "renderTime", Get_renderTime, null);
+        r.DefineAttribute(instanceTarget, "intersectionRect", Get_intersectionRect, null);
+        r.DefineAttribute(instanceTarget, "firstRenderTime", Get_firstRenderTime, null);
+        r.DefineAttribute(instanceTarget, "lastPaintedElement", Get_lastPaintedElement, null);
         r.DefineOperation(instanceTarget, "toJSON", 0, Op_toJSON);
     }
 }

@@ -276,6 +276,7 @@ public sealed class PaintTimingTests : IDisposable
         Assert.Equal((40 * 30) + (40 * 30) - (20 * 20) + (30 * 10), (int)entry.Size);
         Assert.Equal((0, 0, 130, 40), (entry.IntersectionRect.X, entry.IntersectionRect.Y, entry.IntersectionRect.Width, entry.IntersectionRect.Height));
         Assert.Equal(entry.FirstRenderTime, entry.StartTime);
+        Assert.Equal(entry.RenderTime, entry.StartTime);
         Assert.Equal(entry.PaintTime, entry.StartTime);
 
         // A paint that is covered by the region does not report a new entry

@@ -211,10 +211,7 @@
     "total": 1
   },
   "soft-navigation-heuristics/paint-timing-mixin-render-time.tentative.html": {
-    "total": 1,
-    "failures": {
-      "PerformanceSoftNavigation and InteractionContentfulPaint expose renderTime via PaintTimingMixin": "FAIL"
-    }
+    "total": 1
   },
   "soft-navigation-heuristics/pointerup-soft-navigation-detection.tentative.html": {
     "total": 1

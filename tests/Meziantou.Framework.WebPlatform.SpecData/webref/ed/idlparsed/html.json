@@ -24109,7 +24109,7 @@
         "href": "https://html.spec.whatwg.org/multipage/canvas.html#offscreenrenderingcontextid"
       },
       "OffscreenCanvas": {
-        "fragment": "[Exposed=(Window,Worker), Transferable]\ninterface OffscreenCanvas : EventTarget {\n  constructor([EnforceRange] unsigned long long width, [EnforceRange] unsigned long long height);\n\n  attribute [EnforceRange] unsigned long long width;\n  attribute [EnforceRange] unsigned long long height;\n\n  OffscreenRenderingContext? getContext(OffscreenRenderingContextId contextId, optional any options = null);\n  ImageBitmap transferToImageBitmap();\n  Promise<Blob> convertToBlob(optional ImageEncodeOptions options = {});\n\n  attribute EventHandler oncontextlost;\n  attribute EventHandler oncontextrestored;\n};",
+        "fragment": "[Exposed=(Window,Worker), Transferable, SameAgentCluster]\ninterface OffscreenCanvas : EventTarget {\n  constructor([EnforceRange] unsigned long long width, [EnforceRange] unsigned long long height);\n\n  attribute [EnforceRange] unsigned long long width;\n  attribute [EnforceRange] unsigned long long height;\n\n  OffscreenRenderingContext? getContext(OffscreenRenderingContextId contextId, optional any options = null);\n  ImageBitmap transferToImageBitmap();\n  Promise<Blob> convertToBlob(optional ImageEncodeOptions options = {});\n\n  attribute EventHandler oncontextlost;\n  attribute EventHandler oncontextrestored;\n};",
         "type": "interface",
         "name": "OffscreenCanvas",
         "inheritance": "EventTarget",
@@ -24376,6 +24376,12 @@
           {
             "type": "extended-attribute",
             "name": "Transferable",
+            "rhs": null,
+            "arguments": []
+          },
+          {
+            "type": "extended-attribute",
+            "name": "SameAgentCluster",
             "rhs": null,
             "arguments": []
           }

@@ -1052,8 +1052,9 @@ has the status and the content type of this response, when it is same-origin.
   when the timing allow check fails; `fetchStart` is then the time the fetch event was dispatched, once the worker is
   running and activated. The requests answered by a service worker are reported as the requests answered by the network.
   The fields of the static routing API (`workerRouterEvaluationStart`, `workerCacheLookupStart`,
-  `workerMatchedRouterSource` and `workerFinalRouterSource`) are set when the service worker has router rules, also for
-  the `PerformanceNavigationTiming` entry of a navigation.
+  `workerMatchedSourceType` and `workerFinalSourceType`, and their former names `workerMatchedRouterSource` and
+  `workerFinalRouterSource`) are set when the service worker has router rules, also for the `PerformanceNavigationTiming`
+  entry of a navigation.
 
 **[Navigation Timing](https://w3c.github.io/navigation-timing/)**: each document of a browsing context has a
 `PerformanceNavigationTiming` entry (`performance.getEntriesByType("navigation")`), created with the document and queued to

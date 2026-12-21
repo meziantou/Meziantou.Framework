@@ -774,7 +774,7 @@
         "href": "https://immersive-web.github.io/layers/#xrcubelayer"
       },
       "XRFisheyeLayer": {
-        "fragment": "[Exposed=Window] interface XRFisheyeLayer : XRCompositionLayer {\n  attribute XRSpace space;\n  attribute XRRigidTransform transform;\n\n  attribute float visibleFieldOfView;\n\n  // Events\n  attribute EventHandler onredraw;\n};",
+        "fragment": "[Exposed=Window] interface XRFisheyeLayer : XRCompositionLayer {\n  attribute XRSpace space;\n  attribute XRRigidTransform transform;\n\n  attribute float visibleFieldOfView;\n};",
         "type": "interface",
         "name": "XRFisheyeLayer",
         "inheritance": "XRCompositionLayer",
@@ -826,22 +826,6 @@
             "special": "",
             "readonly": false,
             "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-visiblefieldofview"
-          },
-          {
-            "type": "attribute",
-            "name": "onredraw",
-            "idlType": {
-              "type": "attribute-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": false,
-              "idlType": "EventHandler"
-            },
-            "extAttrs": [],
-            "special": "",
-            "readonly": false,
-            "href": "https://immersive-web.github.io/layers/#dom-xrfisheyelayer-onredraw"
           }
         ],
         "extAttrs": [
@@ -3282,8 +3266,7 @@
       "XRFisheyeLayer": [
         "XRCompositionLayer",
         "XRSpace",
-        "XRRigidTransform",
-        "EventHandler"
+        "XRRigidTransform"
       ],
       "XRFisheyeLens": [
         "XRFisheyeModel"

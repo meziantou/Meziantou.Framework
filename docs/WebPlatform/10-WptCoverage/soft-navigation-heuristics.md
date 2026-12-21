@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of soft-navigation-heuristic
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1 | 1 | 0 | 100% |
-| [Tentative](#tentative-tests) | 121 | 127 | 0 | 95% |
+| [Tentative](#tentative-tests) | 122 | 127 | 0 | 96% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **122** | **128** | **0** | **95%** |
+| **All** | **123** | **128** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -97,7 +97,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation-api.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/navigation-api.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`navigation-type.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/navigation-type.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`navigationId-attributions.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/navigationId-attributions.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`paint-timing-mixin-render-time.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/paint-timing-mixin-render-time.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
+| [`paint-timing-mixin-render-time.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/paint-timing-mixin-render-time.tentative.html) | Pass | 1 / 1 |  |  |  |
 | [`pointerup-soft-navigation-detection.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/pointerup-soft-navigation-detection.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`popstate-multiple-backs.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/popstate-multiple-backs.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`popstate.tentative.html`](https://wpt.fyi/results/soft-navigation-heuristics/popstate.tentative.html) | Pass | 1 / 1 | C |  |  |

@@ -1426,46 +1426,42 @@
           "for": "@font-feature-values",
           "value": "auto | block | swap | fallback | optional",
           "initial": "auto"
-        },
+        }
+      ],
+      "atrules": [
         {
           "name": "@stylistic",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-stylistic",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@stylistic { <declaration-list> }"
         },
         {
           "name": "@styleset",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-styleset",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@styleset { <declaration-list> }"
         },
         {
           "name": "@character-variant",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-character-variant",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@character-variant { <declaration-list> }"
         },
         {
           "name": "@swash",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-swash",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@swash { <declaration-list> }"
         },
         {
           "name": "@ornaments",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-ornaments",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@ornaments { <declaration-list> }"
         },
         {
           "name": "@annotation",
           "href": "https://drafts.csswg.org/css-fonts-4/#at-ruledef-font-feature-values-annotation",
-          "type": "at-rule",
           "for": "@font-feature-values",
           "value": "@annotation { <declaration-list> }"
         }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
@@ -39,6 +40,7 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
 
     /// <summary>Gets the bounding rectangle of the region painted so far in the container root, in the coordinates of the viewport.</summary>
     /// <seealso href="https://w3c.github.io/container-timing/#dom-performancecontainertiming-intersectionrect"/>
+    [Experimental(ExperimentalApis.ContainerTimingPaintedRegion, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("intersectionRect", "https://w3c.github.io/container-timing/#dom-performancecontainertiming-intersectionrect")]
     public DomRectReadOnly IntersectionRect { get; }
 
@@ -49,6 +51,7 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
 
     /// <summary>Gets the time of the first paint in the container root.</summary>
     /// <seealso href="https://w3c.github.io/container-timing/#dom-performancecontainertiming-firstrendertime"/>
+    [Experimental(ExperimentalApis.ContainerTimingPaintedRegion, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("firstRenderTime", "https://w3c.github.io/container-timing/#dom-performancecontainertiming-firstrendertime")]
     public double FirstRenderTime { get; }
 
@@ -57,6 +60,7 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
     /// update, or null when it is no longer exposed for paint timing. As in the browsers, it can be an SVG element (an image).
     /// </summary>
     /// <seealso href="https://w3c.github.io/container-timing/#dom-performancecontainertiming-lastpaintedelement"/>
+    [Experimental(ExperimentalApis.ContainerTimingPaintedRegion, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("lastPaintedElement", "https://w3c.github.io/container-timing/#dom-performancecontainertiming-lastpaintedelement")]
     public Element? LastPaintedElement => PaintTimingHelpers.IsExposedForPaintTiming(_lastPaintedElement, document: null) ? _lastPaintedElement : null;
 
@@ -74,6 +78,11 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
     /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime"/>
     [IdlMember("presentationTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime")]
     public double? PresentationTime => _paintTimingInfo.PresentationTime;
+
+    /// <summary>Gets the time the content was painted: the presentation time, or the paint time when there is none.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
+    public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
 }
 
 // The content attributes of the container timing (https://w3c.github.io/container-timing/)

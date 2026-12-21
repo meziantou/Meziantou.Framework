@@ -10,16 +10,10 @@ description: "The results of the web-platform-tests of paint-timing, and why the
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 77 | 77 | 0 | 100% |
-| [Tentative](#tentative-tests) | 0 | 2 | 0 | 0% |
+| [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **77** | **79** | **0** | **97%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
+| **All** | **79** | **79** | **0** | **100%** |
 
 ## Stable tests
 
@@ -89,5 +83,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`with-paint-timing-mixin/render-time-visibility-change.tentative.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/render-time-visibility-change.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
-| [`with-paint-timing-mixin/render-time.tentative.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/render-time.tentative.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
+| [`with-paint-timing-mixin/render-time-visibility-change.tentative.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/render-time-visibility-change.tentative.html) | Pass | 1 / 1 |  |  |  |
+| [`with-paint-timing-mixin/render-time.tentative.html`](https://wpt.fyi/results/paint-timing/with-paint-timing-mixin/render-time.tentative.html) | Pass | 1 / 1 |  |  |  |

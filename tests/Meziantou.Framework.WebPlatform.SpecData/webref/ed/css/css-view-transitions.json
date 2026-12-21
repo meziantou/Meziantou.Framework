@@ -25,7 +25,7 @@
         },
         {
           "name": "<custom-ident>",
-          "prose": "The element participates independently in a view transition—​as either an old or new element—​with the specified view transition name. Each view transition name is a tree-scoped name. The values none, auto, and match-element are excluded from <custom-ident> here.",
+          "prose": "The element participates independently in a view transition—​as either an old or new element—​with the specified view transition name. Each view transition name is a tree-scoped name. The values none, auto, and match-element are excluded from <custom-ident> here. Additionally, any <custom-ident> starting with -ua- is excluded from <custom-ident> except in the user-agent origin.",
           "href": "https://drafts.csswg.org/css-view-transitions-2/#valdef-view-transition-name-custom-ident",
           "type": "value",
           "value": "<custom-ident>"
@@ -215,12 +215,12 @@
     },
     {
       "name": "::view-transition-group-children()",
-      "prose": "The ::view-transition-group-children() pseudo-element is created when mandated by the view-transition-group property on either the element itself or on its contained element. It serves as a container for descendant view-transition-group() pseudo-elements. By default, it is sized to the same size as the corresponding view-transition-group() pseudo element. By default, it has a transparent border that matches the size and shape of the border on the element that caused this structure to be created.",
+      "prose": "The ::view-transition-group-children() pseudo-element is created when mandated by the view-transition-group property on either the element itself or on its contained element. It serves as a container for descendant view-transition-group() pseudo-elements. By default, it is sized to the same size as the corresponding view-transition-group() pseudo element. By default, it has a transparent border that matches the border-width, border-radius, and corner-shape of the element that caused this structure to be created.",
       "href": "https://drafts.csswg.org/css-view-transitions-2/#selectordef-view-transition-group-children"
     },
     {
       "name": ":active-view-transition",
-      "prose": "The :active-view-transition pseudo-class applies to the root element of the document, if it has an active view transition.",
+      "prose": "The :active-view-transition pseudo-class applies to an element if it has an active view transition.",
       "href": "https://drafts.csswg.org/css-view-transitions-2/#active-view-transition-pseudo",
       "value": ":active-view-transition"
     },

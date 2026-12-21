@@ -1578,7 +1578,7 @@
       "name": "<spacing-trim>",
       "href": "https://drafts.csswg.org/css-text-4/#typedef-spacing-trim",
       "type": "type",
-      "value": "[ trim-start | space-start | space-first ] || [ trim-adjacent | space-adjacent ] || [ trim-end | space-end | allow-end ] | trim-both | space-all | trim-all"
+      "value": "[ trim-start | space-start | space-first ] || [ trim-adjacent | space-adjacent ] || [ trim-end | space-end | allow-end ] | normal | trim-both | space-all | trim-all"
     }
   ]
 }

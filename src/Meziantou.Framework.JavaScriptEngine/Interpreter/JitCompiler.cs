@@ -63,6 +63,12 @@ internal sealed class JitCompiler
     /// <summary>The largest number of values copied between the frame and the buffer by inline code, instead of a helper.</summary>
     private const int InlineCopyLimit = 8;
 
+    /// <summary>
+    /// The largest function whose calls are inline (<see cref="JsInterpreter.JitCall"/>): the calls create many locals, and the
+    /// .NET JIT does not inline anything after the 512th one.
+    /// </summary>
+    private const int MaxInlineCallCodeLength = 400;
+
     /// <summary>The largest number of registers and slots of the operand stack kept in separate locals (which the .NET JIT can keep in CPU registers), instead of a buffer.</summary>
     private const int MaxSlotLocals = 32;
     private static readonly int ValueSize = Unsafe.SizeOf<JsValue>();
@@ -83,6 +89,8 @@ internal sealed class JitCompiler
     private static readonly FieldInfo FrameSp = typeof(Frame).GetField("_sp", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly FieldInfo ValueCell = typeof(JsValue).GetField(JsValue.CellFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly FieldInfo ValueNumber = typeof(JsValue).GetField(JsValue.NumberFieldName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo FrameThis = typeof(Frame).GetField("_this", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo HoleCellInstance = typeof(HoleCell).GetField(nameof(HoleCell.Instance))!;
     private static readonly FieldInfo NumberCellInstance = typeof(NumberCell).GetField(nameof(NumberCell.Instance))!;
     private static readonly MethodInfo TemplateGetConstants = typeof(FunctionTemplate).GetProperty(nameof(FunctionTemplate.Constants))!.GetMethod!;
     private static readonly MethodInfo CountInterruptPoint = typeof(JsEngine).GetMethod(nameof(JsEngine.CountInterruptPoint), BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -1222,8 +1230,18 @@ internal sealed class JitCompiler
                 break;
             case OpCode.LoadThis:
                 _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d);
-                EmitCall(nameof(JsInterpreter.JitLoadThis));
+                if (_slots is null)
+                {
+                    EmitSlot(d);
+                    EmitCall(nameof(JsInterpreter.JitLoadThis));
+                }
+                else
+                {
+                    _il.Emit(EmitOpCodes.Ldfld, FrameThis);
+                    _il.Emit(EmitOpCodes.Stloc, _slots[_key.RegisterCount + d]);
+                    EmitThrowIfThisIsHole(d);
+                }
+
                 break;
 
             // ---- Operators ------------------------------------------------------------------------------------------
@@ -1393,13 +1411,22 @@ internal sealed class JitCompiler
                 EmitGetProperty(pc, d, operand1, operand2);
                 break;
             case OpCode.GetMethod:
-                _il.Emit(EmitOpCodes.Ldarg_0);
-                EmitSlot(d - 1);
-                EmitSlot(d);
-                EmitInt(operand1);
-                EmitInt(operand2);
-                EmitCall(nameof(JsInterpreter.JitGetMethod));
-                EmitExitIfFalse(pc, d);
+                // object -> function object
+                if (_slots is null)
+                {
+                    _il.Emit(EmitOpCodes.Ldarg_0);
+                    EmitSlot(d - 1);
+                    EmitSlot(d);
+                    EmitInt(operand1);
+                    EmitInt(operand2);
+                    EmitCall(nameof(JsInterpreter.JitGetMethod));
+                    EmitExitIfFalse(pc, d);
+                    break;
+                }
+
+                EmitExitIfNullish(pc, d);
+                EmitCopyValue(() => EmitSlot(d), () => EmitSlot(d - 1));
+                EmitGetPropertyCall(d, operand1, operand2);
                 break;
             case OpCode.SetProperty:
                 EmitSetProperty(d, operand1, operand2);
@@ -1489,7 +1516,7 @@ internal sealed class JitCompiler
                 EmitSlotRange(d - operand1 - 2);
                 EmitInt(operand1);
                 EmitAbsoluteIndex(d - operand1 - 2);
-                EmitCall(op == OpCode.Call ? nameof(JsInterpreter.JitCall) : nameof(JsInterpreter.JitTailCall));
+                EmitCall(op != OpCode.Call ? nameof(JsInterpreter.JitTailCall) : _code.Length <= MaxInlineCallCodeLength ? nameof(JsInterpreter.JitCall) : nameof(JsInterpreter.JitCallNotInlined));
                 EmitExitIfFalse(pc, d);
                 EmitSlotRangeResult(d - operand1 - 2, 0, 1);
                 break;
@@ -2044,18 +2071,40 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Br, end);
 
         il.MarkLabel(miss);
+        EmitExitIfNullish(pc, d);
+        EmitGetPropertyCall(d, name, cache);
+        il.MarkLabel(end);
+    }
+
+    private void EmitGetPropertyCall(int d, int name, int cache)
+    {
         EmitSlot(d - 1);
-        il.Emit(EmitOpCodes.Ldfld, ValueCell);
-        EmitCall(nameof(JsInterpreter.JitIsNotNullish));
-        EmitExitIfFalse(pc, d);
-        EmitSlot(d - 1);
-        il.Emit(EmitOpCodes.Ldarg_0);
+        _il.Emit(EmitOpCodes.Ldarg_0);
         EmitInt(name);
         EmitInt(cache);
         EmitSlotValue(d - 1);
-        il.Emit(EmitOpCodes.Call, GetPropertyHelper);
+        _il.Emit(EmitOpCodes.Call, GetPropertyHelper);
         EmitStore();
-        il.MarkLabel(end);
+    }
+
+    /// <summary>Leaves the instruction to the interpreter when the object on the operand stack is null or undefined.</summary>
+    private void EmitExitIfNullish(int pc, int d)
+    {
+        EmitSlot(d - 1);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        EmitCall(nameof(JsInterpreter.JitIsNotNullish));
+        EmitExitIfFalse(pc, d);
+    }
+
+    private void EmitThrowIfThisIsHole(int depth)
+    {
+        var initialized = _il.DefineLabel();
+        EmitSlot(depth);
+        _il.Emit(EmitOpCodes.Ldfld, ValueCell);
+        _il.Emit(EmitOpCodes.Ldsfld, HoleCellInstance);
+        _il.Emit(EmitOpCodes.Bne_Un, initialized);
+        EmitCall(nameof(JsInterpreter.ThrowThisNotInitialized));
+        _il.MarkLabel(initialized);
     }
 
     /// <summary>object value -> value</summary>

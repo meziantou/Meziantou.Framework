@@ -519,6 +519,10 @@ internal static partial class JsInterpreter
         return true;
     }
 
+    /// <summary>As <see cref="JitCall"/>, for the large functions.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool JitCallNotInlined(Frame frame, ref JsValue function, int argumentCount, int functionIndex) => JitCall(frame, ref function, argumentCount, functionIndex);
+
     /// <summary>
     /// As <see cref="JitCall"/>, for a tail call: the interpreter does the calls of the closures, whose frame may replace
     /// the frame of the caller.

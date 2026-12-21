@@ -19,7 +19,7 @@ internal static partial class JsInterpreter
     private static void ThrowTdz(Frame frame, int name) => ThrowTdz(frame.Code.Keys[name]);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ThrowThisNotInitialized() => ThrowHelper.ThrowReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+    internal static void ThrowThisNotInitialized() => ThrowHelper.ThrowReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 
 
     private static void SetElement(Frame frame, JsValue target, JsValue keyValue, JsValue value)

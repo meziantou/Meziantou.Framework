@@ -17,6 +17,7 @@ internal sealed class Frame
     // Fields (not automatic properties): the compiled code writes them without a call (JitCompiler)
     private int _pc;
     private int _sp;
+    private JsValue _this;
 
     public Frame(FunctionTemplate code, JsRealm realm, Environment environment, ReadOnlySpan<JsValue> arguments)
     {
@@ -167,7 +168,11 @@ internal sealed class Frame
     public JsClosure? Function { get; set; }
 
     /// <summary>Gets or sets the this binding (a hole in a derived constructor before super()).</summary>
-    public JsValue This { get; set; }
+    public JsValue This
+    {
+        get => _this;
+        set => _this = value;
+    }
 
     public JsObject? NewTarget { get; set; }
 

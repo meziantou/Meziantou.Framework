@@ -456,7 +456,7 @@ internal static class CanonicalAbi
 
         var size = ElemSize(cx, elementType);
         var values = new ComponentValue[length];
-        if (IsMultiByteNumber(elementType.Kind))
+        if (IsNumber(elementType.Kind))
         {
             LoadNumbers(cx.Bytes.Slice((int)pointer, (int)(length * size)), values, elementType.Kind);
             return ComponentValue.FromListArray(values);
@@ -470,13 +470,27 @@ internal static class CanonicalAbi
         return ComponentValue.FromListArray(values);
     }
 
-    private static bool IsMultiByteNumber(ComponentValueTypeKind kind) => kind is ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
+    private static bool IsNumber(ComponentValueTypeKind kind) => kind is ComponentValueTypeKind.U8 or ComponentValueTypeKind.S8 or ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
 
-    /// <summary>Loads the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Load"/> does for each element.</summary>
+    /// <summary>Loads the elements of a list of numbers (see <see cref="IsNumber"/>), as <see cref="Load"/> does for each element.</summary>
     private static void LoadNumbers(ReadOnlySpan<byte> bytes, ComponentValue[] values, ComponentValueTypeKind kind)
     {
         switch (kind)
         {
+            case ComponentValueTypeKind.U8:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromU8(bytes[i]);
+                }
+
+                break;
+            case ComponentValueTypeKind.S8:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromS8((sbyte)bytes[i]);
+                }
+
+                break;
             case ComponentValueTypeKind.U16:
                 for (var i = 0; i < values.Length; i++)
                 {
@@ -1071,7 +1085,7 @@ internal static class CanonicalAbi
         }
 
         var size = ElemSize(cx, elementType);
-        if (IsMultiByteNumber(elementType.Kind) && value.Object is ComponentValue[] values)
+        if (IsNumber(elementType.Kind) && value.Object is ComponentValue[] values)
         {
             StoreNumbers(cx, values, pointer, elementType, (int)size);
             return;
@@ -1083,11 +1097,13 @@ internal static class CanonicalAbi
         }
     }
 
-    /// <summary>Stores the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Store"/> does for each element.</summary>
+    /// <summary>Stores the elements of a list of numbers (see <see cref="IsNumber"/>), as <see cref="Store"/> does for each element.</summary>
     private static void StoreNumbers(LiftLowerContext cx, ComponentValue[] values, ulong pointer, ComponentValueType elementType, int size)
     {
         var expectedKind = elementType.Kind switch
         {
+            ComponentValueTypeKind.U8 => ComponentValueKind.U8,
+            ComponentValueTypeKind.S8 => ComponentValueKind.S8,
             ComponentValueTypeKind.U16 => ComponentValueKind.U16,
             ComponentValueTypeKind.S16 => ComponentValueKind.S16,
             ComponentValueTypeKind.U32 => ComponentValueKind.U32,
@@ -1108,6 +1124,13 @@ internal static class CanonicalAbi
         var bytes = cx.Bytes.Slice((int)pointer, count * size);
         switch (elementType.Kind)
         {
+            case ComponentValueTypeKind.U8 or ComponentValueTypeKind.S8:
+                for (var i = 0; i < count; i++)
+                {
+                    bytes[i] = (byte)values[i].Bits;
+                }
+
+                break;
             case ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16:
                 for (var i = 0; i < count; i++)
                 {

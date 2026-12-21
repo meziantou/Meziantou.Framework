@@ -101,6 +101,16 @@ rendering also changes the images of the pages (`DocumentationImageTests`).
 - **Resource limits** (`ImageResourceLimits`) are enforced incrementally, before allocating or consuming. They are
   inclusive and always positive (no zero-as-unlimited). A limit failure is never turned into a truncation error or a
   success. Test each limit at the boundary and one over.
+- **Repeated work is budgeted.** The limits bound the pixels and the bytes, not how often a few bytes ask to process
+  them again (scans, transforms, layers, a tile listed many times). `InputResourceTracker.Work` (`WorkBudget`) is the
+  shared bound of the decoders: about 1 ns of one core per unit, 2^28 units per input, 256 more per pixel charged to the
+  tracker, plus what a codec adds for its encoded bytes. In order of preference: process a repeated item once, use an
+  algorithm of the right complexity, then charge what is left, before doing it and in aggregate (per scan, per channel),
+  never the ordinary decoding of the samples. Charge counts read from the file, never a time or a number of workers, so
+  that an input is accepted or rejected everywhere alike, and measure the margin on the fixtures. An embedded
+  datastream and the workers share the budget of their input: a new `InputResourceTracker(limits)` for a part of an input
+  would give it a new one. It throws with `ImageResourceLimitKind.Unknown`: a public limit was not needed. Check the
+  cancellation token in every loop whose length comes from the file.
 - **Atomicity.** Geometry-changing operations (crop, auto-crop, resize, rotate, skew, transform, auto-orient) are transactional across all frames and
   the poster. Pixel-only edits (flip, grayscale, convolve, draw) may be partially applied on failure but leave the image
   valid and disposable. A failed operation releases every resource it acquired.

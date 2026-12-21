@@ -4401,7 +4401,8 @@ content light level, the mastering display color volume and text entries.
 - **Orientation is reported, never applied by decoders.** `Metadata.Orientation` reports the EXIF orientation;
   `AutoOrient()` transforms the pixels for all eight orientations and resets it to `TopLeft`. On save, the typed
   orientation is authoritative: EXIF orientation and dimension tags are rewritten and thumbnails made stale by geometry
-  changes and pixel edits (the row callbacks and the setter of the indexer included) are removed.
+  changes (a load of an area included) and pixel edits (the row callbacks and the setter of the indexer included) are
+  removed. The previews of maker notes, XMP packets and PNG text chunks are kept.
 - **Saving follows `ImageEncoder.MetadataHandling`**: `Strict` (default) throws `UnsupportedImageFeatureException` for
   metadata the format cannot store, `DiscardUnsupported` drops it, `Strip` writes no optional metadata. Animation timing
   is never affected. A malformed caller-supplied EXIF, ICC or XMP payload is rejected at save time.
@@ -5019,7 +5020,9 @@ encoded bytes, metadata bytes, live allocations, and for fonts the bytes of a fo
 safety bounds: exceeding one throws `ImageResourceLimitException`
 (`Kind`, `Limit`, `Requested`) and is never turned into a successful truncation. `FrameLimit` (decode and reader options)
 is deliberate prefix selection: decoding stops after that many displayed frames and the rest of the input is neither
-examined nor validated. Limits are inclusive and enforced before allocating or consuming.
+examined nor validated. Limits are inclusive and enforced before allocating or consuming. The work that an input asks to
+repeat (scans, transforms, layers) is also bounded, in proportion to its pixels and bytes: an input over that bound,
+which no setting changes, throws `ImageResourceLimitException` with the kind `Unknown`.
 
 AVIF and HEIC are detected from the brands of their file type box and read forward only: the data of the image are captured as they go
 by, so a file whose media data precede its index is buffered up to that index, bounded by `MaxEncodedBytes` and the live

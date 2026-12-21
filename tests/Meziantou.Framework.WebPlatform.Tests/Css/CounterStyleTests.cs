@@ -278,6 +278,99 @@ public sealed partial class CounterStyleTests : IDisposable
         Assert.Equal(expectedMarker, ToCodePoints(counterStyle.Prefix + representation + counterStyle.Suffix));
     }
 
+    /// <summary>
+    /// The representations and the markers of the references of css/css-counter-styles/ready-made: they use every symbol of the
+    /// styles, except some of the additive ones (see <see cref="ReadyMadeAdditiveStyles"/>).
+    /// </summary>
+    [Fact]
+    public void ReadyMadeStyles_MatchTheWebPlatformTests()
+    {
+        const string Suffix = "-ref.html";
+        var names = new List<string>();
+        foreach (var referencePath in Directory.EnumerateFiles(TestPaths.External("wpt", "css", "css-counter-styles", "ready-made"), "counter-*" + Suffix).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(referencePath)["counter-".Length..^Suffix.Length];
+            names.Add(name);
+            var style = CounterStyle.Predefined[name];
+            var values = CounterResetRegex().Matches(File.ReadAllText(referencePath.Replace(Suffix, ".html", StringComparison.Ordinal)));
+            var reference = Parse(File.ReadAllText(referencePath));
+            var texts = reference.QuerySelectorAll("div").Select(div => div.TextContent).ToList();
+            Assert.NotEmpty(texts);
+            Assert.Equal(texts.Count, values.Count);
+            for (var i = 0; i < texts.Count; i++)
+            {
+                var value = long.Parse(values[i].Groups["value"].Value, CultureInfo.InvariantCulture);
+                Assert.Equal(name + " " + value + ": " + ToCodePoints(texts[i]!), name + " " + value + ": " + ToCodePoints(GenerateOrDecimal(style, value)));
+            }
+
+            // The markers of the references are strings, with the prefix and the suffix
+            var items = MarkerRegex().Matches(File.ReadAllText(referencePath));
+            Assert.NotEmpty(items);
+            foreach (Match item in items)
+            {
+                var value = long.Parse(item.Groups["value"].Value, CultureInfo.InvariantCulture);
+                Assert.Equal(name + " " + value + ": " + ToCodePoints(item.Groups["marker"].Value), name + " " + value + ": " + ToCodePoints(style.Prefix + GenerateOrDecimal(style, value) + style.Suffix));
+            }
+        }
+
+        Assert.Equal(134, names.Count);
+
+        static string GenerateOrDecimal(CounterStyle style, long value) => style.Generate(value, WritingMode.HorizontalTb, Direction.Ltr) ?? value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex("counter-reset: n (?<value>-?[0-9]+)", RegexOptions.ExplicitCapture)]
+    private static partial Regex CounterResetRegex();
+
+    [GeneratedRegex("""<li value="(?<value>-?[0-9]+)" style="list-style-type: '(?<marker>[^']*)'">""", RegexOptions.ExplicitCapture)]
+    private static partial Regex MarkerRegex();
+
+    // The symbols of the additive styles that the web-platform-tests do not use
+    [Theory]
+    [InlineData("greek-lower-modern", 870, "03C9 03BF")]
+    [InlineData("greek-lower-modern", 760, "03C8 03BE")]
+    [InlineData("greek-lower-modern", 680, "03C7 03C0")]
+    [InlineData("greek-upper-modern", 870, "03A9 039F")]
+    [InlineData("greek-upper-modern", 760, "03A8 039E")]
+    [InlineData("greek-upper-modern", 680, "03A7 03A0")]
+    [InlineData("greek-lower-ancient", 870, "03C9 03BF")]
+    [InlineData("greek-lower-ancient", 760, "03C8 03BE")]
+    [InlineData("greek-lower-ancient", 680, "03C7 03C0")]
+    [InlineData("greek-lower-ancient", 300, "03C4")]
+    [InlineData("greek-lower-ancient", 200, "03C3")]
+    [InlineData("greek-upper-ancient", 870, "03A9 039F")]
+    [InlineData("greek-upper-ancient", 760, "03A8 039E")]
+    [InlineData("greek-upper-ancient", 680, "03A7 03A0")]
+    [InlineData("greek-upper-ancient", 300, "03A4")]
+    [InlineData("greek-upper-ancient", 200, "03A3")]
+    [InlineData("ancient-tamil", 9000, "0BEF 0BF2")]
+    [InlineData("ancient-tamil", 8000, "0BEE 0BF2")]
+    [InlineData("ancient-tamil", 7000, "0BED 0BF2")]
+    [InlineData("ancient-tamil", 6000, "0BEC 0BF2")]
+    [InlineData("ancient-tamil", 5000, "0BEB 0BF2")]
+    [InlineData("ancient-tamil", 4000, "0BEA 0BF2")]
+    [InlineData("ancient-tamil", 3000, "0BE9 0BF2")]
+    [InlineData("ancient-tamil", 2000, "0BE8 0BF2")]
+    [InlineData("ancient-tamil", 1000, "0BF2")]
+    [InlineData("ancient-tamil", 900, "0BEF 0BF1")]
+    [InlineData("ancient-tamil", 800, "0BEE 0BF1")]
+    [InlineData("ancient-tamil", 700, "0BED 0BF1")]
+    [InlineData("ancient-tamil", 600, "0BEC 0BF1")]
+    [InlineData("ancient-tamil", 500, "0BEB 0BF1")]
+    [InlineData("ancient-tamil", 400, "0BEA 0BF1")]
+    [InlineData("ancient-tamil", 300, "0BE9 0BF1")]
+    [InlineData("ancient-tamil", 200, "0BE8 0BF1")]
+    [InlineData("ancient-tamil", 100, "0BF1")]
+    [InlineData("ancient-tamil", 90, "0BEF 0BF0")]
+    [InlineData("ancient-tamil", 80, "0BEE 0BF0")]
+    [InlineData("ancient-tamil", 70, "0BED 0BF0")]
+    [InlineData("ancient-tamil", 60, "0BEC 0BF0")]
+    [InlineData("ancient-tamil", 50, "0BEB 0BF0")]
+    [InlineData("ancient-tamil", 40, "0BEA 0BF0")]
+    [InlineData("ancient-tamil", 30, "0BE9 0BF0")]
+    [InlineData("ancient-tamil", 20, "0BE8 0BF0")]
+    [InlineData("ancient-tamil", 10, "0BF0")]
+    public void ReadyMadeAdditiveStyles(string style, long value, string expected) => Assert.Equal(expected, Generate(style, value));
+
     [Theory]
     [InlineData("disclosure-closed", WritingMode.HorizontalTb, Direction.Ltr, "25B8")]
     [InlineData("disclosure-closed", WritingMode.HorizontalTb, Direction.Rtl, "25C2")]
@@ -540,6 +633,23 @@ public sealed partial class CounterStyleTests : IDisposable
               #d::before { content: '[' counter(e, unknown) ']'; counter-reset: e 7 }
             </style>
             <div><i id=a></i><p><span><i id=b></i></span></p><i id=c></i><i id=d></i></div>
+            """));
+
+    // The names of the counters and of the counter styles are not color keywords
+    [Fact]
+    public void NamesOfColors()
+        => Assert.Equal("X. |X. |X|X-X|7", Texts("""
+            <style>
+              @counter-style Red { system: cyclic; symbols: X }
+              body { counter-reset: a 1 }
+              ol { list-style: Red inside }
+              #a::before { content: counter(a, Red) }
+              #b { counter-reset: a 1 }
+              #b::before { content: counters(a, '-', Red) }
+              #c { counter-reset: Blue 7 }
+              #c::before { content: counter(Blue) }
+            </style>
+            <ol><li></ol><ol style="--style: Red; list-style-type: var(--style)"><li></ol><p id=a></p><p id=b></p><p id=c></p>
             """));
 
     [Fact]

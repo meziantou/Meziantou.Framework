@@ -643,6 +643,11 @@ internal static partial class CssValueComputer
             return value;
 
         var values = CssParser.ParseListOfComponentValues(value);
+
+        // An identifier is a counter style name, not a color keyword (the grammar has colors: the gradients of symbols())
+        if (property?.Name == "list-style-type" && CssPropertyRules.CanonicalizeLonghand(property, ValueMatcher.RemoveWhitespace(values)) is { } counterStyleName)
+            return counterStyleName;
+
         // The font-relative lengths of the font properties refer to the font of the parent (https://drafts.csswg.org/css-values-4/#font-relative-lengths)
         var context = new ComputationContext(style, hasColors ?? (property is not null && HasColorType(property)), baseUrl)
         {
@@ -810,6 +815,18 @@ internal static partial class CssValueComputer
                 else if (name is "radial-gradient" or "repeating-radial-gradient" or "conic-gradient" or "repeating-conic-gradient" && context.PercentageUnit is null)
                 {
                     return ComputeGradientFunction(function, context);
+                }
+                else if (name is "counter" or "counters" or "target-counter" or "target-counters")
+                {
+                    // https://drafts.csswg.org/css-lists-3/#counter-functions: the identifiers are the names of the counter and of
+                    // the counter style, not color keywords
+                    var counter = new CssFunction(function.Name);
+                    foreach (var argument in function.Value)
+                    {
+                        counter.Value.Add(argument is CssPreservedToken { Type: CssTokenType.Ident } ? argument : Transform(argument, context));
+                    }
+
+                    return counter;
                 }
                 else if (name == "paint")
                 {

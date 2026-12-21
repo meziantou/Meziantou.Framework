@@ -490,6 +490,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     extended-precision extensions, inter pictures of more than 12 bits (only the intra profiles allow 13 to 16 bits,
     and the fractional sample interpolation keeps 16-bit intermediate samples) and separate color planes are
     `UnsupportedImageFeatureException`. Only the base layer is decoded.
+  - A picture may have a slice for each of its coding tree blocks: `HevcPictureState.AddSlice` keeps of a decoded slice
+    only what the in-loop filters and the motion storage read, shares the reference picture lists that do not change, and
+    charges what it keeps to the allocation scope until the picture ends. What only the decoding of a slice reads goes in
+    `HevcSliceSegmentHeader.ReleaseDecodingData`.
   - The decoder is given access units in decoding order and outputs pictures in output order (clause C.5.2): the
     container feeds the samples of a track until the decoder outputs the next image, and the composition offsets of the
     track give the durations of the images in that order. The caller releases each picture it is given.

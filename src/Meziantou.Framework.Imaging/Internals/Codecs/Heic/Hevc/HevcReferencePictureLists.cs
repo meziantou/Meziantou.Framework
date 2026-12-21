@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -7,13 +9,20 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class HevcReferencePictureLists
 {
-    /// <summary>The greatest number of entries of a list: <c>num_ref_idx_l0_active_minus1</c> is at most 14.</summary>
-    public const int MaxEntries = 16;
+    // The entries of the first list, then the ones of the second list
+    private readonly Entry[] _entries;
+    private readonly int _countL0;
+    private int _added;
 
-    private readonly HevcPicture?[] _pictures = new HevcPicture?[2 * MaxEntries];
-    private readonly int[] _poc = new int[2 * MaxEntries];
-    private readonly bool[] _isLongTerm = new bool[2 * MaxEntries];
-    private readonly int[] _count = new int[2];
+    /// <summary>Creates lists of <c>num_ref_idx_l0_active_minus1 + 1</c> and <c>num_ref_idx_l1_active_minus1 + 1</c> entries, or 0 for a list that the slice does not have.</summary>
+    public HevcReferencePictureLists(int countL0, int countL1)
+    {
+        _entries = new Entry[countL0 + countL1];
+        _countL0 = countL0;
+    }
+
+    /// <summary>Gets the approximate number of bytes that the lists take: the object, and its array.</summary>
+    public int RetainedBytes => 72 + (16 * _entries.Length);
 
     /// <summary>
     /// Gets <c>NoBackwardPredFlag</c> (clause 8.5.3.2.9): whether no reference picture of the slice follows the picture of the
@@ -25,36 +34,47 @@ internal sealed class HevcReferencePictureLists
     public HevcPicture? CollocatedPicture { get; set; }
 
     /// <summary>Gets the number of entries of a list: <c>num_ref_idx_lX_active_minus1 + 1</c>.</summary>
-    public int GetCount(int list) => _count[list];
+    public int GetCount(int list) => list is 0 ? _countL0 : _entries.Length - _countL0;
 
-    public HevcPicture GetPicture(int list, int refIdx) => _pictures[(list * MaxEntries) + refIdx]!;
+    public HevcPicture GetPicture(int list, int refIdx) => _entries[(list * _countL0) + refIdx].Picture;
 
     /// <summary>Gets the picture order count of a reference picture, which identifies it among the pictures of the decoded picture buffer.</summary>
-    public int GetPoc(int list, int refIdx) => _poc[(list * MaxEntries) + refIdx];
+    public int GetPoc(int list, int refIdx) => _entries[(list * _countL0) + refIdx].Poc;
 
     /// <summary>Gets whether a reference picture is marked as "used for long-term reference" for the picture of the slice.</summary>
-    public bool IsLongTerm(int list, int refIdx) => _isLongTerm[(list * MaxEntries) + refIdx];
+    public bool IsLongTerm(int list, int refIdx) => _entries[(list * _countL0) + refIdx].IsLongTerm;
 
-    public void Add(int list, HevcPicture picture, bool isLongTerm)
+    /// <summary>Adds the next entry: the ones of the first list, then the ones of the second list.</summary>
+    public void Add(HevcPicture picture, bool isLongTerm) => _entries[_added++] = new Entry(picture, picture.PicOrderCntVal, isLongTerm);
+
+    /// <summary>Returns whether complete lists have the same entries and the same collocated picture: the slices of a picture often do, and share one object.</summary>
+    public bool HasSameEntries(HevcReferencePictureLists other)
     {
-        var index = (list * MaxEntries) + _count[list]++;
-        _pictures[index] = picture;
-        _poc[index] = picture.PicOrderCntVal;
-        _isLongTerm[index] = isLongTerm;
+        ArgumentNullException.ThrowIfNull(other);
+        if (_countL0 != other._countL0 || _entries.Length != other._entries.Length || !ReferenceEquals(CollocatedPicture, other.CollocatedPicture))
+            return false;
+
+        for (var i = 0; i < _entries.Length; i++)
+        {
+            if (!ReferenceEquals(_entries[i].Picture, other._entries[i].Picture) || _entries[i].IsLongTerm != other._entries[i].IsLongTerm)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Derives the values that depend on every entry, once the lists are constructed.</summary>
     public void Complete(int picOrderCntVal)
     {
         var noBackwardPred = true;
-        for (var list = 0; list < 2; list++)
+        foreach (var entry in _entries)
         {
-            for (var i = 0; i < _count[list]; i++)
-            {
-                noBackwardPred &= _poc[(list * MaxEntries) + i] <= picOrderCntVal;
-            }
+            noBackwardPred &= entry.Poc <= picOrderCntVal;
         }
 
         NoBackwardPredFlag = noBackwardPred;
     }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct Entry(HevcPicture Picture, int Poc, bool IsLongTerm);
 }

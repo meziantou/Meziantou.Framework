@@ -9,16 +9,22 @@ internal sealed class HevcPredWeightTable
 {
     private const int MaxRefIdx = 15;
 
-    // For each of the two lists, 15 reference pictures
-    private readonly int[] _lumaWeight = new int[2 * MaxRefIdx];
-    private readonly int[] _lumaOffset = new int[2 * MaxRefIdx];
+    // The reference pictures of the first list, then the ones of the second list
+    private readonly int[] _lumaWeight;
+    private readonly int[] _lumaOffset;
 
-    // For each of the two lists, 15 reference pictures of two chroma components
-    private readonly int[] _chromaWeight = new int[2 * MaxRefIdx * 2];
-    private readonly int[] _chromaOffset = new int[2 * MaxRefIdx * 2];
+    // The same, with two chroma components for each reference picture
+    private readonly int[] _chromaWeight;
+    private readonly int[] _chromaOffset;
+    private readonly int _secondList;
 
-    private HevcPredWeightTable()
+    private HevcPredWeightTable(int countL0, int countL1)
     {
+        _secondList = countL0;
+        _lumaWeight = new int[countL0 + countL1];
+        _lumaOffset = new int[countL0 + countL1];
+        _chromaWeight = new int[(countL0 + countL1) * 2];
+        _chromaOffset = new int[(countL0 + countL1) * 2];
     }
 
     public int LumaLog2WeightDenom { get; private set; }
@@ -27,22 +33,22 @@ internal sealed class HevcPredWeightTable
     public int ChromaLog2WeightDenom { get; private set; }
 
     /// <summary>Gets <c>LumaWeightL0[ i ]</c> (<paramref name="list"/> 0) or <c>LumaWeightL1[ i ]</c> (1).</summary>
-    public int GetLumaWeight(int list, int refIdx) => _lumaWeight[(list * MaxRefIdx) + refIdx];
+    public int GetLumaWeight(int list, int refIdx) => _lumaWeight[(list * _secondList) + refIdx];
 
     /// <summary>Gets <c>luma_offset_l0[ i ]</c> or <c>luma_offset_l1[ i ]</c>.</summary>
-    public int GetLumaOffset(int list, int refIdx) => _lumaOffset[(list * MaxRefIdx) + refIdx];
+    public int GetLumaOffset(int list, int refIdx) => _lumaOffset[(list * _secondList) + refIdx];
 
     /// <summary>Gets <c>ChromaWeightL0[ i ][ j ]</c> or <c>ChromaWeightL1[ i ][ j ]</c>.</summary>
-    public int GetChromaWeight(int list, int refIdx, int component) => _chromaWeight[(((list * MaxRefIdx) + refIdx) * 2) + component];
+    public int GetChromaWeight(int list, int refIdx, int component) => _chromaWeight[(((list * _secondList) + refIdx) * 2) + component];
 
     /// <summary>Gets <c>ChromaOffsetL0[ i ][ j ]</c> or <c>ChromaOffsetL1[ i ][ j ]</c>.</summary>
-    public int GetChromaOffset(int list, int refIdx, int component) => _chromaOffset[(((list * MaxRefIdx) + refIdx) * 2) + component];
+    public int GetChromaOffset(int list, int refIdx, int component) => _chromaOffset[(((list * _secondList) + refIdx) * 2) + component];
 
     /// <summary>Reads the syntax structure <c>pred_weight_table( )</c>.</summary>
     /// <exception cref="InvalidImageContentException">A value is out of range, or the data are truncated.</exception>
     public static HevcPredWeightTable Parse(ref HevcBitReader reader, HevcSequenceParameterSet sps, int sliceType, int numRefIdxL0ActiveMinus1, int numRefIdxL1ActiveMinus1)
     {
-        var table = new HevcPredWeightTable();
+        var table = new HevcPredWeightTable(numRefIdxL0ActiveMinus1 + 1, sliceType is HevcConstants.SliceB ? numRefIdxL1ActiveMinus1 + 1 : 0);
         table.LumaLog2WeightDenom = reader.ReadUE(7, "luma_log2_weight_denom");
         table.ChromaLog2WeightDenom = table.LumaLog2WeightDenom;
         if (sps.ChromaArrayType is not 0)
@@ -84,7 +90,7 @@ internal sealed class HevcPredWeightTable
         var wpOffsetHalfRange = 1 << (sps.HighPrecisionOffsetsEnabledFlag ? sps.BitDepth - 1 : 7);
         for (var i = 0; i <= numRefIdxActiveMinus1; i++)
         {
-            var index = (list * MaxRefIdx) + i;
+            var index = (list * _secondList) + i;
             _lumaWeight[index] = 1 << LumaLog2WeightDenom;
             if (lumaWeightFlag[i])
             {

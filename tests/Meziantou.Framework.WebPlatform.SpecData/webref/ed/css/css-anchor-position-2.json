@@ -405,14 +405,14 @@
           "value": "span-all"
         }
       ]
+    },
+    {
+      "name": "<query-in-parens>",
+      "type": "type",
+      "value": "( <container-query> ) | ( <size-feature> ) | style( <style-query> ) | scroll-state( <scroll-state-query> ) | <general-enclosed> | anchored( <anchored-query> )"
     }
   ],
   "warnings": [
-    {
-      "msg": "Missing definition",
-      "name": "<query-in-parens>",
-      "value": "... | anchored( <anchored-query> )"
-    },
     {
       "msg": "Dangling value",
       "name": "anchored",

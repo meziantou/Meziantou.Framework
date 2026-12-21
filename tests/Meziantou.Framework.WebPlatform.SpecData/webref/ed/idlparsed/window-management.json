@@ -331,7 +331,7 @@
       ],
       "Window": [
         {
-          "fragment": "partial interface Window {\n  [SecureContext]\n  Promise<ScreenDetails> getScreenDetails();\n\n  [SecureContext]\n  Promise<undefined> minimize();\n\n  [SecureContext]\n  Promise<undefined> maximize();\n\n  [SecureContext]\n  Promise<undefined> restore();\n\n  [SecureContext]\n  Promise<undefined> setResizable(boolean resizable);\n};",
+          "fragment": "partial interface Window {\n  [SecureContext]\n  Promise<ScreenDetails> getScreenDetails();\n\n  [SecureContext]\n  Promise<undefined> minimize();\n\n  [SecureContext]\n  Promise<undefined> maximize();\n\n  [SecureContext]\n  Promise<undefined> restore();\n\n  [SecureContext]\n  Promise<undefined> setResizable(boolean resizable);\n\n  readonly attribute boolean alwaysOnTopPopup;\n};",
           "type": "interface",
           "name": "Window",
           "inheritance": null,
@@ -512,6 +512,22 @@
               ],
               "special": "",
               "href": "https://w3c.github.io/window-management/#dom-window-setresizable"
+            },
+            {
+              "type": "attribute",
+              "name": "alwaysOnTopPopup",
+              "idlType": {
+                "type": "attribute-type",
+                "extAttrs": [],
+                "generic": "",
+                "nullable": false,
+                "union": false,
+                "idlType": "boolean"
+              },
+              "extAttrs": [],
+              "special": "",
+              "readonly": true,
+              "href": "https://w3c.github.io/window-management/#dom-window-alwaysontoppopup"
             }
           ],
           "extAttrs": [],

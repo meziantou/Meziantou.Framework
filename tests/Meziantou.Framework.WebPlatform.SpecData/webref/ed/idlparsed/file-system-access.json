@@ -272,7 +272,7 @@
         "href": "https://wicg.github.io/file-system-access/#dictdef-filepickeraccepttype"
       },
       "FilePickerOptions": {
-        "fragment": "dictionary FilePickerOptions {\n    sequence<FilePickerAcceptType> types;\n    boolean excludeAcceptAllOption = false;\n    DOMString id;\n    StartInDirectory startIn;\n};",
+        "fragment": "dictionary FilePickerOptions {\n    sequence<FilePickerAcceptType> types = [];\n    boolean excludeAcceptAllOption = false;\n    DOMString id;\n    StartInDirectory startIn;\n};",
         "type": "dictionary",
         "name": "FilePickerOptions",
         "inheritance": null,
@@ -298,7 +298,10 @@
                 }
               ]
             },
-            "default": null,
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
             "required": false,
             "href": "https://wicg.github.io/file-system-access/#dom-filepickeroptions-types"
           },

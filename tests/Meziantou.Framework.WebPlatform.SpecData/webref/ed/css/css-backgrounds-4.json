@@ -559,22 +559,6 @@
       ]
     },
     {
-      "name": "background-tbd",
-      "href": "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-tbd",
-      "value": "<bg-layer>#",
-      "initial": "see individual properties",
-      "appliesTo": "all elements",
-      "inherited": "no",
-      "percentages": "see individual properties",
-      "computedValue": "see individual properties",
-      "canonicalOrder": "per grammar",
-      "animationType": "see individual properties",
-      "styleDeclaration": [
-        "background-tbd",
-        "backgroundTbd"
-      ]
-    },
-    {
       "name": "background",
       "href": "https://drafts.csswg.org/css-backgrounds-4/#propdef-background",
       "value": "<bg-layer>#? , <final-bg-layer>",

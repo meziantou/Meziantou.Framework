@@ -14,7 +14,7 @@
     },
     "idlNames": {
       "HTMLModelElement": {
-        "fragment": "[Exposed=Window, SecureContext]\ninterface HTMLModelElement : HTMLElement {\n  [CEReactions, Reflect] attribute unsigned long width;\n  [CEReactions, Reflect] attribute unsigned long height;\n  [CEReactions, ReflectURL] attribute USVString src;\n  [CEReactions, Reflect] attribute boolean autoplay;\n  [CEReactions, Reflect] attribute boolean loop;\n  [CEReactions] attribute DOMString? crossOrigin;\n  [CEReactions, ReflectURL] attribute USVString poster;\n\n  readonly attribute Promise<HTMLModelElement> ready;\n  readonly attribute DOMPointReadOnly boundingBoxCenter;\n  readonly attribute DOMPointReadOnly boundingBoxExtents;\n\n  attribute DOMMatrixReadOnly entityTransform;\n\n  attribute USVString environmentMap;\n  readonly attribute Promise<undefined> environmentMapReady;\n  attribute DOMMatrixReadOnly environmentMapRotation;\n\n  [Reflect=stagemode] attribute DOMString stageMode;\n};",
+        "fragment": "[Exposed=Window, SecureContext]\ninterface HTMLModelElement : HTMLElement {\n  [CEReactions, Reflect] attribute unsigned long width;\n  [CEReactions, Reflect] attribute unsigned long height;\n  [CEReactions, ReflectURL] attribute USVString src;\n  [CEReactions, Reflect] attribute boolean autoplay;\n  [CEReactions, Reflect] attribute boolean loop;\n  [CEReactions] attribute DOMString? crossOrigin;\n  [CEReactions, ReflectURL] attribute USVString poster;\n  [CEReactions, Reflect] attribute DOMString surfaceColor;\n\n  attribute double currentTime;\n  readonly attribute double duration;\n  attribute double playbackRate;\n  readonly attribute boolean paused;\n  Promise<undefined> play();\n  Promise<undefined> pause();\n\n  readonly attribute Promise<HTMLModelElement> ready;\n  readonly attribute DOMPointReadOnly boundingBoxCenter;\n  readonly attribute DOMPointReadOnly boundingBoxExtents;\n\n  attribute DOMMatrixReadOnly entityTransform;\n\n  attribute USVString environmentMap;\n  readonly attribute Promise<undefined> environmentMapReady;\n  attribute DOMMatrixReadOnly environmentMapRotation;\n\n  [Reflect=stagemode] attribute DOMString stageMode;\n};",
         "type": "interface",
         "name": "HTMLModelElement",
         "inheritance": "HTMLElement",
@@ -215,6 +215,149 @@
             "special": "",
             "readonly": false,
             "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-poster"
+          },
+          {
+            "type": "attribute",
+            "name": "surfaceColor",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "DOMString"
+            },
+            "extAttrs": [
+              {
+                "type": "extended-attribute",
+                "name": "CEReactions",
+                "rhs": null,
+                "arguments": []
+              },
+              {
+                "type": "extended-attribute",
+                "name": "Reflect",
+                "rhs": null,
+                "arguments": []
+              }
+            ],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-surfacecolor"
+          },
+          {
+            "type": "attribute",
+            "name": "currentTime",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-currenttime"
+          },
+          {
+            "type": "attribute",
+            "name": "duration",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-duration"
+          },
+          {
+            "type": "attribute",
+            "name": "playbackRate",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "double"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-playbackrate"
+          },
+          {
+            "type": "attribute",
+            "name": "paused",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "boolean"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-paused"
+          },
+          {
+            "type": "operation",
+            "name": "play",
+            "idlType": {
+              "type": "return-type",
+              "extAttrs": [],
+              "generic": "Promise",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "return-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "undefined"
+                }
+              ]
+            },
+            "arguments": [],
+            "extAttrs": [],
+            "special": "",
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-play"
+          },
+          {
+            "type": "operation",
+            "name": "pause",
+            "idlType": {
+              "type": "return-type",
+              "extAttrs": [],
+              "generic": "Promise",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "return-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "undefined"
+                }
+              ]
+            },
+            "arguments": [],
+            "extAttrs": [],
+            "special": "",
+            "href": "https://immersive-web.github.io/model-element/#dom-htmlmodelelement-pause"
           },
           {
             "type": "attribute",

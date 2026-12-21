@@ -12,6 +12,14 @@ interface HTMLModelElement : HTMLElement {
   [CEReactions, Reflect] attribute boolean loop;
   [CEReactions] attribute DOMString? crossOrigin;
   [CEReactions, ReflectURL] attribute USVString poster;
+  [CEReactions, Reflect] attribute DOMString surfaceColor;
+
+  attribute double currentTime;
+  readonly attribute double duration;
+  attribute double playbackRate;
+  readonly attribute boolean paused;
+  Promise<undefined> play();
+  Promise<undefined> pause();
 
   readonly attribute Promise<HTMLModelElement> ready;
   readonly attribute DOMPointReadOnly boundingBoxCenter;

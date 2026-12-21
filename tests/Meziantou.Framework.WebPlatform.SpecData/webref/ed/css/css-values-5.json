@@ -765,11 +765,6 @@
   "warnings": [
     {
       "msg": "Missing definition",
-      "name": "<boolean-expr-group>",
-      "value": "<test> | ( <boolean-expr[ <test> ]> ) | <general-enclosed>"
-    },
-    {
-      "msg": "Missing definition",
       "name": "*mix()",
       "value": "*mix( options? , [ value && <percentage>? ]# )"
     },

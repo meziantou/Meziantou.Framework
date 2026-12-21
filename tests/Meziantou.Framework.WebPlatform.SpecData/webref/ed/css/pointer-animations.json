@@ -134,11 +134,11 @@
           "value": "<length-percentage>"
         },
         {
-          "name": "<timeline-range-name> <length-percentage>?",
+          "name": "<timeline-range-center-subject> <length-percentage>?",
           "prose": "The 50% progress point of the animation’s active interval is at the specified point relative to the start padding edge of the specified animation range center subject’s principal box. If the <length-percentage> is omitted, it defaults to 50%.",
-          "href": "https://drafts.csswg.org/pointer-animations-1/#valdef-animation-range-center-timeline-range-name-length-percentage",
+          "href": "https://drafts.csswg.org/pointer-animations-1/#valdef-animation-range-center-timeline-range-center-subject-length-percentage",
           "type": "value",
-          "value": "<timeline-range-name> <length-percentage>?"
+          "value": "<timeline-range-center-subject> <length-percentage>?"
         }
       ],
       "styleDeclaration": [

@@ -71,7 +71,7 @@
     {
       "name": "reading-flow",
       "href": "https://drafts.csswg.org/css-display-4/#propdef-reading-flow",
-      "value": "normal | source-order | flex-visual | flex-flow | grid-rows | grid-columns | grid-order",
+      "value": "normal | source-order | flex-visual | flex-flow | grid-rows | grid-columns | grid-order | grid-lanes-flow | grid-lanes-track | grid-lanes-order",
       "initial": "normal",
       "appliesTo": "block, flex and grid containers",
       "inherited": "no",
@@ -128,6 +128,27 @@
           "href": "https://drafts.csswg.org/css-display-4/#valdef-reading-flow-grid-order",
           "type": "value",
           "value": "grid-order"
+        },
+        {
+          "name": "grid-lanes-flow",
+          "prose": "Only takes effect on a grid lanes container. Follows the visual order in which items are laid out on the grid axis, taking writing mode into account. Therefore, a document in English using grid-template-columns would have a reading order of left to right.",
+          "href": "https://drafts.csswg.org/css-display-4/#valdef-reading-flow-grid-lanes-flow",
+          "type": "value",
+          "value": "grid-lanes-flow"
+        },
+        {
+          "name": "grid-lanes-track",
+          "prose": "Only takes effect on a grid lanes container. Follows the visual order in which items are laid out on the stacking axis, taking writing mode into account. Therefore, a document in English using grid-template-columns would have a reading order of top to bottom, starting with the column on the left.",
+          "href": "https://drafts.csswg.org/css-display-4/#valdef-reading-flow-grid-lanes-track",
+          "type": "value",
+          "value": "grid-lanes-track"
+        },
+        {
+          "name": "grid-lanes-order",
+          "prose": "Only takes effect on a grid lanes container containers. Follows the order-modified document order. Therefore, as normal unless the order property has been used to change the order of items.",
+          "href": "https://drafts.csswg.org/css-display-4/#valdef-reading-flow-grid-lanes-order",
+          "type": "value",
+          "value": "grid-lanes-order"
         }
       ],
       "styleDeclaration": [

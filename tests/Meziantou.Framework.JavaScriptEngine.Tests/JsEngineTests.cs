@@ -2250,6 +2250,24 @@ public sealed class JsEngineTests
         Assert.Equal(new JsSourceLocation("module.js", 2, 3), module.EvaluationErrorLocation);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecursionLimit_ConstructorCalledByABuiltIn_CountsOneCall(bool enableCompilation)
+    {
+        // Each level is 3 calls: the getter, Reflect.construct and the constructor
+        using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 300, EnableCompilation = enableCompilation, CompilationThreshold = 2 });
+        var result = engine.CreateRealm().Execute("""
+            class C { constructor(value) { this.value = value.p; } }
+            let count = 0;
+            const value = { get p() { count++; return Reflect.construct(C, [value]); } };
+            const results = [];
+            for (let i = 0; i < 5; i++) { count = 0; try { new C(value); } catch (e) { results.push(count + e.name); } }
+            results.join();
+            """);
+        Assert.Equal("100RangeError,100RangeError,100RangeError,100RangeError,100RangeError", result.AsString());
+    }
+
     [Fact]
     public void ReadmeExample_Execute()
     {

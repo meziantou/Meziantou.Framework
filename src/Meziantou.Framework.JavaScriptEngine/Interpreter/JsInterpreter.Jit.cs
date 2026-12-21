@@ -549,7 +549,15 @@ internal static partial class JsInterpreter
     private static JsValue CallLeafFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
     {
         var engine = frame.Realm.Engine;
-        engine.CheckCallDepth();
+        try
+        {
+            engine.CheckCallDepth();
+        }
+        catch (Exception) when (ReturnFrame(engine, frame))
+        {
+            throw;
+        }
+
         var pc = caller.Pc;
         caller.Pc = pc + 1 + operandCount;
         try
@@ -559,6 +567,13 @@ internal static partial class JsInterpreter
         catch (Exception) when (RestorePosition(caller, pc))
         {
             throw;
+        }
+
+        // (the function did not run: the frame that is reused by its calls would stay in use)
+        static bool ReturnFrame(JsEngine engine, Frame frame)
+        {
+            engine.FramePool.ReturnLeaf(frame, completed: false);
+            return false;
         }
 
         // The filter runs before the one of the run of the caller, which searches a handler

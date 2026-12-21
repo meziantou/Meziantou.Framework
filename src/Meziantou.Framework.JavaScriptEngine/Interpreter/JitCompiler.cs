@@ -578,6 +578,7 @@ internal sealed class JitCompiler
                 or OpCode.Jump or OpCode.JumpIfTrue or OpCode.JumpIfFalse or OpCode.JumpIfTrueKeep or OpCode.JumpIfFalseKeep
                 or OpCode.JumpIfNullishKeep or OpCode.JumpIfNotNullishKeep or OpCode.JumpIfNotUndefinedKeep or OpCode.JumpIfUndefinedPop
                 => 0,
+            OpCode.Rot4 => GetSlotMask(depth - 4, depth),
             _ when BytecodeBuilder.IsCompareJump(op) => 0,
             _ => GetSlotMask(Math.Max(0, Math.Min(depth, after) - 3), Math.Max(depth, after)),
         };

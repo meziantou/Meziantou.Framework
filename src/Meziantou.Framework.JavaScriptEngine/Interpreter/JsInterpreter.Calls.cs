@@ -211,9 +211,19 @@ internal static partial class JsInterpreter
                 engine.SwitchRealm(previousRealm);
             }
 
-            // The number of nested calls is the same as with Run
             if (closure.Template.LeafJitCode is { } leaf && engine.IsCompilationEnabled)
-                return CallLeaf(frame, leaf, engine);
+            {
+                // (CallLeaf counts the call, Run does not)
+                engine.CallDepth--;
+                try
+                {
+                    return CallLeaf(frame, leaf, engine);
+                }
+                finally
+                {
+                    engine.CallDepth++;
+                }
+            }
 
             return Run(frame);
         }

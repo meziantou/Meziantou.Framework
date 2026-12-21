@@ -906,6 +906,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   transform is a property of the frame, validated once at the first scan: an APP8 `mrfx` segment that changes it later is
   rejected, not ignored, since the samples would be wrong either way. A SOF55 frame after a DHP segment is rejected (T.87
   defines no hierarchical image, and `EndJpegLsScan` writes the rows itself).
+- Repeated scans: every progressive scan but the first DC scan of a component charges `Tracker.Work` with
+  `JpegScanDecoder.WorkUnitsPerBlock` (96) for each block it visits, before it is decoded. An empty block costs about 10 ns
+  only, but at that weight the 256 units of a pixel would pay for more scans than T.81 allows (896 per component), so nothing
+  would be bounded. The allowance follows the blocks of the frame, not the pixels of a `Region` or of a reduced image
+  (`OnHeaderComplete` adds the difference). A datastream embedded in a TIFF page adds 32 units per pixel only (a normal
+  progression): the pixels of the page are the allowance, whatever the number of blocks that share a datastream. The full
+  scan identification decodes no entropy-coded data and charges nothing.
 - **Scaled JPEG decoding** (`ImageDecodeRequest.ScaleDenominator`/`TargetSize`, `JpegFrameComponent.SetGeometry`,
   `JpegIdct.TransformReduced`). A codec opts in with `ImageCodec.SupportsScaledDecoding`; the drivers reject an exact scale
   for the others before decoding (`ImageDecodeRequest.For`), and a decoder picks its denominator with

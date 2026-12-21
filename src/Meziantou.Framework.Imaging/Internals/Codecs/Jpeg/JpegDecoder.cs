@@ -114,6 +114,9 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
     private const int EntropyBufferCapacity = 64 * 1024;
     private const int FastAcMinimumPixels = 128 * 128;
 
+    // The WorkBudget of the scans of a datastream embedded in another format: about 20 scans of each 8x8 block
+    private const int EmbeddedWorkUnitsPerPixel = 32;
+
     private readonly ImageDecodeRequest? _request;
     private readonly ImageCodecContext _context;
 
@@ -301,6 +304,10 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         {
             _colorModel = _embeddedColorModel;
             _receiver.OnFrame(structure.Width, structure.Height, components.Length, _precision);
+
+            // The container charges the pixels it shows: an area of them, or one tile of a small page, still needs the scans
+            // of the whole datastream. Datastreams that repeat more scans than encoders write share the allowance of the page
+            _context.Tracker.Work.AddAllowance((long)structure.Width * structure.Height * EmbeddedWorkUnitsPerPixel);
             return;
         }
 
@@ -342,6 +349,9 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         _sink = DecodedFrameSink.Create(_context, request, ImageFormat.Jpeg, _window.Size, structure.DefaultPixelFormat, source, profile);
         _sink.BeginFrame(FrameDuration.Zero);
         _sink.SetPartialFrameRenderer(this);
+
+        // The sink charges the pixels it gives: the scans of an area or of a reduced image visit the blocks of the whole frame
+        _context.Tracker.Work.AddPixels(((long)structure.Width * structure.Height) - _window.Size.Area);
     }
 
     /// <summary>
@@ -1254,6 +1264,19 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
 
             component.LatchedQuantization ??= _quantizationTables[component.QuantizationTable] ?? throw Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG component {id} refers to the undefined quantization table {component.QuantizationTable}."));
             scanComponents[i] = new JpegScanDecoder.ScanComponent(component, dc, ac, component.LatchedQuantization) { Arithmetic = conditioning?[i] };
+        }
+
+        // The first DC scan of a component is its decoding; every other scan visits its blocks again
+        if (start != 0 || high != 0)
+        {
+            var blocks = 0L;
+            foreach (var scanComponent in scanComponents)
+            {
+                var component = scanComponent.Component;
+                blocks += count == 1 ? (long)component.BlocksPerLine * component.BlocksPerColumn : (long)_mcusX * _mcusY * component.HorizontalSampling * component.VerticalSampling;
+            }
+
+            _context.Tracker.Work.Charge(blocks * JpegScanDecoder.WorkUnitsPerBlock);
         }
 
         if (_scanCount == 0)

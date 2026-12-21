@@ -2817,6 +2817,26 @@ public sealed class TiffCodecTests
     }
 
     [Fact]
+    public void TheRepeatedScansOfTheJpegTilesOfAPageShareOneBound()
+    {
+        static byte[] Create(int scanCount)
+        {
+            var tile = JpegTestImage.EncodeEmptyProgression(64, 64, scanCount);
+            return new TiffFileBuilder().AddPage(new TiffPageSpec { Width = 1024, Height = 1024, Photometric = 1, Compression = 7, TileWidth = 64, TileLength = 64, EncodedBlocks = [.. Enumerable.Repeat(tile, 256)], Samples = [] }).Build();
+        }
+
+        using (var image = Image.Load(Create(scanCount: 20)))
+        {
+            Assert.Equal(new Size(1024, 1024), image.Size);
+        }
+
+        // Each tile alone is far below the bound
+        Image.Load(JpegTestImage.EncodeEmptyProgression(64, 64, scanCount: 883)).Dispose();
+        var data = Create(scanCount: 883);
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => Image.Load(data)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePhotometricInterpretationSaysWhatTheComponentsOfAJpegStripAre()
     {
         // Grayscale: one component, inverted when 0 is white

@@ -54,6 +54,15 @@ internal abstract class JpegScanDecoder
     // bits each, 60 bytes
     private const int MaxBytesPerArithmeticLosslessSample = 64;
 
+    /// <summary>
+    /// The units of the <see cref="WorkBudget"/> of a block that a progressive scan visits, after the first scan of its
+    /// component: 1.5 per coefficient. A block without data costs about ten nanoseconds only, but a frame may have up to
+    /// 896 scans per component (64 coefficients of 14 bits), each of about ten bytes. With 256 units per pixel, the scans of
+    /// a file may visit each block of 64 pixels about 170 times: 8 times what a color file of 20 scans without subsampling
+    /// needs.
+    /// </summary>
+    public const long WorkUnitsPerBlock = 96;
+
     private readonly ScanComponent[] _components;
     private readonly JpegEntropyReader _reader;
     private readonly bool _interleaved;

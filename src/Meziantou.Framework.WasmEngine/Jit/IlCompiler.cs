@@ -592,6 +592,10 @@ internal sealed partial class IlCompiler
 
     private void EmitPrologue()
     {
+        // The checks can call the machine: first, when the arguments are the only values. The host can grow the memories
+        // in an interruption
+        EmitEntryChecks();
+
         RegisterInstanceObjects();
         LoadInstanceObjects(_memories, InstanceMemories);
         LoadInstanceObjects(_globals, InstanceGlobals);
@@ -607,8 +611,6 @@ internal sealed partial class IlCompiler
         }
 
         EmitReloadMemories();
-
-        EmitEntryChecks();
 
         // The parameters: the arguments of a typed method, or the slots at the frame pointer
         if (_typed)
@@ -642,6 +644,19 @@ internal sealed partial class IlCompiler
         if (small && !_makesCalls && !_hasLoops && _code.Handlers.Length == 0)
             return;
 
+        if (_liveLocals is not null)
+        {
+            // The function has loops, whose exits write the frame: one call does all the checks. (The address of a local, that
+            // the other small frames compare, slows the loops down)
+            _il.Emit(OpCodes.Ldarg_1);
+            EmitLoadArgument(FpArgument);
+            EmitInt(_code.FrameSize);
+            _il.Emit(OpCodes.Add);
+            EmitLoadArgument(DepthArgument);
+            _il.Emit(OpCodes.Call, small ? MachineJitEnterSmallFrame : MachineJitEnterLargeFrame);
+            return;
+        }
+
         // The depth of the frame (an argument): the deeper frames trap
         var depthChecked = _il.DefineLabel();
         EmitLoadArgument(DepthArgument);
@@ -665,19 +680,7 @@ internal sealed partial class IlCompiler
         }
 
         _il.Emit(OpCodes.Ldarg_1);
-        if (_liveLocals is not null)
-        {
-            // The exits of the loops write the frame
-            EmitLoadArgument(FpArgument);
-            EmitInt(_code.FrameSize);
-            _il.Emit(OpCodes.Add);
-            _il.Emit(OpCodes.Call, small ? MachineJitEnterSmallFrame : MachineJitEnterLargeFrame);
-        }
-        else
-        {
-            _il.Emit(OpCodes.Call, MachineJitCheckStack);
-        }
-
+        _il.Emit(OpCodes.Call, MachineJitCheckStack);
         _il.MarkLabel(stackChecked);
 
         EmitCheckInterrupt();

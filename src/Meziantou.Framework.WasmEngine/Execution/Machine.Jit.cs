@@ -61,32 +61,39 @@ internal sealed unsafe partial class Machine
     }
 
     /// <summary>
-    /// Checks the stack of .NET for a small frame (see <see cref="_jitStackBound"/>), and that the stack of the machine has at
-    /// least <paramref name="size"/> slots: the frame of a function whose loops can be interrupted.
+    /// The checks of the start of a small frame (see <see cref="_jitStackBound"/>) of a function whose loops can be
+    /// interrupted: its <paramref name="depth"/>, the stack of .NET, the interruption, and that the stack of the machine has
+    /// at least <paramref name="size"/> slots (the frame of the function).
     /// </summary>
     /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal void JitEnterSmallFrame(int size)
+    internal void JitEnterSmallFrame(int size, int depth)
     {
         byte probe = 0;
-        if ((nuint)(&probe) < _jitStackBound)
+        if (depth > _jitDepthLimit || (nuint)(&probe) < _jitStackBound || size > _highWater || size > _stack.Length || Volatile.Read(ref _interruptRequested))
+        {
+            JitEnterFrameSlow(size, depth, (nuint)(&probe) < _jitStackBound);
+        }
+    }
+
+    /// <summary>The checks of <see cref="JitEnterSmallFrame"/>, for a frame of any size.</summary>
+    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void JitEnterLargeFrame(int size, int depth) => JitEnterFrameSlow(size, depth, checkStack: true);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void JitEnterFrameSlow(int size, int depth, bool checkStack)
+    {
+        if (depth > _jitDepthLimit)
+            throw Traps.StackOverflow();
+
+        if (checkStack)
         {
             JitCheckStack();
         }
 
-        if (size > _highWater || size > _stack.Length)
-        {
-            JitStack(size);
-        }
-    }
-
-    /// <summary>Checks the stack of .NET (see <see cref="JitCheckStack"/>), and the stack of the machine (see <see cref="JitEnterSmallFrame"/>).</summary>
-    /// <exception cref="WasmTrapException">A stack is exhausted.</exception>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal void JitEnterLargeFrame(int size)
-    {
-        JitCheckStack();
         JitStack(size);
+        CheckInterrupt();
     }
 
     /// <summary>

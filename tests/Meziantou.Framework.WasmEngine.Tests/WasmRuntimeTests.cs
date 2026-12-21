@@ -337,6 +337,88 @@ public sealed class WasmRuntimeTests
     }
 
     [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Interruption_ActionCallsAFunctionAfterAHostFunctionDid_KeepsTheValuesOfTheInterruptedCode(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold, InterruptsAllLoops = true });
+        WasmInstance? instance = null;
+        var isRunning = false;
+        var calls = 0;
+        void CallAction()
+        {
+            if (instance is null || isRunning)
+                return;
+
+            isRunning = true;
+            try
+            {
+                calls++;
+                Assert.Equal(-4, instance.GetFunction("action")!.Call(WasmValue.FromI32(1))[0].I32);
+            }
+            finally
+            {
+                isRunning = false;
+            }
+        }
+
+        using var store = runtime.CreateStore(new WasmStoreOptions { CheckInterrupt = CallAction });
+        var host = store.CreateFunction(new WasmFunctionType([], []), (arguments, results) => CallAction());
+        instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "host" (func $host))
+              (func (export "action") (param i32) (result i32)
+                (local i32 i32 i32 i32)
+                (local.set 1 (i32.const -1)) (local.set 2 (i32.const -1)) (local.set 3 (i32.const -1)) (local.set 4 (i32.const -1))
+                (i32.add (i32.add (local.get 1) (local.get 2)) (i32.add (local.get 3) (local.get 4))))
+              (func (export "count") (param $n i32) (result i32)
+                (local $i i32) (local $j i32) (local $k i32)
+                (local.set $k (i32.const 100000))
+                (call $host)
+                (i32.const 1000) (i32.const 2000) (i32.const 3000)
+                (loop $l
+                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                  (local.set $j (i32.add (local.get $j) (i32.const 2)))
+                  (br_if $l (i32.lt_s (local.get $i) (local.get $n))))
+                (i32.add (i32.add (local.get $i) (local.get $j)) (local.get $k))
+                (i32.add) (i32.add) (i32.add)))
+            """)), [host]);
+        Assert.Equal(106_030, instance.GetFunction("count")!.Call(WasmValue.FromI32(10))[0].I32);
+        Assert.True(calls >= 10);
+    }
+
+    [Fact]
+    public void Interruption_LoopOfAFunctionNearTheMaximumSize_Continues()
+    {
+        // The method that continues a loop has more code than the compiled method of the function: it reads all the locals
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0, InterruptsAllLoops = true });
+        foreach (var size in new[] { 33_000, 34_000, 35_000 })
+        {
+            using var store = runtime.CreateStore();
+            var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($"""
+                (module
+                  (func (export "f") (param $n i32) (result i32)
+                    (local $sum i32) {string.Concat(Enumerable.Repeat("(local i32)", 1000))}
+                    (loop $l
+                      {string.Concat(Enumerable.Repeat("(local.set $sum (i32.add (i32.xor (local.get $sum) (i32.const 1000)) (local.get $n)))", size))}
+                      (br_if $l (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                    (local.get $sum)))
+                """)));
+            var expected = 0;
+            for (var n = 3; n > 0; n--)
+            {
+                for (var i = 0; i < size; i++)
+                {
+                    expected = (expected ^ 1000) + n;
+                }
+            }
+
+            Assert.Equal(expected, instance.GetFunction("f")!.Call(WasmValue.FromI32(3))[0].I32);
+        }
+    }
+
+    [Theory]
     [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 1500)]
     [InlineData("(local.set 1 (i32.add (i32.mul (local.get 1) (i32.const 3)) (call_indirect (param i32) (result i32) (i32.div_u (local.get 1) (i32.const 7)) (i32.const 0))))", 6000)]
     [InlineData("(v128.store (i32.const 0) (i32x4.add (v128.load (i32.const 0)) (call $vector (v128.load (i32.const 32)))))", 1500)]

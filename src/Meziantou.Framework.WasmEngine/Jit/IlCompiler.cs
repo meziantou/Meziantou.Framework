@@ -240,9 +240,10 @@ internal sealed partial class IlCompiler
         }
     }
 
-    private IlCompiler(CompiledCode code, StackInfo stack, ModuleInfo module, bool osr = false)
+    private IlCompiler(CompiledCode code, StackInfo stack, ModuleInfo module, bool osr = false, bool canLeaveLoops = true)
     {
         _osr = osr;
+        _canLeaveLoops = canLeaveLoops;
         _code = code;
         _instrs = code.Code;
         _heights = stack.Heights;
@@ -269,7 +270,14 @@ internal sealed partial class IlCompiler
         if (code.GetStack(module) is not { } stack)
             return null;
 
-        return new IlCompiler(code, stack, module).CompileMethod() as JitFunction;
+        var compiler = new IlCompiler(code, stack, module);
+        var compiled = compiler.CompileMethod();
+        if (compiled is null && compiler._isOsrMethodTooLarge)
+        {
+            compiled = new IlCompiler(code, stack, module, canLeaveLoops: false).CompileMethod();
+        }
+
+        return compiled as JitFunction;
     }
 
     /// <summary>Compiles the method: a <see cref="JitFunction"/>, or a <see cref="JitOsrFunction"/> for an OSR compiler, or null.</summary>
@@ -350,8 +358,14 @@ internal sealed partial class IlCompiler
                 return null;
         }
 
-        if (!FitsInStack())
+        if (!FitsInStack(_il.ILOffset))
             return null;
+
+        if (!_osr && _loopExits.Count > 0 && !FitsInStack(_il.ILOffset + GetMaxOsrCodeSize()))
+        {
+            _isOsrMethodTooLarge = true;
+            return null;
+        }
 
         var closure = new JitClosure { Code = _code, Instrs = _instrs, Callees = [.. _callees], NumberCallees = CreateNumberCallees(), Types = [.. _types] };
         if (_osr)
@@ -538,10 +552,10 @@ internal sealed partial class IlCompiler
     }
 
     /// <summary>Returns whether the frame of the method, once its code is emitted, is at most <see cref="MaxFrameSize"/> (see <see cref="FrameSizePer100BytesOfIL"/>).</summary>
-    private bool FitsInStack()
+    private bool FitsInStack(long codeSize)
     {
         var hasLargeVectors = _hasV128 && RuntimeInformation.ProcessArchitecture != Architecture.Arm64;
-        var valuesSize = (long)_il.ILOffset * (hasLargeVectors ? VectorFrameSizePer100BytesOfIL : FrameSizePer100BytesOfIL) / 100;
+        var valuesSize = codeSize * (hasLargeVectors ? VectorFrameSizePer100BytesOfIL : FrameSizePer100BytesOfIL) / 100;
         return (_methodLocals * (_hasV128 ? 16L : 8L)) + valuesSize <= MaxFrameSize;
     }
 

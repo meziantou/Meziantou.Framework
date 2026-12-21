@@ -123,8 +123,12 @@ internal sealed unsafe partial class Machine
             }
         }
 
+        // The slots of the running calls that this call interrupts are still used after it: the machine does not give them to
+        // the action of the store (see CheckInterruptSlow)
         var savedTop = _top;
+        var savedHighWater = _highWater;
         _top = fp + type.Parameters.Length;
+        _highWater = fp + size;
         _invocations++;
         try
         {
@@ -154,9 +158,9 @@ internal sealed unsafe partial class Machine
             GC.KeepAlive(function);
             _invocations--;
             _top = savedTop;
-            var end = Math.Max(fp + size, Math.Min(_highWater, _stack.Length));
+            var end = Math.Min(_highWater, _stack.Length);
             _stack.AsSpan(fp, end - fp).Clear();
-            _highWater = fp;
+            _highWater = Math.Max(savedHighWater, fp);
         }
     }
 

@@ -25,6 +25,10 @@ internal sealed partial class IlCompiler
     // The code that leaves the method when the machine interrupts a loop: by the first instruction of the loop
     private readonly Dictionary<int, Label> _loopExits = [];
 
+    // Whether the loops can leave the method (see Compile): false when the OSR method that would continue them is too large
+    private readonly bool _canLeaveLoops;
+    private bool _isOsrMethodTooLarge;
+
     // The locals that each loop reads before it writes them, or null when the loops call the machine
     private Dictionary<int, ulong[]>? _liveLocals;
 
@@ -34,7 +38,7 @@ internal sealed partial class IlCompiler
     /// </summary>
     private void PrepareLoopExits()
     {
-        if (!_hasLoops || _isInline || _code.Handlers.Length > 0 || (!_typed && !_osr && HasTailCalls()))
+        if (!_canLeaveLoops || !_hasLoops || _isInline || _code.Handlers.Length > 0 || (!_typed && !_osr && HasTailCalls()))
             return;
 
         var liveLocals = ComputeLiveLocals();
@@ -55,6 +59,31 @@ internal sealed partial class IlCompiler
         {
             _liveLocals = liveLocals;
         }
+    }
+
+    /// <summary>
+    /// The maximum size of the code that the OSR method of the function has and that this method does not: it reads all the locals and
+    /// the operands of each loop from the frame, and writes the results to the frame where a typed method returns its result.
+    /// </summary>
+    private long GetMaxOsrCodeSize()
+    {
+        // The largest access to a slot, of a vector, has less than 64 bytes of IL
+        const int SlotAccessSize = 64;
+        long slots = _code.Locals.Length + 1;
+        foreach (var loop in _loops)
+        {
+            slots += _heights[loop] + 1;
+        }
+
+        for (var pc = 0; pc < _instrs.Length; pc++)
+        {
+            if (_reachable[pc] && _instrs[pc].Op is Op.Return or Op.End)
+            {
+                slots += _code.Results.Length;
+            }
+        }
+
+        return slots * SlotAccessSize;
     }
 
     private bool HasTailCalls()

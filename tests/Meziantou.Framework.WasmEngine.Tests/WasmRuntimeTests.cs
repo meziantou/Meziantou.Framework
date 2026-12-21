@@ -2472,6 +2472,60 @@ public sealed class WasmRuntimeTests
         Assert.Equal(1001, checks);
     }
 
+    /// <summary>The accesses at the end of a memory: the last one that is in the bounds, and the first one that is not.</summary>
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(-1, 1)]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    public void MemoryAccesses_AtTheEndOfTheMemory(int threshold, int pages)
+    {
+        (string Name, string Type, int Size)[] accesses =
+        [
+            ("i32.load8_u", "i32", 1), ("i64.load8_s", "i64", 1), ("i32.load16_u", "i32", 2), ("i64.load16_s", "i64", 2), ("i32.load", "i32", 4), ("f32.load", "f32", 4),
+            ("i64.load32_u", "i64", 4), ("i64.load", "i64", 8), ("f64.load", "f64", 8), ("v128.load", "v128", 16),
+            ("i32.store8", "i32", 1), ("i32.store16", "i32", 2), ("i32.store", "i32", 4), ("i64.store", "i64", 8), ("f64.store", "f64", 8), ("v128.store", "v128", 16),
+        ];
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var functions = new StringBuilder();
+        foreach (var (name, type, _) in accesses)
+        {
+            foreach (var offset in new[] { 0u, 3u, uint.MaxValue })
+            {
+                var access = string.Create(CultureInfo.InvariantCulture, $"{name} offset={offset}");
+                var value = type == "v128" ? "(v128.const i64x2 1 2)" : $"({type}.const 1)";
+                var body = name.Contains("store", StringComparison.Ordinal) ? $"({access} (local.get 0) {value})" : $"(drop ({access} (local.get 0)))";
+                functions.Append(CultureInfo.InvariantCulture, $"(func (export \"{name}+{offset}\") (param i32) {body})\n");
+            }
+        }
+
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm(string.Create(CultureInfo.InvariantCulture, $"(module (memory {pages}) {functions})"))));
+        foreach (var (name, _, size) in accesses)
+        {
+            foreach (var offset in new[] { 0, 3 })
+            {
+                var function = instance.GetFunction(string.Create(CultureInfo.InvariantCulture, $"{name}+{offset}"))!;
+                var last = (pages * 65536) - size - offset;
+                if (last >= 0)
+                {
+                    function.Call(WasmValue.FromI32(0));
+                    function.Call(WasmValue.FromI32(last));
+                }
+
+                foreach (var address in new[] { Math.Max(last + 1, 0), pages * 65536, int.MaxValue, int.MinValue, -size, -1 })
+                {
+                    Assert.Throws<WasmTrapException>(() => function.Call(WasmValue.FromI32(address)));
+                }
+            }
+
+            foreach (var address in new[] { 0, 1, -1 })
+            {
+                Assert.Throws<WasmTrapException>(() => instance.GetFunction(string.Create(CultureInfo.InvariantCulture, $"{name}+{uint.MaxValue}"))!.Call(WasmValue.FromI32(address)));
+            }
+        }
+    }
+
     /// <summary>The compiled code copies and fills the small ranges without the machine: the sizes that are constants and the other ones, and the ranges that overlap.</summary>
     [Theory]
     [InlineData(-1)]

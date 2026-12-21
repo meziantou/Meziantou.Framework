@@ -132,6 +132,9 @@ internal sealed partial class IlCompiler
     private readonly Label[] _labels;
     private readonly Dictionary<int, LocalBuilder> _memories = [];
     private readonly Dictionary<int, (LocalBuilder Base, LocalBuilder Length)> _inlineMemories = [];
+
+    // The last address of an access of a size in an inline memory: the length of the memory minus the size
+    private readonly Dictionary<(int Memory, int Size), LocalBuilder> _memoryLimits = [];
     private readonly Dictionary<int, (LocalBuilder Function, LocalBuilder Typed, LocalBuilder Instance)> _imports = [];
     private readonly Dictionary<int, LocalBuilder> _globals = [];
     private readonly Dictionary<int, LocalBuilder> _tables = [];
@@ -725,6 +728,12 @@ internal sealed partial class IlCompiler
                 {
                     _inlineMemories.Add(ins.I0, (_il.DeclareLocal(typeof(nint)), _il.DeclareLocal(typeof(ulong))));
                 }
+
+                var accessSize = InlineAccesses.TryGetValue(ins.Op, out var inlineAccess) ? inlineAccess.Size : IsVectorAccess(ins.Op) ? SimdMemory.GetAccessSize(ins.Op - Op.SimdPrefix) : 0;
+                if (accessSize > 1 && _inlineMemories.ContainsKey(ins.I0) && !_memoryLimits.ContainsKey((ins.I0, accessSize)))
+                {
+                    _memoryLimits.Add((ins.I0, accessSize), _il.DeclareLocal(typeof(long)));
+                }
             }
             else if (ins.Op is Op.GlobalGet or Op.GlobalSet)
             {
@@ -925,6 +934,14 @@ internal sealed partial class IlCompiler
             _il.Emit(OpCodes.Stloc, length);
         }
 
+        foreach (var ((index, size), limit) in _memoryLimits)
+        {
+            _il.Emit(OpCodes.Ldloc, _inlineMemories[index].Length);
+            _il.Emit(OpCodes.Ldc_I8, (long)size);
+            _il.Emit(OpCodes.Sub);
+            _il.Emit(OpCodes.Stloc, limit);
+        }
+
         return true;
     }
 
@@ -1003,6 +1020,10 @@ internal sealed partial class IlCompiler
     /// <summary>Checks the bounds of an access of <paramref name="size"/> bytes at the address of the operand <paramref name="h"/>, and pushes the address of its first byte.</summary>
     private void EmitInlineAddress(in Instr ins, int h, (LocalBuilder Base, LocalBuilder Length) memory, int size)
     {
+        // The offsets of a 32-bit memory have 32 bits (the comparison of the limit is signed)
+        if ((ulong)ins.L0 > uint.MaxValue)
+            throw new InvalidOperationException("The offset of the access is too large");
+
         if (_operands[h].Location == ValueLocation.Constant)
         {
             _il.Emit(OpCodes.Ldc_I8, (uint)_operands[h].Constant + ins.L0);
@@ -1020,15 +1041,18 @@ internal sealed partial class IlCompiler
 
         _il.Emit(OpCodes.Stloc, _effectiveAddress);
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);
+        _outOfBoundsLabel ??= _il.DefineLabel();
         if (size > 1)
         {
-            _il.Emit(OpCodes.Ldc_I8, (long)size);
-            _il.Emit(OpCodes.Add);
+            // The effective address is less than 2^33, and the limit is negative when the memory is smaller than the access
+            _il.Emit(OpCodes.Ldloc, _memoryLimits[(ins.I0, size)]);
+            _il.Emit(OpCodes.Bgt, _outOfBoundsLabel.GetValueOrDefault());
         }
-
-        _il.Emit(OpCodes.Ldloc, memory.Length);
-        _outOfBoundsLabel ??= _il.DefineLabel();
-        _il.Emit(size > 1 ? OpCodes.Bgt_Un : OpCodes.Bge_Un, _outOfBoundsLabel.GetValueOrDefault());
+        else
+        {
+            _il.Emit(OpCodes.Ldloc, memory.Length);
+            _il.Emit(OpCodes.Bge_Un, _outOfBoundsLabel.GetValueOrDefault());
+        }
 
         _il.Emit(OpCodes.Ldloc, memory.Base);
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);

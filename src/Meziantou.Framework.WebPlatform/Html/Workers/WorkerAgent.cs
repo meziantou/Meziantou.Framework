@@ -32,6 +32,7 @@ internal sealed class WorkerAgent
         Options = owner.Options;
         CreatorDocument = owner.EnvironmentDocument;
         BlobUrlStore = Dom.FileApi.BlobUrlStore.Get(CreatorDocument);
+        BroadcastChannels = BroadcastChannel.GetChannels(owner);
         CookieJar = CreatorDocument.CookieJar;
         CreatorIsSecureContext = owner.IsSecureContext;
         CreatorCrossOriginIsolated = owner.CrossOriginIsolated;
@@ -59,6 +60,7 @@ internal sealed class WorkerAgent
     public WorkerAgent(BrowsingContext groupOwner, UrlRecord url, WorkerType type, CookieJar? cookieJar)
     {
         GroupBrowsingContext = groupOwner;
+        BroadcastChannels = groupOwner.BroadcastChannels;
         Options = groupOwner.Options;
         CookieJar = cookieJar;
         CreatorIsSecureContext = true;
@@ -93,6 +95,12 @@ internal sealed class WorkerAgent
     /// created, or null for a service worker (see <see cref="Dom.FileApi.BlobUrlStore.Get(Document)"/>).
     /// </summary>
     public Dom.FileApi.BlobUrlStore? BlobUrlStore { get; }
+
+    /// <summary>
+    /// The channels of the browsing context group of the worker, or null: a shared worker outlives its creator, whose window
+    /// has no browsing context once it is closed.
+    /// </summary>
+    public List<BroadcastChannel>? BroadcastChannels { get; }
 
     public bool CreatorIsSecureContext { get; }
 

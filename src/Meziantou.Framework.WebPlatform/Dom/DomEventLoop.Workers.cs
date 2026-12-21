@@ -239,9 +239,11 @@ public sealed partial class DomEventLoop
             _busy = false;
         }
 
-        lock (owner._childLoops)
+        // The workers of this worker may still clean up on their own threads (e.g. release their locks): the owner reaches
+        // them through this event loop until the last one ends
+        if (!HasChildLoops)
         {
-            owner._childLoops.Remove(this);
+            DetachFromOwner(owner);
         }
 
         if (wasBusy)
@@ -250,18 +252,48 @@ public sealed partial class DomEventLoop
         }
     }
 
+    /// <summary>Removes the event loop from its owner, and the owner from its own one when it is disposed and was only kept for its workers.</summary>
+    private void DetachFromOwner(DomEventLoop owner)
+    {
+        bool isOwnerEnded;
+        lock (owner._childLoops)
+        {
+            owner._childLoops.Remove(this);
+            isOwnerEnded = owner.IsDisposed && owner._childLoops.Count == 0;
+        }
+
+        if (isOwnerEnded && owner.Owner is { } grandparent)
+        {
+            owner.DetachFromOwner(grandparent);
+        }
+    }
+
+    /// <summary>
+    /// Terminates the workers of the event loop. The ones of a worker are kept until their threads have cleaned up: a host
+    /// that advances a fake clock waits for them (see <see cref="HasRunningWorkers"/>).
+    /// </summary>
     private void DisposeChildLoops()
     {
         DomEventLoop[] children;
         lock (_childLoops)
         {
             children = [.. _childLoops];
-            _childLoops.Clear();
+            if (Owner is null)
+            {
+                _childLoops.Clear();
+            }
         }
 
         foreach (var child in children)
         {
             child.OnOwnerDisposed?.Invoke();
+        }
+
+        lock (_childLoops)
+        {
+            // An event loop whose thread has not started has nothing to clean up, and may never be disposed. An ended one is
+            // kept for its own workers (see ReleaseOwner).
+            _childLoops.RemoveAll(static child => child.IsDisposed ? !child.HasChildLoops : Volatile.Read(ref child._threadStarted) == 0);
         }
     }
 

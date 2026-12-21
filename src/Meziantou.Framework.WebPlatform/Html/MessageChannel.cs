@@ -527,6 +527,20 @@ internal sealed class PortMessage
         try
         {
             data = global.ScriptEngine is { } engine ? engine.StructuredDeserialize(global, Serialized) : StructuredClone.Deserialize(Serialized);
+
+            // The transferred objects that are not referenced by the message are also received (e.g. MessageEvent.ports), and
+            // their errors are deserialization errors too (e.g. an OffscreenCanvas received in another agent cluster)
+            var result = new List<MessagePort>(Transferred.Count);
+            foreach (var transferred in Transferred)
+            {
+                if (transferred.Receive(global) is MessagePort port)
+                {
+                    result.Add(port);
+                }
+            }
+
+            ports = result;
+            return true;
         }
 #pragma warning disable CA1031 // A deserialization error fires a messageerror event
         catch (Exception)
@@ -536,18 +550,5 @@ internal sealed class PortMessage
             ports = [];
             return false;
         }
-
-        // The transferred ports that are not referenced by the message are also received (MessageEvent.ports)
-        var result = new List<MessagePort>(Transferred.Count);
-        foreach (var transferred in Transferred)
-        {
-            if (transferred.Receive(global) is MessagePort port)
-            {
-                result.Add(port);
-            }
-        }
-
-        ports = result;
-        return true;
     }
 }

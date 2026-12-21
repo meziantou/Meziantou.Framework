@@ -459,7 +459,27 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                 continue;
             }
 
-            // Each non-empty contiguous Text node is appended, then removed; the empty ones are only removed
+            // Each non-empty contiguous Text node is appended, then removed; the empty ones are only removed. Without mutation
+            // observers, the intermediate data cannot be observed: the data of all of them is appended at once (the live ranges
+            // are not changed by the appended data, which is after their offsets in the node)
+            var appendEach = NodeDocument.HasMutationObservers;
+            if (!appendEach)
+            {
+                StringBuilder? data = null;
+                for (var sibling = node._nextSibling; sibling is Text siblingText and not CDataSection; sibling = sibling._nextSibling)
+                {
+                    if (siblingText.Length > 0)
+                    {
+                        (data ??= new StringBuilder()).Append(siblingText.Data);
+                    }
+                }
+
+                if (data is not null)
+                {
+                    node.ReplaceData(length, 0, data.ToString());
+                }
+            }
+
             while (node._nextSibling is Text currentNode and not CDataSection)
             {
                 var currentLength = currentNode.Length;
@@ -469,7 +489,10 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                     continue;
                 }
 
-                node.ReplaceData(length, 0, currentNode.Data);
+                if (appendEach)
+                {
+                    node.ReplaceData(length, 0, currentNode.Data);
+                }
 
                 var document = NodeDocument;
                 if (document.HasLiveRanges)

@@ -572,11 +572,6 @@ internal static class EventDispatcher
         }
 
         @event.DispatchFlag = true;
-        if (@event is UIEvent { PseudoTargetValue: { } pseudoTarget } pseudoTargetEvent)
-        {
-            pseudoTargetEvent.PseudoTargetRoot = pseudoTarget.Element.GetRoot();
-        }
-
         @event.Path = RentEventPath();
 
         // The legacy target override flag is only used for events fired at a Window: the target is its associated Document
@@ -703,6 +698,23 @@ internal static class EventDispatcher
                 activationTarget.LegacyPreActivationBehavior();
             }
 
+            // The pseudo-element is visible to the targets of the path its originating element is not retargeted against, in the
+            // tree of the start of the dispatch: a listener that moves or removes the element does not change them
+            if (@event is UIEvent { PseudoTargetValue: { } pseudoTarget } pseudoTargetEvent)
+            {
+                var origin = pseudoTarget.Element;
+                var visibleTargets = new HashSet<EventTarget>(ReferenceEqualityComparer.Instance);
+                foreach (var item in @event.Path)
+                {
+                    if (ReferenceEquals(Retarget(origin, item.InvocationTarget), origin))
+                    {
+                        visibleTargets.Add(item.InvocationTarget);
+                    }
+                }
+
+                pseudoTargetEvent.PseudoTargetVisibleTargets = visibleTargets;
+            }
+
             for (var i = @event.Path.Count - 1; i >= 0; i--)
             {
                 var item = @event.Path[i];
@@ -743,7 +755,7 @@ internal static class EventDispatcher
         {
             // The pseudo-element is the one of the interaction: it is not the target of the event when it is dispatched again
             uiEvent.PseudoTargetValue = null;
-            uiEvent.PseudoTargetRoot = null;
+            uiEvent.PseudoTargetVisibleTargets = null;
         }
 
         @event.StopPropagationFlag = false;

@@ -292,6 +292,9 @@ public sealed class BorderShapeTests : IDisposable
     [InlineData("inset(60px)", true)]
     [InlineData("circle(0%) inset(0)", true)]
     [InlineData("inset(0) circle(0%)", false)]
+    [InlineData("polygon(0 0, 50% 50%, 100% 100%)", true)] // A diagonal line
+    [InlineData("polygon(0 0, 100% 0, 100% 0)", true)]
+    [InlineData("polygon(0 0, 100% 100%, 100% 0, 0 100%)", false)] // The areas of the two triangles have opposite signs
     public void Geometry_CollapsedOuterShapeClipsTheBackground(string shape, bool expected)
     {
         var geometry = GetGeometry("width: 100px; height: 100px; border: 10px solid; border-shape: " + shape);

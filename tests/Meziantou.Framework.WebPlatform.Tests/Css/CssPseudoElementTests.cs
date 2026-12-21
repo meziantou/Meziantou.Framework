@@ -159,8 +159,10 @@ public sealed class CssPseudoElementTests : IDisposable
         Assert.Null(clickPseudoTarget);
     }
 
-    [Fact]
-    public void PseudoTarget_IsHiddenOutsideOfTheShadowTreeOfItsElement()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PseudoTarget_IsHiddenOutsideOfTheShadowTreeOfItsElement(bool move)
     {
         var document = Load("<div id=host></div>");
         var host = document.GetElementById("host")!;
@@ -174,8 +176,19 @@ public sealed class CssPseudoElementTests : IDisposable
             target.AddEventListener("test", e => events.Add((target, ((UIEvent)e).PseudoTarget)));
         }
 
-        // The tree is the one of the start of the dispatch, also when a listener removes the element
-        origin.AddEventListener("test", _ => origin.Remove());
+        // The tree is the one of the start of the dispatch, also when a listener removes the element or moves it out of the
+        // shadow tree
+        origin.AddEventListener("test", _ =>
+        {
+            if (move)
+            {
+                document.Body!.AppendChild(origin);
+            }
+            else
+            {
+                origin.Remove();
+            }
+        });
         var uiEvent = new UIEvent("test", new UIEventInit { PseudoTarget = after, Bubbles = true, Composed = true });
         origin.DispatchEvent(uiEvent);
         Assert.Equal([(origin, after), (root, after), (host, null), (document, null)], events);

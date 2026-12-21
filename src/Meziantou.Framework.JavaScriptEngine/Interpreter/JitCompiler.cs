@@ -111,11 +111,14 @@ internal sealed class JitCompiler
     private LocalBuilder[]? _slots;
     private ulong[]? _shadowRegisters;
     private ulong[]? _shadowStack;
+
+    // Whether the values are in separate locals without a buffer (see IsLeaf)
+    private bool _isLeaf;
     private LocalBuilder _synced = null!;
     private ILLabel _return;
 
     /// <summary>Gets whether the registers and the operand stack are in locals of the compiled method (a buffer, or separate locals and their copy in the buffer).</summary>
-    private bool HasLocalValues => _buffer is not null;
+    private bool HasLocalValues => _buffer is not null || _slots is not null;
 
     private JitCompiler(JitCodeKey key)
     {
@@ -255,6 +258,11 @@ internal sealed class JitCompiler
         if (!hasLoopWithoutCall)
         {
             _bufferType = null;
+            if (IsLeaf())
+            {
+                _isLeaf = true;
+                AnalyzeDirtyValues();
+            }
         }
 
         if (_bufferType is not null)
@@ -264,6 +272,41 @@ internal sealed class JitCompiler
             {
                 AnalyzeShadowValues();
             }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether the function runs in the compiled code from its start to its return, without a loop: no call that pushes
+    /// a frame, no handler, no instruction of the interpreter. The values are then in separate locals without a buffer: no
+    /// code reads the frame of a function that throws and has no handler, except its position.
+    /// </summary>
+    private bool IsLeaf()
+    {
+        if (_key.Handlers.Length != 0 || _key.RegisterCount + _key.MaxStack > MaxSlotLocals)
+            return false;
+
+        for (var pc = 0; pc < _code.Length; pc++)
+        {
+            if (_depths[pc] < 0)
+                continue;
+
+            var op = (OpCode)_code[pc];
+            var operand1 = pc + 1 < _code.Length ? _code[pc + 1] : 0;
+            if (pc != 0 && _isEntryPoint[pc])
+                return false;
+
+            var isSupported = IsPure(op, pc, operand1) || IsInlineInstruction(op) || op switch
+            {
+                OpCode.Return or OpCode.LoadThis or OpCode.DefineField or OpCode.LoadArgumentsElement
+                    or OpCode.RequireObjectCoercible or OpCode.RequireObjectCoercibleBase
+                    or OpCode.PushScope or OpCode.CopyScope => true,
+                OpCode.GetPrivate or OpCode.SetPrivate => operand1 >= 0,
+                _ => false,
+            };
+            if (!isSupported)
+                return false;
         }
 
         return true;
@@ -587,14 +630,14 @@ internal sealed class JitCompiler
             _buffer = il.DeclareLocal(_bufferType);
             if (_shadowRegisters is not null)
             {
-                _slots = new LocalBuilder[_key.RegisterCount + _key.MaxStack];
-                for (var i = 0; i < _slots.Length; i++)
-                {
-                    _slots[i] = il.DeclareLocal(typeof(JsValue));
-                }
+                DeclareSlots();
             }
 
             il.BeginExceptionBlock();
+        }
+        else if (_isLeaf)
+        {
+            DeclareSlots();
         }
         else
         {
@@ -653,6 +696,15 @@ internal sealed class JitCompiler
         il.Emit(EmitOpCodes.Leave, _return);
     }
 
+    private void DeclareSlots()
+    {
+        _slots = new LocalBuilder[_key.RegisterCount + _key.MaxStack];
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            _slots[i] = _il.DeclareLocal(typeof(JsValue));
+        }
+    }
+
     /// <summary>The exception filter of the buffer (it copies the values to the frame and does not catch the exception), then the return.</summary>
     private void EmitEpilogue()
     {
@@ -683,6 +735,12 @@ internal sealed class JitCompiler
     {
         if (!HasLocalValues || _key.RegisterCount == 0)
             return;
+
+        if (_isLeaf)
+        {
+            // The only entry point is the start of the function: the registers of a frame are undefined, as the locals
+            return;
+        }
 
         if (_key.RegisterCount <= InlineCopyLimit)
         {
@@ -724,7 +782,7 @@ internal sealed class JitCompiler
     /// <summary>Copies the locals that may differ from the buffer before the instruction at <paramref name="pc"/> to the buffer, which the exception filter copies to the frame.</summary>
     private void EmitSyncShadow(int pc, OpCode op, int operand1, int depth)
     {
-        if (_slots is null)
+        if (_slots is null || _isLeaf)
             return;
 
         var (registers, stack) = GetShadowSync(pc, op, operand1, depth);

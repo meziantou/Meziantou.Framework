@@ -180,20 +180,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/counter-style-at-rule/name-case-folding.html": {
-    "total": 32,
-    "failures": {
-      "@counter-style 'fallback: DECIMAL' is valid": "FAIL",
-      "@counter-style 'fallback: Lower-Roman' is valid": "FAIL",
-      "@counter-style 'system: extends Decimal' is valid": "FAIL",
-      "@counter-style 'system: extends Disc' is valid": "FAIL",
-      "@counter-style 'system: extends UPPER-ROMAN' is valid": "FAIL",
-      "@counter-style ETHIOPIC-NUMERIC has name ethiopic-numeric": "FAIL",
-      "@counter-style Hebrew has name hebrew": "FAIL",
-      "@counter-style Lower-Alpha has name lower-alpha": "FAIL",
-      "@counter-style NKO-Ordinal has name nko-ordinal": "FAIL",
-      "@counter-style Simp-Chinese has name simp-chinese": "FAIL",
-      "@counter-style UPPER-ROMAN has name upper-roman": "FAIL"
-    }
+    "total": 32
   },
   "css/css-counter-styles/counter-style-at-rule/name-case-sensitivity.html": {
     "reftest": "PASS"
@@ -313,14 +300,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/cssom/cssom-name-setter-case.html": {
-    "total": 17,
-    "failures": {
-      "Setting name to predefined name 'Hebrew' lowercases it": "FAIL",
-      "Setting name to predefined name 'JAPANESE-FORMAL' lowercases it": "FAIL",
-      "Setting name to predefined name 'Lower-Greek' lowercases it": "FAIL",
-      "Setting name to predefined name 'Nko-Ordinal' lowercases it": "FAIL",
-      "Setting name to predefined name 'UPPER-ROMAN' lowercases it": "FAIL"
-    }
+    "total": 17
   },
   "css/css-counter-styles/cssom/cssom-name-setter-getter.html": {
     "total": 4
@@ -524,7 +504,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/japanese/counter-japanese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/kannada/css3-counter-styles-128.html": {
     "reftest": "PASS"
@@ -587,7 +567,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/korean-hangul/counter-korean-hangul.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/korean-hanja-formal/counter-korean-hanja-formal-extended-range.optional.html": {
     "reftest": "PASS"
@@ -638,7 +618,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/korean-hanja/counter-korean-hanja.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/lao/css3-counter-styles-131.html": {
     "reftest": "PASS"
@@ -728,7 +708,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/nko-ordinal/counter-nko-ordinal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/oriya/css3-counter-styles-143.html": {
     "reftest": "PASS"
@@ -749,451 +729,409 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/predefined-counter-style-names-parsing.html": {
-    "total": 210,
-    "failures": {
-      "Property list-style-type value 'Disclosure-Open'": "FAIL",
-      "Property list-style-type value 'UPPER-ROMAN'": "FAIL",
-      "Property list-style-type value 'cjk-ideographic'": "FAIL",
-      "Property list-style-type value 'japanese-informal'": "FAIL",
-      "Property list-style-type value 'korean-hangul-formal'": "FAIL",
-      "Property list-style-type value 'korean-hanja-informal'": "FAIL",
-      "Property list-style-type value 'simp-chinese-informal'": "FAIL",
-      "Property list-style-type value 'trad-chinese-informal'": "FAIL",
-      "e.style['content'] = \"counter(a, UPPER-ROMAN)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, cjk-ideographic)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, japanese-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, korean-hangul-formal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, korean-hanja-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, simp-chinese-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counter(a, trad-chinese-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", Hebrew)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", cjk-ideographic)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", japanese-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", korean-hangul-formal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", korean-hanja-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", simp-chinese-informal)\" should set the property value": "FAIL",
-      "e.style['content'] = \"counters(a, \\\".\\\", trad-chinese-informal)\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"cjk-ideographic inside\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"japanese-informal inside\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"korean-hangul-formal inside\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"korean-hanja-informal inside\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"simp-chinese-informal inside\" should set the property value": "FAIL",
-      "e.style['list-style'] = \"trad-chinese-informal inside\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"CJK-Ideographic\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"Japanese\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"Japanese-Informal\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"Lower-Greek\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"NKO-ORDINAL\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"UPPER-ROMAN\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"cjk-ideographic\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"japanese-informal\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"korean-hangul-formal\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"korean-hanja-informal\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"simp-chinese-informal\" should set the property value": "FAIL",
-      "e.style['list-style-type'] = \"trad-chinese-informal\" should set the property value": "FAIL"
-    }
+    "total": 210
   },
   "css/css-counter-styles/ready-made/counter-adlam.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-afar.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-agaw.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ancient-tamil.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-arabic-abjad.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ari.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-balinese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-bamum.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-bangla.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-binary.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-blin.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-bodo.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-ideograph.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-katakana.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-korean-consonant.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-korean-syllable.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-lower-latin.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-circled-upper-latin.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-cjk-stem-branch.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-cjk-tally-mark.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-dizi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-dogri.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-dotted-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-double-circled-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ethiopic-halehame-am.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ethiopic-halehame-ti-er.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ethiopic-halehame-ti-et.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ethiopic-halehame.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-filled-circled-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-fullwidth-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-fullwidth-lower-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-fullwidth-lower-roman.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-fullwidth-upper-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-fullwidth-upper-roman.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-gedeo.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-greek-lower-ancient.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-greek-lower-modern.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-greek-upper-ancient.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-greek-upper-modern.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-gujarati-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-gumuz.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-hadiyya.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-hangul-consonant.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-hangul.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-hanifi-rohingya.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-harari.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-hindi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-javanese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kaffa.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kannada-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kashmiri.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kayah-li.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kebena.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kembata.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-khmer-consonant.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-konkani.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-konso.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-korean-consonant.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-korean-syllable.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-kunama.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lanna-hora.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lanna-tham.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lepcha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-limbu.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-alpha-symbolic.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-belorussian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-bulgarian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-hexadecimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-macedonian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-oromo-qubee.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-russian-full.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-russian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-serbian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-ukrainian-full.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-lower-ukrainian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-maghrebi-abjad.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-maithili.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-malayalam-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-manipuri.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-marathi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-meen.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-meetei.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-mro.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-nag-mundari.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-new-base-60.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-newa.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-nko-cardinal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-octal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-odia.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-ol-chiki.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-oromo.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-parenthesized-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-parenthesized-hangul-consonant.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-parenthesized-hangul-syllable.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-parenthesized-ideograph.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-parenthesized-lower-latin.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-persian-abjad.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-persian-alphabetic.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-punjabi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-saho.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-sanskrit.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-santali.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-shan.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-sidama.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-silti.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-simple-lower-roman.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-simple-upper-roman.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-sindhi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-sundanese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-super-decimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-tai-lue.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-tally-mark.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-telugu-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-thai-alpha.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-tigre.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-alpha-symbolic.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-belorussian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-bulgarian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-hexadecimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-macedonian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-oromo-qubee.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-russian-full.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-russian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-serbian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-ukrainian-full.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-upper-ukrainian.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-urdu-abjad.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-urdu-alphabetic.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-urdu.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-warang-citi.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-wolaita.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-yemsa.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/ready-made/counter-zhuyin.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html": {
     "reftest": "PASS"
@@ -1238,7 +1176,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/simp-chinese/counter-simp-chinese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/symbols-function/dynamic.html": {
     "reftest": "PASS"
@@ -1349,7 +1287,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/trad-chinese/counter-trad-chinese.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/upper-alpha/counter-upper-alpha.html": {
     "reftest": "PASS"

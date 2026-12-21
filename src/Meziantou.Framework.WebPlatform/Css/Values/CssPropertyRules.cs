@@ -151,6 +151,7 @@ internal static partial class CssPropertyRules
         {
             ["display"] = CanonicalizeDisplay,
             ["paint-order"] = CanonicalizePaintOrder,
+            ["list-style-type"] = CanonicalizeListStyleType,
             ["view-transition-name"] = CanonicalizeViewTransitionName,
             ["filter"] = CanonicalizeFilter,
             ["text-emphasis-position"] = significant => CanonicalizeTextEmphasisPosition(InfraAscii.ToAsciiLowercase(Serialize(significant, separator: " "))),

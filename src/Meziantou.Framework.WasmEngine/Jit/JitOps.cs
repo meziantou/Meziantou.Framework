@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.WasmEngine;
 
@@ -256,6 +257,119 @@ internal static unsafe class JitOps
         var count = memory.Is64 ? (ulong)countValue : (uint)countValue;
         var pointer = memory.GetRange(destination, count);
         new Span<byte>(pointer, (int)count).Fill((byte)value);
+    }
+
+    /// <summary>
+    /// <c>memory.copy</c> in a memory that is not shared and has 32-bit addresses, whose address and size are in the locals of
+    /// the compiled code. Most copies are small: the bytes are all read before the first write, so the ranges may overlap.
+    /// </summary>
+    public static void CopyInMemory(nint memory, ulong length, int destinationValue, int sourceValue, int countValue) => CopyInMemoryInline(memory, length, destinationValue, sourceValue, countValue);
+
+    /// <summary><see cref="CopyInMemory"/>, for a constant number of bytes: the JIT keeps the code of this number only.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void CopyInMemoryInline(nint memory, ulong length, int destinationValue, int sourceValue, int countValue)
+    {
+        var count = (ulong)(uint)countValue;
+        if ((uint)sourceValue + count > length || (uint)destinationValue + count > length)
+            throw Traps.OutOfBoundsMemory();
+
+        var source = (byte*)memory + (uint)sourceValue;
+        var destination = (byte*)memory + (uint)destinationValue;
+        if (count > 64)
+        {
+            Buffer.MemoryCopy(source, destination, count, count);
+        }
+        else if (count > 32)
+        {
+            var value0 = Vector128.Load(source);
+            var value1 = Vector128.Load(source + 16);
+            var value2 = Vector128.Load(source + count - 32);
+            var value3 = Vector128.Load(source + count - 16);
+            value0.Store(destination);
+            value1.Store(destination + 16);
+            value2.Store(destination + count - 32);
+            value3.Store(destination + count - 16);
+        }
+        else if (count >= 16)
+        {
+            var start = Vector128.Load(source);
+            var end = Vector128.Load(source + count - 16);
+            start.Store(destination);
+            end.Store(destination + count - 16);
+        }
+        else if (count >= 8)
+        {
+            var start = Unsafe.ReadUnaligned<ulong>(source);
+            var end = Unsafe.ReadUnaligned<ulong>(source + count - 8);
+            Unsafe.WriteUnaligned(destination, start);
+            Unsafe.WriteUnaligned(destination + count - 8, end);
+        }
+        else if (count >= 4)
+        {
+            var start = Unsafe.ReadUnaligned<uint>(source);
+            var end = Unsafe.ReadUnaligned<uint>(source + count - 4);
+            Unsafe.WriteUnaligned(destination, start);
+            Unsafe.WriteUnaligned(destination + count - 4, end);
+        }
+        else if (count > 0)
+        {
+            var start = source[0];
+            var middle = source[count >> 1];
+            var end = source[count - 1];
+            destination[0] = start;
+            destination[count >> 1] = middle;
+            destination[count - 1] = end;
+        }
+    }
+
+    /// <summary><c>memory.fill</c> in a memory that is not shared and has 32-bit addresses (see <see cref="CopyInMemory"/>).</summary>
+    public static void FillInMemory(nint memory, ulong length, int destinationValue, int value, int countValue) => FillInMemoryInline(memory, length, destinationValue, value, countValue);
+
+    /// <summary><see cref="FillInMemory"/>, for a constant number of bytes: the JIT keeps the code of this number only.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void FillInMemoryInline(nint memory, ulong length, int destinationValue, int value, int countValue)
+    {
+        var count = (ulong)(uint)countValue;
+        if ((uint)destinationValue + count > length)
+            throw Traps.OutOfBoundsMemory();
+
+        var destination = (byte*)memory + (uint)destinationValue;
+        if (count > 64)
+        {
+            Unsafe.InitBlockUnaligned(destination, (byte)value, (uint)count);
+        }
+        else if (count >= 16)
+        {
+            var bytes = Vector128.Create((byte)value);
+            bytes.Store(destination);
+            if (count > 32)
+            {
+                bytes.Store(destination + 16);
+                bytes.Store(destination + count - 32);
+            }
+
+            bytes.Store(destination + count - 16);
+        }
+        else if (count >= 4)
+        {
+            var bytes = (byte)value * 0x0101_0101_0101_0101UL;
+            if (count >= 8)
+            {
+                Unsafe.WriteUnaligned(destination, bytes);
+                Unsafe.WriteUnaligned(destination + count - 8, bytes);
+            }
+            else
+            {
+                Unsafe.WriteUnaligned(destination, (uint)bytes);
+                Unsafe.WriteUnaligned(destination + count - 4, (uint)bytes);
+            }
+        }
+        else if (count > 0)
+        {
+            destination[0] = (byte)value;
+            destination[count >> 1] = (byte)value;
+            destination[count - 1] = (byte)value;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -2472,6 +2472,97 @@ public sealed class WasmRuntimeTests
         Assert.Equal(1001, checks);
     }
 
+    /// <summary>The compiled code copies and fills the small ranges without the machine: the sizes that are constants and the other ones, and the ranges that overlap.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void MemoryCopyAndFill_OfAllSizes(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var constants = new StringBuilder();
+        for (var size = 0; size <= 70; size++)
+        {
+            constants.Append(CultureInfo.InvariantCulture, $"""
+                (func (export "copy{size}") (param i32 i32) (memory.copy (local.get 0) (local.get 1) (i32.const {size})))
+                (func (export "fill{size}") (param i32 i32) (memory.fill (local.get 0) (local.get 1) (i32.const {size})))
+                """);
+        }
+
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm($"""
+            (module
+              (memory (export "memory") 1)
+              (func (export "copy") (param i32 i32 i32) (memory.copy (local.get 0) (local.get 1) (local.get 2)))
+              (func (export "fill") (param i32 i32 i32) (memory.fill (local.get 0) (local.get 1) (local.get 2)))
+              {constants})
+            """)));
+        var memory = instance.GetMemory("memory")!;
+        var expected = new byte[65536];
+        for (var size = 0; size <= 140; size++)
+        {
+            foreach (var (destination, source) in new[] { (300, 100), (100, 101), (101, 100), (100, 107), (107, 100), (100, 116), (116, 100), (100, 133), (133, 100), (100, 100), (65536 - size, 100), (100, 65536 - size) })
+            {
+                Check("copy", destination, source, size);
+            }
+
+            Check("fill", 200, 0x1AB, size);
+            Check("fill", 65536 - size, 0, size);
+            foreach (var name in new[] { "copy", "fill" })
+            {
+                Assert.Throws<WasmTrapException>(() => Call(name, 65537 - size, 1, size));
+                Assert.Throws<WasmTrapException>(() => Call(name, -1, 1, size));
+            }
+
+            Assert.Throws<WasmTrapException>(() => Call("copy", 1, 65537 - size, size));
+            Assert.Throws<WasmTrapException>(() => Call("copy", 1, -1, size));
+            Assert.Equal(expected, memory.GetSpan().ToArray());
+        }
+
+        Assert.Throws<WasmTrapException>(() => Call("copy", 0, 0, -1));
+        Assert.Throws<WasmTrapException>(() => Call("fill", 0, 0, -1));
+
+        void Check(string name, int destination, int value, int size)
+        {
+            foreach (var isConstant in new[] { false, true })
+            {
+                if (isConstant && size > 70)
+                    continue;
+
+                for (var i = 0; i < 512; i++)
+                {
+                    expected[i] = (byte)(i * 7);
+                    expected[^(i + 1)] = (byte)(i * 11);
+                }
+
+                expected.CopyTo(memory.GetSpan());
+                if (name == "copy")
+                {
+                    expected.AsSpan(value, size).CopyTo(expected.AsSpan(destination));
+                    Call(name, destination, value, size, isConstant);
+                }
+                else
+                {
+                    expected.AsSpan(destination, size).Fill((byte)value);
+                    Call(name, destination, value, size, isConstant);
+                }
+
+                Assert.True(expected.AsSpan().SequenceEqual(memory.GetSpan()), $"{name}({destination}, {value}, {size}), constant: {isConstant}");
+            }
+        }
+
+        void Call(string name, int destination, int value, int size, bool isConstant = false)
+        {
+            if (isConstant)
+            {
+                instance.GetFunction(name + size.ToString(CultureInfo.InvariantCulture))!.Call(WasmValue.FromI32(destination), WasmValue.FromI32(value));
+            }
+            else
+            {
+                instance.GetFunction(name)!.Call(WasmValue.FromI32(destination), WasmValue.FromI32(value), WasmValue.FromI32(size));
+            }
+        }
+    }
+
     /// <summary>The compiled functions pass the references, the vectors and several results to each other without the stack of the machine.</summary>
     [Theory]
     [InlineData(-1)]

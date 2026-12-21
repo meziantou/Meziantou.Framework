@@ -703,7 +703,7 @@ internal sealed partial class IlCompiler
                     GetMemory(ins.I1);
                 }
 
-                if ((InlineAccesses.ContainsKey(ins.Op) || IsVectorAccess(ins.Op)) && _module.Memories[ins.I0] is { Is64: false, Shared: false } && !_inlineMemories.ContainsKey(ins.I0))
+                if ((InlineAccesses.ContainsKey(ins.Op) || IsVectorAccess(ins.Op) || ins.Op == Op.MemoryFill || (ins.Op == Op.MemoryCopy && ins.I0 == ins.I1)) && _module.Memories[ins.I0] is { Is64: false, Shared: false } && !_inlineMemories.ContainsKey(ins.I0))
                 {
                     _inlineMemories.Add(ins.I0, (_il.DeclareLocal(typeof(nint)), _il.DeclareLocal(typeof(ulong))));
                 }
@@ -956,6 +956,28 @@ internal sealed partial class IlCompiler
         Store(h - 1, kind);
     }
 
+    /// <summary>The maximum number of bytes that a <c>memory.copy</c> or a <c>memory.fill</c> of a constant size writes without a call.</summary>
+    private const int MaxInlineBulkSize = 64;
+
+    /// <summary>A <c>memory.copy</c> or a <c>memory.fill</c> in a memory whose accesses are inline.</summary>
+    private void EmitInlineBulkAccess(ushort op, int h, (LocalBuilder Base, LocalBuilder Length) memory)
+    {
+        var isInline = _operands[h - 1] is { Location: ValueLocation.Constant, Constant: >= 0 and <= MaxInlineBulkSize };
+        _il.Emit(OpCodes.Ldloc, memory.Base);
+        _il.Emit(OpCodes.Ldloc, memory.Length);
+        Load(h - 3, ValueKind.I32);
+        Load(h - 2, ValueKind.I32);
+        Load(h - 1, ValueKind.I32);
+        _il.Emit(OpCodes.Call, GetJitOp((op, isInline) switch
+        {
+            (Op.MemoryCopy, true) => nameof(JitOps.CopyInMemoryInline),
+            (Op.MemoryCopy, false) => nameof(JitOps.CopyInMemory),
+            (_, true) => nameof(JitOps.FillInMemoryInline),
+            _ => nameof(JitOps.FillInMemory),
+        }));
+        SetBits(h - 3, h);
+    }
+
     // The end of the function that throws the trap of the accesses out of the bounds of the memories: one for all the
     // accesses, because the JIT of .NET does not optimize the methods that have too many blocks
     private Label? _outOfBoundsLabel;
@@ -1086,6 +1108,15 @@ internal sealed partial class IlCompiler
         {
             EmitInlineAccess(in ins, h, inlineMemory, access);
             return true;
+        }
+
+        if (op == Op.MemoryFill || (op == Op.MemoryCopy && ins.I0 == ins.I1))
+        {
+            if (_inlineMemories.TryGetValue(ins.I0, out inlineMemory))
+            {
+                EmitInlineBulkAccess(op, h, inlineMemory);
+                return true;
+            }
         }
 
         // The other instructions read and write the bits of their operands

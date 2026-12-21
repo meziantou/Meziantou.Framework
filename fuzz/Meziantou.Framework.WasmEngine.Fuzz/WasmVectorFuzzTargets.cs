@@ -65,6 +65,11 @@ public static class WasmVectorFuzzTargets
             yield return ("operands-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [1, 2, 0xC0, 0x7F, 0x90, 0xBF, 0xF0, 0x41, 0x20, 0xC0, 1, 2, 3, 4, 14, 23, .. Enumerable.Range(0, 40).Select(index => (byte)((index * ((2 * i) + 1)) + i))]);
         }
 
+        for (var i = 0; i < 8; i++)
+        {
+            yield return ("bulk-memory-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [1, 2, 0xC0, 0x7F, 0x90, 0xBF, 0xF0, 0x41, 0x20, 0xC0, 1, 2, 3, 4, 0, 0x0B, 0, 0, 0, 15, (byte)i, 0, 1, (byte)(i * 9), 1, 15, (byte)(i + 1), 1, 0, (byte)(i * 5)]);
+        }
+
         for (var kind = 1; kind < 14; kind++)
         {
             yield return ("mixed-" + kind.ToString(System.Globalization.CultureInfo.InvariantCulture), [0, 0, 0xC0, 0x7F, 1, 0, 0xA0, 0x7F, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x80, (byte)kind, 0, 1, 1, 0, 0xE4, 0, 1, 2, (byte)kind, 1, 0, 0]);
@@ -136,7 +141,7 @@ public static class WasmVectorFuzzTargets
     private static void AppendStep(List<byte> code, ref ReadOnlySpan<byte> data)
     {
         var kind = FuzzReader.ReadByte(ref data);
-        switch (kind % 15)
+        switch (kind % 16)
         {
             default:
                 AppendVectorInstruction(code, FuzzReader.ReadByte(ref data) | ((FuzzReader.ReadByte(ref data) & 1) << 8), ref data);
@@ -327,6 +332,32 @@ public static class WasmVectorFuzzTargets
             case 14: // instructions that use the values of the stack in any order
                 AppendStackInstructions(code, ref data);
                 break;
+
+            case 15: // memory.copy and memory.fill: the ranges are at the start of the memory, so that they overlap
+            {
+                var options = FuzzReader.ReadByte(ref data);
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0x41, 0xFF, 0, 0x71]);
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0x41, 0xFF, 0, 0x71]);
+                if ((options & 1) == 0)
+                {
+                    code.Add(0x41);
+                    AppendSigned(code, FuzzReader.ReadByte(ref data));
+                }
+                else
+                {
+                    // Most sizes are small, and the others are out of the bounds
+                    AppendOperand(code, I32, ref data);
+                    if ((options & 0x0C) != 0)
+                    {
+                        code.AddRange([0x41, 0xFF, 1, 0x71]);
+                    }
+                }
+
+                code.AddRange((options & 2) == 0 ? [0xFC, 10, 0, 0] : [0xFC, 11, 0]);
+                break;
+            }
         }
     }
 

@@ -225,6 +225,7 @@ styles builds it again. Which cached styles are discarded depends on the change:
   element for an argument that requires none or has a sibling combinator, no text), and its siblings when a declaration
   uses `sibling-index()` or `sibling-count()`; the descendants of the outermost element with [auto
   directionality](https://html.spec.whatwg.org/multipage/dom.html#auto-directionality) are affected by the text changes.
+  A change of the target element (`:target`), which is compared at each update, affects all the elements.
   The cascade of each affected element runs again: when its cascaded values are the same (and nothing else its style
   depends on changed: an animation, a visited link, `attr()` after an attribute change), the style is kept and only the
   styles of its pseudo-elements are discarded; otherwise the styles of the element, of its pseudo-elements and of its

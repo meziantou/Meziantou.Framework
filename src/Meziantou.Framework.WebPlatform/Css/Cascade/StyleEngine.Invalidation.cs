@@ -152,7 +152,7 @@ internal sealed partial class StyleEngine
     /// Invalidates the styles of the elements affected by the changes, or returns false when all the styles must be invalidated.
     /// Called by <see cref="EnsureUpToDate"/> once the versions are updated.
     /// </summary>
-    private bool TryInvalidateElements(ElementInvalidations invalidations, bool domChanged)
+    private bool TryInvalidateElements(ElementInvalidations invalidations, bool domChanged, bool targetChanged)
     {
         if (!CanInvalidateElements())
             return false;
@@ -182,7 +182,7 @@ internal sealed partial class StyleEngine
             return false;
 
         var work = new InvalidationWork(this);
-        if (!work.Collect(invalidations))
+        if (!work.Collect(invalidations, targetChanged))
             return false;
 
         // (the styles computed by the cascades of the checks are computed with the current versions: a change of a version is
@@ -269,6 +269,9 @@ internal sealed partial class StyleEngine
         InvalidationScope GetScope(StyleInvalidationFeatures features)
             => features.HasScopeDependsOnElements && _document.StyleInvalidations.HasChangeInSubtree(element) ? features.Has : features.GetHasScope(element);
     }
+
+    /// <summary>The target element of the document (<c>:target</c>) at the last update of the styles, or null: it depends on the ids of the elements.</summary>
+    private Element? _targetElement;
 
     /// <summary>Returns whether the cascaded values are the same.</summary>
     private static bool CascadesEqual(Dictionary<string, CascadedValue> x, Dictionary<string, CascadedValue> y, bool lenient = false)
@@ -470,9 +473,12 @@ internal sealed partial class StyleEngine
         private bool _rootChanged;
 
         /// <summary>Collects the elements affected by the changes; returns false when all the styles must be invalidated.</summary>
-        public bool Collect(ElementInvalidations invalidations)
+        public bool Collect(ElementInvalidations invalidations, bool targetChanged)
         {
             _features = engine.GetInvalidationFeatures();
+            if (targetChanged && _features.Any(static features => features.UsesTarget))
+                return false;
+
             var treeStyles = engine.GetTreeStyles(engine._document);
             _areRemovedHasScopesValid = invalidations.RemovedHasScopeRules is null || ReferenceEquals(invalidations.RemovedHasScopeRules, treeStyles.Rules);
             _usesFunctions = treeStyles.FunctionRules.Count > 0;
@@ -543,9 +549,9 @@ internal sealed partial class StyleEngine
                     break;
 
                 case "id":
-                    // The target element (:target) is looked up by id, and the id of the form-associated elements, of the forms
-                    // and of the labeled controls relate them to other elements
-                    if (_features.Any(static features => features.UsesTarget) || IsSensitiveNode(element))
+                    // The id of the form-associated elements, of the forms and of the labeled controls relate them to other
+                    // elements (the target element, which is looked up by id, is compared: see _targetElement)
+                    if (IsSensitiveNode(element))
                         return false;
 
                     if (change.OldValue is { Length: > 0 } oldId)
@@ -704,8 +710,8 @@ internal sealed partial class StyleEngine
                 return true;
 
             _childrenChanged[parent] = elementChanged;
-            // The target element (:target) is looked up by id
-            if (elementChanged && _features.Any(static features => features.UsesTarget))
+            // An element that contains the target element may have been moved
+            if (elementChanged && engine._targetElement is not null && _features.Any(static features => features.UsesTargetWithin))
                 return false;
 
             if (!Apply(GetScope(static features => features.Empty), parent))

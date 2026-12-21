@@ -194,6 +194,9 @@ internal sealed class StyleInvalidationFeatures
     /// <summary>Whether a selector uses <c>:target</c> or <c>:target-within</c> (the target element depends on the ids of the elements).</summary>
     public bool UsesTarget { get; private set; }
 
+    /// <summary>Whether a selector uses <c>:target-within</c> (the ancestors of the target element match it).</summary>
+    public bool UsesTargetWithin { get; private set; }
+
     /// <summary>Whether a declaration uses a tree-counting function (<c>sibling-index()</c>, <c>sibling-count()</c>), whose value depends on the position of the element.</summary>
     public bool UsesTreeCountingFunctions { get; private set; }
 
@@ -429,6 +432,7 @@ internal sealed class StyleInvalidationFeatures
 
             case PseudoClass.Target or PseudoClass.TargetWithin:
                 UsesTarget = true;
+                UsesTargetWithin |= selector.Kind == PseudoClass.TargetWithin;
                 break;
         }
     }

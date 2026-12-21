@@ -486,6 +486,55 @@ public sealed class StyleInvalidationTests : IDisposable
         Assert.Equal(Green, Get(document, "#c", "color"));
     }
 
+    [Theory]
+    [InlineData("#a:target { color: green }", "#a")]
+    [InlineData("p:target .b { color: green }", "#b")]
+    [InlineData("div:has(:target) > .c { color: green }", "#c")]
+    [InlineData("div:target-within { color: green }", "#container")]
+    public void Target_ChangeOfTheTree(string rule, string selector)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/#a", _ => $"<!DOCTYPE html><style>{rule}</style><div id=container><p id=a><span id=b class=b></span></p><i id=c class=c></i></div><section id=other><u></u></section>");
+        _contexts.EventLoop.RunUntilIdle();
+        var element = Find(document, selector);
+        string GetColor() => document.DefaultView!.GetComputedStyle(element).GetPropertyValue("color");
+        Assert.Equal(Green, GetColor());
+
+        // The insertion and the removal of the other elements do not change the target element
+        var engine = document.GetStyleEngine();
+        var fullInvalidations = engine.FullInvalidationCount;
+        Find(document, "#other").InnerHtml = "<b id=z></b>";
+        Assert.Equal(Green, GetColor());
+        if (!rule.Contains("target-within", StringComparison.Ordinal) && !rule.Contains(":has", StringComparison.Ordinal))
+        {
+            Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+        }
+
+        // It changes with the ids of the elements, their insertion and their removal
+        var target = Find(document, "#a");
+        target.Id = "x";
+        Assert.Equal("rgb(0, 0, 0)", GetColor());
+        target.Id = "a";
+        Assert.Equal(Green, GetColor());
+        var clone = document.CreateElement("p");
+        clone.Id = "a";
+        Find(document, "#container").Before(clone);
+        Assert.Equal("rgb(0, 0, 0)", GetColor());
+        clone.Remove();
+        Assert.Equal(Green, GetColor());
+
+        // It is moved with its descendants, in one update
+        Find(document, "#other").Append(target);
+        Assert.Equal(selector is "#a" or "#b" ? Green : "rgb(0, 0, 0)", GetColor());
+        Find(document, "#container").Prepend(target);
+        Assert.Equal(Green, GetColor());
+        target.Remove();
+        if (element.IsConnected)
+        {
+            Assert.Equal("rgb(0, 0, 0)", GetColor());
+        }
+    }
+
     [Fact]
     public void Has_ChangeOfAText()
     {

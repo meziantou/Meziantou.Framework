@@ -1715,7 +1715,10 @@ internal sealed partial class StyleEngine
         _visitedLinks = visitedLinks;
         _visitedLinksVersion = visitedLinksVersion;
         _visitedLinksDocumentUrl = visitedLinksDocumentUrl;
-        if (!globalChange && invalidations is not null && TryInvalidateElements(invalidations, domChanged))
+        var targetElement = Selectors.HtmlElementStates.GetTargetElement(_document);
+        var targetChanged = !ReferenceEquals(targetElement, _targetElement);
+        _targetElement = targetElement;
+        if (!globalChange && invalidations is not null && TryInvalidateElements(invalidations, domChanged, targetChanged))
             return;
 
         FullInvalidationCount++;

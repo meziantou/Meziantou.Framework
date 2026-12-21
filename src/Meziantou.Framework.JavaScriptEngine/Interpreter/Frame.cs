@@ -102,6 +102,47 @@ internal sealed class Frame
         }
     }
 
+    /// <summary>
+    /// Prepares a frame of the leaf functions (<see cref="FramePool.RentLeaf"/>) for another call of the same function: the
+    /// code, the realm, the function and the script are those of its last call.
+    /// </summary>
+    internal void InitializeLeaf(Environment environment, ReadOnlySpan<JsValue> arguments)
+    {
+        // The last call can have left the environment of a block
+        if (!ReferenceEquals(Environment, environment))
+        {
+            Environment = environment;
+        }
+
+        var values = Values;
+        var start = Code.RegisterCount;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            values[start + i] = arguments[i];
+        }
+
+        ArgumentCount = arguments.Length;
+        Sp = start + arguments.Length;
+    }
+
+    /// <summary>
+    /// Clears a frame of the leaf functions, whose call completed in the compiled code (<see cref="FunctionTemplate.LeafJitCode"/>):
+    /// the registers and the operands are locals of this code, so that it only wrote the arguments and the result.
+    /// </summary>
+    internal void ClearLeaf()
+    {
+        var values = Values;
+        var end = Math.Max(Sp, StackBase);
+        for (var i = Code.RegisterCount; i < end; i++)
+        {
+            values[i] = default;
+        }
+
+        This = default;
+        Pc = 0;
+        IsLeafInUse = false;
+    }
+
     /// <summary>Gets the length of <see cref="Values"/> needed by a call.</summary>
     internal static int GetValueCount(FunctionTemplate code, int argumentCount) => code.RegisterCount + argumentCount + code.MaxStack;
 
@@ -158,6 +199,9 @@ internal sealed class Frame
     /// <summary>Gets whether the frame comes from the <see cref="FramePool"/> (it is returned to the pool when the call completes).</summary>
     public bool IsPooled { get; init; }
 
+    /// <summary>Gets or sets whether a call uses the frame, for a frame of the leaf functions (<see cref="FramePool.RentLeaf"/>).</summary>
+    public bool IsLeafInUse { get; set; }
+
     public FrameState State { get; set; }
 
     /// <summary>Gets or sets the generator or the async function that owns the frame.</summary>
@@ -201,6 +245,10 @@ internal sealed class FramePool
     private Frame?[] _free = new Frame?[8];
     private int _freeCount;
 
+    // The frames of the last calls of the leaf functions, by the id of their template
+    private const int LeafFrameCount = 64;
+    private readonly Frame?[] _leafFrames = new Frame?[LeafFrameCount];
+
     public Frame Rent(FunctionTemplate code, JsRealm realm, Environment environment, ReadOnlySpan<JsValue> arguments)
     {
         if (_freeCount == 0)
@@ -238,9 +286,79 @@ internal sealed class FramePool
         }
     }
 
+    /// <summary>
+    /// Gets the frame of a call of a leaf function (<see cref="FunctionTemplate.LeafJitCode"/>), without its this value: the
+    /// frame of the previous call of the same function when it is free, whose fields are already set. The caller gives it
+    /// back with <see cref="ReturnLeaf"/>.
+    /// </summary>
+    public Frame RentLeaf(JsClosure function, ReadOnlySpan<JsValue> arguments)
+    {
+        var frame = _leafFrames[function.Template.Id & (LeafFrameCount - 1)];
+        if (frame is null || !ReferenceEquals(frame.Function, function) || frame.IsLeafInUse || frame.Values.Length < Frame.GetValueCount(frame.Code, arguments.Length))
+            return RentLeafSlow(function, arguments);
+
+        frame.IsLeafInUse = true;
+        frame.InitializeLeaf(function.Environment, arguments);
+        return frame;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Frame RentLeafSlow(JsClosure function, ReadOnlySpan<JsValue> arguments)
+    {
+        var template = function.Template;
+        ref var item = ref _leafFrames[template.Id & (LeafFrameCount - 1)];
+        var frame = item;
+        if (frame is { IsLeafInUse: false } && frame.Values.Length >= Frame.GetValueCount(template, arguments.Length))
+        {
+            // The frame of another function
+            frame.Initialize(template, function.Realm, function.Environment, arguments);
+        }
+        else
+        {
+            frame = Rent(template, function.Realm, function.Environment, arguments);
+            if (item is { IsLeafInUse: true })
+            {
+                // The function calls itself through a built-in (a getter, valueOf...): the frame goes back to the pool
+                frame.SetFunction(function);
+                return frame;
+            }
+
+            item = frame;
+        }
+
+        frame.SetFunction(function);
+        frame.IsLeafInUse = true;
+        return frame;
+    }
+
+    /// <summary>Returns a frame of <see cref="RentLeaf"/>, or a frame of <see cref="Rent"/>.</summary>
+    /// <param name="frame">The frame.</param>
+    /// <param name="completed">Whether the compiled code ran the whole call: the interpreter writes the other values of the frame.</param>
+    public void ReturnLeaf(Frame frame, bool completed)
+    {
+        if (frame.IsLeafInUse)
+        {
+            if (completed)
+            {
+                frame.ClearLeaf();
+                return;
+            }
+
+            frame.IsLeafInUse = false;
+            ref var item = ref _leafFrames[frame.Code.Id & (LeafFrameCount - 1)];
+            if (ReferenceEquals(item, frame))
+            {
+                item = null;
+            }
+        }
+
+        Return(frame);
+    }
+
     /// <summary>Drops the free frames: they keep the code, the realm, the environment and the function of their last call.</summary>
     public void Clear()
     {
+        Array.Clear(_leafFrames);
         Array.Clear(_free);
         _freeCount = 0;
     }

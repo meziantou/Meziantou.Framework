@@ -595,7 +595,7 @@ internal static partial class JsInterpreter
 
         frame.Sp = functionIndex;
         var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
-        function = CallLeafFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), leaf, operandCount: 1);
+        function = CallLeafFromCompiledCode(frame, CreateLeafCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, closure.Realm.Engine), leaf, operandCount: 1);
         return true;
     }
 
@@ -655,6 +655,7 @@ internal static partial class JsInterpreter
         engine.CallDepth++;
         engine.SwitchRealm(frame.Realm);
         engine.PushFrame(frame);
+        var completed = false;
         try
         {
             code(frame, engine);
@@ -662,6 +663,7 @@ internal static partial class JsInterpreter
             if ((OpCode)frame.Code.Code[frame.Pc] == OpCode.Return)
             {
                 result = frame.Values[frame.Sp - 1];
+                completed = true;
             }
             else
             {
@@ -679,8 +681,21 @@ internal static partial class JsInterpreter
             engine.PopFrame();
             engine.SwitchRealm(previousRealm);
             engine.CallDepth--;
-            engine.FramePool.Return(frame);
+            engine.FramePool.ReturnLeaf(frame, completed);
         }
+    }
+
+    /// <summary>Creates the frame of the [[Call]] of a leaf function: as <see cref="CreateCallFrame"/>, without a new.target.</summary>
+    private static Frame CreateLeafCallFrame(JsClosure closure, JsValue thisArgument, ReadOnlySpan<JsValue> arguments, JsEngine engine)
+    {
+        var frame = engine.FramePool.RentLeaf(closure, arguments);
+        var template = frame.Code;
+        if (!template.IsArrow)
+        {
+            frame.This = template.IsStrict ? thisArgument : CoerceThis(closure.Realm, thisArgument);
+        }
+
+        return frame;
     }
 
     /// <summary>function thisValue argumentList -> result, for a call that does not push a frame; false when the interpreter does the call.</summary>

@@ -177,7 +177,7 @@ internal static partial class JsInterpreter
 
         engine.CheckCallDepth();
         if (template.LeafJitCode is { } leaf && engine.IsCompilationEnabled)
-            return CallLeaf(CreateCallFrame(closure, thisArgument, arguments, newTarget), leaf, engine);
+            return CallLeaf(newTarget is null ? CreateLeafCallFrame(closure, thisArgument, arguments, engine) : CreateCallFrame(closure, thisArgument, arguments, newTarget), leaf, engine);
 
         engine.CallDepth++;
         try

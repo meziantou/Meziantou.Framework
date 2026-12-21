@@ -240,6 +240,8 @@ public sealed class WebTransportSessionTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.Zero }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.MaxValue }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.Zero }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, UnusedConnectionTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
     }
 
     [Fact]
@@ -381,16 +383,377 @@ public sealed class WebTransportSessionTests
         Assert.Equal(new WebTransportCloseInfo(0, ""), await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
+    [Fact]
+    public async Task Reject_DoesNotWaitForTheClient()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var relay = new UdpRelay(server.Listener.LocalEndPoint);
+        await using var quic = await server.ConnectQuicAsync(options => options.RemoteEndPoint = relay.EndPoint);
+        for (var i = 0; i < 4; i++)
+        {
+            await LoopbackWebTransport.SendSessionRequestAsync(quic, "/" + i);
+        }
+
+        var requests = new List<WebTransportSessionRequest>();
+        for (var i = 0; i < 4; i++)
+        {
+            requests.Add(await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        // The client does not acknowledge the responses
+        relay.Stop();
+        foreach (var request in requests)
+        {
+            await request.RejectAsync(404).AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        }
+
+        // The other clients are served
+        var (client, session) = await server.ConnectAsync();
+        await client.DisposeAsync();
+        await session.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Reject_ResponseIsSentBeforeTheListenerCloses()
+    {
+        var server = await LoopbackWebTransport.StartAsync();
+        var connectTask = WebTransportSession.ConnectAsync(server.GetUri("/"), server.CreateClientOptions()).AsTask();
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await request.RejectAsync(403);
+        await server.DisposeAsync();
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(() => connectTask.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(403, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task Session_WaitsForTheClientAreBounded()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var relay = new UdpRelay(server.Listener.LocalEndPoint);
+        await using var quic = await server.ConnectQuicAsync(options => options.RemoteEndPoint = relay.EndPoint);
+        var requests = new Dictionary<string, WebTransportSessionRequest>(StringComparer.Ordinal);
+        foreach (var path in new[] { "/data", "/accept", "/reject", "/close" })
+        {
+            await LoopbackWebTransport.SendSessionRequestAsync(quic, path);
+            requests.Add(path, await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        var dataSession = await requests["/data"].AcceptAsync();
+        var closeSession = await requests["/close"].AcceptAsync();
+
+        // The client does not acknowledge anything anymore: the data fills the send buffer of the connection, so the next
+        // writes do not complete
+        await using var stream = await dataSession.OpenUnidirectionalStreamAsync();
+        relay.Stop();
+        await stream.WriteAsync(new byte[4 * 1024 * 1024]).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await requests["/accept"].AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        await requests["/reject"].RejectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+
+        // The time to close the session includes the time to wait for the previous write, of DrainAsync. It is 5 seconds, less
+        // than the time after which MsQuic drops the connection (16 seconds).
+        var drainTask = dataSession.DrainAsync().AsTask();
+        var drainBeforeCloseTask = closeSession.DrainAsync().AsTask();
+        var closeTask = closeSession.CloseAsync().AsTask();
+        await Assert.ThrowsAsync<WebTransportException>(() => drainBeforeCloseTask.WaitAsync(TimeSpan.FromSeconds(3)));
+        await closeTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(() => drainTask.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(WebTransportError.OperationAborted, exception.Error);
+        Assert.False(dataSession.Closed.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Close_CanceledWaitStillClosesTheSession()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        var (session, serverSession) = await server.ConnectAsync();
+        await using var clientSession = session;
+        await using var acceptedSession = serverSession;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await serverSession.CloseAsync(7, "bye", new CancellationToken(canceled: true)));
+        Assert.Equal(new WebTransportCloseInfo(7, "bye"), await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Answer_CanceledReleasesTheRequest(bool accept)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.UnusedConnectionTimeout = TimeSpan.FromMilliseconds(200));
+        await using var quic = await server.ConnectQuicAsync();
+        await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        var canceled = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (accept)
+            {
+                await request.AcceptAsync(cancellationToken: canceled);
+            }
+            else
+            {
+                await request.RejectAsync(cancellationToken: canceled);
+            }
+        });
+
+        // The connection has no session anymore
+        await quic.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenStream_WaitEndsWithTheSession(bool closedByClient)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync(options => options.MaxInboundBidirectionalStreams = 0);
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await using var session = await request.AcceptAsync();
+
+        var openTasks = Enumerable.Range(0, 10).Select(_ => session.OpenBidirectionalStreamAsync().AsTask()).ToArray();
+        await Task.Delay(100);
+        Assert.All(openTasks, task => Assert.False(task.IsCompleted));
+
+        if (closedByClient)
+        {
+            connectStream.CompleteWrites();
+        }
+        else
+        {
+            await session.CloseAsync();
+        }
+
+        foreach (var openTask in openTasks)
+        {
+            var exception = await Assert.ThrowsAsync<WebTransportException>(() => openTask.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(WebTransportError.SessionClosed, exception.Error);
+        }
+    }
+
+    [Fact]
+    public async Task OpenStream_CanceledWaitDoesNotUseTheCreditOfThePeer()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync(options => options.MaxInboundBidirectionalStreams = 1);
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await using var session = await request.AcceptAsync();
+
+        var stream = await session.OpenBidirectionalStreamAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await session.OpenBidirectionalStreamAsync(cancellationToken: cancellation.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(3), CancellationToken.None));
+        }
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(async () => await session.OpenBidirectionalStreamAsync(waitUntilAvailable: false));
+        Assert.Equal(WebTransportError.OperationAborted, exception.Error);
+
+        // The client accepts one more stream once the first one is closed: the next one the server opens gets it
+        await using (var received = await AcceptBidirectionalStreamAsync(quic))
+        {
+            stream.CompleteWrites();
+            received.CompleteWrites();
+            Assert.Equal(0, await stream.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+            await received.CopyToAsync(Stream.Null).WaitAsync(TimeSpan.FromSeconds(10));
+            await stream.DisposeAsync();
+        }
+
+        await using var nextStream = await session.OpenBidirectionalStreamAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await nextStream.WriteAsync("x"u8.ToArray());
+        await using var nextReceived = await AcceptBidirectionalStreamAsync(quic);
+        Assert.Equal(nextStream.Id, nextReceived.Id);
+        Assert.Equal(stream.Id + 4, nextReceived.Id);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(0)]
+    public async Task Listener_ClosesUnusedConnection(int maxUnidirectionalStreams)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options =>
+        {
+            options.MaxConnections = 1;
+            options.UnusedConnectionTimeout = TimeSpan.FromMilliseconds(500);
+        });
+
+        // Without credit for a unidirectional stream, the listener cannot open its control stream
+        await using var quic = await server.ConnectQuicAsync(options =>
+        {
+            options.MaxInboundUnidirectionalStreams = maxUnidirectionalStreams;
+            options.KeepAliveInterval = TimeSpan.FromMilliseconds(100);
+        });
+        var closeReason = await quic.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Http3ErrorCode.NoError, closeReason.ApplicationErrorCode);
+
+        // The connection does not count anymore
+        await ConnectWithRetryAsync(server, "/");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listener_ClosesConnectionWithoutSessionAnymore(bool accept)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.UnusedConnectionTimeout = TimeSpan.FromMilliseconds(500));
+        await using var quic = await server.ConnectQuicAsync();
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        // A request that waits for the application keeps the connection open
+        await Task.Delay(1000);
+        Assert.False(quic.Closed.IsCompleted);
+        if (accept)
+        {
+            // So does a session
+            await using var session = await request.AcceptAsync();
+            await Task.Delay(1000);
+            Assert.False(quic.Closed.IsCompleted);
+            connectStream.CompleteWrites();
+            await session.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        else
+        {
+            await request.RejectAsync();
+        }
+
+        var closeReason = await quic.Closed.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Http3ErrorCode.NoError, closeReason.ApplicationErrorCode);
+    }
+
+    [Theory]
+    [InlineData("reset")]
+    [InlineData("stop")]
+    [InlineData("complete")]
+    [InlineData("close")]
+    public async Task Listener_AbandonedRequestLeavesTheQueue(string action)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.MaxPendingSessionRequests = 1);
+        await using var quic = await server.ConnectQuicAsync();
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/abandoned");
+
+        // The request is in the queue once the next one is rejected
+        await using (var nextStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/next"))
+        {
+            var response = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(nextStream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("503", response.Single(field => field.Name == ":status").Value);
+        }
+
+        switch (action)
+        {
+            case "reset":
+                connectStream.Abort(MsQuicAbortDirection.Both, Http3ErrorCode.RequestCancelled);
+                break;
+            case "stop":
+                connectStream.Abort(MsQuicAbortDirection.Read, Http3ErrorCode.RequestCancelled);
+                break;
+            case "complete":
+                connectStream.CompleteWrites();
+                break;
+            case "close":
+                await quic.CloseAsync(Http3ErrorCode.NoError);
+                break;
+        }
+
+        // The application did not accept any request yet
+        var path = await ConnectWithRetryAsync(server, "/live");
+        Assert.Equal("/live", path);
+    }
+
+    [Fact]
+    public async Task Accept_AbandonedRequest()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        var requests = new List<WebTransportSessionRequest>();
+        for (var i = 0; i < 2; i++)
+        {
+            await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+            requests.Add(await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+
+            // The listener resets its side once it knows that the client abandoned the request
+            connectStream.Abort(MsQuicAbortDirection.Write, Http3ErrorCode.RequestCancelled);
+            await Assert.ThrowsAsync<MsQuicException>(async () => await connectStream.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(async () => await requests[0].AcceptAsync());
+        Assert.Equal(WebTransportError.SessionReset, exception.Error);
+        await requests[1].RejectAsync();
+    }
+
+    [Fact]
+    public async Task Drain_ThePeerStoppedReading()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await using var session = await request.AcceptAsync();
+        await connectStream.ReadExactlyAsync(new byte[1]);
+        connectStream.Abort(MsQuicAbortDirection.Read, Http3ErrorCode.RequestCancelled);
+
+        // The first calls can precede the STOP_SENDING frame
+        Exception? exception = null;
+        await WaitUntilAsync(async () =>
+        {
+            exception = await Record.ExceptionAsync(async () => await session.DrainAsync());
+            return exception is not null;
+        });
+        Assert.Equal(WebTransportError.StreamAborted, Assert.IsType<WebTransportException>(exception).Error);
+
+        exception = await Record.ExceptionAsync(async () => await session.DrainAsync());
+        Assert.Equal(WebTransportError.StreamAborted, Assert.IsType<WebTransportException>(exception).Error);
+        Assert.False(session.Closed.IsCompleted);
+    }
+
+    // Skips the control stream of the listener
+    private static async Task<MsQuicStream> AcceptBidirectionalStreamAsync(MsQuicConnection connection)
+    {
+        while (true)
+        {
+            var stream = await connection.AcceptInboundStreamAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            if (stream.Type is MsQuicStreamType.Bidirectional)
+                return stream;
+        }
+    }
+
+    // The listener refuses the client until it processes the end of a previous connection or request. Returns the path of the
+    // first request the listener accepts, once the request of this client is in the queue.
+    private static async Task<string> ConnectWithRetryAsync(LoopbackWebTransport server, string path)
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var connectTask = WebTransportSession.ConnectAsync(server.GetUri(path), server.CreateClientOptions(), cancellation.Token).AsTask();
+            if (await Task.WhenAny(connectTask, Task.Delay(500, CancellationToken.None)) != connectTask)
+            {
+                var request = await server.Listener.AcceptAsync(cancellation.Token);
+                await using var session = await request.AcceptAsync();
+                await using var client = await connectTask;
+                return request.Path;
+            }
+
+            await Assert.ThrowsAsync<WebTransportException>(() => connectTask);
+            await Task.Delay(20, cancellation.Token);
+        }
+    }
+
     private static async Task<string> ReadToEndAsync(Stream stream)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
         return await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    private static Task WaitUntilAsync(Func<bool> condition) => WaitUntilAsync(() => Task.FromResult(condition()));
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
     {
         var timeout = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
+        while (!await condition())
         {
             if (DateTime.UtcNow > timeout)
                 throw new TimeoutException();

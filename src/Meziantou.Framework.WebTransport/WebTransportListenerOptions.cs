@@ -45,4 +45,13 @@ public sealed class WebTransportListenerOptions
     /// <see cref="uint.MaxValue"/> - 1 milliseconds.
     /// </summary>
     public TimeSpan RequestHeadersTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets or sets the time after which the listener closes a connection that has no session and no request waiting for an
+    /// answer, even when the client keeps the connection active. It starts when the connection is accepted, and again when the
+    /// last session or request of the connection ends. The connection is closed with <c>H3_NO_ERROR</c>.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> disables the limit. The default is 30 seconds; the maximum is
+    /// <see cref="uint.MaxValue"/> - 1 milliseconds.
+    /// </summary>
+    public TimeSpan UnusedConnectionTimeout { get; set; } = TimeSpan.FromSeconds(30);
 }

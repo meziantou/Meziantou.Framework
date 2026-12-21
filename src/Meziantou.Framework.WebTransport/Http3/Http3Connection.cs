@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Meziantou.Framework.MsQuic;
 
 namespace Meziantou.Framework.WebTransport.Http3;
@@ -35,6 +36,17 @@ internal sealed class Http3Connection : IAsyncDisposable
     private Exception? _closeException;
     private readonly int _maxSessions;
     private readonly TimeSpan _requestHeadersTimeout;
+    private readonly OutboundStreamOpener _bidirectionalStreams;
+    private readonly OutboundStreamOpener _unidirectionalStreams;
+
+    // The responses that refuse a request, until the client receives them or the time to send them elapses
+    private readonly HashSet<Task> _pendingResponses = [];
+
+    // Closes the connection when it has no session for _unusedTimeout
+    private Timer? _unusedTimer;
+    private TimeSpan _unusedTimeout;
+    private long _unusedSince;
+    private bool _isClosed;
     private int _disposed;
 
     // maxSessions is the number of sessions the peer can open on the connection (SETTINGS_WEBTRANSPORT_MAX_SESSIONS).
@@ -46,6 +58,8 @@ internal sealed class Http3Connection : IAsyncDisposable
         _onRequest = onRequest;
         _maxSessions = maxSessions;
         _requestHeadersTimeout = requestHeadersTimeout;
+        _bidirectionalStreams = new OutboundStreamOpener(connection, MsQuicStreamType.Bidirectional);
+        _unidirectionalStreams = new OutboundStreamOpener(connection, MsQuicStreamType.Unidirectional);
     }
 
     public MsQuicConnection Quic { get; }
@@ -71,16 +85,72 @@ internal sealed class Http3Connection : IAsyncDisposable
         _ = ReceiveDatagramsAsync();
     }
 
+    // Closes the connection when it has no session for this time, from now. A session is registered as soon as its request
+    // is received, so a request that waits for the application counts. The time runs during StartAsync too, which waits for
+    // the peer to allow the control stream.
+    public void CloseWhenUnused(TimeSpan timeout)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return;
+
+        lock (_lock)
+        {
+            _unusedTimeout = timeout;
+            _unusedTimer = new Timer(static state => ((Http3Connection)state!).OnUnusedTimer(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            RestartUnusedTimer();
+        }
+    }
+
+    // _lock must be held
+    private void RestartUnusedTimer()
+    {
+        if (_unusedTimer is null || _isClosed || _sessions.Count > 0)
+            return;
+
+        _unusedSince = Stopwatch.GetTimestamp();
+        _unusedTimer.Change(_unusedTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private void OnUnusedTimer()
+    {
+        lock (_lock)
+        {
+            if (_unusedTimer is null || _isClosed || _sessions.Count > 0)
+                return;
+
+            // The time started again after the timer elapsed: a session started and ended
+            var remaining = _unusedTimeout - Stopwatch.GetElapsedTime(_unusedSince);
+            if (remaining > TimeSpan.Zero)
+            {
+                _unusedTimer.Change((long)Math.Ceiling(remaining.TotalMilliseconds), Timeout.Infinite);
+                return;
+            }
+        }
+
+        _ = CloseAsync(Http3ErrorCode.NoError).AsTask();
+    }
+
+    public ValueTask<MsQuicStream> OpenStreamAsync(MsQuicStreamType type, bool waitUntilAvailable, CancellationToken cancellationToken)
+        => (type is MsQuicStreamType.Bidirectional ? _bidirectionalStreams : _unidirectionalStreams).OpenAsync(waitUntilAvailable, cancellationToken);
+
     public void RegisterSession(WebTransportSession session)
     {
         List<(MsQuicStream Stream, int HeaderLength)>? buffered;
+        bool isClosed;
         lock (_lock)
         {
+            isClosed = _isClosed;
             _sessions[session.SessionId] = session;
             if (_bufferedStreams.Remove(session.SessionId, out buffered))
             {
                 _bufferedStreamCount -= buffered.Count;
             }
+        }
+
+        if (isClosed)
+        {
+            // OnConnectionClosed did not see the session
+            session.OnConnectionClosed(_closeException!);
         }
 
         if (buffered is not null)
@@ -99,6 +169,7 @@ internal sealed class Http3Connection : IAsyncDisposable
             if (_sessions.TryGetValue(session.SessionId, out var registered) && ReferenceEquals(registered, session))
             {
                 _sessions.Remove(session.SessionId);
+                RestartUnusedTimer();
             }
         }
 
@@ -120,6 +191,63 @@ internal sealed class Http3Connection : IAsyncDisposable
     {
         var frame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode(fields));
         await stream.WriteAsync(frame, completeWrites, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Sends the response that refuses a request, and disposes its stream. The caller does not wait for the client, which can
+    // withhold the credit the response needs: disposing the stream waits for it, at most its dispose timeout.
+    public void SendFinalResponse(MsQuicStream stream, IEnumerable<QPackField> fields, long? readErrorCode = null)
+    {
+        // The response is handed to MsQuic before the first wait
+        var task = SendFinalResponseAsync(stream, fields, readErrorCode);
+        lock (_lock)
+        {
+            if (task.IsCompleted)
+                return;
+
+            _pendingResponses.Add(task);
+        }
+
+        _ = task.ContinueWith(
+            static (completed, state) =>
+            {
+                var connection = (Http3Connection)state!;
+                lock (connection._lock)
+                {
+                    connection._pendingResponses.Remove(completed);
+                }
+            },
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private static async Task SendFinalResponseAsync(MsQuicStream stream, IEnumerable<QPackField> fields, long? readErrorCode)
+    {
+        var writeTask = WriteHeadersAsync(stream, fields, completeWrites: true, CancellationToken.None);
+        if (readErrorCode is { } errorCode)
+        {
+            stream.Abort(MsQuicAbortDirection.Read, errorCode);
+        }
+
+        // When the client does not read the response in time, the stream is aborted, which ends the write
+        await stream.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            await writeTask.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is MsQuicException or InvalidOperationException)
+        {
+            // The client reset the stream or closed the connection
+        }
+    }
+
+    public Task WaitForPendingResponsesAsync()
+    {
+        lock (_lock)
+        {
+            return Task.WhenAll(_pendingResponses);
+        }
     }
 
     // Reads the frames of a request or response up to its HEADERS frame (RFC 9114, section 4.1). A malformed field
@@ -222,6 +350,7 @@ internal sealed class Http3Connection : IAsyncDisposable
         List<MsQuicStream> buffered = [];
         lock (_lock)
         {
+            _isClosed = true;
             sessions = [.. _sessions.Values];
             foreach (var list in _bufferedStreams.Values)
             {
@@ -532,8 +661,16 @@ internal sealed class Http3Connection : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
             return;
 
+        lock (_lock)
+        {
+            _unusedTimer?.Dispose();
+            _unusedTimer = null;
+        }
+
         await _disposeCancellation.CancelAsync().ConfigureAwait(false);
         await Quic.DisposeAsync().ConfigureAwait(false);
+        await _bidirectionalStreams.ReleaseAsync().ConfigureAwait(false);
+        await _unidirectionalStreams.ReleaseAsync().ConfigureAwait(false);
         if (_controlStream is not null)
         {
             await _controlStream.DisposeAsync().ConfigureAwait(false);

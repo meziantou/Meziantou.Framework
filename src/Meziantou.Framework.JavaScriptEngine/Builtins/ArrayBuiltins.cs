@@ -427,9 +427,18 @@ internal static class ArrayBuiltins
         var k = RelativeIndex(JsOperations.ToIntegerOrInfinity(Arg(arguments, 1)), length);
         var end = Arg(arguments, 2);
         var final = end.IsUndefined ? length : RelativeIndex(JsOperations.ToIntegerOrInfinity(end), length);
-        for (; k < final; k++)
+        while (k < final)
         {
+            // The storage of an array is filled at once; the general case writes an element, which may grow the storage
+            // (or create it for the kind of the value) for the next elements
+            if (obj is JsArray array && array.FillDenseElements(k, final, value) is var count and > 0)
+            {
+                k += count;
+                continue;
+            }
+
             ArrayOperations.SetElement(obj, k, value);
+            k++;
         }
 
         return obj;

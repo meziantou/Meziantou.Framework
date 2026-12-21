@@ -757,6 +757,9 @@ public sealed class FlexFormattingContextTests : IDisposable
             if (type == typeof(int))
                 return 7;
 
+            if (type == typeof(long))
+                return 7L;
+
             if (type.IsEnum)
                 return Enum.ToObject(type, 1);
 

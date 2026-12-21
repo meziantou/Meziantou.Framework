@@ -947,12 +947,43 @@ internal sealed partial class FlexLayoutAlgorithm
 
             // (a cross size of stretch is the stretch-fit size in the content box of the container, as in the browsers, or behaves
             // as auto when it is indefinite; the item is then stretched in its line)
+            if (TryMeasureStretchedItem(item))
+                continue;
+
             var fragment = LayoutItem(item, item.TargetMainSize, item.DefiniteCrossSize);
             item.HypotheticalCrossSize = GetSizes(fragment).Cross;
+            item.HypotheticalIntrinsicBlockSize = fragment.IntrinsicBlockSize;
             ComputeBaseline(item, fragment);
         }
 
         ComputeLineCrossSizes(collapse);
+    }
+
+    /// <summary>
+    /// Determines the hypothetical cross size of an item that is laid out again in the cross size of its line when it is stretched:
+    /// only the size of the first layout is used, so the one of a previous layout is used again when it is still valid (see
+    /// <see cref="LayoutContext.TryGetContribution"/>). The first layout would replace, in the layout result cache, the layout of
+    /// the stretched item, which is then used again too. Returns false when the fragment of the item is needed.
+    /// </summary>
+    private bool TryMeasureStretchedItem(FlexItem item)
+    {
+        if (!_context.UsesLayoutCache || !item.Stretches || item.DefiniteCrossSize is not null || item.Align is AxisAlignment.Baseline or AxisAlignment.LastBaseline)
+            return false;
+
+        var space = CreateItemSpace(item, item.TargetMainSize, crossSize: null, measure: false);
+        if (!_context.TryGetContribution(item.Box, space, out var size, out var intrinsicBlockSize))
+        {
+            var preventionCount = _context.LayoutCachingPreventionCount;
+            var fragment = LayoutItem(item, item.TargetMainSize, crossSize: null);
+            (size, intrinsicBlockSize) = (fragment.Size, fragment.IntrinsicBlockSize);
+            _context.StoreContribution(item.Box, space, size, intrinsicBlockSize, preventionCount);
+        }
+
+        var logicalSize = _writingDirection.ToLogical(size);
+        item.HypotheticalCrossSize = _isRow ? logicalSize.Block : logicalSize.Inline;
+        item.HypotheticalIntrinsicBlockSize = intrinsicBlockSize;
+        item.BaselineGroup = BaselineGroup.None;
+        return true;
     }
 
     /// <summary>
@@ -1597,7 +1628,7 @@ internal sealed partial class FlexLayoutAlgorithm
                     continue;
 
                 // The intrinsic size keywords of the min and max block sizes resolve to the automatic block size of the item
-                var crossSizing = item.CrossSizing.IsInlineAxis || item.Fragment is not { } hypothetical ? item.CrossSizing : item.CrossSizing with { ContentSize = hypothetical.IntrinsicBlockSize };
+                var crossSizing = item.CrossSizing.IsInlineAxis || item.HypotheticalIntrinsicBlockSize is not { } intrinsicBlockSize ? item.CrossSizing : item.CrossSizing with { ContentSize = intrinsicBlockSize };
                 var outerMargins = item.MarginCrossStart + item.MarginCrossEnd;
                 if (resolvesStretchInLine || fitsInLine)
                 {
@@ -2175,6 +2206,7 @@ internal sealed partial class FlexLayoutAlgorithm
             MainGutters = default;
             CrossGutters = default;
             CrossSizing = default;
+            HypotheticalIntrinsicBlockSize = default;
             HasDefiniteFlexBasis = default;
             DefiniteCrossSize = default;
             FlexBaseSize = default;
@@ -2296,6 +2328,9 @@ internal sealed partial class FlexLayoutAlgorithm
         public double Violation { get; set; }
 
         public double HypotheticalCrossSize { get; set; }
+
+        /// <summary>The intrinsic block size of the layout that gave <see cref="HypotheticalCrossSize"/>, or null when the item was not laid out for it.</summary>
+        public double? HypotheticalIntrinsicBlockSize { get; set; }
 
         /// <summary>The used border-box cross size.</summary>
         public double CrossSize { get; set; }

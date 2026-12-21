@@ -494,6 +494,12 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   boxes again (`BoxTree.ContentsVersion`: the contents of a size container styled with its size, the cues of a video)
   returns no fragment twice: a container laid out in several sizes builds its contents again for each one. A fragment whose
   subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`).
+- **Measured sizes.** A stretched flex or grid item is laid out with an indefinite block size, of which only the size is used,
+  then in the size of its line or grid area. The first layout would replace the result of the second one, so its size is kept
+  apart (`ContributionCache`, `LayoutContext.TryGetContribution`): the next pass does not lay out the item to measure it, and
+  uses the result of its final layout. The measured sizes, unlike the fragments, are also valid in the pass that computed
+  them, but only for the same initial containing block: a pass lays out the viewport again when its scrollbars change, and
+  the orthogonal flows use the size of the initial containing block, which is not in the constraint space.
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the

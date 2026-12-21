@@ -330,6 +330,20 @@ internal sealed partial class GridLayoutAlgorithm
             {
                 (fragmentSize, intrinsicBlockSize) = _context.MeasureContribution(item.Box, CreateItemSpace(item, inlineArea, blockArea: null) with { MeasuresContribution = true });
             }
+            else if (axis == GridAxis.Rows && CanReuseContribution(item))
+            {
+                // The size of the previous measure of the item: its layout with an indefinite block size would replace, in the layout
+                // result cache, the layout of the item stretched in its grid area, which is then used again too
+                var space = CreateItemSpace(item, inlineArea, blockArea: null);
+                if (!_context.TryGetContribution(item.Box, space, out fragmentSize, out intrinsicBlockSize))
+                {
+                    var preventionCount = _context.LayoutCachingPreventionCount;
+                    var fragment = LayoutItem(item, space);
+                    fragmentSize = fragment.Size;
+                    intrinsicBlockSize = fragment.IntrinsicBlockSize;
+                    _context.StoreContribution(item.Box, space, fragmentSize, intrinsicBlockSize, preventionCount);
+                }
+            }
             else
             {
                 var fragment = axis == GridAxis.Rows ? LayoutItem(item, inlineArea, blockArea: null) : LayoutItem(item, inlineArea: null, otherAreaSize);
@@ -385,6 +399,13 @@ internal sealed partial class GridLayoutAlgorithm
     private bool CanMeasureContribution(GridItem item)
         => _context.UsesLayoutCache && !_isLanes && item.Box.Display.Inside == DisplayInside.Grid && item.Box.Kind != ContainerBoxKind.Replaced
             && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows && !ScrollContainers.IsScrollContainer(item.Box);
+
+    /// <summary>
+    /// Returns whether the size of an item measured for its contribution to the rows by a previous layout can be used again (see
+    /// <see cref="LayoutContext.TryGetContribution"/>): the layout of a subgrid depends on the tracks of the grid.
+    /// </summary>
+    private bool CanReuseContribution(GridItem item)
+        => _context.UsesLayoutCache && !_isLanes && !item.IsOrthogonal && !item.SubgridsColumns && !item.SubgridsRows;
 
     /// <summary>
     /// Returns whether a preferred size behaves as <c>auto</c> or depends on the size of the containing block (a percentage,

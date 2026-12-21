@@ -372,6 +372,61 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertLayoutReusedInPass(document, "#a", () => Find(document, "#c").ClassList.Add("w"));
     }
 
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 2fr; height: 400px")]
+    [InlineData("display: flex")]
+    [InlineData("display: flex; flex-wrap: wrap; height: 400px")]
+    [InlineData("display: flex; flex-wrap: wrap; align-content: start")]
+    public void Layout_StretchedItems_AreNotLaidOutAgain(string container)
+    {
+        // The items are laid out with an indefinite block size to measure them, then stretched: only the ones that changed and the
+        // ones whose stretched size changed are laid out again by the next pass
+        var document = Parse($$"""
+            <style>#f { {{container}} } #f > div { width: 200px } #f > div > div { display: flex; gap: 5px } #tall { height: 90px } .taller { height: 120px !important } .colored { color: red }</style>
+            <div id=f><div><div id=x>text <span>a</span></div></div><div id=tall></div><div id=c><div id=a>text <span>a</span></div></div><div id=d><p id=b>text</p><p>text</p></div></div>
+            """);
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#x").ClassList.Add("colored"));
+        AssertLayoutReusedInPass(document, "#d", () => Find(document, "#x").ClassList.Remove("colored"));
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#b").ClassList.Add("colored"));
+        AssertIncremental(document, () => Find(document, "#tall").ClassList.Add("taller"));
+        AssertIncremental(document, () => Find(document, "#b").ClassList.Add("taller"));
+        AssertIncremental(document, () => Find(document, "#tall").ClassList.Remove("taller"));
+        AssertIncremental(document, () => Find(document, "#b").ClassList.Remove("taller"));
+    }
+
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "")]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "display: flex")]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "display: grid")]
+    [InlineData("display: grid; grid-template-columns: auto auto; justify-content: start", "")]
+    [InlineData("display: flex", "")]
+    [InlineData("display: flex", "display: grid")]
+    [InlineData("display: flex; flex-direction: column", "")]
+    [InlineData("display: flex; flex-direction: column", "display: flex; flex-direction: column")]
+    [InlineData("display: block", "float: left")]
+    [InlineData("display: table", "display: table-cell")]
+    public void Layout_OrthogonalFlow_UsesTheViewportWithItsScrollbars(string container, string item)
+    {
+        // The horizontal scrollbar appears after the first layout of the viewport, which is laid out again in the same pass: the
+        // sizes of the vertical flows depend on the new height of the initial containing block, which is not in the constraint
+        // space of the item that contains them. The layout is the one of a viewport that always has the scrollbar
+        Assert.Equal(GetSizes("scroll", "height: 50%", "side text"), GetSizes("auto", "height: 50%", "side text"));
+        var text = string.Join(' ', Enumerable.Repeat("text", 60));
+        Assert.Equal(GetSizes("scroll", "", text), GetSizes("auto", "", text));
+
+        // (the contents are not taller than the viewport, unless the text does not wrap: a vertical scrollbar changes the constraint spaces)
+        string GetSizes(string overflow, string style, string text)
+        {
+            var document = Parse($$"""
+                <style>html { overflow-x: {{overflow}} } html, body { margin: 0 } #g { {{container}} } #a { {{item}} } p { margin: 0; writing-mode: vertical-rl; {{style}} } #w { position: absolute; top: 0; width: 5000px; height: 10px }</style>
+                <div id=g><div id=a><p id=v>{{text}}</p></div></div><div id=w></div>
+                """);
+            Assert.Equal(585, document.DocumentElement!.ClientHeight);
+            return string.Join('\n', new[] { "#g", "#a", "#v" }.Select(selector => (selector, rect: Find(document, selector).GetBoundingClientRect())).Select(item => $"{item.selector}: {item.rect.Width} x {item.rect.Height}"));
+        }
+    }
+
     [Fact]
     public void Layout_NestedGrid_IsReusedWithItsTracks()
     {

@@ -381,33 +381,10 @@ internal sealed class HostFunction(ManagedStore store, DefinedType type, WasmHos
     public WasmHostCallerCallback? CallerCallback { get; } = callerCallback;
 
     /// <summary>The kinds of the parameters, or null when the type has a vector or a reference (see <see cref="Machine"/>, which converts the numbers without their types).</summary>
-    public WasmValueKind[]? ParameterKinds { get; } = GetNumericKinds(type.Parameters);
+    public WasmValueKind[]? ParameterKinds { get; } = type.NumberKinds.Parameters;
 
     /// <summary>The kinds of the results, or null when the type has a vector or a reference.</summary>
-    public WasmValueKind[]? ResultKinds { get; } = GetNumericKinds(type.Results);
-
-    private static WasmValueKind[]? GetNumericKinds(ValType[] types)
-    {
-        var kinds = new WasmValueKind[types.Length];
-        for (var i = 0; i < types.Length; i++)
-        {
-            WasmValueKind? kind = types[i].Code switch
-            {
-                ValueCode.I32 => WasmValueKind.I32,
-                ValueCode.I64 => WasmValueKind.I64,
-                ValueCode.F32 => WasmValueKind.F32,
-                ValueCode.F64 => WasmValueKind.F64,
-                _ => null,
-            };
-
-            if (kind is null)
-                return null;
-
-            kinds[i] = kind.GetValueOrDefault();
-        }
-
-        return kinds;
-    }
+    public WasmValueKind[]? ResultKinds { get; } = type.NumberKinds.Results;
 }
 
 internal sealed class ManagedInstance : WasmInstance

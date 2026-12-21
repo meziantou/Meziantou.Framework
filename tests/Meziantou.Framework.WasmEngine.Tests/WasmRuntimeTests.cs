@@ -1814,6 +1814,42 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmTypeMismatchException>(() => function.Invoke([WasmValue.FromI32(1)], new WasmValue[1]));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Invoke_NumbersAndReferences(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (func (export "numbers") (param i32 i64 f32 f64) (result f64 f32 i64 i32)
+                (local.get 3) (local.get 2) (local.get 1) (local.get 0))
+              (func (export "mixed") (param i32 externref) (result externref i32)
+                (local.get 1) (local.get 0))
+              (func (export "i32") (param i64) (result i32)
+                (i32.wrap_i64 (local.get 0)))
+              (func (export "null") (param i32) (result externref) (local externref)
+                (local.get 1)))
+            """)));
+        var numbers = instance.GetFunction("numbers")!;
+        var mixed = instance.GetFunction("mixed")!;
+        var reference = WasmValue.FromHostValue("a");
+        for (var i = 0; i < 3; i++)
+        {
+            // The references and the numbers use the same slots of the stack, one after the other
+            WasmValue[] arguments = [WasmValue.FromI32(int.MinValue), WasmValue.FromI64(long.MinValue + 1), WasmValue.FromF32Bits(unchecked((int)0xFFA00001)), WasmValue.FromF64Bits(0x7FF4000000000001)];
+            Assert.Equal(arguments.Reverse(), numbers.Call(arguments));
+            Assert.Equal([reference, WasmValue.FromI32(-1)], mixed.Call(WasmValue.FromI32(-1), reference));
+            Assert.Equal([WasmValue.FromI32(-1)], instance.GetFunction("i32")!.Call(WasmValue.FromI64(0x1234_FFFF_FFFF)));
+            Assert.Equal([WasmValue.Null], instance.GetFunction("null")!.Call(WasmValue.FromI32(1)));
+
+            Assert.Throws<WasmTypeMismatchException>(() => numbers.Call(arguments[0], arguments[0], arguments[2], arguments[3]));
+            Assert.Throws<WasmTypeMismatchException>(() => numbers.Call(arguments[0], arguments[1], arguments[2], reference));
+            Assert.Throws<WasmTypeMismatchException>(() => mixed.Call(reference, reference));
+        }
+    }
+
     [Fact]
     public void Recursion_TrapsWithStackOverflow()
     {

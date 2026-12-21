@@ -99,9 +99,28 @@ internal sealed unsafe partial class Machine
         var fp = _top;
         var size = Math.Max(type.Parameters.Length, type.Results.Length);
         EnsureCapacity(fp + size);
-        for (var i = 0; i < arguments.Length; i++)
+        var kinds = type.NumberKinds;
+        if (kinds.Parameters is { } parameterKinds)
         {
-            _stack[fp + i] = _store.ToSlot(arguments[i], type.Parameters[i]);
+            var slots = _stack.AsSpan(fp, parameterKinds.Length);
+            for (var i = 0; i < slots.Length; i++)
+            {
+                // A number of the expected kind is the bits of the slot (the conversion reports the other values)
+                ref readonly var argument = ref arguments[i];
+                if (argument.Kind != parameterKinds[i])
+                {
+                    _store.ToSlot(argument, type.Parameters[i]);
+                }
+
+                SetNumber(ref slots[i], argument.Bits);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                _stack[fp + i] = _store.ToSlot(arguments[i], type.Parameters[i]);
+            }
         }
 
         var savedTop = _top;
@@ -110,9 +129,22 @@ internal sealed unsafe partial class Machine
         try
         {
             Call(function, fp, caller);
-            for (var i = 0; i < results.Length; i++)
+            if (kinds.Results is { } resultKinds)
             {
-                results[i] = _stack[fp + i].ToValue(type.Results[i]);
+                var slots = _stack.AsSpan(fp, resultKinds.Length);
+                for (var i = 0; i < slots.Length; i++)
+                {
+                    var kind = resultKinds[i];
+                    var bits = slots[i].A;
+                    results[i] = WasmValue.FromNumberBits(kind, kind is WasmValueKind.I32 or WasmValueKind.F32 ? (int)bits : bits);
+                }
+            }
+            else
+            {
+                for (var i = 0; i < results.Length; i++)
+                {
+                    results[i] = _stack[fp + i].ToValue(type.Results[i]);
+                }
             }
         }
         finally
@@ -122,7 +154,7 @@ internal sealed unsafe partial class Machine
             _invocations--;
             _top = savedTop;
             var end = Math.Max(fp + size, Math.Min(_highWater, _stack.Length));
-            Array.Clear(_stack, fp, end - fp);
+            _stack.AsSpan(fp, end - fp).Clear();
             _highWater = fp;
         }
     }

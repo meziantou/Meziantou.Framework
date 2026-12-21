@@ -839,4 +839,45 @@ public sealed class WasmComponentTests
             Assert.Equal(1000, function.Call()!.Value.AsList().Count);
         }
     }
+
+    [Theory]
+    [InlineData("(stream)", 24_048)]
+    [InlineData("(stream u8)", 25_096)]
+    [InlineData("(stream u32)", 24_048)]
+    public void LiftedValues_Streams_AreLimited(string type, int size)
+    {
+        // The component reads the values that it writes: the copy creates an array of 1000 values
+        using var runtime = new WasmRuntime();
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm($$"""
+            (component
+              (type $s {{type}})
+              (core module $Memory (memory (export "memory") 1))
+              (core instance $memory (instantiate $Memory))
+              (core func $new (canon stream.new $s))
+              (core func $write (canon stream.write $s async (memory (core memory $memory "memory"))))
+              (core func $read (canon stream.read $s async (memory (core memory $memory "memory"))))
+              (core module $M
+                (import "host" "new" (func $new (result i64)))
+                (import "host" "write" (func $write (param i32 i32 i32) (result i32)))
+                (import "host" "read" (func $read (param i32 i32 i32) (result i32)))
+                (func (export "copy") (result i32)
+                  (local $ends i64)
+                  (local.set $ends (call $new))
+                  (drop (call $write (i32.wrap_i64 (i64.shr_u (local.get $ends) (i64.const 32))) (i32.const 0) (i32.const 1000)))
+                  (i32.shr_u (call $read (i32.wrap_i64 (local.get $ends)) (i32.const 8192) (i32.const 1000)) (i32.const 4))))
+              (core instance $m (instantiate $M (with "host" (instance (export "new" (func $new)) (export "write" (func $write)) (export "read" (func $read))))))
+              (func (export "copy") (result u32) (canon lift (core func $m "copy"))))
+            """));
+
+        using (var store = runtime.CreateStore(new WasmStoreOptions { MaxComponentValuesSize = size }))
+        {
+            Assert.Equal(1000u, store.InstantiateComponent(component).GetFunction("copy")!.Call()!.Value.AsU32());
+        }
+
+        using (var store = runtime.CreateStore(new WasmStoreOptions { MaxComponentValuesSize = size - 1 }))
+        {
+            var function = store.InstantiateComponent(component).GetFunction("copy")!;
+            Assert.Contains("lifted values are too large", Assert.Throws<WasmTrapException>(() => function.Call()).Message);
+        }
+    }
 }

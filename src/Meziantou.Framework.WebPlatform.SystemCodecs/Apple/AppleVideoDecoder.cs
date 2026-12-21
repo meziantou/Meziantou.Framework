@@ -16,8 +16,10 @@ namespace Meziantou.Framework.WebPlatform.SystemCodecs.Apple;
 /// A hardware decoder can fail on a valid stream (the paravirtualized decoder of a virtual machine, a decoder that the
 /// system takes back): when the hardware decoder of AVC or HEVC reports an error, the session is created again with the
 /// software decoder, which decodes the samples from the last key frame again, as browsers fall back to software decoding.
-/// The frames that the hardware decoder already output are not output twice. A group of pictures of more than 32 MiB is
-/// not kept: an error of the hardware decoder in it fails the chunk.
+/// VP9 and AV1 have a hardware decoder only: the session is created again with the hardware decoder, which decodes the
+/// samples from the last key frame again, and the chunk fails when the new session reports an error too. The frames that
+/// the previous session already output are not output twice. A group of pictures of more than 32 MiB is not kept: an
+/// error of the hardware decoder in it fails the chunk.
 /// </remarks>
 [SupportedOSPlatform("macos")]
 internal sealed class AppleVideoDecoder : MediaVideoDecoder
@@ -33,6 +35,9 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
 
     // The samples since the last key frame are kept up to this size: a longer group of pictures is not decoded again
     private const int MaxSamplesSinceKeyFrameSize = 32 * 1024 * 1024;
+
+    // The status that a session reports for a frame it cannot decode
+    private const int KVTVideoDecoderBadDataErr = -12909;
 
     // The samples since the last key frame, and the indexes in the list of the ones whose frame was output: what the
     // software decoder decodes again when the hardware decoder fails. The index of a sample is its sourceFrameRefCon
@@ -68,6 +73,9 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
 
         _handle = GCHandle.Alloc(this, GCHandleType.Weak);
     }
+
+    /// <summary>Gets or sets the number of the next frames that fail, as on a hardware decoder that fails on a valid stream: for the tests.</summary>
+    internal int SimulatedFrameErrors { get; set; }
 
     /// <summary>
     /// Returns whether VideoToolbox creates a session for a codec that it may decode in hardware only (VP9, AV1): a virtual
@@ -110,9 +118,9 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             DecodeTimeStamp = default,
         };
 
-        var canFallBack = CanFallBackToSoftware;
+        var canDecodeAgain = CanDecodeAgain;
         nint sampleIndex = -1;
-        if (canFallBack)
+        if (canDecodeAgain)
         {
             if (isKeyFrame)
             {
@@ -130,14 +138,14 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 // The group of pictures is too long to be decoded again: an error of the hardware decoder fails the chunk
                 ClearSamplesSinceKeyFrame();
                 _samplesSinceKeyFrameTruncated = true;
-                canFallBack = false;
+                canDecodeAgain = false;
             }
         }
 
         var status = DecodeSample(sample, timing, sampleIndex);
-        if (canFallBack && (status != 0 || _callbackException is not null))
+        if (canDecodeAgain && (status != 0 || _callbackException is not null))
         {
-            status = FallBackToSoftware();
+            status = DecodeAgainInNewSession();
         }
 
         if (status != 0)
@@ -146,8 +154,16 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         return TakeFrames(isKeyFrame, flush: false);
     }
 
-    /// <summary>Gets whether the decoder creates a software session when the hardware decoder fails: AVC and HEVC have both, unless the configuration asks for the hardware.</summary>
-    private bool CanFallBackToSoftware => !_hardwareDecoderFailed && !PreferSoftware && _config.HardwareAcceleration != HardwareAcceleration.PreferHardware && _codec.Codec is MediaCodec.Avc or MediaCodec.Hevc;
+    /// <summary>
+    /// Gets whether the decoder creates a new session when the session fails: AVC and HEVC have a software decoder, used
+    /// once the hardware decoder fails, unless the configuration asks for the hardware; VP9 and AV1 have a hardware decoder
+    /// only, whose new session can decode the frames that the previous one failed on.
+    /// </summary>
+    private bool CanDecodeAgain => _codec.Codec switch
+    {
+        MediaCodec.Avc or MediaCodec.Hevc => !_hardwareDecoderFailed && !PreferSoftware && _config.HardwareAcceleration != HardwareAcceleration.PreferHardware,
+        _ => true,
+    };
 
     private bool PreferSoftware => _options.PreferSoftwareDecoding || _config.HardwareAcceleration == HardwareAcceleration.PreferSoftware;
 
@@ -194,18 +210,23 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
     }
 
     /// <summary>
-    /// Creates the session again with the software decoder, and decodes the samples since the last key frame again: the
-    /// frames that the hardware decoder output before its error are skipped.
+    /// Creates the session again, with the software decoder for AVC and HEVC, and decodes the samples since the last key
+    /// frame again: the frames that the previous session output before its error are skipped.
     /// </summary>
-    /// <returns>The status of the first sample that the software decoder cannot decode, or 0.</returns>
-    private int FallBackToSoftware()
+    /// <returns>The status of the first sample that the new session cannot decode, or 0.</returns>
+    private int DecodeAgainInNewSession()
     {
-        _hardwareDecoderFailed = true;
+        if (_codec.Codec is MediaCodec.Avc or MediaCodec.Hevc)
+        {
+            _hardwareDecoderFailed = true;
+        }
+
         _callbackException = null;
         InvalidateSession();
         CreateSession();
 
         _redecoding = true;
+        var succeeded = false;
         try
         {
             for (var i = 0; i < _samplesSinceKeyFrame.Count; i++)
@@ -216,12 +237,18 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                     return status;
             }
 
+            succeeded = true;
             return 0;
         }
         finally
         {
             _redecoding = false;
-            ClearSamplesSinceKeyFrame();
+
+            // The new hardware session of VP9 and AV1 can fail too: the samples are kept to be decoded again
+            if (!succeeded || !CanDecodeAgain)
+            {
+                ClearSamplesSinceKeyFrame();
+            }
         }
     }
 
@@ -283,7 +310,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
         {
             _callbackException = null;
             _decodedFrames.Clear();
-            throw new InvalidDataException("VideoToolbox cannot decode the chunk", exception);
+            throw new InvalidDataException("VideoToolbox cannot decode the chunk: " + exception.Message, exception);
         }
 
         var result = _reorderQueue.Push(_decodedFrames, isKeyFrame, flush);
@@ -551,6 +578,12 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
             try
             {
                 const uint FrameDropped = 2;
+                if (status == 0 && decoder.SimulatedFrameErrors > 0)
+                {
+                    decoder.SimulatedFrameErrors--;
+                    status = KVTVideoDecoderBadDataErr;
+                }
+
                 if (status != 0)
                 {
                     decoder._callbackException ??= new InvalidDataException($"VideoToolbox cannot decode a frame ({FourCharCode(status)})");
@@ -560,7 +593,7 @@ internal sealed class AppleVideoDecoder : MediaVideoDecoder
                 if (imageBuffer == 0 || (infoFlags & FrameDropped) != 0)
                     return;
 
-                // The hardware decoder already output the frame of this sample before its error
+                // The previous session already output the frame of this sample before its error
                 if (decoder._redecoding && decoder._outputSamples.Contains(sourceFrameRefCon))
                     return;
 

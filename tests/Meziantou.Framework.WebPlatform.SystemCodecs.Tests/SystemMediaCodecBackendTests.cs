@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Versioning;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging;
@@ -131,6 +132,51 @@ public sealed class SystemMediaCodecBackendTests
 
         // A decoder may conceal the errors, but it must not crash: when it reports them, it throws InvalidDataException
         Assert.True(exception is null or InvalidDataException, exception?.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(VideoFixtures))]
+    public void DecodeVideo_HardwareDecoderFails_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // A delta frame fails, as on the paravirtualized hardware decoder of a virtual machine: AVC and HEVC switch to the
+        // software decoder, VP9 and AV1 create a new hardware session
+        var frames = DecodeWithFrameErrors(name, [(Chunk: 3, Errors: 1)]);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_HardwareOnlyDecoderFailsSeveralTimes_DecodesTheFramesAgain(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // VP9 and AV1 have no software decoder: each error creates a new hardware session
+        var frames = DecodeWithFrameErrors(name, [(Chunk: 0, Errors: 1), (Chunk: 4, Errors: 1), (Chunk: 6, Errors: 1)]);
+        AssertVideoFrames(frames, VideoPixelFormat.NV12);
+    }
+
+    [Theory]
+    [InlineData("vp9.webm")]
+    [InlineData("av1.mp4")]
+    public void DecodeVideo_NewHardwareSessionFails_Throws(string name)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Skip("The decoders of VideoToolbox only simulate the errors of a hardware decoder");
+        }
+
+        // The new session fails on the frames that the previous one failed on: the stream is invalid
+        var exception = Assert.Throws<InvalidDataException>(() => DecodeWithFrameErrors(name, [(Chunk: 3, Errors: 2)]));
+        Assert.Contains("VideoToolbox cannot decode a frame", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -470,6 +516,37 @@ public sealed class SystemMediaCodecBackendTests
         }
 
         frames.AddRange(decoder.Flush());
+        return frames;
+    }
+
+    // Decodes a fixture with the default options, and makes the next frames of some chunks fail
+    [SupportedOSPlatform("macos")]
+    private static List<VideoFrame> DecodeWithFrameErrors(string name, (int Chunk, int Errors)[] errors)
+    {
+        var fixture = MediaFixture.Load(name);
+        var backend = CreateBackend(new SystemMediaCodecOptions());
+        var config = fixture.CreateVideoConfig();
+        Assert.SkipUnless(backend.IsConfigSupported(config), $"The codec '{fixture.Codec}' is not supported by this machine");
+
+        using var decoder = backend.CreateVideoDecoder(config);
+        var appleDecoder = Assert.IsType<Apple.AppleVideoDecoder>(decoder);
+        var frames = new List<VideoFrame>();
+        var index = 0;
+        foreach (var chunk in fixture.VideoChunks())
+        {
+            foreach (var (errorChunk, count) in errors)
+            {
+                if (errorChunk == index)
+                {
+                    appleDecoder.SimulatedFrameErrors = count;
+                }
+            }
+
+            frames.AddRange(appleDecoder.Decode(chunk));
+            index++;
+        }
+
+        frames.AddRange(appleDecoder.Flush());
         return frames;
     }
 

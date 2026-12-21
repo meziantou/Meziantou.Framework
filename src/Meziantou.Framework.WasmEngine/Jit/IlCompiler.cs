@@ -1020,11 +1020,15 @@ internal sealed partial class IlCompiler
 
         _il.Emit(OpCodes.Stloc, _effectiveAddress);
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);
-        _il.Emit(OpCodes.Ldc_I8, (long)size);
-        _il.Emit(OpCodes.Add);
+        if (size > 1)
+        {
+            _il.Emit(OpCodes.Ldc_I8, (long)size);
+            _il.Emit(OpCodes.Add);
+        }
+
         _il.Emit(OpCodes.Ldloc, memory.Length);
         _outOfBoundsLabel ??= _il.DefineLabel();
-        _il.Emit(OpCodes.Bgt_Un, _outOfBoundsLabel.GetValueOrDefault());
+        _il.Emit(size > 1 ? OpCodes.Bgt_Un : OpCodes.Bge_Un, _outOfBoundsLabel.GetValueOrDefault());
 
         _il.Emit(OpCodes.Ldloc, memory.Base);
         _il.Emit(OpCodes.Ldloc, _effectiveAddress);

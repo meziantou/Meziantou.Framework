@@ -1627,7 +1627,7 @@ internal static class CanonicalAbi
             throw new WasmTypeMismatchException("The number of values does not match the type: " + types.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " values are expected");
 
         var flatTypes = GetFlatTypes(cx, types);
-        var result = new List<WasmValue>();
+        var result = new List<WasmValue>(flatTypes.Count > maxFlat ? 1 : flatTypes.Count);
         if (flatTypes.Count > maxFlat)
         {
             var tuple = flatTypes.GetTuple();

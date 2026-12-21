@@ -70,16 +70,25 @@ internal static class Canon
 
             if (task.State != ComponentTask.TaskState.Resolved)
             {
-                instance.Store.RunUntil(() => task.State == ComponentTask.TaskState.Resolved, instance);
+                RunUntilResolved(task, instance);
             }
 
             return task.RequestCancellation;
         }
 
+        StartAsyncThread(task, callee);
+        return task.RequestCancellation;
+    }
+
+    // The lambdas are in their own methods: the object of their captured variables is created when the method starts, so in
+    // CanonLift it would be created by each synchronous call
+    private static void RunUntilResolved(ComponentTask task, ComponentInstanceState instance) => instance.Store.RunUntil(() => task.State == ComponentTask.TaskState.Resolved, instance);
+
+    private static void StartAsyncThread(ComponentTask task, WasmFunction callee)
+    {
         ComponentThread? asyncThread = null;
         asyncThread = ComponentThread.CreateContinuation(task, () => ThreadFunc(task, asyncThread!, callee));
         asyncThread.Resume();
-        return task.RequestCancellation;
     }
 
     private static void ThreadFunc(ComponentTask task, ComponentThread thread, WasmFunction callee)
@@ -115,13 +124,21 @@ internal static class Canon
             return;
         }
 
-        if (options.Callback is null)
+        if (options.Callback is not { } callback)
         {
             CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
             task.ExitImplicitThread();
             return;
         }
 
+        RunCallbackLoop(task, thread, callee, callback, flatArguments);
+        task.ExitImplicitThread();
+    }
+
+    /// <summary>Runs an asynchronous call whose function has a callback (in its own method: see <see cref="RunUntilResolved"/>).</summary>
+    private static void RunCallbackLoop(ComponentTask task, ComponentThread thread, WasmFunction callee, WasmFunction callback, List<WasmValue> flatArguments)
+    {
+        var instance = task.Instance;
         var packed = (uint)CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments))[0].I32;
         var (code, setIndex) = UnpackCallbackResult(packed);
         while (code != CallbackCode.Exit)
@@ -155,11 +172,9 @@ internal static class Canon
                 instance.ExclusiveThread = task.ImplicitThread;
             }
 
-            var results = CallAndTrapOnThrow(options.Callback, [WasmValue.FromI32((int)@event.Code), WasmValue.FromI32((int)@event.Index), WasmValue.FromI32((int)@event.Payload)]);
+            var results = CallAndTrapOnThrow(callback, [WasmValue.FromI32((int)@event.Code), WasmValue.FromI32((int)@event.Index), WasmValue.FromI32((int)@event.Payload)]);
             (code, setIndex) = UnpackCallbackResult((uint)results[0].I32);
         }
-
-        task.ExitImplicitThread();
     }
 
     private static (CallbackCode Code, uint SetIndex) UnpackCallbackResult(uint packed)

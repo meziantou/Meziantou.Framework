@@ -760,6 +760,32 @@ public sealed class IncrementalLayoutTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("display: flex; flex-direction: column", "")]
+    [InlineData("display: flex; flex-direction: column; height: 300px", "")]
+    [InlineData("display: flex; flex-direction: column; height: 300px", "flex: 1 1 auto")]
+    public void Verification_NestedLineClampContainersInFlexContainers_DoesNotUseTheMeasuresOfTheLayoutThatReachedTheLimit(string flexContainer, string flexItem)
+    {
+        // The flex containers measure their items: the measures of the layout that reached the limit of relayouts are not the ones
+        // of the reference
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            var document = Parse(string.Concat(Enumerable.Repeat($"<div style='line-clamp: 1'>aa<br><div style='{flexContainer}'><div style='{flexItem}'>", 3))
+                + string.Concat(Enumerable.Repeat("<div style='line-clamp: 1'>aa<br>", 14)) + "<div id=last style='line-clamp: 1'>aa<br>bb" + string.Concat(Enumerable.Repeat("</div>", 24)) + "<p id=p>a</p>");
+            var engine = document.GetLayoutEngine();
+            var height = engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height;
+            Find(document, "#p").TextContent = "b";
+            Assert.Equal(height, engine.GetBorderBoxRect(Find(document, "#last"))!.Value.Height);
+            Assert.True(engine.LayoutCacheHitCount > 0);
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
     [Fact]
     public void Verification_DeepTree_DoesNotOverflowTheStack()
     {

@@ -135,6 +135,8 @@ internal sealed partial class LayoutEngine
         var usesOwnResults = verificationContext.ReachedRelayoutLimit;
         if (usesOwnResults)
         {
+            // (a new pass: the sizes measured by the previous one, which are kept for a pass whatever the generation, are not used)
+            LayoutCount++;
             LayoutCacheGeneration++;
             verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true };
             full = LayoutViewport(verificationContext, viewport);

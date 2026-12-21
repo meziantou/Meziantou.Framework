@@ -343,7 +343,7 @@ internal sealed class JpegCmykEncoderSession : ImageEncoderSession
         }
 
         Span<int> channels = [0, 1, 2, 3];
-        using var writer = new JpegBitstreamWriter(model, coefficients, channels, Options.Scope, CancellationToken);
+        using var writer = new JpegBitstreamWriter(model, coefficients, channels, Options.Scope, work: null, CancellationToken);
         writer.Write();
 
         // The writer starts the file and ends it: the session writes these markers itself

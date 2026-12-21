@@ -222,7 +222,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         }
 
         CompleteApplicationSegments(data, structure.IccProfileBytes);
-        _writer = new JpegBitstreamWriter(model, _coefficients!, channels, _context.Scope, _context.CancellationToken);
+        _writer = new JpegBitstreamWriter(model, _coefficients!, channels, _context.Scope, _context.Tracker.Work, _context.CancellationToken);
         _writer.Write();
         _coefficients!.Dispose();
         _coefficients = null;

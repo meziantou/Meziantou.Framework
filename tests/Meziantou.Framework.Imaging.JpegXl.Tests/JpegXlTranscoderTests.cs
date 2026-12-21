@@ -894,7 +894,7 @@ public sealed class JpegXlTranscoderTests
         static void AssertReadFails(byte[] file, string message)
         {
             var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheEntropyCodedDataOfAJpegFileEndWhereABitIsMissing));
-            var exception = Assert.Throws<InvalidImageContentException>(() => JpegBitstreamReader.Read(file, scope, CancellationToken.None, out _));
+            var exception = Assert.Throws<InvalidImageContentException>(() => JpegBitstreamReader.Read(file, scope, new WorkBudget(), CancellationToken.None, out _));
             Assert.Equal("The JPEG file is invalid: " + message, exception.Message);
         }
     }
@@ -922,11 +922,11 @@ public sealed class JpegXlTranscoderTests
         }
 
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AJpegFileOfTooManyScansIsNotRecompressed));
-        using var model = JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans - 1), scope, CancellationToken.None, out var coefficients);
+        using var model = JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans - 1), scope, new WorkBudget(), CancellationToken.None, out var coefficients);
         coefficients.Dispose();
         Assert.HasCount(JpegBitstreamReader.MaxScans, model.Scans);
 
-        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans), scope, CancellationToken.None, out _));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans), scope, new WorkBudget(), CancellationToken.None, out _));
         Assert.Equal("The JPEG file cannot be recompressed: it has more than 1000 scans.", exception.Message);
     }
 
@@ -944,7 +944,7 @@ public sealed class JpegXlTranscoderTests
 
         // The error is the one of the block that reaches the limit: the end of the file is not read
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheListsOfAJpegFileEndAtTheLimitOfTheirDescription));
-        Assert.Equal(message, Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(file.AsSpan(0, file.Length - 200), scope, CancellationToken.None, out _)).Message);
+        Assert.Equal(message, Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(file.AsSpan(0, file.Length - 200), scope, new WorkBudget(), CancellationToken.None, out _)).Message);
         Assert.Equal(0, scope.LiveBytes);
     }
 
@@ -956,12 +956,12 @@ public sealed class JpegXlTranscoderTests
         var file = CreateGrayProgression(2000, 2000, acScans: 21, zeroRuns: false);
         var limits = new ImageResourceLimits { MaxLiveAllocationBytes = 11_000_000 };
         var bounded = new AllocationScope(limits, name: "bounded");
-        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => JpegBitstreamReader.Read(file, bounded, CancellationToken.None, out _)).Kind);
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => JpegBitstreamReader.Read(file, bounded, new WorkBudget(), CancellationToken.None, out _)).Kind);
         Assert.Equal(0, bounded.LiveBytes);
 
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheListsOfAJpegFileAreChargedToItsAllocationLimit));
         byte[] description;
-        using (var model = JpegBitstreamReader.Read(file, scope, CancellationToken.None, out var coefficients))
+        using (var model = JpegBitstreamReader.Read(file, scope, new WorkBudget(), CancellationToken.None, out var coefficients))
         {
             coefficients.Dispose();
             Assert.All(model.Scans.Skip(1), scan => Assert.Equal(BlockCount - 1, scan.ResetPoints.Count));
@@ -979,6 +979,58 @@ public sealed class JpegXlTranscoderTests
         bounded = new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = 2_000_000 }, name: "bounded");
         Assert.Throws<ImageResourceLimitException>(() => JpegXlJpegReconstructionData.Read(description, description.Length, bounded, new InputResourceTracker(limits)));
         Assert.Equal(0, bounded.LiveBytes);
+    }
+
+    [Fact]
+    public void TheRepeatedScansOfAJpegFileThatIsRebuiltAreBounded()
+    {
+        // The reconstruction data of a large file, its last scan repeated: a few bytes per scan, and every block of the frame
+        var jpeg = CreateGrayProgression(1024, 1024, acScans: 1, zeroRuns: false);
+        using var recompressed = new MemoryStream();
+        JpegXlTranscoder.RecompressJpeg(jpeg, recompressed);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheRepeatedScansOfAJpegFileThatIsRebuiltAreBounded));
+        var boxes = SplitBoxes(recompressed.ToArray());
+        var index = boxes.FindIndex(box => box.Type == "jbrd");
+        var payload = boxes[index].Bytes[8..];
+
+        var accepted = Rebuild(300);
+        using (var model = JpegBitstreamReader.Read(accepted, scope, new WorkBudget(), CancellationToken.None, out var coefficients))
+        {
+            coefficients.Dispose();
+            Assert.HasCount(300, model.Scans);
+        }
+
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => Rebuild(900)).Message, StringComparison.Ordinal);
+
+        byte[] Rebuild(int scans)
+        {
+            using var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, scope, new InputResourceTracker(ImageConfiguration.Default.Limits));
+            var model = data.Model;
+            var last = model.Scans[^1];
+
+            // No list of blocks: the runs of blocks are as long as they can be, and a scan takes a few bytes
+            last.Dispose();
+            model.Scans.AddRange(Enumerable.Repeat(last, scans - 2));
+            model.MarkerOrder.InsertRange(model.MarkerOrder.LastIndexOf(0xDA) + 1, Enumerable.Repeat((byte)0xDA, scans - 2));
+
+            // The runs of blocks need a symbol each: 14 bits of length for 16,384 blocks
+            var table = model.HuffmanTables.FindIndex(table => table.IsAc);
+            model.HuffmanTables[table] = model.HuffmanTables[table] with { Values = [0xE0] };
+            boxes[index] = ("jbrd", JpegXlTestFiles.Box("jbrd", JpegXlJpegReconstructionData.Write(model, [], brotliQuality: 0, scope)));
+            using var output = new MemoryStream();
+            JpegXlTranscoder.ReconstructJpeg(Join(boxes), output);
+            return output.ToArray();
+        }
+    }
+
+    [Fact]
+    public void TheRepeatedScansOfAJpegFileThatIsRecompressedAreBounded()
+    {
+        AssertRoundTrips(CreateGrayProgression(512, 512, acScans: 100, zeroRuns: false), "101 scans");
+        var file = CreateGrayProgression(1024, 1024, acScans: 880, zeroRuns: false);
+        using var output = new MemoryStream();
+        Assert.Contains("repeats", Assert.Throws<ImageResourceLimitException>(() => JpegXlTranscoder.RecompressJpeg(file, output)).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
     }
 
     [Fact]

@@ -42,6 +42,8 @@ internal sealed class JpegBitstreamReader : IDisposable
 
     private readonly JpegBitstreamModel _model = new();
     private readonly AllocationScope _scope;
+    private readonly WorkBudget _work;
+    private readonly bool[] _isCoded = new bool[4];
     private readonly CancellationToken _cancellationToken;
     private readonly HuffmanDecoder?[] _dcTables = new HuffmanDecoder?[4];
     private readonly HuffmanDecoder?[] _acTables = new HuffmanDecoder?[4];
@@ -59,24 +61,28 @@ internal sealed class JpegBitstreamReader : IDisposable
     private long _paddingOnes;
     private bool _hasRestartInterval;
 
-    private JpegBitstreamReader(AllocationScope scope, CancellationToken cancellationToken)
+    private JpegBitstreamReader(AllocationScope scope, WorkBudget work, CancellationToken cancellationToken)
     {
         _scope = scope;
+        _work = work;
         _cancellationToken = cancellationToken;
     }
 
     /// <summary>Reads a JPEG file.</summary>
     /// <param name="file">The whole file.</param>
     /// <param name="scope">The scope the coefficients are rented from.</param>
+    /// <param name="work">The budget that the blocks the scans visit again are charged to, with the allowance of the pixels of the frame.</param>
     /// <param name="cancellationToken">The token checked between rows of minimum coded units.</param>
     /// <param name="coefficients">Receives the coefficients of each component; the caller disposes them.</param>
     /// <returns>The description of the file; the caller disposes it.</returns>
     /// <exception cref="InvalidImageContentException">The file is malformed or truncated.</exception>
+    /// <exception cref="ImageResourceLimitException">The scans repeat far more work than the pixels of the file justify, or its coefficients exceed the live-allocation limit.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The file is one a JPEG XL frame cannot hold, or one the writer cannot write back.</exception>
-    public static JpegBitstreamModel Read(ReadOnlySpan<byte> file, AllocationScope scope, CancellationToken cancellationToken, out JpegCoefficientStore coefficients)
+    public static JpegBitstreamModel Read(ReadOnlySpan<byte> file, AllocationScope scope, WorkBudget work, CancellationToken cancellationToken, out JpegCoefficientStore coefficients)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        using var reader = new JpegBitstreamReader(scope, cancellationToken);
+        ArgumentNullException.ThrowIfNull(work);
+        using var reader = new JpegBitstreamReader(scope, work, cancellationToken);
         reader.ReadFile(file);
         coefficients = reader._coefficients ?? throw Invalid("it has no frame.");
         reader._coefficients = null;
@@ -270,6 +276,7 @@ internal sealed class JpegBitstreamReader : IDisposable
         }
 
         _coefficients = new JpegCoefficientStore(blocksWide, blocksHigh, _scope);
+        _work.AddPixels((long)model.Width * model.Height);
     }
 
     private void ReadQuantizationTables(ReadOnlySpan<byte> payload)
@@ -380,6 +387,7 @@ internal sealed class JpegBitstreamReader : IDisposable
             ResolveQuantizationTable(index);
         }
 
+        _work.Charge(model.GetRepeatedWork(scan, _isCoded));
         int unitsWide;
         int unitsHigh;
         if (count == 1)

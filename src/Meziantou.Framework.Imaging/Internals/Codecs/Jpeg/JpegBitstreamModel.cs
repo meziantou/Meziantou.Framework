@@ -65,6 +65,38 @@ internal sealed class JpegBitstreamModel : IDisposable
     /// <summary>Gets the marker of the frame header.</summary>
     public byte FrameMarker => MarkerOrder.Find(marker => marker is >= 0xC0 and <= 0xC2);
 
+    /// <summary>
+    /// Gets the units of the <see cref="WorkBudget"/> of a scan, called for each scan in the order of the file: the blocks of
+    /// the components that a scan coded before it, which it visits again. An AC scan, or a scan that repeats another one,
+    /// may be a few bytes whatever the size of the frame.
+    /// </summary>
+    /// <param name="scan">The scan, whose components exist, once the frame has its size.</param>
+    /// <param name="isCoded">For each component, whether a scan codes its DC coefficients; updated.</param>
+    public long GetRepeatedWork(JpegBitstreamScan scan, Span<bool> isCoded)
+    {
+        ArgumentNullException.ThrowIfNull(scan);
+        var blocks = 0L;
+        foreach (var scanComponent in scan.Components)
+        {
+            ref var coded = ref isCoded[scanComponent.Component];
+            if (scan.SpectralStart == 0 && !coded)
+            {
+                coded = true;
+                continue;
+            }
+
+            // The blocks that only pad the minimum coded units of an interleaved scan are few: they are not counted
+            var component = Components[scanComponent.Component];
+            var maxHorizontal = Components.Max(other => other.HorizontalSampling);
+            var maxVertical = Components.Max(other => other.VerticalSampling);
+            blocks += (long)DivideCeiling(DivideCeiling(Width * component.HorizontalSampling, maxHorizontal), 8) * DivideCeiling(DivideCeiling(Height * component.VerticalSampling, maxVertical), 8);
+        }
+
+        return blocks * JpegScanDecoder.WorkUnitsPerBlock;
+
+        static int DivideCeiling(int value, int divisor) => (value + divisor - 1) / divisor;
+    }
+
     /// <summary>Releases the lists that are rented.</summary>
     public void Dispose()
     {

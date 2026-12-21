@@ -881,7 +881,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   repeat for every block (reset points, extra zero runs, padding bits) is in `JpegBitstreamList<T>`, rented from the scope
   of the operation, so the model and the scans are disposed; `JpegBitstreamReader` stops at the counts the `jbrd` box can
   hold (`JpegBitstreamScan.MaxListLength`, `JpegBitstreamModel.MaxMarkerCount` and `MaxHuffmanTableCount`) instead of
-  reading the rest of a file that cannot be described.
+  reading the rest of a file that cannot be described. The scans are repeated work, as in the decoder: the reader and the
+  writer each add the pixels of the frame to the `WorkBudget` and charge `JpegBitstreamModel.GetRepeatedWork`, the writer
+  for all its scans before the first one. The writer finds the blocks without coefficients in the band of an AC scan from
+  a mask of 8 bytes per block, which makes such a scan about 10 times faster; the blocks that have some go through the
+  same choices as before, and the bytes must stay the same.
 - **Lossless JPEG** (`JpegLosslessScanDecoder`, T.81 Annex H, SOF3). It is the sequential decoder with a data unit of
   one sample instead of a block (`JpegFrameComponent.DataUnitSize`): the same scan structure, restart handling, planes,
   band ring and row writers, so an MCU row is `Vmax` lines. A scan decoder keeps the differences of an MCU row and

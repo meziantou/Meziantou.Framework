@@ -11,6 +11,20 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct ConstraintSpace
 {
+    // The spaces are copied and compared for each layout, and kept by the caches of the boxes: the values are packed (the
+    // indefinite sizes in 8 bytes, the values that few boxes have in an object). The equality is the one of the record: null and
+    // an object without values are different, so the result of a layout is then not used again, which gives the same layout
+    private readonly Flags _flags;
+    private readonly OptionalSize _availableBlockSize;
+    private readonly OptionalSize _orthogonalFallbackInlineSize;
+    private readonly OptionalSize _percentageBlockSize;
+    private readonly OptionalSize _fixedInlineSize;
+    private readonly OptionalSize _fixedBlockSize;
+    private readonly OptionalSize _stretchInlineSize;
+    private readonly OptionalSize _stretchBlockSize;
+    private readonly OptionalSize _quirksPercentageBlockSize;
+    private readonly RareValues? _rare;
+
     /// <summary>The writing mode and the direction of the containing block: the axes of the logical sizes of the space.</summary>
     public WritingDirection WritingDirection { get; init; }
 
@@ -18,20 +32,32 @@ internal readonly record struct ConstraintSpace
     public double AvailableInlineSize { get; init; }
 
     /// <summary>The available block size, or null when it is indefinite.</summary>
-    public double? AvailableBlockSize { get; init; }
+    public double? AvailableBlockSize
+    {
+        get => _availableBlockSize.Value;
+        init => _availableBlockSize = new(value);
+    }
 
     /// <summary>
     /// The fallback of the available inline space of an orthogonal flow when <see cref="AvailableBlockSize"/> is indefinite, given by
     /// the containing block (its fixed maximum block size, https://drafts.csswg.org/css-writing-modes-4/#orthogonal-auto), or null:
     /// the size of the initial containing block is the other limit.
     /// </summary>
-    public double? OrthogonalFallbackInlineSize { get; init; }
+    public double? OrthogonalFallbackInlineSize
+    {
+        get => _orthogonalFallbackInlineSize.Value;
+        init => _orthogonalFallbackInlineSize = new(value);
+    }
 
     /// <summary>The inline size of the containing block, the basis of the percentages of the margins, the paddings and of the size in that axis.</summary>
     public double PercentageInlineSize { get; init; }
 
     /// <summary>The block size of the containing block when it is definite (https://drafts.csswg.org/css-sizing-3/#definite), else null: the percentages of the size in that axis then behave as <c>auto</c>.</summary>
-    public double? PercentageBlockSize { get; init; }
+    public double? PercentageBlockSize
+    {
+        get => _percentageBlockSize.Value;
+        init => _percentageBlockSize = new(value);
+    }
 
     /// <summary>
     /// Whether the inline size of the containing block is indefinite, because the box is measured for its intrinsic size
@@ -40,7 +66,11 @@ internal readonly record struct ConstraintSpace
     /// <c>auto</c> (<see cref="GetPercentageBasis"/> returns null); the margins and paddings resolve against
     /// <see cref="PercentageInlineSize"/> (0).
     /// </summary>
-    public bool IsInlineSizeIndefinite { get; init; }
+    public bool IsInlineSizeIndefinite
+    {
+        get => (_flags & Flags.IsInlineSizeIndefinite) != Flags.None;
+        init => _flags = value ? _flags | Flags.IsInlineSizeIndefinite : _flags & ~Flags.IsInlineSizeIndefinite;
+    }
 
     /// <summary>
     /// Whether the box is laid out to measure its min-content or max-content contribution to the inline size of its containing
@@ -48,7 +78,11 @@ internal readonly record struct ConstraintSpace
     /// definite, so it does not cap the minimum transferred from the block axis through the aspect ratio
     /// (https://drafts.csswg.org/css-sizing-4/#aspect-ratio-size-transfers).
     /// </summary>
-    public bool MeasuresInlineContribution { get; init; }
+    public bool MeasuresInlineContribution
+    {
+        get => (_flags & Flags.MeasuresInlineContribution) != Flags.None;
+        init => _flags = value ? _flags | Flags.MeasuresInlineContribution : _flags & ~Flags.MeasuresInlineContribution;
+    }
 
     /// <summary>
     /// Whether the block-start margin of the box is treated as zero for its stretch-fit block size
@@ -56,16 +90,32 @@ internal readonly record struct ConstraintSpace
     /// have a block-start border or padding and is not an independent formatting context, treat the element's block-start
     /// margin as zero for the purpose of calculating this size" (it simulates the collapsing of the margins with the parent).
     /// </summary>
-    public bool StretchIgnoresBlockStartMargin { get; init; }
+    public bool StretchIgnoresBlockStartMargin
+    {
+        get => (_flags & Flags.StretchIgnoresBlockStartMargin) != Flags.None;
+        init => _flags = value ? _flags | Flags.StretchIgnoresBlockStartMargin : _flags & ~Flags.StretchIgnoresBlockStartMargin;
+    }
 
     /// <summary>Whether the block-end margin of the box is treated as zero for its stretch-fit block size (see <see cref="StretchIgnoresBlockStartMargin"/>).</summary>
-    public bool StretchIgnoresBlockEndMargin { get; init; }
+    public bool StretchIgnoresBlockEndMargin
+    {
+        get => (_flags & Flags.StretchIgnoresBlockEndMargin) != Flags.None;
+        init => _flags = value ? _flags | Flags.StretchIgnoresBlockEndMargin : _flags & ~Flags.StretchIgnoresBlockEndMargin;
+    }
 
     /// <summary>The inline size of the border box imposed by the parent formatting context (e.g. a stretched flex or grid item, a table cell), or null.</summary>
-    public double? FixedInlineSize { get; init; }
+    public double? FixedInlineSize
+    {
+        get => _fixedInlineSize.Value;
+        init => _fixedInlineSize = new(value);
+    }
 
     /// <summary>The block size of the border box imposed by the parent formatting context, or null.</summary>
-    public double? FixedBlockSize { get; init; }
+    public double? FixedBlockSize
+    {
+        get => _fixedBlockSize.Value;
+        init => _fixedBlockSize = new(value);
+    }
 
     /// <summary>
     /// Whether <see cref="FixedBlockSize"/> is the size of the box but is indefinite for its contents: the percentage block sizes
@@ -73,7 +123,11 @@ internal readonly record struct ConstraintSpace
     /// indefinite (https://drafts.csswg.org/css-flexbox-1/#definite-sizes: the post-flexing main size is definite only when the
     /// container has a definite main size).
     /// </summary>
-    public bool IsFixedBlockSizeIndefinite { get; init; }
+    public bool IsFixedBlockSizeIndefinite
+    {
+        get => (_flags & Flags.IsFixedBlockSizeIndefinite) != Flags.None;
+        init => _flags = value ? _flags | Flags.IsFixedBlockSizeIndefinite : _flags & ~Flags.IsFixedBlockSizeIndefinite;
+    }
 
     /// <summary>
     /// Whether the box is laid out to measure its intrinsic block size (<see cref="BoxFragment.IntrinsicBlockSize"/>): its
@@ -81,14 +135,22 @@ internal readonly record struct ConstraintSpace
     /// min-content and max-content block sizes, https://drafts.csswg.org/css-sizing-3/#min-content-block-size, e.g. the content
     /// size suggestion of a flex item, https://drafts.csswg.org/css-flexbox-1/#content-size-suggestion).
     /// </summary>
-    public bool MeasuresIntrinsicBlockSize { get; init; }
+    public bool MeasuresIntrinsicBlockSize
+    {
+        get => (_flags & Flags.MeasuresIntrinsicBlockSize) != Flags.None;
+        init => _flags = value ? _flags | Flags.MeasuresIntrinsicBlockSize : _flags & ~Flags.MeasuresIntrinsicBlockSize;
+    }
 
     /// <summary>
     /// Whether the box is laid out in its specified block size (<see cref="FixedBlockSize"/>) to find its automatic block size,
     /// which an intrinsic size keyword of its minimum or maximum block size resolves to: its contents are not stretched to that size
     /// (the lines of a single-line flex container keep the cross size of their items).
     /// </summary>
-    public bool MeasuresAutomaticBlockSize { get; init; }
+    public bool MeasuresAutomaticBlockSize
+    {
+        get => (_flags & Flags.MeasuresAutomaticBlockSize) != Flags.None;
+        init => _flags = value ? _flags | Flags.MeasuresAutomaticBlockSize : _flags & ~Flags.MeasuresAutomaticBlockSize;
+    }
 
     /// <summary>
     /// Whether only the size of the fragment of the box is used (the block-axis contribution of a grid item to the rows of its
@@ -97,31 +159,51 @@ internal readonly record struct ConstraintSpace
     /// laid out once to measure its contribution and once in its grid area, and each of these layouts lays out its own items
     /// twice: without it, the cost of nested grids doubles with each level.
     /// </summary>
-    public bool MeasuresContribution { get; init; }
+    public bool MeasuresContribution
+    {
+        get => (_flags & Flags.MeasuresContribution) != Flags.None;
+        init => _flags = value ? _flags | Flags.MeasuresContribution : _flags & ~Flags.MeasuresContribution;
+    }
 
     /// <summary>
     /// With <see cref="MeasuresIntrinsicBlockSize"/>: whether the preferred aspect ratio of the box does not give its block size
     /// (the measured size is the block size of its contents): the content size suggestion of a non-replaced flex item
     /// (https://drafts.csswg.org/css-flexbox-1/#content-size-suggestion), which has no transferred size suggestion.
     /// </summary>
-    public bool MeasuresContentsWithoutAspectRatio { get; init; }
+    public bool MeasuresContentsWithoutAspectRatio
+    {
+        get => (_flags & Flags.MeasuresContentsWithoutAspectRatio) != Flags.None;
+        init => _flags = value ? _flags | Flags.MeasuresContentsWithoutAspectRatio : _flags & ~Flags.MeasuresContentsWithoutAspectRatio;
+    }
 
     /// <summary>
     /// The border-box size the <c>auto</c> size of the box resolves to in the inline axis of the containing block, instead of
     /// its automatic size: the stretch-fit size of an absolutely positioned box whose insets are both set in that axis
     /// (https://drafts.csswg.org/css-position-3/#abspos-auto-size). The min/max sizes still apply. Null for the other boxes.
     /// </summary>
-    public double? StretchInlineSize { get; init; }
+    public double? StretchInlineSize
+    {
+        get => _stretchInlineSize.Value;
+        init => _stretchInlineSize = new(value);
+    }
 
     /// <summary>The border-box size the <c>auto</c> size of the box resolves to in the block axis of the containing block (see <see cref="StretchInlineSize"/>), or null.</summary>
-    public double? StretchBlockSize { get; init; }
+    public double? StretchBlockSize
+    {
+        get => _stretchBlockSize.Value;
+        init => _stretchBlockSize = new(value);
+    }
 
     /// <summary>
     /// Whether an <c>auto</c> inline size of the box is its fit-content size in the available inline size instead of filling it
     /// (https://drafts.csswg.org/css-sizing-3/#fit-content-size): the cross size of a flex item that is not stretched
     /// (https://drafts.csswg.org/css-flexbox-1/#algo-cross-item: "treating auto as fit-content"). Its <c>auto</c> margins are 0.
     /// </summary>
-    public bool AutoInlineSizeIsFitContent { get; init; }
+    public bool AutoInlineSizeIsFitContent
+    {
+        get => (_flags & Flags.AutoInlineSizeIsFitContent) != Flags.None;
+        init => _flags = value ? _flags | Flags.AutoInlineSizeIsFitContent : _flags & ~Flags.AutoInlineSizeIsFitContent;
+    }
 
     /// <summary>
     /// The block formatting context the box participates in (https://drafts.csswg.org/css2/#block-formatting), set by a block
@@ -141,7 +223,11 @@ internal readonly record struct ConstraintSpace
     /// adjoining margins of the <see cref="BlockFormattingContext"/> by an ancestor whose block-start margin collapses with them
     /// (see <see cref="BlockFormattingContext.FindMarginsCollapsingWithChildren"/>).
     /// </summary>
-    public bool IsStartMarginCollapsedWithAncestor { get; init; }
+    public bool IsStartMarginCollapsedWithAncestor
+    {
+        get => (_flags & Flags.IsStartMarginCollapsedWithAncestor) != Flags.None;
+        init => _flags = value ? _flags | Flags.IsStartMarginCollapsedWithAncestor : _flags & ~Flags.IsStartMarginCollapsedWithAncestor;
+    }
 
     /// <summary>
     /// Whether the block-start margin of the box (in the writing mode of the containing block) is trimmed by <c>margin-trim</c>
@@ -149,16 +235,34 @@ internal readonly record struct ConstraintSpace
     /// that trims it (its containing block, or an ancestor when the margin collapses with a trimmed margin). The layout treats
     /// it as zero (see <see cref="BoxFragment.UntrimmedMargin"/>).
     /// </summary>
-    public bool TrimsBlockStartMargin { get; init; }
+    public bool TrimsBlockStartMargin
+    {
+        get => (_flags & Flags.TrimsBlockStartMargin) != Flags.None;
+        init => _flags = value ? _flags | Flags.TrimsBlockStartMargin : _flags & ~Flags.TrimsBlockStartMargin;
+    }
 
     /// <summary>Whether the block-end margin of the box is trimmed by <c>margin-trim</c> (see <see cref="TrimsBlockStartMargin"/>).</summary>
-    public bool TrimsBlockEndMargin { get; init; }
+    public bool TrimsBlockEndMargin
+    {
+        get => (_flags & Flags.TrimsBlockEndMargin) != Flags.None;
+        init => _flags = value ? _flags | Flags.TrimsBlockEndMargin : _flags & ~Flags.TrimsBlockEndMargin;
+    }
 
     /// <summary>
     /// The outside marker of a list item whose content is block-level, passed to its first in-flow child: the marker is placed
     /// next to the first line box of the list item (see <see cref="PendingOutsideMarker"/>), or null.
     /// </summary>
-    public PendingOutsideMarker? OutsideMarker { get; init; }
+    public PendingOutsideMarker? OutsideMarker
+    {
+        get => _rare?.OutsideMarker;
+        init
+        {
+            if (_rare is not null || value is not null)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { OutsideMarker = value };
+            }
+        }
+    }
 
     /// <summary>
     /// Whether a percentage block size of a scroll container resolves against 0 when the block size of its containing block is
@@ -167,7 +271,11 @@ internal readonly record struct ConstraintSpace
     /// an auto height if they have overflow set to visible, clip, or hidden or if they are replaced elements, and a 0px height if
     /// they have not").
     /// </summary>
-    public bool ScrollContainerPercentageBlockSizeIsZero { get; init; }
+    public bool ScrollContainerPercentageBlockSizeIsZero
+    {
+        get => (_flags & Flags.ScrollContainerPercentageBlockSizeIsZero) != Flags.None;
+        init => _flags = value ? _flags | Flags.ScrollContainerPercentageBlockSizeIsZero : _flags & ~Flags.ScrollContainerPercentageBlockSizeIsZero;
+    }
 
     /// <summary>
     /// Whether the box is a table cell whose block size is restricted: the block size of the table is not <c>auto</c>, or its
@@ -176,7 +284,11 @@ internal readonly record struct ConstraintSpace
     /// as in the browsers, they behave as <c>auto</c> in a cell that nothing restricts (WPT
     /// css/css-tables/percent-height-overflow-auto-in-unrestricted-block-size-cell.tentative.html).
     /// </summary>
-    public bool IsRestrictedTableCell { get; init; }
+    public bool IsRestrictedTableCell
+    {
+        get => (_flags & Flags.IsRestrictedTableCell) != Flags.None;
+        init => _flags = value ? _flags | Flags.IsRestrictedTableCell : _flags & ~Flags.IsRestrictedTableCell;
+    }
 
     /// <summary>
     /// The basis of the percentage block sizes of a replaced element (an image, a canvas, a video, an embedded document) whose
@@ -187,13 +299,33 @@ internal readonly record struct ConstraintSpace
     /// (WPT css/css-tables/percent-height-replaced-in-percent-cell-002.html; css-tables-3 #row-layout treats its percentages as
     /// <c>auto</c> in the first layout). Null for the other boxes.
     /// </summary>
-    public double? ReplacedPercentageBlockSize { get; init; }
+    public double? ReplacedPercentageBlockSize
+    {
+        get => _rare?.ReplacedPercentageBlockSize;
+        init
+        {
+            if (_rare is not null || value is not null)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { ReplacedPercentageBlockSize = value };
+            }
+        }
+    }
 
     /// <summary>
     /// The used borders of a table cell in the collapsing border model (https://drafts.csswg.org/css-tables-3/#border-collapsing):
     /// the half of the collapsed borders of its sides, which replace its own borders. Null for the other boxes.
     /// </summary>
-    public Sides<double>? TableCellBorder { get; init; }
+    public Sides<double>? TableCellBorder
+    {
+        get => _rare?.TableCellBorder;
+        init
+        {
+            if (_rare is not null || value is not null)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { TableCellBorder = value };
+            }
+        }
+    }
 
     /// <summary>
     /// In quirks mode, the basis of a percentage <c>height</c> when the block size of the containing block is indefinite
@@ -201,7 +333,11 @@ internal readonly record struct ConstraintSpace
     /// block that is not an <c>auto</c> height block container (the block size of the containing block when it is definite),
     /// or null. Always null in no-quirks mode.
     /// </summary>
-    public double? QuirksPercentageBlockSize { get; init; }
+    public double? QuirksPercentageBlockSize
+    {
+        get => _quirksPercentageBlockSize.Value;
+        init => _quirksPercentageBlockSize = new(value);
+    }
 
     /// <summary>
     /// In quirks mode, whether <see cref="QuirksPercentageBlockSize"/> is the block size that the html or the body element gets
@@ -210,23 +346,45 @@ internal readonly record struct ConstraintSpace
     /// of an anonymous block box of it): as in the browsers, that size is definite for the stretch-fit block size of the box
     /// (https://drafts.csswg.org/css-sizing-4/#stretch-fit-sizing).
     /// </summary>
-    public bool StretchUsesQuirksPercentageBlockSize { get; init; }
+    public bool StretchUsesQuirksPercentageBlockSize
+    {
+        get => (_flags & Flags.StretchUsesQuirksPercentageBlockSize) != Flags.None;
+        init => _flags = value ? _flags | Flags.StretchUsesQuirksPercentageBlockSize : _flags & ~Flags.StretchUsesQuirksPercentageBlockSize;
+    }
 
     /// <summary>
     /// Whether the last baseline of the box is used as the baseline of an inline-block whose <c>baseline-source</c> is
     /// <c>auto</c> (the box is in its normal flow): a block container that is a scroll container then gives the block-end edge
     /// of its margin box as its baseline (see <see cref="BlockFormattingContext"/>).
     /// </summary>
-    public bool UsesInlineBlockBaseline { get; init; }
+    public bool UsesInlineBlockBaseline
+    {
+        get => (_flags & Flags.UsesInlineBlockBaseline) != Flags.None;
+        init => _flags = value ? _flags | Flags.UsesInlineBlockBaseline : _flags & ~Flags.UsesInlineBlockBaseline;
+    }
 
     /// <summary>
     /// The stretch size constraint of an embellished operator laid out by the math layout (https://w3c.github.io/mathml-core/#dfn-inline-stretch-size-constraint),
     /// or null: the target size of its core operator stretched along the inline or the block axis.
     /// </summary>
-    public MathStretchConstraint? MathStretch { get; init; }
+    public MathStretchConstraint? MathStretch
+    {
+        get => _rare?.MathStretch;
+        init
+        {
+            if (_rare is not null || value is not null)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { MathStretch = value };
+            }
+        }
+    }
 
     /// <summary>Whether the box is an accent over a base taller than FlattenedAccentBaseHeight: its operator uses the flattened accent forms (<c>flac</c>).</summary>
-    public bool MathFlattensAccent { get; init; }
+    public bool MathFlattensAccent
+    {
+        get => (_flags & Flags.MathFlattensAccent) != Flags.None;
+        init => _flags = value ? _flags | Flags.MathFlattensAccent : _flags & ~Flags.MathFlattensAccent;
+    }
 
     /// <summary>
     /// The space that the baseline content-alignment of the box adds before its contents
@@ -234,10 +392,30 @@ internal readonly record struct ConstraintSpace
     /// padding on the box to align the alignment baseline of its contents with that of other baseline-aligned boxes in its
     /// baseline-sharing group"): the box participates in first baseline content-alignment in its container (a grid item).
     /// </summary>
-    public double ContentShimStart { get; init; }
+    public double ContentShimStart
+    {
+        get => _rare?.ContentShimStart ?? 0;
+        init
+        {
+            if (_rare is not null || value != 0)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { ContentShimStart = value };
+            }
+        }
+    }
 
     /// <summary>The space that the baseline content-alignment of the box adds after its contents (last baseline content-alignment, see <see cref="ContentShimStart"/>).</summary>
-    public double ContentShimEnd { get; init; }
+    public double ContentShimEnd
+    {
+        get => _rare?.ContentShimEnd ?? 0;
+        init
+        {
+            if (_rare is not null || value != 0)
+            {
+                _rare = (_rare ?? RareValues.Empty) with { ContentShimEnd = value };
+            }
+        }
+    }
 
     /// <summary>
     /// Returns the space of the children of a box whose content box has the given size (the containing block of its in-flow
@@ -255,4 +433,67 @@ internal readonly record struct ConstraintSpace
 
     /// <summary>Returns the size of the containing block in a physical axis (the basis of the percentages of <c>width</c> or <c>height</c>), or null when it is indefinite.</summary>
     public double? GetPercentageBasis(bool horizontal) => WritingDirection.IsHorizontal == horizontal ? (IsInlineSizeIndefinite ? null : PercentageInlineSize) : PercentageBlockSize;
+
+    /// <summary>A size, or null when it is indefinite, in 8 bytes: the bits of the size combined with the ones of a NaN, so that the default value is null.</summary>
+    private readonly struct OptionalSize(double? value) : IEquatable<OptionalSize>
+    {
+        // (a NaN that no computation returns)
+        private const long NullBits = 0x7FF8_6E75_6C6C_0001;
+
+        private readonly long _bits = value is { } size ? BitConverter.DoubleToInt64Bits(size) ^ NullBits : 0;
+
+        public double? Value => _bits == 0 ? null : BitConverter.Int64BitsToDouble(_bits ^ NullBits);
+
+        public bool Equals(OptionalSize other) => _bits == other._bits || Value.Equals(other.Value);
+
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is OptionalSize other && Equals(other);
+
+        public override int GetHashCode() => Value.GetHashCode();
+
+        public static bool operator ==(OptionalSize left, OptionalSize right) => left.Equals(right);
+
+        public static bool operator !=(OptionalSize left, OptionalSize right) => !left.Equals(right);
+    }
+
+    /// <summary>The values that few boxes have (the table cells and their contents, the outside markers, MathML, the baseline-aligned grid items).</summary>
+    private sealed record RareValues
+    {
+        public static RareValues Empty { get; } = new();
+
+        public PendingOutsideMarker? OutsideMarker { get; init; }
+
+        public double? ReplacedPercentageBlockSize { get; init; }
+
+        public Sides<double>? TableCellBorder { get; init; }
+
+        public MathStretchConstraint? MathStretch { get; init; }
+
+        public double ContentShimStart { get; init; }
+
+        public double ContentShimEnd { get; init; }
+    }
+
+    [Flags]
+    private enum Flags
+    {
+        None = 0,
+        IsInlineSizeIndefinite = 1 << 0,
+        MeasuresInlineContribution = 1 << 1,
+        StretchIgnoresBlockStartMargin = 1 << 2,
+        StretchIgnoresBlockEndMargin = 1 << 3,
+        IsFixedBlockSizeIndefinite = 1 << 4,
+        MeasuresIntrinsicBlockSize = 1 << 5,
+        MeasuresAutomaticBlockSize = 1 << 6,
+        MeasuresContribution = 1 << 7,
+        MeasuresContentsWithoutAspectRatio = 1 << 8,
+        AutoInlineSizeIsFitContent = 1 << 9,
+        IsStartMarginCollapsedWithAncestor = 1 << 10,
+        TrimsBlockStartMargin = 1 << 11,
+        TrimsBlockEndMargin = 1 << 12,
+        ScrollContainerPercentageBlockSizeIsZero = 1 << 13,
+        IsRestrictedTableCell = 1 << 14,
+        StretchUsesQuirksPercentageBlockSize = 1 << 15,
+        UsesInlineBlockBaseline = 1 << 16,
+        MathFlattensAccent = 1 << 17,
+    }
 }

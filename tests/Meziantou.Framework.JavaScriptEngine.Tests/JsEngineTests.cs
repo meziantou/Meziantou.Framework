@@ -2255,8 +2255,9 @@ public sealed class JsEngineTests
     [InlineData(true)]
     public void RecursionLimit_ConstructorCalledByABuiltIn_CountsOneCall(bool enableCompilation)
     {
-        // Each level is 3 calls: the getter, Reflect.construct and the constructor
-        using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 300, EnableCompilation = enableCompilation, CompilationThreshold = 2 });
+        // Each level is 3 calls: the getter, Reflect.construct and the constructor (the limit is reached before the end of the
+        // stack of the threads of Windows)
+        using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 150, EnableCompilation = enableCompilation, CompilationThreshold = 2 });
         var result = engine.CreateRealm().Execute("""
             class C { constructor(value) { this.value = value.p; } }
             let count = 0;
@@ -2265,7 +2266,7 @@ public sealed class JsEngineTests
             for (let i = 0; i < 5; i++) { count = 0; try { new C(value); } catch (e) { results.push(count + e.name); } }
             results.join();
             """);
-        Assert.Equal("100RangeError,100RangeError,100RangeError,100RangeError,100RangeError", result.AsString());
+        Assert.Equal("50RangeError,50RangeError,50RangeError,50RangeError,50RangeError", result.AsString());
     }
 
     [Fact]

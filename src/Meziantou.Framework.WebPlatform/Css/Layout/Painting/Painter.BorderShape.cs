@@ -85,7 +85,7 @@ internal sealed partial class Painter
             bounds = edge;
         }
 
-        if (GetShadows(style, "box-shadow") is { } shadows)
+        if (style.Layout.Paint.BoxShadows is { } shadows)
         {
             foreach (var shadow in shadows)
             {

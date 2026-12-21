@@ -62,6 +62,7 @@ internal sealed class LayoutStyle
     private TextLayoutStyle? _text;
     private FontLayoutStyle? _font;
     private FragmentationStyle? _fragmentation;
+    private PaintingStyle? _paint;
     private RareFields? _rare;
 
     /// <summary>The groups and the values that few boxes use or that rarely have a value, allocated on first use to keep the styles small.</summary>
@@ -1197,6 +1198,9 @@ internal sealed class LayoutStyle
 
     /// <summary>The properties of the font matching (https://drafts.csswg.org/css-fonts-4/#font-matching-algorithm).</summary>
     public FontLayoutStyle Font => _font ??= new FontLayoutStyle(_style);
+
+    /// <summary>The properties read by the painting.</summary>
+    public PaintingStyle Paint => _paint ??= new PaintingStyle(_style);
 
     /// <summary>The properties of the flex containers and of the flex items.</summary>
     public FlexLayoutStyle Flex => _rare?.Flex ?? (Rare.Flex = _style.Engine.LayoutStyleGroups.GetFlex(_style, EffectiveZoom));

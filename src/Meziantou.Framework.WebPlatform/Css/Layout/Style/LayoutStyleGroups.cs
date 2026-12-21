@@ -110,6 +110,34 @@ internal sealed class LayoutStyleGroupTable
     public OverflowStyle GetOverflow(ComputedStyle style, double zoom)
         => OverflowStyle.IsInitial(style) ? _initialOverflow ??= new OverflowStyle(style, zoom) : new OverflowStyle(style, zoom);
 
+    // The computed values of the last corner radii built, as the ones of the last box model (see GetCornerRadii)
+    private readonly string?[] _lastCornerRadiiValues = new string?[4];
+    private double _lastCornerRadiiZoom = double.NaN;
+    private CornerRadii? _lastCornerRadii;
+
+    /// <summary>
+    /// Returns the radii of the corners of a style: <see cref="CornerRadii.None"/> when the style declares none of them, the last ones
+    /// built when their computed values are the same strings (e.g. the cards of a page), without parsing them.
+    /// </summary>
+    public CornerRadii GetCornerRadii(ComputedStyle style, double zoom)
+    {
+        if (BorderRadii.Properties.AreInitial(style))
+            return CornerRadii.None;
+
+        var topLeft = style.GetComputedValue("border-top-left-radius");
+        var topRight = style.GetComputedValue("border-top-right-radius");
+        var bottomRight = style.GetComputedValue("border-bottom-right-radius");
+        var bottomLeft = style.GetComputedValue("border-bottom-left-radius");
+        var last = _lastCornerRadiiValues;
+        if (_lastCornerRadii is { } lastRadii && zoom.Equals(_lastCornerRadiiZoom) && ReferenceEquals(topLeft, last[0]) && ReferenceEquals(topRight, last[1]) && ReferenceEquals(bottomRight, last[2]) && ReferenceEquals(bottomLeft, last[3]))
+            return lastRadii;
+
+        var radii = new CornerRadii(CornerRadius.Parse(topLeft, zoom), CornerRadius.Parse(topRight, zoom), CornerRadius.Parse(bottomRight, zoom), CornerRadius.Parse(bottomLeft, zoom));
+        (last[0], last[1], last[2], last[3]) = (topLeft, topRight, bottomRight, bottomLeft);
+        _lastCornerRadiiZoom = zoom;
+        return _lastCornerRadii = radii;
+    }
+
     /// <summary>
     /// Returns whether a declaration or an animation may set a property of the box model other than interpolate-size (see
     /// <see cref="BoxModelStyle.GetValues"/>), or their flow-relative equivalents: these properties are not inherited, so they

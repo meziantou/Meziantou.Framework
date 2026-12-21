@@ -769,6 +769,29 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void KeptPaintValues_FollowTheChangesOfTheStyles()
+    {
+        // The colors, the shadows and the radii are parsed once per style: currentcolor and the lengths in em follow the changes of the parent
+        const string Styles = "<style>body { margin: 0 } .d { width: 50px; height: 50px; background-color: currentcolor; box-shadow: 0.5em 0 currentcolor; text-shadow: 1px 0 currentcolor; border-radius: 0.5em 10% / 5px }</style>";
+        var document = Parse(Styles + "<div id=p style='color: red; font-size: 10px'><div class=d>text</div><div class=d>text</div></div>");
+        _ = document.GetDisplayList();
+        foreach (var style in new[] { "color: blue; font-size: 10px", "color: blue; font-size: 20px", "color: lime; font-size: 20px; zoom: 2" })
+        {
+            document.GetElementById("p")!.SetAttribute("style", style);
+            var expected = Parse(Styles + $"<div id=p style='{style}'><div class=d>text</div><div class=d>text</div></div>");
+            Assert.Equal(Describe(expected), Describe(document));
+        }
+
+        static string Describe(Document document) => string.Join('\n', document.GetDisplayList()!.Items.ToArray().Select(item => item switch
+        {
+            DrawRectItem rect => $"{rect.Rect} {rect.Paint.Color}",
+            DrawRoundedRectItem rounded => $"{rounded.Rect} {rounded.Paint.Color}",
+            DrawGlyphsItem glyphs => $"{glyphs.Paint.Color}",
+            _ => item.GetType().Name,
+        }));
+    }
+
+    [Fact]
     public void BackgroundImage_NotRepeatedIsSnappedToTheDevicePixels()
     {
         // The image is positioned in the positioning area of the layout (10.4 + 20.3 = 30.7), then its edges are rounded

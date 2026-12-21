@@ -1970,7 +1970,15 @@ internal sealed partial class Painter
     }
 
     /// <summary>Returns the used color of a color property of a style (currentcolor is resolved), or transparent.</summary>
-    private static DisplayColor GetColor(ComputedStyle style, string property) => DisplayColor.Parse(style.GetUsedValue(property)) ?? DisplayColor.Transparent;
+    private static DisplayColor GetColor(ComputedStyle style, string property) => property switch
+    {
+        "background-color" => style.Layout.Paint.BackgroundColor,
+        "-webkit-text-fill-color" => style.Layout.Paint.TextFillColor,
+        _ => ParseColor(style, property),
+    };
+
+    /// <summary>Returns the used color of a color property of a style (see <see cref="GetColor(ComputedStyle, string)"/>) without the values kept by <see cref="PaintingStyle"/>.</summary>
+    internal static DisplayColor ParseColor(ComputedStyle style, string property) => DisplayColor.Parse(style.GetUsedValue(property)) ?? DisplayColor.Transparent;
 
     /// <summary>Returns the computed value of <c>opacity</c> (https://drafts.csswg.org/css-color-4/#transparency), clamped to [0, 1].</summary>
     private static double GetOpacity(ComputedStyle style)

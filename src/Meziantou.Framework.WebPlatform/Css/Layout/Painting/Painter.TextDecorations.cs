@@ -38,7 +38,7 @@ internal sealed partial class Painter
 
     /// <summary>A shadow of <c>text-shadow</c> or <c>box-shadow</c> (https://drafts.csswg.org/css-backgrounds/#box-shadow), in zoomed px.</summary>
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
-    private readonly record struct Shadow(DisplayColor Color, double X, double Y, double Blur, double Spread, bool Inset);
+    internal readonly record struct Shadow(DisplayColor Color, double X, double Y, double Blur, double Spread, bool Inset);
 
     /// <summary>
     /// A highlighted range of a text fragment: its rectangle snapped to the device pixels, its background, the color of its text
@@ -1287,7 +1287,7 @@ internal sealed partial class Painter
     /// Parses the shadows of a computed value of <c>text-shadow</c> or <c>box-shadow</c> (a color, 2 to 4 lengths and inset),
     /// or returns null for none.
     /// </summary>
-    private static List<Shadow>? GetShadows(ComputedStyle style, string property, DisplayColor? currentColor = null)
+    internal static List<Shadow>? ParseShadows(ComputedStyle style, string property, DisplayColor? currentColor = null)
     {
         var value = style.GetComputedValue(property);
         if (value is "none" or "")
@@ -1518,7 +1518,7 @@ internal sealed partial class Painter
 
                 // https://drafts.csswg.org/css-pseudo-4/#highlight-text: currentcolor in the shadows of a highlight is the color
                 // of its text
-                var shadows = hasStyle ? GetShadows(style, "text-shadow", color) : null;
+                var shadows = hasStyle ? ParseShadows(style, "text-shadow", color) : null;
                 if (!background.IsTransparent || paintsText || decorations is not null || shadows is not null)
                 {
                     var bounds = fragment.GetRangeRect(positions[i], positions[segmentEnd]);

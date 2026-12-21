@@ -922,6 +922,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   arrives (`Jpeg2000TileDecoder`: geometry, every packet, the planes, the code-blocks, the inverse transformations),
   then released. A header identification stops at the first SOT marker, and the EOC marker is required: truncation is
   never a clean end.
+  - `Jpeg2000PacketReader` bounds the packets by the data of the tile: every step of its loops that reads no packet is a
+    visit (a precinct, a progression change), and a tile that makes more than 64 per byte and precinct ends there, as if
+    its data ended. Levels without precinct are left out once per tile, and the precincts are sorted once per order. The
+    packets of a real file never get close: a packet header skips the nodes of the inclusion tree that it leaves
+    undecided, not the code-blocks one by one. What a tile cannot see goes to the `WorkBudget` of the input (the
+    progression changes looked at again by each tile, the nodes met again in a header). TIFF and OpenEXR (HTJ2K) decode
+    their codestreams with this reader and their own budget.
   - A block decoder returns a coefficient as its sign and twice its magnitude, with the bit-planes that are not coded
     replaced by half of their range (`Jpeg2000Tier1Decoder` and `Jpeg2000HtBlockDecoder` share this contract). The
     reversible path halves it, the irreversible path multiplies it by half of the step size: missing coding passes are

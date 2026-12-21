@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -25,9 +26,16 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// more ends there, as a tile whose data ends.
 /// </description></item>
 /// <item><description>
+/// The resolution levels without precinct in the tile are left out of the progressions before their layers are walked, so
+/// that each step of the loops visits a precinct. The code-blocks whose inclusion a packet header does not tell are passed
+/// over by whole nodes of the tag tree (<see cref="Jpeg2000TagTree.FindUndecidedLevel"/>). What is left of the work that
+/// reads no bit, nodes met again on another row and progressions that select nothing, is charged to the
+/// <see cref="WorkBudget"/> of the input.
+/// </description></item>
+/// <item><description>
 /// The three progressions that follow the position visit each precinct at one point of the reference grid: its top-left
 /// corner, or the corner of the tile for the precincts the tile cuts (B.12.1.3 to B.12.1.5). These points are computed
-/// and sorted, rather than found by walking the reference grid.
+/// and sorted, rather than found by walking the reference grid; each of the three orders is sorted once.
 /// </description></item>
 /// </list>
 /// </remarks>
@@ -37,6 +45,12 @@ internal sealed class Jpeg2000PacketReader : IDisposable
 
     /// <summary>The precincts a tile may visit for each byte of its data and each of its precincts.</summary>
     private const int VisitsPerByte = 64;
+
+    /// <summary>The visits between two checks of the cancellation token (a power of two).</summary>
+    private const int VisitsPerCancellationCheck = 1 << 16;
+
+    /// <summary>The units of the work budget of a walk of a tag tree, from its root to a node.</summary>
+    private const int TagTreeWalkUnits = 16;
     private const int MaxLengthBits = 31;
 
     private readonly AllocationScope _scope;
@@ -47,6 +61,7 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     private readonly int _bodyLength;
     private readonly byte[]? _packedHeaders;
     private readonly int _packedHeadersLength;
+    private readonly WorkBudget _work;
     private readonly CancellationToken _cancellationToken;
     private readonly int _layerLimit;
     private readonly long _maxVisits;
@@ -58,8 +73,18 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     private bool _hasSkippedLayers;
     private Av1PooledArray<Jpeg2000Contribution>? _contributions;
     private int _contributionCount;
-    private Av1PooledArray<Jpeg2000PacketPosition>? _positions;
-    private int _positionOrder = -1;
+
+    // The precincts in the order of each of the position progressions that the tile uses, from RPCL to CPRL
+    private readonly Av1PooledArray<Jpeg2000PacketPosition>?[] _positions = new Av1PooledArray<Jpeg2000PacketPosition>?[Jpeg2000CodingDefaults.ProgressionCprl - Jpeg2000CodingDefaults.ProgressionRpcl + 1];
+
+    // The resolution levels of the tile-components that have precincts, from the lowest level; those of the level r start at
+    // _levelStarts[r]
+    private readonly List<ResolutionReference> _levels;
+    private readonly List<int> _levelStarts = new(Jpeg2000Format.MaxDecompositionLevels + 2);
+
+    // The entries of _levels that the current progression selects
+    private readonly List<ResolutionReference> _selected;
+    private int _progressionCount;
 
     /// <param name="scope">The scope of the allocations.</param>
     /// <param name="siz">The image and tile size.</param>
@@ -70,8 +95,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     /// The number of quality layers whose coding passes are kept: the packets of the other layers are read, and what they add
     /// to their code-blocks is left out.
     /// </param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    public Jpeg2000PacketReader(AllocationScope scope, Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile, int layerLimit, CancellationToken cancellationToken)
+    public Jpeg2000PacketReader(AllocationScope scope, Jpeg2000Siz siz, Jpeg2000TileCoding coding, Jpeg2000TileGeometry geometry, Jpeg2000Tile tile, int layerLimit, WorkBudget work, CancellationToken cancellationToken)
     {
         _scope = scope;
         _siz = siz;
@@ -86,6 +112,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
         }
 
         _layerLimit = layerLimit;
+        _work = work;
+        _levels = new List<ResolutionReference>(geometry.Resolutions.Length);
+        _selected = new List<ResolutionReference>(geometry.Resolutions.Length);
         _cancellationToken = cancellationToken;
         _maxVisits = VisitsPerByte * ((long)_bodyLength + _packedHeadersLength + geometry.PrecinctCount + 1);
     }
@@ -104,6 +133,7 @@ internal sealed class Jpeg2000PacketReader : IDisposable
 
     /// <summary>Reads every packet of the tile.</summary>
     /// <exception cref="InvalidImageContentException">A packet header is malformed, or the data of the tile ends before its packets.</exception>
+    /// <exception cref="ImageResourceLimitException">The progressions or the packet headers repeat far more work than the input justifies.</exception>
     public void ReadPackets()
     {
         var defaults = _coding.Defaults;
@@ -114,6 +144,10 @@ internal sealed class Jpeg2000PacketReader : IDisposable
         }
 
         var componentCount = _coding.Styles.Length;
+        FindResolutionsWithPrecincts(maxResolutions);
+        if (_levels.Count == 0)
+            return;
+
         if (_coding.Progressions is { } progressions)
         {
             foreach (var progression in progressions)
@@ -147,42 +181,101 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     {
         _contributions?.Dispose();
         _contributions = null;
-        _positions?.Dispose();
-        _positions = null;
+        foreach (ref var positions in _positions.AsSpan())
+        {
+            positions?.Dispose();
+            positions = null;
+        }
     }
 
     private static InvalidImageContentException Invalid(string message) => Jpeg2000Format.Invalid(message);
 
+    /// <summary>Lists the resolution levels of the tile-components that have precincts in the tile.</summary>
+    private void FindResolutionsWithPrecincts(int maxResolutions)
+    {
+        for (var r = 0; r < maxResolutions; r++)
+        {
+            _levelStarts.Add(_levels.Count);
+            foreach (var component in _geometry.Components)
+            {
+                if (r <= component.Style.DecompositionLevels && _geometry.Resolutions[component.FirstResolution + r].PrecinctCount > 0)
+                {
+                    _levels.Add(new ResolutionReference(component.Index, r, component.FirstResolution + r));
+                }
+            }
+        }
+
+        _levelStarts.Add(_levels.Count);
+    }
+
+    /// <summary>Sets <see cref="_selected"/> to the resolution levels with precincts that a progression selects, from the lowest level.</summary>
+    /// <returns><see langword="false"/> when the progression has no packet in the tile, or when the tile ends.</returns>
+    private bool Select(Jpeg2000ProgressionChange progression)
+    {
+        _selected.Clear();
+        if (!Visit() || progression.ResolutionStart >= progression.ResolutionEnd)
+            return false;
+
+        var start = _levelStarts[progression.ResolutionStart];
+        var end = _levelStarts[progression.ResolutionEnd];
+        if (_progressionCount++ > 0)
+        {
+            _work.Charge(end - start);
+        }
+
+        for (var i = start; i < end; i++)
+        {
+            var level = _levels[i];
+            if (level.Component >= progression.ComponentStart && level.Component < progression.ComponentEnd)
+            {
+                _selected.Add(level);
+            }
+        }
+
+        return _selected.Count > 0;
+    }
+
     private void ReadProgression(Jpeg2000ProgressionChange progression)
     {
-        var components = _geometry.Components;
-        var resolutions = _geometry.Resolutions;
+        // A resolution level may be empty in a small tile: a progression over such levels only has no packet
+        if (!Select(progression))
+            return;
+
+        var selected = CollectionsMarshal.AsSpan(_selected);
         switch (progression.Progression)
         {
             case Jpeg2000CodingDefaults.ProgressionLrcp:
                 for (var layer = 0; layer < progression.LayerEnd && !_isExhausted; layer++)
                 {
-                    for (var r = progression.ResolutionStart; r < progression.ResolutionEnd && !_isExhausted; r++)
-                    {
-                        ReadResolutionLayer(progression, r, layer);
-                    }
+                    ReadLayer(selected, layer);
                 }
 
                 break;
 
             case Jpeg2000CodingDefaults.ProgressionRlcp:
-                for (var r = progression.ResolutionStart; r < progression.ResolutionEnd && !_isExhausted; r++)
+                while (!selected.IsEmpty)
                 {
+                    // The tile-components at the same resolution level
+                    var count = 1;
+                    while (count < selected.Length && selected[count].Resolution == selected[0].Resolution)
+                    {
+                        count++;
+                    }
+
                     for (var layer = 0; layer < progression.LayerEnd && !_isExhausted; layer++)
                     {
-                        ReadResolutionLayer(progression, r, layer);
+                        ReadLayer(selected[..count], layer);
                     }
+
+                    selected = selected[count..];
                 }
 
                 break;
 
             default:
             {
+                var components = _geometry.Components;
+                var resolutions = _geometry.Resolutions;
                 var nextLayers = _geometry.NextLayers;
                 foreach (ref readonly var position in GetPositions(progression.Progression))
                 {
@@ -205,19 +298,13 @@ internal sealed class Jpeg2000PacketReader : IDisposable
         }
     }
 
-    private void ReadResolutionLayer(Jpeg2000ProgressionChange progression, int r, int layer)
+    private void ReadLayer(ReadOnlySpan<ResolutionReference> levels, int layer)
     {
-        var components = _geometry.Components;
         var nextLayers = _geometry.NextLayers;
-        for (var c = progression.ComponentStart; c < progression.ComponentEnd; c++)
+        foreach (ref readonly var level in levels)
         {
-            var component = components[c];
-            if (r > component.Style.DecompositionLevels)
-                continue;
-
-            var resolutionIndex = component.FirstResolution + r;
-            var precinctCount = _geometry.Resolutions[resolutionIndex].PrecinctCount;
-            var firstPrecinct = _geometry.Resolutions[resolutionIndex].FirstPrecinct;
+            var precinctCount = _geometry.Resolutions[level.Index].PrecinctCount;
+            var firstPrecinct = _geometry.Resolutions[level.Index].FirstPrecinct;
             for (var precinct = 0; precinct < precinctCount; precinct++)
             {
                 if (_isExhausted || !Visit())
@@ -226,16 +313,21 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                 // The layers of a precinct come in order: this one is read unless an earlier progression read it
                 if (nextLayers[firstPrecinct + precinct] == layer)
                 {
-                    ReadPacket(c, resolutionIndex, precinct, layer);
+                    ReadPacket(level.Component, level.Index, precinct, layer);
                 }
             }
         }
     }
 
-    /// <summary>Counts a visit of a precinct; when the tile has made all the visits its data allows, it ends there.</summary>
+    /// <summary>Counts a visit of a precinct, or a progression; when the tile has made all the visits its data allows, it ends there.</summary>
     /// <returns><see langword="false"/> when the tile ends.</returns>
     private bool Visit()
     {
+        if ((_visitCount & (VisitsPerCancellationCheck - 1)) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (++_visitCount <= _maxVisits)
             return true;
 
@@ -247,19 +339,16 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     /// <summary>Gets the precincts of the tile in the order one of the position progressions visits them.</summary>
     private ReadOnlySpan<Jpeg2000PacketPosition> GetPositions(int progression)
     {
-        if (_positions is null)
+        ref var positions = ref _positions[progression - Jpeg2000CodingDefaults.ProgressionRpcl];
+        if (positions is null)
         {
-            _positions = Av1PooledArray<Jpeg2000PacketPosition>.Rent(_scope, _geometry.PrecinctCount, clear: false);
-            Jpeg2000PacketPosition.Fill(_siz, _geometry, _positions.Span);
+            _cancellationToken.ThrowIfCancellationRequested();
+            positions = Av1PooledArray<Jpeg2000PacketPosition>.Rent(_scope, _geometry.PrecinctCount, clear: false);
+            Jpeg2000PacketPosition.Fill(_siz, _geometry, positions.Span);
+            Jpeg2000PacketPosition.Sort(positions.Span, progression);
         }
 
-        if (_positionOrder != progression)
-        {
-            _positionOrder = progression;
-            Jpeg2000PacketPosition.Sort(_positions.Span, progression);
-        }
-
-        return _positions.Span;
+        return positions.Span;
     }
 
     private void ReadPacket(int component, int resolutionIndex, int precinct, int layer)
@@ -297,13 +386,15 @@ internal sealed class Jpeg2000PacketReader : IDisposable
 
         var isPacked = _packedHeaders is not null;
         var headers = isPacked ? _packedHeaders.AsSpan(0, _packedHeadersLength) : body;
-        var reader = new Jpeg2000PacketBitReader(headers, isPacked ? _headerPosition : _bodyPosition);
+        var headerStart = isPacked ? _headerPosition : _bodyPosition;
+        var reader = new Jpeg2000PacketBitReader(headers, headerStart);
         var firstContribution = _contributionCount;
         if (reader.ReadBit() != 0)
         {
             var precinctBands = _geometry.PrecinctBands;
             var blocks = _geometry.Blocks;
             var nodes = _geometry.TagNodes;
+            var treeWalks = 0L;
             for (var b = 0; b < resolution.BandCount; b++)
             {
                 ref readonly var precinctBand = ref precinctBands[resolution.FirstPrecinctBand + (precinct * resolution.BandCount) + b];
@@ -313,21 +404,38 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                 ref readonly var band = ref _geometry.Bands[resolution.FirstBand + b];
                 var inclusion = nodes.Slice(precinctBand.InclusionTree, precinctBand.TreeLength);
                 var zeroBitPlanes = nodes.Slice(precinctBand.ZeroBitPlaneTree, precinctBand.TreeLength);
-                for (var by = 0; by < precinctBand.BlocksHigh; by++)
+                var nextRow = 0;
+                while (nextRow < precinctBand.BlocksHigh)
                 {
-                    for (var bx = 0; bx < precinctBand.BlocksWide; bx++)
+                    // When the whole row is under nodes that the packet says nothing more about, so are the rows down to the
+                    // end of the shortest of these nodes
+                    var by = nextRow;
+                    nextRow = precinctBand.BlocksHigh;
+                    var nextColumn = 0;
+                    while (nextColumn < precinctBand.BlocksWide)
                     {
+                        var bx = nextColumn++;
                         ref var block = ref blocks[band.FirstBlock + ((precinctBand.BlockY + by) * band.BlocksWide) + precinctBand.BlockX + bx];
                         if (block.Included != 0)
                         {
+                            nextRow = by + 1;
                             if (reader.ReadBit() == 0)
                                 continue;
                         }
                         else
                         {
                             // B.10.4: the value of the inclusion tree is the first layer the code-block is in
-                            if (!Jpeg2000TagTree.IsLessThan(inclusion, precinctBand.BlocksWide, precinctBand.BlocksHigh, bx, by, layer + 1, ref reader))
+                            treeWalks++;
+                            var undecided = Jpeg2000TagTree.FindUndecidedLevel(inclusion, precinctBand.BlocksWide, precinctBand.BlocksHigh, bx, by, layer + 1, ref reader);
+                            if (undecided >= 0)
+                            {
+                                // None of the code-blocks under this node is in the packet, and no bit tells more about them
+                                nextColumn = ((bx >> undecided) + 1) << undecided;
+                                nextRow = Math.Min(nextRow, ((by >> undecided) + 1) << undecided);
                                 continue;
+                            }
+
+                            nextRow = by + 1;
 
                             // B.10.5: the number of empty bit-planes is the value of the second tree
                             var threshold = 1;
@@ -347,6 +455,13 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                         ReadContributions(ref reader, ref block, band.BitPlanes, style);
                     }
                 }
+            }
+
+            // The first walk to a node reads at least a bit of the packet header: the others are the nodes met again
+            var bits = 8L * (reader.Position - headerStart);
+            if (treeWalks > bits)
+            {
+                _work.Charge((treeWalks - bits) * TagTreeWalkUnits);
             }
         }
         else
@@ -581,4 +696,11 @@ internal sealed class Jpeg2000PacketReader : IDisposable
 
         block.LastContribution = index;
     }
+
+    /// <summary>A resolution level of a tile-component.</summary>
+    /// <param name="Component">The index of the component.</param>
+    /// <param name="Resolution">The resolution level.</param>
+    /// <param name="Index">The index of the level in <see cref="Jpeg2000TileGeometry.Resolutions"/>.</param>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct ResolutionReference(int Component, int Resolution, int Index);
 }

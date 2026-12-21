@@ -351,7 +351,7 @@ public sealed class Jpeg2000PacketTests
         Assert.Equal(1280, geometry.PrecinctCount);
         using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
         tile.Body.Append([0]);
-        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, TestContext.Current.CancellationToken);
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, new WorkBudget(), TestContext.Current.CancellationToken);
         packets.ReadPackets();
         Assert.Equal(2, packets.PacketCount);
         Assert.True(packets.Tools.HasFlag(Jpeg2000Tools.MissingPackets));
@@ -375,11 +375,205 @@ public sealed class Jpeg2000PacketTests
         using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
         using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
         tile.Body.Append(new byte[1280]);
-        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, TestContext.Current.CancellationToken);
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, new WorkBudget(), TestContext.Current.CancellationToken);
         packets.ReadPackets();
         Assert.Equal(1280, packets.PacketCount);
         Assert.Equal((64 * (1280 + 1280 + 1)) + 1, packets.VisitCount);
         Assert.All(geometry.NextLayers.ToArray(), layers => Assert.Equal(1, layers));
+    }
+
+    [Theory]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionLrcp)]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionRlcp)]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionRpcl)]
+    public void AProgressionWithoutPacketIsVisitedOnce(int progression)
+    {
+        // The sample at (1, 1) is only in the highest resolution level: the 65,535 layers of the lowest one have no packet
+        // for the progression changes to look for, and each progression change is a visit
+        var siz = new Jpeg2000Siz(0, 2, 2, 1, 1, 2, 2, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 1, blockExponent: 2, precincts: null, layers: 65535, progression);
+        var progressions = headers.GetOrCreateProgressions();
+        for (var i = 0; i < 1000; i++)
+        {
+            progressions.Add(new Jpeg2000ProgressionChange(0, 0, 65535, 1, 1, progression));
+        }
+
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        Assert.Equal(1, geometry.PrecinctCount);
+        var allocations = scope.GetDiagnostics().TotalAllocations;
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        using (var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, new WorkBudget(), TestContext.Current.CancellationToken))
+        {
+            packets.ReadPackets();
+            Assert.Equal(0, packets.PacketCount);
+            Assert.Equal((64 * (1 + 1)) + 1, packets.VisitCount);
+            Assert.True(packets.Tools.HasFlag(Jpeg2000Tools.MissingPackets));
+        }
+
+        // Nor are the precincts sorted
+        Assert.Equal(allocations, scope.GetDiagnostics().TotalAllocations);
+    }
+
+    [Fact]
+    public void ThePrecinctsAreSortedOncePerProgressionOrder()
+    {
+        var siz = new Jpeg2000Siz(0, 64, 64, 0, 0, 64, 64, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 1, blockExponent: 2, precincts: [0x00, 0x22], layers: 60);
+        var progressions = headers.GetOrCreateProgressions();
+        for (var i = 0; i < 60; i++)
+        {
+            progressions.Add(new Jpeg2000ProgressionChange(0, 0, i + 1, 2, 1, Jpeg2000CodingDefaults.ProgressionRpcl + (i % 3)));
+        }
+
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        tile.Body.Append(new byte[1280 * 60]);
+        var allocations = scope.GetDiagnostics().TotalAllocations;
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, new WorkBudget(), TestContext.Current.CancellationToken);
+        packets.ReadPackets();
+        Assert.Equal(1280 * 60, packets.PacketCount);
+        Assert.Equal(3, scope.GetDiagnostics().TotalAllocations - allocations);
+    }
+
+    [Fact]
+    public void AVisitOfThePrecinctsIsCancelled()
+    {
+        var siz = new Jpeg2000Siz(0, 64, 64, 0, 0, 64, 64, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 1, blockExponent: 2, precincts: [0x00, 0x22]);
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        tile.Body.Append([0]);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, new WorkBudget(), source.Token);
+        Assert.Throws<OperationCanceledException>(packets.ReadPackets);
+    }
+
+    [Fact]
+    public void ALayerThatIncludesNoCodeBlockDoesNotVisitThem()
+    {
+        // 2,000 layers of one precinct of 128x128 code-blocks: each packet header is a 1 bit (the packet is not empty) and a
+        // 0 bit of the root of the inclusion tree, which says that no code-block is in the layer
+        var siz = new Jpeg2000Siz(0, 512, 512, 0, 0, 512, 512, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 0, blockExponent: 2, precincts: null, layers: 2000);
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        var body = new byte[2000];
+        body.AsSpan().Fill(0x80);
+        tile.Body.Append(body);
+        var work = new WorkBudget();
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, work, TestContext.Current.CancellationToken);
+        packets.ReadPackets();
+        Assert.Equal(2000, packets.PacketCount);
+        Assert.Empty(packets.Contributions.ToArray());
+        Assert.Equal(0, work.Used);
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(20, 7, 5)]
+    [InlineData(76, 100, 9)]
+    [InlineData(130, 68, 40)]
+    [InlineData(256, 256, 3)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void WrittenPacketHeadersAreReadBack(int width, int height, int layers)
+    {
+        // One precinct of one sub-band whose code-blocks appear in clusters, as in an image: each code-block gets a coding
+        // pass in its first layer, then in some of the next ones
+        var random = new Random(width + (31 * height) + layers);
+        var siz = new Jpeg2000Siz(0, width, height, 0, 0, width, height, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 0, blockExponent: 2, precincts: null, layers);
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        var blocksWide = (width + 3) / 4;
+        var blocksHigh = (height + 3) / 4;
+        var count = blocksWide * blocksHigh;
+        Assert.HasCount(count, geometry.Blocks.ToArray());
+        var clusters = Enumerable.Range(0, 1 + (count / 16)).Select(_ => random.Next(layers + 2)).ToArray();
+        var nodeCount = (int)Jpeg2000TagTree.GetNodeCount(blocksWide, blocksHigh);
+        var firstLayers = new int[nodeCount];
+        var zeroBitPlanes = new int[nodeCount];
+        for (var i = 0; i < count; i++)
+        {
+            firstLayers[i] = clusters[((i / blocksWide / 4 * ((blocksWide + 3) / 4)) + (i % blocksWide / 4)) % clusters.Length] + (random.Next(8) == 0 ? random.Next(3) : 0);
+            zeroBitPlanes[i] = random.Next(3);
+        }
+
+        Jpeg2000TagTreeEncoder.ComputeMinima(firstLayers, blocksWide, blocksHigh);
+        Jpeg2000TagTreeEncoder.ComputeMinima(zeroBitPlanes, blocksWide, blocksHigh);
+        var (inclusionLows, inclusionKnown, zeroLows, zeroKnown) = (new int[nodeCount], new int[nodeCount], new int[nodeCount], new int[nodeCount]);
+        using var output = new PooledPayloadWriter(scope);
+        var expected = new List<(int Block, int Length, int Offset)>();
+        for (var layer = 0; layer < layers; layer++)
+        {
+            var writer = new Jpeg2000PacketBitWriter(output);
+            writer.WriteBit(1);
+            var lengths = new List<(int Block, int Length)>();
+            for (var i = 0; i < count; i++)
+            {
+                if (firstLayers[i] < layer)
+                {
+                    var isIncluded = random.Next(3) == 0;
+                    writer.WriteBit(isIncluded ? 1 : 0);
+                    if (!isIncluded)
+                        continue;
+                }
+                else
+                {
+                    Jpeg2000TagTreeEncoder.Encode(ref writer, firstLayers, inclusionLows, inclusionKnown, blocksWide, blocksHigh, i % blocksWide, i / blocksWide, layer + 1);
+                    if (firstLayers[i] > layer)
+                        continue;
+
+                    Jpeg2000TagTreeEncoder.Encode(ref writer, zeroBitPlanes, zeroLows, zeroKnown, blocksWide, blocksHigh, i % blocksWide, i / blocksWide, zeroBitPlanes[i] + 1);
+                }
+
+                // One coding pass, Lblock unchanged, the length on three bits
+                var length = random.Next(8);
+                writer.WriteBit(0);
+                writer.WriteBit(0);
+                writer.WriteBits(length, 3);
+                lengths.Add((i, length));
+            }
+
+            writer.Flush();
+            foreach (var (block, length) in lengths)
+            {
+                expected.Add((block, length, output.Length));
+                output.Write(new byte[length]);
+            }
+        }
+
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        tile.Body.Append(output.WrittenSpan);
+        var work = new WorkBudget();
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, work, TestContext.Current.CancellationToken);
+        packets.ReadPackets();
+        Assert.Equal(layers, packets.PacketCount);
+        Assert.False(packets.Tools.HasFlag(Jpeg2000Tools.MissingPackets));
+        var contributions = packets.Contributions.ToArray();
+        Assert.HasCount(expected.Count, contributions);
+        for (var i = 0; i < contributions.Length; i++)
+        {
+            Assert.Equal((expected[i].Length, expected[i].Offset, 1), (contributions[i].Length, contributions[i].Offset, contributions[i].PassCount), message: $"contribution {i}");
+        }
+
+        var blocks = geometry.Blocks;
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal(expected.Count(item => item.Block == i), blocks[i].PassCount, message: $"code-block {i}");
+            Assert.Equal(firstLayers[i] < layers ? zeroBitPlanes[i] : 0, blocks[i].ZeroBitPlanes, message: $"code-block {i}");
+        }
+
+        Assert.InRange(work.Used, 0, 16L * count * layers);
     }
 
     private static Jpeg2000TileGeometry CreateGeometry(int xSize, int ySize, int xOffset, int yOffset, int levels, int blockExponent, byte[]? precincts)

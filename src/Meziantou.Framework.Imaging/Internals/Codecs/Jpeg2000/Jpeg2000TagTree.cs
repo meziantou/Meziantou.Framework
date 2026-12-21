@@ -53,6 +53,25 @@ internal static class Jpeg2000TagTree
     /// <param name="reader">The reader of the packet header.</param>
     /// <returns><see langword="true"/> if the value of the leaf is known and less than <paramref name="threshold"/>.</returns>
     public static bool IsLessThan(Span<int> nodes, int width, int height, int x, int y, int threshold, ref Jpeg2000PacketBitReader reader)
+        => FindUndecidedLevel(nodes, width, height, x, y, threshold, ref reader) < 0;
+
+    /// <summary>
+    /// Reads the bits that tell whether the value of a leaf is less than a threshold, and finds the highest node above the leaf whose
+    /// value is not: no leaf under this node is less than the threshold, and a query of one of them with the same threshold
+    /// reads no bit.
+    /// </summary>
+    /// <param name="nodes">The nodes of the tree: two integers each.</param>
+    /// <param name="width">The number of leaves in a row.</param>
+    /// <param name="height">The number of rows of leaves.</param>
+    /// <param name="x">The column of the leaf.</param>
+    /// <param name="y">The row of the leaf.</param>
+    /// <param name="threshold">The threshold.</param>
+    /// <param name="reader">The reader of the packet header.</param>
+    /// <returns>
+    /// The level of the node, 0 for the leaf itself: a node of the level n covers 2^n by 2^n leaves. -1 if the value of the
+    /// leaf is known and less than <paramref name="threshold"/>.
+    /// </returns>
+    public static int FindUndecidedLevel(Span<int> nodes, int width, int height, int x, int y, int threshold, ref Jpeg2000PacketBitReader reader)
     {
         // The path from the leaf to the root
         Span<int> path = stackalloc int[MaxLevels];
@@ -73,7 +92,6 @@ internal static class Jpeg2000TagTree
 
         // From the root: a node is at least its parent; a 0 bit raises its lower bound, a 1 bit says the bound is its value
         var low = 0;
-        var value = UnknownValue;
         for (var level = levels - 1; level >= 0; level--)
         {
             var node = 2 * path[level];
@@ -82,7 +100,7 @@ internal static class Jpeg2000TagTree
                 low = nodes[node];
             }
 
-            value = nodes[node + 1];
+            var value = nodes[node + 1];
             while (low < threshold && low < value)
             {
                 if (reader.ReadBit() != 0)
@@ -97,8 +115,12 @@ internal static class Jpeg2000TagTree
             }
 
             nodes[node] = low;
+
+            // The nodes below are at least as large: they have no bit for this threshold
+            if (value >= threshold)
+                return level;
         }
 
-        return value < threshold;
+        return -1;
     }
 }

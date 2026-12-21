@@ -71,7 +71,7 @@ internal sealed class Jpeg2000TileCoding
             }
         }
 
-        tools |= ProgressionTool(defaults.Progression);
+        tools |= GetProgressionTool(defaults.Progression);
         if (defaults.Layers > 1)
         {
             tools |= Jpeg2000Tools.Layers;
@@ -159,17 +159,9 @@ internal sealed class Jpeg2000TileCoding
             tools |= styles[0].IsReversible ? Jpeg2000Tools.ReversibleComponentTransform : Jpeg2000Tools.IrreversibleComponentTransform;
         }
 
-        var progressions = tile?.Progressions ?? main.Progressions;
-        if (progressions is not null)
-        {
-            tools |= Jpeg2000Tools.ProgressionChange;
-            foreach (var progression in progressions)
-            {
-                tools |= ProgressionTool(progression.Progression);
-            }
-        }
-
-        return new Jpeg2000TileCoding(defaults, styles, quantizations, regionShifts, progressions, tools);
+        var progressionHeaders = tile?.Progressions is not null ? tile : main;
+        tools |= progressionHeaders.ProgressionTools;
+        return new Jpeg2000TileCoding(defaults, styles, quantizations, regionShifts, progressionHeaders.Progressions, tools);
     }
 
     private static Jpeg2000Tools Validate(int component, Jpeg2000CodingStyle style, Jpeg2000Quantization quantization, int regionShift, Jpeg2000Capabilities? capabilities)
@@ -247,7 +239,7 @@ internal sealed class Jpeg2000TileCoding
         return tools;
     }
 
-    private static Jpeg2000Tools ProgressionTool(int progression) => progression switch
+    internal static Jpeg2000Tools GetProgressionTool(int progression) => progression switch
     {
         Jpeg2000CodingDefaults.ProgressionLrcp => Jpeg2000Tools.ProgressionLrcp,
         Jpeg2000CodingDefaults.ProgressionRlcp => Jpeg2000Tools.ProgressionRlcp,

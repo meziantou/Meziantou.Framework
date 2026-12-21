@@ -371,6 +371,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     `HeifDecodeObserver.ChargeDecoding`.
   - The workers of `HeifGridTiles` use a part of the budget of the input (`WorkBudget.CreatePart`), committed on the
     calling thread in the order of the tiles: the same files are rejected whatever the number of workers.
+  - The sample table of a track takes no byte per sample when every sample has the same size: the captures of the samples
+    are charged to the allocation scope before they are created, and the samples located beyond the frame limit (the ones
+    that an edit list hides) to the `WorkBudget`.
   - A sequence gives its samples to the decoder in decoding order (`OnSequenceSample`) and asks for its images in
     presentation order (`TryWriteSequenceFrame`): a codec that reorders its images needs later samples first.
   - The rules of a format that the other one does not have are tested in its own project (`AvifDecoderTests`,

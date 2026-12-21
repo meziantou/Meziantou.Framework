@@ -33,6 +33,15 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     // header of the bitstream: the largest sequence header has less than 300 bytes
     private const int HeaderProbeLength = 1024;
 
+    // The memory of the capture of a sample without its data: the object, its buffer and its places in the lists
+    private const int SampleCaptureBytes = 160;
+
+    // The captures that are not charged to the live allocations, as the other small objects of an operation
+    private const int UnchargedSampleCaptures = 1024;
+
+    // The work of locating a sample that is not shown and following its capture, in units of the work budget
+    private const int HiddenSampleUnits = 512;
+
     private readonly ImageCodecContext _context;
     private readonly StructureWalk _walk;
     private readonly HeifDecodeObserver? _observer;
@@ -46,6 +55,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     private HeifCodecBinding? _alternateBinding;
     private DecodedMetadataBuilder _metadata;
     private readonly CaptureList _captures = new();
+    private AllocationCharge? _sampleCaptures;
 
     // The captures that the media data can still reach, by their offset, and the ones that receive bytes: a piece of the
     // media data goes to the captures it reaches only, however many items and boxes the file has
@@ -344,6 +354,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             }
 
             _captures.Clear();
+            _sampleCaptures?.Dispose();
+            _sampleCaptures = null;
         }
 
         base.Dispose(disposing);
@@ -749,12 +761,13 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
 
     // Copies the bytes of the file at offset to the extents that include them
     // The pieces of the media data come in the order of the file until the captures change: a capture that a piece reaches
-    // is active until it is complete or a piece goes past its next byte, and is visited again only when the captures change
+    // is active until it is complete or a piece goes past its next byte, and is visited again only when captures are added:
+    // the ones that are removed are complete
     private void Feed(long offset, ReadOnlySpan<byte> data)
     {
-        if (_feedVersion != _captures.Version)
+        if (_feedVersion != _captures.AdditionVersion)
         {
-            _feedVersion = _captures.Version;
+            _feedVersion = _captures.AdditionVersion;
             _feedOrder.Clear();
             _feedActive.Clear();
             _feedNext = 0;
@@ -1226,8 +1239,12 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         {
             // An edit list that selects parts of the media may show images that are not the first ones of the track,
             // after images that it leaves out: every sample is located (their tables are charged to the scope), and the
-            // frame limit applies to the images that are shown
+            // frame limit applies to the images that are shown. A sample takes no byte of the sample table when all of them
+            // have the same size: the samples beyond the frame limit are charged to the work of the input, which bounds the
+            // ones that are left out
+            var hiddenSamples = (movie.SampleCount - movie.Color.LocatedSampleCount) * (movie.Alpha is null ? 1L : 2L);
             movie.Dispose();
+            _context.Tracker.Work.Charge(HiddenSampleUnits * hiddenSamples);
             movie = HeifMovieBox.Parse(_binding, _alternateBinding, payload, _context.Scope, int.MaxValue);
         }
 
@@ -1285,6 +1302,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         }
 
         // The samples whose data the walk captures
+        ChargeSampleCaptures((long)color.LocatedSampleCount + (movie.Alpha?.LocatedSampleCount ?? 0));
         for (var i = 0; i < color.LocatedSampleCount; i++)
         {
             ScheduleSample(color, i);
@@ -1309,6 +1327,18 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             _returnNow = _context.TryConsumeYield();
         }
 
+    }
+
+    // Charges the captures of the samples that are scheduled and of the ones that will be, before they are created
+    private void ChargeSampleCaptures(long additionalCount)
+    {
+        _sampleCaptures?.Dispose();
+        _sampleCaptures = null;
+        var count = _captures.Count + additionalCount - UnchargedSampleCaptures;
+        if (count > 0)
+        {
+            _sampleCaptures = _context.Scope.Charge(SampleCaptureBytes * count, AllocationKind.DecoderState);
+        }
     }
 
     // Schedules the capture of a sample of an image sequence
@@ -1359,6 +1389,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
                 _context.Tracker.ChargeScannedFrame();
             }
         }
+
+        ChargeSampleCaptures((long)color.LocatedSampleCount - colorCount + (alpha is null ? 0 : (long)alpha.LocatedSampleCount - alphaCount));
 
         // The data of a fragment follow its description: what is behind the position of the walk is gone
         for (var i = colorCount; i < color.LocatedSampleCount; i++)
@@ -1609,55 +1641,90 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         Sample,
     }
 
-    // The captures, with a version that changes when one is added, removed or replaced
+    // The captures, with a version that changes when one is added, removed or replaced, and one that does not change when one
+    // is removed. The samples of a sequence are removed in their order, from the start of the list. The unused places of the
+    // array are null
     private sealed class CaptureList
     {
-        private readonly List<Capture> _items = [];
+        private Capture[] _items = new Capture[16];
+        private int _start;
 
         public int Version { get; private set; }
 
-        public int Count => _items.Count;
+        public int AdditionVersion { get; private set; }
+
+        public int Count { get; private set; }
 
         public Capture this[int index]
         {
-            get => _items[index];
+            get => _items[_start + index];
             set
             {
-                _items[index] = value;
+                _items[_start + index] = value;
                 Version++;
+                AdditionVersion++;
             }
         }
 
         public void Add(Capture capture)
         {
-            _items.Add(capture);
+            if (_start + Count == _items.Length)
+            {
+                // The places before the start are used again when they are at least half of the list
+                var items = _start >= _items.Length / 2 ? _items : new Capture[checked(_items.Length * 2)];
+                _items.AsSpan(_start, Count).CopyTo(items);
+                if (ReferenceEquals(items, _items))
+                    items.AsSpan(Count).Clear();
+
+                _items = items;
+                _start = 0;
+            }
+
+            _items[_start + Count] = capture;
+            Count++;
             Version++;
+            AdditionVersion++;
         }
 
         public void RemoveAt(int index)
         {
-            _items.RemoveAt(index);
+            var items = _items.AsSpan(_start, Count);
+            if (index < Count / 2)
+            {
+                items[..index].CopyTo(items[1..]);
+                items[0] = null!;
+                _start++;
+            }
+            else
+            {
+                items[(index + 1)..].CopyTo(items[index..]);
+                items[^1] = null!;
+            }
+
+            Count--;
             Version++;
         }
 
-        public bool Remove(Capture capture)
-        {
-            Version++;
-            return _items.Remove(capture);
-        }
+        public void Remove(Capture capture) => RemoveAt(_items.AsSpan(_start, Count).IndexOf(capture));
 
         public void Clear()
         {
-            _items.Clear();
+            _items.AsSpan().Clear();
+            _start = 0;
+            Count = 0;
             Version++;
+            AdditionVersion++;
         }
 
-        public List<Capture>.Enumerator GetEnumerator() => _items.GetEnumerator();
+        public ReadOnlySpan<Capture>.Enumerator GetEnumerator() => ((ReadOnlySpan<Capture>)_items.AsSpan(_start, Count)).GetEnumerator();
     }
 
     private sealed class Capture(AllocationScope scope, HeifItem? item, long offset, long length, bool isItemData, bool storesData = true) : IDisposable
     {
         private long _skippedLength;
+
+        // A sequence schedules many samples: the buffer of a sample is created when its first bytes come
+        private WebPPayloadBuffer? _buffer = item is null ? null : new(scope, storesData ? length : 0);
 
         /// <summary>Gets the item that the extent belongs to, or <see langword="null"/> for a sample of an image sequence.</summary>
         public HeifItem? Item { get; } = item;
@@ -1676,10 +1743,10 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         public bool IsItemData { get; } = isItemData;
 
         /// <summary>Gets the bytes of the extent; empty when the walk only verifies that they are present.</summary>
-        public WebPPayloadBuffer Buffer { get; } = new(scope, storesData ? length : 0);
+        public WebPPayloadBuffer Buffer => _buffer ??= new(scope, storesData ? Length : 0);
 
         /// <summary>Gets the number of bytes of the extent that went by.</summary>
-        public long ReceivedLength => storesData ? Buffer.Length : _skippedLength;
+        public long ReceivedLength => storesData ? _buffer?.Length ?? 0 : _skippedLength;
 
         public bool IsComplete => ReceivedLength == Length;
 
@@ -1695,6 +1762,6 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             }
         }
 
-        public void Dispose() => Buffer.Dispose();
+        public void Dispose() => _buffer?.Dispose();
     }
 }

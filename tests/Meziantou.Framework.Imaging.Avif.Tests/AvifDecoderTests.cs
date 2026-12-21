@@ -1680,6 +1680,43 @@ public sealed class AvifDecoderTests
         Assert.Equal(1, Image.Identify(data).FrameCount);
     }
 
+    // A sequence that declares any number of samples of one byte in a few boxes, without their data, and whose edit list
+    // starts after the first image
+    private static byte[] CreateSequenceWithoutData(int samples)
+    {
+        var data = Sequence(3, track => track.EditList = Edits(repeating: false, segmentDuration: 100, mediaTime: 100)).Build();
+        Patch("stts"u8, 8, samples);
+        Patch("stsz"u8, 4, 1);
+        Patch("stsz"u8, 8, samples);
+        Patch("stsc"u8, 12, samples);
+        return data;
+
+        void Patch(ReadOnlySpan<byte> box, int offset, int value)
+            => BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(data.AsSpan().IndexOf(box) + 4 + offset), value);
+    }
+
+    [Fact]
+    public void TheSamplesThatAnEditListLeavesOutAreBounded()
+    {
+        var fullScan = new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan };
+        var data = CreateSequenceWithoutData(100_000);
+        Assert.Equal(1, Image.Identify(data).FrameCount);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data).Dispose());
+        Assert.Throws<InvalidImageContentException>(() => Image.Identify(data, fullScan));
+
+        // What follows each sample is charged to the memory of the operation, before it is allocated
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 10_000_000 } };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = configuration }).Dispose());
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = configuration }));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+
+        // The number of samples does not depend on the size of the file
+        data = CreateSequenceWithoutData(1_000_000);
+        Assert.Throws<ImageResourceLimitException>(() => Image.Load(data).Dispose());
+        Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, fullScan));
+    }
+
     [Fact]
     public void TrackExtendsBoxesFindTheirTrackByItsIdentifier()
     {

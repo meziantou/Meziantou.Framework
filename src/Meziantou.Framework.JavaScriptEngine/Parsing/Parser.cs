@@ -36,18 +36,7 @@ internal sealed partial class Parser
         _options = options;
         _isModule = isModule;
         _lexer = new Lexer(source, isModule, allowHashbang);
-        foreach (var name in ContextualNames)
-        {
-            _lexer.Intern(name);
-        }
     }
-
-    private static readonly string[] ContextualNames =
-    [
-        "async", "await", "yield", "let", "static", "of", "get", "set", "as", "from", "target", "meta", "using",
-        "constructor", "prototype", "eval", "arguments", "__proto__", "use strict", "default", "implements",
-        "interface", "package", "private", "protected", "public", "enum", "with", "type",
-    ];
 
     private bool Strict
     {

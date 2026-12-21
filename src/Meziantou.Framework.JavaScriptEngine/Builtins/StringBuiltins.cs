@@ -70,7 +70,7 @@ internal static class StringBuiltins
         realm.DefineMethods(prototype, HtmlMethods);
 
         var iteratorPrototype = intrinsics.StringIteratorPrototype;
-        realm.DefineMethod(iteratorPrototype, "next", 0, IteratorNext);
+        realm.DefineEagerMethod(iteratorPrototype, "next", 0, IteratorNext).IteratorStep = IteratorStep;
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "String Iterator", PropertyFlags.Configurable);
 
         return constructor;
@@ -584,22 +584,32 @@ internal static class StringBuiltins
     /// <summary>%StringIteratorPrototype%.next()</summary>
     private static JsValue IteratorNext(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
-        if (thisValue.Cell is not JsStringIterator iterator)
-            return ThrowHelper.ThrowTypeError<JsValue>("%StringIteratorPrototype%.next requires that 'this' be a String Iterator");
+        var hasValue = IteratorStep(function, thisValue, out var value);
+        return IteratorOperations.CreateIteratorResultObject(function.Realm, value, done: !hasValue);
+    }
 
-        var realm = function.Realm;
+    /// <summary>The step of %StringIteratorPrototype%.next() without the result object.</summary>
+    private static bool IteratorStep(JsBuiltinFunction function, JsValue thisValue, out JsValue value)
+    {
+        value = default;
+        if (thisValue.Cell is not JsStringIterator iterator)
+        {
+            ThrowHelper.ThrowTypeError("%StringIteratorPrototype%.next requires that 'this' be a String Iterator");
+            return false;
+        }
+
         var s = iterator.IteratedString;
         if (s is null || iterator.Position >= s.Length)
         {
             iterator.IteratedString = null;
-            return IteratorOperations.CreateIteratorResultObject(realm, JsValue.Undefined, done: true);
+            return false;
         }
 
         var position = iterator.Position;
         StringOperations.CodePointAt(s, position, out var length);
         iterator.Position = position + length;
-        var result = length == 1 ? JsString.Create(s[position]) : JsString.Create(s.Substring(position, length));
-        return IteratorOperations.CreateIteratorResultObject(realm, JsValue.FromJsString(result), done: false);
+        value = JsValue.FromJsString(length == 1 ? JsString.Create(s[position]) : JsString.Create(s.Substring(position, length)));
+        return true;
     }
 }
 

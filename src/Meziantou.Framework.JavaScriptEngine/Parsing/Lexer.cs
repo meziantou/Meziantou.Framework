@@ -56,6 +56,16 @@ internal sealed class Lexer
 
     private static readonly FrozenDictionary<string, TokenKind>.AlternateLookup<ReadOnlySpan<char>> KeywordLookup = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
 
+    // The names the parser compares with literals, which are interned: the comparisons are then the ones of references
+    private static readonly FrozenSet<string> ContextualNames = new[]
+    {
+        "async", "await", "yield", "let", "static", "of", "get", "set", "as", "from", "target", "meta", "using",
+        "constructor", "prototype", "eval", "arguments", "__proto__", "use strict", "default", "implements",
+        "interface", "package", "private", "protected", "public", "enum", "with", "type",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> ContextualNamesLookup = ContextualNames.GetAlternateLookup<ReadOnlySpan<char>>();
+
     // 1: identifier start, 2: identifier part (ASCII only)
     private static readonly byte[] AsciiIdentifierFlags = CreateAsciiIdentifierFlags();
 
@@ -95,7 +105,11 @@ internal sealed class Lexer
         if (_namesLookup.TryGetValue(name, out var result))
             return result;
 
-        result = name.ToString();
+        if (!ContextualNamesLookup.TryGetValue(name, out result))
+        {
+            result = name.ToString();
+        }
+
         _names.Add(result, result);
         return result;
     }
@@ -104,6 +118,11 @@ internal sealed class Lexer
     {
         if (_names.TryGetValue(name, out var result))
             return result;
+
+        if (ContextualNames.TryGetValue(name, out var contextualName))
+        {
+            name = contextualName;
+        }
 
         _names.Add(name, name);
         return name;

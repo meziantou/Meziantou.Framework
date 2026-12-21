@@ -101,11 +101,11 @@ internal static class Canon
         var type = task.Type;
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance, task);
         var arguments = task.Start();
-        var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type.ParameterTypes);
+        var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type, results: false);
         if (!options.Async)
         {
             var flatResults = CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
-            var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type.ResultTypes);
+            var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type, results: true);
             task.Return(result);
             if (options.PostReturn is { } postReturn)
             {
@@ -202,7 +202,8 @@ internal static class Canon
     // canon lower
     // ------------------------------------------------------------------------------------------------------------
 
-    public static WasmValue[] Lower(ComponentFunctionValue callee, ComponentFunctionType type, CanonicalOptions options, ComponentInstanceState instance, ReadOnlySpan<WasmValue> arguments)
+    /// <summary>Calls a function of the component model from the core code of a component: the results are written to <paramref name="output"/>.</summary>
+    public static void Lower(ComponentFunctionValue callee, ComponentFunctionType type, CanonicalOptions options, ComponentInstanceState instance, ReadOnlySpan<WasmValue> arguments, Span<WasmValue> output)
     {
         var thread = ComponentThread.Current;
         ComponentTrap.ThrowIf(thread is null || thread.Task.Instance != instance, "cannot call an import outside of a call of the component");
@@ -220,7 +221,7 @@ internal static class Canon
         {
             onProgress();
             subtask.State = Subtask.SubtaskState.Started;
-            return LiftFlatValues(cx.ReverseDirection(), maxFlatParams, flatArguments, type.ParameterTypes);
+            return LiftFlatValues(cx.ReverseDirection(), maxFlatParams, flatArguments, type, results: false);
         }
 
         void OnResolve(ComponentValue[]? result)
@@ -232,7 +233,7 @@ internal static class Canon
             }
             else
             {
-                var flatResults = LowerFlatValues(cx, maxFlatResults, result, type.ResultTypes, flatArguments);
+                var flatResults = LowerFlatValues(cx, maxFlatResults, result, type, results: true, flatArguments);
                 subtask.Resolve(Subtask.SubtaskState.Returned, flatResults);
             }
         }
@@ -246,13 +247,16 @@ internal static class Canon
             }
 
             subtask.DeliverResolve();
-            return [.. subtask.FlatResults];
+            CollectionsMarshal.AsSpan(subtask.FlatResults).CopyTo(output);
+            return;
         }
 
         if (subtask.Resolved())
         {
             subtask.DeliverResolve();
-            return [WasmValue.FromI32((int)Subtask.SubtaskState.Returned)];
+            ReadOnlySpan<WasmValue> returned = [WasmValue.FromI32((int)Subtask.SubtaskState.Returned)];
+            returned.CopyTo(output);
+            return;
         }
 
         var subtaskIndex = (uint)instance.Handles.Add(subtask);
@@ -266,7 +270,8 @@ internal static class Canon
             return (EventCode.Subtask, subtaskIndex, (uint)subtask.State);
         });
 
-        return [WasmValue.FromI32((int)((uint)subtask.State | (subtaskIndex << 4)))];
+        ReadOnlySpan<WasmValue> started = [WasmValue.FromI32((int)((uint)subtask.State | (subtaskIndex << 4)))];
+        started.CopyTo(output);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -468,7 +473,7 @@ internal static class Canon
         }
         else
         {
-            _ = Lower(function, destructorType, CanonicalOptions.Default, ComponentThread.Current.Task.Instance, []);
+            Lower(function, destructorType, CanonicalOptions.Default, ComponentThread.Current.Task.Instance, [], []);
         }
     }
 
@@ -528,7 +533,7 @@ internal static class Canon
         // task.return without memory from a task lifted with a memory: only a different memory is rejected, as wasmtime does
         ComponentTrap.ThrowIf(options.StringEncoding != task.Options.StringEncoding || (options.Memory is not null && !ReferenceEquals(options.Memory, task.Options.Memory)), "invalid task.return options");
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance, task);
-        var result = LiftFlatValues(cx, MaxFlatParams, new CoreValueIterator(arguments.ToArray()), task.Type.ResultTypes);
+        var result = LiftFlatValues(cx, MaxFlatParams, new CoreValueIterator(arguments.ToArray()), task.Type, results: true);
         task.Return(result);
     }
 

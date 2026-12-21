@@ -795,29 +795,35 @@ internal sealed class ComponentTask
     public bool EnterImplicitThread(ComponentThread thread)
     {
         ImplicitThread = thread;
-        if (Type.IsAsync)
-        {
-            var instance = Instance;
-            bool HasBackpressure() => instance.Backpressure > 0 || (NeedsExclusive() && instance.ExclusiveThread is not null);
-            if (HasBackpressure() || instance.WaitingToEnter > 0)
-            {
-                instance.WaitingToEnter++;
-                thread.WaitUntil(() => !HasBackpressure());
-                instance.WaitingToEnter--;
-                if (DeliverPendingCancel())
-                {
-                    Cancel();
-                    return false;
-                }
-            }
+        if (Type.IsAsync && !EnterAsync(thread))
+            return false;
 
-            if (NeedsExclusive())
+        thread.Index = Instance.Threads.Add(thread);
+        return true;
+    }
+
+    // The closure of the wait captures this: in its own method, so that the synchronous calls do not create it
+    private bool EnterAsync(ComponentThread thread)
+    {
+        var instance = Instance;
+        bool HasBackpressure() => instance.Backpressure > 0 || (NeedsExclusive() && instance.ExclusiveThread is not null);
+        if (HasBackpressure() || instance.WaitingToEnter > 0)
+        {
+            instance.WaitingToEnter++;
+            thread.WaitUntil(() => !HasBackpressure());
+            instance.WaitingToEnter--;
+            if (DeliverPendingCancel())
             {
-                instance.ExclusiveThread = thread;
+                Cancel();
+                return false;
             }
         }
 
-        thread.Index = Instance.Threads.Add(thread);
+        if (NeedsExclusive())
+        {
+            instance.ExclusiveThread = thread;
+        }
+
         return true;
     }
 

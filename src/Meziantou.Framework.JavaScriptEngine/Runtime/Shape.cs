@@ -110,6 +110,48 @@ internal sealed class Shape : PropertyMap
         }
     }
 
+    /// <summary>
+    /// Gets the shape an object without a lazy property moves to when it is frozen: the same keys in the same slots, whose
+    /// properties are not configurable, and not writable for the data properties.
+    /// </summary>
+    public Shape Frozen => field ??= WithoutFlags(PropertyFlags.Configurable | PropertyFlags.Writable);
+
+    /// <summary>Gets the shape an object without a lazy property moves to when it is sealed: the same keys in the same slots, whose properties are not configurable.</summary>
+    public Shape GetSealed() => WithoutFlags(PropertyFlags.Configurable);
+
+    private Shape WithoutFlags(PropertyFlags removed)
+    {
+        // From the root, and not from the same shape of the parent: the shapes in between are found by their transitions
+        var shape = this;
+        while (shape.Parent is { } parent)
+        {
+            shape = parent;
+        }
+
+        for (var i = 0; i < Count; i++)
+        {
+            // The other shape has as many properties, so it exists too (MaxPropertyCount)
+            shape = shape.AddProperty(GetKey(i), GetFlags(i) & ~removed) ?? throw new InvalidOperationException("The shape cannot be created");
+        }
+
+        return shape;
+    }
+
+    /// <summary>Gets whether no property has one of the attributes.</summary>
+    public bool HasNoFlag(PropertyFlags flags)
+    {
+        if (_table is null)
+            return true;
+
+        foreach (var value in _table.Flags.AsSpan(0, Count))
+        {
+            if ((value & flags) != 0)
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Gets whether the shape is one of the static empty shapes (it has no transitions).</summary>
     public bool IsStaticRoot => ReferenceEquals(this, GetStaticRoot(Kind));
 

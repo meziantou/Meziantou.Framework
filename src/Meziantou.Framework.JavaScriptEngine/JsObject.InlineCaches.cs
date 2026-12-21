@@ -131,6 +131,25 @@ public partial class JsObject
         return shape;
     }
 
+    /// <summary>
+    /// Makes the own properties of an object that is not extensible non-configurable, and its data properties read-only when
+    /// it is frozen: the object moves to another shape. False when its properties are not all in a shape (nothing changed).
+    /// </summary>
+    internal bool TrySetShapeIntegrityLevel(bool frozen)
+    {
+        if (GetOrdinaryShapeForEnumeration() is not { LazySlot: < 0 } shape)
+            return false;
+
+        var result = frozen ? shape.Frozen : shape.GetSealed();
+        if (!ReferenceEquals(result, shape))
+        {
+            _map = result;
+            OnStructureChanged();
+        }
+
+        return true;
+    }
+
     /// <summary>Gets whether an ordinary object may have an enumerable own property whose key is a string (no list is built).</summary>
     internal bool MayHaveEnumerableStringKeys()
     {

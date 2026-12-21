@@ -210,6 +210,9 @@ internal static class PropertyOperations
         if (!obj.PreventExtensions())
             return false;
 
+        if (obj.TrySetShapeIntegrityLevel(level == IntegrityLevel.Frozen))
+            return true;
+
         var keys = obj.OwnPropertyKeys();
         if (level == IntegrityLevel.Sealed)
         {
@@ -240,6 +243,10 @@ internal static class PropertyOperations
     {
         if (obj.IsExtensible())
             return false;
+
+        // The accessors do not have the Writable attribute
+        if (obj.GetOrdinaryShapeForEnumeration() is { } shape)
+            return shape.HasNoFlag(level == IntegrityLevel.Frozen ? PropertyFlags.Configurable | PropertyFlags.Writable : PropertyFlags.Configurable);
 
         foreach (var key in obj.OwnPropertyKeys())
         {

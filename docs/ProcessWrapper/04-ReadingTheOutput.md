@@ -94,7 +94,11 @@ The targets are [OutputTarget](cref:Meziantou.Framework.OutputTarget) values. Cr
 - Text and byte targets can be combined on the same stream: each one receives the whole output.
 - A stream that has no target is not redirected: the process writes to the console of the current process.
 
-Several processes can write to the same [ProcessOutputCollection](cref:Meziantou.Framework.ProcessOutputCollection), `StringBuilder`, `TextWriter` or `Stream`: the writes are synchronized.
+Several processes can write to the same [ProcessOutputCollection](cref:Meziantou.Framework.ProcessOutputCollection), `StringBuilder`, `TextWriter` or `Stream`: the writes are synchronized. A target can also be shared by standard output and standard error, and by executions of a [ProcessWrapper](cref:Meziantou.Framework.ProcessWrapper) that run at the same time: each stream of each execution decodes its own text and splits its own lines, so a line target receives each line whole, and a line that one stream has not finished is never merged with the text of another stream.
+
+## When a target fails
+
+When a target throws, for example a `Stream` on a full disk or a callback with a bug, the output of that stream is no longer read, and it is closed, so the process gets a broken pipe error on its next write (`EPIPE`, or `SIGPIPE`), instead of blocking once the buffer of the pipe is full. The other targets of the stream are still notified of its end, so a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) target ends the input of the process that reads it. Awaiting the instance throws the first exception of the targets.
 
 ## Capture everything
 

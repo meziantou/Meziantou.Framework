@@ -1672,6 +1672,556 @@ public class ProcessWrapperTests
         Assert.False(handle.WasInputClosedWhenKilled);
     }
 
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task WithOutputStream_TargetThrows_ClosesTheOutputAndThrowsTheException()
+    {
+        // The process writes much more than the buffer of the pipe after the first line
+        var instance = ProcessWrapper.Create("sh")
+            .WithArguments("-c", "echo first; head -c 2000000 /dev/zero | tr '\\0' 'a'")
+            .WithValidation(ProcessValidationMode.None)
+            .WithOutputStream(OutputTarget.ToTextDelegate(_ => throw new InvalidOperationException("handler failure")))
+            .ExecuteAsync();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => WaitWithTimeoutAsync(instance));
+        Assert.Equal("handler failure", exception.Message);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task Pipeline_TargetThrowsWhenNotified_EndsTheInputOfTheNextCommand()
+    {
+        // The last line has no line terminator, so the delegate gets it when the target is notified
+        var pipeline = ProcessWrapper.Create("sh").WithArguments("-c", "printf 'line1\\nunterminated'")
+            .WithOutputStream(OutputTarget.ToTextDelegate(line =>
+            {
+                if (line == "unterminated")
+                    throw new InvalidOperationException("notification failure");
+            }))
+            | CreatePassthroughCommand();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.ExecuteBufferedAsync().WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken));
+        Assert.Equal("notification failure", exception.Message);
+    }
+
+    [Fact]
+    public async Task Pipeline_CommandFailsToStart_TheOtherCommandsComplete()
+    {
+        using var listener = CreateProcessWrapperActivityListener();
+        var pipeline = ProcessWrapper.Create("this-executable-does-not-exist-" + Guid.NewGuid().ToString("N")) | CreatePassthroughCommand();
+
+        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => pipeline.ExecuteAsync());
+
+        // The command that started reads the pipe of the command that failed to start: it gets the end of its input, and
+        // its activity is stopped once it completes
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        await foreach (var activity in listener.GetActivitiesAsync(timeout.Token))
+        {
+            Assert.Equal("process.execute", activity.OperationName);
+            break;
+        }
+    }
+
+    [Fact]
+    public async Task ProcessPipe_WriterFailsToStart_TheReaderCompletes()
+    {
+        var pipe = new ProcessPipe();
+        // findstr exits with code 1 when its input is empty
+        var downstream = CreatePassthroughCommand()
+            .WithInputStream(pipe)
+            .WithValidation(ProcessValidationMode.None)
+            .ExecuteBufferedAsync();
+
+        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(async () => await ProcessWrapper.Create("this-executable-does-not-exist-" + Guid.NewGuid().ToString("N"))
+            .AddOutputStream(pipe)
+            .ExecuteAsync());
+
+        var result = await WaitWithTimeoutAsync(downstream);
+        Assert.Empty(result.Output);
+        Assert.Null(downstream.UnsafeGetProcessHandle());
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task Pipeline_WhenCanceled_TheNextCommandDoesNotGetTheEndOfItsInput()
+    {
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var marker = (temporaryDirectory.FullPath / "marker").Value;
+        using var cts = new CancellationTokenSource();
+        var pipeline = ProcessWrapper.Create("sh").WithArguments("-c", "echo data; exec sleep 60")
+                .WithValidation(ProcessValidationMode.None)
+            | ProcessWrapper.Create("sh").WithArguments("-c", "cat > /dev/null; echo COMPLETE > \"$1\"", "sh", marker)
+                .WithValidation(ProcessValidationMode.None);
+
+        var execution = pipeline.ExecuteAsync(cts.Token);
+        await Task.Delay(500, XunitCancellationToken);
+        await cts.CancelAsync();
+
+        // Every command has exited once the pipeline completes
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution.WaitAsync(TimeSpan.FromMinutes(2), CancellationToken.None));
+        Assert.False(File.Exists(marker));
+    }
+
+    [Theory]
+    [InlineData("ProcessPipe")]
+    [InlineData("Stream")]
+    [InlineData("TextReader")]
+    public async Task WithInputStream_IdleSource_CompletesWhenTheProcessExits(string sourceType)
+    {
+        // The reader of the TextReader source blocks and ignores the cancellation, as Console.In does
+        using var canRead = new ManualResetEventSlim();
+        using var reader = new BlockingTextReader(canRead);
+        var pipe = new System.IO.Pipelines.Pipe();
+        InputSource source = sourceType switch
+        {
+            "ProcessPipe" => new ProcessPipe(),
+            "Stream" => pipe.Reader.AsStream(),
+            "TextReader" => reader,
+            _ => throw new ArgumentOutOfRangeException(nameof(sourceType), sourceType, message: null),
+        };
+
+        try
+        {
+            var instance = CreateExitImmediatelyCommand()
+                .WithInputStream(source)
+                .ExecuteAsync();
+
+            var result = await WaitWithTimeoutAsync(instance);
+            Assert.Equal(0, (int)result.ExitCode);
+            Assert.Null(instance.UnsafeGetProcessHandle());
+        }
+        finally
+        {
+            canRead.Set();
+            await pipe.Writer.CompleteAsync();
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task WithOutputStream_ConcurrentExecutions_DeliverEachLineWhole()
+    {
+        var lines = new List<string>();
+        var wrapper = ProcessWrapper.Create("sh").WithArguments("-c", "printf abc; sleep 1; printf 'def\\n'")
+            .WithOutputStream(OutputTarget.ToTextDelegate(line =>
+            {
+                lock (lines)
+                {
+                    lines.Add(line);
+                }
+            }));
+
+        var first = wrapper.ExecuteAsync();
+        await Task.Delay(400, XunitCancellationToken);
+        var second = wrapper.ExecuteAsync();
+        await first;
+        await second;
+
+        Assert.Equal(["abcdef", "abcdef"], lines);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task WithOutputStream_SameTargetOnOutputAndError_DeliversEachLineWhole()
+    {
+        var lines = new List<string>();
+        var target = OutputTarget.ToTextDelegate(line =>
+        {
+            lock (lines)
+            {
+                lines.Add(line);
+            }
+        });
+
+        // The standard error is written while the line of the standard output is incomplete
+        await ProcessWrapper.Create("sh").WithArguments("-c", "printf out-; sleep 0.2; echo err >&2; sleep 0.2; echo end")
+            .WithOutputStream(target)
+            .WithErrorStream(target)
+            .WithValidation(ProcessValidationMode.None)
+            .ExecuteAsync();
+
+        Assert.Equal(["err", "out-end"], lines.Order(StringComparer.Ordinal));
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task ExecuteAsync_ProcessExitedWhileAChildKeepsTheOutputOpen_ReleasesTheHandle()
+    {
+        // The background child keeps the standard output open until the test creates the file
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var release = (temporaryDirectory.FullPath / "release").Value;
+        var instance = ProcessWrapper.Create("sh")
+            .WithArguments("-c", "(while [ ! -f \"$1\" ]; do sleep 0.05; done) & exit 0", "sh", release)
+            .ExecuteBufferedAsync();
+
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (instance.UnsafeGetProcessHandle() is not null)
+            {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The handle of the process is not released");
+                await Task.Delay(10, XunitCancellationToken);
+            }
+
+            Assert.False(instance.ConfigureAwait(false).GetAwaiter().IsCompleted);
+#if NET11_0_OR_GREATER
+            Assert.Throws<InvalidOperationException>(() => instance.Signal(System.Runtime.InteropServices.PosixSignal.SIGTERM));
+#endif
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(release, "", XunitCancellationToken);
+        }
+
+        await WaitWithTimeoutAsync(instance);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task ProcessPipe_OnOutputAndError_TheReaderGetsBothStreams()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var pipe = new ProcessPipe();
+            var reader = ProcessWrapper.Create("cat").WithInputStream(pipe).ExecuteBufferedAsync();
+
+            // The standard output ends before the standard error is written
+            await ProcessWrapper.Create("sh").WithArguments("-c", "echo out; exec 1>&-; sleep 0.1; echo err >&2")
+                .WithOutputStream(pipe)
+                .WithErrorStream(pipe)
+                .ExecuteAsync();
+
+            var result = await reader;
+            Assert.Equal(["err", "out"], result.Output.StandardOutput.Select(line => line.Text).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ExecuteAsync_InterceptorDisablesTheRedirectionOfTheInput_ThrowsBeforeStartingTheProcess()
+    {
+        var createdProcesses = 0;
+        var wrapper = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(_ =>
+            {
+                Interlocked.Increment(ref createdProcesses);
+                return FakeProcess.CreatePending(0);
+            }))
+            .WithInputStream(InputSource.FromText("x"))
+            .WithInterceptor(new DisableInputRedirectionInterceptor());
+
+        Assert.Throws<InvalidOperationException>(() => { _ = wrapper.ExecuteAsync(); });
+        Assert.Equal(0, createdProcesses);
+    }
+
+    // Registers a process-wide activity listener that throws, so it must not run beside any other test
+    [Fact(DisableParallelization = true)]
+    public async Task ExecuteAsync_ActivityListenerThrows_KillsTheProcessAndReleasesTheSource()
+    {
+        using var fakeProcess = FakeProcess.CreatePending(0);
+        using var source = new PendingReadStream();
+        var throwInListener = new AsyncLocal<bool> { Value = true };
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Meziantou.Framework.ProcessWrapper",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStarted = _ =>
+            {
+                if (throwInListener.Value)
+                {
+                    // The activity starts after the copy of the input: wait for its read, which the failure must end
+                    source.ReadStarted.Task.Wait(TimeSpan.FromMinutes(1));
+                    throw new InvalidOperationException("listener failure");
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = ProcessWrapper.Create("dummy")
+                .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+                .WithInputStream(source)
+                .ExecuteAsync();
+        });
+
+        Assert.Equal("listener failure", exception.Message);
+        Assert.True(((IProcessHandle)fakeProcess).HasExited);
+
+        // The copy of the idle input stops: disposing the process does not end the read of the source
+        await source.ReadEnded.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+    }
+
+    [Fact]
+    public async Task ExecuteBufferedAsync_CanceledAfterTheProcessCompleted_ReturnsTheResult()
+    {
+        using var listener = CreateProcessWrapperActivityListener();
+        using var cts = new CancellationTokenSource();
+        var instance = CreateEchoCommand("hello").ExecuteBufferedAsync(cts.Token);
+
+        // The activity stops once the execution has completed
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        await foreach (var activity in listener.GetActivitiesAsync(timeout.Token))
+        {
+            break;
+        }
+
+        await cts.CancelAsync();
+        var result = await instance;
+
+        Assert.Equal(0, (int)result.ExitCode);
+        Assert.Equal("hello", result.Output.StandardOutput.Single().Text.Trim());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_StartInfoInterceptorChangesTheValidation_TheExecutionUsesTheModeItStartedWith()
+    {
+        var redirectedStandardErrors = new List<bool>();
+        var wrapper = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(startInfo =>
+            {
+                redirectedStandardErrors.Add(startInfo.RedirectStandardError);
+                return FakeProcess.Create(0, outputText: "", errorText: "boom");
+            }))
+            .WithValidation(ProcessValidationMode.None)
+            .WithInterceptor(new ValidationStartInfoInterceptor(ProcessValidationMode.FailIfStdError));
+
+        // The interceptor changes the wrapper, so the change applies from the next execution
+        await wrapper.ExecuteAsync();
+        await Assert.ThrowsAsync<ProcessExecutionException>(async () => await wrapper.ExecuteAsync());
+
+        Assert.Equal([false, true], redirectedStandardErrors);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CancellationRacesATargetException_DoesNotLeaveTheExceptionUnobserved()
+    {
+        var message = "target failure " + Guid.NewGuid().ToString("N");
+        var unobservedExceptions = 0;
+        void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.Flatten().InnerExceptions.Any(ex => ex.Message == message))
+            {
+                Interlocked.Increment(ref unobservedExceptions);
+            }
+        }
+
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        try
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                await RunAsync();
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.Equal(0, Volatile.Read(ref unobservedExceptions));
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+        }
+
+        async Task RunAsync()
+        {
+            using var cts = new CancellationTokenSource();
+            var output = new System.IO.Pipelines.Pipe();
+            var fakeProcess = FakeProcess.CreatePending(0, output.Reader.AsStream(), Stream.Null);
+            var instance = ProcessWrapper.Create("dummy")
+                .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+                .WithValidation(ProcessValidationMode.None)
+                .WithOutputStream(OutputTarget.ToTextDelegate(_ => throw new InvalidOperationException(message)))
+                .ExecuteAsync(cts.Token);
+
+            // The target throws right after the token is canceled
+            await cts.CancelAsync();
+            await output.Writer.WriteAsync("line\n"u8.ToArray(), XunitCancellationToken);
+            await output.Writer.CompleteAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await instance);
+        }
+    }
+
+    [Fact]
+    public async Task WithInputStream_TextReaderSharedByConcurrentExecutions_Throws()
+    {
+        using var canRead = new ManualResetEventSlim();
+        using var reader = new BlockingTextReader(canRead);
+        var fakeProcess = FakeProcess.CreatePending(0);
+        using var secondFakeProcess = FakeProcess.CreatePending(0);
+        var wrapper = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(fakeProcess, secondFakeProcess))
+            .WithInputStream(InputSource.FromTextReader(reader));
+
+        var first = wrapper.ExecuteAsync();
+        try
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => { _ = wrapper.ExecuteAsync(); });
+            Assert.Contains("already read by an execution", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            canRead.Set();
+            fakeProcess.Complete();
+        }
+
+        await first;
+    }
+
+    [Fact]
+    public async Task WithInputStream_SourcesCreatedFromTheSameReaderByConcurrentExecutions_Throws()
+    {
+        using var canRead = new ManualResetEventSlim();
+        using var reader = new BlockingTextReader(canRead);
+        var fakeProcess = FakeProcess.CreatePending(0);
+        using var secondFakeProcess = FakeProcess.CreatePending(0);
+        var first = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+            .WithInputStream(reader)
+            .ExecuteAsync();
+
+        try
+        {
+            var second = ProcessWrapper.Create("dummy")
+                .WithProcessFactory(new FakeProcessFactory(secondFakeProcess))
+                .WithInputStream(reader);
+            Assert.Throws<InvalidOperationException>(() => { _ = second.ExecuteAsync(); });
+        }
+        finally
+        {
+            canRead.Set();
+            fakeProcess.Complete();
+        }
+
+        await first;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_InterceptorDisablesARedirection_ClosesTheProcessPipeTarget()
+    {
+        var pipe = new ProcessPipe();
+        // findstr exits with code 1 when its input is empty
+        var reader = CreatePassthroughCommand()
+            .WithInputStream(pipe)
+            .WithValidation(ProcessValidationMode.None)
+            .ExecuteBufferedAsync();
+
+        var writer = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(_ => FakeProcess.CreatePending(0)))
+            .WithInputStream(InputSource.FromText("x"))
+            .WithOutputStream(pipe)
+            .WithInterceptor(new DisableInputRedirectionInterceptor());
+        Assert.Throws<InvalidOperationException>(() => { _ = writer.ExecuteAsync(); });
+
+        // The writer cannot start, so the reader gets the end of its input
+        var result = await WaitWithTimeoutAsync(reader);
+        Assert.Empty(result.Output);
+    }
+
+    [Fact]
+    public async Task WithInputStream_StreamNullSharedByConcurrentExecutions_DoesNotThrow()
+    {
+        // Stream.Null has no content and no state, so sharing it is safe
+        using var firstProcess = FakeProcess.CreatePending(0);
+        using var secondProcess = FakeProcess.CreatePending(0);
+        var first = ProcessWrapper.Create("dummy").WithProcessFactory(new FakeProcessFactory(firstProcess)).WithInputStream(Stream.Null).ExecuteAsync();
+        var second = ProcessWrapper.Create("dummy").WithProcessFactory(new FakeProcessFactory(secondProcess)).WithInputStream(Stream.Null).ExecuteAsync();
+        firstProcess.Complete();
+        secondProcess.Complete();
+        await first;
+        await second;
+    }
+
+    [Fact]
+    public async Task WithInputStream_IdleStreamReadBySequentialExecutions_TheNextExecutionCanStart()
+    {
+        // The process exits while the source waits for data: the source is released before awaiting the instance completes
+        using var stream = new PendingReadStream();
+        var wrapper = CreateExitImmediatelyCommand().WithInputStream(stream);
+        for (var i = 0; i < 20; i++)
+        {
+            await wrapper.ExecuteAsync();
+        }
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task WithInputStream_SourceFails_TheProcessGetsTheEndOfItsInputAndAwaitingThrows()
+    {
+        var lines = new List<string>();
+        var instance = ProcessWrapper.Create("sh")
+            .WithArguments("-c", "wc -c; echo COMPLETE")
+            .WithInputStream(new FailingStream("12345678"u8.ToArray()))
+            .WithOutputStream(OutputTarget.ToTextDelegate(line =>
+            {
+                lock (lines)
+                {
+                    lines.Add(line.Trim());
+                }
+            }))
+            .ExecuteAsync();
+
+        var exception = await Assert.ThrowsAsync<IOException>(async () => await instance);
+        Assert.Equal("source failure", exception.Message);
+
+        // The process read the data written before the failure, then the end of its input
+        Assert.Equal(["8", "COMPLETE"], lines);
+    }
+
+    [Fact, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    public async Task ExecuteAsync_WhenCanceled_TheOutputOfABackgroundChildIsNotDelivered()
+    {
+        var lines = new List<string>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+        using var temporaryDirectory = TemporaryDirectory.Create();
+        var release = (temporaryDirectory.FullPath / "release").Value;
+        var written = (temporaryDirectory.FullPath / "written").Value;
+
+        // The background child writes its lines only once the test creates the first file, then creates the second one. It
+        // ignores SIGPIPE, so it still creates the file when the output is closed.
+        var instance = ProcessWrapper.Create("sh")
+            .WithArguments("-c", "(trap '' PIPE; while [ ! -f \"$1\" ]; do sleep 0.05; done; echo late1 2>/dev/null; echo late2 2>/dev/null; touch \"$2\") & echo started", "sh", release, written)
+            .WithOutputStream(OutputTarget.ToTextDelegate(line =>
+            {
+                lock (lines)
+                {
+                    lines.Add(line);
+                }
+
+                started.TrySetResult();
+            }))
+            .ExecuteAsync(cts.Token);
+
+        await started.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await instance);
+
+        await File.WriteAllTextAsync(release, "", XunitCancellationToken);
+        var stopwatch = Stopwatch.StartNew();
+        while (!File.Exists(written))
+        {
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromMinutes(1), "The background child did not write its lines");
+            await Task.Delay(10, XunitCancellationToken);
+        }
+
+        // Leave the time to deliver the lines, which must not happen
+        await Task.Delay(200, XunitCancellationToken);
+        lock (lines)
+        {
+            Assert.Equal(["started"], lines);
+        }
+    }
+
+    private static Task<ProcessResult> WaitWithTimeoutAsync(ProcessInstance instance)
+    {
+        return WaitAsync().WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+
+        async Task<ProcessResult> WaitAsync() => await instance;
+    }
+
+    private static Task<BufferedProcessResult> WaitWithTimeoutAsync(BufferedProcessInstance instance)
+    {
+        return WaitAsync().WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+
+        async Task<BufferedProcessResult> WaitAsync() => await instance;
+    }
+
     [Fact]
     public void ToTextDelegate_HandlerWritesToTheTarget_CarriageReturnPendingAfterTheLine()
     {
@@ -3616,11 +4166,20 @@ public class ProcessWrapperTests
     {
         public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public TaskCompletionSource ReadEnded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             ReadStarted.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return 0;
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+            finally
+            {
+                ReadEnded.TrySetResult();
+            }
         }
     }
 
@@ -3632,6 +4191,35 @@ public class ProcessWrapperTests
         {
             Closed.TrySetResult();
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>A stream that returns its data, then throws an <see cref="IOException"/>.</summary>
+    private sealed class FailingStream(byte[] data) : MemoryStream(data)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var bytesRead = await base.ReadAsync(buffer, cancellationToken);
+            if (bytesRead == 0)
+                throw new IOException("source failure");
+
+            return bytesRead;
+        }
+    }
+
+    private sealed class DisableInputRedirectionInterceptor : IProcessStartInfoInterceptor
+    {
+        public void Intercept(ProcessWrapper processWrapper, ProcessStartInfo processStartInfo)
+        {
+            processStartInfo.RedirectStandardInput = false;
+        }
+    }
+
+    private sealed class ValidationStartInfoInterceptor(ProcessValidationMode validationMode) : IProcessStartInfoInterceptor
+    {
+        public void Intercept(ProcessWrapper processWrapper, ProcessStartInfo processStartInfo)
+        {
+            processWrapper.WithValidation(validationMode);
         }
     }
 

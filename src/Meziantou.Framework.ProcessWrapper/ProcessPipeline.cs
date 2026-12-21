@@ -96,7 +96,14 @@ public sealed class ProcessPipeline
         }
         catch
         {
+            // The stages that started read the pipe of the stage that failed to start, which closed it, so they end.
+            // Nobody awaits them: observe their exceptions, as the process is killed and may exit with a failure.
             KillStartedProcesses(instances);
+            foreach (var stageTask in stageTasks)
+            {
+                _ = stageTask?.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+
             throw;
         }
 

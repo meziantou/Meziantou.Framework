@@ -48,7 +48,9 @@ await ProcessWrapper.Create("my-command")
 | [FailIfStdError](cref:Meziantou.Framework.ProcessValidationMode.FailIfStdError) | The process wrote anything to standard error |
 | [None](cref:Meziantou.Framework.ProcessValidationMode.None) | Never: check the exit code yourself |
 
-The values are flags: combine them with `|`. The exception is thrown when you await the process, after it exited and all its output was read.
+The values are flags: combine them with `|`. The exception is thrown when you await the process, after it exited and all its output was read. An exception of the input source or of an output target is thrown instead of the validation exception: see [Input and pipes](05-InputAndPipes.md#when-the-source-fails) and [Reading the output](04-ReadingTheOutput.md#when-a-target-fails).
+
+The validation mode is read when the execution starts: changing it while the process runs, or from an [IProcessStartInfoInterceptor](cref:Meziantou.Framework.IProcessStartInfoInterceptor), applies to the next executions.
 
 ## The exception
 

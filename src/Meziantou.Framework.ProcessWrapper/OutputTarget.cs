@@ -78,6 +78,18 @@ public abstract class OutputTarget
 
     internal virtual OutputTarget ForOutputType(ProcessOutputType outputType) => this;
 
+    /// <summary>
+    /// Gets the target that one stream of one execution writes to, and notifies once the stream ends. The same target
+    /// can be used by the two streams of a process, and by executions that run at the same time, so a target that keeps
+    /// the state of a stream (a decoder, a partial line) returns a new target, which writes to the same sink.
+    /// </summary>
+    internal virtual OutputTarget OpenForStream(int? maxLineLength) => this;
+
+    /// <summary>Releases what a target opened by <see cref="OpenForStream"/> holds, without writing anything, once its output is abandoned.</summary>
+    internal virtual void Release()
+    {
+    }
+
     private sealed class StreamOutputTarget(Stream stream) : OutputTarget
     {
         private readonly Stream _stream = SynchronizedWriteStream.Create(stream);
@@ -128,6 +140,8 @@ public abstract class OutputTarget
             }
         }
 
+        internal override OutputTarget OpenForStream(int? maxLineLength) => new StringBuilderOutputTarget(stringBuilder);
+
         public override void NotifyProcessCompleted()
         {
             lock (_syncObject)
@@ -153,6 +167,8 @@ public abstract class OutputTarget
 
     private sealed class TextDelegateOutputTarget(Action<string> handler) : LineBasedTextOutputTarget(handler)
     {
+        protected override LineBasedTextOutputTarget CreateForStream() => new TextDelegateOutputTarget(handler);
+
         protected override void HandleLine(string line)
         {
             handler(line);
@@ -161,6 +177,8 @@ public abstract class OutputTarget
 
     private sealed class TextWriterOutputTarget(TextWriter writer) : LineBasedTextOutputTarget(writer)
     {
+        protected override LineBasedTextOutputTarget CreateForStream() => new TextWriterOutputTarget(writer);
+
         protected override void HandleLine(string line)
         {
             SynchronizedTextWriter.WriteLine(writer, line);
@@ -192,6 +210,8 @@ public abstract class OutputTarget
         {
             return new ProcessOutputCollectionOutputTarget(collection, targetOutputType);
         }
+
+        protected override LineBasedTextOutputTarget CreateForStream() => new ProcessOutputCollectionOutputTarget(collection, outputType);
     }
 
     private sealed class ProcessPipeOutputTarget(ProcessPipe pipe) : OutputTarget
@@ -204,6 +224,36 @@ public abstract class OutputTarget
         public override void NotifyProcessCompleted()
         {
             pipe.DisposeWriter();
+        }
+
+        // Several streams can write to one pipe, as in "2>&1 |": the pipe ends once the last of them ends
+        internal override OutputTarget OpenForStream(int? maxLineLength)
+        {
+            pipe.AcquireWriter();
+            return new ProcessPipeStreamOutputTarget(pipe);
+        }
+    }
+
+    private sealed class ProcessPipeStreamOutputTarget(ProcessPipe pipe) : OutputTarget
+    {
+        private int _isReleased;
+
+        public override void Write(ReadOnlySpan<byte> write)
+        {
+            pipe.Write(write);
+        }
+
+        public override void NotifyProcessCompleted()
+        {
+            Release();
+        }
+
+        internal override void Release()
+        {
+            if (Interlocked.Exchange(ref _isReleased, 1) == 0)
+            {
+                pipe.ReleaseWriter();
+            }
         }
     }
 
@@ -289,6 +339,15 @@ public abstract class OutputTarget
         }
 
         protected abstract void HandleLine(string line);
+
+        protected abstract LineBasedTextOutputTarget CreateForStream();
+
+        internal sealed override OutputTarget OpenForStream(int? maxLineLength)
+        {
+            var target = CreateForStream();
+            target.SetMaxLineLength(maxLineLength);
+            return target;
+        }
 
         private void DispatchLines(ReadOnlySpan<char> chars)
         {
@@ -379,8 +438,9 @@ public abstract class OutputTarget
         }
     }
 
-    // The same sink can be attached to both standard output and standard error, and the two stream
-    // pumps run concurrently. Targets built from one sink therefore share a single lock so the sink is
+    // The same sink can be attached to both standard output and standard error, and to executions that
+    // run at the same time, and the stream pumps run concurrently. Each stream writes through its own
+    // target (see OpenForStream), and targets built from one sink share a single lock so the sink is
     // never mutated from two threads at once, matching what SynchronizedWriteStream and
     // SynchronizedTextWriter already do for streams and text writers.
     private static class SharedSinkLock

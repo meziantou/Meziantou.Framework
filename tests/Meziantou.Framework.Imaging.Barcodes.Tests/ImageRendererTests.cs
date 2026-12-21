@@ -1948,6 +1948,50 @@ public sealed class ImageRendererTests
         }
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void CenterGrid_FindsTheFirstCenterAroundAPoint()
+    {
+        var random = new Random(42);
+        var centers = new List<(double X, double Y, double Radius)>();
+        var grid = new Internal.CenterGrid();
+        var tests = 0;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var (x, y) = (random.NextDouble() * 3000, random.NextDouble() * 3000);
+            bool Matches(int index) => Math.Abs(centers[index].X - x) <= centers[index].Radius && Math.Abs(centers[index].Y - y) <= centers[index].Radius;
+            var actual = grid.FindFirst(x, y, index =>
+            {
+                tests++;
+                return Matches(index);
+            });
+
+            // All the centers are compared for some of the points only
+            if (i < 1000 || i % 50 is 0)
+            {
+                Assert.Equal(Enumerable.Range(0, centers.Count).FirstOrDefault(Matches, -1), actual);
+            }
+
+            if (actual < 0)
+            {
+                var radius = random.Next(100) is 0 ? 100 * random.NextDouble() : 6 * random.NextDouble();
+                grid.Add(centers.Count, x, y, radius);
+                centers.Add((x, y, radius));
+            }
+            else
+            {
+                var previous = centers[actual];
+                var current = ((previous.X + x) / 2, (previous.Y + y) / 2, Math.Max(0.1, previous.Radius * (0.5 + random.NextDouble())));
+                grid.Move(actual, previous, current);
+                centers[actual] = current;
+            }
+        }
+
+        // A few centers are tested for each point, not all of those found before it
+        Assert.InRange(centers.Count, 2000, 20_000);
+        Assert.InRange(tests, 1000, 5 * 20_000);
+    }
+
     // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)
     private static List<int> GetRuns(int length, Func<int, bool> isDark)
     {

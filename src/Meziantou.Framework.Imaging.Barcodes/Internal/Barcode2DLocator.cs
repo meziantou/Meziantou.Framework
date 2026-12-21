@@ -627,8 +627,8 @@ internal static class Barcode2DLocator
     private static List<(PointD Center, double ModuleSize, bool IsFullRange)> FindBullseyes(BinaryImage image, CancellationToken cancellationToken)
     {
         var found = new List<(PointD Center, double ModuleSize, bool IsFullRange, int Count)>();
+        var grid = new CenterGrid();
         var rowBuffer = new int[image.RunBufferLength];
-        var columnBuffer = new int[image.RunBufferLength];
         for (var y = 0; y < image.Height; y++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -653,48 +653,99 @@ internal static class Barcode2DLocator
                 var isFullRange = IsBullseye(runs, c, 5);
                 var centerX = position + (runs[c] / 2.0);
                 var moduleSize = SumRuns(runs, c - 3, 7) / 7.0;
-                var column = image.GetColumnRuns((int)centerX, columnBuffer);
-                var row = FindRun(column, y);
-                if (!ScanLineIsDark(row) || !IsBullseye(column, row, 3))
-                    continue;
-
-                var columnPositions = 0;
-                for (var i = 0; i < row; i++)
-                {
-                    columnPositions += column[i];
-                }
-
-                var centerY = columnPositions + (column[row] / 2.0);
-                var verticalModule = SumRuns(column, row - 3, 7) / 7.0;
-                if (Math.Abs(verticalModule - moduleSize) > moduleSize * 0.4)
+                if (FindBullseyeInColumn(image, (int)centerX, y, moduleSize) is not var (centerY, verticalModule))
                     continue;
 
                 var center = new PointD(centerX, centerY);
-                var index = -1;
-                for (var i = 0; i < found.Count; i++)
-                {
-                    if (found[i].Center.DistanceTo(center) < found[i].ModuleSize * 2)
-                    {
-                        index = i;
-                        break;
-                    }
-                }
-
+                var index = grid.FindFirst(centerX, centerY, i => found[i].Center.DistanceTo(center) < found[i].ModuleSize * 2);
                 if (index < 0)
                 {
+                    grid.Add(found.Count, centerX, centerY, (moduleSize + verticalModule) / 2 * 2);
                     found.Add((center, (moduleSize + verticalModule) / 2, isFullRange, 1));
                 }
                 else
                 {
                     var item = found[index];
-                    found[index] = (new PointD(((item.Center.X * item.Count) + center.X) / (item.Count + 1), ((item.Center.Y * item.Count) + center.Y) / (item.Count + 1)), item.ModuleSize, item.IsFullRange || isFullRange, item.Count + 1);
+                    var merged = new PointD(((item.Center.X * item.Count) + center.X) / (item.Count + 1), ((item.Center.Y * item.Count) + center.Y) / (item.Count + 1));
+                    grid.Move(index, (item.Center.X, item.Center.Y, item.ModuleSize * 2), (merged.X, merged.Y, item.ModuleSize * 2));
+                    found[index] = (merged, item.ModuleSize, item.IsFullRange || isFullRange, item.Count + 1);
                 }
             }
         }
 
         return [.. found.Select(item => (item.Center, item.ModuleSize, item.IsFullRange))];
+    }
 
-        static bool ScanLineIsDark(int run) => (run & 1) is 1;
+    /// <summary>
+    /// Checks that a column crosses a bullseye like a row does: the runs of <see cref="IsBullseye"/> around the run of a pixel,
+    /// with about the same module size. Only the pixels around it are read: the pattern can be in every few rows of the image.
+    /// </summary>
+    /// <returns>The row of the center and the module size of the column, or <see langword="null"/>.</returns>
+    private static (double Center, double ModuleSize)? FindBullseyeInColumn(BinaryImage image, int x, int y, double moduleSize)
+    {
+        if (!image.IsDark(x, y))
+            return null;
+
+        // The runs from 4 before the center run to 4 after it; the first and last ones only need to be wide enough. The 7
+        // runs inside are 1 module wide, within half a module or a pixel, and the modules within 40% of those of the row.
+        const int Center = 4;
+        var maximumRun = (int)Math.Ceiling(moduleSize * 1.4 * 1.5) + 2;
+        Span<int> runs = stackalloc int[9];
+        var top = y;
+        while (image.IsDark(x, top - 1) && y - top <= maximumRun)
+        {
+            top--;
+        }
+
+        var bottom = y + 1;
+        while (image.IsDark(x, bottom) && bottom - top <= maximumRun)
+        {
+            bottom++;
+        }
+
+        runs[Center] = bottom - top;
+        var start = top;
+        for (var i = Center - 1; i >= 0; i--)
+        {
+            var isDark = i % 2 is 0;
+            while (runs[i] <= maximumRun && start > 0 && image.IsDark(x, start - 1) == isDark)
+            {
+                runs[i]++;
+                start--;
+            }
+        }
+
+        for (var i = Center + 1; i < runs.Length; i++)
+        {
+            var isDark = i % 2 is 0;
+            while (runs[i] <= maximumRun && bottom < image.Height && image.IsDark(x, bottom) == isDark)
+            {
+                runs[i]++;
+                bottom++;
+            }
+        }
+
+        var sum = 0;
+        for (var i = 1; i < runs.Length - 1; i++)
+        {
+            if (runs[i] is 0 || runs[i] > maximumRun)
+                return null;
+
+            sum += runs[i];
+        }
+
+        // A mean of 1 module at least, as in a row
+        var verticalModule = sum / 7.0;
+        if (runs[0] is 0 || runs[^1] is 0 || runs[0] < verticalModule * 0.6 || runs[^1] < verticalModule * 0.6 || Math.Abs(verticalModule - moduleSize) > moduleSize * 0.4)
+            return null;
+
+        for (var i = 1; i < runs.Length - 1; i++)
+        {
+            if (Math.Abs(runs[i] - verticalModule) > Math.Max(1, verticalModule * 0.5))
+                return null;
+        }
+
+        return (top + (runs[Center] / 2.0), verticalModule);
     }
 
     // The sum of `count` runs from `start` (from the first run when it is negative), up to the end of the runs
@@ -718,19 +769,6 @@ internal static class Barcode2DLocator
 
         var mean = (double)SumRuns(runs, center - rings, (2 * rings) + 1) / ((2 * rings) + 1);
         return runs[center - rings - 1] >= mean * 0.6 && runs[center + rings + 1] >= mean * 0.6;
-    }
-
-    private static int FindRun(ReadOnlySpan<int> runs, int position)
-    {
-        var total = 0;
-        for (var i = 0; i < runs.Length; i++)
-        {
-            total += runs[i];
-            if (position < total)
-                return i;
-        }
-
-        return -1;
     }
 
     private static bool AreEqualRuns(ReadOnlySpan<int> runs, int start, int count)

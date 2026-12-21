@@ -4820,7 +4820,9 @@ only implementation) where the specification is silent or differs. The selectors
 - **State** (a snapshot, like the [scroll-state container queries](#scroll-state-container-queries-layoutenginescrollstatequeriescs-scrollingscrollstatesnapshotcs)):
   `UpdateScrollMarkerSnapshots` runs in the "snapshot post-layout state steps" of the rendering steps, and at the end of a
   layout pass for the groups and the buttons that were not in the previous snapshot (a forced style update sees their initial
-  state). A change increments `ScrollMarkerSnapshotVersion`, which is part of the version of the styles (a new generation of
+  state). `:target-current`, `:target-before` and `:target-after` match the positions that the markers had in their groups at
+  the last snapshot (`_scrollMarkerPositions`): a group that a layout changes or removes keeps matching the same markers until
+  the version changes, else the styles that were kept would differ from the new ones. A change increments `ScrollMarkerSnapshotVersion`, which is part of the version of the styles (a new generation of
   styles, then a new box tree and layout), only once a selector matched the state. The rendering steps lay out the documents
   whose style sheets declare `scroll-marker-group` or `scroll-target-group` or style a `::scroll-button()`
   (`StyleEngine.MayHaveScrollNavigationControls`), and a scroll requests a rendering update when the document has controls.

@@ -1321,6 +1321,68 @@ public sealed class TextLayoutTests
         static double GetRoom(TextLayout layout) => layout.Lines.Take(layout.LineCount - 1).Sum(line => (48 - line.Width) * (48 - line.Width));
     }
 
+    [Theory]
+    [InlineData("\u4E00\u4E8C\u4E09", 34, 0, false, false)]
+    [InlineData("A\u00AD", 30, 0, false, false)]
+    [InlineData("A\u00AD", 30, -1, false, false)]
+    [InlineData("A\u00AD", 300, 0, false, true)]
+    [InlineData("AB", 40, 0, true, false)]
+    [InlineData("AB\u200B", 60, 0, false, false)]
+    [InlineData("AAB\u200B", 60, -1, false, true)]
+    [InlineData("\u05D0\u05D1", 40, 0, true, false)]
+    public void TheWorkOfALayoutGrowsWithTheLengthOfItsText(string pattern, double width, double letterSpacing, bool breaksWords, bool isOptimal)
+    {
+        // Paragraphs of a few characters per line and without any space: ideographs, a word with a soft hyphen after each
+        // letter, kerned letters cut anywhere. Each line reads the text near it, not the rest of the paragraph.
+        var style = new TextStyle(Ideographs, 16) { LetterSpacing = letterSpacing };
+        var options = new TextLayoutOptions
+        {
+            MaxWidth = width,
+            OverflowWrap = breaksWords ? TextOverflowWrap.Anywhere : TextOverflowWrap.Normal,
+            LineBreakStrategy = isOptimal ? TextLineBreakStrategy.Optimal : TextLineBreakStrategy.Greedy,
+        };
+        const int Length = 6000;
+        var work = GetWork(Length);
+        Assert.InRange(work, Length, 100 * Length);
+        Assert.InRange(GetWork(4 * Length), Length, 5 * work);
+
+        // The lines and the glyphs are those of the text shaped again for each line
+        var text = GetText(600);
+        TextSpan[] spans = [new TextSpan(0, text.Length, style)];
+        var kept = TextLayoutEngine.Create(text, spans, options, 1, options.MaxWidth, options.MaxHeight);
+        var shaped = TextLayoutEngine.Create(text, spans, options, 1, options.MaxWidth, options.MaxHeight, reusesShapedGlyphs: false);
+        Assert.Equal(shaped.Lines, kept.Lines);
+        Assert.Equal(shaped.Glyphs, kept.Glyphs);
+        Assert.InRange(kept.Lines.Length, 10, 600);
+
+        string GetText(int length) => string.Concat(Enumerable.Repeat(pattern, length / pattern.Length));
+
+        long GetWork(int length)
+        {
+            TextLayoutEngine.WorkOnCurrentThread = 0;
+            Assert.InRange(TextLayout.Create(GetText(length), style, options).LineCount, length / 100, length);
+            return TextLayoutEngine.WorkOnCurrentThread;
+        }
+    }
+
+    [Fact]
+    public void ALongWordIsHyphenatedNearTheEndOfEachLineOnly()
+    {
+        // A word of many lines, cut anywhere because it is too long to be hyphenated: each line looks for the words that
+        // start on it, not for the ones up to the next place to break.
+        var style = new TextStyle(Boxes, 16) { Hyphenator = Hyphenator.Parse("a1a") };
+        var options = new TextLayoutOptions { MaxWidth = 100, OverflowWrap = TextOverflowWrap.Anywhere, Hyphenation = TextHyphenation.Automatic };
+        var work = GetWork(6000);
+        Assert.InRange(GetWork(24_000), 6000, 5 * work);
+
+        long GetWork(int length)
+        {
+            TextLayoutEngine.WorkOnCurrentThread = 0;
+            _ = TextLayout.Create(new string('A', length), style, options);
+            return TextLayoutEngine.WorkOnCurrentThread;
+        }
+    }
+
     [Fact]
     public void RightToLeftTextIsOrderedForDisplay()
     {

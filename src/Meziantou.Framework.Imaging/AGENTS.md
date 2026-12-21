@@ -1873,9 +1873,14 @@ thin public types over its `FontFace`.
   order. An item is cut where shaping could differ, never where only the paint differs. A line break inside an item
   cuts it, and both parts are shaped again: no ligature or kerning pair spans two lines. The advance of each character
   (`Paragraph.Advances`) is what line breaking measures; it is refreshed whenever an item is shaped. Of the text
-  after a line, only the start is shaped again (`ShapeStart`: two line widths, cut after a space), and the rest is a
-  pending item that keeps its advances: shaping the whole rest after each line made a layout quadratic. A line is
-  still shaped as a whole: `BuildLine` merges the parts of a run that such a cut separated.
+  after a line, only the start is shaped again (`ShapeStart`: two line widths, cut after a space, or at the first place
+  a line can end at when none of the next 32 is after a space), and the rest is a pending item that keeps its advances:
+  shaping the whole rest after each line made a layout quadratic. A cut that is not after a space can change the glyphs
+  around it: the second half of the start keeps the advances of the longer text (`Item.HasAdvancesOfLongerText`), and is
+  shaped again by the line that gets there. A line is still shaped as a whole: `BuildLine` merges the parts of a run that
+  such a cut separated. Nothing a line does may read the rest of the paragraph: `FindBreak` stops once no later
+  character can fit (`IsFull`, from the lowest sums of the advances that follow when some are negative), and jumps over
+  the soft hyphens that follow. `TextLayoutTests.TheWorkOfALayoutGrowsWithTheLengthOfItsText` counts the characters read.
 - **Shaped glyphs are kept where shaping them again gives them** (`Item.Shaping`, `CutGlyphs`, `MergeGlyphs`). An item
   whose glyphs are those shaping its characters alone gives keeps them when it is cut before the first glyph of a
   cluster the shaper did not mark unsafe to break (`GlyphInfo.IsUnsafeToBreak`): each part gets its glyphs, and

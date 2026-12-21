@@ -58,13 +58,15 @@ internal abstract class JpegScanDecoder
     private readonly JpegEntropyReader _reader;
     private readonly bool _interleaved;
     private readonly int _mcusPerLine;
-    private int _totalMcus;
+
+    // The MCUs of a scan: a lossless frame of 65,535x65,535 samples has more than an int counts
+    private long _totalMcus;
     private readonly int _restartInterval;
     private readonly int _safeBytes;
     private readonly int _uncheckedBytes;
     private readonly Action<int>? _mcuRowDecoded;
     private readonly CancellationToken _cancellationToken;
-    private int _mcu;
+    private long _mcu;
 
     // The position of _mcu in the MCU grid of the scan
     private int _mcuX;
@@ -90,14 +92,14 @@ internal abstract class JpegScanDecoder
         if (_interleaved)
         {
             _mcusPerLine = mcusPerLine;
-            _totalMcus = mcusPerLine * mcuRows;
+            _totalMcus = (long)mcusPerLine * mcuRows;
         }
         else
         {
             // Non-interleaved: one block per MCU over the component's own block grid (T.81 A.2.2)
             var component = components[0].Component;
             _mcusPerLine = component.BlocksPerLine;
-            _totalMcus = component.BlocksPerLine * component.BlocksPerColumn;
+            _totalMcus = (long)component.BlocksPerLine * component.BlocksPerColumn;
         }
 
         var blocksPerMcu = 0;
@@ -140,7 +142,7 @@ internal abstract class JpegScanDecoder
         if (_mcu != 0)
             throw new InvalidOperationException("The scan already started.");
 
-        _totalMcus = (int)Math.Min(_totalMcus, (long)rows * _mcusPerLine);
+        _totalMcus = Math.Min(_totalMcus, (long)rows * _mcusPerLine);
     }
 
     /// <summary>Gets a value indicating whether every MCU of the scan was decoded.</summary>

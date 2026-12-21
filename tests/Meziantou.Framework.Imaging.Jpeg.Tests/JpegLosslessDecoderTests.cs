@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -897,6 +898,27 @@ public sealed class JpegLosslessDecoderTests
             using var decoded = Image.Load(data);
             AssertPixels(image.GetExpectedPixels(), decoded, $"{precision} bits, {(color ? "RGB" : "gray")}, {(arithmetic ? "arithmetic" : "Huffman")}, {width}x{height}, expanded {horizontal}/{vertical}");
         }
+    }
+
+    [Theory]
+    [InlineData("gray", 46341, 46341)]
+    [InlineData("gray", 65535, 65535)]
+    [InlineData("4:4:4", 46341, 46341)]
+    [InlineData("4:4:4", 65535, 40000)]
+    public void ALosslessFrameOfMoreSamplesThanAnIntCountsIsDecoded(string layout, int width, int height)
+    {
+        // The header of a tiny file declares more than 2^31 samples, which raised limits allow: with a region, only a few rows
+        // are allocated. The scan is far shorter than the frame, so the file is truncated, not complete
+        var data = JpegLosslessTestImage.CreateRandom(16, 16, Layouts[layout], 8, seed: 1).Encode(new JpegLosslessTestOptions { Predictor = 1 });
+        var frame = FindSegment(data, 0xC3);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(frame + 5), (ushort)height);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(frame + 7), (ushort)width);
+        var options = new ImageDecodeOptions
+        {
+            Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 65535, MaxHeight = 65535, MaxFramePixels = 5_000_000_000, MaxTotalPixels = 5_000_000_000 } },
+            Region = new Rectangle(0, 0, 64, 3),
+        };
+        Assert.Contains("truncated", Assert.Throws<InvalidImageContentException>(() => Image.Load(data, options)).Message, StringComparison.Ordinal);
     }
 
     [Theory]

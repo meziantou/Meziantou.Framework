@@ -155,6 +155,24 @@
   "html/cross-origin-embedder-policy/cross-origin-iframe-navigates-to-own-blob.https.html": {
     "total": 1
   },
+  "html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe-first-use.https.html": {
+    "total": 5,
+    "failures": {
+      "crossOriginIsolated is true when first read after detaching a same-origin iframe": "FAIL",
+      "crossOriginIsolated is true when first read after detaching an initial about:blank iframe": "FAIL"
+    }
+  },
+  "html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe.https.html": {
+    "total": 4,
+    "failures": {
+      "crossOriginIsolated remains true after detaching a same-origin iframe": "FAIL",
+      "crossOriginIsolated remains true after detaching an initial about:blank iframe": "FAIL",
+      "crossOriginIsolated remains true for a Window whose document was navigated away from": "FAIL"
+    }
+  },
+  "html/cross-origin-embedder-policy/cross-origin-isolated-no-violation-report.https.html": {
+    "total": 1
+  },
   "html/cross-origin-embedder-policy/cross-origin-isolated-permission-iframe.https.window.js": {
     "total": 8
   },

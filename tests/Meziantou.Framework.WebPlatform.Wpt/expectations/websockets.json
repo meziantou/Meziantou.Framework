@@ -5,6 +5,13 @@
   "websockets/Close-1000-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-1000-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -13,6 +20,13 @@
   },
   "websockets/Close-1000-reason.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-1000-reason.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-1000-reason.any.js?wss": {
     "total": 1
@@ -23,6 +37,13 @@
   "websockets/Close-1000-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000, reason) - event.code == 1000 and event.reason = 'Clean Close'": "NOTRUN"
+    }
+  },
   "websockets/Close-1000-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -31,6 +52,13 @@
   },
   "websockets/Close-1000-verify-code.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-1000-verify-code.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000, reason) - event.code == 1000 and event.reason = 'Clean Close'": "NOTRUN"
+    }
   },
   "websockets/Close-1000-verify-code.any.js?wss": {
     "total": 1
@@ -41,6 +69,13 @@
   "websockets/Close-1000.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1000.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-1000.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -49,6 +84,13 @@
   },
   "websockets/Close-1000.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-1000.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1000) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-1000.any.js?wss": {
     "total": 1
@@ -59,6 +101,13 @@
   "websockets/Close-1005-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1005-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close() - return close code is 1005 - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-1005-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -67,6 +116,13 @@
   },
   "websockets/Close-1005-verify-code.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-1005-verify-code.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close() - return close code is 1005 - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-1005-verify-code.any.js?wss": {
     "total": 1
@@ -77,6 +133,13 @@
   "websockets/Close-1005.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-1005.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1005) - see '7.1.5.  The WebSocket Connection Close Code' in http://www.ietf.org/rfc/rfc6455.txt": "NOTRUN"
+    }
+  },
   "websockets/Close-1005.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -85,6 +148,13 @@
   },
   "websockets/Close-1005.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-1005.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(1005) - see '7.1.5.  The WebSocket Connection Close Code' in http://www.ietf.org/rfc/rfc6455.txt": "NOTRUN"
+    }
   },
   "websockets/Close-1005.any.js?wss": {
     "total": 1
@@ -95,6 +165,13 @@
   "websockets/Close-2999-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-2999-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(2999, reason) - INVALID_ACCESS_ERR is thrown": "NOTRUN"
+    }
+  },
   "websockets/Close-2999-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -103,6 +180,13 @@
   },
   "websockets/Close-2999-reason.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-2999-reason.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(2999, reason) - INVALID_ACCESS_ERR is thrown": "NOTRUN"
+    }
   },
   "websockets/Close-2999-reason.any.js?wss": {
     "total": 1
@@ -113,6 +197,13 @@
   "websockets/Close-3000-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-3000-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(3000, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-3000-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -121,6 +212,13 @@
   },
   "websockets/Close-3000-reason.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-3000-reason.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(3000, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-3000-reason.any.js?wss": {
     "total": 1
@@ -131,6 +229,13 @@
   "websockets/Close-3000-verify-code.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-3000-verify-code.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(3000, reason) - verify return code is 3000 - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-3000-verify-code.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -139,6 +244,13 @@
   },
   "websockets/Close-3000-verify-code.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-3000-verify-code.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(3000, reason) - verify return code is 3000 - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-3000-verify-code.any.js?wss": {
     "total": 1
@@ -149,6 +261,13 @@
   "websockets/Close-4999-reason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-4999-reason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(4999, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-4999-reason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -157,6 +276,13 @@
   },
   "websockets/Close-4999-reason.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-4999-reason.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(4999, reason) - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-4999-reason.any.js?wss": {
     "total": 1
@@ -167,6 +293,13 @@
   "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(code, 'reason more than 123 bytes') - SYNTAX_ERR is thrown": "NOTRUN"
+    }
+  },
   "websockets/Close-Reason-124Bytes.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -175,6 +308,13 @@
   },
   "websockets/Close-Reason-124Bytes.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-Reason-124Bytes.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(code, 'reason more than 123 bytes') - SYNTAX_ERR is thrown": "NOTRUN"
+    }
   },
   "websockets/Close-Reason-124Bytes.any.js?wss": {
     "total": 1
@@ -185,6 +325,13 @@
   "websockets/Close-delayed.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-delayed.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close should not emit until handshake completes - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-delayed.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -193,6 +340,13 @@
   },
   "websockets/Close-delayed.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-delayed.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close should not emit until handshake completes - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-delayed.any.js?wss": {
     "total": 1
@@ -203,6 +357,13 @@
   "websockets/Close-onlyReason.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-onlyReason.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(only reason) - INVALID_ACCESS_ERR is thrown": "NOTRUN"
+    }
+  },
   "websockets/Close-onlyReason.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -211,6 +372,13 @@
   },
   "websockets/Close-onlyReason.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-onlyReason.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(only reason) - INVALID_ACCESS_ERR is thrown": "NOTRUN"
+    }
   },
   "websockets/Close-onlyReason.any.js?wss": {
     "total": 1
@@ -221,6 +389,13 @@
   "websockets/Close-readyState-Closed.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-readyState-Closed.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-readyState-Closed.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -229,6 +404,13 @@
   },
   "websockets/Close-readyState-Closed.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-readyState-Closed.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-readyState-Closed.any.js?wss": {
     "total": 1
@@ -239,6 +421,13 @@
   "websockets/Close-readyState-Closing.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-readyState-Closing.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - readyState should be in CLOSING state just before onclose is called": "NOTRUN"
+    }
+  },
   "websockets/Close-readyState-Closing.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -247,6 +436,13 @@
   },
   "websockets/Close-readyState-Closing.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-readyState-Closing.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - readyState should be in CLOSING state just before onclose is called": "NOTRUN"
+    }
   },
   "websockets/Close-readyState-Closing.any.js?wss": {
     "total": 1
@@ -257,6 +453,13 @@
   "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(reason with unpaired surrogates) - connection should get closed": "NOTRUN"
+    }
+  },
   "websockets/Close-reason-unpaired-surrogates.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -265,6 +468,13 @@
   },
   "websockets/Close-reason-unpaired-surrogates.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-reason-unpaired-surrogates.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Close the Connection - close(reason with unpaired surrogates) - connection should get closed": "NOTRUN"
+    }
   },
   "websockets/Close-reason-unpaired-surrogates.any.js?wss": {
     "total": 1
@@ -275,6 +485,13 @@
   "websockets/Close-server-initiated-close.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-server-initiated-close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Server initiated Close - Client sends back a CLOSE - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Close-server-initiated-close.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -283,6 +500,13 @@
   },
   "websockets/Close-server-initiated-close.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-server-initiated-close.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Server initiated Close - Client sends back a CLOSE - readyState should be in CLOSED state and wasClean is TRUE - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Close-server-initiated-close.any.js?wss": {
     "total": 1
@@ -293,6 +517,13 @@
   "websockets/Close-undefined.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Close-undefined.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Close-undefined": "NOTRUN"
+    }
+  },
   "websockets/Close-undefined.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -301,6 +532,13 @@
   },
   "websockets/Close-undefined.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Close-undefined.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Close-undefined": "NOTRUN"
+    }
   },
   "websockets/Close-undefined.any.js?wss": {
     "total": 1
@@ -311,6 +549,9 @@
   "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-asciiSep-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -318,6 +559,9 @@
     "total": 1
   },
   "websockets/Create-asciiSep-protocol-string.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-asciiSep-protocol-string.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-asciiSep-protocol-string.any.js?wss": {
@@ -359,6 +603,13 @@
   "websockets/Create-extensions-empty.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-extensions-empty.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.extensions should be set to '' after connection is established - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-extensions-empty.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -367,6 +618,13 @@
   },
   "websockets/Create-extensions-empty.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-extensions-empty.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.extensions should be set to '' after connection is established - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-extensions-empty.any.js?wss": {
     "total": 1
@@ -395,6 +653,9 @@
   "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-nonAscii-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -402,6 +663,9 @@
     "total": 1
   },
   "websockets/Create-nonAscii-protocol-string.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-nonAscii-protocol-string.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-nonAscii-protocol-string.any.js?wss": {
@@ -419,6 +683,9 @@
   "websockets/Create-protocol-with-space.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-protocol-with-space.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-protocol-with-space.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -426,6 +693,9 @@
     "total": 1
   },
   "websockets/Create-protocol-with-space.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-protocol-with-space.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-protocol-with-space.any.js?wss": {
@@ -455,6 +725,9 @@
   "websockets/Create-protocols-repeated.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-protocols-repeated.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1
+  },
   "websockets/Create-protocols-repeated.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -462,6 +735,9 @@
     "total": 1
   },
   "websockets/Create-protocols-repeated.any.js?wpt_flags=h2": {
+    "total": 1
+  },
+  "websockets/Create-protocols-repeated.any.js?wpt_flags=websocket-h3": {
     "total": 1
   },
   "websockets/Create-protocols-repeated.any.js?wss": {
@@ -494,6 +770,13 @@
   "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and array of protocol strings - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url-array-protocols.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -502,6 +785,13 @@
   },
   "websockets/Create-valid-url-array-protocols.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-array-protocols.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and array of protocol strings - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url-array-protocols.any.js?wss": {
     "total": 1
@@ -512,6 +802,13 @@
   "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.binaryType should be set to 'blob' after connection is established - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url-binaryType-blob.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -520,6 +817,13 @@
   },
   "websockets/Create-valid-url-binaryType-blob.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-binaryType-blob.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.binaryType should be set to 'blob' after connection is established - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url-binaryType-blob.any.js?wss": {
     "total": 1
@@ -530,6 +834,12 @@
   "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.protocol should be empty before connection is established": "FAIL"
+    }
+  },
   "websockets/Create-valid-url-protocol-empty.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -538,6 +848,12 @@
   },
   "websockets/Create-valid-url-protocol-empty.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-protocol-empty.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Create WebSocket - wsocket.protocol should be empty before connection is established": "FAIL"
+    }
   },
   "websockets/Create-valid-url-protocol-empty.any.js?wss": {
     "total": 1
@@ -548,6 +864,13 @@
   "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and protocol string - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -556,6 +879,13 @@
   },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-protocol-setCorrectly.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and protocol string - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url-protocol-setCorrectly.any.js?wss": {
     "total": 1
@@ -566,6 +896,13 @@
   "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and protocol string - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url-protocol-string.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -574,6 +911,13 @@
   },
   "websockets/Create-valid-url-protocol-string.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-protocol-string.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and protocol string - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url-protocol-string.any.js?wss": {
     "total": 1
@@ -584,6 +928,13 @@
   "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and a protocol string - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url-protocol.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -592,6 +943,13 @@
   },
   "websockets/Create-valid-url-protocol.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url-protocol.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL and a protocol string - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url-protocol.any.js?wss": {
     "total": 1
@@ -602,6 +960,13 @@
   "websockets/Create-valid-url.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Create-valid-url.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Create-valid-url.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -610,6 +975,13 @@
   },
   "websockets/Create-valid-url.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Create-valid-url.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - Pass a valid URL - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Create-valid-url.any.js?wss": {
     "total": 1
@@ -620,6 +992,13 @@
   "websockets/Send-0byte-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-0byte-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 0 byte data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-0byte-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -628,6 +1007,13 @@
   },
   "websockets/Send-0byte-data.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-0byte-data.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 0 byte data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-0byte-data.any.js?wss": {
     "total": 1
@@ -638,6 +1024,13 @@
   "websockets/Send-65K-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-65K-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 65K data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-65K-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -646,6 +1039,13 @@
   },
   "websockets/Send-65K-data.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-65K-data.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 65K data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-65K-data.any.js?wss": {
     "total": 1
@@ -656,6 +1056,12 @@
   "websockets/Send-before-open.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-before-open.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Send data on a WebSocket before connection is opened - INVALID_STATE_ERR is returned": "FAIL"
+    }
+  },
   "websockets/Send-before-open.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -664,6 +1070,12 @@
   },
   "websockets/Send-before-open.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-before-open.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Send data on a WebSocket before connection is opened - INVALID_STATE_ERR is returned": "FAIL"
+    }
   },
   "websockets/Send-before-open.any.js?wss": {
     "total": 1
@@ -674,6 +1086,13 @@
   "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 65K binary data on a WebSocket - ArrayBuffer - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-65K-arraybuffer.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -682,6 +1101,13 @@
   },
   "websockets/Send-binary-65K-arraybuffer.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-65K-arraybuffer.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send 65K binary data on a WebSocket - ArrayBuffer - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-65K-arraybuffer.any.js?wss": {
     "total": 1
@@ -692,6 +1118,13 @@
   "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBuffer - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybuffer.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -700,6 +1133,13 @@
   },
   "websockets/Send-binary-arraybuffer.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybuffer.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBuffer - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybuffer.any.js?wss": {
     "total": 1
@@ -710,6 +1150,13 @@
   "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float16Array - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-float16.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -718,6 +1165,13 @@
   },
   "websockets/Send-binary-arraybufferview-float16.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float16.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float16Array - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-float16.any.js?wss": {
     "total": 1
@@ -728,6 +1182,13 @@
   "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float32Array - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-float32.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -736,6 +1197,13 @@
   },
   "websockets/Send-binary-arraybufferview-float32.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float32.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float32Array - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-float32.any.js?wss": {
     "total": 1
@@ -746,6 +1214,13 @@
   "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float64Array - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-float64.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -754,6 +1229,13 @@
   },
   "websockets/Send-binary-arraybufferview-float64.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-float64.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Float64Array - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-float64.any.js?wss": {
     "total": 1
@@ -764,6 +1246,13 @@
   "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int16Array with offset - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -772,6 +1261,13 @@
   },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int16-offset.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int16Array with offset - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-int16-offset.any.js?wss": {
     "total": 1
@@ -782,6 +1278,13 @@
   "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int32Array - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-int32.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -790,6 +1293,13 @@
   },
   "websockets/Send-binary-arraybufferview-int32.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int32.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int32Array - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-int32.any.js?wss": {
     "total": 1
@@ -800,6 +1310,13 @@
   "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int8Array - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-int8.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -808,6 +1325,13 @@
   },
   "websockets/Send-binary-arraybufferview-int8.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-int8.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Int8Array - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-int8.any.js?wss": {
     "total": 1
@@ -818,6 +1342,13 @@
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint16Array with offset and length - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -826,6 +1357,13 @@
   },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint16Array with offset and length - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-uint16-offset-length.any.js?wss": {
     "total": 1
@@ -836,6 +1374,13 @@
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint32Array with offset - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -844,6 +1389,13 @@
   },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint32Array with offset - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-uint32-offset.any.js?wss": {
     "total": 1
@@ -854,6 +1406,13 @@
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint8Array with offset and length - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -862,6 +1421,13 @@
   },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint8Array with offset and length - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-uint8-offset-length.any.js?wss": {
     "total": 1
@@ -872,6 +1438,13 @@
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint8Array with offset - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -880,6 +1453,13 @@
   },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - ArrayBufferView - Uint8Array with offset - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-arraybufferview-uint8-offset.any.js?wss": {
     "total": 1
@@ -890,6 +1470,13 @@
   "websockets/Send-binary-blob.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-binary-blob.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - Blob - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-binary-blob.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -898,6 +1485,13 @@
   },
   "websockets/Send-binary-blob.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-binary-blob.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send binary data on a WebSocket - Blob - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-binary-blob.any.js?wss": {
     "total": 1
@@ -908,6 +1502,13 @@
   "websockets/Send-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-data.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -916,6 +1517,13 @@
   },
   "websockets/Send-data.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-data.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-data.any.js?wss": {
     "total": 1
@@ -926,6 +1534,12 @@
   "websockets/Send-data.worker.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-data.worker.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Send data on a WebSocket in a Worker": "FAIL"
+    }
+  },
   "websockets/Send-data.worker.js?wss": {
     "total": 1
   },
@@ -934,6 +1548,13 @@
   },
   "websockets/Send-null.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-null.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send null data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-null.any.js#dedicatedworker?wss": {
     "total": 1
@@ -944,6 +1565,13 @@
   "websockets/Send-null.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-null.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send null data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-null.any.js?wss": {
     "total": 1
   },
@@ -952,6 +1580,13 @@
   },
   "websockets/Send-paired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-paired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send paired surrogates data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-paired-surrogates.any.js#dedicatedworker?wss": {
     "total": 1
@@ -962,6 +1597,13 @@
   "websockets/Send-paired-surrogates.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-paired-surrogates.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send paired surrogates data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-paired-surrogates.any.js?wss": {
     "total": 1
   },
@@ -970,6 +1612,13 @@
   },
   "websockets/Send-unicode-data.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-unicode-data.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send unicode data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-unicode-data.any.js#dedicatedworker?wss": {
     "total": 1
@@ -980,6 +1629,13 @@
   "websockets/Send-unicode-data.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-unicode-data.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send unicode data on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-unicode-data.any.js?wss": {
     "total": 1
   },
@@ -988,6 +1644,13 @@
   },
   "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send unpaired surrogates on a WebSocket - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/Send-unpaired-surrogates.any.js#dedicatedworker?wss": {
     "total": 1
@@ -998,6 +1661,13 @@
   "websockets/Send-unpaired-surrogates.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/Send-unpaired-surrogates.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Send unpaired surrogates on a WebSocket - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/Send-unpaired-surrogates.any.js?wss": {
     "total": 1
   },
@@ -1007,7 +1677,31 @@
       "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "PRECONDITION_FAILED"
     }
   },
+  "websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-closes-open-websocket-connection.tentative.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection, where the WebSocket connection is closed on BFCache.": "FAIL"
+    }
+  },
   "websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-closed-websocket-connection-ccns.tentative.window.js?wpt_flags=websocket-h3": {
     "total": 1,
     "failures": {
       "Testing BFCache support for page with closed WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
@@ -1016,10 +1710,40 @@
   "websockets/back-forward-cache-with-closed-websocket-connection.window.js": {
     "total": 1
   },
+  "websockets/back-forward-cache-with-closed-websocket-connection.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-closed-websocket-connection.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with closed WebSocket connection.": "FAIL"
+    }
+  },
   "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js": {
     "total": 1
   },
+  "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for a page with an open WebSocket connection, but close it in pagehide.": "FAIL"
+    }
+  },
   "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js?default": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
+    }
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection-ccns.tentative.window.js?wpt_flags=websocket-h3": {
     "total": 1,
     "failures": {
       "Testing BFCache support for page with open WebSocket connection and \"Cache-Control: no-store\" header.": "PRECONDITION_FAILED"
@@ -1028,8 +1752,23 @@
   "websockets/back-forward-cache-with-open-websocket-connection.window.js": {
     "total": 1
   },
+  "websockets/back-forward-cache-with-open-websocket-connection.window.js?default": {
+    "total": 1
+  },
+  "websockets/back-forward-cache-with-open-websocket-connection.window.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Testing BFCache support for page with open WebSocket connection.": "FAIL"
+    }
+  },
   "websockets/basic-auth.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/basic-auth.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "HTTP basic authentication should work with WebSockets": "FAIL"
+    }
   },
   "websockets/basic-auth.any.js#dedicatedworker?wss": {
     "total": 1
@@ -1037,11 +1776,23 @@
   "websockets/basic-auth.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/basic-auth.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "HTTP basic authentication should work with WebSockets": "FAIL"
+    }
+  },
   "websockets/basic-auth.any.js#sharedworker?wss": {
     "total": 1
   },
   "websockets/basic-auth.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/basic-auth.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "HTTP basic authentication should work with WebSockets": "FAIL"
+    }
   },
   "websockets/basic-auth.any.js?wss": {
     "total": 1
@@ -1067,6 +1818,12 @@
   "websockets/binary/002.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/binary/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Send/Receive blob, blob size greater than network array buffer": "FAIL"
+    }
+  },
   "websockets/binary/002.html?wss": {
     "total": 1
   },
@@ -1075,6 +1832,12 @@
   },
   "websockets/binary/004.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/binary/004.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Send/Receive ArrayBuffer, size greater than network array buffer": "FAIL"
+    }
   },
   "websockets/binary/004.html?wss": {
     "total": 1
@@ -1085,6 +1848,12 @@
   "websockets/binary/005.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/binary/005.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Send/Receive ArrayBuffer, size less than network array buffer": "FAIL"
+    }
+  },
   "websockets/binary/005.html?wss": {
     "total": 1
   },
@@ -1093,6 +1862,13 @@
   },
   "websockets/binaryType-wrong-value.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/binaryType-wrong-value.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - set binaryType to something other than blob or arraybuffer - SYNTAX_ERR is returned - Connection should be closed": "NOTRUN"
+    }
   },
   "websockets/binaryType-wrong-value.any.js#dedicatedworker?wss": {
     "total": 1
@@ -1103,6 +1879,13 @@
   "websockets/binaryType-wrong-value.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/binaryType-wrong-value.any.js?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 1,
+    "failures": {
+      "Create WebSocket - set binaryType to something other than blob or arraybuffer - SYNTAX_ERR is returned - Connection should be closed": "NOTRUN"
+    }
+  },
   "websockets/binaryType-wrong-value.any.js?wss": {
     "total": 1
   },
@@ -1111,6 +1894,12 @@
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "bufferedAmount should not be updated during a sync XHR": "FAIL"
+    }
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#dedicatedworker?wss": {
     "total": 1
@@ -1121,6 +1910,12 @@
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "bufferedAmount should not be updated during a sync XHR": "FAIL"
+    }
+  },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js#sharedworker?wss": {
     "total": 1
   },
@@ -1129,6 +1924,12 @@
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "bufferedAmount should not be updated during a sync XHR": "FAIL"
+    }
   },
   "websockets/bufferedAmount-unchanged-by-sync-xhr.any.js?wss": {
     "total": 1
@@ -1139,6 +1940,17 @@
   "websockets/close-invalid.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/close-invalid.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "0 on a websocket": "FAIL",
+      "2**16+1000 on a websocket": "FAIL",
+      "500 on a websocket": "FAIL",
+      "NaN on a websocket": "FAIL",
+      "String on a websocket": "FAIL",
+      "null on a websocket": "FAIL"
+    }
+  },
   "websockets/close-invalid.any.js#dedicatedworker?wss": {
     "total": 6
   },
@@ -1147,6 +1959,17 @@
   },
   "websockets/close-invalid.any.js?wpt_flags=h2": {
     "total": 6
+  },
+  "websockets/close-invalid.any.js?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "0 on a websocket": "FAIL",
+      "2**16+1000 on a websocket": "FAIL",
+      "500 on a websocket": "FAIL",
+      "NaN on a websocket": "FAIL",
+      "String on a websocket": "FAIL",
+      "null on a websocket": "FAIL"
+    }
   },
   "websockets/close-invalid.any.js?wss": {
     "total": 6
@@ -1157,6 +1980,12 @@
   "websockets/closing-handshake/002.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/closing-handshake/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: server sends closing handshake": "FAIL"
+    }
+  },
   "websockets/closing-handshake/002.html?wss": {
     "total": 1
   },
@@ -1165,6 +1994,12 @@
   },
   "websockets/closing-handshake/003.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/closing-handshake/003.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: client sends closing handshake": "FAIL"
+    }
   },
   "websockets/closing-handshake/003.html?wss": {
     "total": 1
@@ -1175,6 +2010,12 @@
   "websockets/closing-handshake/004.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/closing-handshake/004.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: data after closing handshake": "FAIL"
+    }
+  },
   "websockets/closing-handshake/004.html?wss": {
     "total": 1
   },
@@ -1184,6 +2025,12 @@
   "websockets/constructor.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Calling the WebSocket constructor with too many arguments should not throw.": "FAIL"
+    }
+  },
   "websockets/constructor.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1192,6 +2039,12 @@
   },
   "websockets/constructor.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/constructor.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Calling the WebSocket constructor with too many arguments should not throw.": "FAIL"
+    }
   },
   "websockets/constructor.any.js?wss": {
     "total": 1
@@ -1220,6 +2073,12 @@
   "websockets/constructor/005.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/005.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: return value": "FAIL"
+    }
+  },
   "websockets/constructor/005.html?wss": {
     "total": 1
   },
@@ -1228,6 +2087,12 @@
   },
   "websockets/constructor/006.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/constructor/006.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: converting first arguments": "FAIL"
+    }
   },
   "websockets/constructor/006.html?wss": {
     "total": 1
@@ -1253,6 +2118,12 @@
   "websockets/constructor/009.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/009.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: protocol": "FAIL"
+    }
+  },
   "websockets/constructor/009.html?wss": {
     "total": 1
   },
@@ -1261,6 +2132,12 @@
   },
   "websockets/constructor/010.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/constructor/010.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: protocol in response but no requested protocol": "FAIL"
+    }
   },
   "websockets/constructor/010.html?wss": {
     "total": 1
@@ -1271,6 +2148,12 @@
   "websockets/constructor/011.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/011.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: protocol mismatch": "FAIL"
+    }
+  },
   "websockets/constructor/011.html?wss": {
     "total": 1
   },
@@ -1279,6 +2162,12 @@
   },
   "websockets/constructor/012.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/constructor/012.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: no protocol in response": "FAIL"
+    }
   },
   "websockets/constructor/012.html?wss": {
     "total": 1
@@ -1289,11 +2178,23 @@
   "websockets/constructor/013.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/013.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: multiple WebSocket objects": "FAIL"
+    }
+  },
   "websockets/constructor/013.html?wss": {
     "total": 1
   },
   "websockets/constructor/014.html?default": {
     "total": 1
+  },
+  "websockets/constructor/014.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: serialize establish a connection": "FAIL"
+    }
   },
   "websockets/constructor/014.html?wss": {
     "total": 1
@@ -1304,6 +2205,12 @@
   "websockets/constructor/016.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/016.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: non-ascii URL in query, document encoding windows-1252": "FAIL"
+    }
+  },
   "websockets/constructor/016.html?wss": {
     "total": 1
   },
@@ -1312,6 +2219,13 @@
   },
   "websockets/constructor/017.html?wpt_flags=h2": {
     "total": 2
+  },
+  "websockets/constructor/017.html?wpt_flags=websocket-h3": {
+    "total": 2,
+    "failures": {
+      "wss:": "FAIL",
+      "wss:/": "FAIL"
+    }
   },
   "websockets/constructor/017.html?wss": {
     "total": 2
@@ -1322,6 +2236,12 @@
   "websockets/constructor/018.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/018.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: NULL char in url": "FAIL"
+    }
+  },
   "websockets/constructor/018.html?wss": {
     "total": 1
   },
@@ -1331,6 +2251,12 @@
   "websockets/constructor/019.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/019.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: uppercase 'WS:'": "FAIL"
+    }
+  },
   "websockets/constructor/019.html?wss": {
     "total": 1
   },
@@ -1339,6 +2265,12 @@
   },
   "websockets/constructor/020.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/constructor/020.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: uppercase host": "FAIL"
+    }
   },
   "websockets/constructor/020.html?wss": {
     "total": 1
@@ -1358,10 +2290,23 @@
   "websockets/constructor/022.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/constructor/022.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: protocol array": "FAIL"
+    }
+  },
   "websockets/constructor/022.html?wss": {
     "total": 1
   },
   "websockets/constructor/option-bag.any.js#dedicatedworker?default": {
+    "total": 2,
+    "failures": {
+      "Empty option bag should be accepted": "FAIL",
+      "Option bag with protocols array should be accepted": "FAIL"
+    }
+  },
+  "websockets/constructor/option-bag.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 2,
     "failures": {
       "Empty option bag should be accepted": "FAIL",
@@ -1382,6 +2327,13 @@
       "Option bag with protocols array should be accepted": "FAIL"
     }
   },
+  "websockets/constructor/option-bag.any.js?wpt_flags=websocket-h3": {
+    "total": 2,
+    "failures": {
+      "Empty option bag should be accepted": "FAIL",
+      "Option bag with protocols array should be accepted": "FAIL"
+    }
+  },
   "websockets/constructor/option-bag.any.js?wss": {
     "total": 2,
     "failures": {
@@ -1390,6 +2342,17 @@
     }
   },
   "websockets/constructor/target-address-space.any.js#dedicatedworker?default": {
+    "total": 6,
+    "failures": {
+      "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
+      "WebSocket constructor with matching targetAddressSpace 'loopback' succeeds": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'local' fails connection": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'public' fails connection": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'private' throws TypeError as it is an unsupported legacy alias": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
+    }
+  },
+  "websockets/constructor/target-address-space.any.js#dedicatedworker?wpt_flags=websocket-h3": {
     "total": 6,
     "failures": {
       "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
@@ -1422,6 +2385,17 @@
       "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
     }
   },
+  "websockets/constructor/target-address-space.any.js?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "WebSocket constructor with invalid targetAddressSpace throws TypeError": "FAIL",
+      "WebSocket constructor with matching targetAddressSpace 'loopback' succeeds": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'local' fails connection": "FAIL",
+      "WebSocket constructor with mismatched targetAddressSpace 'public' fails connection": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'private' throws TypeError as it is an unsupported legacy alias": "FAIL",
+      "WebSocket constructor with targetAddressSpace 'unknown' throws TypeError": "FAIL"
+    }
+  },
   "websockets/constructor/target-address-space.any.js?wss": {
     "total": 6,
     "failures": {
@@ -1436,17 +2410,41 @@
   "websockets/constructor/third-param-ignored.any.js#dedicatedworker?default": {
     "total": 3
   },
+  "websockets/constructor/third-param-ignored.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 3,
+    "failures": {
+      "a third parameter to the constructor should be ignored": "FAIL",
+      "protocol sequence should work with ignored third parameter": "FAIL",
+      "protocol string should work with ignored third parameter": "FAIL"
+    }
+  },
   "websockets/constructor/third-param-ignored.any.js#dedicatedworker?wss": {
     "total": 3
   },
   "websockets/constructor/third-param-ignored.any.js#sharedworker?default": {
     "total": 3
   },
+  "websockets/constructor/third-param-ignored.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 3,
+    "failures": {
+      "a third parameter to the constructor should be ignored": "FAIL",
+      "protocol sequence should work with ignored third parameter": "FAIL",
+      "protocol string should work with ignored third parameter": "FAIL"
+    }
+  },
   "websockets/constructor/third-param-ignored.any.js#sharedworker?wss": {
     "total": 3
   },
   "websockets/constructor/third-param-ignored.any.js?default": {
     "total": 3
+  },
+  "websockets/constructor/third-param-ignored.any.js?wpt_flags=websocket-h3": {
+    "total": 3,
+    "failures": {
+      "a third parameter to the constructor should be ignored": "FAIL",
+      "protocol sequence should work with ignored third parameter": "FAIL",
+      "protocol string should work with ignored third parameter": "FAIL"
+    }
   },
   "websockets/constructor/third-param-ignored.any.js?wss": {
     "total": 3
@@ -1457,6 +2455,12 @@
   "websockets/cookies/001.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/001.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Cookie in request": "FAIL"
+    }
+  },
   "websockets/cookies/001.html?wss&wpt_flags=https": {
     "total": 1
   },
@@ -1465,6 +2469,12 @@
   },
   "websockets/cookies/002.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/cookies/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Set-Cookie in response": "FAIL"
+    }
   },
   "websockets/cookies/002.html?wss&wpt_flags=https": {
     "total": 1
@@ -1475,17 +2485,37 @@
   "websockets/cookies/003.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/003.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: sending HttpOnly cookies in ws request": "FAIL"
+    }
+  },
   "websockets/cookies/003.html?wss&wpt_flags=https": {
     "total": 1
   },
   "websockets/cookies/004.html?default": {
     "total": 1
   },
+  "websockets/cookies/004.html?wpt_flags=websocket-h3": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "WebSockets: setting HttpOnly cookies in ws response, checking document.cookie": "FAIL"
+    }
+  },
   "websockets/cookies/004.html?wss&wpt_flags=https": {
     "total": 1
   },
   "websockets/cookies/005.html?default": {
     "total": 1
+  },
+  "websockets/cookies/005.html?wpt_flags=websocket-h3": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "WebSockets: setting HttpOnly cookies in ws response, checking ws request": "FAIL"
+    }
   },
   "websockets/cookies/005.html?wss&wpt_flags=https": {
     "total": 1
@@ -1496,6 +2526,12 @@
   "websockets/cookies/006.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/cookies/006.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: setting Secure cookie with document.cookie, checking ws request": "FAIL"
+    }
+  },
   "websockets/cookies/006.html?wss&wpt_flags=https": {
     "total": 1
   },
@@ -1504,6 +2540,12 @@
   },
   "websockets/cookies/007.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/cookies/007.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: when to process set-cookie fields in ws response": "FAIL"
+    }
   },
   "websockets/cookies/007.html?wss&wpt_flags=https": {
     "total": 1
@@ -1523,6 +2565,15 @@
   "websockets/eventhandlers.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 4
   },
+  "websockets/eventhandlers.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 4,
+    "failures": {
+      "Event handler for close should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for error should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for message should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for open should have [TreatNonCallableAsNull]": "FAIL"
+    }
+  },
   "websockets/eventhandlers.any.js#dedicatedworker?wss": {
     "total": 4
   },
@@ -1532,6 +2583,15 @@
   "websockets/eventhandlers.any.js?wpt_flags=h2": {
     "total": 4
   },
+  "websockets/eventhandlers.any.js?wpt_flags=websocket-h3": {
+    "total": 4,
+    "failures": {
+      "Event handler for close should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for error should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for message should have [TreatNonCallableAsNull]": "FAIL",
+      "Event handler for open should have [TreatNonCallableAsNull]": "FAIL"
+    }
+  },
   "websockets/eventhandlers.any.js?wss": {
     "total": 4
   },
@@ -1540,6 +2600,15 @@
   },
   "websockets/extended-payload-length.html?wpt_flags=h2": {
     "total": 4
+  },
+  "websockets/extended-payload-length.html?wpt_flags=websocket-h3": {
+    "total": 4,
+    "failures": {
+      "Application data is (0xFFFF + 1) byte which starts to use the 64 bit 'Extended payload length' field": "FAIL",
+      "Application data is 0xFFFF byte which means the upper bound of the 16 bit 'Extended payload length' field.": "FAIL",
+      "Application data is 125 byte which means any 'Extended payload length' field isn't used at all.": "FAIL",
+      "Application data is 126 byte which starts to use the 16 bit 'Extended payload length' field.": "FAIL"
+    }
   },
   "websockets/extended-payload-length.html?wss": {
     "total": 4
@@ -1556,6 +2625,12 @@
   "websockets/interfaces/CloseEvent/clean-close.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/CloseEvent/clean-close.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: wasClean, true": "FAIL"
+    }
+  },
   "websockets/interfaces/CloseEvent/clean-close.html?wss": {
     "total": 1
   },
@@ -1571,6 +2646,12 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: bufferedAmount for ArrayBuffer": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-arraybuffer.html?wss": {
     "total": 1
   },
@@ -1579,6 +2660,12 @@
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: bufferedAmount for blob": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-blob.html?wss": {
     "total": 1
@@ -1607,6 +2694,12 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: bufferedAmount after send()ing": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-getting.html?wss": {
     "total": 1
   },
@@ -1621,6 +2714,12 @@
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: bufferedAmount for 65K data": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-large.html?wss": {
     "total": 1
@@ -1637,11 +2736,23 @@
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: bufferedAmount for unicode data": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/bufferedAmount/bufferedAmount-unicode.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-basic.html?default": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-basic.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: close()": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/close/close-basic.html?wss": {
     "total": 1
@@ -1652,6 +2763,12 @@
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "close event should be fired asynchronously when WebSocket is connecting": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -1661,11 +2778,23 @@
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "close event should be fired asynchronously when WebSocket is connecting": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/close/close-connecting-async.any.js?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-connecting.html?default": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-connecting.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: close() when connecting": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/close/close-connecting.html?wss": {
     "total": 1
@@ -1673,11 +2802,23 @@
   "websockets/interfaces/WebSocket/close/close-multiple.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/close/close-multiple.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: close() several times": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/close/close-multiple.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/close/close-nested.html?default": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/close/close-nested.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: close() in close event handler": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/close/close-nested.html?wss": {
     "total": 1
@@ -1823,6 +2964,12 @@
   "websockets/interfaces/WebSocket/events/015.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/events/015.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: instanceof on events": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/events/015.html?wss": {
     "total": 1
   },
@@ -1831,6 +2978,12 @@
   },
   "websockets/interfaces/WebSocket/events/016.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/events/016.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: addEventListener": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/events/016.html?wss": {
     "total": 1
@@ -1841,6 +2994,12 @@
   "websockets/interfaces/WebSocket/events/017.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/events/017.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: this, e.target, e.currentTarget, e.eventPhase": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/events/017.html?wss": {
     "total": 1
   },
@@ -1849,6 +3008,10 @@
   },
   "websockets/interfaces/WebSocket/events/018.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/events/018.html?wpt_flags=websocket-h3": {
+    "harness": "ERROR",
+    "total": 0
   },
   "websockets/interfaces/WebSocket/events/018.html?wss": {
     "total": 1
@@ -1910,17 +3073,35 @@
   "websockets/interfaces/WebSocket/readyState/006.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/readyState/006.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: getting readyState in open": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/readyState/006.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/readyState/007.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/readyState/007.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: getting readyState in closing": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/readyState/007.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/readyState/008.html?default": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/readyState/008.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: getting readyState in closed": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/readyState/008.html?wss": {
     "total": 1
@@ -1952,6 +3133,12 @@
   "websockets/interfaces/WebSocket/send/005.html?default": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/005.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: send() return value": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/send/005.html?wss": {
     "total": 1
   },
@@ -1960,6 +3147,12 @@
   },
   "websockets/interfaces/WebSocket/send/006.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/006.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: send() with unpaired surrogate when readyState is OPEN": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/send/006.html?wss": {
     "total": 1
@@ -1970,11 +3163,23 @@
   "websockets/interfaces/WebSocket/send/007.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/007.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: close() followed by send()": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/send/007.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/008.html?default": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/008.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: send() in onclose": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/send/008.html?wss": {
     "total": 1
@@ -1985,11 +3190,23 @@
   "websockets/interfaces/WebSocket/send/009.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/009.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: send('')": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/send/009.html?wss": {
     "total": 1
   },
   "websockets/interfaces/WebSocket/send/010.html?default": {
     "total": 11
+  },
+  "websockets/interfaces/WebSocket/send/010.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Constructor succeeds": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/send/010.html?wss": {
     "total": 11
@@ -2000,6 +3217,12 @@
   "websockets/interfaces/WebSocket/send/011.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/interfaces/WebSocket/send/011.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: sending non-ascii, combining chars and non-BMP": "FAIL"
+    }
+  },
   "websockets/interfaces/WebSocket/send/011.html?wss": {
     "total": 1
   },
@@ -2008,6 +3231,12 @@
   },
   "websockets/interfaces/WebSocket/send/012.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/interfaces/WebSocket/send/012.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: sending null": "FAIL"
+    }
   },
   "websockets/interfaces/WebSocket/send/012.html?wss": {
     "total": 1
@@ -2060,6 +3289,12 @@
   "websockets/keeping-connection-open/001.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/keeping-connection-open/001.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: 20s inactivity after handshake": "FAIL"
+    }
+  },
   "websockets/keeping-connection-open/001.html?wss": {
     "total": 1
   },
@@ -2075,6 +3310,16 @@
   "websockets/multi-globals/message-received.html": {
     "total": 2
   },
+  "websockets/multi-globals/message-received.html?default": {
+    "total": 2
+  },
+  "websockets/multi-globals/message-received.html?wpt_flags=websocket-h3": {
+    "total": 2,
+    "failures": {
+      "ArrayBuffer should be created in the relevant realm of the WebSocket": "FAIL",
+      "Blob should be created in the relevant realm of the WebSocket": "FAIL"
+    }
+  },
   "websockets/multi-globals/url-parsing/url-parsing.html": {
     "total": 1
   },
@@ -2083,6 +3328,12 @@
   },
   "websockets/opening-handshake/001.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/opening-handshake/001.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: invalid handshake": "FAIL"
+    }
   },
   "websockets/opening-handshake/001.html?wss": {
     "total": 1
@@ -2093,11 +3344,26 @@
   "websockets/opening-handshake/002.html?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/opening-handshake/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: valid handshake": "FAIL"
+    }
+  },
   "websockets/opening-handshake/002.html?wss": {
     "total": 1
   },
   "websockets/opening-handshake/003-sets-origin.worker.js": {
     "total": 1
+  },
+  "websockets/opening-handshake/003-sets-origin.worker.js?default": {
+    "total": 1
+  },
+  "websockets/opening-handshake/003-sets-origin.worker.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "origin set in a Worker": "FAIL"
+    }
   },
   "websockets/opening-handshake/003.html?default": {
     "total": 1
@@ -2114,6 +3380,12 @@
   "websockets/opening-handshake/006.html?default": {
     "total": 1
   },
+  "websockets/opening-handshake/006.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: Serialized connection attempts": "FAIL"
+    }
+  },
   "websockets/opening-handshake/006.html?wss": {
     "total": 1
   },
@@ -2126,11 +3398,36 @@
   "websockets/referrer.any.js#dedicatedworker": {
     "total": 1
   },
+  "websockets/referrer.any.js#dedicatedworker?default": {
+    "total": 1
+  },
+  "websockets/referrer.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Ensure no Referer header is included": "FAIL"
+    }
+  },
+  "websockets/referrer.any.js?default": {
+    "total": 1
+  },
+  "websockets/referrer.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "Ensure no Referer header is included": "FAIL"
+    }
+  },
   "websockets/remove-own-iframe-during-onerror.window.js?default": {
     "total": 1
   },
   "websockets/remove-own-iframe-during-onerror.window.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/remove-own-iframe-during-onerror.window.js?wpt_flags=websocket-h3": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "removing an iframe from within an onerror handler should work": "TIMEOUT"
+    }
   },
   "websockets/remove-own-iframe-during-onerror.window.js?wss": {
     "total": 1
@@ -2150,11 +3447,28 @@
   "websockets/send-data-isolation.sub.html": {
     "total": 3
   },
+  "websockets/send-data-isolation.sub.html?default": {
+    "total": 3
+  },
+  "websockets/send-data-isolation.sub.html?wpt_flags=websocket-h3": {
+    "total": 3,
+    "failures": {
+      "Modifying a Uint8Array after send() does not affect the sent data": "FAIL",
+      "Modifying a typed array view after send() does not affect the sent data": "FAIL",
+      "Modifying an ArrayBuffer after send() does not affect the sent data": "FAIL"
+    }
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?default": {
     "total": 1
   },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "sending 50 messages of size 65536 with backpressure applied should not hang": "FAIL"
+    }
   },
   "websockets/send-many-64K-messages-with-backpressure.any.js#dedicatedworker?wss": {
     "total": 1
@@ -2165,6 +3479,12 @@
   "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "sending 50 messages of size 65536 with backpressure applied should not hang": "FAIL"
+    }
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js#sharedworker?wss": {
     "total": 1
   },
@@ -2174,11 +3494,26 @@
   "websockets/send-many-64K-messages-with-backpressure.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/send-many-64K-messages-with-backpressure.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "sending 50 messages of size 65536 with backpressure applied should not hang": "FAIL"
+    }
+  },
   "websockets/send-many-64K-messages-with-backpressure.any.js?wss": {
     "total": 1
   },
   "websockets/stream/tentative/abort.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 5
+  },
+  "websockets/stream/tentative/abort.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 5,
+    "failures": {
+      "abort after connect should do nothing": "FAIL",
+      "abort during handshake should work": "FAIL",
+      "close after abort before constructing should do nothing": "FAIL",
+      "close after abort during handshake should do nothing": "FAIL"
+    }
   },
   "websockets/stream/tentative/abort.any.js#dedicatedworker?wss": {
     "total": 5
@@ -2186,11 +3521,29 @@
   "websockets/stream/tentative/abort.any.js#sharedworker?wpt_flags=h2": {
     "total": 5
   },
+  "websockets/stream/tentative/abort.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 5,
+    "failures": {
+      "abort after connect should do nothing": "FAIL",
+      "abort during handshake should work": "FAIL",
+      "close after abort before constructing should do nothing": "FAIL",
+      "close after abort during handshake should do nothing": "FAIL"
+    }
+  },
   "websockets/stream/tentative/abort.any.js#sharedworker?wss": {
     "total": 5
   },
   "websockets/stream/tentative/abort.any.js?wpt_flags=h2": {
     "total": 5
+  },
+  "websockets/stream/tentative/abort.any.js?wpt_flags=websocket-h3": {
+    "total": 5,
+    "failures": {
+      "abort after connect should do nothing": "FAIL",
+      "abort during handshake should work": "FAIL",
+      "close after abort before constructing should do nothing": "FAIL",
+      "close after abort during handshake should do nothing": "FAIL"
+    }
   },
   "websockets/stream/tentative/abort.any.js?wss": {
     "total": 5
@@ -2198,11 +3551,23 @@
   "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to received messages": "FAIL"
+    }
+  },
   "websockets/stream/tentative/backpressure-receive.any.js#dedicatedworker?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to received messages": "FAIL"
+    }
   },
   "websockets/stream/tentative/backpressure-receive.any.js#sharedworker?wss": {
     "total": 1
@@ -2210,11 +3575,23 @@
   "websockets/stream/tentative/backpressure-receive.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-receive.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to received messages": "FAIL"
+    }
+  },
   "websockets/stream/tentative/backpressure-receive.any.js?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to sent messages": "FAIL"
+    }
   },
   "websockets/stream/tentative/backpressure-send.any.js#dedicatedworker?wss": {
     "total": 1
@@ -2222,11 +3599,23 @@
   "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to sent messages": "FAIL"
+    }
+  },
   "websockets/stream/tentative/backpressure-send.any.js#sharedworker?wss": {
     "total": 1
   },
   "websockets/stream/tentative/backpressure-send.any.js?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/stream/tentative/backpressure-send.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "backpressure should be applied to sent messages": "FAIL"
+    }
   },
   "websockets/stream/tentative/backpressure-send.any.js?wss": {
     "total": 1
@@ -2237,6 +3626,38 @@
   "websockets/stream/tentative/close.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 27
   },
+  "websockets/stream/tentative/close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 27,
+    "failures": {
+      "aborting the writable should result in a clean close": "FAIL",
+      "aborting the writable with a DOMException not set code or reason": "FAIL",
+      "aborting the writable with a code and reason should use them": "FAIL",
+      "aborting the writable with a code should send that code": "FAIL",
+      "aborting the writable with a reason but no code should default the close code": "FAIL",
+      "aborting the writable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "canceling the readable should result in a clean close": "FAIL",
+      "canceling the readable with a DOMException not set code or reason": "FAIL",
+      "canceling the readable with a code and reason should use them": "FAIL",
+      "canceling the readable with a code should send that code": "FAIL",
+      "canceling the readable with a reason but no code should default the close code": "FAIL",
+      "canceling the readable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "close code should be sent to server and reflected back": "FAIL",
+      "close during handshake should work": "FAIL",
+      "close() with an overlong reason should throw": "FAIL",
+      "close() with invalid code 1001 should throw": "FAIL",
+      "close() with invalid code 2999 should throw": "FAIL",
+      "close() with invalid code 5000 should throw": "FAIL",
+      "close() with invalid code 999 should throw": "FAIL",
+      "close(true) should throw a TypeError": "FAIL",
+      "closing the writable should result in a clean close": "FAIL",
+      "incomplete closing handshake should be considered unclean close": "FAIL",
+      "no close argument should send empty Close frame": "FAIL",
+      "unspecified close code should send empty Close frame": "FAIL",
+      "unspecified close code with empty reason should send empty Close frame": "FAIL",
+      "unspecified close code with non-empty reason should set code to 1000": "FAIL",
+      "writer close() promise should not resolve until handshake completes": "FAIL"
+    }
+  },
   "websockets/stream/tentative/close.any.js#dedicatedworker?wss": {
     "total": 27
   },
@@ -2245,6 +3666,38 @@
   },
   "websockets/stream/tentative/close.any.js#sharedworker?wpt_flags=h2": {
     "total": 27
+  },
+  "websockets/stream/tentative/close.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 27,
+    "failures": {
+      "aborting the writable should result in a clean close": "FAIL",
+      "aborting the writable with a DOMException not set code or reason": "FAIL",
+      "aborting the writable with a code and reason should use them": "FAIL",
+      "aborting the writable with a code should send that code": "FAIL",
+      "aborting the writable with a reason but no code should default the close code": "FAIL",
+      "aborting the writable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "canceling the readable should result in a clean close": "FAIL",
+      "canceling the readable with a DOMException not set code or reason": "FAIL",
+      "canceling the readable with a code and reason should use them": "FAIL",
+      "canceling the readable with a code should send that code": "FAIL",
+      "canceling the readable with a reason but no code should default the close code": "FAIL",
+      "canceling the readable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "close code should be sent to server and reflected back": "FAIL",
+      "close during handshake should work": "FAIL",
+      "close() with an overlong reason should throw": "FAIL",
+      "close() with invalid code 1001 should throw": "FAIL",
+      "close() with invalid code 2999 should throw": "FAIL",
+      "close() with invalid code 5000 should throw": "FAIL",
+      "close() with invalid code 999 should throw": "FAIL",
+      "close(true) should throw a TypeError": "FAIL",
+      "closing the writable should result in a clean close": "FAIL",
+      "incomplete closing handshake should be considered unclean close": "FAIL",
+      "no close argument should send empty Close frame": "FAIL",
+      "unspecified close code should send empty Close frame": "FAIL",
+      "unspecified close code with empty reason should send empty Close frame": "FAIL",
+      "unspecified close code with non-empty reason should set code to 1000": "FAIL",
+      "writer close() promise should not resolve until handshake completes": "FAIL"
+    }
   },
   "websockets/stream/tentative/close.any.js#sharedworker?wss": {
     "total": 27
@@ -2255,11 +3708,52 @@
   "websockets/stream/tentative/close.any.js?wpt_flags=h2": {
     "total": 27
   },
+  "websockets/stream/tentative/close.any.js?wpt_flags=websocket-h3": {
+    "total": 27,
+    "failures": {
+      "aborting the writable should result in a clean close": "FAIL",
+      "aborting the writable with a DOMException not set code or reason": "FAIL",
+      "aborting the writable with a code and reason should use them": "FAIL",
+      "aborting the writable with a code should send that code": "FAIL",
+      "aborting the writable with a reason but no code should default the close code": "FAIL",
+      "aborting the writable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "canceling the readable should result in a clean close": "FAIL",
+      "canceling the readable with a DOMException not set code or reason": "FAIL",
+      "canceling the readable with a code and reason should use them": "FAIL",
+      "canceling the readable with a code should send that code": "FAIL",
+      "canceling the readable with a reason but no code should default the close code": "FAIL",
+      "canceling the readable with attributes not wrapped in a WebSocketError should be ignored": "FAIL",
+      "close code should be sent to server and reflected back": "FAIL",
+      "close during handshake should work": "FAIL",
+      "close() with an overlong reason should throw": "FAIL",
+      "close() with invalid code 1001 should throw": "FAIL",
+      "close() with invalid code 2999 should throw": "FAIL",
+      "close() with invalid code 5000 should throw": "FAIL",
+      "close() with invalid code 999 should throw": "FAIL",
+      "close(true) should throw a TypeError": "FAIL",
+      "closing the writable should result in a clean close": "FAIL",
+      "incomplete closing handshake should be considered unclean close": "FAIL",
+      "no close argument should send empty Close frame": "FAIL",
+      "unspecified close code should send empty Close frame": "FAIL",
+      "unspecified close code with empty reason should send empty Close frame": "FAIL",
+      "unspecified close code with non-empty reason should set code to 1000": "FAIL",
+      "writer close() promise should not resolve until handshake completes": "FAIL"
+    }
+  },
   "websockets/stream/tentative/close.any.js?wss": {
     "total": 27
   },
   "websockets/stream/tentative/constructor.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 8
+  },
+  "websockets/stream/tentative/constructor.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 8,
+    "failures": {
+      "connection failure should reject the promises": "FAIL",
+      "constructing with a valid URL should work": "FAIL",
+      "setting a protocol in the constructor should work": "FAIL",
+      "wss.opened should resolve to the right types": "FAIL"
+    }
   },
   "websockets/stream/tentative/constructor.any.js#dedicatedworker?wss": {
     "total": 8
@@ -2267,11 +3761,29 @@
   "websockets/stream/tentative/constructor.any.js#sharedworker?wpt_flags=h2": {
     "total": 8
   },
+  "websockets/stream/tentative/constructor.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 8,
+    "failures": {
+      "connection failure should reject the promises": "FAIL",
+      "constructing with a valid URL should work": "FAIL",
+      "setting a protocol in the constructor should work": "FAIL",
+      "wss.opened should resolve to the right types": "FAIL"
+    }
+  },
   "websockets/stream/tentative/constructor.any.js#sharedworker?wss": {
     "total": 8
   },
   "websockets/stream/tentative/constructor.any.js?wpt_flags=h2": {
     "total": 8
+  },
+  "websockets/stream/tentative/constructor.any.js?wpt_flags=websocket-h3": {
+    "total": 8,
+    "failures": {
+      "connection failure should reject the promises": "FAIL",
+      "constructing with a valid URL should work": "FAIL",
+      "setting a protocol in the constructor should work": "FAIL",
+      "wss.opened should resolve to the right types": "FAIL"
+    }
   },
   "websockets/stream/tentative/constructor.any.js?wss": {
     "total": 8
@@ -2282,6 +3794,12 @@
   "websockets/stream/tentative/read.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/read.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "read type for binary messages is Uint8Array": "FAIL"
+    }
+  },
   "websockets/stream/tentative/read.any.js#dedicatedworker?wss": {
     "total": 1
   },
@@ -2290,6 +3808,12 @@
   },
   "websockets/stream/tentative/read.any.js#sharedworker?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/stream/tentative/read.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "read type for binary messages is Uint8Array": "FAIL"
+    }
   },
   "websockets/stream/tentative/read.any.js#sharedworker?wss": {
     "total": 1
@@ -2300,6 +3824,12 @@
   "websockets/stream/tentative/read.any.js?wpt_flags=h2": {
     "total": 1
   },
+  "websockets/stream/tentative/read.any.js?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "read type for binary messages is Uint8Array": "FAIL"
+    }
+  },
   "websockets/stream/tentative/read.any.js?wss": {
     "total": 1
   },
@@ -2308,6 +3838,18 @@
   },
   "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 7
+  },
+  "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 7,
+    "failures": {
+      "UTF-8 reason should work": "FAIL",
+      "abrupt close should give an error": "FAIL",
+      "clean close should be clean": "FAIL",
+      "close frame with no body should result in status code 1005": "FAIL",
+      "close with unwritten data should not be considered clean": "FAIL",
+      "reason should be passed through": "FAIL",
+      "remote code and reason should be used": "FAIL"
+    }
   },
   "websockets/stream/tentative/remote-close.any.js#dedicatedworker?wss": {
     "total": 7
@@ -2318,6 +3860,18 @@
   "websockets/stream/tentative/remote-close.any.js#sharedworker?wpt_flags=h2": {
     "total": 7
   },
+  "websockets/stream/tentative/remote-close.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 7,
+    "failures": {
+      "UTF-8 reason should work": "FAIL",
+      "abrupt close should give an error": "FAIL",
+      "clean close should be clean": "FAIL",
+      "close frame with no body should result in status code 1005": "FAIL",
+      "close with unwritten data should not be considered clean": "FAIL",
+      "reason should be passed through": "FAIL",
+      "remote code and reason should be used": "FAIL"
+    }
+  },
   "websockets/stream/tentative/remote-close.any.js#sharedworker?wss": {
     "total": 7
   },
@@ -2326,6 +3880,18 @@
   },
   "websockets/stream/tentative/remote-close.any.js?wpt_flags=h2": {
     "total": 7
+  },
+  "websockets/stream/tentative/remote-close.any.js?wpt_flags=websocket-h3": {
+    "total": 7,
+    "failures": {
+      "UTF-8 reason should work": "FAIL",
+      "abrupt close should give an error": "FAIL",
+      "clean close should be clean": "FAIL",
+      "close frame with no body should result in status code 1005": "FAIL",
+      "close with unwritten data should not be considered clean": "FAIL",
+      "reason should be passed through": "FAIL",
+      "remote code and reason should be used": "FAIL"
+    }
   },
   "websockets/stream/tentative/remote-close.any.js?wss": {
     "total": 7
@@ -2345,6 +3911,17 @@
   "websockets/stream/tentative/write.any.js#dedicatedworker?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/stream/tentative/write.any.js#dedicatedworker?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "Garbage collecting a WebSocket stream doesn't crash while write promise is pending": "FAIL",
+      "a write that was incomplete at close time should reject": "FAIL",
+      "garbage collection after close with a pending write promise should not crash": "FAIL",
+      "writing a resizable ArrayBuffer should be rejected": "FAIL",
+      "writing a value that cannot be stringified should cause a rejection": "FAIL",
+      "writing a view on a shared buffer should be rejected": "FAIL"
+    }
+  },
   "websockets/stream/tentative/write.any.js#dedicatedworker?wss": {
     "total": 6
   },
@@ -2353,6 +3930,17 @@
   },
   "websockets/stream/tentative/write.any.js#sharedworker?wpt_flags=h2": {
     "total": 6
+  },
+  "websockets/stream/tentative/write.any.js#sharedworker?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "Garbage collecting a WebSocket stream doesn't crash while write promise is pending": "FAIL",
+      "a write that was incomplete at close time should reject": "FAIL",
+      "garbage collection after close with a pending write promise should not crash": "FAIL",
+      "writing a resizable ArrayBuffer should be rejected": "FAIL",
+      "writing a value that cannot be stringified should cause a rejection": "FAIL",
+      "writing a view on a shared buffer should be rejected": "FAIL"
+    }
   },
   "websockets/stream/tentative/write.any.js#sharedworker?wss": {
     "total": 6
@@ -2363,6 +3951,17 @@
   "websockets/stream/tentative/write.any.js?wpt_flags=h2": {
     "total": 6
   },
+  "websockets/stream/tentative/write.any.js?wpt_flags=websocket-h3": {
+    "total": 6,
+    "failures": {
+      "Garbage collecting a WebSocket stream doesn't crash while write promise is pending": "FAIL",
+      "a write that was incomplete at close time should reject": "FAIL",
+      "garbage collection after close with a pending write promise should not crash": "FAIL",
+      "writing a resizable ArrayBuffer should be rejected": "FAIL",
+      "writing a value that cannot be stringified should cause a rejection": "FAIL",
+      "writing a view on a shared buffer should be rejected": "FAIL"
+    }
+  },
   "websockets/stream/tentative/write.any.js?wss": {
     "total": 6
   },
@@ -2371,6 +3970,12 @@
   },
   "websockets/unload-a-document/001.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/unload-a-document/001.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating top-level browsing context": "FAIL"
+    }
   },
   "websockets/unload-a-document/001.html?wss": {
     "total": 1
@@ -2387,6 +3992,12 @@
       "WebSockets: navigating top-level browsing context with closed websocket": "FAIL"
     }
   },
+  "websockets/unload-a-document/002.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating top-level browsing context with closed websocket": "FAIL"
+    }
+  },
   "websockets/unload-a-document/002.html?wss": {
     "total": 1,
     "failures": {
@@ -2396,7 +4007,28 @@
   "websockets/unload-a-document/003.html": {
     "total": 1
   },
+  "websockets/unload-a-document/003.html?default": {
+    "total": 1
+  },
+  "websockets/unload-a-document/003.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context": "FAIL"
+    }
+  },
   "websockets/unload-a-document/004.html": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
+    }
+  },
+  "websockets/unload-a-document/004.html?default": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
+    }
+  },
+  "websockets/unload-a-document/004.html?wpt_flags=websocket-h3": {
     "total": 1,
     "failures": {
       "WebSockets: navigating nested browsing context with closed websocket": "FAIL"
@@ -2407,6 +4039,12 @@
   },
   "websockets/unload-a-document/005.html?wpt_flags=h2": {
     "total": 1
+  },
+  "websockets/unload-a-document/005.html?wpt_flags=websocket-h3": {
+    "total": 1,
+    "failures": {
+      "WebSockets: navigating nested browsing context with a websocket in top-level": "FAIL"
+    }
   },
   "websockets/unload-a-document/005.html?wss": {
     "total": 1

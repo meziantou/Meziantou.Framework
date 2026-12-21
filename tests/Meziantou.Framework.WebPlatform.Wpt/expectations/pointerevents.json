@@ -794,6 +794,9 @@
   "pointerevents/pointerevent_touch-action-verification.html": {
     "total": 37
   },
+  "pointerevents/pointerevent_touch-action-visibility_touch.html": {
+    "total": 3
+  },
   "pointerevents/pointerevent_touch-adjustment_click_target.html": {
     "total": 1
   },

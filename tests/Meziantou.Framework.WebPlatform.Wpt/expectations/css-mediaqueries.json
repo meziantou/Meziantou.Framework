@@ -45,7 +45,10 @@
     "reftest": "PASS"
   },
   "css/mediaqueries/display-mode.html": {
-    "total": 17
+    "total": 18,
+    "failures": {
+      "Should be known: '(display-mode: application)'": "FAIL"
+    }
   },
   "css/mediaqueries/display-mode.tentative.html": {
     "total": 2,

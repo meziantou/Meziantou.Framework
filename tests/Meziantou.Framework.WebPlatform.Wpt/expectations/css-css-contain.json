@@ -587,6 +587,12 @@
   "css/css-contain/contain-paint-independent-formatting-context-003.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/contain-paint-single-axis-overflow-clip-scrollable-overflow.html": {
+    "total": 4
+  },
+  "css/css-contain/contain-paint-single-axis-overflow-clip.html": {
+    "reftest": "PASS"
+  },
   "css/css-contain/contain-paint-size-001.html": {
     "reftest": "PASS"
   },
@@ -1253,6 +1259,9 @@
   "css/css-contain/content-visibility/content-visibility-099.html": {
     "reftest": "PASS"
   },
+  "css/css-contain/content-visibility/content-visibility-align-content-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-contain/content-visibility/content-visibility-anchor-positioning-001.html": {
     "total": 1
   },
@@ -1295,8 +1304,18 @@
   "css/css-contain/content-visibility/content-visibility-auto-first-observation-immediate.html": {
     "total": 1
   },
+  "css/css-contain/content-visibility/content-visibility-auto-focus-node-moves.html": {
+    "total": 2
+  },
   "css/css-contain/content-visibility/content-visibility-auto-img-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-auto-in-cross-origin-iframe.sub.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "content-visibility: auto content in a cross-origin iframe stops being skipped when it is scrolled into view": "TIMEOUT"
+    }
   },
   "css/css-contain/content-visibility/content-visibility-auto-in-iframe.html": {
     "reftest": "PASS"
@@ -1321,6 +1340,9 @@
   },
   "css/css-contain/content-visibility/content-visibility-auto-selection-crash.html": {
     "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-auto-single-axis-overflow-clip.html": {
+    "reftest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-auto-state-changed-first-observation.html": {
     "total": 2
@@ -1351,6 +1373,16 @@
   },
   "css/css-contain/content-visibility/content-visibility-canvas.html": {
     "reftest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-containment-eligibility.html": {
+    "total": 9,
+    "failures": {
+      "content-visibility: hidden applies only to outermost <svg>, not SVG sub-elements": "FAIL",
+      "content-visibility: hidden does not skip contents of display: ruby base-select": "FAIL",
+      "content-visibility: hidden does not skip contents of display: table-cell": "FAIL",
+      "content-visibility: hidden tracks ::scroll-marker box eligibility on layout": "FAIL",
+      "content-visibility: hidden tracks <span> toggling between inline and replaced": "FAIL"
+    }
   },
   "css/css-contain/content-visibility/content-visibility-continuations-crash.html": {
     "crashtest": "PASS"
@@ -1397,6 +1429,9 @@
       "Range.getBoundingClientRect does not leak forced updates on locked elements or slots": "FAIL"
     }
   },
+  "css/css-contain/content-visibility/content-visibility-hidden-relayout-boundary-oof.html": {
+    "total": 1
+  },
   "css/css-contain/content-visibility/content-visibility-hidden-scrollTop-left-width-height.html": {
     "total": 1
   },
@@ -1432,6 +1467,18 @@
   },
   "css/css-contain/content-visibility/content-visibility-layout-paint-containment-001.html": {
     "total": 8
+  },
+  "css/css-contain/content-visibility/content-visibility-movebefore-view-transition.html": {
+    "total": 1,
+    "failures": {
+      "moveBefore() of an active view-transition element unlocks content-visibility: auto": "FAIL"
+    }
+  },
+  "css/css-contain/content-visibility/content-visibility-nested-iframe-slot-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-nested-iframe-slot-movebefore-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-on-display-contents.html": {
     "reftest": "PASS"
@@ -1474,6 +1521,9 @@
       "content-visibility: auto, changing proximity to the viewport": "FAIL"
     }
   },
+  "css/css-contain/content-visibility/content-visibility-slot-reassignment-blocked-style.html": {
+    "total": 3
+  },
   "css/css-contain/content-visibility/content-visibility-style-containment-001.html": {
     "total": 8
   },
@@ -1514,6 +1564,21 @@
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-top-layer-pending-slot-assignment-hide-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-top-layer-remove-in-container-query.html": {
+    "total": 1,
+    "failures": {
+      "Closing a select picker in a container query preserves layout outside the container": "FAIL"
+    }
+  },
+  "css/css-contain/content-visibility/content-visibility-transition-to-hidden-check-visibility.html": {
+    "total": 1
+  },
+  "css/css-contain/content-visibility/content-visibility-transition-to-hidden.html": {
+    "reftest": "PASS"
+  },
+  "css/css-contain/content-visibility/content-visibility-unlock-dirty-slot-nested-iframe-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-video.html": {
@@ -1610,6 +1675,9 @@
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/crashtests/chrome-bug-583473835-2.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/crashtests/chrome-bug-583473835-3.html": {
     "crashtest": "PASS"
   },
   "css/css-contain/content-visibility/crashtests/chrome-bug-583473835.html": {
@@ -1807,6 +1875,9 @@
   "css/css-contain/crashtests/contain-nested-crash-004.html": {
     "crashtest": "PASS"
   },
+  "css/css-contain/crashtests/contain-nested-crash-005.html": {
+    "crashtest": "PASS"
+  },
   "css/css-contain/crashtests/contain-nested-relayout-boundary.html": {
     "crashtest": "PASS"
   },
@@ -1863,6 +1934,9 @@
   },
   "css/css-contain/quote-scoping-invalidation-004.html": {
     "reftest": "PASS"
+  },
+  "css/css-contain/quote-scoping-move-before.html": {
+    "total": 1
   },
   "css/css-contain/quote-scoping-shadow-dom-crash.html": {
     "crashtest": "PASS"

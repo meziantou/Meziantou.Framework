@@ -50,7 +50,7 @@
     "total": 4
   },
   "fetch/api/basic/block-mime-as-script.html": {
-    "total": 22
+    "total": 24
   },
   "fetch/api/basic/conditional-get.any.js": {
     "total": 1
@@ -488,10 +488,10 @@
     "total": 65
   },
   "fetch/api/cors/cors-redirect-preflight.any.js": {
-    "total": 30
+    "total": 40
   },
   "fetch/api/cors/cors-redirect-preflight.any.js#dedicatedworker": {
-    "total": 30
+    "total": 40
   },
   "fetch/api/cors/cors-redirect.any.js": {
     "total": 20
@@ -1204,7 +1204,11 @@
     "total": 15
   },
   "fetch/api/response/response-consume.html": {
-    "total": 40
+    "total": 40,
+    "failures": {
+      "Consume response's body: from FormData to blob": "FAIL",
+      "Consume response's body: from URLSearchParams to blob": "FAIL"
+    }
   },
   "fetch/api/response/response-error-from-stream.any.js": {
     "total": 14
@@ -2603,6 +2607,9 @@
   },
   "fetch/metadata/report.https.sub.html": {
     "total": 15
+  },
+  "fetch/metadata/same-site-different-port.https.sub.html": {
+    "total": 5
   },
   "fetch/metadata/serviceworker-accessors.https.sub.html": {
     "total": 5

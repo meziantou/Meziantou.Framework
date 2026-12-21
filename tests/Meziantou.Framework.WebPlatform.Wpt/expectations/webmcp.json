@@ -55,7 +55,10 @@
     }
   },
   "webmcp/imperative/executeTool-invalid-dictionary.https.html": {
-    "total": 2
+    "total": 3,
+    "failures": {
+      "executeTool() rejects with TypeError when the input serializes to a non-object JSON value": "FAIL"
+    }
   },
   "webmcp/imperative/executeTool-reentrant-cancellation.https.html": {
     "total": 3
@@ -116,6 +119,12 @@
   },
   "webmcp/imperative/getTools-imperative-schema.https.html": {
     "total": 2
+  },
+  "webmcp/imperative/getTools-inactive-document.https.html": {
+    "total": 2,
+    "failures": {
+      "getTools() called during pagehide when entering BFCache resolves to []": "FAIL"
+    }
   },
   "webmcp/imperative/getTools.https.html": {
     "total": 1
@@ -182,7 +191,23 @@
     "total": 2
   },
   "webmcp/imperative/register_tool_invalid_json_schema.https.html": {
-    "total": 8
+    "total": 20,
+    "failures": {
+      "registerTool rejects when inputSchema contains a circular reference": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns a number": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns a string": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns false": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns null": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns the string 'undefined'": "FAIL",
+      "registerTool rejects when inputSchema.toJSON() returns true": "FAIL",
+      "registerTool rejects when outputSchema contains a circular reference": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns a number": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns a string": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns false": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns null": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns the string 'undefined'": "FAIL",
+      "registerTool rejects when outputSchema.toJSON() returns true": "FAIL"
+    }
   },
   "webmcp/imperative/register_tool_name_validation.https.html": {
     "total": 2
@@ -219,16 +244,31 @@
     }
   },
   "webmcp/imperative/tool-manager-register-tool.tentative.https.html": {
-    "total": 4,
+    "total": 16,
     "failures": {
       "A tool can be registered without naturalLanguageProperties": "FAIL",
       "A tool registered with naturalLanguageProperties exposes them": "FAIL",
       "A tool registered without optional naturalLanguageProperties members": "FAIL",
+      "registerTool() accepts an inputSchema whose toJSON() returns {\"type\": \"object\"}": "FAIL",
+      "registerTool() checks the serialized schema, without reading the schema object again": "FAIL",
+      "registerTool() ignores a \"type\" that the inputSchema inherits": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a \"type\" array that allows null": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a \"type\" array, even of just \"object\"": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a differently-cased \"type\"": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a non-enumerable \"type\"": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a non-object \"type\"": "FAIL",
+      "registerTool() rejects an inputSchema whose root has a toJSON() that drops \"type\"": "FAIL",
+      "registerTool() rejects an inputSchema whose root has no \"type\"": "FAIL",
+      "registerTool() rejects with the error that the inputSchema's \"type\" getter throws": "FAIL",
+      "registerTool() rejects with the error that the inputSchema's toJSON() throws": "FAIL",
       "registerTool() throws a TypeError when a required member is missing": "FAIL"
     }
   },
   "webmcp/imperative/tool-re-registration-race.https.html": {
     "total": 1
+  },
+  "webmcp/imperative/tool-source-inactive-document.https.html": {
+    "total": 4
   },
   "webmcp/imperative/unregister-during-executeTool.https.html": {
     "total": 4,
@@ -249,5 +289,220 @@
   },
   "webmcp/tool-cancel-event.https.html": {
     "total": 4
+  },
+  "webmcp/tool-source/tool-execute.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 18,
+    "failures": {
+      "A cross-site frame can execute its parent's tool": "NOTRUN",
+      "Aborting execute() cancels a cross-site frame's tool": "NOTRUN",
+      "Aborting execute() cancels a same-origin frame's tool": "NOTRUN",
+      "Tool has an execute() method": "TIMEOUT",
+      "execute() rejects after a same-origin target navigates": "NOTRUN",
+      "execute() rejects for a tool of a cross-site target's previous document": "NOTRUN",
+      "execute() rejects for a tool that a cross-site frame unregistered": "NOTRUN",
+      "execute() rejects for a tool that a same-origin frame unregistered": "NOTRUN",
+      "execute() rejects with a TypeError for an input that can't be serialized (cross-site frame)": "NOTRUN",
+      "execute() rejects with a TypeError for an input that can't be serialized (same-origin frame)": "NOTRUN",
+      "execute() resolves with the stringified value that a cross-site frame's tool returns, like executeTool()": "NOTRUN",
+      "execute() resolves with the stringified value that a same-origin frame's tool returns, like executeTool()": "NOTRUN",
+      "execute() runs a cross-site frame's tool": "NOTRUN",
+      "execute() runs a same-origin frame's tool": "NOTRUN",
+      "execute() runs on behalf of the document of the Tool's realm": "NOTRUN",
+      "execute() with an aborted signal rejects with the signal's reason": "NOTRUN",
+      "execute() without input passes an empty object to a cross-site frame's tool": "NOTRUN",
+      "execute() without input passes an empty object to a same-origin frame's tool": "NOTRUN"
+    }
+  },
+  "webmcp/tool-source/tool-source-abort-after-source-removed.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Aborting signal right after removing the source fires change once": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-abort-other-in-change.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Aborting a ToolSource in the change handler of another one drops its update": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-abort.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "Aborting signal before the first update stops the updates": "NOTRUN",
+      "Aborting signal stops the updates, and clears tools": "TIMEOUT",
+      "Already-aborted signal never observes or seeds tools": "NOTRUN"
+    }
+  },
+  "webmcp/tool-source/tool-source-constructor.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "The constructor accepts optional fromOrigins and signal": "FAIL",
+      "The constructor of a detached document throws InvalidStateError": "NOTRUN",
+      "The constructor throws InvalidStateError for a closed popup once its browsing context is gone": "NOTRUN",
+      "The constructor throws InvalidStateError for a window without a browsing context": "TIMEOUT",
+      "The constructor throws SecurityError for fromOrigins: ['http://example.test']": "FAIL",
+      "The constructor throws SecurityError for fromOrigins: ['not a url']": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-source-cross-origin-filter.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "fromOrigins and exposedTo filter the tools of a cross-site frame": "NOTRUN",
+      "fromOrigins and exposedTo filter the tools of a same-site frame": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-initial-about-blank.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "ToolSource created on initial empty document continues receiving updates after window reuse": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-source-navigation-continues.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "Tracking continues across a cross-site navigation of the source": "NOTRUN",
+      "Tracking continues across a cross-site to same-origin navigation of the source": "NOTRUN",
+      "Tracking continues across a same-origin navigation of the source": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-navigation-cross-site-source-no-tools.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "A observer-origin navigation of a cross-site source to a document without tools fires change with no tools": "NOTRUN",
+      "A same-origin navigation of a cross-site popup source to a document without tools fires change with no tools": "NOTRUN",
+      "A same-origin navigation of a cross-site source to a document without tools fires change with no tools": "TIMEOUT",
+      "A same-site cross-origin navigation of a cross-site source to a document without tools fires change with no tools": "NOTRUN"
+    }
+  },
+  "webmcp/tool-source/tool-source-navigation-no-tools.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "A cross-site navigation between documents without tools fires no change": "NOTRUN",
+      "A same-origin navigation between documents without tools fires no change": "NOTRUN",
+      "Navigating the source to a document without tools fires change with no tools": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-no-tools-no-change.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "A source without tools fires no change until it has tools": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-observer-context-destroyed.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "Navigating the iframe of a ToolSource clears tools without firing change": "NOTRUN",
+      "Removing the iframe of a ToolSource clears tools without firing change": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-own-window.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "A document can track the tools of its own window": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-source-popup-coop.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "A popup that moves to another browsing context group fires change with no tools": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-popup-cross-site-filter.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "An opener tracks the tools that a cross-site popup exposes to it": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-popup-observed.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "A popup can be a source": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-popup-observes-opener.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "A cross-site popup tracks the tools of its opener": "NOTRUN",
+      "A same-origin popup tracks the tools of its opener": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-realm.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Tools are created in the ToolSource's relevant realm": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-removed-before-first-update.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Removing a source iframe before its tools are known fires no change": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-second-source.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "A ToolSource of a window whose tools are known starts empty, and gets them with a change event": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-sibling-observers.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "A tool change reaches a same-origin and a cross-site observer of the same source": "NOTRUN",
+      "A tool change reaches a same-origin and a same-origin observer of the same source": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-source-initial-about-blank-replaced.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "The tools of a source's initial empty document go away when its first navigation replaces it, and the new document's tools are tracked": "FAIL"
+    }
+  },
+  "webmcp/tool-source/tool-source-source-removed.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 3,
+    "failures": {
+      "Closing a source popup with tools fires change with no tools": "NOTRUN",
+      "Removing a source iframe with tools fires change with no tools": "TIMEOUT",
+      "Removing a source iframe without tools fires no change": "NOTRUN"
+    }
+  },
+  "webmcp/tool-source/tool-source-source.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 7,
+    "failures": {
+      "source keeps returning the WindowProxy after signal is aborted": "NOTRUN",
+      "source keeps returning the WindowProxy after the document that created the ToolSource is destroyed": "NOTRUN",
+      "source returns the WindowProxy of a closed popup": "NOTRUN",
+      "source returns the WindowProxy of a removed cross-site iframe": "NOTRUN",
+      "source returns the WindowProxy of a removed same-origin iframe": "NOTRUN",
+      "source returns the same WindowProxy across navigations of a popup": "NOTRUN",
+      "source returns the same WindowProxy across navigations of an iframe": "TIMEOUT"
+    }
+  },
+  "webmcp/tool-source/tool-source-tools.tentative.https.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "tools lists the source's tools, and is replaced after they change": "TIMEOUT"
+    }
   }
 }

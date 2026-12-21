@@ -1436,6 +1436,9 @@
   "css/css-transforms/scrollable-scroll-3d-transform-z.html": {
     "reftest": "PASS"
   },
+  "css/css-transforms/singular-scale-sibling-opacity.html": {
+    "reftest": "PASS"
+  },
   "css/css-transforms/size-change-under-backface-visibility-hidden.html": {
     "reftest": "PASS"
   },

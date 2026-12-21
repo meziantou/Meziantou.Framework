@@ -56,6 +56,9 @@
   "html/infrastructure/safe-passing-of-structured-data/shared-array-buffers/broadcastchannel-success.https.html": {
     "total": 1
   },
+  "html/infrastructure/safe-passing-of-structured-data/shared-array-buffers/dedicated-worker-require-corp-owner-not-isolated.https.html": {
+    "total": 1
+  },
   "html/infrastructure/safe-passing-of-structured-data/shared-array-buffers/identity-not-preserved.https.html": {
     "total": 3
   },

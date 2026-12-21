@@ -20,6 +20,9 @@
   "quirks/body-fills-html-quirk.html": {
     "reftest": "PASS"
   },
+  "quirks/class-and-id-matching-after-adoption.html": {
+    "total": 13
+  },
   "quirks/class-names-across-iframes.html": {
     "reftest": "PASS"
   },

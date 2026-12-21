@@ -191,6 +191,27 @@
   "css/css-tables/collapsed-border-large-rowgroup-002.html": {
     "reftest": "PASS"
   },
+  "css/css-tables/collapsed-border-overflow-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-overflow-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-overflow-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-tables/collapsed-border-overflow-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-overflow-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-overflow-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-overflow-007.html": {
+    "reftest": "PASS"
+  },
   "css/css-tables/collapsed-border-paint-phase-001.html": {
     "reftest": "PASS"
   },
@@ -210,6 +231,33 @@
     "reftest": "PASS"
   },
   "css/css-tables/collapsed-border-remove-cell.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-first.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-last.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-middle.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-no-cells.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-only.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-rowspan.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-separate.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-tfoot.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/collapsed-border-remove-row-group-thead.html": {
     "reftest": "PASS"
   },
   "css/css-tables/collapsed-border-remove-row-group.html": {
@@ -241,6 +289,9 @@
   },
   "css/css-tables/colspan-004.html": {
     "reftest": "PASS"
+  },
+  "css/css-tables/colspan-fixed-col-zoom-001.html": {
+    "total": 6
   },
   "css/css-tables/colspan-zero-crash.html": {
     "crashtest": "PASS"
@@ -288,6 +339,9 @@
     "crashtest": "PASS"
   },
   "css/css-tables/crashtests/expression_width_crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-tables/crashtests/extremely-large-section-percentages.html": {
     "crashtest": "PASS"
   },
   "css/css-tables/crashtests/inline-splitting-crash.html": {
@@ -367,6 +421,9 @@
   },
   "css/css-tables/empty-table-height.html": {
     "reftest": "PASS"
+  },
+  "css/css-tables/fixed-col-cell-width-zoom-001.html": {
+    "total": 4
   },
   "css/css-tables/fixed-layout-1.html": {
     "total": 5
@@ -592,6 +649,9 @@
   "css/css-tables/parsing/table-layout-valid.html": {
     "total": 2
   },
+  "css/css-tables/percent-height-child-in-fractional-height-row.html": {
+    "total": 3
+  },
   "css/css-tables/percent-height-overflow-auto-in-restricted-block-size-cell.html": {
     "total": 1
   },
@@ -745,6 +805,12 @@
   "css/css-tables/table-has-box-sizing-border-box-002.html": {
     "reftest": "PASS"
   },
+  "css/css-tables/table-header-after-filled-page-crash-print.html": {
+    "reftest": "PASS"
+  },
+  "css/css-tables/table-header-after-forced-break-crash-print.html": {
+    "reftest": "PASS"
+  },
   "css/css-tables/table-height-distribution-proportional.html": {
     "total": 2
   },
@@ -860,7 +926,10 @@
     "reftest": "PASS"
   },
   "css/css-tables/tentative/colspan-redistribution.html": {
-    "total": 31
+    "total": 32,
+    "failures": {
+      "table 31": "FAIL"
+    }
   },
   "css/css-tables/tentative/column-widths.html": {
     "total": 33
@@ -1068,6 +1137,9 @@
   },
   "css/css-tables/whitespace-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-tables/width-distribution/colspan-fixed-column-min-content.html": {
+    "total": 11
   },
   "css/css-tables/width-distribution/computing-column-measure-0.html": {
     "total": 4

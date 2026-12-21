@@ -279,6 +279,34 @@
   "css/css-properties-values-api/at-property-shadow.html": {
     "total": 1
   },
+  "css/css-properties-values-api/at-property-shorthand.html": {
+    "total": 23,
+    "failures": {
+      "@property --bar type(narrow | normal | wide); serializes as an @property block with the default inherits descriptor": "FAIL",
+      "@property --foo <integer>: 0; serializes as an @property block with the default inherits descriptor": "FAIL",
+      "A custom property registered by an @property statement has the specified initial value and inherits by default": "FAIL",
+      "CSSPropertyRule descriptors for @property --p : one, two;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p :;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p ;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p <length> : 10px;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p <length>: 10px;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p <number>;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p type( <length> | auto ) : auto;": "FAIL",
+      "CSSPropertyRule descriptors for @property --p type(*): {one; two};": "FAIL",
+      "CSSPropertyRule descriptors for @property --p type(*): {};": "FAIL",
+      "CSSPropertyRule descriptors for @property --p type(<length> | auto): auto;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad \"<length>\": 10px;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad <length> {}": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad <unknown>: 1;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad narrow | normal | wide;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad, --other: 1;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad: red !important;": "FAIL",
+      "Ignoring an invalid @property rule preserves the following rule: @property --bad: {one; two} !important;": "FAIL",
+      "The initial-value descriptor remains omitted after serializing and reparsing @property --p <number>;": "FAIL",
+      "The initial-value descriptor remains omitted after serializing and reparsing @property --p;": "FAIL",
+      "var() uses its fallback when an <integer> declaration is invalid at computed-value time and the registered property has no initial value": "FAIL"
+    }
+  },
   "css/css-properties-values-api/at-property-stylesheets.html": {
     "total": 5
   },

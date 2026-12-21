@@ -5,6 +5,28 @@
   "workers/SharedWorker-constructor.html": {
     "total": 7
   },
+  "workers/SharedWorker-creator-gone-broadcastchannel.https.window.js?extendedLifetime=false": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "A shared worker kept alive by another document can create a BroadcastChannel and post on it after its creator is gone": "TIMEOUT",
+      "A shared worker kept alive by another document can post on a BroadcastChannel it created before its creator went away": "NOTRUN"
+    }
+  },
+  "workers/SharedWorker-creator-gone-broadcastchannel.https.window.js?extendedLifetime=true": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "A shared worker with extendedLifetime can create a BroadcastChannel and post on it after its creator is gone": "TIMEOUT",
+      "A shared worker with extendedLifetime can post on a BroadcastChannel it created before its creator went away": "NOTRUN"
+    }
+  },
+  "workers/SharedWorker-creator-gone-storage.https.window.js?extendedLifetime=false": {
+    "total": 3
+  },
+  "workers/SharedWorker-creator-gone-storage.https.window.js?extendedLifetime=true": {
+    "total": 3
+  },
   "workers/SharedWorker-detach-frame-in-error-event.html": {
     "total": 1
   },
@@ -422,6 +444,35 @@
   "workers/dedicated-worker-in-data-url-context.window.js": {
     "total": 4
   },
+  "workers/dedicated-worker-in-shared-worker-inflight.https.window.js": {
+    "total": 5,
+    "failures": {
+      "In-flight child script fetch cancelled by SharedWorker self.close() does not execute": "FAIL",
+      "In-flight child script fetch cancelled by child.terminate() does not execute": "FAIL",
+      "In-flight child script fetch cancelled when sole client disconnects": "FAIL",
+      "In-flight child script fetch completes for surviving client after creator client disconnects": "FAIL"
+    }
+  },
+  "workers/dedicated-worker-in-shared-worker-messaging.https.window.js": {
+    "total": 6,
+    "failures": {
+      "Transferred MessagePort to slow child DW preserves early messages and survives creator navigation": "FAIL"
+    }
+  },
+  "workers/dedicated-worker-in-shared-worker-tree-teardown.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 5,
+    "failures": {
+      "3-level tree teardown (child-terminate) terminates child and grandchild and releases locks": "NOTRUN",
+      "3-level tree teardown (last-client-disconnect) terminates child and grandchild and releases locks": "NOTRUN",
+      "3-level tree teardown (shared-worker-close) terminates child and grandchild and releases locks": "TIMEOUT",
+      "Busy-looping child dedicated worker is forcibly terminated on child-terminate": "NOTRUN",
+      "Child dedicated worker calling self.close() terminates grandchild and releases locks without terminating SharedWorker": "NOTRUN"
+    }
+  },
+  "workers/dedicated-worker-in-shared-worker.window.js": {
+    "total": 2
+  },
   "workers/dedicated-worker-parse-error-failure.html": {
     "total": 2
   },
@@ -725,6 +776,15 @@
   "workers/modules/dedicated-worker-import-referrer.html": {
     "total": 15
   },
+  "workers/modules/dedicated-worker-import-scripts.any.js": {
+    "total": 6
+  },
+  "workers/modules/dedicated-worker-import-scripts.any.js#dedicatedworker": {
+    "total": 6
+  },
+  "workers/modules/dedicated-worker-import-scripts.any.js#dedicatedworker-module": {
+    "total": 6
+  },
   "workers/modules/dedicated-worker-import.any.js": {
     "total": 9
   },
@@ -798,6 +858,9 @@
     "total": 1
   },
   "workers/opaque-origin.html": {
+    "total": 6
+  },
+  "workers/postMessage-ports.window.js": {
     "total": 6
   },
   "workers/postMessage_DataCloneErr.htm": {
@@ -936,7 +999,10 @@
     "total": 152
   },
   "workers/semantics/structured-clone/shared.html": {
-    "total": 152
+    "total": 152,
+    "failures": {
+      "OffscreenCanvas": "FAIL"
+    }
   },
   "workers/semantics/xhr/001.html": {
     "total": 1
@@ -958,6 +1024,9 @@
   },
   "workers/shared-worker-from-blob-url.window.js": {
     "total": 4
+  },
+  "workers/shared-worker-identity.window.js": {
+    "total": 3
   },
   "workers/shared-worker-in-data-url-context.window.js": {
     "total": 2

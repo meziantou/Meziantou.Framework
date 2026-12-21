@@ -2,6 +2,14 @@
   "window-management/additional-windowing-controls.tentative.https.html": {
     "total": 5
   },
+  "window-management/always-on-top-iframe-and-navigation.tentative.https.window.js": {
+    "total": 3,
+    "failures": {
+      "Iframes inside an always-on-top popup have alwaysOnTopPopup === false": "FAIL",
+      "alwaysOnTopPopup is true for cross-origin COOP popup opened with noopener": "FAIL",
+      "alwaysOnTopPopup persists across cross-origin COOP navigation": "FAIL"
+    }
+  },
   "window-management/always-on-top.tentative.https.window.js": {
     "total": 11,
     "failures": {

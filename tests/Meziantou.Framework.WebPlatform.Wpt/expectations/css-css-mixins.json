@@ -21,7 +21,13 @@
     "total": 4
   },
   "css/css-mixins/functions/function-attr.html": {
-    "total": 19
+    "total": 24,
+    "failures": {
+      "Argument rejected by parameter type with default, attr-tainted": "FAIL",
+      "Argument rejected by parameter type without default, attr-tainted": "FAIL",
+      "Default rejected by parameter type, attr-tainted": "FAIL",
+      "Local overriding typed parameter rejected by type, attr-tainted": "FAIL"
+    }
   },
   "css/css-mixins/functions/function-conditionals.html": {
     "total": 22

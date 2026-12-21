@@ -63,7 +63,7 @@
     "total": 49
   },
   "sanitizer-api/sanitizer-processing-instructions.html": {
-    "total": 63
+    "total": 69
   },
   "sanitizer-api/sanitizer-removeUnsafe.html": {
     "total": 8
@@ -97,6 +97,9 @@
   },
   "sanitizer-api/sethtml-scoped-custom-element-registry.html": {
     "total": 9
+  },
+  "sanitizer-api/sethtml-template-contents-no-upgrade.html": {
+    "total": 2
   },
   "sanitizer-api/sethtml-tree-construction.html": {
     "total": 126

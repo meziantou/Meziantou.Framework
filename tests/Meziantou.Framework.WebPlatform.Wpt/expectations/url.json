@@ -6,40 +6,40 @@
     "total": 2676
   },
   "url/a-element-origin-xhtml.xhtml": {
-    "total": 430
+    "total": 471
   },
   "url/a-element-origin.html": {
-    "total": 430
+    "total": 471
   },
   "url/a-element-xhtml.xhtml?exclude=(file|javascript|mailto)": {
-    "total": 755
+    "total": 817
   },
   "url/a-element-xhtml.xhtml?include=file": {
-    "total": 137
+    "total": 138
   },
   "url/a-element-xhtml.xhtml?include=javascript": {
     "total": 17
   },
   "url/a-element-xhtml.xhtml?include=mailto": {
-    "total": 14
+    "total": 23
   },
   "url/a-element.html?exclude=(file|javascript|mailto)": {
-    "total": 756
+    "total": 818
   },
   "url/a-element.html?include=file": {
-    "total": 138
+    "total": 139
   },
   "url/a-element.html?include=javascript": {
     "total": 18
   },
   "url/a-element.html?include=mailto": {
-    "total": 15
+    "total": 24
   },
   "url/data-uri-fragment.html": {
     "total": 1
   },
   "url/failure.html": {
-    "total": 1207
+    "total": 1387
   },
   "url/historical.any.js": {
     "total": 8
@@ -57,40 +57,40 @@
     "total": 6
   },
   "url/percent-encoding.window.js": {
-    "total": 17
+    "total": 19
   },
   "url/toascii.window.js": {
     "total": 784
   },
   "url/url-constructor.any.js#dedicatedworker?exclude=(file|javascript|mailto)": {
-    "total": 757
+    "total": 819
   },
   "url/url-constructor.any.js#dedicatedworker?include=file": {
-    "total": 137
+    "total": 138
   },
   "url/url-constructor.any.js#dedicatedworker?include=javascript": {
     "total": 17
   },
   "url/url-constructor.any.js#dedicatedworker?include=mailto": {
-    "total": 14
+    "total": 23
   },
   "url/url-constructor.any.js?exclude=(file|javascript|mailto)": {
-    "total": 757
+    "total": 819
   },
   "url/url-constructor.any.js?include=file": {
-    "total": 137
+    "total": 138
   },
   "url/url-constructor.any.js?include=javascript": {
     "total": 17
   },
   "url/url-constructor.any.js?include=mailto": {
-    "total": 14
+    "total": 23
   },
   "url/url-origin.any.js": {
-    "total": 431
+    "total": 472
   },
   "url/url-origin.any.js#dedicatedworker": {
-    "total": 431
+    "total": 472
   },
   "url/url-searchparams.any.js": {
     "total": 4

@@ -518,6 +518,9 @@
   "css/css-masking/clip-path/animations/clip-path-animation-start-time.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/animations/clip-path-animation-svg-finish-offscreen-gc-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-masking/clip-path/animations/clip-path-animation-svg-zoom.html": {
     "reftest": "PASS"
   },
@@ -701,6 +704,9 @@
   "css/css-masking/clip-path/clip-path-document-element-dynamic-002.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/clip-path-document-element-dynamic-resource-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-masking/clip-path/clip-path-document-element-iframe-001.html": {
     "reftest": "PASS"
   },
@@ -769,6 +775,18 @@
   },
   "css/css-masking/clip-path/clip-path-foreignobject-non-zero-xy.html": {
     "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-fractional-position-001.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-masking/clip-path/clip-path-fractional-position-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-masking/clip-path/clip-path-fractional-position-003.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-masking/clip-path/clip-path-fractional-position-004.html": {
+    "reftest": "FAIL"
   },
   "css/css-masking/clip-path/clip-path-geometryBox-2.html": {
     "reftest": "PASS"
@@ -1025,6 +1043,9 @@
   "css/css-masking/clip-path/clip-path-shape-svg-scaled-shape.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/clip-path-shape-svg-text-stroke-mutated.html": {
+    "reftest": "PASS"
+  },
   "css/css-masking/clip-path/clip-path-shape-svg-view-box-rotated-shape.html": {
     "reftest": "PASS"
   },
@@ -1049,6 +1070,9 @@
   "css/css-masking/clip-path/clip-path-svg-child-transform-origin-fill-box.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/clip-path-svg-child-transform-origin-hittest.html": {
+    "total": 12
+  },
   "css/css-masking/clip-path/clip-path-svg-child-transform-origin.html": {
     "reftest": "PASS"
   },
@@ -1057,6 +1081,9 @@
   },
   "css/css-masking/clip-path/clip-path-svg-text-backdrop-filter.html": {
     "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-svg-text-child-hittest.html": {
+    "total": 1
   },
   "css/css-masking/clip-path/clip-path-svg-text-css.html": {
     "reftest": "PASS"
@@ -1256,6 +1283,9 @@
   "css/css-masking/crashtests/mask-repeat-round-one-tile.html": {
     "crashtest": "PASS"
   },
+  "css/css-masking/hit-test/clip-path-attribute-local-url-with-base-001.html": {
+    "total": 3
+  },
   "css/css-masking/hit-test/clip-path-element-objectboundingbox-001.html": {
     "total": 1
   },
@@ -1335,6 +1365,48 @@
     "reftest": "PASS"
   },
   "css/css-masking/mask-image/mask-clip-8.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-box-shadow-composited.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-box-shadow.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-composited-descendant-moved.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-composited-descendant.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-dynamic-composited.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-dynamic.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-in-flow-overflow.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-inline.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-multiple-layers.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-no-repeat.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-overflow-composited.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-overflow.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-repeat.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-image/mask-clip-no-clip-transform.html": {
     "reftest": "PASS"
   },
   "css/css-masking/mask-image/mask-composite-1a.html": {
@@ -1653,6 +1725,9 @@
     "total": 14
   },
   "css/css-masking/mask-svg-content/mask-ancestor-transform-scale-change.svg": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/mask-svg-content/mask-content-filter-larger-than-content.svg": {
     "reftest": "PASS"
   },
   "css/css-masking/mask-svg-content/mask-empty-container-with-filter.svg": {

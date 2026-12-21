@@ -93,7 +93,7 @@
     "total": 1
   },
   "css/css-nesting/nested-rule-cssom-invalidation.html": {
-    "total": 1
+    "total": 5
   },
   "css/css-nesting/nesting-basic.html": {
     "reftest": "PASS"
@@ -127,6 +127,9 @@
   },
   "css/css-nesting/set-selector-text.html": {
     "total": 7
+  },
+  "css/css-nesting/style-rule-style-after-insert-rule.html": {
+    "total": 3
   },
   "css/css-nesting/supports-is-consistent.html": {
     "reftest": "PASS"

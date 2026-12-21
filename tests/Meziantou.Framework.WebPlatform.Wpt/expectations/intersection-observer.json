@@ -209,6 +209,9 @@
   "intersection-observer/scroll-margin-dynamic.html": {
     "total": 2
   },
+  "intersection-observer/scroll-margin-explicit-root-nested-scroller.html": {
+    "total": 1
+  },
   "intersection-observer/scroll-margin-horizontal.html": {
     "total": 1
   },

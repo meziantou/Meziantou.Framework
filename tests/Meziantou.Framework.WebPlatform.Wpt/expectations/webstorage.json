@@ -68,6 +68,15 @@
   "webstorage/event_setattribute.html": {
     "total": 2
   },
+  "webstorage/inherited-origin.window.js?urlType=blank": {
+    "total": 6
+  },
+  "webstorage/inherited-origin.window.js?urlType=origin": {
+    "total": 6
+  },
+  "webstorage/inherited-origin.window.js?urlType=srcdoc": {
+    "total": 6
+  },
   "webstorage/localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html": {
     "total": 1
   },

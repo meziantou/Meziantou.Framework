@@ -26,6 +26,9 @@
   "hr-time/cross-origin-isolated-audioworklet-timing-attack.https.html": {
     "total": 1
   },
+  "hr-time/cross-origin-isolated-timing-attack-frames.https.html": {
+    "total": 3
+  },
   "hr-time/cross-origin-isolated-timing-attack.https.html": {
     "total": 1
   },

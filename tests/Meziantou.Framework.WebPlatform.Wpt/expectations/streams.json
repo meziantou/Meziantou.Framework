@@ -170,6 +170,9 @@
   "streams/readable-byte-streams/construct-byob-request.any.js#sharedworker": {
     "total": 16
   },
+  "streams/readable-byte-streams/crashtests/cross-realm-read.html": {
+    "crashtest": "PASS"
+  },
   "streams/readable-byte-streams/crashtests/from-cross-realm-error.html": {
     "crashtest": "PASS"
   },

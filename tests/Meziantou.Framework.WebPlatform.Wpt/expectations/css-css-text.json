@@ -67,11 +67,17 @@
   "css/css-text/bidi/bidi-plaintext-004.html": {
     "reftest": "PASS"
   },
+  "css/css-text/bidi/bidi-preserved-newline-dynamic-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-text/bidi/bidi-tab-001.html": {
     "reftest": "PASS"
   },
   "css/css-text/bidi/empty-span-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-text/bidi/firefox-bug-2105616-crash.html": {
+    "crashtest": "PASS"
   },
   "css/css-text/boundary-shaping/boundary-shaping-001.html": {
     "reftest": "PASS"
@@ -2773,13 +2779,13 @@
     "total": 6
   },
   "css/css-text/parsing/word-break-computed.html": {
-    "total": 5
+    "total": 6
   },
   "css/css-text/parsing/word-break-invalid.html": {
     "total": 8
   },
   "css/css-text/parsing/word-break-valid.html": {
-    "total": 6
+    "total": 7
   },
   "css/css-text/parsing/word-space-transform-computed.html": {
     "total": 5
@@ -5136,6 +5142,12 @@
   "css/css-text/white-space/tab-stop-threshold-007.html": {
     "reftest": "PASS"
   },
+  "css/css-text/white-space/tab-stop-threshold-008.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/white-space/tab-stop-threshold-upright-001.html": {
+    "total": 2
+  },
   "css/css-text/white-space/tab-stop-with-float-001.html?class=ltr": {
     "reftest": "PASS"
   },
@@ -5413,6 +5425,15 @@
     "reftest": "PASS"
   },
   "css/css-text/white-space/trailing-ogham-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/white-space/trailing-ogham-004.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/white-space/trailing-ogham-006.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/white-space/trailing-ogham-007.html": {
     "reftest": "PASS"
   },
   "css/css-text/white-space/trailing-other-space-separators-001.html": {
@@ -6046,6 +6067,9 @@
     "reftest": "PASS"
   },
   "css/css-text/word-break/word-break-keep-all-u002d.html": {
+    "reftest": "PASS"
+  },
+  "css/css-text/word-break/word-break-keep-hangul-001.html": {
     "reftest": "PASS"
   },
   "css/css-text/word-break/word-break-manual-001.html": {

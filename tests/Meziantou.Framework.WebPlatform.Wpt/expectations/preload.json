@@ -126,7 +126,7 @@
     "total": 5
   },
   "preload/prefetch-events.html": {
-    "total": 9
+    "total": 13
   },
   "preload/prefetch-headers.https.html": {
     "total": 3
@@ -215,6 +215,9 @@
   },
   "preload/preload-with-unsupported-type.html": {
     "total": 1
+  },
+  "preload/preload-xhr-redirect.html": {
+    "total": 3
   },
   "preload/preload-xhr.html": {
     "total": 2

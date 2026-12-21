@@ -384,7 +384,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-radius-clip-002.htm": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-radius-clipping-002.html": {
     "reftest": "PASS"
@@ -402,7 +402,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-radius-greater-than-width.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-borders/border-radius-horizontal-value-is-zero.html": {
     "reftest": "PASS"
@@ -422,14 +422,41 @@
   "css/css-borders/border-right-width-thin.html": {
     "reftest": "PASS"
   },
-  "css/css-borders/border-shape-absolute-coords-shape.tentative.html": {
+  "css/css-borders/border-shape/border-shape-absolute-coords-shape.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-animation.html": {
     "total": 100
   },
+  "css/css-borders/border-shape/border-shape-backdrop-filter.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-background-clip.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-background-extents.html": {
+    "reftest": "FAIL"
+  },
   "css/css-borders/border-shape/border-shape-background-origin-border-box.html": {
     "reftest": "PASS"
+  },
+  "css/css-borders/border-shape/border-shape-background-origin.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-background-repeat.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-border-style.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-bounding-client-rect.html": {
+    "total": 5,
+    "failures": {
+      "getBoundingClientRect and getClientRects reflect border-shape on inline elements": "FAIL",
+      "getBoundingClientRect and getClientRects reflect shrunk border-shape": "FAIL",
+      "getBoundingClientRect includes stroke width for single-shape border-shape": "FAIL",
+      "getBoundingClientRect reflects protruding border-shape": "FAIL"
+    }
   },
   "css/css-borders/border-shape/border-shape-circle-extent-keywords.html": {
     "reftest": "PASS"
@@ -450,7 +477,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-borders/border-shape/border-shape-combined-shadow.html": {
     "reftest": "PASS"
@@ -467,14 +494,46 @@
   "css/css-borders/border-shape/border-shape-ellipse-extent-keywords.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/border-shape/border-shape-filter-drop-shadow.html": {
+    "reftest": "FAIL"
+  },
   "css/css-borders/border-shape/border-shape-geometry-box.html": {
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-half-border-box-default.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-polygon.html": {
+    "total": 6
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-scroller.html": {
+    "total": 5,
+    "failures": {
+      "A point beyond the border-shape does not hit the element after scrolling": "FAIL",
+      "A point inside the border-shape, outside the border box, hits the element after scrolling it into view": "FAIL",
+      "Points inside the border-shape, outside the border box, hit the element after scrolling in both directions": "FAIL"
+    }
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-siblings.html": {
+    "total": 3
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-outside-border-box-writing-mode.html": {
+    "total": 32
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-outside-border-box.html": {
+    "total": 11
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-overflow-clip-children.html": {
+    "total": 8
+  },
   "css/css-borders/border-shape/border-shape-hit-test-overflow.html": {
     "total": 1
+  },
+  "css/css-borders/border-shape/border-shape-hit-test-protrusion.html": {
+    "total": 5
+  },
+  "css/css-borders/border-shape/border-shape-hover-overflow-clip-children.html": {
+    "total": 4
   },
   "css/css-borders/border-shape/border-shape-ignore-radius-computed.html": {
     "total": 1
@@ -509,7 +568,13 @@
   "css/css-borders/border-shape/border-shape-outline-dotted.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/border-shape/border-shape-outline-double-path-opaque-border.html": {
+    "reftest": "PASS"
+  },
   "css/css-borders/border-shape/border-shape-outline-double-path.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-borders/border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html": {
     "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-outline-double-shape.html": {
@@ -545,6 +610,9 @@
   "css/css-borders/border-shape/border-shape-outline-with-border.html": {
     "reftest": "PASS"
   },
+  "css/css-borders/border-shape/border-shape-outline-with-thin-rounded-inset.html": {
+    "reftest": "PASS"
+  },
   "css/css-borders/border-shape/border-shape-outline.html": {
     "reftest": "PASS"
   },
@@ -556,6 +624,9 @@
   },
   "css/css-borders/border-shape/border-shape-overflow-clip-margin-hit-test.html": {
     "total": 1
+  },
+  "css/css-borders/border-shape/border-shape-overflow-composited-descendant.html": {
+    "reftest": "PASS"
   },
   "css/css-borders/border-shape/border-shape-overflow-replaced-canvas.html": {
     "reftest": "PASS"
@@ -580,6 +651,28 @@
   },
   "css/css-borders/border-shape/border-shape-replaced-hit-test.html": {
     "total": 1
+  },
+  "css/css-borders/border-shape/border-shape-scrollable-overflow-viewport.html": {
+    "total": 2,
+    "failures": {
+      "A border-shape extending past the end of the viewport extends the document scrollable overflow": "FAIL"
+    }
+  },
+  "css/css-borders/border-shape/border-shape-scrollable-overflow.html": {
+    "total": 15,
+    "failures": {
+      "A border-shape extends the scrollable overflow in the block-end and inline-end directions for vertical-lr": "FAIL",
+      "A border-shape extends the scrollable overflow in the block-end and inline-end directions for vertical-rl": "FAIL",
+      "A border-shape extends the scrollable overflow in the inline-start direction for RTL": "FAIL",
+      "A border-shape extends the scrollable overflow of its scroll container": "FAIL",
+      "A border-shape in a descendant extends the scrollable overflow of the scroll container": "FAIL",
+      "A border-shape on an inline element extends the scrollable overflow": "FAIL",
+      "A polygon border-shape extends the scrollable overflow": "FAIL",
+      "A relatively positioned border-shape extends the scrollable overflow": "FAIL",
+      "An absolutely positioned border-shape extends the scrollable overflow": "FAIL",
+      "Dynamically adding and removing a border-shape updates the scrollable overflow": "FAIL",
+      "The maximum scroll offset accounts for the border-shape": "FAIL"
+    }
   },
   "css/css-borders/border-shape/border-shape-shadow-blur.html": {
     "reftest": "PASS"
@@ -814,6 +907,13 @@
   },
   "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html": {
     "reftest": "PASS"
+  },
+  "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-003.html": {
+    "total": 2,
+    "failures": {
+      "offset-path stays on painted bar for t-left-spike": "FAIL",
+      "offset-path stays on painted bar for t-right-spike": "FAIL"
+    }
   },
   "css/css-borders/corner-shape/corner-shape-opposite-scale-convex-inert.html": {
     "reftest": "PASS"

@@ -365,22 +365,13 @@
     "total": 31
   },
   "fs/FileSystemWritableFileStream.https.any.js": {
-    "total": 9,
-    "failures": {
-      "createWritable() can be called on two handles representing the same file": "FAIL"
-    }
+    "total": 9
   },
   "fs/FileSystemWritableFileStream.https.any.js#dedicatedworker": {
-    "total": 9,
-    "failures": {
-      "createWritable() can be called on two handles representing the same file": "FAIL"
-    }
+    "total": 9
   },
   "fs/FileSystemWritableFileStream.https.any.js#sharedworker": {
-    "total": 9,
-    "failures": {
-      "createWritable() can be called on two handles representing the same file": "FAIL"
-    }
+    "total": 9
   },
   "fs/idlharness.https.any.js": {
     "total": 43

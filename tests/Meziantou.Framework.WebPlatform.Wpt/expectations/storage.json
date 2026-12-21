@@ -148,6 +148,15 @@
   "storage/idlharness.https.any.js#dedicatedworker": {
     "total": 33
   },
+  "storage/inherited-origin.https.window.js?urlType=blank": {
+    "total": 2
+  },
+  "storage/inherited-origin.https.window.js?urlType=origin": {
+    "total": 2
+  },
+  "storage/inherited-origin.https.window.js?urlType=srcdoc": {
+    "total": 2
+  },
   "storage/opaque-origin.https.window.js": {
     "total": 6
   },

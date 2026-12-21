@@ -440,6 +440,9 @@
   "css/css-cascade/scope-name-defining-rules.html": {
     "total": 4
   },
+  "css/css-cascade/scope-nested-declarations-invalidation-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-cascade/scope-nesting.html": {
     "total": 24
   },
@@ -455,11 +458,20 @@
   "css/css-cascade/scope-proximity.html": {
     "total": 5
   },
+  "css/css-cascade/scope-pseudo-element-matching.html": {
+    "total": 4,
+    "failures": {
+      "Failed ::before match in inner @scope activation does not match ::marker": "FAIL"
+    }
+  },
   "css/css-cascade/scope-pseudo-element.html": {
     "reftest": "PASS"
   },
   "css/css-cascade/scope-rule-attr-with-colons.html": {
     "total": 1
+  },
+  "css/css-cascade/scope-shadow-host-outer-and-inner-scope.html": {
+    "total": 2
   },
   "css/css-cascade/scope-shadow-sharing.html": {
     "reftest": "PASS"
@@ -467,11 +479,17 @@
   "css/css-cascade/scope-shadow.html": {
     "total": 9
   },
+  "css/css-cascade/scope-sheet-invalidation.html": {
+    "total": 3
+  },
   "css/css-cascade/scope-slotted.html": {
     "reftest": "PASS"
   },
   "css/css-cascade/scope-specificity.html": {
     "total": 11
+  },
+  "css/css-cascade/scope-start-mixed-case-type-selector.html": {
+    "total": 2
   },
   "css/css-cascade/scope-starting-style.html": {
     "total": 1

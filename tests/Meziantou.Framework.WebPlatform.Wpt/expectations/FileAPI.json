@@ -59,6 +59,16 @@
   "FileAPI/blob/Blob-constructor-endings.html": {
     "total": 34
   },
+  "FileAPI/blob/Blob-constructor-large-part.tentative.window.js": {
+    "total": 5,
+    "failures": {
+      "ArrayBuffer part": "PRECONDITION_FAILED",
+      "ArrayBufferView part": "PRECONDITION_FAILED",
+      "File with an ArrayBuffer part": "PRECONDITION_FAILED",
+      "Parts that are only too large together": "PRECONDITION_FAILED",
+      "String part": "PRECONDITION_FAILED"
+    }
+  },
   "FileAPI/blob/Blob-constructor.any.js": {
     "total": 73
   },
@@ -225,10 +235,13 @@
     "total": 9
   },
   "FileAPI/reading-data-section/filereader_abort.any.js": {
-    "total": 3
+    "total": 4
   },
   "FileAPI/reading-data-section/filereader_abort.any.js#dedicatedworker": {
-    "total": 3
+    "total": 4
+  },
+  "FileAPI/reading-data-section/filereader_detach_in_event.window.js": {
+    "total": 2
   },
   "FileAPI/reading-data-section/filereader_error.any.js": {
     "total": 1

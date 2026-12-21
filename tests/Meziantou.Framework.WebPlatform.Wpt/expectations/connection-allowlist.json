@@ -192,16 +192,64 @@
   "connection-allowlist/tentative/reporting-navigation-report-only.https.sub.html": {
     "total": 1
   },
+  "connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js?ro=&r=allow": {
+    "total": 5,
+    "failures": {
+      "Cross-site prefetch redirected to a same-site URL not in the allowlist.": "FAIL",
+      "Same-site prefetch redirected to a URL not in the allowlist.": "FAIL",
+      "Same-site prefetch redirected to a cross-site URL not in the allowlist.": "FAIL",
+      "Same-site prefetch redirected via a cross-site URL to a same-site URL not in the allowlist.": "FAIL"
+    }
+  },
+  "connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js?ro=&r=block": {
+    "total": 3,
+    "failures": {
+      "Cross-site prefetch redirected to a URL in the allowlist.": "FAIL",
+      "Same-site prefetch redirected to a URL in the allowlist.": "FAIL"
+    }
+  },
+  "connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js?ro=-Report-Only&r=allow": {
+    "total": 4,
+    "failures": {
+      "Cross-site prefetch to a URL in the allowlist, redirected to a same-site URL not in the allowlist, reports nothing.": "FAIL",
+      "Cross-site prefetch to a URL not in the allowlist, redirected, reports only the initial request.": "FAIL",
+      "Same-site prefetch to a URL in the allowlist, redirected to a URL not in the allowlist, reports nothing.": "FAIL",
+      "Same-site prefetch to a URL not in the allowlist, redirected, reports only the initial request.": "FAIL"
+    }
+  },
+  "connection-allowlist/tentative/reporting-prefetch-redirect.https.window.js?ro=-Report-Only&r=block": {
+    "total": 8,
+    "failures": {
+      "Cross-site prefetch redirected to a same-site URL not in the allowlist reports only the redirect with the initial URL.": "FAIL",
+      "Cross-site prefetch redirected twice reports the redirect once with the initial URL.": "FAIL",
+      "Cross-site prefetch redirected twice via a same-site URL reports the redirect once with the initial URL.": "FAIL",
+      "Same-site prefetch redirected to a URL in the allowlist reports the redirect with the initial URL.": "FAIL",
+      "Same-site prefetch redirected to a cross-site URL not in the allowlist reports only the redirect with the initial URL.": "FAIL",
+      "Same-site prefetch redirected twice reports the redirect once with the initial URL.": "FAIL",
+      "Same-site prefetch to a URL not in the allowlist is reported once.": "FAIL",
+      "Same-site prefetch to a URL not in the allowlist, redirected, reports both the initial request and the redirect with the initial URL.": "FAIL"
+    }
+  },
   "connection-allowlist/tentative/reporting-report-only.https.sub.html": {
     "total": 1
   },
   "connection-allowlist/tentative/reporting-speculation-rules-prefetch-blocked.https.sub.html": {
-    "total": 1
+    "total": 2
   },
   "connection-allowlist/tentative/service-worker-dedicated-worker.https.sub.window.js": {
     "total": 3
   },
+  "connection-allowlist/tentative/service-worker-navigation-preload.https.window.js": {
+    "total": 5,
+    "failures": {
+      "Navigation preload is blocked by empty () Connection-Allowlist.": "FAIL",
+      "Navigation preload is blocked for a non-allowlisted same-origin URL.": "FAIL"
+    }
+  },
   "connection-allowlist/tentative/service-worker-navigation.sub.https.window.js": {
+    "total": 2
+  },
+  "connection-allowlist/tentative/service-worker-open-window.sub.https.window.js": {
     "total": 2
   },
   "connection-allowlist/tentative/service-worker-reporting-url-sanitization.https.sub.window.js": {

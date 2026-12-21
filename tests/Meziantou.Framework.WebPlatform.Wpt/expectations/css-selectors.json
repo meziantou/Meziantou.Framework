@@ -62,17 +62,39 @@
   "css/selectors/class-prefix-selector-has-matching.tentative.html": {
     "total": 8
   },
+  "css/selectors/class-prefix-selector-invalidation-quirks.tentative.html": {
+    "total": 4,
+    "failures": {
+      ".FOO-* is invalidated by classes matching it case-insensitively in quirks mode": "FAIL",
+      "changing only the case of a class keeps the class prefix selector matching in quirks mode": "FAIL"
+    }
+  },
   "css/selectors/class-prefix-selector-invalidation.tentative.html": {
     "total": 3
   },
   "css/selectors/class-prefix-selector-matching-quirks.tentative.html": {
-    "total": 5
+    "total": 7,
+    "failures": {
+      "a class prefix selector in a style sheet matches case-insensitively in quirks mode": "FAIL",
+      "class=\"FOO-bar\" matches .foo-*, .FOO-* and .Foo-* in quirks mode": "FAIL",
+      "class=\"foo-bar\" matches .foo-*, .FOO-* and .Foo-* in quirks mode": "FAIL",
+      "querySelectorAll() with a class prefix selector matches case-insensitively in quirks mode": "FAIL"
+    }
   },
   "css/selectors/class-prefix-selector-matching.tentative.html": {
     "total": 18
   },
+  "css/selectors/class-prefix-selector-prefix-boundary-invalidation.tentative.html": {
+    "total": 6
+  },
+  "css/selectors/class-prefix-selector-pseudo-class-invalidation.tentative.html": {
+    "total": 6
+  },
   "css/selectors/class-prefix-selector-queryselector.tentative.html": {
     "total": 6
+  },
+  "css/selectors/class-prefix-selector-shadow-dom-invalidation.tentative.html": {
+    "total": 4
   },
   "css/selectors/class-selector-change.html": {
     "total": 1
@@ -83,7 +105,13 @@
   "css/selectors/crashtests/chrome-bug-565742178.html": {
     "crashtest": "TIMEOUT"
   },
+  "css/selectors/crashtests/chrome-bug-594481666.html": {
+    "crashtest": "PASS"
+  },
   "css/selectors/crashtests/empty-pseudo-with-first-line.html": {
+    "crashtest": "PASS"
+  },
+  "css/selectors/crashtests/has-sibling-shadow-root-crash.html": {
     "crashtest": "PASS"
   },
   "css/selectors/dir-pseudo-in-has.html": {
@@ -455,6 +483,9 @@
   "css/selectors/has-display-none-checked.html": {
     "reftest": "PASS"
   },
+  "css/selectors/has-featureless-mixed.html": {
+    "reftest": "PASS"
+  },
   "css/selectors/has-focus-display-change.html": {
     "total": 1
   },
@@ -689,6 +720,9 @@
   "css/selectors/invalidation/any-link-pseudo.html": {
     "total": 1
   },
+  "css/selectors/invalidation/attribute-added-and-removed.html": {
+    "total": 5
+  },
   "css/selectors/invalidation/attribute-or-elemental-selectors-in-has.html": {
     "total": 31
   },
@@ -716,6 +750,9 @@
   "css/selectors/invalidation/dir-pseudo-class-in-has.html": {
     "reftest": "PASS"
   },
+  "css/selectors/invalidation/empty-pseudo-child-changes.html": {
+    "total": 4
+  },
   "css/selectors/invalidation/empty-pseudo-in-has-display-none.html": {
     "total": 14
   },
@@ -742,6 +779,9 @@
   },
   "css/selectors/invalidation/has-css-nesting-shared.html": {
     "total": 12
+  },
+  "css/selectors/invalidation/has-custom-state-crash.html": {
+    "crashtest": "PASS"
   },
   "css/selectors/invalidation/has-in-adjacent-position.html": {
     "total": 295
@@ -851,7 +891,19 @@
   "css/selectors/invalidation/hover-active-pseudo-classes-when-ancestor-changes.html": {
     "total": 1
   },
+  "css/selectors/invalidation/id-added-and-removed.html": {
+    "total": 8
+  },
+  "css/selectors/invalidation/input-children-changed.html": {
+    "total": 3
+  },
+  "css/selectors/invalidation/input-in-range-disabled-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/selectors/invalidation/input-in-range-in-has-with-readonly.html": {
+    "total": 4
+  },
+  "css/selectors/invalidation/input-in-range-with-disabled.html": {
     "total": 4
   },
   "css/selectors/invalidation/input-pseudo-classes-in-has.html": {
@@ -983,6 +1035,9 @@
   "css/selectors/invalidation/nth-child-of-attr.html": {
     "reftest": "PASS"
   },
+  "css/selectors/invalidation/nth-child-of-checked.html": {
+    "total": 4
+  },
   "css/selectors/invalidation/nth-child-of-class-prefix.html": {
     "reftest": "PASS"
   },
@@ -1021,6 +1076,9 @@
   },
   "css/selectors/invalidation/nth-child-when-sibling-changes.html": {
     "reftest": "PASS"
+  },
+  "css/selectors/invalidation/nth-child-whole-subtree-002.html": {
+    "total": 2
   },
   "css/selectors/invalidation/nth-child-whole-subtree.html": {
     "total": 1
@@ -1100,6 +1158,9 @@
   "css/selectors/invalidation/selectorText-dynamic-001.html": {
     "total": 1
   },
+  "css/selectors/invalidation/sheet-attribute-selector.html": {
+    "total": 5
+  },
   "css/selectors/invalidation/sheet-going-away-001.html": {
     "total": 1
   },
@@ -1113,6 +1174,12 @@
     "total": 1
   },
   "css/selectors/invalidation/subject-has-invalidation-with-display-none-anchor-element.html": {
+    "total": 1
+  },
+  "css/selectors/invalidation/svg-mixed-case-attribute-xml.xhtml": {
+    "total": 1
+  },
+  "css/selectors/invalidation/svg-mixed-case-attribute.html": {
     "total": 1
   },
   "css/selectors/invalidation/target-pseudo-in-has.html": {
@@ -1138,6 +1205,9 @@
   },
   "css/selectors/is-default-ns-003.html": {
     "reftest": "PASS"
+  },
+  "css/selectors/is-nested-adjacent-backtracking.html": {
+    "total": 36
   },
   "css/selectors/is-nested.html": {
     "total": 2
@@ -1196,8 +1266,11 @@
   "css/selectors/media/media-playing-paused-style-invalidation.html": {
     "total": 3
   },
+  "css/selectors/media/sound-state-muted-attribute.html": {
+    "total": 2
+  },
   "css/selectors/media/sound-state.html": {
-    "total": 5
+    "total": 3
   },
   "css/selectors/missing-right-token.html": {
     "total": 1
@@ -1228,6 +1301,13 @@
   },
   "css/selectors/nth-child-large-anplusb-clamp.html": {
     "total": 3
+  },
+  "css/selectors/nth-child-large-negative-b-no-overflow.html": {
+    "total": 7,
+    "failures": {
+      ":nth-child(3n-2147483648) matches the first child": "FAIL",
+      "querySelectorAll() with a large negative b term": "FAIL"
+    }
   },
   "css/selectors/nth-child-of-attribute.html": {
     "reftest": "PASS"
@@ -1273,6 +1353,9 @@
   },
   "css/selectors/nth-child-of-universal-selector.html": {
     "reftest": "PASS"
+  },
+  "css/selectors/nth-child-of-whole-subtree-invalidation-crash.html": {
+    "crashtest": "PASS"
   },
   "css/selectors/nth-child-specificity-1.html": {
     "reftest": "PASS"

@@ -236,6 +236,9 @@
   "editing/crashtests/inserthtml-containing-non-editable-before-non-editable.html": {
     "crashtest": "PASS"
   },
+  "editing/crashtests/inserthtml-frame-owner-in-textarea.html": {
+    "crashtest": "PASS"
+  },
   "editing/crashtests/inserthtml-in-inline-editing-host-at-load-event.html": {
     "crashtest": "PASS"
   },
@@ -378,6 +381,9 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/queryCommandValue-backcolor-after-replacing-html-element-with-new-one-in-designMode-from-load.html": {
+    "crashtest": "PASS"
+  },
+  "editing/crashtests/reload-document-having-autofocus-textarea.html": {
     "crashtest": "PASS"
   },
   "editing/crashtests/remove-all-children-of-documentElement-in-designMode-when-no-body.html": {
@@ -654,6 +660,9 @@
     "total": 2
   },
   "editing/other/copy-table-selection-ending-at-row-end.html": {
+    "total": 2
+  },
+  "editing/other/createlink-in-text-control-after-container-query.html": {
     "total": 2
   },
   "editing/other/data_transfer_on_input_event_with_insertfrompaste_type.html": {
@@ -1226,6 +1235,14 @@
   "editing/other/insert-br-tag-on-text-node-removal-with-non-editable-elements.html": {
     "total": 3
   },
+  "editing/other/insert-html-into-text-control.tentative.html": {
+    "total": 7,
+    "failures": {
+      "insertHTML in <textarea> preserves block and <br> line breaks": "FAIL",
+      "insertHTML in <textarea> preserves spaces and omits display:none content": "FAIL",
+      "insertHTML in pre-line <textarea> preserves newline-only text": "FAIL"
+    }
+  },
   "editing/other/insert-list-preserving-selection.tentative.html?styleWithCSS=false&command=insertOrderedList": {
     "total": 23
   },
@@ -1278,12 +1295,7 @@
     "total": 3
   },
   "editing/other/inserthtml-do-not-preserve-inline-styles.html?stylesAtInsertionPoint=bold&stylesInserting=hilitecolor": {
-    "total": 3,
-    "failures": {
-      "insertHTML with \"<span style=\"background-color:rgb(0, 255, 255)\">abc</span>\" into <b>[]def</b>": "FAIL",
-      "insertHTML with \"<span style=\"background-color:rgb(0, 255, 255)\">b</span>\" into <b>a[]c</b>": "FAIL",
-      "insertHTML with \"<span style=\"background-color:rgb(0, 255, 255)\">def</span>\" into <b>abc[]</b>": "FAIL"
-    }
+    "total": 3
   },
   "editing/other/inserthtml-do-not-preserve-inline-styles.html?stylesAtInsertionPoint=bold&stylesInserting=italic": {
     "total": 3

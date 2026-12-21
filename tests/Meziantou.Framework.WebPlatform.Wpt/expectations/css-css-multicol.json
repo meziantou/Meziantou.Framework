@@ -1226,6 +1226,9 @@
   "css/css-multicol/multicol-inherit-003.xht": {
     "reftest": "PASS"
   },
+  "css/css-multicol/multicol-inline-block-baseline-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-multicol/multicol-list-item-001.xht": {
     "reftest": "PASS"
   },
@@ -2110,6 +2113,21 @@
   },
   "css/css-multicol/spanner-in-child-after-parallel-flow-004.html": {
     "reftest": "PASS"
+  },
+  "css/css-multicol/spanner-in-inline-filter-001.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-multicol/spanner-in-inline-filter-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-multicol/spanner-in-inline-filter-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-multicol/spanner-in-inline-filter-004.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-multicol/spanner-in-inline-filter-005.html": {
+    "reftest": "FAIL"
   },
   "css/css-multicol/spanner-in-opacity.html": {
     "reftest": "PASS"

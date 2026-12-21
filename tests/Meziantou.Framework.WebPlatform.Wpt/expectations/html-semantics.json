@@ -173,6 +173,9 @@
   "html/semantics/document-metadata/the-link-element/stylesheet-change-href.html": {
     "reftest": "PASS"
   },
+  "html/semantics/document-metadata/the-link-element/stylesheet-deferred-in-removed-iframe-crash.html": {
+    "crashtest": "PASS"
+  },
   "html/semantics/document-metadata/the-link-element/stylesheet-empty-href.html": {
     "reftest": "PASS"
   },
@@ -196,6 +199,18 @@
   },
   "html/semantics/document-metadata/the-link-element/stylesheet-with-base.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-atomic-move.html": {
+    "harness": "TIMEOUT",
+    "total": 6,
+    "failures": {
+      "Loaded module link transfers its stylesheet and mutation invalidation across tree scopes on moveBefore.": "NOTRUN",
+      "Moving a disabled module link with moveBefore keeps it disabled without fetching.": "NOTRUN",
+      "Pending module link preserves its in-flight fetch across moveBefore.": "NOTRUN",
+      "Removing a pending module link after moveBefore cancels completion.": "NOTRUN",
+      "document: moveBefore updates cascade order for duplicate module links without firing load.": "TIMEOUT",
+      "shadowRoot: moveBefore updates cascade order for duplicate module links without firing load.": "NOTRUN"
+    }
   },
   "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-basic.html": {
     "harness": "TIMEOUT",
@@ -453,6 +468,29 @@
       "title does not select stylesheet sets or mutate sheet.title on module links": "TIMEOUT"
     }
   },
+  "html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-transitions.html": {
+    "harness": "TIMEOUT",
+    "total": 17,
+    "failures": {
+      "Adding import while a classic fetch is pending switches to module and ignores the old fetch.": "NOTRUN",
+      "Adding import while disabled defers module loading until re-enabled.": "NOTRUN",
+      "Changing rel from stylesheet to preload and back transitions cleanly.": "NOTRUN",
+      "Removing href after converting a classic link to a module link keeps the module sheet.": "NOTRUN",
+      "Removing href clears a classic sheet, and later adding import loads a module stylesheet.": "NOTRUN",
+      "Removing import after a failed module load falls back to classic href.": "NOTRUN",
+      "Removing import while a module fetch is pending switches to classic href and ignores the old fetch.": "NOTRUN",
+      "Removing import while disabled defers classic loading until re-enabled.": "NOTRUN",
+      "Removing import while disconnected and reconnecting loads classic href.": "NOTRUN",
+      "Removing import without href clears the module sheet, and later adding href loads classic.": "TIMEOUT",
+      "Repeated module -> classic -> module -> classic transitions keep sheets and styles consistent.": "NOTRUN",
+      "Transitioning between rel=manifest and a module stylesheet.": "NOTRUN",
+      "Transitioning from module to classic preserves media attribute handling.": "NOTRUN",
+      "document: adding import to a loaded classic link switches to module stylesheet.": "FAIL",
+      "document: removing import from a loaded module link falls back to classic href.": "FAIL",
+      "shadowRoot: adding import to a loaded classic link switches to module stylesheet.": "FAIL",
+      "shadowRoot: removing import from a loaded module link falls back to classic href.": "FAIL"
+    }
+  },
   "html/semantics/document-metadata/the-meta-element/color-scheme/meta-color-scheme-attribute-changes.html": {
     "total": 8
   },
@@ -577,7 +615,7 @@
     "reftest": "PASS"
   },
   "html/semantics/document-metadata/the-style-element/mutations.window.js": {
-    "total": 5
+    "total": 6
   },
   "html/semantics/document-metadata/the-style-element/no-browsing-context-import.html": {
     "total": 1
@@ -599,9 +637,6 @@
   },
   "html/semantics/document-metadata/the-style-element/style-error-01.html": {
     "total": 1
-  },
-  "html/semantics/document-metadata/the-style-element/style-hash-collision.html": {
-    "total": 3
   },
   "html/semantics/document-metadata/the-style-element/style-load-after-mutate.html": {
     "total": 1
@@ -922,6 +957,20 @@
   },
   "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/crossOrigin.html": {
     "total": 11
+  },
+  "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/removeTextTrack.html": {
+    "total": 10,
+    "failures": {
+      "addtrack and removetrack fire in order when both methods are called in the same task": "FAIL",
+      "removeTextTrack() fires removetrack asynchronously at textTracks": "FAIL",
+      "removeTextTrack() keeps the order of the remaining tracks": "FAIL",
+      "removeTextTrack() removes a track added by addTextTrack() from audio": "FAIL",
+      "removeTextTrack() removes a track added by addTextTrack() from video": "FAIL",
+      "removeTextTrack() throws for a track added to another media element": "FAIL",
+      "removeTextTrack() throws for a track that was already removed": "FAIL",
+      "removeTextTrack() throws for the track of a track element child": "FAIL",
+      "removeTextTrack() throws for the track of a track element that is not a child": "FAIL"
+    }
   },
   "html/semantics/embedded-content/media-elements/interfaces/HTMLElement/HTMLMediaElement/textTracks.html": {
     "total": 1
@@ -1422,9 +1471,10 @@
     "total": 1
   },
   "html/semantics/embedded-content/media-elements/mime-types/canPlayType.html": {
-    "total": 60,
+    "total": 68,
     "failures": {
       "video/3gpp (optional)": "PRECONDITION_FAILED",
+      "video/3gpp ASCII case-insensitive": "PRECONDITION_FAILED",
       "video/3gpp codecs order": "PRECONDITION_FAILED",
       "video/3gpp codecs subset": "PRECONDITION_FAILED",
       "video/3gpp; codecs=\"mp4v.20.8\" (optional)": "PRECONDITION_FAILED",
@@ -1792,6 +1842,9 @@
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-end-time.html": {
     "total": 2
+  },
+  "html/semantics/embedded-content/media-elements/track/track-element/track-cues-ended.html": {
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/track/track-element/track-cues-enter-exit.html": {
     "total": 1
@@ -2499,6 +2552,9 @@
   "html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-base-url.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-case-insensitive.html": {
+    "total": 1
+  },
   "html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-history-pushState.html": {
     "total": 1
   },
@@ -2708,6 +2764,9 @@
     "total": 1
   },
   "html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigate_history_go_back-2.html": {
+    "total": 1
+  },
+  "html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigate_history_go_back-3.html": {
     "total": 1
   },
   "html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigate_history_go_back.html": {
@@ -2990,6 +3049,9 @@
   "html/semantics/embedded-content/the-img-element/decode/image-decode-image-document.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/the-img-element/decode/image-decode-not-fully-active.html": {
+    "total": 4
+  },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html": {
     "total": 6
   },
@@ -2998,6 +3060,12 @@
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-picture.html": {
     "total": 8
+  },
+  "html/semantics/embedded-content/the-img-element/decode/image-decode-settlement-timing.html": {
+    "total": 6,
+    "failures": {
+      "HTMLImageElement.prototype.decode(), settlement timing. Broken image rejects within the decode microtask.": "FAIL"
+    }
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html": {
     "total": 13
@@ -3212,6 +3280,13 @@
   "html/semantics/embedded-content/the-img-element/invisible-image.html": {
     "total": 1
   },
+  "html/semantics/embedded-content/the-img-element/list-of-available-images-copied-between-controlled-documents.https.optional.html": {
+    "total": 2,
+    "failures": {
+      "An image loaded by a controlled document is available to another document controlled by the same service worker": "FAIL",
+      "An image loaded by a controlled document stays available to another document controlled by the same service worker after the first document is removed": "FAIL"
+    }
+  },
   "html/semantics/embedded-content/the-img-element/list-of-available-images-does-not-coalesce-in-flight-requests.sub.tentative.html": {
     "total": 1
   },
@@ -3413,6 +3488,115 @@
   "html/semantics/embedded-content/the-img-element/srcset/parse-a-srcset-attribute.html": {
     "total": 236
   },
+  "html/semantics/embedded-content/the-img-element/srcset/select-an-image-source-2d-cached.tentative.optional.html": {
+    "total": 8,
+    "failures": {
+      "2D sizes with h descriptors: prefers already-loaded higher-density candidate over uncached DPR-matching candidate": "FAIL",
+      "2D sizes with h descriptors: prefers higher-density data: URL candidate over uncached DPR-matching candidate": "FAIL",
+      "dynamic iframe viewport height change re-selects the 2D sizes + h descriptor image source": "FAIL",
+      "dynamic zoom change on the iframe re-selects the 2D sizes + h descriptor image source": "FAIL",
+      "keeps element's already-loaded wider 2D candidate when sizes fit changes from cover to contain": "FAIL",
+      "picture with 2D sizes: prefers already-loaded higher-density source candidate over uncached DPR-matching candidate": "FAIL",
+      "prefers higher-density 2D candidate preloaded via <link rel=preload imagesizes imagesrcset>": "FAIL",
+      "sizes='auto' with object-fit: contain prefers already-loaded higher-density 2D candidate": "FAIL"
+    }
+  },
+  "html/semantics/embedded-content/the-img-element/srcset/select-an-image-source-2d.tentative.html": {
+    "total": 96,
+    "failures": {
+      "<img> with mixed h-descriptor and fallback dimension-attribute aspect ratio normalizes each candidate independently": "FAIL",
+      "<img> with width/height attributes (2:1) and cover 512px 512px selects exact 1x DPR candidate": "FAIL",
+      "<img>: contain 0px 512px (zero width) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<img>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects exact 1x DPR match": "FAIL",
+      "<img>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects smallest density >= DPR": "FAIL",
+      "<img>: contain 512px 0px (zero height) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<img>: cover 0px 0px normalizes all w candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<img>: cover 0px 512px with 3:2 h descriptors uses scaledWidth=768px (non-zero) and selects exact 1x DPR match": "FAIL",
+      "<img>: cover 100px 100px with a 6:5 aspect ratio from h descriptors (concreteWidth=120px, densities 1x and 2x) selects 1x if DPR <= 1 and 2x otherwise": "FAIL",
+      "<img>: cover 100px 100px with a 6:5 aspect ratio from width and height attributes (concreteWidth=120px, densities 1x and 2x) selects 1x if DPR <= 1 and 2x otherwise": "FAIL",
+      "<img>: cover 512px 512px with 3:2 h descriptors (concreteWidth=768px) selects exact 1x DPR match": "FAIL",
+      "<img>: cover 512px 512px with unsorted 3:2 h descriptors (concreteWidth=768px) sorts and selects smallest density >= DPR": "FAIL",
+      "<img>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (1:1 vs 2:1)": "FAIL",
+      "<img>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (2:1 vs 1:1)": "FAIL",
+      "<img>: duplicate (w, h) descriptors normalize to identical density and keep the first candidate": "FAIL",
+      "<img>: matching media condition before 2D source size selects normalized density from 2D entry": "FAIL",
+      "<img>: mixed aspect ratios in srcset where larger w has smaller normalized density (1024w/1024px=1x vs 768w/512px=1.5x)": "FAIL",
+      "<img>: mixed aspect ratios in srcset where smaller w has larger normalized density (768w/1024px=0.75x vs 512w/512px=1x)": "FAIL",
+      "<img>: non-matching media condition before 2D source size falls back to next 2D source size": "FAIL",
+      "<img>: same w descriptor with and without h descriptor keeps both candidates during srcset parsing and normalizes per candidate": "FAIL",
+      "<img>: same w descriptor with different h descriptors is valid and normalizes each candidate using its own aspect ratio": "FAIL",
+      "<img>: single-item cover 16px 64px with unsorted mixed h descriptors selects highest normalized density when all are < DPR": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: contain on 128px x 0px box (concreteWidth=0px) normalizes to Infinity and keeps first candidate": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: contain on 256px x 128px box and 1:1 candidates (concreteWidth=128px) selects 1x DPR candidate": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: cover on 256px x 256px box and 3:2 candidates (concreteWidth=384px) selects 1x DPR candidate": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: cover on 256px x 256px box and 3:2 candidates selects smallest density >= DPR (1.5x)": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: cover uses the unrounded content box height": "FAIL",
+      "<img>: sizes=\"auto\" with object-fit: scale-down on 256px x 128px box and 1:1 candidates (concreteWidth=128px) selects 1x DPR candidate": "FAIL",
+      "<img>: w+h candidate followed by x candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "<img>: when 2D concrete width is 0px, a finite x descriptor >= DPR beats a w descriptor normalized to Infinity": "FAIL",
+      "<img>: x candidate followed by w+h candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "<link rel=preload as=image> ignores width/height attributes and uses null defaultAspectRatio for 2D selection": "FAIL",
+      "<link rel=preload>: contain 0px 512px (zero width) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<link rel=preload>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects exact 1x DPR match": "FAIL",
+      "<link rel=preload>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects smallest density >= DPR": "FAIL",
+      "<link rel=preload>: contain 512px 0px (zero height) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<link rel=preload>: cover 0px 0px normalizes all w candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<link rel=preload>: cover 0px 512px with 3:2 h descriptors uses scaledWidth=768px (non-zero) and selects exact 1x DPR match": "FAIL",
+      "<link rel=preload>: cover 512px 512px with 3:2 h descriptors (concreteWidth=768px) selects exact 1x DPR match": "FAIL",
+      "<link rel=preload>: cover 512px 512px with unsorted 3:2 h descriptors (concreteWidth=768px) sorts and selects smallest density >= DPR": "FAIL",
+      "<link rel=preload>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (1:1 vs 2:1)": "FAIL",
+      "<link rel=preload>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (2:1 vs 1:1)": "FAIL",
+      "<link rel=preload>: duplicate (w, h) descriptors normalize to identical density and keep the first candidate": "FAIL",
+      "<link rel=preload>: matching media condition before 2D source size selects normalized density from 2D entry": "FAIL",
+      "<link rel=preload>: mixed aspect ratios in srcset where larger w has smaller normalized density (1024w/1024px=1x vs 768w/512px=1.5x)": "FAIL",
+      "<link rel=preload>: mixed aspect ratios in srcset where smaller w has larger normalized density (768w/1024px=0.75x vs 512w/512px=1x)": "FAIL",
+      "<link rel=preload>: non-matching media condition before 2D source size falls back to next 2D source size": "FAIL",
+      "<link rel=preload>: same w descriptor with and without h descriptor keeps both candidates during srcset parsing and normalizes per candidate": "FAIL",
+      "<link rel=preload>: same w descriptor with different h descriptors is valid and normalizes each candidate using its own aspect ratio": "FAIL",
+      "<link rel=preload>: single-item cover 16px 64px with unsorted mixed h descriptors selects highest normalized density when all are < DPR": "FAIL",
+      "<link rel=preload>: w+h candidate followed by x candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "<link rel=preload>: when 2D concrete width is 0px, a finite x descriptor >= DPR beats a w descriptor normalized to Infinity": "FAIL",
+      "<link rel=preload>: x candidate followed by w+h candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "<picture> falling back from <source> with width/height resets dimension attribute source to <img>": "FAIL",
+      "<picture><source> with width/height attributes overrides <img> aspect ratio": "FAIL",
+      "<picture><source> without width/height attributes inherits <img> aspect ratio": "FAIL",
+      "<picture><source>: contain 0px 512px (zero width) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<picture><source>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects exact 1x DPR match": "FAIL",
+      "<picture><source>: contain 1024px 512px with 1:1 h descriptors (concreteWidth=512px) selects smallest density >= DPR": "FAIL",
+      "<picture><source>: contain 512px 0px (zero height) normalizes all w+h candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<picture><source>: cover 0px 0px normalizes all w candidates to Infinity and deduplicates keeping first candidate": "FAIL",
+      "<picture><source>: cover 0px 512px with 3:2 h descriptors uses scaledWidth=768px (non-zero) and selects exact 1x DPR match": "FAIL",
+      "<picture><source>: cover 512px 512px with 3:2 h descriptors (concreteWidth=768px) selects exact 1x DPR match": "FAIL",
+      "<picture><source>: cover 512px 512px with unsorted 3:2 h descriptors (concreteWidth=768px) sorts and selects smallest density >= DPR": "FAIL",
+      "<picture><source>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (1:1 vs 2:1)": "FAIL",
+      "<picture><source>: different w descriptors normalizing to equal 2D density deduplicate keeping first candidate (2:1 vs 1:1)": "FAIL",
+      "<picture><source>: duplicate (w, h) descriptors normalize to identical density and keep the first candidate": "FAIL",
+      "<picture><source>: matching media condition before 2D source size selects normalized density from 2D entry": "FAIL",
+      "<picture><source>: mixed aspect ratios in srcset where larger w has smaller normalized density (1024w/1024px=1x vs 768w/512px=1.5x)": "FAIL",
+      "<picture><source>: mixed aspect ratios in srcset where smaller w has larger normalized density (768w/1024px=0.75x vs 512w/512px=1x)": "FAIL",
+      "<picture><source>: non-matching media condition before 2D source size falls back to next 2D source size": "FAIL",
+      "<picture><source>: same w descriptor with and without h descriptor keeps both candidates during srcset parsing and normalizes per candidate": "FAIL",
+      "<picture><source>: same w descriptor with different h descriptors is valid and normalizes each candidate using its own aspect ratio": "FAIL",
+      "<picture><source>: single-item cover 16px 64px with unsorted mixed h descriptors selects highest normalized density when all are < DPR": "FAIL",
+      "<picture><source>: sizes=\"auto\" with object-fit: contain on 128px x 0px box (concreteWidth=0px) normalizes to Infinity and keeps first candidate": "FAIL",
+      "<picture><source>: sizes=\"auto\" with object-fit: contain on 256px x 128px box and 1:1 candidates (concreteWidth=128px) selects 1x DPR candidate": "FAIL",
+      "<picture><source>: sizes=\"auto\" with object-fit: cover on 256px x 256px box and 3:2 candidates (concreteWidth=384px) selects 1x DPR candidate": "FAIL",
+      "<picture><source>: sizes=\"auto\" with object-fit: cover on 256px x 256px box and 3:2 candidates selects smallest density >= DPR (1.5x)": "FAIL",
+      "<picture><source>: sizes=\"auto\" with object-fit: scale-down on 256px x 128px box and 1:1 candidates (concreteWidth=128px) selects 1x DPR candidate": "FAIL",
+      "<picture><source>: w+h candidate followed by x candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "<picture><source>: when 2D concrete width is 0px, a finite x descriptor >= DPR beats a w descriptor normalized to Infinity": "FAIL",
+      "<picture><source>: x candidate followed by w+h candidate with equal normalized density deduplicates keeping first": "FAIL",
+      "CSS zoom on img and ancestor does not scale target devicePixelRatio for explicit 2D sizes": "FAIL",
+      "cached duplicate candidate at equal normalized 2D density (different w/h) does not override earlier uncached candidate": "FAIL",
+      "cached lower-density 2D candidate is never preferred over candidate >= devicePixelRatio": "FAIL",
+      "cached mid-density 2D candidate never causes selection of higher uncached 2D candidate": "FAIL",
+      "fractional-zoom iframe (zoom: 1.1) with 2D sizes and h descriptors selects smallest candidate >= fractional devicePixelRatio": "FAIL",
+      "link rel=preload with 2D imagesizes and h descriptors in zoomed iframe selects candidate matching zoomed devicePixelRatio": "FAIL",
+      "removing height attribute on img with contain 2D sizes clears aspect ratio and re-selects wider DPR-matching candidate on subsequent sizes mutation": "FAIL",
+      "zoomed-in iframe (zoom: 2) with 2D sizes and h descriptors selects candidate matching zoomed devicePixelRatio": "FAIL",
+      "zoomed-out iframe (zoom: 0.5) with 2D sizes and h descriptors selects candidate matching zoomed devicePixelRatio": "FAIL"
+    }
+  },
   "html/semantics/embedded-content/the-img-element/srcset/select-an-image-source-cached.optional.html": {
     "total": 13,
     "failures": {
@@ -3535,6 +3719,9 @@
   },
   "html/semantics/embedded-content/the-object-element/object-image-only-for-print.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/embedded-content/the-object-element/object-image-reattach-pending-load-crash.html": {
+    "crashtest": "PASS"
   },
   "html/semantics/embedded-content/the-object-element/object-image-style-recalc-fallback.html": {
     "harness": "TIMEOUT",
@@ -3674,8 +3861,14 @@
   "html/semantics/embedded-content/the-video-element/video-poster-clone-template.html": {
     "reftest": "PASS"
   },
+  "html/semantics/embedded-content/the-video-element/video-poster-shown-after-play-before-first-frame.html": {
+    "reftest": "PASS"
+  },
   "html/semantics/embedded-content/the-video-element/video-poster-shown-preload-auto.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/embedded-content/the-video-element/video-solid-color-frames.html": {
+    "reftest": "FAIL"
   },
   "html/semantics/embedded-content/the-video-element/video-tabindex.html": {
     "total": 1
@@ -3883,7 +4076,7 @@
     "total": 1
   },
   "html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html": {
-    "total": 7
+    "total": 8
   },
   "html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html": {
     "total": 4
@@ -3964,7 +4157,7 @@
     "total": 1
   },
   "html/semantics/forms/form-submission-0/form-submission-algorithm.html": {
-    "total": 12
+    "total": 14
   },
   "html/semantics/forms/form-submission-0/form-submit-action.html": {
     "total": 10
@@ -3985,7 +4178,15 @@
     "total": 1
   },
   "html/semantics/forms/form-submission-0/implicit-submission.optional.html": {
-    "total": 3
+    "total": 20,
+    "failures": {
+      "Submit event is not blocked with no submit button when second input is type=date": "FAIL",
+      "Submit event is not blocked with no submit button when second input is type=datetime-local": "FAIL",
+      "Submit event is not blocked with no submit button when second input is type=month": "FAIL",
+      "Submit event is not blocked with no submit button when second input is type=time": "FAIL",
+      "Submit event is not blocked with no submit button when second input is type=week": "FAIL",
+      "Submit event when pressing Enter in checkbox input with a submit button": "FAIL"
+    }
   },
   "html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html": {
     "total": 1
@@ -4923,6 +5124,9 @@
   "html/semantics/forms/the-input-element/type-change-in-keypress-listener.html": {
     "total": 1
   },
+  "html/semantics/forms/the-input-element/type-change-reentrant-blur.tentative.html": {
+    "total": 2
+  },
   "html/semantics/forms/the-input-element/type-change-state-weekmonth.html": {
     "total": 82
   },
@@ -5137,7 +5341,7 @@
     }
   },
   "html/semantics/forms/the-rangegroup-element/rangegroup-form-controls-disabled.tentative.html": {
-    "total": 22,
+    "total": 26,
     "failures": {
       "A prepended first legend does not queue spurious custom-element disabled callbacks": "FAIL",
       "Adopting a detached group activates disabledness checks in a fresh document": "FAIL",
@@ -5145,6 +5349,8 @@
       "Adopting a detached group preserves inherited disabledness for textarea": "FAIL",
       "An atomic legend move reports final disabledness in both groups": "FAIL",
       "Atomic control and legend moves update inherited disabledness": "FAIL",
+      "Atomic cross-owner input moves invalidate both primed aggregates": "FAIL",
+      "Atomic cross-owner wrapper moves invalidate both primed aggregates": "FAIL",
       "Atomic legend reordering reports only final custom-element disabledness": "FAIL",
       "Atomic moves between rangegroup elements report only final disabledness for a direct custom element": "FAIL",
       "Atomic moves between rangegroup elements report only final disabledness for a wrapped custom element": "FAIL",
@@ -5157,7 +5363,9 @@
       "Nested groups inherit explicit ancestor disabledness with independent legend exceptions": "FAIL",
       "Nested-group participants do not affect the outer aggregate or inherit its aggregate state": "FAIL",
       "Only range participants determine aggregate disabledness, which does not propagate": "FAIL",
-      "Ordinary control and legend moves update inherited disabledness": "FAIL"
+      "Ordinary control and legend moves update inherited disabledness": "FAIL",
+      "Ordinary cross-owner input moves invalidate both primed aggregates": "FAIL",
+      "Ordinary cross-owner wrapper moves invalidate both primed aggregates": "FAIL"
     }
   },
   "html/semantics/forms/the-rangegroup-element/rangegroup-form-semantics.tentative.html": {
@@ -5191,6 +5399,23 @@
       "Removing all children and adding a first legend update the exception": "FAIL",
       "Removing and inserting a first legend updates the exception": "FAIL",
       "Replacing group contents establishes the first-legend exception": "FAIL"
+    }
+  },
+  "html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html": {
+    "total": 12,
+    "failures": {
+      "A temporary fieldset disabled-attribute change preserves focus on its enabled enclosing group": "FAIL",
+      "A temporary fieldset first-legend change preserves focus on its enabled enclosing group": "FAIL",
+      "Atomic moves across shadow roots update group-inherited disabledness": "FAIL",
+      "Equivalent range type spellings preserve participation and focus": "FAIL",
+      "Removing the first legend of a fieldset preserves focus on its enabled enclosing group": "FAIL",
+      "Same-owner atomic moves cancel range dragging without firing a change event": "FAIL",
+      "disable-fieldset updates aggregate and focus in a light tree": "FAIL",
+      "disable-fieldset updates aggregate and focus in a shadow tree": "FAIL",
+      "remove-input updates aggregate and focus in a light tree": "FAIL",
+      "remove-input updates aggregate and focus in a shadow tree": "FAIL",
+      "remove-wrapper updates aggregate and focus in a light tree": "FAIL",
+      "remove-wrapper updates aggregate and focus in a shadow tree": "FAIL"
     }
   },
   "html/semantics/forms/the-select-element/combobox-selected-option-text-removal.html": {
@@ -5266,16 +5491,27 @@
       "select-multiple-validity-invalidation": "FAIL"
     }
   },
+  "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-clone-timing.tentative.html": {
+    "total": 11
+  },
+  "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-custom-element-registry.html": {
+    "total": 1
+  },
+  "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-option-styles.tentative.html": {
+    "total": 1
+  },
+  "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-parsing.html": {
+    "total": 3
+  },
   "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-restore.optional.html": {
-    "total": 1,
-    "failures": {
-      "<selectedcontent> should be up to date after form restoration.": "FAIL"
-    }
+    "total": 1
+  },
+  "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-updates.html": {
+    "total": 6
   },
   "html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple.tentative.html": {
-    "total": 2,
+    "total": 4,
     "failures": {
-      "<selectedcontent> should support <select multiple>.": "FAIL",
       "<selectedcontent> should update in response to user interaction.": "FAIL"
     }
   },
@@ -5477,6 +5713,15 @@
   "html/semantics/forms/the-select-element/customizable-select/select-appearance-wrong-picker-argument.html": {
     "reftest": "PASS"
   },
+  "html/semantics/forms/the-select-element/customizable-select/select-arrow-keys-picker-closed.optional.html": {
+    "total": 5,
+    "failures": {
+      "Alt+Up/Down should open the picker without changing the selected option.": "FAIL",
+      "writing-mode:horizontal-tb - Arrow keys change the selected option without opening the picker.": "FAIL",
+      "writing-mode:vertical-lr - Arrow keys change the selected option without opening the picker.": "FAIL",
+      "writing-mode:vertical-rl - Arrow keys change the selected option without opening the picker.": "FAIL"
+    }
+  },
   "html/semantics/forms/the-select-element/customizable-select/select-ask-for-reset-base-appearance.html": {
     "total": 2
   },
@@ -5507,6 +5752,9 @@
   },
   "html/semantics/forms/the-select-element/customizable-select/select-click-drag-option.optional.html": {
     "total": 3
+  },
+  "html/semantics/forms/the-select-element/customizable-select/select-click-option-overlap.optional.html": {
+    "total": 2
   },
   "html/semantics/forms/the-select-element/customizable-select/select-click-picker-light-dismiss.tentative.html": {
     "total": 1
@@ -5648,6 +5896,14 @@
   "html/semantics/forms/the-select-element/customizable-select/select-options-id.html": {
     "total": 3
   },
+  "html/semantics/forms/the-select-element/customizable-select/select-pagedown-pageup-alternative.optional.html": {
+    "total": 3,
+    "failures": {
+      "Test with writing-mode:horizontal-tb": "FAIL",
+      "Test with writing-mode:vertical-lr": "FAIL",
+      "Test with writing-mode:vertical-rl": "FAIL"
+    }
+  },
   "html/semantics/forms/the-select-element/customizable-select/select-parsing.html": {
     "total": 17
   },
@@ -5668,6 +5924,9 @@
   },
   "html/semantics/forms/the-select-element/customizable-select/select-picker-hover-after-picking.html": {
     "total": 1
+  },
+  "html/semantics/forms/the-select-element/customizable-select/select-picker-icon-content-image.html": {
+    "reftest": "FAIL"
   },
   "html/semantics/forms/the-select-element/customizable-select/select-picker-icon-content-none.html": {
     "reftest": "PASS"
@@ -5712,6 +5971,9 @@
     "reftest": "PASS"
   },
   "html/semantics/forms/the-select-element/customizable-select/select-picker-starting-style.html": {
+    "total": 1
+  },
+  "html/semantics/forms/the-select-element/customizable-select/select-picker-user-modify.html": {
     "total": 1
   },
   "html/semantics/forms/the-select-element/customizable-select/select-popover-exit-animation.html": {
@@ -5783,6 +6045,9 @@
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-reactions.html": {
     "total": 6
   },
+  "html/semantics/forms/the-select-element/customizable-select/selectedcontent-custom-element-registry.html": {
+    "total": 1
+  },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-does-not-clone-omitted-subtrees.html": {
     "total": 3
   },
@@ -5821,10 +6086,10 @@
     "total": 1
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-csp-strict-dynamic.html": {
-    "total": 3
+    "total": 8
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-script-runs-once.html": {
-    "total": 1
+    "total": 2
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-csp-strict-dynamic.html": {
     "total": 1
@@ -5845,10 +6110,7 @@
     }
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent.html": {
-    "total": 11,
-    "failures": {
-      "Setting option.selected without changing selectedness does not update the <selectedcontent>.": "FAIL"
-    }
+    "total": 11
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontentelement-attr.tentative.html": {
     "total": 1,
@@ -6045,6 +6307,9 @@
   "html/semantics/forms/the-select-element/select-overflow-x.tentative.html": {
     "reftest": "PASS"
   },
+  "html/semantics/forms/the-select-element/select-placeholder-label-option.html": {
+    "total": 4
+  },
   "html/semantics/forms/the-select-element/select-popover-position-with-zoom.tentative.html": {
     "total": 4,
     "failures": {
@@ -6084,6 +6349,9 @@
   "html/semantics/forms/the-select-element/select-setter-dirtiness.html": {
     "total": 7
   },
+  "html/semantics/forms/the-select-element/select-size-reentrant-blur.tentative.html": {
+    "total": 2
+  },
   "html/semantics/forms/the-select-element/select-tab-navigation.tentative.html": {
     "total": 1
   },
@@ -6092,6 +6360,12 @@
   },
   "html/semantics/forms/the-select-element/select-user-selection-dirtiness.html": {
     "total": 4
+  },
+  "html/semantics/forms/the-select-element/select-validity-attributes.html": {
+    "total": 3
+  },
+  "html/semantics/forms/the-select-element/select-validity-nested-options.html": {
+    "total": 6
   },
   "html/semantics/forms/the-select-element/select-validity-option-descendants.html": {
     "total": 4
@@ -6375,6 +6649,9 @@
   "html/semantics/interactive-elements/the-details-element/details-add-summary.html": {
     "reftest": "PASS"
   },
+  "html/semantics/interactive-elements/the-details-element/details-content-user-modify.html": {
+    "total": 2
+  },
   "html/semantics/interactive-elements/the-details-element/details-cq-crash.html": {
     "crashtest": "PASS"
   },
@@ -6419,6 +6696,9 @@
   },
   "html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html": {
     "crashtest": "PASS"
+  },
+  "html/semantics/interactive-elements/the-details-element/toggle-event-reentrancy.html": {
+    "total": 3
   },
   "html/semantics/interactive-elements/the-details-element/toggleEvent.html": {
     "total": 11
@@ -6496,10 +6776,7 @@
     "total": 1
   },
   "html/semantics/interactive-elements/the-dialog-element/dialog-close-focus-no-previous.html": {
-    "total": 1,
-    "failures": {
-      "Closing a dialog with no previously focused element should not leave focus inside it.": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/interactive-elements/the-dialog-element/dialog-close-via-attribute.tentative.html": {
     "total": 2,
@@ -6820,6 +7097,9 @@
   "html/semantics/interactive-elements/the-dialog-element/synthetic-click-inert.html": {
     "total": 1
   },
+  "html/semantics/interactive-elements/the-dialog-element/toggle-event-reentrancy.html": {
+    "total": 3
+  },
   "html/semantics/interactive-elements/the-dialog-element/toggle-events.html": {
     "total": 12
   },
@@ -7129,6 +7409,18 @@
       "Event and pseudo-class timing for interest and loseinterest": "FAIL"
     }
   },
+  "html/semantics/interestfor/interestfor-focus-visible.tentative.html": {
+    "total": 10,
+    "failures": {
+      "Closing a modal dialog with the keyboard shows interest on restored :focus-visible focus": "FAIL",
+      "Closing a modal dialog with the mouse does not show interest on restored focus": "FAIL",
+      "Descendant focus checks :focus-visible on the focused element, not the ancestor invoker": "FAIL",
+      "Non-:focus-visible focus moving within an interest target maintains interest": "FAIL",
+      "Non-:focus-visible focus on an invoker does not cancel a pending lose-interest task": "FAIL",
+      "Programmatic focus() after mouse click does not show interest on <a>": "FAIL",
+      "Programmatic focus() after mouse click does not show interest on <button>": "FAIL"
+    }
+  },
   "html/semantics/interestfor/interestfor-hide-popover-interest-state.tentative.html": {
     "total": 5,
     "failures": {
@@ -7207,7 +7499,7 @@
     }
   },
   "html/semantics/interestfor/interestfor-pseudo-element-abspos-appearance.tentative.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "html/semantics/interestfor/interestfor-pseudo-element-anchor-pos.tentative.html": {
     "reftest": "FAIL"
@@ -7228,6 +7520,9 @@
       "Both originating button and ::interest-button have display: table-row": "FAIL"
     }
   },
+  "html/semantics/interestfor/interestfor-pseudo-element-button-match-appearance.tentative.html": {
+    "reftest": "FAIL"
+  },
   "html/semantics/interestfor/interestfor-pseudo-element-contents-appearance.tentative.html": {
     "reftest": "FAIL"
   },
@@ -7244,7 +7539,7 @@
     "reftest": "FAIL"
   },
   "html/semantics/interestfor/interestfor-pseudo-element-float-appearance.tentative.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "html/semantics/interestfor/interestfor-pseudo-element-insertion-order.tentative.html": {
     "reftest": "PASS"
@@ -7253,17 +7548,19 @@
     "reftest": "FAIL"
   },
   "html/semantics/interestfor/interestfor-pseudo-element-popover-anchor-methods.tentative.html": {
-    "total": 10,
+    "total": 12,
     "failures": {
       "Clicking the ::interest-button anchors the popover to the ::interest-button": "FAIL",
-      "Clicking the ::interest-button does not re-anchor a popover already opened via hovering the invoker": "FAIL",
       "Clicking the ::interest-button does not re-anchor a popover already opened via showPopover({source: invoker})": "FAIL",
       "Hovering the ::interest-button anchors the popover to the ::interest-button": "FAIL",
-      "Hovering the ::interest-button does not re-anchor a popover already opened via hovering the invoker": "FAIL",
       "Hovering the invoker anchors the popover to the invoker": "FAIL",
       "Long-pressing the ::interest-button anchors the popover to the ::interest-button": "FAIL",
       "Long-pressing the ::interest-button does not re-anchor a popover already opened via hovering the invoker": "FAIL",
-      "Long-pressing the ::interest-button does not re-anchor a popover already opened via showPopover({source: invoker})": "FAIL"
+      "Long-pressing the ::interest-button does not re-anchor a popover already opened via showPopover({source: invoker})": "FAIL",
+      "Moving hover from ::interest-button onto a descendant target popover keeps it anchored to ::interest-button": "FAIL",
+      "Moving hover from ::interest-button to a descendant of invoker re-anchors to invoker": "FAIL",
+      "Moving hover from ::interest-button to invoker dynamically re-anchors the popover": "FAIL",
+      "Moving hover from invoker to ::interest-button and back dynamically re-anchors the popover": "FAIL"
     }
   },
   "html/semantics/interestfor/interestfor-pseudo-element-popover-anchor.tentative.html": {
@@ -7287,8 +7584,14 @@
     }
   },
   "html/semantics/interestfor/interestfor-pseudo-element.tentative.html": {
-    "total": 2,
+    "total": 8,
     "failures": {
+      "Author ::interest-button:hover and :active override UA styles": "FAIL",
+      "Author stylesheets can parse user-action pseudo-classes after ::interest-button": "FAIL",
+      "Clicking ::interest-button preserves click-to-latch behavior on un-hover": "FAIL",
+      "Hovering and un-hovering ::interest-button does not dismiss a focus-triggered popover": "FAIL",
+      "UA :hover and :active styles on ::interest-button (appearance: auto)": "FAIL",
+      "UA :hover and :active styles on ::interest-button (appearance: base)": "FAIL",
       "pseudo element should work for Button": "FAIL",
       "pseudo element should work for Link": "FAIL"
     }
@@ -7640,8 +7943,10 @@
     "reftest": "FAIL"
   },
   "html/semantics/menu/tentative/menu-elements-pageup-pagedown.optional.html": {
-    "total": 1,
+    "harness": "ERROR",
+    "total": 2,
     "failures": {
+      "PageUp and PageDown should account for menulist border.": "FAIL",
       "PageUp and PageDown should scroll and focus menuitems.": "FAIL"
     }
   },
@@ -7709,7 +8014,16 @@
   "html/semantics/menu/tentative/menuitem-anchor-positioning.html": {
     "reftest": "FAIL"
   },
-  "html/semantics/menu/tentative/menuitem-drag-click-event.html": {
+  "html/semantics/menu/tentative/menuitem-disabled-fieldset.html": {
+    "total": 4,
+    "failures": {
+      "Command invocation is blocked when menuitem is in disabled fieldset": "FAIL",
+      "Dynamic toggling of fieldset disabled invalidates :enabled/:disabled styles on menu items": "FAIL",
+      "Focus and arrow key navigation skip menu items in disabled fieldset": "FAIL",
+      "Menu items respect disabled fieldset ancestors and first-legend exception": "FAIL"
+    }
+  },
+  "html/semantics/menu/tentative/menuitem-drag-click-event.optional.html": {
     "total": 3,
     "failures": {
       "A drag from File to Cut dispatches click to Cut item.": "FAIL",
@@ -7726,10 +8040,11 @@
     }
   },
   "html/semantics/menu/tentative/menuitem-interest-invoker.tentative.html": {
-    "total": 2,
+    "total": 3,
     "failures": {
       "InterestEvent dispatches on menuitem hover": "FAIL",
-      "event does not dispatch if invoker menuitem is disabled": "FAIL"
+      "event does not dispatch if invoker menuitem is disabled": "FAIL",
+      "event does not dispatch if invoker menuitem is in a disabled fieldset": "FAIL"
     }
   },
   "html/semantics/menu/tentative/menuitem-no-interest-button-pseudo.html": {
@@ -8737,6 +9052,9 @@
   "html/semantics/popovers/popover-beforetoggle-opening-event.html": {
     "total": 1
   },
+  "html/semantics/popovers/popover-beforetoggle-removes-dialog.html": {
+    "total": 2
+  },
   "html/semantics/popovers/popover-change-type.html": {
     "total": 1
   },
@@ -8751,6 +9069,9 @@
   },
   "html/semantics/popovers/popover-dialog-appearance.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/popovers/popover-dialog-hide-events.html": {
+    "total": 3
   },
   "html/semantics/popovers/popover-document-open.html": {
     "total": 1
@@ -8971,6 +9292,9 @@
   "html/semantics/popovers/popover-removal.html": {
     "total": 1
   },
+  "html/semantics/popovers/popover-remove-attribute-adopt-during-beforetoggle-crash.html": {
+    "crashtest": "PASS"
+  },
   "html/semantics/popovers/popover-remove-attribute-during-focusing-steps.html": {
     "total": 1
   },
@@ -9015,6 +9339,9 @@
   },
   "html/semantics/popovers/popover-textarea-backdrop.html": {
     "reftest": "PASS"
+  },
+  "html/semantics/popovers/popover-toggle-event-reentrancy.html": {
+    "total": 3
   },
   "html/semantics/popovers/popover-toggle-source.html": {
     "total": 7
@@ -10720,6 +11047,24 @@
   "html/semantics/scripting-1/the-template-element/template-for/chained-streaming-templates-with-custom-element.html": {
     "total": 1
   },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-document-write-null-in-marker-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-foster-parenting-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-nested-same-name-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-script-removes-markers-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-script-removes-target-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/crashtests/template-for-unclosed-at-eof-crash.html": {
+    "crashtest": "PASS"
+  },
   "html/semantics/scripting-1/the-template-element/template-for/stream-append-has-invalidation.html": {
     "total": 1
   },
@@ -10732,6 +11077,12 @@
   "html/semantics/scripting-1/the-template-element/template-for/stream-head-scope.html": {
     "total": 13
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-adopt-node.html": {
+    "total": 3
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-adoption-agency-moved-target.html": {
+    "total": 1
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-append-element.html": {
     "total": 1
   },
@@ -10740,6 +11091,9 @@
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-append-to-head.html": {
     "total": 1
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-body-scope.html": {
+    "total": 8
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-case-sensitive-dom-inserted.html": {
     "total": 1
@@ -10775,12 +11129,15 @@
     }
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-duplicate-scope-and-mutations.html": {
-    "total": 3
+    "total": 6
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-empty-hash.html": {
     "total": 1
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-empty.html": {
+    "total": 1
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-eof.html": {
     "total": 1
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-foster-parenting.html": {
@@ -10801,6 +11158,9 @@
   "html/semantics/scripting-1/the-template-element/template-for/template-for-innerHTML-within.html": {
     "total": 1
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-insert-adjacent-html.html": {
+    "total": 4
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-invalid.html": {
     "total": 1
   },
@@ -10816,8 +11176,11 @@
       "Patching only removes elements that were present when patching is prepared": "FAIL"
     }
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-malformed-marker.html": {
+    "total": 7
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-marker-malformed-attributes.html": {
-    "total": 1
+    "total": 2
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-move-cross-document.html": {
     "total": 1
@@ -10863,63 +11226,37 @@
   "html/semantics/scripting-1/the-template-element/template-for/template-for-mutation-records.html": {
     "total": 1
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-namespace-customized-builtin.html": {
+    "total": 3,
+    "failures": {
+      "Customized built-in <template for> does not patch, but one with an undefined 'is' value does (document parsing)": "FAIL",
+      "Customized built-in <template for> does not patch, but one with an undefined 'is' value does (fragment parsing)": "FAIL",
+      "Customized built-in <template for> uses the template's own custom element registry": "FAIL"
+    }
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-namespace.html": {
+    "total": 17,
+    "failures": {
+      "<font> without color, face, or size inside SVG <template for> stays SVG; <font> with them is ignored": "FAIL",
+      "<template for> content gets the SVG or MathML namespace of its patch target, with foreign tag and attribute adjustments": "FAIL",
+      "<template for> does not allow patching into MathML <annotation-xml> or MathML text integration points": "FAIL",
+      "<template for> does not allow patching into open or fragment-context MathML <annotation-xml>": "FAIL",
+      "<template for> with no matching marker keeps HTML content, and fragment <template for> gets the SVG namespace of its patch target": "FAIL",
+      "Breakout inside SVG <template for> with a <?start>/<?end> range ignores the breakout tag and removes both markers": "FAIL",
+      "Breakout inside a MathML text integration point in MathML <template for> stops at that element": "FAIL",
+      "Breakout stops at <foreignObject> and restores table mode when ignored in SVG <template for>": "FAIL",
+      "Direct-child CDATA sections inside <template for> follow target parser namespace": "FAIL",
+      "HTML breakout tags inside SVG and MathML <template for> are ignored without aborting patching": "FAIL",
+      "Ignored breakout tags inside SVG <template for> do not close open foreign elements": "FAIL",
+      "SVG <template for> parses <style> as foreign SVG <style> rather than HTML raw text": "FAIL",
+      "Stray end tags and unclosed foreign elements inside <template for> stop at the <template> boundary": "FAIL"
+    }
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html": {
     "total": 9
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-nested-patch.html": {
     "total": 3
-  },
-  "html/semantics/scripting-1/the-template-element/template-for/template-for-non-html-target.tentative.html": {
-    "total": 52,
-    "failures": {
-      "<?marker?> inside <math> is not patched and remains intact": "FAIL",
-      "<?marker?> inside <math><mrow> is not patched and remains intact": "FAIL",
-      "<?marker?> inside <svg> is not patched and remains intact": "FAIL",
-      "<?marker?> inside <svg><g> is not patched and remains intact": "FAIL",
-      "Bounded <?start?>...<?end?> inside <math> preserves existing children and markers": "FAIL",
-      "Bounded <?start?>...<?end?> inside <math><mrow> preserves existing children and markers": "FAIL",
-      "Bounded <?start?>...<?end?> inside <svg> preserves existing children and markers": "FAIL",
-      "Bounded <?start?>...<?end?> inside <svg><g> preserves existing children and markers": "FAIL",
-      "Direct target <math><annotation-xml encoding=\"text/html\"> with child <template for> fails to patch": "FAIL",
-      "Direct target <math><annotation-xml encoding=\"text/html\"> with external <template for> fails to patch": "FAIL",
-      "Direct target <math><annotation-xml> with external <template for> fails to patch": "FAIL",
-      "Direct target <math><mi> with child <template for> fails to patch": "FAIL",
-      "Direct target <math><mi> with external <template for> fails to patch": "FAIL",
-      "Direct target <math><mtext> with child <template for> fails to patch": "FAIL",
-      "Direct target <math><mtext> with external <template for> fails to patch": "FAIL",
-      "Direct target <svg><desc> with child <template for> fails to patch": "FAIL",
-      "Direct target <svg><desc> with external <template for> fails to patch": "FAIL",
-      "Direct target <svg><foreignObject> with child <template for> fails to patch": "FAIL",
-      "Direct target <svg><foreignObject> with external <template for> fails to patch": "FAIL",
-      "Direct target <svg><title> with child <template for> fails to patch": "FAIL",
-      "Direct target <svg><title> with external <template for> fails to patch": "FAIL",
-      "Entry point DOMParser rejects non-HTML patch targets": "FAIL",
-      "Entry point createContextualFragment rejects non-HTML patch targets": "FAIL",
-      "Entry point document.write rejects non-HTML patch targets": "FAIL",
-      "Entry point innerHTML rejects non-HTML patch targets": "FAIL",
-      "Entry point setHTMLUnsafe rejects non-HTML patch targets": "FAIL",
-      "Entry point streamAppendHTMLUnsafe rejects non-HTML patch targets": "FAIL",
-      "First matching marker in <svg> fails without falling through to a later HTML marker": "FAIL",
-      "Main document parser (top-level markup) rejects non-HTML patch targets": "FAIL",
-      "Nested <template for>: outer HTML target succeeds while inner <svg> target fails": "FAIL",
-      "Range.createContextualFragment with SVG context elements rejects patching": "FAIL",
-      "Streaming <template for> into host with marker inside createElementNS(\"http://example.com/ns\", \"foo\")": "FAIL",
-      "Streaming <template for> into host with marker inside createElementNS(null, \"div\")": "FAIL",
-      "Streaming <template for> into host with marker inside createElementNS(null, \"svg\")": "FAIL",
-      "Unclosed <?start?> inside <math> preserves existing children and marker": "FAIL",
-      "Unclosed <?start?> inside <math><mrow> preserves existing children and marker": "FAIL",
-      "Unclosed <?start?> inside <svg> preserves existing children and marker": "FAIL",
-      "Unclosed <?start?> inside <svg><g> preserves existing children and marker": "FAIL",
-      "foreignObject.innerHTML rejects patching top-level fragment when context element is SVG": "FAIL",
-      "foreignObject.streamAppendHTMLUnsafe rejects patching into SVG foreignObject": "FAIL",
-      "mXSS regression: <style> patched into <math> via <?marker?> must be rejected": "FAIL",
-      "mXSS regression: <style> patched into <svg> via <?marker?> must be rejected": "FAIL",
-      "mXSS regression: <xmp> patched into <math> via <?marker?> must be rejected": "FAIL",
-      "mXSS regression: <xmp> patched into <svg> via <?marker?> must be rejected": "FAIL",
-      "mXSS regression: mi.innerHTML with <?marker?> and <mglyph><style> must not patch fragment root": "FAIL",
-      "mi.innerHTML rejects patching top-level fragment when context element is MathML": "FAIL",
-      "mi.streamAppendHTMLUnsafe rejects patching into MathML mi": "FAIL"
-    }
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-only-html-001.html": {
     "total": 1,
@@ -10964,6 +11301,12 @@
   "html/semantics/scripting-1/the-template-element/template-for/template-for-sanitization.html": {
     "total": 4
   },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-sanitizer-config.html": {
+    "total": 11
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-scoped-custom-element-registry.html": {
+    "total": 5
+  },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-script-children.html": {
     "total": 1
   },
@@ -10984,6 +11327,18 @@
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-shadow.html": {
     "total": 1
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-shadowrootmode-not-attached.html": {
+    "total": 8,
+    "failures": {
+      "DOMParser (declarative shadow roots disallowed): patches": "FAIL",
+      "Host that already has a shadow root: patches": "FAIL",
+      "Host that can't have a shadow root: patches": "FAIL",
+      "innerHTML (declarative shadow roots disallowed): patches": "FAIL",
+      "setHTMLUnsafe with a host replaced with its children: patches": "FAIL",
+      "setHTMLUnsafe with a host that can't have a shadow root: patches": "FAIL",
+      "setHTMLUnsafe with the root as host: patches": "FAIL"
+    }
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-style-in-head.html": {
     "total": 1
@@ -11071,6 +11426,9 @@
   },
   "html/semantics/selectors/pseudo-classes/focus.html": {
     "total": 5
+  },
+  "html/semantics/selectors/pseudo-classes/indeterminate-radio-group-invalidation.html": {
+    "total": 2
   },
   "html/semantics/selectors/pseudo-classes/indeterminate-radio-group.html": {
     "reftest": "PASS"

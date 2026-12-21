@@ -1635,6 +1635,53 @@ public sealed class JsEngineTests
         }
     }
 
+    [Fact]
+    public void Timeout_SetWhileTheScriptRuns_StartsAtTheNextCheckAndStopsTheScript()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var engineScope = engine.Enter();
+        var times = new List<TimeSpan?>();
+        realm.GlobalObject.SetProperty("setTimeLimit", realm.CreateFunction("setTimeLimit", 0, (_, _) =>
+        {
+            times.Add(engine.GetRemainingTime());
+            Thread.Sleep(20);
+
+            // The entry started without a timeout: the time before the first check is not counted
+            engine.Options.Timeout = TimeSpan.FromHours(1);
+            times.Add(engine.GetRemainingTime());
+
+            // The next changes keep the start
+            Thread.Sleep(20);
+            engine.Options.Timeout = TimeSpan.FromMilliseconds(10);
+            times.Add(engine.GetRemainingTime());
+            return JsValue.Undefined;
+        }));
+
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("setTimeLimit(); while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+        Assert.Null(times[0]);
+        Assert.Equal(TimeSpan.FromHours(1), times[1]);
+        Assert.True(times[2] < TimeSpan.Zero);
+
+        // The next entries have the timeout from their start
+        exception = Assert.Throws<JsTerminationException>(() => realm.Execute("while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+
+        engine.Options.Timeout = null;
+        Assert.Equal(3, realm.Execute("1 + 2").AsNumber());
+    }
+
+    [Fact]
+    public void Timeout_SetByADebuggerCallback_StopsTheScript()
+    {
+        using var engine = new JsEngine();
+        engine.Options.Debugger = new DelegateDebugger(_ => engine.Options.Timeout = TimeSpan.FromMilliseconds(50));
+        var realm = engine.CreateRealm();
+        var exception = Assert.Throws<JsTerminationException>(() => realm.Execute("while (true) { }"));
+        Assert.Equal(JsTerminationReason.Timeout, exception.Reason);
+    }
+
     // A long built-in checks the limits while it runs: the timeout of the scope elapses during the operation (nothing
     // else runs in the scope), and the script stops before the operation completes
     [Theory]

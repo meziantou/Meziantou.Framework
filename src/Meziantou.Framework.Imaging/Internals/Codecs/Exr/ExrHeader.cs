@@ -479,13 +479,17 @@ internal sealed class ExrHeader
 
     private static void EnsureWithinLimits(ImageResourceLimits limits, ExrBox window)
     {
+        EnsureRepresentable(limits, window);
+        limits.EnsureCanvasWithinLimits(window.Width, window.Height);
+    }
+
+    private static void EnsureRepresentable(ImageResourceLimits limits, ExrBox window)
+    {
         if (window.Width > int.MaxValue)
             throw new ImageResourceLimitException(ImageResourceLimitKind.Width, limits.MaxWidth, window.Width);
 
         if (window.Height > int.MaxValue)
             throw new ImageResourceLimitException(ImageResourceLimitKind.Height, limits.MaxHeight, window.Height);
-
-        limits.EnsureCanvasWithinLimits(window.Width, window.Height);
     }
 
     /// <summary>Splits a channel name into its layer (up to its last dot, empty for the default layer) and its base name.</summary>
@@ -614,6 +618,12 @@ internal sealed class ExrHeader
             _ => false,
         };
 
+        if (IsTiled)
+        {
+            // The limits apply to the level, not to the full resolution; the sizes of the levels and of the tiles are integers
+            EnsureRepresentable(limits, FileDataWindow);
+        }
+
         ComputeChunks();
         if (!exists || levelX >= XLevelCount || levelY >= YLevelCount)
         {
@@ -709,13 +719,19 @@ internal sealed class ExrHeader
         long count = 0;
         if (LevelMode == ExrLevelMode.RipmapLevels)
         {
+            long columns = 0;
+            for (var lx = 0; lx < XLevelCount; lx++)
+            {
+                columns += GetTileCount(lx, horizontal: true);
+            }
+
+            long rows = 0;
             for (var ly = 0; ly < YLevelCount; ly++)
             {
-                for (var lx = 0; lx < XLevelCount; lx++)
-                {
-                    count += (long)GetTileCount(lx, horizontal: true) * GetTileCount(ly, horizontal: false);
-                }
+                rows += GetTileCount(ly, horizontal: false);
             }
+
+            count = MultiplySaturating(columns, rows);
         }
         else
         {
@@ -733,8 +749,11 @@ internal sealed class ExrHeader
             bytesPerPixel += channel.BytesPerSample;
         }
 
-        MaxChunkDataLength = Math.Min(TileWidth, data.Width) * Math.Min(TileHeight, data.Height) * bytesPerPixel;
+        MaxChunkDataLength = MultiplySaturating(Math.Min(TileWidth, data.Width) * Math.Min(TileHeight, data.Height), bytesPerPixel);
     }
+
+    // A saturated count or length is larger than any buffer: it is rejected where the buffer is sized
+    private static long MultiplySaturating(long left, long right) => (long)Int128.Min((Int128)left * right, long.MaxValue);
 
     private int GetLevelCount(long size)
     {

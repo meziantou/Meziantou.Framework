@@ -913,6 +913,36 @@ public sealed class ExrDecoderTests
     }
 
     [Theory]
+    [InlineData(int.MinValue, -1, 1)]
+    [InlineData(int.MinValue, 0, 1 << 20)]
+    [InlineData(int.MinValue, 255, int.MaxValue)]
+    [InlineData(int.MinValue, int.MaxValue - 1, 1000)]
+    [InlineData(-1, int.MaxValue - 1, 1)]
+    [InlineData(-1, int.MaxValue - 1, int.MaxValue)]
+    public void ALevelOfAWindowWithSizesBeyondAnIntegerIsRejected(int min, int max, int tileSize)
+    {
+        // The limits apply to the size of the selected level, one or a few pixels wide here, but not to its window
+        foreach (var vertical in (bool[])[false, true])
+        {
+            foreach (var levelMode in (int[])[1, 2])
+            {
+                var window = vertical ? ExrFileBuilder.Box(0, min, 0, max) : ExrFileBuilder.Box(min, 0, max, 0);
+                var builder = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("Y")).Set("dataWindow", "box2i", window).Set("displayWindow", "box2i", window);
+                builder.VersionField = 2 | 0x200;
+                builder.Set("tiles", "tiledesc", ExrFileBuilder.TileDescription(tileSize, tileSize, levelMode, roundingMode: 0));
+                builder.Trailer = new byte[4096];
+                var configuration = new ImageConfiguration { OpenExrDecoding = new OpenExrDecodingOptions { LevelX = 20, LevelY = levelMode == 1 ? 20 : 0 } };
+                var data = builder.Build();
+                var exception = Assert.ThrowsAny<ImageException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = configuration }));
+                if ((long)max - min + 1 > int.MaxValue)
+                {
+                    Assert.Equal(vertical ? ImageResourceLimitKind.Height : ImageResourceLimitKind.Width, Assert.IsType<ImageResourceLimitException>(exception).Kind);
+                }
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("4854000000040001")]
     [InlineData("485400000004000100")]
     [InlineData("4854000000040001000000")]

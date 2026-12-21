@@ -240,7 +240,7 @@ internal sealed class JpegXlFrameDecoder
 
             if ((frame.Flags & JpegXlFrameHeader.FlagSplines) != 0)
             {
-                splines = JpegXlSplines.Read(_reader, (long)frame.CodedWidth * frame.CodedHeight, _scope);
+                splines = JpegXlSplines.Read(_reader, (long)frame.CodedWidth * frame.CodedHeight, _work, _scope);
             }
 
             var noiseStrengths = (frame.Flags & JpegXlFrameHeader.FlagNoise) != 0 ? JpegXlNoise.ReadParameters(_reader) : null;

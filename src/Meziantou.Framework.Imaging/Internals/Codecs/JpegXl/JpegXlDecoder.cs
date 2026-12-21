@@ -240,7 +240,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             }
             else
             {
-                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
                 using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex);
                 if (canvas is null)
                     return true;
@@ -302,7 +302,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         {
             using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
             {
-                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+                _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
                 using var canvas = _renderer.Render(decoded, frame, isDisplayed, _visibleFrameIndex, _invisibleFrameIndex, layerCapture: isLayer ? buffer => layer = buffer.Clone(_context.Scope) : null);
             }
 
@@ -421,7 +421,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         _visibleFrameIndex++;
         using (var decoded = JpegXlFrameDecoder.DecodeLfImage(header, frame, toc, sections.Data, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
         {
-            _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+            _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
             using var canvas = _renderer.RenderLfImage(decoded, frame);
             sink.BeginFrame(FrameDuration.Zero);
             WriteCanvas(sink, header, canvas, _renderer.OutputColorChannelCount);
@@ -590,7 +590,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     }
 
     private JpegXlFrameRenderer GetRenderer(JpegXlStructureParser structure)
-        => _renderer ??= new JpegXlFrameRenderer(structure.Header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
+        => _renderer ??= new JpegXlFrameRenderer(structure.Header, structure.XybIccOutput, _context.Tracker.Work, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
 
     /// <summary>Gets a value indicating whether the samples of a frame are integer samples that are shown as they are stored: no floating-point value is involved.</summary>
     private static bool CanWriteSamplesAsStored(JpegXlImageHeader header, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, bool canBeReferenced)

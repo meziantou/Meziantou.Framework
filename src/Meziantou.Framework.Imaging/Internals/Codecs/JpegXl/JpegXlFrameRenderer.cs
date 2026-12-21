@@ -25,6 +25,7 @@ internal sealed class JpegXlFrameRenderer : IDisposable
     private const int ReferenceCount = 4;
 
     private readonly JpegXlImageHeader _image;
+    private readonly WorkBudget _work;
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
     private readonly JpegXlImageBuffer?[] _references = new JpegXlImageBuffer?[ReferenceCount];
@@ -36,15 +37,17 @@ internal sealed class JpegXlFrameRenderer : IDisposable
 
     /// <param name="image">The image header.</param>
     /// <param name="iccOutput">The color space of the ICC profile the samples of an XYB image are rendered to, or <see langword="null"/> for the color encoding of the image.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of row bands converted at the same time (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>): the samples do not depend on it.</param>
-    public JpegXlFrameRenderer(JpegXlImageHeader image, JpegXlIccOutput? iccOutput, AllocationScope scope, CancellationToken cancellationToken, int maxDegreeOfParallelism = 1)
+    public JpegXlFrameRenderer(JpegXlImageHeader image, JpegXlIccOutput? iccOutput, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken, int maxDegreeOfParallelism = 1)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(scope);
         _maxDegreeOfParallelism = maxDegreeOfParallelism;
         _image = image;
+        _work = work;
         _scope = scope;
         _cancellationToken = cancellationToken;
         _extraChannelCount = image.ExtraChannels.Length;
@@ -111,7 +114,7 @@ internal sealed class JpegXlFrameRenderer : IDisposable
             var deferUpsampling = frame.Upsampling != 1 && (decoded.Patches is not null || decoded.Splines is not null);
             var buffer = owned = CreateFrameBuffer(decoded, frame, deferUpsampling);
             decoded.Patches?.Apply(_image, buffer, _references, _cancellationToken);
-            decoded.Splines?.Draw(buffer, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _cancellationToken);
+            decoded.Splines?.Draw(buffer, decoded.BaseCorrelationX, decoded.BaseCorrelationB, _work, _cancellationToken);
             if (deferUpsampling)
             {
                 var upsampled = Upsample(buffer, frame);

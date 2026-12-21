@@ -76,10 +76,34 @@ public sealed class JpegXlDecoderTests
         color[32] = 1;
         var sigma = new float[32];
         sigma[0] = 1;
-        JpegXlSplines.DrawSpline(frame, 2, 2, [1 << 23, 0, -(1 << 24), 0], color, sigma, TestContext.Current.CancellationToken);
+        JpegXlSplines.DrawSpline(frame, 2, 2, [1 << 23, 0, -(1 << 24), 0], color, sigma, new WorkBudget(), TestContext.Current.CancellationToken);
         Assert.True(frame.GetRow(1, 2)[2] > 0);
         Assert.True(frame.GetRow(1, 2)[7] > 0);
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
+    }
+
+    [Fact]
+    public void ASplineThatDrawsNothingIsNotWalked()
+    {
+        // A spline that goes back and forth over the image 20,000 times, without thickness
+        const uint Side = 1024;
+        var file = JpegXlHandwrittenCodestream.CreateImage((int)Side, (int)Side);
+        file.WriteFrame(CreateSplineSection(Side, controlPointCount: 20_000, sigma: 0), isLast: true, flags: JpegXlFrameHeader.FlagSplines);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+    }
+
+    [Fact]
+    public void TheStepsOfTheSplinesAreCharged()
+    {
+        // The format allows splines of billions of samples for this image: the steps of the two walks, then the 4 functions
+        // and the spot of each one
+        const uint Side = 256;
+        const int StepCount = 100 * 255;
+        var file = JpegXlHandwrittenCodestream.CreateImage((int)Side, (int)Side);
+        file.WriteFrame(CreateSplineSection(Side, controlPointCount: 100, sigma: 1), isLast: true, flags: JpegXlFrameHeader.FlagSplines);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 30 * StepCount, 200 * StepCount);
     }
 
     /// <summary>Many palettes of one color of the same channel, each with the weighted predictor: each processes the samples again.</summary>
@@ -220,6 +244,32 @@ public sealed class JpegXlDecoderTests
         section.WriteSamples(packedValue: 0, ((long)count * (colorCount + 1)) + (3L * side * side));
         file.WriteFrame(section, isLast: true);
         return file.ToArray();
+    }
+
+    /// <summary>Writes the section of a frame of zeros with a spline whose control points are on the two sides of the frame, in turn.</summary>
+    private static JpegXlHandwrittenCodestream CreateSplineSection(uint side, uint controlPointCount, uint sigma)
+    {
+        // One spline from (0, 0); its control points are the differences of the differences of their positions
+        var section = new JpegXlHandwrittenCodestream();
+        var distance = side - 1;
+        section.WriteCode();
+        section.WriteValues(0, 0, 0, 0, controlPointCount);
+        section.WriteValues(2 * distance, 0, (4 * distance) - 1, 0, 4 * distance, 0);
+        section.WriteCopy((2 * controlPointCount) - 6, distance: 3);
+
+        // The first coefficient of Y, then of the thickness: the others are zeros
+        section.WriteValue(0);
+        section.WriteCopy(31, distance: 0);
+        section.WriteValues(20, 0);
+        section.WriteCopy(62, distance: 0);
+        section.WriteValues(sigma, 0);
+        section.WriteCopy(30, distance: 0);
+
+        section.WriteBits(0b11, 2);
+        section.WriteTree(depth: 0);
+        section.WriteBits(0b0011, 4);
+        section.WriteSamples(packedValue: 0, 3L * side * side);
+        return section;
     }
 
     [Fact]

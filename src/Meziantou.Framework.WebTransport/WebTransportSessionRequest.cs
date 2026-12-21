@@ -50,9 +50,15 @@ public sealed class WebTransportSessionRequest
 
     // Waits until the client abandons the request (it resets or ends the stream, or closes the connection), then releases the
     // session. An answered request is not watched anymore: the session or the response handles its stream.
-    internal async Task<bool> WaitForAbandonmentAsync()
+    // endOfStream reads the stream ahead of the session: ReadsClosed only completes once the data before the end is read.
+    internal async Task<bool> WaitForAbandonmentAsync(Task<bool> endOfStream)
     {
-        await Task.WhenAny(_connectStream.ReadsClosed, _connectStream.WritesClosed).ConfigureAwait(false);
+        var streamClosed = Task.WhenAny(_connectStream.ReadsClosed, _connectStream.WritesClosed);
+        if (await Task.WhenAny(streamClosed, endOfStream).ConfigureAwait(false) == endOfStream && !await endOfStream.ConfigureAwait(false))
+        {
+            await streamClosed.ConfigureAwait(false);
+        }
+
         if (Interlocked.CompareExchange(ref _state, Ended, Pending) != Pending)
             return false;
 

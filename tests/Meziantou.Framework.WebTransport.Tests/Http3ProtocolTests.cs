@@ -54,6 +54,25 @@ public sealed class Http3ProtocolTests
         Assert.Equal(value, Encoding.ASCII.GetString(Huffman.Decode(Convert.FromHexString(hex))));
     }
 
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(100_000, false)] // More than the buffer: the end of the stream is not reached
+    public async Task FrameReader_ReadAheadKeepsTheData(int length, bool endOfStream)
+    {
+        var payload = Enumerable.Range(0, length).Select(i => (byte)i).ToArray();
+        using var stream = new MemoryStream([.. Http3FrameReader.EncodeFrame(Http3FrameType.Data, "first"u8), .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, payload)]);
+        var reader = new Http3FrameReader(stream);
+        var header = await reader.ReadFrameHeaderAsync(CancellationToken.None);
+        Assert.Equal("first"u8.ToArray(), await reader.ReadPayloadAsync(header!.Value.Length, 100, CancellationToken.None));
+
+        Assert.Equal(endOfStream, await reader.ReadAheadAsync());
+
+        header = await reader.ReadFrameHeaderAsync(CancellationToken.None);
+        Assert.Equal((long)length, header!.Value.Length);
+        Assert.Equal(payload, await reader.ReadPayloadAsync(length, length, CancellationToken.None));
+        Assert.Null(await reader.ReadFrameHeaderAsync(CancellationToken.None));
+    }
+
     [Fact]
     public void Huffman_AllBytes()
     {

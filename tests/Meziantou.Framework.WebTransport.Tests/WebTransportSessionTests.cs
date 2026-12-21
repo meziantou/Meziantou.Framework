@@ -629,6 +629,7 @@ public sealed class WebTransportSessionTests
     [InlineData("reset")]
     [InlineData("stop")]
     [InlineData("complete")]
+    [InlineData("complete after data")]
     [InlineData("close")]
     public async Task Listener_AbandonedRequestLeavesTheQueue(string action)
     {
@@ -654,6 +655,9 @@ public sealed class WebTransportSessionTests
             case "complete":
                 connectStream.CompleteWrites();
                 break;
+            case "complete after data":
+                await connectStream.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Data, new byte[100]), completeWrites: true);
+                break;
             case "close":
                 await quic.CloseAsync(Http3ErrorCode.NoError);
                 break;
@@ -662,6 +666,24 @@ public sealed class WebTransportSessionTests
         // The application did not accept any request yet
         var path = await ConnectWithRetryAsync(server, "/live");
         Assert.Equal("/live", path);
+    }
+
+    [Fact]
+    public async Task Accept_DataSentBeforeTheAnswer()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        await using var connectStream = await LoopbackWebTransport.SendSessionRequestAsync(quic, "/");
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        var frame = Http3FrameReader.EncodeFrame(Http3FrameType.Data, Capsule.Encode(Capsule.Datagram, "early"u8));
+        await connectStream.WriteAsync(frame);
+        await Task.Delay(100);
+
+        await using var session = await request.AcceptAsync();
+        var datagram = await session.ReceiveDatagramAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("early", Encoding.UTF8.GetString(datagram.Span));
+        await connectStream.WriteAsync(frame);
+        await session.ReceiveDatagramAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]

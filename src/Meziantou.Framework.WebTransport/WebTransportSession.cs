@@ -555,12 +555,12 @@ public sealed class WebTransportSession : IAsyncDisposable
         else
         {
             Terminate(closeInfo: null, new WebTransportException(WebTransportError.SessionClosed, "The session is disposed."));
+        }
 
-            // CloseAsync still sends the capsule
-            if (_closeTask is { } closeTask)
-            {
-                await closeTask.ConfigureAwait(false);
-            }
+        // Another call of CloseAsync can still send its capsule, even when it closed the session after the check above
+        if (_closeTask is { } closeTask)
+        {
+            await closeTask.ConfigureAwait(false);
         }
 
         await _connectStream.DisposeAsync().ConfigureAwait(false);

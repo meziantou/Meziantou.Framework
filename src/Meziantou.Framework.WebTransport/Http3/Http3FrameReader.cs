@@ -1,3 +1,5 @@
+using Meziantou.Framework.MsQuic;
+
 namespace Meziantou.Framework.WebTransport.Http3;
 
 // Reads the frames of a control, request or CONNECT stream (RFC 9114, section 7.1): a type, a length and a payload.
@@ -8,10 +10,44 @@ internal sealed class Http3FrameReader
     private int _start;
     private int _end;
     private long _consumed;
+    private Task<bool>? _readAhead;
+    private volatile bool _stopReadAhead;
 
     public Http3FrameReader(Stream stream) => _stream = stream;
 
     public int Buffered => _end - _start;
+
+    // Reads the stream while nobody reads its frames, until the buffer is full: the end of the stream is otherwise only known
+    // once the data that precedes it is read. The data stays in the buffer, for the next read. Returns true when the peer
+    // ended the stream. The next read waits for the read in progress.
+    public Task<bool> ReadAheadAsync()
+    {
+        _readAhead = ReadAheadCoreAsync();
+        return _readAhead;
+    }
+
+    private async Task<bool> ReadAheadCoreAsync()
+    {
+        Compact();
+        try
+        {
+            // An empty destination would read 0 bytes, as the end of the stream does
+            while (!_stopReadAhead && _end < _buffer.Length)
+            {
+                var read = await _stream.ReadAsync(_buffer.AsMemory(_end), CancellationToken.None).ConfigureAwait(false);
+                if (read == 0)
+                    return true;
+
+                _end += read;
+            }
+        }
+        catch (Exception ex) when (ex is MsQuicException or ObjectDisposedException)
+        {
+            // The next read throws it again
+        }
+
+        return false;
+    }
 
     // The number of bytes of the stream the reader returned or skipped, as they were encoded
     public long Consumed => _consumed;
@@ -91,14 +127,16 @@ internal sealed class Http3FrameReader
 
     private async ValueTask<bool> EnsureAsync(int count, CancellationToken cancellationToken)
     {
+        if (_readAhead is { } readAhead)
+        {
+            _stopReadAhead = true;
+            await readAhead.WaitAsync(cancellationToken).ConfigureAwait(false);
+            _readAhead = null;
+        }
+
         while (Buffered < count)
         {
-            if (_start > 0)
-            {
-                _buffer.AsSpan(_start, Buffered).CopyTo(_buffer);
-                _end -= _start;
-                _start = 0;
-            }
+            Compact();
 
             var read = await _stream.ReadAsync(_buffer.AsMemory(_end), cancellationToken).ConfigureAwait(false);
             if (read == 0)
@@ -108,6 +146,16 @@ internal sealed class Http3FrameReader
         }
 
         return true;
+    }
+
+    private void Compact()
+    {
+        if (_start > 0)
+        {
+            _buffer.AsSpan(_start, Buffered).CopyTo(_buffer);
+            _end -= _start;
+            _start = 0;
+        }
     }
 
     public static byte[] EncodeFrame(long type, ReadOnlySpan<byte> payload)

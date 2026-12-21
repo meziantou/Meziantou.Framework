@@ -136,25 +136,27 @@ public sealed class WebTransportListener : IAsyncDisposable
     }
 
     // Returns false when the queue is full
-    private bool TryEnqueueRequest(WebTransportSessionRequest request)
+    private bool TryEnqueueRequest(WebTransportSessionRequest request, Http3FrameReader reader)
     {
         lock (_lock)
         {
             if (_disposed != 0 || _requests.Count >= _maxPendingRequests)
                 return false;
 
+            // Before the application can accept the request, which reads the stream
+            var endOfStream = reader.ReadAheadAsync();
             var node = _requests.AddLast(request);
             _availableRequests.Release();
-            _ = RemoveAbandonedRequestAsync(node);
+            _ = RemoveAbandonedRequestAsync(node, endOfStream);
         }
 
         return true;
     }
 
-    private async Task RemoveAbandonedRequestAsync(LinkedListNode<WebTransportSessionRequest> node)
+    private async Task RemoveAbandonedRequestAsync(LinkedListNode<WebTransportSessionRequest> node, Task<bool> endOfStream)
     {
         await Task.Yield();
-        if (!await node.Value.WaitForAbandonmentAsync().ConfigureAwait(false))
+        if (!await node.Value.WaitForAbandonmentAsync(endOfStream).ConfigureAwait(false))
             return;
 
         lock (_lock)
@@ -311,7 +313,7 @@ public sealed class WebTransportListener : IAsyncDisposable
         var session = new WebTransportSession(connection, stream, reader, _options.ReceivedDatagramQueueCapacity, ownsConnection: false);
         connection.RegisterSession(session);
         var request = new WebTransportSessionRequest(session, stream, headers, authority, path, protocols, connection.Quic.RemoteEndPoint);
-        if (!TryEnqueueRequest(request))
+        if (!TryEnqueueRequest(request, reader))
         {
             await request.RejectAsync(503).ConfigureAwait(false);
         }

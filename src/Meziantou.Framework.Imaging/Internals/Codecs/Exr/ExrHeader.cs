@@ -15,6 +15,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class ExrHeader
 {
+    /// <summary>The largest number of layers or parts an error message names.</summary>
+    internal const int MaxNamesInMessage = 16;
+
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private ExrChannel[]? _channels;
     private ExrCompressionMethod? _compression;
@@ -515,10 +518,11 @@ internal sealed class ExrHeader
     private string DescribeColorLayers()
     {
         var layers = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var channel in _channels!)
         {
             var (layer, baseName) = SplitName(channel.Name);
-            if (baseName is "R" or "G" or "B" or "Y" && !layers.Contains(layer, StringComparer.Ordinal))
+            if (baseName is "R" or "G" or "B" or "Y" && seen.Add(layer) && layers.Count < MaxNamesInMessage)
             {
                 layers.Add(layer);
             }
@@ -526,7 +530,16 @@ internal sealed class ExrHeader
 
         return layers.Count == 0
             ? "no layer of the file has one"
-            : "the layers with color channels are " + string.Join(", ", layers.Select(DescribeLayer));
+            : "the layers with color channels are " + JoinNames(layers.Select(DescribeLayer), seen.Count);
+    }
+
+    /// <summary>Joins the first names of a list for a message, which does not grow with the file.</summary>
+    /// <param name="names">The names; the first <see cref="MaxNamesInMessage"/> are written.</param>
+    /// <param name="count">The number of names of the file.</param>
+    internal static string JoinNames(IEnumerable<string> names, int count)
+    {
+        var list = string.Join(", ", names.Take(MaxNamesInMessage));
+        return count <= MaxNamesInMessage ? list : string.Create(CultureInfo.InvariantCulture, $"{list} and {count - MaxNamesInMessage} more");
     }
 
     /// <summary>

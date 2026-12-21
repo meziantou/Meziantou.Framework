@@ -465,7 +465,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
                 throw ExrFormat.Invalid($"the file has two parts named '{part.Name}'.");
         }
 
-        var list = string.Join(", ", _headers.Select(part => $"'{part.Name}'"));
+        var list = ExrHeader.JoinNames(_headers.Select(part => $"'{part.Name}'"), _headers.Count);
         if (name is null)
             throw ExrFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The OpenEXR file has {_headers.Count} parts ({list}): the other parts would be lost. Set the Part of ImageConfiguration.OpenExrDecoding to decode one of them."), "Multi-part file");
 

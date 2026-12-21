@@ -942,6 +942,17 @@ public sealed class ExrDecoderTests
         }
     }
 
+    [Fact]
+    public void AnErrorNamesTheFirstLayersOfTheFile()
+    {
+        var channels = Enumerable.Range(0, 2000).Select(i => HalfChannel(string.Create(CultureInfo.InvariantCulture, $"{i:D4}.R"))).ToArray();
+        var data = ExrFileBuilder.ScanLines(1, 1, None, channels).Build();
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = LayerOptions("diffuse").Configuration }));
+        Assert.Contains("the layer '0000', the layer '0001'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("the layer '0015' and 1984 more", exception.Message, StringComparison.Ordinal);
+        Assert.InRange(exception.Message.Length, 1, 1000);
+    }
+
     [Theory]
     [InlineData("4854000000040001")]
     [InlineData("485400000004000100")]

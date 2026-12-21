@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -37,9 +35,6 @@ internal static class Jpeg2000FeaturePolicy
     private const int CapabilityPart2Extensions = 0x0FFF;
     private const int CapabilityNonLinearity = 0x0200;
     private const int CapabilityHighThroughput = 0x4000;
-    private const uint IccGray = 0x47524159;
-    private const uint IccRgb = 0x52474220;
-    private const uint IccCmyk = 0x434D594B;
 
     /// <summary>Rejects, as soon as the SIZ marker segment is read, the codestreams whose samples an image cannot hold.</summary>
     /// <param name="siz">The SIZ marker segment.</param>
@@ -240,7 +235,7 @@ internal static class Jpeg2000FeaturePolicy
         Jpeg2000ColorKind? selected = null;
         foreach (var color in boxes.Colors)
         {
-            if (GetColorKind(color) is { } kind)
+            if (color.Kind is { } kind)
             {
                 selected = kind;
                 break;
@@ -263,7 +258,7 @@ internal static class Jpeg2000FeaturePolicy
         {
             foreach (var color in boxes.Colors)
             {
-                if (color.Profile is not null && GetColorKind(color) == result)
+                if (color.Profile is not null && color.Kind == result)
                 {
                     profile = color.Profile;
                     break;
@@ -272,33 +267,6 @@ internal static class Jpeg2000FeaturePolicy
         }
 
         return result;
-    }
-
-    private static Jpeg2000ColorKind? GetColorKind(Jpeg2000ColorSpecification color)
-    {
-        if (color.Method == Jpeg2000ColorSpecification.MethodEnumerated)
-        {
-            return color.EnumeratedColorSpace switch
-            {
-                Jpeg2000ColorSpecification.EnumeratedSrgb => Jpeg2000ColorKind.Rgb,
-                Jpeg2000ColorSpecification.EnumeratedGray => Jpeg2000ColorKind.Gray,
-                Jpeg2000ColorSpecification.EnumeratedSycc => Jpeg2000ColorKind.Sycc,
-                Jpeg2000ColorSpecification.EnumeratedCmyk => Jpeg2000ColorKind.Cmyk,
-                _ => null,
-            };
-        }
-
-        // The data color space of an ICC profile is the fifth field of its header (ICC.1:2022, 7.2.8)
-        if (color.Profile is not { Length: >= 20 } profile)
-            return null;
-
-        return BinaryPrimitives.ReadUInt32BigEndian(profile.AsSpan(16)) switch
-        {
-            IccGray => Jpeg2000ColorKind.Gray,
-            IccRgb => Jpeg2000ColorKind.Rgb,
-            IccCmyk => Jpeg2000ColorKind.Cmyk,
-            _ => null,
-        };
     }
 
     private static Jpeg2000Channel[] CreateChannels(Jpeg2000Siz siz, Jpeg2000HeaderBoxes boxes)
@@ -321,9 +289,6 @@ internal static class Jpeg2000FeaturePolicy
 
         if (palette is null)
             throw Jpeg2000Format.Invalid("the file has a component mapping box and no palette box.");
-
-        if (mappings.Length > Jpeg2000Format.MaxSupportedComponents)
-            throw Jpeg2000Format.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The JPEG 2000 image has {mappings.Length} channels; at most {Jpeg2000Format.MaxSupportedComponents} are supported."), "channel count");
 
         var channels = new Jpeg2000Channel[mappings.Length];
         for (var i = 0; i < mappings.Length; i++)

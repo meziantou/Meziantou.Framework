@@ -198,7 +198,7 @@ public sealed class MonoThreadedTaskScheduler : TaskScheduler, IDisposable
             // recorded, so the drain below runs it, or sees the failure and rejects the task.
             lock (_gate)
             {
-                Volatile.Write(ref _workerException, ex);
+                _workerException = ex;
             }
 
             // The tasks already accepted must still run when the scheduler promised to run them on dispose.

@@ -34,6 +34,20 @@ internal sealed partial class IlCompiler
         typeof(JitTyped8).GetMethod(nameof(JitTyped8.Invoke))!,
     ];
 
+    /// <summary>The arrays of the callees that have only numbers and the methods that they call, by number of parameters (see <see cref="JitNumberCallees"/>).</summary>
+    private static readonly (FieldInfo Callees, FieldInfo Entry)[] NumberCalleeFields =
+    [
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees0))!, typeof(JitCallee<JitTyped0>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees1))!, typeof(JitCallee<JitTyped1>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees2))!, typeof(JitCallee<JitTyped2>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees3))!, typeof(JitCallee<JitTyped3>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees4))!, typeof(JitCallee<JitTyped4>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees5))!, typeof(JitCallee<JitTyped5>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees6))!, typeof(JitCallee<JitTyped6>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees7))!, typeof(JitCallee<JitTyped7>).GetField(nameof(JitCallee<>.Entry))!),
+        (typeof(JitNumberCallees).GetField(nameof(JitNumberCallees.Callees8))!, typeof(JitCallee<JitTyped8>).GetField(nameof(JitCallee<>.Entry))!),
+    ];
+
     private static readonly Dictionary<ushort, MethodInfo> Loads = [];
     private static readonly Dictionary<ushort, MethodInfo> Stores = [];
     private static readonly Dictionary<string, MethodInfo> JitOpsMethods = new(StringComparer.Ordinal);
@@ -77,6 +91,7 @@ internal sealed partial class IlCompiler
     private static readonly FieldInfo ClosureCode = typeof(JitClosure).GetField(nameof(JitClosure.Code))!;
     private static readonly FieldInfo ClosureInstrs = typeof(JitClosure).GetField(nameof(JitClosure.Instrs))!;
     private static readonly FieldInfo ClosureCallees = typeof(JitClosure).GetField(nameof(JitClosure.Callees))!;
+    private static readonly FieldInfo ClosureNumberCallees = typeof(JitClosure).GetField(nameof(JitClosure.NumberCallees))!;
     private static readonly FieldInfo ClosureTypes = typeof(JitClosure).GetField(nameof(JitClosure.Types))!;
     private static readonly FieldInfo CodeTyped = typeof(CompiledCode).GetField(nameof(CompiledCode.Typed))!;
     private static readonly FieldInfo FunctionTyped = typeof(ManagedFunction).GetField(nameof(ManagedFunction.Typed))!;
@@ -122,6 +137,9 @@ internal sealed partial class IlCompiler
     private readonly Dictionary<int, LocalBuilder> _tables = [];
     private readonly List<(CatchClause Clause, int Index)> _clauses = [];
     private readonly List<CompiledCode> _callees = [];
+
+    // The functions of the module that the code calls and whose parameters and result are numbers, by number of parameters
+    private readonly List<JitCallee>?[] _numberCallees = new List<JitCallee>?[TypedInvokes.Length];
     private readonly List<DefinedType> _types = [];
 
     // Whether the method takes the parameters as arguments and returns the result (see CompiledCode.Typed)
@@ -295,7 +313,7 @@ internal sealed partial class IlCompiler
                 return null;
         }
 
-        var closure = new JitClosure { Code = _code, Instrs = _instrs, Callees = [.. _callees], Types = [.. _types] };
+        var closure = new JitClosure { Code = _code, Instrs = _instrs, Callees = [.. _callees], NumberCallees = CreateNumberCallees(), Types = [.. _types] };
         if (_osr)
             return _method.CreateDelegate(typeof(JitOsrFunction), closure);
 
@@ -1550,6 +1568,9 @@ internal sealed partial class IlCompiler
                     return true;
                 }
 
+                if (TryEmitNumberCall(calleeCode, callee, bottom))
+                    return true;
+
                 // A function of the module: its typed entry, once it is compiled, or the machine
                 var notCompiled = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldarg_0);
@@ -1983,8 +2004,33 @@ internal sealed class JitClosure
     /// <summary>The code of the functions of the module that the function calls (their typed entries, see <see cref="CompiledCode.Typed"/>).</summary>
     public required CompiledCode[] Callees;
 
+    /// <summary>The same for the functions whose parameters and first result are numbers.</summary>
+    public required JitNumberCallees NumberCallees;
+
     /// <summary>The types of the indirect calls and of the GC instructions of the function.</summary>
     public required DefinedType[] Types;
+}
+
+/// <summary>The functions that a compiled function calls and whose parameters and first result are numbers, by number of parameters: the arrays have the types of the delegates, so the code does not cast them.</summary>
+internal sealed class JitNumberCallees
+{
+    public JitCallee<JitTyped0>[] Callees0 = [];
+
+    public JitCallee<JitTyped1>[] Callees1 = [];
+
+    public JitCallee<JitTyped2>[] Callees2 = [];
+
+    public JitCallee<JitTyped3>[] Callees3 = [];
+
+    public JitCallee<JitTyped4>[] Callees4 = [];
+
+    public JitCallee<JitTyped5>[] Callees5 = [];
+
+    public JitCallee<JitTyped6>[] Callees6 = [];
+
+    public JitCallee<JitTyped7>[] Callees7 = [];
+
+    public JitCallee<JitTyped8>[] Callees8 = [];
 }
 
 // The typed entries of the functions whose parameters and result are numbers (see CompiledCode.Typed): the frame pointer is

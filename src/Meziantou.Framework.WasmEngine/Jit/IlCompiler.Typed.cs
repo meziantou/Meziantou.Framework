@@ -25,8 +25,28 @@ internal sealed partial class IlCompiler
     /// <summary>The methods of the entries of the functions that have other parameters or results than numbers, by signature (see <see cref="CreateEntry"/>).</summary>
     private static readonly ConcurrentDictionary<string, DynamicMethod> EntriesBySignature = new(StringComparer.Ordinal);
 
+    /// <summary>Whether the parameters and the first result of a function are numbers.</summary>
+    private static bool HasOnlyNumbers(ReadOnlySpan<ValType> parameters, ReadOnlySpan<ValType> results)
+    {
+        foreach (var parameter in parameters)
+        {
+            if (!parameter.IsNumeric)
+                return false;
+        }
+
+        return results.Length == 0 || results[0].IsNumeric;
+    }
+
     /// <summary>Returns the <c>Invoke</c> method of the delegate of the typed entry of the functions of a type, or null when the functions have too many parameters.</summary>
     private static MethodInfo? GetTypedInvoke(ReadOnlySpan<ValType> parameters, ReadOnlySpan<ValType> results)
+    {
+        if (parameters.Length < TypedInvokes.Length && HasOnlyNumbers(parameters, results))
+            return TypedInvokes[parameters.Length];
+
+        return GetTypedInvokeBySignature(parameters, results);
+    }
+
+    private static MethodInfo? GetTypedInvokeBySignature(ReadOnlySpan<ValType> parameters, ReadOnlySpan<ValType> results)
     {
         Span<char> signature = stackalloc char[MaxTypedArguments + 1];
         signature[0] = results.Length == 0 ? 'n' : GetSignatureCharacter(results[0]);
@@ -66,6 +86,53 @@ internal sealed partial class IlCompiler
         'v' => typeof(Vector128<byte>),
         _ => typeof(long),
     };
+
+    /// <summary>A call of a function of the module whose parameters and first result are numbers (see <see cref="JitCallee"/>).</summary>
+    private bool TryEmitNumberCall(CompiledCode code, DefinedType callee, int bottom)
+    {
+        var count = callee.Parameters.Length;
+        if (!HasOnlyNumbers(callee.Parameters, callee.Results) || JitCallee.Get(code, count, callee.Results.Length > 0) is not { } target)
+            return false;
+
+        var callees = _numberCallees[count] ??= [];
+        var index = callees.IndexOf(target);
+        if (index < 0)
+        {
+            index = callees.Count;
+            callees.Add(target);
+        }
+
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldfld, ClosureNumberCallees);
+        _il.Emit(OpCodes.Ldfld, NumberCalleeFields[count].Callees);
+        EmitInt(index);
+        _il.Emit(OpCodes.Ldelem_Ref);
+        _il.Emit(OpCodes.Ldfld, NumberCalleeFields[count].Entry);
+        EmitTypedArguments(bottom, callee.Parameters);
+        _il.Emit(OpCodes.Callvirt, TypedInvokes[count]);
+        EmitTypedResults(bottom, callee.Results);
+        return true;
+    }
+
+    private JitNumberCallees CreateNumberCallees()
+    {
+        return new JitNumberCallees
+        {
+            Callees0 = Create<JitTyped0>(0),
+            Callees1 = Create<JitTyped1>(1),
+            Callees2 = Create<JitTyped2>(2),
+            Callees3 = Create<JitTyped3>(3),
+            Callees4 = Create<JitTyped4>(4),
+            Callees5 = Create<JitTyped5>(5),
+            Callees6 = Create<JitTyped6>(6),
+            Callees7 = Create<JitTyped7>(7),
+            Callees8 = Create<JitTyped8>(8),
+        };
+
+        JitCallee<T>[] Create<T>(int parameters)
+            where T : Delegate
+            => _numberCallees[parameters] is { } callees ? callees.ConvertAll(static callee => (JitCallee<T>)callee).ToArray() : [];
+    }
 
     /// <summary>Reads the parameters of a typed method into the locals.</summary>
     private void EmitTypedParameters()
@@ -209,15 +276,20 @@ internal sealed partial class IlCompiler
     private JitFunction CreateEntry(Delegate typed)
     {
         var parameters = _code.Locals.AsSpan(0, _code.ParameterCount);
+        if (HasOnlyNumbers(parameters, _code.Results) && JitEntry.Create(typed, _code.Results.Length > 0) is { } entry)
+            return entry;
+
+        return CreateEntryBySignature(typed, parameters);
+    }
+
+    private JitFunction CreateEntryBySignature(Delegate typed, ReadOnlySpan<ValType> parameters)
+    {
         Span<char> signature = stackalloc char[parameters.Length + 1];
         signature[0] = _code.Results.Length == 0 ? '-' : GetSignatureCharacter(_code.Results[0]);
         for (var i = 0; i < parameters.Length; i++)
         {
             signature[i + 1] = GetSignatureCharacter(parameters[i]);
         }
-
-        if (!signature.ContainsAny('r', 'v') && JitEntry.Create(typed, _code.Results.Length > 0) is { } entry)
-            return entry;
 
         return EntriesBySignature.GetOrAdd(signature.ToString(), static (signature, invoke) => CreateEntryMethod(signature, invoke), _typedInvoke!).CreateDelegate<JitFunction>(typed);
     }

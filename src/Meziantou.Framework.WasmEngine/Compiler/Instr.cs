@@ -193,6 +193,9 @@ internal sealed class CompiledCode
     /// </summary>
     public Delegate? Typed;
 
+    /// <summary>What the compiled functions of the module call, once a function that calls this one is compiled (see <see cref="JitCallee"/>).</summary>
+    public JitCallee? Callee;
+
     /// <summary>The typed entry, until the .NET code of the function ran (the JIT of .NET compiled it without errors).</summary>
     public Delegate? PendingTyped;
 

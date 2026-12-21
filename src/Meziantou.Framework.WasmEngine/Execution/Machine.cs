@@ -300,6 +300,8 @@ internal sealed unsafe partial class Machine
         {
             Volatile.Write(ref function.Code.Typed, typed);
             function.Code.PendingTyped = null;
+            Interlocked.MemoryBarrier();
+            Volatile.Read(ref function.Code.Callee)?.Publish(typed);
         }
 
         // The compiled callers that find the function at run time read the entries of the function

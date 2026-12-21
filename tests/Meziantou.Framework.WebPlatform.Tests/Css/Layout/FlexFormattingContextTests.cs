@@ -715,7 +715,7 @@ public sealed class FlexFormattingContextTests : IDisposable
         var context = new LayoutContext(engine, document, document.GetStyleEngine().Environment);
         var styleA = document.GetStyleEngine().GetStyle(document.QuerySelector("#a")!).Layout;
         var styleB = document.GetStyleEngine().GetStyle(document.QuerySelector("#b")!).Layout;
-        var (boxA, boxB) = ((ContainerBox)engine.EnsureLayout().Box!, engine.GetFragments(document.QuerySelector("#b")!)[0].Box);
+        var (boxA, boxB) = ((ContainerBox)engine.EnsureLayout()!.Box, engine.GetFragments(document.QuerySelector("#b")!)[0].Box);
         var item = FlexLayoutAlgorithm.FlexItem.Rent(context, boxA, styleA, 3, 4);
 
         // Each field gets the bytes of a value that is not the default one (the references get an object)

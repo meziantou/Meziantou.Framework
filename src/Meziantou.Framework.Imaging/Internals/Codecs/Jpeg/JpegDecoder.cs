@@ -1110,8 +1110,9 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
             components[i] = component;
         }
 
-        // CharLS and FFmpeg apply the HP color transforms to the components of an interleaved scan only
-        if (count == 1 && _structure!.JpegLsColorTransform != 0)
+        // CharLS and FFmpeg apply the HP color transforms to the components of an interleaved scan only: the scan of the
+        // three components, which the walker validated with the transform
+        if (count != _components.Length && _structure!.JpegLsColorTransform != 0)
             throw Unsupported("The HP color transforms of JPEG-LS components coded in separate scans are not supported.", "JPEG-LS HP color transform");
 
         var coding = JpegLsParameters.Create(_precision, near: parameters[0], _jpegLsPreset);

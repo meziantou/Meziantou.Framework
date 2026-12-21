@@ -902,7 +902,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **JPEG-LS** (`JpegLsScanDecoder`): the T.87 conformance streams (CharLS at the commit of
   `InteropTests/JpegLsConformance/corpus.json`, fetched like the JPEG XL corpus) are the
   oracle. FFmpeg 9.0.2 misreads the sample-interleaved mode (ILV 2) and ignores the HP transforms of separate scans; the
-  ISO reference decoder misreads near-lossless and 16-bit streams that CharLS, FFmpeg and the library agree on.
+  ISO reference decoder misreads near-lossless and 16-bit streams that CharLS, FFmpeg and the library agree on. The HP
+  transform is a property of the frame, validated once at the first scan: an APP8 `mrfx` segment that changes it later is
+  rejected, not ignored, since the samples would be wrong either way. A SOF55 frame after a DHP segment is rejected (T.87
+  defines no hierarchical image, and `EndJpegLsScan` writes the rows itself).
 - **Scaled JPEG decoding** (`ImageDecodeRequest.ScaleDenominator`/`TargetSize`, `JpegFrameComponent.SetGeometry`,
   `JpegIdct.TransformReduced`). A codec opts in with `ImageCodec.SupportsScaledDecoding`; the drivers reject an exact scale
   for the others before decoding (`ImageDecodeRequest.For`), and a decoder picks its denominator with

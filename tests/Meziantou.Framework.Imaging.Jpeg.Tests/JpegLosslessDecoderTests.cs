@@ -899,6 +899,62 @@ public sealed class JpegLosslessDecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 8, 0)]
+    [InlineData(true, 8, 1)]
+    [InlineData(true, 8, 2)]
+    [InlineData(true, 12, 1)]
+    public void AJpegLsFrameInAHierarchicalImageIsNotSupported(bool color, int precision, int interleave)
+    {
+        // T.87 defines no hierarchical image: a DHP segment before the frame header of a valid JPEG-LS file
+        var data = JpegLsTestImage.CreateRandom(20, 13, Layouts[color ? "4:4:4" : "gray"], precision, seed: 1).Encode(new JpegLsTestOptions { Interleave = interleave });
+        Image.Load(data).Dispose();
+        var frame = FindSegment(data, 0xF7);
+        var header = data.AsSpan(frame, 2 + ((data[frame + 2] << 8) | data[frame + 3])).ToArray();
+        header[1] = 0xDE;
+        byte[] hierarchical = [.. data.AsSpan(0, frame), .. header, .. data.AsSpan(frame)];
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(hierarchical)).Feature);
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(hierarchical)).Feature);
+        Assert.Equal("JPEG-LS hierarchical", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(hierarchical, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan })).Feature);
+    }
+
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(8, true)]
+    [InlineData(12, false)]
+    public void AJpegLsColorTransformDoesNotChangeAfterTheFirstScan(int precision, bool subsampled)
+    {
+        // The first component in a scan of its own, then the two other ones in an interleaved scan
+        var sampling = Layouts[subsampled ? "4:2:0" : "4:4:4"];
+        var first = JpegLsTestImage.CreateRandom(20, 13, sampling, precision, seed: 1).Encode();
+        var others = JpegLsTestImage.CreateRandom(subsampled ? 10 : 20, subsampled ? 7 : 13, [(1, 1), (1, 1)], precision, seed: 2).Encode(new JpegLsTestOptions { Interleave = 1 });
+        var firstScan = FindSegment(first, 0xDA);
+        var secondScan = firstScan + 2 + first.AsSpan(firstScan + 2).IndexOf((ReadOnlySpan<byte>)[0xFF, 0xDA]);
+        var interleaved = others.AsSpan(FindSegment(others, 0xDA)).ToArray();
+        interleaved[5] = 2;
+        interleaved[7] = 3;
+        byte[] expected;
+        using (var decoded = Image.Load(Create([])))
+        {
+            expected = GetBytes(decoded);
+        }
+
+        // The transform the frame has (none) may be repeated
+        using (var decoded = Image.Load(Create(JpegTestImage.Segment(0xE8, [.. "mrfx"u8, 0]))))
+        {
+            AssertPixels(expected, decoded, "no transform");
+        }
+
+        foreach (var transform in new byte[] { 1, 2, 3, 200 })
+        {
+            var data = Create(JpegTestImage.Segment(0xE8, [.. "mrfx"u8, transform]));
+            Assert.Equal("JPEG-LS HP color transform", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Feature);
+            Assert.Equal("JPEG-LS HP color transform", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan })).Feature);
+        }
+
+        byte[] Create(byte[] segment) => [.. first.AsSpan(0, secondScan), .. segment, .. interleaved];
+    }
+
     [Fact]
     public void TheReferenceOfALargeHierarchicalFrameIsAResourceLimitNotAnOverflow()
     {

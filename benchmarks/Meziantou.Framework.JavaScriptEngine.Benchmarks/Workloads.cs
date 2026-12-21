@@ -338,6 +338,26 @@ internal static class Workloads
             function* range(n) { for (let i = 0; i < n; i++) yield i; }
             function run() { let s = 0; for (const v of range(20000)) s += v; const it = range(20000); for (let r = it.next(); !r.done; r = it.next()) s += r.value; return s; }
             """,
+        ["AsyncFunctions"] = """
+            async function next(i) { return i + 1; }
+            async function sum() { let n = 0; for (let i = 0; i < 1000; i++) { n += await next(i); n += await i; } return n; }
+            function run() { sum(); return 1; }
+            """,
+        ["LeafFunctions"] = """
+            const points = Array.from({ length: 1000 }, (_, i) => ({ x: i, y: (i * 7919) % 1009, get size() { return this.x * this.x + this.y * this.y; } }));
+            function clamp(v, a, b) { if (v < a) return a; if (v > b) return b; return v; }
+            const lerp = (a, b, t) => { const d = b - a; const s = d * t; return a + s; };
+            function run() {
+              let n = 0;
+              for (let i = 0; i < 1000; i++) { const p = points[i]; n += p.size + clamp(p.x, 10, 500) + lerp(p.x, p.y, 0.5); }
+              return n + points.findIndex(p => p.x === 900) + points.filter(p => (p.y & 1) === 0).length + points.slice().sort((a, b) => a.y - b.y)[0].x;
+            }
+            """,
+        ["ClassFields"] = """
+            class A { x = 1; y = 2; #z = 3; get z() { return this.#z; } }
+            function run() { let n = 0; for (let i = 0; i < 10000; i++) n += new A().z; return n; }
+            """,
+        ["ArrayFill"] = "function run() { let n = 0; for (let i = 0; i < 1000; i++) n += new Array(100).fill(0).length; return n; }",
         ["Errors"] = """
             function run() { let n = 0; for (let i = 0; i < 2000; i++) { try { null.x; } catch { n++; } try { undefined(); } catch { n++; } } return n; }
             """,

@@ -45,7 +45,7 @@ public sealed partial class JsEngine : IDisposable
 
     /// <summary>Sets <see cref="CurrentRealm"/> when it changes (most calls stay in their realm: no write of the reference).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void SwitchRealm(JsRealm realm)
+    internal void SwitchRealm(JsRealm? realm)
     {
         if (!ReferenceEquals(CurrentRealm, realm))
         {
@@ -55,6 +55,9 @@ public sealed partial class JsEngine : IDisposable
 
     /// <summary>Gets the depth of the running calls.</summary>
     internal int CallDepth { get; set; }
+
+    /// <summary>Gets or sets the number of nested calls that the compiled code does without the interpreter (<see cref="Interpreter.JsInterpreter.CallDirect"/>).</summary>
+    internal int DirectCallDepth { get; set; }
 
     /// <summary>Gets the free frames of the ordinary calls.</summary>
     internal Interpreter.FramePool FramePool { get; } = new();
@@ -171,7 +174,7 @@ public sealed partial class JsEngine : IDisposable
         CheckCallDepth();
         CallDepth++;
         var previous = CurrentRealm;
-        CurrentRealm = realm;
+        SwitchRealm(realm);
         return previous;
     }
 
@@ -179,7 +182,7 @@ public sealed partial class JsEngine : IDisposable
     internal void ExitNativeCall(JsRealm? previousRealm)
     {
         CallDepth--;
-        CurrentRealm = previousRealm;
+        SwitchRealm(previousRealm);
     }
 
     /// <summary>Throws a RangeError when the calls are too deep (the limit of the options, or the .NET stack is almost full).</summary>

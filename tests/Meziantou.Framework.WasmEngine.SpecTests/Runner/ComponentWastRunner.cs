@@ -27,11 +27,12 @@ internal sealed class ComponentWastRunner : IDisposable
             InterruptionCheckInterval = TimeSpan.FromMilliseconds(50),
             CompilationThreshold = mode switch
             {
-                WastMode.Compiled => 0,
+                WastMode.Compiled or WastMode.Interrupted => 0,
                 WastMode.Osr => int.MaxValue,
                 _ => -1,
             },
             OsrThreshold = mode == WastMode.Osr ? 1 : null,
+            InterruptsAllLoops = mode == WastMode.Interrupted,
         });
     }
 

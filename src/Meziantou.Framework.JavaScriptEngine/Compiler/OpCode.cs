@@ -523,8 +523,8 @@ internal enum OpCode
     /// <summary>superConstructor newTarget argumentsArray -> this</summary>
     SuperCallSpread,
 
-    /// <summary>-> list: the arguments of a derived default constructor (forwarded to super, see <see cref="NewArgumentList"/>)</summary>
-    LoadAllArguments,
+    /// <summary>superConstructor newTarget -> this: super(...args) of a derived default constructor, with the arguments of the call</summary>
+    SuperCallForward,
 
     /// <summary>specifier options -> promise: import()</summary>
     ImportCall,
@@ -554,9 +554,6 @@ internal enum OpCode
 
     /// <summary>constructor function ->: sets the [[Fields]] initializer of the class</summary>
     SetFieldInitializer,
-
-    /// <summary>(key) object value ->: DefineField with a constant key (class fields)</summary>
-    DefineClassField,
 
     /// <summary>object key value ->: DefineField with a computed key</summary>
     DefineClassFieldComputed,

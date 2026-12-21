@@ -208,7 +208,7 @@ public sealed partial class JsEngine
         var previousRealm = CurrentRealm;
         if (job.Realm is not null)
         {
-            CurrentRealm = job.Realm;
+            SwitchRealm(job.Realm);
         }
 
         try
@@ -217,12 +217,12 @@ public sealed partial class JsEngine
         }
         catch (JsException exception)
         {
-            CurrentRealm = previousRealm;
+            SwitchRealm(previousRealm);
             HostHooks.ReportJobException(this, exception);
         }
         finally
         {
-            CurrentRealm = previousRealm;
+            SwitchRealm(previousRealm);
             ClearKeptObjects();
         }
     }

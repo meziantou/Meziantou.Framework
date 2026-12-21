@@ -468,6 +468,259 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Fact]
+    public void ElementsWrappedInANewElement_InheritFromIt()
+    {
+        var document = Parse("<div id=a><section id=b><span id=c></span></section></div>");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#c", "color"));
+
+        // The span element, whose styles were computed, is moved into elements that have no style yet
+        var wrapper = document.CreateElement("div");
+        wrapper.SetAttribute("style", "color: green");
+        var section = Find(document, "#b");
+        var span = Find(document, "#c");
+        wrapper.Append(section);
+        var inner = document.CreateElement("p");
+        wrapper.Append(inner);
+        inner.Append(span);
+        Find(document, "#a").Append(wrapper);
+        Assert.Equal(Green, Get(document, "#c", "color"));
+    }
+
+    [Theory]
+    [InlineData("#a:target { color: green }", "#a")]
+    [InlineData("p:target .b { color: green }", "#b")]
+    [InlineData("div:has(:target) > .c { color: green }", "#c")]
+    [InlineData("div:target-within { color: green }", "#container")]
+    public void Target_ChangeOfTheTree(string rule, string selector)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/#a", _ => $"<!DOCTYPE html><style>{rule}</style><div id=container><p id=a><span id=b class=b></span></p><i id=c class=c></i></div><section id=other><u></u></section>");
+        _contexts.EventLoop.RunUntilIdle();
+        var element = Find(document, selector);
+        string GetColor() => document.DefaultView!.GetComputedStyle(element).GetPropertyValue("color");
+        Assert.Equal(Green, GetColor());
+
+        // The insertion and the removal of the other elements do not change the target element
+        var engine = document.GetStyleEngine();
+        var fullInvalidations = engine.FullInvalidationCount;
+        Find(document, "#other").InnerHtml = "<b id=z></b>";
+        Assert.Equal(Green, GetColor());
+        if (!rule.Contains("target-within", StringComparison.Ordinal) && !rule.Contains(":has", StringComparison.Ordinal))
+        {
+            Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+        }
+
+        // It changes with the ids of the elements, their insertion and their removal
+        var target = Find(document, "#a");
+        target.Id = "x";
+        Assert.Equal("rgb(0, 0, 0)", GetColor());
+        target.Id = "a";
+        Assert.Equal(Green, GetColor());
+        var clone = document.CreateElement("p");
+        clone.Id = "a";
+        Find(document, "#container").Before(clone);
+        Assert.Equal("rgb(0, 0, 0)", GetColor());
+        clone.Remove();
+        Assert.Equal(Green, GetColor());
+
+        // It is moved with its descendants, in one update
+        Find(document, "#other").Append(target);
+        Assert.Equal(selector is "#a" or "#b" ? Green : "rgb(0, 0, 0)", GetColor());
+        Find(document, "#container").Prepend(target);
+        Assert.Equal(Green, GetColor());
+        target.Remove();
+        if (element.IsConnected)
+        {
+            Assert.Equal("rgb(0, 0, 0)", GetColor());
+        }
+    }
+
+    [Theory]
+    [InlineData(".x:first-child .label { color: green }", true)]
+    [InlineData(".x:not(:nth-child(2)) .label { color: green }", true)]
+    [InlineData("i + .x .label { color: green }", false)]
+    [InlineData(".x:not(b + .x) .label { color: green }", true)]
+    [InlineData(".card:has(> i + .x) .label { color: green }", false)]
+    [InlineData(".card:has(> .x:first-child) .label { color: green }", true)]
+    [InlineData("i:has(+ .x) ~ .x .label { color: green }", false)]
+    [InlineData("i:has(+ .x .label) ~ .x .label { color: green }", false)]
+    public void Siblings_InsertionOrRemovalOfElements(string rule, bool isFirst)
+    {
+        var document = Parse($"<style>{rule} .none:has(+ .z) .label, .z:last-child .label {{ width: 1px }}</style><div class=card><p class=x id=x><span class=label id=label></span></p></div><div id=other><u id=u></u></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+        var (match, other) = isFirst ? (Green, "rgb(0, 0, 0)") : ("rgb(0, 0, 0)", Green);
+        Assert.Equal(match, Get(document, "#label", "color"));
+
+        // The siblings that the compound selectors cannot match
+        Find(document, "#u").Before(document.CreateElement("i"));
+        Find(document, "#u").Remove();
+        Assert.DoesNotContain("label", Restyled(document, before));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+
+        // An element is inserted before the one that the selectors match, then removed
+        var element = document.CreateElement(rule.Contains("b +", StringComparison.Ordinal) ? "b" : "i");
+        Find(document, "#x").Before(element);
+        Assert.Equal(other, Get(document, "#label", "color"));
+        element.Remove();
+        Assert.Equal(match, Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".x", "<p class=x></p>")]
+    [InlineData(".x span", "<p class=x><span></span></p>")]
+    [InlineData(":not(b)", "<p></p>")]
+    [InlineData("p ~ .x", "<p></p><p class=x></p>")]
+    public void Has_InsertionBetweenTheAnchorAndItsNextSibling(string argument, string markup)
+    {
+        // The rule does not apply to the anchor, which is checked as a sibling of the inserted element, but to its descendants
+        var document = Parse($"<style>.anchor:has(+ {argument}) u {{ color: green }}</style><div><i class=anchor><u id=label></u></i>{markup}</div>");
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        var element = document.CreateElement("b");
+        Find(document, ".anchor").After(element);
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        element.Remove();
+        Assert.Equal(Green, Get(document, "#label", "color"));
+    }
+
+    [Fact]
+    public void Has_ChangeOfAText()
+    {
+        // The rule with :has() before a descendant combinator applies to all the elements when the children of an element change
+        var document = Parse("<style>.card:has(.selected) .label { color: green }</style><div class=card id=card><p id=p>a</p><b class=label id=label></b></div><div id=other></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+        Find(document, "#p").TextContent = "b";
+        ((Text)Find(document, "#p").FirstChild!).Data = "c";
+        Assert.Empty(Restyled(document, before));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+
+        Find(document, "#p").InnerHtml = "<i class=selected></i>";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "b";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".x")]
+    [InlineData("#x")]
+    [InlineData("b.x")]
+    [InlineData("i .x")]
+    [InlineData("> p > i > .x")]
+    [InlineData("[title]")]
+    [InlineData("b")]
+    [InlineData(".x, .y")]
+    public void Has_InsertionOrRemovalOfElements(string argument)
+    {
+        const string Markup = "<i><b class=x id=x title=x></b></i>";
+        var document = Parse($"<style>.card:has({argument}) .label {{ color: green }}</style><div class=card id=card><p id=p></p><span class=label id=label></span></div><div id=other><u></u></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+
+        // The elements that the argument cannot match
+        Find(document, "#p").InnerHtml = "<i class=z><u id=z></u></i>text";
+        _ = ComputeAll(document);
+        Find(document, "#p").InnerHtml = "<u></u>";
+        Find(document, "#other").InnerHtml = "";
+        Assert.DoesNotContain("label", Restyled(document, before));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+
+        // The matched element is inserted, then removed with its parent
+        Find(document, "#p").InnerHtml = Markup;
+        AssertMatches(true);
+        Find(document, "#p").TextContent = "";
+        AssertMatches(false);
+
+        // It does not match anymore, or is removed from its parent, when the parent is removed
+        Find(document, "#p").InnerHtml = Markup;
+        AssertMatches(true);
+        var parent = Find(document, "#p i");
+        var element = Find(document, "#x");
+        element.Remove();
+        parent.Remove();
+        AssertMatches(false);
+        Find(document, "#p").InnerHtml = Markup;
+        AssertMatches(true);
+        element = Find(document, "#x");
+        element.ClassName = "";
+        element.RemoveAttribute("title");
+        element.RemoveAttribute("id");
+        Find(document, "#p i").Remove();
+        AssertMatches(false);
+
+        // It is moved, and changed once it is removed
+        Find(document, "#p").InnerHtml = Markup;
+        AssertMatches(true);
+        parent = Find(document, "#p i");
+        Find(document, "#other").Append(parent);
+        AssertMatches(false);
+        Find(document, "#p").Append(parent);
+        AssertMatches(true);
+        parent.Remove();
+        parent.TextContent = "";
+        AssertMatches(false);
+
+        void AssertMatches(bool matches) => Assert.Equal(matches ? Green : "rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".card:has(:not(p, span, i)) .label { color: green }")]
+    [InlineData(".card:has(p + b) .label { color: green }")]
+    [InlineData("p:has(+ b) ~ .label { color: green }")]
+    [InlineData(".card:has(i:first-child + b) .label { color: green }", "<i></i><b></b>")]
+    [InlineData(".card:has(> :is(b, u)) .label { color: green }")]
+    public void Has_InsertionOrRemovalOfElements_WithoutRequiredFeature(string rule, string markup = "<b></b>")
+    {
+        var document = Parse($"<style>{rule}</style><div class=card id=card><p id=p></p><span class=label id=label></span></div>");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        var p = Find(document, "#p");
+        p.InsertAdjacentHtml(markup.Contains("<i>", StringComparison.Ordinal) ? "beforebegin" : "afterend", markup);
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        var separator = document.CreateElement("i");
+        Find(document, "b").Before(separator);
+        if (rule.Contains('+', StringComparison.Ordinal))
+        {
+            Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        }
+
+        separator.Remove();
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "b").Remove();
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".card:has(p:empty) .label { color: green }")]
+    [InlineData(".card:has(p:not(:not(:empty))) .label { color: green }")]
+    [InlineData(".card:not(:has(p:not(:empty))) .label { color: green }")]
+    [InlineData(".card:has(> p:empty + p) { color: green }")]
+    public void Has_ChangeOfATextOfAnEmptyElement(string rule)
+    {
+        var document = Parse($"<style>{rule}</style><div class=card id=card><p id=p>a</p><p></p><b class=label id=label></b></div>".Replace("<p></p>", rule.Contains('+', StringComparison.Ordinal) ? "<p>b</p>" : "", StringComparison.Ordinal));
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "a";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".card:has(p:dir(rtl)) .label { color: green }")]
+    [InlineData(".card:has(p:dir(rtl)) { color: green }")]
+    public void Has_ChangeOfATextOfAnElementWithAutoDirectionality(string rule)
+    {
+        var document = Parse($"<style>{rule}</style><div class=card id=card><p id=p dir=auto><span id=s>a</span></p><b class=label id=label></b></div>");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        Find(document, "#s").TextContent = "\u05D0";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#s").TextContent = "a";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Fact]
     public void Hover()
     {
         var document = Parse("<style>.card:hover { color: green } .card:hover .label { color: green }</style><div class=card id=card><span id=label class=label></span><b id=b></b></div><div class=card id=other></div>");

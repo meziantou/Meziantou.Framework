@@ -1013,7 +1013,10 @@ internal static class PaintOrder
     /// </summary>
     private sealed class TreeOrder
     {
-        private Dictionary<LayoutBox, int>? _indexes;
+        private static int s_lastStamp;
+
+        /// <summary>The identifier of the indexes stored in the boxes (<see cref="ContainerBox.PaintTreeIndex"/>), or 0 when they are not computed.</summary>
+        private int _stamp;
 
         /// <summary>The layers painted in another stacking context than the one of their containing block chain (see <see cref="ComputeAdoptions"/>), by stacking context.</summary>
         public Dictionary<BoxFragment, List<BoxFragment>>? Adopted { get; set; }
@@ -1026,38 +1029,26 @@ internal static class PaintOrder
 
         public int Get(ContainerBox box)
         {
-            if (_indexes is null)
+            // (the indexes are stored in the boxes: a dictionary of the boxes was most of the allocations of a painting order)
+            if (_stamp == 0)
             {
-                _indexes = new(ReferenceEqualityComparer.Instance);
-                LayoutBox root = box;
+                _stamp = Interlocked.Increment(ref s_lastStamp);
+                var root = box;
                 while (root.Parent is { } parent)
                 {
                     root = parent;
                 }
 
-                var stack = new Stack<LayoutBox>();
-                stack.Push(root);
-                while (stack.TryPop(out var current))
+                var index = 0;
+                for (var current = root; current is not null; current = ContainerBox.GetNextContainerInTreeOrder(current, root))
                 {
-                    _indexes[current] = _indexes.Count;
-                    if (current is ContainerBox container)
-                    {
-                        // The children are pushed in reverse order
-                        var children = new List<LayoutBox>();
-                        foreach (var child in container.Children)
-                        {
-                            children.Add(child);
-                        }
-
-                        for (var i = children.Count - 1; i >= 0; i--)
-                        {
-                            stack.Push(children[i]);
-                        }
-                    }
+                    current.PaintTreeIndex = (_stamp, index);
+                    index++;
                 }
             }
 
-            return _indexes.GetValueOrDefault(box, int.MaxValue);
+            var (stamp, result) = box.PaintTreeIndex;
+            return stamp == _stamp ? result : int.MaxValue;
         }
     }
 

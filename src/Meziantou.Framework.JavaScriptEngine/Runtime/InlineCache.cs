@@ -108,9 +108,9 @@ internal sealed class PropertyCacheEntry
 
     /// <summary>
     /// Gets or sets the key of an element access (GetElement, set before the entry is stored): the entry applies to this
-    /// string (the same instance: the keys of a site usually come from the same values, e.g. the constants of an enum).
+    /// string (the same instance: the keys of a site usually come from the same values, e.g. the constants of an enum) or symbol.
     /// </summary>
-    public JsString? ElementKey { get; set; }
+    public JsCell? ElementKey { get; set; }
 
     /// <summary>Gets or initializes the hash of the key of a megamorphic site (<see cref="MegamorphicCache"/>).</summary>
     public int KeyHash { get; init; }

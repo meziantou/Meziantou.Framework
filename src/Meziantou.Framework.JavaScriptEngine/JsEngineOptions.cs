@@ -41,6 +41,10 @@ public sealed class JsEngineOptions
     public int RecursionLimit { get; set; } = 10_000;
 
     /// <summary>Gets or sets the maximum duration of an entry into JavaScript (a script, a callback...), or null for no limit.</summary>
+    /// <remarks>
+    /// When an entry starts without a timeout and a .NET function sets one while the entry runs, the time is counted from
+    /// the next check of the limits instead of the start of the entry.
+    /// </remarks>
     public TimeSpan? Timeout { get; set; }
 
     /// <summary>

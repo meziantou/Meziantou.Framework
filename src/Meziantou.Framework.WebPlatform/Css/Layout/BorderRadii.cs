@@ -10,17 +10,22 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
 internal readonly record struct BorderRadii((double X, double Y) TopLeft, (double X, double Y) TopRight, (double X, double Y) BottomRight, (double X, double Y) BottomLeft)
 {
+    internal static readonly NonInheritedProperties Properties = new("border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius");
+
     /// <summary>Returns the used radii of the corners of a border box of the given size, or null when all of them are 0.</summary>
     public static BorderRadii? Get(ComputedStyle style, PhysicalSize size) => Get(style, size, squareSide: null, otherSquareSide: null);
 
     /// <summary>Returns the used radii of the corners of a border box whose corners of some sides are square (the sides where the box is broken): they do not reduce the other ones.</summary>
     private static BorderRadii? Get(ComputedStyle style, PhysicalSize size, PhysicalSide? squareSide, PhysicalSide? otherSquareSide)
     {
-        var zoom = style.Layout.EffectiveZoom;
-        var topLeft = IsSquare(PhysicalSide.Top, PhysicalSide.Left) ? default : GetRadius(style, "border-top-left-radius", size, zoom);
-        var topRight = IsSquare(PhysicalSide.Top, PhysicalSide.Right) ? default : GetRadius(style, "border-top-right-radius", size, zoom);
-        var bottomRight = IsSquare(PhysicalSide.Bottom, PhysicalSide.Right) ? default : GetRadius(style, "border-bottom-right-radius", size, zoom);
-        var bottomLeft = IsSquare(PhysicalSide.Bottom, PhysicalSide.Left) ? default : GetRadius(style, "border-bottom-left-radius", size, zoom);
+        var radii = style.Layout.Paint.CornerRadii;
+        if (ReferenceEquals(radii, CornerRadii.None))
+            return null;
+
+        var topLeft = IsSquare(PhysicalSide.Top, PhysicalSide.Left) ? default : radii.TopLeft.Resolve(size);
+        var topRight = IsSquare(PhysicalSide.Top, PhysicalSide.Right) ? default : radii.TopRight.Resolve(size);
+        var bottomRight = IsSquare(PhysicalSide.Bottom, PhysicalSide.Right) ? default : radii.BottomRight.Resolve(size);
+        var bottomLeft = IsSquare(PhysicalSide.Bottom, PhysicalSide.Left) ? default : radii.BottomLeft.Resolve(size);
         if (IsZero(topLeft) && IsZero(topRight) && IsZero(bottomRight) && IsZero(bottomLeft))
             return null;
 
@@ -237,43 +242,5 @@ internal readonly record struct BorderRadii((double X, double Y) TopLeft, (doubl
         var isBrokenAtStart = fragment.StitchedOffset > 0.01;
         var isBrokenAtEnd = fragment.StitchedOffset + blockSize < writingDirection.ToLogical(stitched.Size).Block - 0.01;
         return Get(style, fragment.Size, isBrokenAtStart ? writingDirection.BlockStart : null, isBrokenAtEnd ? writingDirection.BlockEnd : null);
-    }
-
-    /// <summary>Returns the horizontal and vertical radius of a corner from its computed value (one or two &lt;length-percentage&gt;).</summary>
-    private static (double X, double Y) GetRadius(ComputedStyle style, string property, PhysicalSize size, double zoom)
-    {
-        var value = style.GetComputedValue(property);
-        if (value is "0px" or "0" or "")
-            return default;
-
-        // The two values are separated by a space outside of the math functions
-        var separator = -1;
-        var depth = 0;
-        for (var i = 0; i < value.Length; i++)
-        {
-            switch (value[i])
-            {
-                case '(':
-                    depth++;
-                    break;
-
-                case ')':
-                    depth--;
-                    break;
-
-                case ' ' when depth == 0:
-                    separator = i;
-                    break;
-            }
-
-            if (separator >= 0)
-                break;
-        }
-
-        var horizontal = separator < 0 ? value : value[..separator];
-        var vertical = separator < 0 ? value : value[(separator + 1)..];
-        var x = LengthPercentage.TryParse(horizontal, zoom, nonNegative: true, out var h) ? Math.Max(0, h.Resolve(size.Width)) : 0;
-        var y = LengthPercentage.TryParse(vertical, zoom, nonNegative: true, out var v) ? Math.Max(0, v.Resolve(size.Height)) : 0;
-        return (x, y);
     }
 }

@@ -15,6 +15,7 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// cache only throws a <see cref="CodeCacheFormatException"/>. The operands of the instructions, computed again from the
 /// binary, match the code.</item>
 /// <item>The readers of the source generator agree with the engine (<see cref="WasmSourceGeneratorFuzzTargets"/>).</item>
+/// <item>The vector instructions: the functions of a generated module (<see cref="WasmVectorFuzzTargets"/>).</item>
 /// <item>The components: their decoding, instantiation and canonical ABI (<see cref="WasmComponentFuzzTargets"/>).</item>
 /// </list>
 /// </summary>
@@ -285,9 +286,15 @@ public static class WasmEngineFuzzTargets
     {
         // A failure of the compiler to .NET code is a failure of the target, instead of interpreting the function
         JitOps.ThrowOnInvalidProgram = true;
-        var bytes = data.ToArray();
+        CompareWithInterpreter(data.ToArray());
+    }
+
+    /// <summary>Runs a module with the interpreter, with the compiled code, and with the calls that continue in compiled code (OSR) and with the interruptions of the loops, and checks that the outcomes agree.</summary>
+    internal static void CompareWithInterpreter(byte[] bytes)
+    {
         CompareWithInterpreter(bytes, CompiledRuntime);
         CompareWithInterpreter(bytes, OsrRuntime);
+        CompareWithInterpreter(bytes, InterruptedRuntime);
     }
 
     /// <summary>Runs a module with the interpreter and with another runtime, and checks that the outcomes agree.</summary>
@@ -355,6 +362,9 @@ public static class WasmEngineFuzzTargets
 
     // The calls continue in .NET code from the first iteration of their loops (OSR)
     private static readonly WasmRuntime OsrRuntime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024, CompilationThreshold = int.MaxValue, OsrThreshold = 1 });
+
+    // The compiled loops leave their method at each iteration, and continue in the OSR method
+    private static readonly WasmRuntime InterruptedRuntime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024, CompilationThreshold = 0, InterruptsAllLoops = true });
 
     private static List<WasmExtern>? CreateImports(WasmStore store, WasmModule module)
     {
@@ -755,6 +765,79 @@ public static class WasmEngineFuzzTargets
             (module
               (type $a (array (mut i16)))
               (func (export "new") (result (ref $a)) (array.new $a (i32.const 7) (i32.const 3))))
+            """),
+        ("tail-calls", """
+            (module
+              (type $step (func (param i32 i64) (result i64)))
+              (table $table 1 funcref)
+              (elem (table $table) (i32.const 0) func $even)
+              (elem declare func $even)
+              (func $even (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (local.get 1))))
+                (return_call $odd (i32.sub (local.get 0) (i32.const 1)) (i64.add (local.get 1) (i64.const 3))))
+              (func $odd (type $step)
+                (if (i32.eqz (local.get 0)) (then (return (i64.const 0))))
+                (return_call_indirect $table (type $step) (i32.sub (local.get 0) (i32.const 1)) (local.get 1) (i32.const 0)))
+              (func (export "ref") (param i32) (result i64)
+                (return_call_ref $step (i32.and (local.get 0) (i32.const 15)) (i64.const 2) (ref.func $even)))
+              (func $swap (export "swap") (param $n i32) (param $a v128) (param $b f64) (result v128 f64) (local $c f64)
+                (if (i32.eqz (local.tee $n (i32.and (local.get $n) (i32.const 15)))) (then (return (local.get $a) (f64.add (local.get $b) (local.get $c)))))
+                (local.set $c (f64.const 1))
+                (return_call $swap (i32.sub (local.get $n) (i32.const 1)) (f64x2.splat (local.get $b)) (f64x2.extract_lane 1 (local.get $a)))))
+            """),
+        ("gc-objects", """
+            (module
+              (type $base (sub (struct (field (mut i32)))))
+              (type $derived (sub $base (struct (field (mut i32)) (field (mut i8)) (field (mut i16)) (field (mut f64)) (field (mut (ref null $base))))))
+              (type $vector (struct (field (mut v128))))
+              (type $bytes (array (mut i8)))
+              (type $shorts (array (mut i16)))
+              (type $singles (array (mut f32)))
+              (type $longs (array (mut i64)))
+              (type $refs (array (mut anyref)))
+              (type $vectors (array (mut v128)))
+              (table $t 2 anyref)
+              (global $v (export "v") (mut v128) (v128.const i64x2 1 2))
+              (func $create (result (ref $derived))
+                (struct.new $derived (i32.const 1) (i32.const 0x1FF) (i32.const 0x18000) (f64.const 1.5) (struct.new_default $base)))
+              (func (export "struct") (result i32 i32 f64 i32) (local $s (ref null $derived))
+                (local.set $s (call $create))
+                (struct.set $derived 0 (local.get $s) (i32.const 5))
+                (i32.add (struct.get_s $derived 1 (local.get $s)) (struct.get_u $derived 2 (local.get $s)))
+                (struct.get $base 0 (local.get $s))
+                (struct.get $derived 3 (local.get $s))
+                (struct.get $base 0 (struct.get $derived 4 (local.get $s))))
+              (func (export "vector") (result v128) (local $a (ref null $vectors))
+                (local.set $a (array.new $vectors (global.get $v) (i32.const 2)))
+                (array.set $vectors (local.get $a) (i32.const 1) (struct.get $vector 0 (struct.new $vector (global.get $v))))
+                (array.get $vectors (local.get $a) (i32.const 1)))
+              (func (export "arrays") (param $n i32) (result i32 f32 i64) (local $b (ref null $bytes)) (local $s (ref null $shorts))
+                (local.set $b (array.new_fixed $bytes 3 (i32.const 1) (i32.const 0x180) (i32.const 3)))
+                (local.set $s (array.new_default $shorts (i32.const 2)))
+                (array.set $shorts (local.get $s) (local.get $n) (i32.const -2))
+                (array.copy $bytes $bytes (local.get $b) (i32.const 0) (local.get $b) (i32.const 1) (i32.const 2))
+                (i32.add (array.get_s $bytes (local.get $b) (local.get $n)) (array.get_u $shorts (local.get $s) (local.get $n)))
+                (array.get $singles (array.new $singles (f32.const 2.5) (i32.const 1)) (local.get $n))
+                (array.get $longs (array.new_default $longs (i32.const 1)) (local.get $n)))
+              (func $value (param $n i32) (result anyref) (local $a (ref null $refs))
+                (local.set $a (array.new $refs (ref.null any) (i32.const 4)))
+                (array.set $refs (local.get $a) (i32.const 1) (call $create))
+                (array.set $refs (local.get $a) (i32.const 2) (ref.i31 (i32.const -1)))
+                (array.set $refs (local.get $a) (i32.const 3) (local.get $a))
+                (table.set $t (i32.const 0) (array.get $refs (local.get $a) (local.get $n)))
+                (table.get $t (i32.const 0)))
+              (func (export "test") (param $n i32) (result i32 i32 i32 i32)
+                (ref.test (ref $base) (call $value (i32.const 1)))
+                (ref.test (ref null $bytes) (call $value (i32.const 3)))
+                (i31.get_u (ref.cast (ref i31) (call $value (i32.const 2))))
+                (ref.eq (ref.cast (ref null eq) (call $value (local.get $n))) (ref.i31 (i32.const -1))))
+              (func (export "cast") (param $n i32) (result i32)
+                (array.len (ref.cast (ref array) (call $value (local.get $n)))))
+              (func (export "branch") (result i32)
+                (block $ok (result (ref $derived))
+                  (drop (br_on_cast $ok anyref (ref $derived) (call $value (i32.const 1))))
+                  (return (i32.const -1)))
+                (struct.get $derived 0)))
             """),
         ("trap", """
             (module

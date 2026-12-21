@@ -262,8 +262,13 @@ internal static class IteratorOperations
     public static JsObject CreateIteratorResultObject(JsRealm realm, JsValue value, bool done)
     {
         var result = new JsObject(realm.Intrinsics.ObjectPrototype);
-        result.SetOwnSlot(ValueKey, value, PropertyFlags.Default);
-        result.SetOwnSlot(DoneKey, done, PropertyFlags.Default);
+        result.InitializeProperties(realm.Engine.IteratorResultShape, [value, done]);
         return result;
+    }
+
+    internal static Shape CreateIteratorResultShape(ShapeRoots roots)
+    {
+        return roots.GetRoot(ShapeKind.Ordinary).AddProperty(ValueKey, PropertyFlags.Default)?.AddProperty(DoneKey, PropertyFlags.Default)
+            ?? throw new InvalidOperationException("The shape of an iterator result object cannot be created");
     }
 }

@@ -175,6 +175,7 @@ internal enum CompositeKind : byte
 internal sealed class DefinedType
 {
     private WasmFunctionType? _publicFunctionType;
+    private NumberKinds? _numberKinds;
 
     public DefinedType(int id, CompositeKind kind)
     {
@@ -233,5 +234,41 @@ internal sealed class DefinedType
     /// <summary>The public function type of a function type (keeps this type as its native type).</summary>
     public WasmFunctionType PublicFunctionType => _publicFunctionType ??= new WasmFunctionType(Array.ConvertAll(Parameters, type => type.ToPublic()), Array.ConvertAll(Results, type => type.ToPublic())) { Native = this };
 
+    /// <summary>The kinds of the values of a function type, when they are numbers (computed once: the calls between the host and the functions read them).</summary>
+    public NumberKinds NumberKinds => _numberKinds ??= new NumberKinds(this);
+
     public override string ToString() => Kind + "#" + Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>The kinds of the parameters and of the results of a function type (see <see cref="DefinedType.NumberKinds"/>).</summary>
+internal sealed class NumberKinds(DefinedType type)
+{
+    /// <summary>The kinds of the parameters, or null when one of them is a vector or a reference.</summary>
+    public WasmValueKind[]? Parameters { get; } = GetKinds(type.Parameters);
+
+    /// <summary>The kinds of the results, or null when one of them is a vector or a reference.</summary>
+    public WasmValueKind[]? Results { get; } = GetKinds(type.Results);
+
+    private static WasmValueKind[]? GetKinds(ValType[] types)
+    {
+        var kinds = new WasmValueKind[types.Length];
+        for (var i = 0; i < types.Length; i++)
+        {
+            WasmValueKind? kind = types[i].Code switch
+            {
+                ValueCode.I32 => WasmValueKind.I32,
+                ValueCode.I64 => WasmValueKind.I64,
+                ValueCode.F32 => WasmValueKind.F32,
+                ValueCode.F64 => WasmValueKind.F64,
+                _ => null,
+            };
+
+            if (kind is null)
+                return null;
+
+            kinds[i] = kind.GetValueOrDefault();
+        }
+
+        return kinds;
+    }
 }

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.WasmEngine;
 
 internal sealed class ManagedTable : WasmTable
@@ -168,39 +170,34 @@ internal sealed class GcStruct(DefinedType type, Slot[] fields) : WasmGcObject
 /// <summary>An array: the elements are stored in an array of their storage type.</summary>
 internal sealed class GcArray : WasmGcObject
 {
-    private readonly byte[]? _bytes;
-    private readonly short[]? _shorts;
-    private readonly int[]? _ints;
-    private readonly long[]? _longs;
-    private readonly object?[]? _references;
+    // An array of bytes, shorts, integers (i32 and f32), longs (i64 and f64, and two for each v128), or references
+    private readonly Array _elements;
 
     public GcArray(DefinedType type, int length)
     {
         DefinedType = type;
         Length = length;
         Code = type.Element.Type.Code;
-        switch (Code)
+        _elements = Code switch
         {
-            case ValueCode.I8:
-                _bytes = new byte[length];
-                break;
-            case ValueCode.I16:
-                _shorts = new short[length];
-                break;
-            case ValueCode.I32 or ValueCode.F32:
-                _ints = new int[length];
-                break;
-            case ValueCode.I64 or ValueCode.F64:
-                _longs = new long[length];
-                break;
-            case ValueCode.V128:
-                _longs = new long[length * 2L];
-                break;
-            default:
-                _references = new object?[length];
-                break;
-        }
+            ValueCode.I8 => new byte[length],
+            ValueCode.I16 => new short[length],
+            ValueCode.I32 or ValueCode.F32 => new int[length],
+            ValueCode.I64 or ValueCode.F64 => new long[length],
+            ValueCode.V128 => new long[length * 2L],
+            _ => new object?[length],
+        };
     }
+
+    public byte[] Bytes => (byte[])_elements;
+
+    public short[] Shorts => (short[])_elements;
+
+    public int[] Ints => (int[])_elements;
+
+    public long[] Longs => (long[])_elements;
+
+    public object?[] References => (object?[])_elements;
 
     public DefinedType DefinedType { get; }
 
@@ -210,15 +207,17 @@ internal sealed class GcArray : WasmGcObject
 
     public override bool IsArray => true;
 
+    // The constructor creates the array of the code, and both are read-only: the switches on the code do not test the type of the array
+
     /// <summary>Reads an element: a packed element is zero-extended, or sign-extended when <paramref name="signed"/>.</summary>
     public Slot Get(int index, bool signed = false) => Code switch
     {
-        ValueCode.I8 => new Slot { A = signed ? (sbyte)_bytes![index] : _bytes![index] },
-        ValueCode.I16 => new Slot { A = signed ? _shorts![index] : (ushort)_shorts![index] },
-        ValueCode.I32 or ValueCode.F32 => new Slot { A = _ints![index] },
-        ValueCode.I64 or ValueCode.F64 => new Slot { A = _longs![index] },
-        ValueCode.V128 => new Slot { A = _longs![index * 2], B = _longs[(index * 2) + 1] },
-        _ => new Slot { R = _references![index] },
+        ValueCode.I8 => new Slot { A = signed ? (sbyte)Unsafe.As<byte[]>(_elements)[index] : Unsafe.As<byte[]>(_elements)[index] },
+        ValueCode.I16 => new Slot { A = signed ? Unsafe.As<short[]>(_elements)[index] : (ushort)Unsafe.As<short[]>(_elements)[index] },
+        ValueCode.I32 or ValueCode.F32 => new Slot { A = Unsafe.As<int[]>(_elements)[index] },
+        ValueCode.I64 or ValueCode.F64 => new Slot { A = Unsafe.As<long[]>(_elements)[index] },
+        ValueCode.V128 => new Slot { A = Unsafe.As<long[]>(_elements)[index * 2], B = Unsafe.As<long[]>(_elements)[(index * 2) + 1] },
+        _ => new Slot { R = Unsafe.As<object?[]>(_elements)[index] },
     };
 
     public void Set(int index, in Slot value)
@@ -226,23 +225,23 @@ internal sealed class GcArray : WasmGcObject
         switch (Code)
         {
             case ValueCode.I8:
-                _bytes![index] = (byte)value.A;
+                Unsafe.As<byte[]>(_elements)[index] = (byte)value.A;
                 break;
             case ValueCode.I16:
-                _shorts![index] = (short)value.A;
+                Unsafe.As<short[]>(_elements)[index] = (short)value.A;
                 break;
             case ValueCode.I32 or ValueCode.F32:
-                _ints![index] = (int)value.A;
+                Unsafe.As<int[]>(_elements)[index] = (int)value.A;
                 break;
             case ValueCode.I64 or ValueCode.F64:
-                _longs![index] = value.A;
+                Unsafe.As<long[]>(_elements)[index] = value.A;
                 break;
             case ValueCode.V128:
-                _longs![index * 2] = value.A;
-                _longs[(index * 2) + 1] = value.B;
+                Unsafe.As<long[]>(_elements)[index * 2] = value.A;
+                Unsafe.As<long[]>(_elements)[(index * 2) + 1] = value.B;
                 break;
             default:
-                _references![index] = value.R;
+                Unsafe.As<object?[]>(_elements)[index] = value.R;
                 break;
         }
     }
@@ -252,19 +251,19 @@ internal sealed class GcArray : WasmGcObject
         switch (Code)
         {
             case ValueCode.I8:
-                _bytes.AsSpan(offset, count).Fill((byte)value.A);
+                Bytes.AsSpan(offset, count).Fill((byte)value.A);
                 break;
             case ValueCode.I16:
-                _shorts.AsSpan(offset, count).Fill((short)value.A);
+                Shorts.AsSpan(offset, count).Fill((short)value.A);
                 break;
             case ValueCode.I32 or ValueCode.F32:
-                _ints.AsSpan(offset, count).Fill((int)value.A);
+                Ints.AsSpan(offset, count).Fill((int)value.A);
                 break;
             case ValueCode.I64 or ValueCode.F64:
-                _longs.AsSpan(offset, count).Fill(value.A);
+                Longs.AsSpan(offset, count).Fill(value.A);
                 break;
             case ValueCode.Ref:
-                _references.AsSpan(offset, count).Fill(value.R);
+                References.AsSpan(offset, count).Fill(value.R);
                 break;
             default:
                 for (var i = 0; i < count; i++)
@@ -282,22 +281,22 @@ internal sealed class GcArray : WasmGcObject
         switch (Code)
         {
             case ValueCode.I8:
-                source._bytes.AsSpan(sourceOffset, count).CopyTo(_bytes.AsSpan(destinationOffset));
+                source.Bytes.AsSpan(sourceOffset, count).CopyTo(Bytes.AsSpan(destinationOffset));
                 break;
             case ValueCode.I16:
-                source._shorts.AsSpan(sourceOffset, count).CopyTo(_shorts.AsSpan(destinationOffset));
+                source.Shorts.AsSpan(sourceOffset, count).CopyTo(Shorts.AsSpan(destinationOffset));
                 break;
             case ValueCode.I32 or ValueCode.F32:
-                source._ints.AsSpan(sourceOffset, count).CopyTo(_ints.AsSpan(destinationOffset));
+                source.Ints.AsSpan(sourceOffset, count).CopyTo(Ints.AsSpan(destinationOffset));
                 break;
             case ValueCode.I64 or ValueCode.F64:
-                source._longs.AsSpan(sourceOffset, count).CopyTo(_longs.AsSpan(destinationOffset));
+                source.Longs.AsSpan(sourceOffset, count).CopyTo(Longs.AsSpan(destinationOffset));
                 break;
             case ValueCode.V128:
-                source._longs.AsSpan(sourceOffset * 2, count * 2).CopyTo(_longs.AsSpan(destinationOffset * 2));
+                source.Longs.AsSpan(sourceOffset * 2, count * 2).CopyTo(Longs.AsSpan(destinationOffset * 2));
                 break;
             default:
-                source._references.AsSpan(sourceOffset, count).CopyTo(_references.AsSpan(destinationOffset));
+                source.References.AsSpan(sourceOffset, count).CopyTo(References.AsSpan(destinationOffset));
                 break;
         }
     }
@@ -333,8 +332,21 @@ internal abstract class ManagedFunction : WasmFunction
     /// </summary>
     public Delegate? Typed;
 
-    /// <summary>The instance of a compiled function (the argument of <see cref="Typed"/>), or null.</summary>
+    /// <summary>
+    /// The .NET code of a compiled function (<see cref="CompiledCode.Compiled"/>), once the machine called the function, or
+    /// null: it ran without errors, so the compiled callers call it without the machine (see <see cref="Machine.JitCall"/>).
+    /// </summary>
+    public JitFunction? Entry;
+
+    /// <summary>The instance of a compiled function (the argument of <see cref="Typed"/> and of <see cref="Entry"/>), or null.</summary>
     public ManagedInstance? TypedInstance;
+
+    /// <summary>
+    /// The typed entry that the compiled functions of the modules that throw exceptions call (see
+    /// <see cref="ModuleInfo.ThrowsExceptions"/>): <see cref="Typed"/>, or the one of a function that can return with an
+    /// exception (<see cref="Machine._pendingException"/>), which the other modules call with the machine.
+    /// </summary>
+    public Delegate? TypedWithExceptions;
 
     private protected ManagedFunction(ManagedStore store, DefinedType type, object? hostState)
     {
@@ -376,33 +388,10 @@ internal sealed class HostFunction(ManagedStore store, DefinedType type, WasmHos
     public WasmHostCallerCallback? CallerCallback { get; } = callerCallback;
 
     /// <summary>The kinds of the parameters, or null when the type has a vector or a reference (see <see cref="Machine"/>, which converts the numbers without their types).</summary>
-    public WasmValueKind[]? ParameterKinds { get; } = GetNumericKinds(type.Parameters);
+    public WasmValueKind[]? ParameterKinds { get; } = type.NumberKinds.Parameters;
 
     /// <summary>The kinds of the results, or null when the type has a vector or a reference.</summary>
-    public WasmValueKind[]? ResultKinds { get; } = GetNumericKinds(type.Results);
-
-    private static WasmValueKind[]? GetNumericKinds(ValType[] types)
-    {
-        var kinds = new WasmValueKind[types.Length];
-        for (var i = 0; i < types.Length; i++)
-        {
-            WasmValueKind? kind = types[i].Code switch
-            {
-                ValueCode.I32 => WasmValueKind.I32,
-                ValueCode.I64 => WasmValueKind.I64,
-                ValueCode.F32 => WasmValueKind.F32,
-                ValueCode.F64 => WasmValueKind.F64,
-                _ => null,
-            };
-
-            if (kind is null)
-                return null;
-
-            kinds[i] = kind.GetValueOrDefault();
-        }
-
-        return kinds;
-    }
+    public WasmValueKind[]? ResultKinds { get; } = type.NumberKinds.Results;
 }
 
 internal sealed class ManagedInstance : WasmInstance

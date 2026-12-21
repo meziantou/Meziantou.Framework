@@ -19,7 +19,12 @@ internal static partial class JsInterpreter
     {
         engine.CheckCallDepth();
         engine.CallDepth++;
-        callee.Parent = caller;
+        if (!ReferenceEquals(callee.Parent, caller))
+        {
+            // A frame of the pool keeps its last parent
+            callee.Parent = caller;
+        }
+
         engine.PushFrame(callee);
         engine.SwitchRealm(callee.Realm);
         return callee;
@@ -171,6 +176,9 @@ internal static partial class JsInterpreter
             return StartGeneratorOrAsyncFunction(closure, thisArgument, arguments);
 
         engine.CheckCallDepth();
+        if (template.LeafJitCode is { } leaf && engine.IsCompilationEnabled)
+            return CallLeaf(newTarget is null ? CreateLeafCallFrame(closure, thisArgument, arguments, engine) : CreateCallFrame(closure, thisArgument, arguments, newTarget), leaf, engine);
+
         engine.CallDepth++;
         try
         {
@@ -192,7 +200,7 @@ internal static partial class JsInterpreter
         try
         {
             var previousRealm = engine.CurrentRealm;
-            engine.CurrentRealm = closure.Realm;
+            engine.SwitchRealm(closure.Realm);
             Frame frame;
             try
             {
@@ -200,7 +208,21 @@ internal static partial class JsInterpreter
             }
             finally
             {
-                engine.CurrentRealm = previousRealm;
+                engine.SwitchRealm(previousRealm);
+            }
+
+            if (closure.Template.LeafJitCode is { } leaf && engine.IsCompilationEnabled)
+            {
+                // (CallLeaf counts the call, Run does not)
+                engine.CallDepth--;
+                try
+                {
+                    return CallLeaf(frame, leaf, engine);
+                }
+                finally
+                {
+                    engine.CallDepth++;
+                }
             }
 
             return Run(frame);
@@ -371,13 +393,27 @@ internal static partial class JsInterpreter
     /// super(...args) (https://tc39.es/ecma262/#sec-super-keyword-runtime-semantics-evaluation): the result is the new this.
     /// The super constructor (GetSuperConstructor) is read before the arguments are evaluated.
     /// </summary>
-    private static JsValue SuperCall(JsValue superConstructor, JsValue newTarget, JsValue[] arguments)
+    private static JsValue SuperCall(JsValue superConstructor, JsValue newTarget, ReadOnlySpan<JsValue> arguments)
     {
         if (superConstructor.Cell is not JsObject { IsConstructor: true } constructor)
             return ThrowHelper.ThrowTypeError<JsValue>("Super constructor " + (superConstructor.IsNull ? "null" : "") + " of anonymous class is not a constructor");
 
         return constructor.Construct(arguments, newTarget.AsObject());
     }
+
+    /// <summary>Binds the this value of a derived constructor to the result of super(...).</summary>
+    private static void BindThis(Frame frame, JsValue value)
+    {
+        if (!frame.This.IsHole)
+        {
+            ThrowHelper.ThrowReferenceError("Super constructor may only be called once");
+        }
+
+        frame.This = value;
+    }
+
+    /// <summary>The prototype of the home object (super.x), or of the running function (super(...)).</summary>
+    private static JsValue GetSuperBase(JsValue value) => value.AsObject().GetPrototypeOf() is { } prototype ? new JsValue(prototype) : JsValue.Null;
 
     /// <summary>The object on which super.x is looked up (the prototype of the home object): ToObject of the base of the reference.</summary>
     private static JsObject ToSuperBaseObject(JsValue superBase)
@@ -659,7 +695,7 @@ internal static partial class JsInterpreter
         HostEnsureCanAddPrivateElement(obj);
 
         // Non-extensible Applies to Private (https://github.com/tc39/proposal-nonextensible-applies-to-private)
-        if (!obj.IsExtensible())
+        if (!obj.IsOrdinaryExtensible && !obj.IsExtensible())
         {
             ThrowHelper.ThrowTypeError($"Cannot add {name} to a non-extensible object");
         }
@@ -685,6 +721,15 @@ internal static partial class JsInterpreter
     /// <summary>PrivateGet(O, P)</summary>
     private static JsValue PrivateGet(JsValue value, PrivateName name)
     {
+        if (value.Cell is JsObject { PrivateElements: { } fields } && fields.TryGetValue(name, out var fieldValue))
+            return fieldValue;
+
+        return PrivateGetCore(value, name);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue PrivateGetCore(JsValue value, PrivateName name)
+    {
         if (value.Cell is not JsObject obj || obj.PrivateElements is not { } elements || elements.Find(name) is var index && index < 0)
             return ThrowHelper.ThrowTypeError<JsValue>($"Cannot read private member {name} from an object whose class did not declare it");
 
@@ -704,6 +749,15 @@ internal static partial class JsInterpreter
 
     /// <summary>PrivateSet(O, P, value)</summary>
     private static void PrivateSet(JsValue value, PrivateName name, JsValue newValue)
+    {
+        if (value.Cell is JsObject { PrivateElements: { } fields } && fields.TrySetField(name, newValue))
+            return;
+
+        PrivateSetCore(value, name, newValue);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PrivateSetCore(JsValue value, PrivateName name, JsValue newValue)
     {
         if (value.Cell is not JsObject obj || obj.PrivateElements is not { } elements || elements.Find(name) is var index && index < 0)
         {

@@ -28,6 +28,11 @@ public sealed class WastTests
     [MemberData(nameof(Scripts), DisableDiscoveryEnumeration = true)]
     public void RunOsr(string script) => Run(script, WastMode.Osr);
 
+    /// <summary>Runs a script with the compiled functions, whose loops leave their method at each iteration (see the interruptions): the known failures are the same.</summary>
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(Scripts), DisableDiscoveryEnumeration = true)]
+    public void RunInterrupted(string script) => Run(script, WastMode.Interrupted);
+
     private static void Run(string script, WastMode mode)
     {
         using var runner = new WastRunner(File.ReadAllText(SpecTestPaths.TestSuite / script), mode);

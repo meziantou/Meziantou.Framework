@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WasmEngine;
@@ -131,6 +132,19 @@ internal static class Numerics
 
     public static double Max(double a, double b) => double.IsNaN(a) || double.IsNaN(b) ? double.NaN + a + b : Math.Max(a, b);
 
+    // The operations on the sign keep the other bits of a NaN
+    public static float Abs(float value) => MathF.Abs(value);
+
+    public static double Abs(double value) => Math.Abs(value);
+
+    public static float Neg(float value) => -value;
+
+    public static double Neg(double value) => -value;
+
+    public static float CopySign(float value, float sign) => MathF.CopySign(value, sign);
+
+    public static double CopySign(double value, double sign) => Math.CopySign(value, sign);
+
     // The rounding of a signaling NaN gives a quiet NaN (an arithmetic NaN): .NET returns the NaN unchanged
     public static float Ceil(float value) => float.IsNaN(value) ? value + value : MathF.Ceiling(value);
 
@@ -148,49 +162,20 @@ internal static class Numerics
 
     public static double Nearest(double value) => double.IsNaN(value) ? value + value : Math.Round(value, MidpointRounding.ToEven);
 
-    public static int TruncI32(double value)
-    {
-        if (double.IsNaN(value))
-            throw Traps.InvalidConversion();
+    // The comparisons with a NaN are false
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int TruncI32(double value) => value > -2147483649.0 && value < 2147483648.0 ? (int)value : throw GetTruncationTrap(value);
 
-        if (value <= -2147483649.0 || value >= 2147483648.0)
-            throw Traps.IntegerOverflow();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint TruncU32(double value) => value > -1.0 && value < 4294967296.0 ? (uint)value : throw GetTruncationTrap(value);
 
-        return (int)value;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long TruncI64(double value) => value >= -9223372036854775808.0 && value < 9223372036854775808.0 ? (long)value : throw GetTruncationTrap(value);
 
-    public static uint TruncU32(double value)
-    {
-        if (double.IsNaN(value))
-            throw Traps.InvalidConversion();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong TruncU64(double value) => value > -1.0 && value < 18446744073709551616.0 ? (ulong)value : throw GetTruncationTrap(value);
 
-        if (value <= -1.0 || value >= 4294967296.0)
-            throw Traps.IntegerOverflow();
-
-        return (uint)value;
-    }
-
-    public static long TruncI64(double value)
-    {
-        if (double.IsNaN(value))
-            throw Traps.InvalidConversion();
-
-        if (value < -9223372036854775808.0 || value >= 9223372036854775808.0)
-            throw Traps.IntegerOverflow();
-
-        return (long)value;
-    }
-
-    public static ulong TruncU64(double value)
-    {
-        if (double.IsNaN(value))
-            throw Traps.InvalidConversion();
-
-        if (value <= -1.0 || value >= 18446744073709551616.0)
-            throw Traps.IntegerOverflow();
-
-        return (ulong)value;
-    }
+    private static WasmTrapException GetTruncationTrap(double value) => double.IsNaN(value) ? Traps.InvalidConversion() : Traps.IntegerOverflow();
 
     public static int TruncSatI32(double value)
     {
@@ -297,15 +282,13 @@ internal static class Numerics
     /// f32.demote_f64: a NaN stays a quiet NaN (the low bits of its payload are lost). The optimizations of the JIT of .NET
     /// remove the conversions of <c>(float)(double)x</c>, which keeps a signaling NaN: the NaNs are converted with their bits.
     /// </summary>
-    public static float Demote(double value)
-    {
-        if (double.IsNaN(value))
-        {
-            var bits = BitConverter.DoubleToInt64Bits(value);
-            return BitConverter.Int32BitsToSingle((int)((bits >>> 32) & 0x8000_0000) | 0x7FC0_0000 | (int)((bits >>> 29) & 0x003F_FFFF));
-        }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float Demote(double value) => double.IsNaN(value) ? DemoteNaN(value) : (float)value;
 
-        return (float)value;
+    private static float DemoteNaN(double value)
+    {
+        var bits = BitConverter.DoubleToInt64Bits(value);
+        return BitConverter.Int32BitsToSingle((int)((bits >>> 32) & 0x8000_0000) | 0x7FC0_0000 | (int)((bits >>> 29) & 0x003F_FFFF));
     }
 
     public static double Promote(float value) => value;

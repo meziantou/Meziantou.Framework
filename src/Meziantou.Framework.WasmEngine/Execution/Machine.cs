@@ -64,6 +64,8 @@ internal sealed unsafe partial class Machine
         _compilationThreshold = _runtime.Options.CompilationThreshold;
         _osrThreshold = _compilationThreshold < 0 ? int.MaxValue : _runtime.Options.OsrThreshold ?? Math.Max(_compilationThreshold, 1) * OsrIterationsPerCall;
 
+        _interruptRequested = _runtime.Options.InterruptsAllLoops;
+
         // Only the stores that can interrupt their code are asked to call their action
         if (store.Options.CheckInterrupt is not null)
         {
@@ -97,20 +99,57 @@ internal sealed unsafe partial class Machine
         var fp = _top;
         var size = Math.Max(type.Parameters.Length, type.Results.Length);
         EnsureCapacity(fp + size);
-        for (var i = 0; i < arguments.Length; i++)
+        var kinds = type.NumberKinds;
+        if (kinds.Parameters is { } parameterKinds)
         {
-            _stack[fp + i] = _store.ToSlot(arguments[i], type.Parameters[i]);
+            var slots = _stack.AsSpan(fp, parameterKinds.Length);
+            for (var i = 0; i < slots.Length; i++)
+            {
+                // A number of the expected kind is the bits of the slot (the conversion reports the other values)
+                ref readonly var argument = ref arguments[i];
+                if (argument.Kind != parameterKinds[i])
+                {
+                    _store.ToSlot(argument, type.Parameters[i]);
+                }
+
+                SetNumber(ref slots[i], argument.Bits);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                _stack[fp + i] = _store.ToSlot(arguments[i], type.Parameters[i]);
+            }
         }
 
+        // The slots of the running calls that this call interrupts are still used after it: the machine does not give them to
+        // the action of the store (see CheckInterruptSlow)
         var savedTop = _top;
+        var savedHighWater = _highWater;
         _top = fp + type.Parameters.Length;
+        _highWater = fp + size;
         _invocations++;
         try
         {
             Call(function, fp, caller);
-            for (var i = 0; i < results.Length; i++)
+            ThrowPendingException();
+            if (kinds.Results is { } resultKinds)
             {
-                results[i] = _stack[fp + i].ToValue(type.Results[i]);
+                var slots = _stack.AsSpan(fp, resultKinds.Length);
+                for (var i = 0; i < slots.Length; i++)
+                {
+                    var kind = resultKinds[i];
+                    var bits = slots[i].A;
+                    results[i] = WasmValue.FromNumberBits(kind, kind is WasmValueKind.I32 or WasmValueKind.F32 ? (int)bits : bits);
+                }
+            }
+            else
+            {
+                for (var i = 0; i < results.Length; i++)
+                {
+                    results[i] = _stack[fp + i].ToValue(type.Results[i]);
+                }
             }
         }
         finally
@@ -119,9 +158,9 @@ internal sealed unsafe partial class Machine
             GC.KeepAlive(function);
             _invocations--;
             _top = savedTop;
-            var end = Math.Max(fp + size, Math.Min(_highWater, _stack.Length));
-            Array.Clear(_stack, fp, end - fp);
-            _highWater = fp;
+            var end = Math.Min(_highWater, _stack.Length);
+            _stack.AsSpan(fp, end - fp).Clear();
+            _highWater = Math.Max(savedHighWater, fp);
         }
     }
 
@@ -130,6 +169,79 @@ internal sealed unsafe partial class Machine
     /// <paramref name="caller"/> is the instance of the calling code, given to a host function (see <see cref="WasmCaller"/>).
     /// </summary>
     public void Call(ManagedFunction function, int fp, ManagedInstance? caller)
+    {
+        CallUntilTailCall(function, fp, caller);
+        if (_tailCallee is not null)
+        {
+            CallTailCallees(fp);
+        }
+    }
+
+    /// <summary>
+    /// The WebAssembly exception that a function did not catch: the function returns to its caller, which reads this field.
+    /// An exception of .NET costs microseconds, so it is thrown only to the host, and to the code of the modules that throw
+    /// no exceptions, which does not read the field (see <see cref="ModuleInfo.ThrowsExceptions"/>). The host functions throw
+    /// exceptions of .NET.
+    /// </summary>
+    internal ManagedException? _pendingException;
+
+    /// <summary>Returns the exception that the called function did not catch, or null, and resets it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ManagedException? TakePendingException()
+    {
+        var exception = _pendingException;
+        if (exception is not null)
+        {
+            _pendingException = null;
+        }
+
+        return exception;
+    }
+
+    /// <summary>Throws the exception that the called function did not catch as an exception of .NET.</summary>
+    /// <exception cref="WasmThrowException">The function threw an exception.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ThrowPendingException()
+    {
+        if (TakePendingException() is { } exception)
+            throw new WasmThrowException(exception);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallTailCallees(int fp)
+    {
+        while (TakeTailCall(out var caller) is { } callee)
+        {
+            CallUntilTailCall(callee, fp, caller);
+        }
+    }
+
+    /// <summary>
+    /// The function that the .NET code tail-calls (<c>return_call</c>): the code writes the arguments at its frame pointer and
+    /// this field, and returns; the machine calls the function instead of the .NET code, so that the tail calls do not use
+    /// the stack of .NET.
+    /// </summary>
+    internal ManagedFunction? _tailCallee;
+
+    /// <summary>The instance of the function that makes the tail call (the caller of a host function).</summary>
+    internal ManagedInstance? _tailCaller;
+
+    /// <summary>Returns the pending tail call, and resets it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ManagedFunction? TakeTailCall(out ManagedInstance? caller)
+    {
+        caller = null;
+        if (_tailCallee is not { } callee)
+            return null;
+
+        caller = _tailCaller;
+        _tailCallee = null;
+        _tailCaller = null;
+        return callee;
+    }
+
+    /// <summary>Calls a function as <see cref="Call"/>, but leaves the tail call of its .NET code to the caller (see <see cref="TakeTailCall"/>).</summary>
+    private void CallUntilTailCall(ManagedFunction function, int fp, ManagedInstance? caller)
     {
         if (function is CodeFunction code)
         {
@@ -157,6 +269,10 @@ internal sealed unsafe partial class Machine
     /// <summary>Counts the calls of an interpreted function: whether it must be compiled to .NET code.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool ShouldCompile(CompiledCode code) => _compilationThreshold >= 0 && !code.CompilationFailed && ++code.CallCount > _compilationThreshold;
+
+    /// <summary>Whether a called function is interpreted: it is not compiled, and this call does not compile it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsInterpreted(CodeFunction function) => function.Code.Compiled is null && !(ShouldCompile(function.Code) && CompileForCall(function));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void TryCompile(CodeFunction function)
@@ -211,18 +327,21 @@ internal sealed unsafe partial class Machine
         _jitDepthLimit = _maxFrames - _frameCount;
         try
         {
+        Start:
             compiled(this, function.Instance, fp, depth);
-            if (function.Code.PendingTyped is { } typed)
+            if (function.Entry is null)
             {
-                // The code ran: the JIT of .NET compiled it, so the compiled callers can call it directly
-                Volatile.Write(ref function.Code.Typed, typed);
-                function.Code.PendingTyped = null;
+                PublishEntries(function, compiled);
             }
 
-            // The compiled callers that find the function at run time read the typed entry of the function
-            if (function.Typed is null && function.Code.Typed is { } published)
+            if (_tailCallee is CodeFunction { Code.Compiled: { } nextCompiled } next)
             {
-                Volatile.Write(ref function.Typed, published);
+                // A tail call to another compiled function: it replaces the frame
+                _tailCallee = null;
+                _tailCaller = null;
+                function = next;
+                compiled = nextCompiled;
+                goto Start;
             }
         }
         catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
@@ -240,7 +359,57 @@ internal sealed unsafe partial class Machine
         }
     }
 
+    /// <summary>Publishes the entries of a function whose code ran: the JIT of .NET compiled it, so the compiled callers can call it directly.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PublishEntries(CodeFunction function, JitFunction compiled)
+    {
+        if (function.Code.PendingTyped is { } typed)
+        {
+            Volatile.Write(ref function.Code.Typed, typed);
+            function.Code.PendingTyped = null;
+            Interlocked.MemoryBarrier();
+            Volatile.Read(ref function.Code.Callee)?.Publish(typed);
+        }
+
+        // The compiled callers that find the function at run time read the entries of the function
+        if (function.TypedWithExceptions is null && function.Code.Typed is { } published)
+        {
+            Volatile.Write(ref function.TypedWithExceptions, published);
+            if (!function.Instance.Module.Info.ThrowsExceptions)
+            {
+                Volatile.Write(ref function.Typed, published);
+            }
+        }
+
+        Volatile.Write(ref function.Entry, compiled);
+    }
+
     private void CallHost(HostFunction function, int fp, ManagedInstance? caller)
+    {
+        if (function.ParameterKinds is { } numberParameters && function.ResultKinds is { } numberResults)
+        {
+            var numberCount = numberParameters.Length + numberResults.Length;
+            if (numberCount <= SmallHostNumbers.Length)
+            {
+                // The buffer is in this frame: a call less for the most frequent functions
+                var buffer = default(SmallHostNumbers);
+                CallHostWithNumbers(function, numberParameters, numberResults, fp, caller, buffer);
+                return;
+            }
+
+            if (numberCount <= HostNumbers.Length)
+            {
+                CallHostWithNumbers(function, numberParameters, numberResults, fp, caller);
+                return;
+            }
+        }
+
+        CallHostWithValues(function, fp, caller);
+    }
+
+    /// <summary>Calls a host function whose values are in a buffer of the machine: the functions that have references or vectors, or many values.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallHostWithValues(HostFunction function, int fp, ManagedInstance? caller)
     {
         var type = function.DefinedType;
         var parameters = type.Parameters;
@@ -309,7 +478,86 @@ internal sealed unsafe partial class Machine
         }
     }
 
-    /// <summary>Calls a function that is not interpreted by the running loop, and returns the WebAssembly exception it throws, or null.</summary>
+    /// <summary>The arguments and the results of a host function whose values are numbers, on the stack of .NET (see <see cref="CallHostWithNumbers(HostFunction, WasmValueKind[], WasmValueKind[], int, ManagedInstance?, Span{WasmValue})"/>).</summary>
+    [InlineArray(Length)]
+    private struct HostNumbers
+    {
+        public const int Length = 8;
+
+        private WasmValue _element;
+    }
+
+    /// <summary>The buffer of the host functions that have few numbers: a smaller frame to clear (a large one is cleared with <c>dc zva</c> on ARM64, which costs more than the call).</summary>
+    [InlineArray(Length)]
+    private struct SmallHostNumbers
+    {
+        public const int Length = 4;
+
+        private WasmValue _element;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallHostWithNumbers(HostFunction function, WasmValueKind[] parameterKinds, WasmValueKind[] resultKinds, int fp, ManagedInstance? caller)
+    {
+        var buffer = default(HostNumbers);
+        CallHostWithNumbers(function, parameterKinds, resultKinds, fp, caller, buffer);
+    }
+
+    /// <summary>
+    /// Calls a host function whose parameters and results are numbers (<paramref name="parameterKinds"/>, <paramref name="resultKinds"/>):
+    /// the values are in a buffer on the stack of .NET (<paramref name="values"/>), which is not cleared after the call and
+    /// whose writes do not mark the cards of the GC, unlike the buffer of the machine (see <see cref="CallHost"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CallHostWithNumbers(HostFunction function, WasmValueKind[] parameterKinds, WasmValueKind[] resultKinds, int fp, ManagedInstance? caller, Span<WasmValue> values)
+    {
+        var arguments = values[..parameterKinds.Length];
+        var results = values.Slice(parameterKinds.Length, resultKinds.Length);
+        var stack = _stack;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var kind = parameterKinds[i];
+            var bits = stack[fp + i].A;
+            arguments[i] = WasmValue.FromNumberBits(kind, kind is WasmValueKind.I32 or WasmValueKind.F32 ? (int)bits : bits);
+        }
+
+        for (var i = 0; i < results.Length; i++)
+        {
+            results[i] = WasmValue.FromNumberBits(resultKinds[i], 0);
+        }
+
+        var savedTop = _top;
+        _top = fp + Math.Max(arguments.Length, results.Length);
+        try
+        {
+            if (function.Callback is { } callback)
+            {
+                callback(arguments, results);
+            }
+            else
+            {
+                function.CallerCallback!(new WasmCaller(_store, caller), arguments, results);
+            }
+
+            _top = savedTop;
+            EnsureCapacity(fp + results.Length);
+            stack = _stack;
+            for (var i = 0; i < results.Length; i++)
+            {
+                // A number of the expected kind is the bits of the slot (the conversion reports the other values)
+                ref readonly var result = ref results[i];
+                stack[fp + i] = result.Kind == resultKinds[i] ? new Slot { A = result.Bits } : _store.ToSlot(result, function.DefinedType.Results[i]);
+            }
+        }
+        finally
+        {
+            _top = savedTop;
+        }
+    }
+
+    /// <summary>
+    /// Calls a function that is not interpreted by the running loop, and returns the WebAssembly exception it throws, or null.
+    /// </summary>
     private ManagedException? CallExternal(ManagedFunction function, int fp, int top, ManagedInstance caller)
     {
         var savedTop = _top;
@@ -317,7 +565,7 @@ internal sealed unsafe partial class Machine
         try
         {
             Call(function, fp, caller);
-            return null;
+            return TakePendingException();
         }
         catch (WasmThrowException ex) when (ex.Exception is ManagedException exception)
         {
@@ -325,6 +573,43 @@ internal sealed unsafe partial class Machine
         }
         finally
         {
+            _top = savedTop;
+        }
+    }
+
+    /// <summary>
+    /// Calls a function as <see cref="CallExternal"/> for a tail call of the running loop, and the functions that it
+    /// tail-calls, until a function that the loop interprets, which it leaves in <see cref="_tailCallee"/>: the loop does not
+    /// call itself, so the tail calls between the interpreted and the compiled functions do not use the stack of .NET.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ManagedException? CallExternalTail(ManagedFunction function, int fp, ManagedInstance caller)
+    {
+        var savedTop = _top;
+        try
+        {
+            while (true)
+            {
+                _top = fp + function.DefinedType.Parameters.Length;
+                CallUntilTailCall(function, fp, caller);
+                if (_pendingException is not null)
+                    return TakePendingException();
+
+                if (_tailCallee is not { } callee || (callee is CodeFunction code && IsInterpreted(code)))
+                    return null;
+
+                function = callee;
+                caller = _tailCaller!;
+                _tailCallee = null;
+            }
+        }
+        catch (WasmThrowException ex) when (ex.Exception is ManagedException exception)
+        {
+            return exception;
+        }
+        finally
+        {
+            _tailCaller = null;
             _top = savedTop;
         }
     }
@@ -411,10 +696,13 @@ internal sealed unsafe partial class Machine
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void CheckInterruptSlow()
     {
-        Volatile.Write(ref _interruptRequested, value: false);
+        Volatile.Write(ref _interruptRequested, _runtime.Options.InterruptsAllLoops);
         if (_store.Options.CheckInterrupt is not { } checkInterrupt)
             return;
 
+        // The action can call functions of the store: their frames are after all the slots that the interrupted code uses
+        var savedTop = _top;
+        _top = Math.Max(_top, _highWater);
         try
         {
             checkInterrupt();
@@ -423,6 +711,10 @@ internal sealed unsafe partial class Machine
         {
             _runtime.Telemetry.RecordInterruption();
             throw;
+        }
+        finally
+        {
+            _top = savedTop;
         }
     }
 

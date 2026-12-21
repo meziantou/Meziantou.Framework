@@ -55,7 +55,7 @@ internal sealed partial class Painter
 
         // https://drafts.csswg.org/css-text-decor-3/#text-shadow-property: the shadows of the glyphs and of the decorations, the
         // first one on top
-        if (GetShadows(style, "text-shadow") is { } shadows)
+        if (style.Layout.Paint.TextShadows is { } shadows)
         {
             for (var i = shadows.Count - 1; i >= 0; i--)
             {

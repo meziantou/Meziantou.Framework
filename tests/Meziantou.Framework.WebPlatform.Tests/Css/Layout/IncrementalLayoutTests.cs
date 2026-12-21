@@ -100,6 +100,23 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GeneratedContent_FollowsTheChangesOfTheSiblingsAndOfTheStates()
+    {
+        // (a candidate rule that declares content and does not match yet does not compute the style of the pseudo-element: a
+        // change of a sibling or of the state of the element must still build its boxes again. The elements have no ::marker,
+        // whose style is computed for every list item)
+        var document = Parse("<style>.first + div::after { content: '+' } div:hover::before { content: '>' }</style><div id=a>a</div><div id=b>b</div>");
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Add("first"), patched: null);
+        Assert.NotNull(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "after"));
+        AssertIncremental(document, () => document.DesignatedElement = Find(document, "#b"), patched: null);
+        Assert.NotNull(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "before"));
+        AssertIncremental(document, () => document.DesignatedElement = null, patched: null);
+        Assert.Null(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "before"));
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Remove("first"), patched: null);
+        Assert.Null(document.GetLayoutEngine().BoxTree!.GetPseudoElementBox(Find(document, "#b"), "after"));
+    }
+
+    [Fact]
     public void InsertedAndRemovedChildren_PatchTheBoxesOfTheParent()
     {
         var document = Parse("<div id=a>a<span>b</span></div><table><tbody id=body><tr><td>1</td></tr></tbody></table><p id=p>c</p>");
@@ -220,10 +237,68 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
-    public void Quotes_BuildTheTreeAgain()
+    public void SizeContainer_WhoseFirstContentsAreGeneratedByItsNewSize_HasLineBoxes()
+    {
+        var document = Parse("<style>.f { display: flex } .z { container-type: inline-size } @container (width > 10px) { .z::before { content: 'x' } }</style><div id=f class=f><div id=z class=z></div></div><p>a</p>");
+        AssertIncremental(document, () => document.Body!.Prepend(Find(document, "#z")), patched: null);
+        Assert.Contains("text \"x\"", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
+        AssertIncremental(document, () => Find(document, "#f").Append(Find(document, "#z")), patched: null);
+        Assert.DoesNotContain("text \"x\"", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Quotes_AreKeptByTheChangesOfTheOtherElements()
+    {
+        var document = Parse("<style>.on { color: green } .open::before { content: open-quote } .container { container-type: inline-size }</style><div id=a><q>a <q id=inner>b</q></q></div><p id=p>c <i id=i>d</i></p><div id=c><div id=s>e</div></div><div><q>f</q></div>");
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#i").TextContent = "g");
+        AssertIncremental(document, () => Find(document, "#i").Remove());
+
+        // A size container needs the depth of the quotes before it, when its contents are built again by the layout
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("container"), patched: false);
+        AssertIncremental(document, () => Find(document, "#s").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("on"), patched: false);
+    }
+
+    [Fact]
+    public void Quotes_ChangedByAnElement_BuildTheTreeAgain()
+    {
+        var document = Parse("<style>.on { color: green } .open::before { content: open-quote } .none::before { content: no-open-quote } .contents::before { display: contents }</style><div id=d><q id=q>a</q><b id=b class=open>b</b></div><p id=p>c</p><p id=last><q>d</q></p><div style='display: none'><p id=hidden></p></div>");
+        AssertIncremental(document, () => Find(document, "#q").ClassList.Add("on"), patched: false);
+
+        // An element starts to use quotes, uses them without generating a text or a box, then does not use them anymore
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("open"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Replace("open", "none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("contents"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Remove("none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+
+        // The elements with quotes are moved, hidden and removed
+        AssertIncremental(document, () => Find(document, "#d").InsertBefore(Find(document, "#b"), Find(document, "#q")), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").SetAttribute("style", "display: none"), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").RemoveAttribute("style"), patched: false);
+
+        // (the changes of a subtree that is not rendered are ignored, not the quotes that were rendered before the move)
+        AssertIncremental(document, () => Find(document, "#hidden").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").Append(Find(document, "#b")), patched: false);
+        AssertIncremental(document, () => Find(document, "#b").Remove(), patched: false);
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Remove("on"));
+    }
+
+    [Fact]
+    public void Quotes_FollowTheLanguageOfTheDocument()
     {
         var document = Parse("<style>.on { color: green }</style><q>a</q><p id=p>b</p>");
-        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"), patched: false);
+        var meta = document.CreateElement("meta");
+        meta.SetAttribute("http-equiv", "content-language");
+        meta.SetAttribute("content", "fr");
+        AssertIncremental(document, () =>
+        {
+            document.Head!.Append(meta);
+            Find(document, "#p").ClassList.Add("on");
+        }, patched: false);
+        Assert.Contains("\u00AB", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -353,6 +428,200 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertLayoutReusedInPass(document, "#c", () => Find(document, "#s").ClassList.Add("big"));
         AssertLayoutReusedInPass(document, "#s", () => Find(document, "#p").ClassList.Remove("big"));
         AssertLayoutReusedInPass(document, "#a", () => Find(document, "#c").ClassList.Add("w"));
+    }
+
+    [Theory]
+    [InlineData("#before", 6)]
+    [InlineData("#in", 8)]
+    [InlineData("#float", 6)]
+    [InlineData("#last", 6)]
+    public void Layout_BoxesNextToFloats_AreNotLaidOutAgain(string changed, int expectedHits)
+    {
+        // A box is laid out again at the same position after the same floats: its layout is used again, with the floats it placed
+        // (except the box with overflow: hidden, laid out in the width of its container, then in the space next to the floats)
+        var document = Parse("""
+            <style>.l { float: left; width: 60px; height: 70px } .r { float: right; width: 50px; height: 200px } .on { color: red } .tall { height: 90px } .clear { clear: both } .wide { width: 80px }</style>
+            <p id=before>text</p><div id=float class=l>a</div><p>text next to the float</p><div><p id=in>text</p><div class=r>b</div><p>text</p></div><p>text between the floats</p>
+            <div id=clear>text</div><div style="overflow: hidden">text</div><section><p id=last>text</p></section>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        AssertIncremental(document, () => Find(document, changed).ClassList.Add("on"), checkPatchedTree: () => Assert.Equal(expectedHits, engine.LayoutCacheHitCount));
+        AssertIncremental(document, () => Find(document, "#before").ClassList.Add("tall"));
+        AssertIncremental(document, () => Find(document, "#float").ClassList.Add("wide"));
+        AssertIncremental(document, () => Find(document, "#clear").ClassList.Add("clear"));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("tall"));
+        AssertIncremental(document, () => Find(document, "#float").Remove());
+        AssertIncremental(document, () => Find(document, "#before").ClassList.Remove("tall"));
+    }
+
+    [Theory]
+    [InlineData("shape-outside: circle(50%)")]
+    [InlineData("margin-top: -20px")]
+    [InlineData("height: 0")]
+    public void Layout_FloatChangedNextToText_LaysOutTheTextAgain(string style)
+    {
+        var document = Parse("<style>.l { float: left; width: 60px; height: 70px } .on { color: red }</style><div id=a><p id=p>text</p><div id=float class=l>a</div></div><p>text next to the float</p><p id=last>text</p>");
+        AssertIncremental(document, () => Find(document, "#float").SetAttribute("style", style));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#float").RemoveAttribute("style"));
+    }
+
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr")]
+    [InlineData("display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 2fr; height: 400px")]
+    [InlineData("display: flex")]
+    [InlineData("display: flex; flex-wrap: wrap; height: 400px")]
+    [InlineData("display: flex; flex-wrap: wrap; align-content: start")]
+    public void Layout_StretchedItems_AreNotLaidOutAgain(string container)
+    {
+        // The items are laid out with an indefinite block size to measure them, then stretched: only the ones that changed and the
+        // ones whose stretched size changed are laid out again by the next pass
+        var document = Parse($$"""
+            <style>#f { {{container}} } #f > div { width: 200px } #f > div > div { display: flex; gap: 5px } #tall { height: 90px } .taller { height: 120px !important } .colored { color: red }</style>
+            <div id=f><div><div id=x>text <span>a</span></div></div><div id=tall></div><div id=c><div id=a>text <span>a</span></div></div><div id=d><p id=b>text</p><p>text</p></div></div>
+            """);
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#x").ClassList.Add("colored"));
+        AssertLayoutReusedInPass(document, "#d", () => Find(document, "#x").ClassList.Remove("colored"));
+        AssertLayoutReusedInPass(document, "#c", () => Find(document, "#b").ClassList.Add("colored"));
+        AssertIncremental(document, () => Find(document, "#tall").ClassList.Add("taller"));
+        AssertIncremental(document, () => Find(document, "#b").ClassList.Add("taller"));
+        AssertIncremental(document, () => Find(document, "#tall").ClassList.Remove("taller"));
+        AssertIncremental(document, () => Find(document, "#b").ClassList.Remove("taller"));
+    }
+
+    [Theory]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "")]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "display: flex")]
+    [InlineData("display: grid; grid-template-columns: 100px 80px", "display: grid")]
+    [InlineData("display: grid; grid-template-columns: auto auto; justify-content: start", "")]
+    [InlineData("display: flex", "")]
+    [InlineData("display: flex", "display: grid")]
+    [InlineData("display: flex; flex-direction: column", "")]
+    [InlineData("display: flex; flex-direction: column", "display: flex; flex-direction: column")]
+    [InlineData("display: block", "float: left")]
+    [InlineData("display: table", "display: table-cell")]
+    public void Layout_OrthogonalFlow_UsesTheViewportWithItsScrollbars(string container, string item)
+    {
+        // The horizontal scrollbar appears after the first layout of the viewport, which is laid out again in the same pass: the
+        // sizes of the vertical flows depend on the new height of the initial containing block, which is not in the constraint
+        // space of the item that contains them. The layout is the one of a viewport that always has the scrollbar
+        Assert.Equal(GetSizes("scroll", "height: 50%", "side text"), GetSizes("auto", "height: 50%", "side text"));
+        var text = string.Join(' ', Enumerable.Repeat("text", 60));
+        Assert.Equal(GetSizes("scroll", "", text), GetSizes("auto", "", text));
+
+        // (the contents are not taller than the viewport, unless the text does not wrap: a vertical scrollbar changes the constraint spaces)
+        string GetSizes(string overflow, string style, string text)
+        {
+            var document = Parse($$"""
+                <style>html { overflow-x: {{overflow}} } html, body { margin: 0 } #g { {{container}} } #a { {{item}} } p { margin: 0; writing-mode: vertical-rl; {{style}} } #w { position: absolute; top: 0; width: 5000px; height: 10px }</style>
+                <div id=g><div id=a><p id=v>{{text}}</p></div></div><div id=w></div>
+                """);
+            Assert.Equal(585, document.DocumentElement!.ClientHeight);
+            return string.Join('\n', new[] { "#g", "#a", "#v" }.Select(selector => (selector, rect: Find(document, selector).GetBoundingClientRect())).Select(item => $"{item.selector}: {item.rect.Width} x {item.rect.Height}"));
+        }
+    }
+
+    [Fact]
+    public void Layout_NestedGrid_IsReusedWithItsTracks()
+    {
+        var document = Parse("""
+            <style>#g, #n { display: grid; gap: 4px } #g { grid-template-columns: 200px 1fr } #n { grid-template-columns: [a] 1fr [b] 2fr; position: relative }
+            .abs { position: absolute; grid-column: 2; inset: 0 } .big { font-size: 30px } .narrow { width: 100px }</style>
+            <div id=g><div id=w><div id=n><p id=a>a</p><p>b</p><i class=abs id=abs></i></div></div><div><p id=p>p</p></div></div><div id=last>last</div>
+            """);
+        var window = document.DefaultView!;
+        var tracks = window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns");
+        Assert.Equal("[a] 65.333336px [b] 130.66667px", tracks);
+        AssertLayoutReusedInPass(document, "#g", () => Find(document, "#last").ClassList.Add("big"));
+        Assert.Equal(tracks, window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+        AssertLayoutReusedInPass(document, "#n", () => Find(document, "#p").ClassList.Add("big"));
+        Assert.Equal(tracks, window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+        AssertLayoutReusedInPass(document, "#p", () => Find(document, "#w").ClassList.Add("narrow"));
+        Assert.Equal("[a] 32px [b] 64px", window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+    }
+
+    [Fact]
+    public void Layout_Subgrid_FollowsTheTracksOfItsParent()
+    {
+        var document = Parse("""
+            <style>#g { display: grid; grid-template-columns: auto auto; width: 300px } #s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid } .big { font-size: 30px }</style>
+            <div id=g><p id=a>a</p><p>b</p><div id=s><p id=c>c</p><p>d</p></div></div><p id=last>last</p>
+            """);
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Add("big"));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("big"));
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("big"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("height: 50%")]
+    [InlineData("min-height: 80%")]
+    [InlineData("max-height: 10%")]
+    [InlineData("height: calc(100% - 5px)")]
+    [InlineData("height: stretch")]
+    [InlineData("height: 30px")]
+    [InlineData("height: min-content")]
+    [InlineData("min-height: 40px")]
+    [InlineData("max-height: 5px")]
+    [InlineData("position: relative; top: 25%")]
+    [InlineData("writing-mode: vertical-rl")]
+    [InlineData("writing-mode: vertical-rl; width: 50%")]
+    [InlineData("aspect-ratio: 2")]
+    [InlineData("overflow: auto")]
+    [InlineData("overflow: auto; max-height: 50%")]
+    [InlineData("contain: size")]
+    [InlineData("container-type: inline-size")]
+    [InlineData("line-clamp: 1")]
+    [InlineData("align-content: end")]
+    [InlineData("display: flex")]
+    [InlineData("display: flex; flex-flow: column; justify-content: end")]
+    [InlineData("display: grid; grid-template-rows: 1fr 50%")]
+    [InlineData("display: table")]
+    [InlineData("display: inline-block; height: 50%")]
+    [InlineData("columns: 2")]
+    [InlineData("float: left; height: 50%")]
+    public void Layout_ContentsOfStretchedItems_IsTheLayoutWithoutTheCache(string style)
+    {
+        // The items of the grid and flex containers are laid out in several constraint spaces, whose block sizes are indefinite,
+        // then definite: only the boxes whose layout does not use it are not laid out again. The layout of the pass is compared
+        // with the one that does not use the cache
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            foreach (var doctype in new[] { "<!DOCTYPE html>", "" })
+            {
+                foreach (var container in new[] { "display: grid; grid-template-columns: 1fr 1fr", "display: flex", "display: flex; flex-direction: column; height: 200px", "display: grid; height: 300px" })
+                {
+                    var document = _contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 400, Height = 300 } }).Navigate(_ => $$"""
+                        {{doctype}}<style>#c { {{container}} } .t { {{style}} } #tall { height: 90px } .big { font-size: 30px }</style>
+                        <div id=c><div><div class=t>some <b>text</b> that is long enough to wrap</div><p class=t id=p>p</p></div><div class=t>text of <i>an item</i></div>
+                        <div class=t><div><span class=t>anonymous</span> text</div></div><div>text<div class=t>block</div>text</div><div id=tall></div></div>
+                        """);
+                    _contexts.EventLoop.RunUntilIdle();
+                    AssertIncremental(document, () => Find(document, "#tall").TextContent = "changed", patched: null);
+                    AssertIncremental(document, () => Find(document, "#p").ClassList.Add("big"), patched: null);
+                }
+            }
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Layout_TextItems_AreLaidOutOnceInThePass()
+    {
+        // The flex layout measures the items, lays them out, then stretches them in the line: the lines of the text are the same
+        // in the three layouts
+        var document = Parse("<style>#f { display: flex } </style><div id=f><div id=a>text</div><div>text</div></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.Equal(engine.GetFragments(Find(document, "#a"))[0].Size.Height, engine.GetFragments(Find(document, "#f"))[0].Size.Height);
+        Assert.True(engine.LayoutCacheHitCount >= 2, "The items are laid out again");
     }
 
     [Fact]

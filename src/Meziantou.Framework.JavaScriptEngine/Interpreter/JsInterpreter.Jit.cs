@@ -198,62 +198,6 @@ internal static partial class JsInterpreter
     // ---- Operators -----------------------------------------------------------------------------------------------------
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitAdd(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue + right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Add(leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitSubtract(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue - right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Subtract, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitMultiply(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue * right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Multiply, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitDivide(ref JsValue left, JsValue right)
-    {
-        var leftValue = left;
-        if (leftValue.IsNumber && right.IsNumber)
-        {
-            JsValue.StoreNumber(ref left, leftValue.NumberValue / right.NumberValue);
-        }
-        else
-        {
-            left = Operators.Binary(OpCode.Divide, leftValue, right);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitModulo(ref JsValue left, JsValue right)
     {
         var leftValue = left;
@@ -293,8 +237,13 @@ internal static partial class JsInterpreter
         }
     }
 
+    /// <summary>
+    /// ToInt32 of a number: in (-2^63, 2^63), the conversion to long truncates exactly and its low 32 bits are the value
+    /// modulo 2^32 (the arithmetic of an int32 overflows the range of int: (h * 31 + i) | 0). A single comparison of the
+    /// absolute value: NaN is not below the limit.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ToInt32Fast(double value) => value is >= int.MinValue and <= int.MaxValue ? (int)value : JsOperations.DoubleToInt32(value);
+    private static int ToInt32Fast(double value) => Math.Abs(value) < 9223372036854775808.0 ? (int)(long)value : JsOperations.DoubleToInt32(value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitBitwiseNot(ref JsValue slot)
@@ -447,17 +396,9 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitArgumentListAppend(JsValue list, JsValue value) => ((ArgumentList)list.Cell!).Add(value);
 
-    /// <summary>object -> value; false when the object is null or undefined (the interpreter throws the TypeError).</summary>
+    /// <summary>Whether the value of a cell is neither null nor undefined.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool JitGetProperty(Frame frame, ref JsValue slot, int name, int cache)
-    {
-        var target = slot;
-        if (target.IsNullOrUndefined)
-            return false;
-
-        JsValue.Store(ref slot, GetProperty(frame, name, cache, target));
-        return true;
-    }
+    internal static bool JitIsNotNullish(JsCell? cell) => cell is not null && !ReferenceEquals(cell, NullCell.Instance);
 
     /// <summary>object -> function object; false when the object is null or undefined.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -470,13 +411,6 @@ internal static partial class JsInterpreter
         slot = GetProperty(frame, name, cache, target);
         next = target;
         return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void JitSetProperty(Frame frame, ref JsValue target, JsValue value, int name, int cache)
-    {
-        SetProperty(frame, name, cache, target, value);
-        JsValue.Store(ref target, value);
     }
 
     /// <summary>object -> value: a private member whose name is in an environment.</summary>
@@ -502,7 +436,7 @@ internal static partial class JsInterpreter
 
     /// <summary>object key -> value: the compiled code stores the result (in the buffer, where it needs no write barrier).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key, int cache) => GetElement(frame, cache, target, key);
+    internal static JsValue JitGetElement(Frame frame, JsValue target, JsValue key, int cache) => key.IsNumber ? GetIndexedElement(frame, target, key) : GetElement(frame, cache, target, key);
 
     /// <summary>object key value -> value: the compiled code stores the result.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -566,6 +500,36 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool JitCall(Frame frame, ref JsValue function, int argumentCount, int functionIndex)
     {
+        if (function.Cell is not JsClosure closure || !CanRunInline(closure))
+            return JitTailCall(frame, ref function, argumentCount, functionIndex);
+
+        var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
+        if (closure.Template.LeafJitCode is not { } leaf)
+        {
+            if (closure.Template.DirectJitCode is not { } direct || closure.Realm.Engine.DirectCallDepth >= MaxDirectCallDepth)
+                return false;
+
+            frame.Sp = functionIndex;
+            function = CallDirectFromCompiledCode(frame, CreateCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, newTarget: null), direct, operandCount: 1);
+            return true;
+        }
+
+        frame.Sp = functionIndex;
+        function = CallLeafFromCompiledCode(frame, CreateLeafCallFrame(closure, unsafe(Unsafe.Add(ref function, 1)), arguments, closure.Realm.Engine), leaf, operandCount: 1);
+        return true;
+    }
+
+    /// <summary>As <see cref="JitCall"/>, for the large functions.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool JitCallNotInlined(Frame frame, ref JsValue function, int argumentCount, int functionIndex) => JitCall(frame, ref function, argumentCount, functionIndex);
+
+    /// <summary>
+    /// As <see cref="JitCall"/>, for a tail call: the interpreter does the calls of the closures, whose frame may replace
+    /// the frame of the caller.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool JitTailCall(Frame frame, ref JsValue function, int argumentCount, int functionIndex)
+    {
         var callee = function;
         if (callee.Cell is JsClosure closure ? CanRunInline(closure) : !callee.IsCallable)
             return false;
@@ -574,6 +538,165 @@ internal static partial class JsInterpreter
         var arguments = unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref function, 2), argumentCount));
         function = CallValue(frame, callee, unsafe(Unsafe.Add(ref function, 1)), arguments);
         return true;
+    }
+
+    /// <summary>
+    /// Calls a leaf function (<see cref="CallLeaf"/>) for an instruction of the compiled code. The
+    /// position of the caller is after the call while the callee runs, as for the frames pushed by the interpreter (the
+    /// stack traces), and at the call when an exception leaves the callee (the search of a handler).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue CallLeafFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
+    {
+        // The position of the caller is set before the check of the depth: the location of its RangeError is the one of the
+        // calls of the interpreter
+        var engine = frame.Realm.Engine;
+        var pc = caller.Pc;
+        caller.Pc = pc + 1 + operandCount;
+        try
+        {
+            engine.CheckCallDepth();
+        }
+        catch (Exception) when (ReturnFrame(engine, frame) || RestorePosition(caller, pc))
+        {
+            throw;
+        }
+
+        try
+        {
+            return CallLeaf(frame, code, engine);
+        }
+        catch (Exception) when (RestorePosition(caller, pc))
+        {
+            throw;
+        }
+
+        // (the function did not run: the frame that is reused by its calls would stay in use)
+        static bool ReturnFrame(JsEngine engine, Frame frame)
+        {
+            engine.FramePool.ReturnLeaf(frame, completed: false);
+            return false;
+        }
+
+        // The filter runs before the one of the run of the caller, which searches a handler
+        static bool RestorePosition(Frame caller, int pc)
+        {
+            caller.Pc = pc;
+            return false;
+        }
+    }
+
+    // The largest number of nested direct calls: the next ones push their frames in the loop of the interpreter, so that a
+    // deep recursion does not use the .NET stack
+    private const int MaxDirectCallDepth = 64;
+
+    /// <summary>As <see cref="CallLeafFromCompiledCode"/>, for a function that is not a leaf (<see cref="CallDirect"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue CallDirectFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
+    {
+        var engine = frame.Realm.Engine;
+        var pc = caller.Pc;
+        caller.Pc = pc + 1 + operandCount;
+        try
+        {
+            engine.CheckCallDepth();
+            return CallDirect(frame, code, engine);
+        }
+        catch (Exception) when (LeaveDirectCall(caller, pc, frame.Code))
+        {
+            throw;
+        }
+
+        // The filter runs before the one of the run of the caller, which searches a handler. The next calls use the
+        // interpreter, which finds a handler in the callers without a .NET exception.
+        static bool LeaveDirectCall(Frame caller, int pc, FunctionTemplate callee)
+        {
+            caller.Pc = pc;
+            callee.DisableDirectCalls();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Runs the frame of a call from the compiled code: in the compiled code until its return, or in the interpreter from
+    /// the instruction that the compiled code leaves to it. As <see cref="Run"/>. The caller checked the depth of the calls.
+    /// </summary>
+    private static JsValue CallDirect(Frame frame, JitCode code, JsEngine engine)
+    {
+        var previousRealm = engine.CurrentRealm;
+        engine.CallDepth++;
+        engine.DirectCallDepth++;
+        engine.SwitchRealm(frame.Realm);
+        engine.PushFrame(frame);
+        try
+        {
+            code(frame, engine);
+            var result = (OpCode)frame.Code.Code[frame.Pc] == OpCode.Return
+                ? frame.Values[frame.Sp - 1]
+                : RunPushedFrame(frame, engine);
+            return frame.IsConstruct ? GetConstructResult(frame, result, previousRealm ?? frame.Realm) : result;
+        }
+        finally
+        {
+            engine.PopFrame();
+            engine.SwitchRealm(previousRealm);
+            engine.CallDepth--;
+            engine.DirectCallDepth--;
+            engine.FramePool.Return(frame);
+        }
+    }
+
+    /// <summary>
+    /// Runs a frame whose function runs from its start to its return in the compiled code (<see cref="FunctionTemplate.LeafJitCode"/>),
+    /// without the dispatch loop: as <see cref="Run"/>, but the function has no handler. The caller checked the depth of the calls.
+    /// </summary>
+    private static JsValue CallLeaf(Frame frame, JitCode code, JsEngine engine)
+    {
+        var previousRealm = engine.CurrentRealm;
+        engine.CallDepth++;
+        engine.SwitchRealm(frame.Realm);
+        engine.PushFrame(frame);
+        var completed = false;
+        try
+        {
+            code(frame, engine);
+            JsValue result;
+            if ((OpCode)frame.Code.Code[frame.Pc] == OpCode.Return)
+            {
+                result = frame.Values[frame.Sp - 1];
+                completed = true;
+            }
+            else
+            {
+                // An instruction left to the interpreter: the property of null of a TypeError. The next calls use the
+                // interpreter, which finds a handler in the callers without a .NET exception.
+                frame.Code.DisableLeafCalls();
+                var current = frame;
+                result = Execute(ref current, frame, engine);
+            }
+
+            return frame.IsConstruct ? GetConstructResult(frame, result, previousRealm ?? frame.Realm) : result;
+        }
+        finally
+        {
+            engine.PopFrame();
+            engine.SwitchRealm(previousRealm);
+            engine.CallDepth--;
+            engine.FramePool.ReturnLeaf(frame, completed);
+        }
+    }
+
+    /// <summary>Creates the frame of the [[Call]] of a leaf function: as <see cref="CreateCallFrame"/>, without a new.target.</summary>
+    private static Frame CreateLeafCallFrame(JsClosure closure, JsValue thisArgument, ReadOnlySpan<JsValue> arguments, JsEngine engine)
+    {
+        var frame = engine.FramePool.RentLeaf(closure, arguments);
+        var template = frame.Code;
+        if (!template.IsArrow)
+        {
+            frame.This = template.IsStrict ? thisArgument : CoerceThis(closure.Realm, thisArgument);
+        }
+
+        return frame;
     }
 
     /// <summary>function thisValue argumentList -> result, for a call that does not push a frame; false when the interpreter does the call.</summary>
@@ -594,13 +717,38 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool JitNew(Frame frame, ref JsValue constructorSlot, int argumentCount, int spread, int constructorIndex)
     {
-        if (constructorSlot.Cell is JsClosure closure && CanConstructInline(closure))
-            return false;
+        var closure = constructorSlot.Cell as JsClosure;
+        JitCode? leaf = null;
+        if (closure is not null && CanConstructInline(closure))
+        {
+            if (!closure.IsConstructor)
+                return false;
+
+            leaf = closure.Template.LeafJitCode;
+            if (leaf is null)
+            {
+                if (closure.Template.DirectJitCode is not { } direct || closure.Realm.Engine.DirectCallDepth >= MaxDirectCallDepth)
+                    return false;
+
+                frame.Sp = constructorIndex;
+                var directArguments = spread != 0
+                    ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
+                    : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
+                constructorSlot = CallDirectFromCompiledCode(frame, CreateConstructFrame(closure, directArguments, closure), direct, operandCount: 1 - spread);
+                return true;
+            }
+        }
 
         frame.Sp = constructorIndex;
         var arguments = spread != 0
             ? GetSpreadArguments(unsafe(Unsafe.Add(ref constructorSlot, 1))).Values
             : unsafe(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref constructorSlot, 1), argumentCount));
+        if (leaf is not null)
+        {
+            constructorSlot = CallLeafFromCompiledCode(frame, CreateConstructFrame(closure!, arguments, closure!), leaf, operandCount: 1 - spread);
+            return true;
+        }
+
         var constructor = GetConstructor(frame, constructorSlot);
         constructorSlot = constructor.Construct(arguments, constructor);
         return true;
@@ -608,6 +756,115 @@ internal static partial class JsInterpreter
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitCreateClosure(Frame frame, ref JsValue destination, int template) => destination = CreateClosure(frame, (FunctionTemplate)frame.Code.Objects[template]);
+
+    // ---- The values of the frame, and super -----------------------------------------------------------------------------
+
+    internal static void JitLoadRestArguments(Frame frame, ref JsValue destination, int index) => destination = CreateRestArguments(frame, index);
+
+    internal static void JitCreateArguments(Frame frame, ref JsValue destination, int mapped) => destination = CreateArgumentsObject(frame, mapped != 0);
+
+    internal static void JitCreateArgumentsForRead(Frame frame, ref JsValue destination, int mapped) => destination = CreateArgumentsForRead(frame, mapped != 0);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitLoadFunction(Frame frame, ref JsValue destination) => destination = frame.Function is { } function ? new JsValue(function) : default;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitLoadNewTarget(Frame frame, ref JsValue destination) => destination = frame.NewTarget is { } newTarget ? new JsValue(newTarget) : default;
+
+    internal static void JitLoadHomeObject(Frame frame, ref JsValue destination) => destination = frame.Function?.HomeObject is { } home ? new JsValue(home) : default;
+
+    internal static void JitGetTemplateObject(Frame frame, ref JsValue destination, int site) => destination = GetTemplateObject(frame.Realm, (TemplateSite)frame.Code.Objects[site]);
+
+    internal static void JitCreateRegExp(Frame frame, ref JsValue destination, int site) => destination = RegExpBuiltins.RegExpCreate(frame.Realm, (RegExpLiteralSite)frame.Code.Objects[site]);
+
+    internal static void JitLoadSuperBase(ref JsValue slot) => slot = GetSuperBase(slot);
+
+    /// <summary>thisValue superBase -> value</summary>
+    internal static void JitGetSuperProperty(Frame frame, ref JsValue thisValue, JsValue superBase, int name) => thisValue = ToSuperBaseObject(superBase).Get(frame.Code.Keys[name], thisValue);
+
+    /// <summary>object constructor -> object</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitInitializeInstanceElements(JsValue obj, JsValue constructor)
+    {
+        // Most classes have no field and no private method
+        if (constructor.Cell is JsClosure { HasInstanceElements: true } closure)
+        {
+            InitializeInstanceElements((JsObject)obj.Cell!, closure);
+        }
+    }
+
+    internal static void JitBindThis(Frame frame, JsValue value) => BindThis(frame, value);
+
+    /// <summary>superConstructor newTarget -> this: super(...) with the arguments of the frame.</summary>
+    internal static void JitSuperCallForward(Frame frame, ref JsValue superConstructor, JsValue newTarget, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        superConstructor = SuperCall(superConstructor, newTarget, frame.Arguments);
+    }
+
+    /// <summary>superConstructor newTarget argument1..N -> this, for N up to <see cref="JitCompiler.MaxInlineSuperCallArguments"/> (the arguments after N are not used).</summary>
+    internal static void JitSuperCall(Frame frame, ref JsValue superConstructor, JsValue newTarget, JsValue argument1, JsValue argument2, JsValue argument3, int argumentCount, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        ReadOnlySpan<JsValue> arguments = [argument1, argument2, argument3];
+        superConstructor = SuperCall(superConstructor, newTarget, arguments[..argumentCount]);
+    }
+
+    // ---- Properties, iterations and destructuring ----------------------------------------------------------------------
+
+    /// <summary>a b c d -> d a b c</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitRot4(ref JsValue a, ref JsValue b, ref JsValue c, ref JsValue d)
+    {
+        var last = d;
+        d = c;
+        c = b;
+        b = a;
+        a = last;
+    }
+
+    internal static void JitIn(ref JsValue key, JsValue target) => key = In(key, target);
+
+    internal static void JitLoadGlobalOrUndefined(Frame frame, ref JsValue destination, int name) => destination = LoadGlobal(frame.Realm, frame.Code.Keys[name], throwIfMissing: false);
+
+    internal static void JitDeleteProperty(Frame frame, ref JsValue target, int name, int strict) => target = DeleteProperty(target, frame.Code.Keys[name], strict != 0);
+
+    internal static void JitDeleteElement(ref JsValue target, JsValue key, int strict) => target = DeleteElement(target, key, strict != 0);
+
+    internal static void JitDefineFieldComputed(JsValue target, JsValue key, JsValue value) => DefineFieldComputed(target, key, value);
+
+    internal static void JitDefineMethod(JsValue target, JsValue key, JsValue function, int kind, int enumerable) => DefineMethod((JsObject)target.Cell!, JsOperations.ToPropertyKey(key), (JsClosure)function.Cell!, kind, enumerable != 0);
+
+    internal static void JitCopyDataProperties(JsValue target, JsValue source) => PropertyOperations.CopyDataProperties((JsObject)target.Cell!, source, []);
+
+    internal static void JitArrayAppendSpread(Frame frame, JsValue array, JsValue iterable, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        AppendSpread((JsArray)array.Cell!, iterable);
+    }
+
+    internal static void JitForInPrepare(ref JsValue slot) => slot = CreateForInEnumerator(slot);
+
+    /// <summary>The next key replaces the enumerator; false when the loop ends.</summary>
+    internal static bool JitForInNext(ref JsValue slot)
+    {
+        if (!((ForInEnumerator)slot.Cell!).MoveNext(out var key))
+            return false;
+
+        slot = key;
+        return true;
+    }
+
+    internal static void JitIteratorNextOrUndefined(ref JsValue slot) => slot = IteratorNextOrUndefined((IteratorRecord)slot.Cell!);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void JitIteratorIsDone(ref JsValue slot) => slot = JsValue.FromBoolean(((IteratorRecord)slot.Cell!).Done);
+
+    internal static void JitIteratorClose(Frame frame, JsValue record, int stackPointer)
+    {
+        frame.Sp = stackPointer;
+        CloseIterator((IteratorRecord)record.Cell!);
+    }
 
     // ---- The buffer of the compiled code -------------------------------------------------------------------------------
 

@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 
@@ -99,6 +100,29 @@ public sealed class VisitedLinksTests : IDisposable
         Assert.Equal(Rgb(0, 255, 0), Assert.Single(GetRects(document, "inner")).Paint.Color);
         Assert.Equal(Rgb(255, 0, 0), Assert.Single(GetRects(document, "block")).Paint.Color);
         Assert.Equal("rgb(0, 0, 255)", GetComputed(document, "#block", "background-color"));
+    }
+
+    [Fact]
+    public void CanvasSnapshot_OfAPaintedVisitedLink_HasTheUnvisitedColors()
+    {
+        // The scripts can read the pixels of the snapshots: the colors kept by the painting of the page must not reveal the history
+        var document = Load("""
+            <style>a { display: block; width: 50px; background-color: rgb(0, 0, 100); box-shadow: 1px 1px currentcolor; text-shadow: 1px 1px currentcolor } a:visited { background-color: rgb(100, 0, 0) }</style>
+            <a id=link href=''>X<span>X</span></a>
+            """, new InMemoryVisitedLinkStore());
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.All(GetGlyphColors(document), color => Assert.Equal(Rgb(255, 0, 0), color));
+            Assert.Contains(GetRects(document, "link"), rect => rect.Paint.Color == Rgb(100, 0, 0));
+
+            var engine = document.GetLayoutEngine();
+            var snapshot = CanvasDrawables.PaintSnapshot(engine, document, engine.BoxTree!.GetPrincipalBox(document.GetElementById("link")!)!, order: null, out _, out _, out _, out _, out _)!.Items.ToArray();
+            Assert.Equal(4, snapshot.OfType<DrawGlyphsItem>().Count());
+            Assert.All(snapshot.OfType<DrawGlyphsItem>(), item => Assert.Equal(Rgb(0, 0, 255), item.Paint.Color));
+            Assert.Contains(snapshot.OfType<DrawRectItem>(), item => item.Paint.Color == Rgb(0, 0, 100));
+            Assert.DoesNotContain(snapshot.OfType<DrawRectItem>(), item => item.Paint.Color == Rgb(100, 0, 0) || item.Paint.Color == Rgb(255, 0, 0));
+            engine.SetNeedsLayout();
+        }
     }
 
     [Fact]

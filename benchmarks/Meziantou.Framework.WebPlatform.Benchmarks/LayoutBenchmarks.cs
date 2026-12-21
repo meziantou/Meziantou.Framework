@@ -130,6 +130,78 @@ public class NestedGridBenchmarks
 }
 
 /// <summary>
+/// Lays out a dashboard: a grid whose main column is a grid of 200 cards, each one a column flex container of flex containers,
+/// texts and a nested grid. The scenarios are the first layout of the document (the box tree, the shaping of the texts and the
+/// layouts of each item in the constraint spaces of its measures and of its placement), and the layout after the text of a card
+/// changed.
+/// </summary>
+[MemoryDiagnoser]
+public class FlexGridPageBenchmarks
+{
+    private const int CardCount = 200;
+
+    private string _html = "";
+    private BrowsingContext? _context;
+    private Document _document = null!;
+    private Element _title = null!;
+    private int _change;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        const string Style = """
+            * { box-sizing: border-box } body { margin: 0; font: 14px/1.5 sans-serif } .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh } .main { padding: 20px }
+            .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px } .card { display: flex; flex-direction: column; border: 1px solid; padding: 14px }
+            .head, .meta, .actions { display: flex; gap: 8px } .head { justify-content: space-between } .meta span { display: inline-flex; align-items: center } .card p { flex: 1 }
+            .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px } .stats b { display: block } .actions a { flex: 1; text-align: center }
+            """;
+        var cards = string.Concat(Enumerable.Range(0, CardCount).Select(i => $"<div class=card><div class=head><div class=title>Project {i}</div><span>Active</span></div><div class=meta><span>Team {i % 7}</span><span>{i % 28 + 1} days</span></div>"
+            + $"<p>{string.Concat(Enumerable.Repeat("lorem ipsum dolor sit amet ", i % 5 + 1))}</p><div class=stats><div><b>{i}</b>Open</div><div><b>{i * 3}</b>Closed</div><div><b>{i * 7}</b>Total</div></div><div class=actions><a href='#'>Open</a><a href='#'>Archive</a></div></div>"));
+        _html = "<!DOCTYPE html><style>" + Style + "</style><div class=app><aside><ul><li>Home<li>Projects<li>Settings</ul></aside><main class=main><div class=cards>" + cards + "</div></main></div>";
+    }
+
+    private void LoadDocument()
+    {
+        _context?.Dispose();
+        _context = new BrowsingContext();
+        _document = _context.Navigate("https://example.com/", _ => _html);
+        _title = (Element)_document.QuerySelectorAll(".title")[CardCount / 2];
+    }
+
+    [IterationSetup(Target = nameof(LayoutPage))]
+    public void SetupDocument()
+    {
+        LoadDocument();
+        var window = _document.DefaultView!;
+        foreach (var element in _document.QuerySelectorAll("*"))
+        {
+            _ = window.GetComputedStyle((Element)element).GetPropertyValue("display");
+        }
+    }
+
+    [GlobalSetup(Target = nameof(LayoutAfterTextChange))]
+    public void SetupLaidOutDocument()
+    {
+        Setup();
+        LoadDocument();
+        _ = _document.GetLayoutEngine().EnsureLayout();
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _context?.Dispose();
+
+    [Benchmark]
+    public object? LayoutPage() => _document.GetLayoutEngine().EnsureLayout();
+
+    [Benchmark]
+    public object? LayoutAfterTextChange()
+    {
+        _title.TextContent = (++_change % 2) == 0 ? "A title" : "Another title";
+        return _document.GetLayoutEngine().EnsureLayout();
+    }
+}
+
+/// <summary>
 /// Reads the innerText of the body of the Wikipedia article with its style sheets, once after the layout. Each iteration loads
 /// a new document, computes its styles and lays it out (not measured), so the first innerText is measured: the styles of the
 /// <c>::first-line</c> and <c>::first-letter</c> pseudo-elements of the block containers are not computed yet. The scenarios

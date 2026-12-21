@@ -713,11 +713,7 @@ internal sealed class ComponentInstantiator
                 var options = ResolveOptions(canon.Options, scope);
                 var cx = new LiftLowerContext(LiftLowerDirection.Lower, options, instance);
                 var (parameters, results) = CanonicalAbi.FlattenFunctionType(cx, type);
-                scope.CoreFunctions.Add(Create(CoreType(parameters, results), (arguments, output) =>
-                {
-                    var values = Canon.Lower(callee, type, options, instance, arguments);
-                    values.CopyTo(output);
-                }));
+                scope.CoreFunctions.Add(Create(CoreType(parameters, results), (arguments, output) => Canon.Lower(callee, type, options, instance, arguments, output)));
                 break;
             }
 

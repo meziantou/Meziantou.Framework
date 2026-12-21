@@ -82,6 +82,9 @@ internal sealed class JsClosure : JsFunction
         set => (_classData ??= new()).Initializers = value;
     }
 
+    /// <summary>Gets whether the instances of the class have own elements to initialize: private methods, fields, or the initializers added by decorators.</summary>
+    public bool HasInstanceElements => _classData is { } data && (data.FieldInitializer is not null || data.PrivateMethods is not null || data.Initializers is not null);
+
     /// <summary>Gets whether the function is the constructor of a class with an extends clause ([[ConstructorKind]] derived).</summary>
     public bool IsDerivedConstructor => ClassDefinition is not null ? ClassDefinition.HasHeritage : Template.IsDerivedConstructor;
 

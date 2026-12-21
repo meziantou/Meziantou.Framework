@@ -287,6 +287,9 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   with a loop that stays in the compiled code (no call that pushes a frame), the registers and the operand stack are in
   a local buffer of the compiled method while it runs (`JitFrameBuffers`, an inline array: the slots are constant offsets
   of the local), not in `Frame.Values`: the .NET JIT knows the stores are not in the heap, so they have no write barrier.
+  With at most 32 registers and stack slots, the values are in separate locals, which the .NET JIT keeps in CPU registers;
+  the buffer then only gets the values that changed before an instruction that may throw, when a handler of the function
+  can read them.
   The other functions write each slot about once between two copies of the buffer, so they keep the values in the
   `Frame`. A constant or a register pushed, then stored to a register by the next instruction (the TDZ initialization
   of the bindings, `let x = 0`), is written to the register directly, without the slot of the stack (a write barrier
@@ -304,7 +307,24 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   interpreter (`frame.Pc` is the instruction, `frame.Sp` its stack) at the instructions that change the running frame
   (calls that push a frame, return, throw, yield, await) and on the paths the interpreter handles without a .NET
   exception (the TypeError of a property of null...): the calls of closures still push their frames in the loop of the
-  interpreter, with no .NET recursion. The interpreter enters the compiled code again at an entry point (the start, the
+  interpreter, with no .NET recursion, except the calls of the leaf functions. A leaf function (`JitCompiler.IsLeaf`) is
+  small and has no loop, no handler, no call that pushes a frame and no instruction of `ExecuteCold`: its compiled code
+  runs from its start to its return. Its values are in locals without a buffer, and `FunctionTemplate.LeafJitCode` is
+  called directly by the compiled code of its callers and by the built-in functions (`JsInterpreter.CallLeaf`). When a
+  leaf function leaves its compiled code (the TypeError of a property of null), the interpreter ends the call, and the
+  next calls use the interpreter (`DisableLeafCalls`). The other functions without handler, tail call or direct eval
+  (`JitCompiler.CanBeCalledDirectly`) are called by the compiled code of their callers too (`CallDirect`), with a frame
+  of the pool: the interpreter runs the rest of the call when the compiled code leaves an instruction to it. These calls
+  use the .NET stack, so at most 64 are nested (`MaxDirectCallDepth`): the next ones push their frames in the loop of the
+  interpreter. A function that throws is not called directly anymore, because a .NET exception would cross each level.
+  Give a `Jit*` helper to an instruction that small functions use,
+  rather than leaving it to `ExecuteCold`: it copies the stack to the frame and back, and the function is not a leaf. The
+  depth of the stack after such an instruction comes from `BytecodeBuilder.GetStackEffect`: when it is wrong, the compiled
+  code returns to the interpreter each time. The accesses to own data properties that hit the first entry of their inline
+  cache are inline too. The .NET JIT stops inlining in a method that has 512 locals, and each inlined call creates some:
+  the frequent operations (the position, the copies, the arithmetic, the cached properties) are written in IL on the
+  fields, with shared locals, so that the large functions stay below this limit. A helper that is not inlined must
+  receive the values, not references to the locals: they would not be in CPU registers anymore. The interpreter enters the compiled code again at an entry point (the start, the
   handlers, after a call, a yield or an await, the targets of the backward jumps: on-stack replacement), which checks
   `frame.Sp` and returns at once when it is not the expected depth. Any change to the semantics of an instruction of
   the dispatch loop must be made in its `Jit*` helper too: `InterpreterTests.Run`, test262 (each test runs
@@ -317,7 +337,9 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   objects, each write of a reference runs the write barrier of the GC, and the calls of a loop reuse the same frame for
   the same function). For the same reason, the execution context stack (`FrameStack`) does not clear the slot of a
   popped frame: it clears its slots when it becomes empty. `JsEngine.RemoveRealm` empties the pool (`FramePool.Clear`),
-  so that its frames do not keep the removed realm alive.
+  so that its frames do not keep the removed realm alive. The calls of the leaf functions use a small table of frames by
+  template (`FramePool.RentLeaf`): the next call of the same function only writes the arguments and `this`, and clears
+  them after (the compiled code writes nothing else in the frame).
 - Bytecode: comparisons and logical nots followed by a conditional jump are fused (`JumpIfLessThan`...), loops test their
   condition at the end, updates whose value is not used are prefix updates (`IncrementLocal` on a register), method calls
   use `GetMethod`. A backward jump counts an interrupt point.
@@ -328,6 +350,11 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   these keys. The new function objects, arguments objects and RegExp objects get their final shape and
   slots at once (`ClosureShapes`, `ArgumentsShapes`, `RegExpShape`: the shapes the transitions of the engine give); the
   arguments are their dense elements (`InitializeDenseElements`).
+- `Object.freeze` and `Object.seal` move an object whose properties are all in its shape to the shape with the same keys
+  and the new attributes (`Shape.Frozen`, `JsObject.TrySetShapeIntegrityLevel`), not to a property table: the frozen
+  objects share their shape and use the inline caches. An array with elements still gets a property table.
+- The private elements of an object are in a small array searched by the identity of the name (`PrivateElementTable`).
+  The public fields of a class use the inline caches of DefineField.
 - The `prototype` object of a function or a generator is created when the property is first read. The property has the
   `Lazy` attribute in the shape (`Shape.LazySlot`), and the object moves to the shape with the same keys without this
   attribute (`Shape.Resolved`) when the object is created (`JsObject.EvaluateLazySlot`). No hot path checks for a
@@ -353,7 +380,7 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   positions of their properties are remembered: a removal, a reconfiguration or a compaction increments the epoch) or
   `InlineCachePrototype` (the absence of a property is remembered: any change does). A Get of a property that neither
   the receiver nor its prototypes have is cached too (`PropertyCacheKind.Absent`: undefined), such as an optional member
-  of an options object. GetElement has the index of its cache as only operand: a string key is cached by its instance
+  of an options object. GetElement has the index of its cache as only operand: a string or symbol key is cached by its instance
   (`PropertyCacheEntry.ElementKey`) and the map of the receiver, so a site that reads the properties of the same
   objects with the same key strings (e.g. the values of an enum object) neither converts the key nor compares strings;
   a site that misses too often (new key strings) is not cached anymore. The global lexical declarations increment
@@ -366,7 +393,7 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   storage never leaves its object). An array whose length is known (`new Array(n)`, the result of `map`) grows faster
   up to its length once it has 1024 elements.
 - Iteration: `IteratorStepValue` calls the native step of the built-in next methods (`JsBuiltinFunction.IteratorStep`:
-  no result object), and `GetIterator` of an array iterates the array without an iterator object while
+  no result object, for the arrays, the maps, the sets, the strings and the generators), and `GetIterator` of an array iterates the array without an iterator object while
   `Intrinsics.IsArrayIterationIntact()` (the iterator object is created if something needs it). for-in enumerates the
   shapes (`ForInEnumerator`).
 - Realms: a realm only creates %Object.prototype%, %Function.prototype%, %Array.prototype% (without their properties) and

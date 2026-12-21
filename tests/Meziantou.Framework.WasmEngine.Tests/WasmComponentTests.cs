@@ -621,6 +621,8 @@ public sealed class WasmComponentTests
     }
 
     [Theory]
+    [InlineData("u8")]
+    [InlineData("s8")]
     [InlineData("u16")]
     [InlineData("s16")]
     [InlineData("u32")]
@@ -647,6 +649,8 @@ public sealed class WasmComponentTests
     }
 
     [Theory]
+    [InlineData("u8")]
+    [InlineData("s8")]
     [InlineData("u16")]
     [InlineData("s16")]
     [InlineData("u32")]
@@ -669,6 +673,8 @@ public sealed class WasmComponentTests
     }
 
     [Theory]
+    [InlineData("u8")]
+    [InlineData("s8")]
     [InlineData("u16")]
     [InlineData("s16")]
     [InlineData("u32")]
@@ -682,7 +688,10 @@ public sealed class WasmComponentTests
         using var runtime = new WasmRuntime();
         var (values, _, _) = GetNumbers(type);
         Assert.Equal("The value true is not a " + type, GetMismatchMessage(ComponentValue.FromList([values[0], ComponentValue.FromBool(true), values[1]])));
-        Assert.Equal("The value 7 is not a " + type, GetMismatchMessage(ComponentValue.FromBytes([7])));
+        if (type != "u8")
+        {
+            Assert.Equal("The value 7 is not a " + type, GetMismatchMessage(ComponentValue.FromBytes([7])));
+        }
 
         string GetMismatchMessage(ComponentValue list)
         {
@@ -724,6 +733,8 @@ public sealed class WasmComponentTests
     {
         return type switch
         {
+            "u8" => Integers<byte>([0, 1, 0x12, byte.MaxValue], ComponentValue.FromU8, value => [value]),
+            "s8" => Integers<sbyte>([0, -1, 0x12, sbyte.MinValue, sbyte.MaxValue], ComponentValue.FromS8, value => [(byte)value]),
             "u16" => Integers<ushort>([0, 1, 0x1234, ushort.MaxValue], ComponentValue.FromU16, BitConverter.GetBytes),
             "s16" => Integers<short>([0, -1, 0x1234, short.MinValue, short.MaxValue], ComponentValue.FromS16, BitConverter.GetBytes),
             "u32" => Integers<uint>([0, 1, 0x12345678, uint.MaxValue], ComponentValue.FromU32, BitConverter.GetBytes),

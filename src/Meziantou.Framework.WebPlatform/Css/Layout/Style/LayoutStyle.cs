@@ -62,6 +62,7 @@ internal sealed class LayoutStyle
     private TextLayoutStyle? _text;
     private FontLayoutStyle? _font;
     private FragmentationStyle? _fragmentation;
+    private PaintingStyle? _paint;
     private RareFields? _rare;
 
     /// <summary>The groups and the values that few boxes use or that rarely have a value, allocated on first use to keep the styles small.</summary>
@@ -375,8 +376,17 @@ internal sealed class LayoutStyle
         }
     }
 
+    // The properties read by the methods below (will-change is read by WillChangeProperties, with the animations): most elements
+    // declare none of them, and their initial values have no effect
+    internal static readonly NonInheritedProperties StackingContextProperties = new("opacity", "isolation", "mix-blend-mode", "clip-path", "mask-image", "mask-border-source", "view-transition-name");
+
+    internal static readonly NonInheritedProperties ContainingBlockProperties = new("perspective", "filter", "backdrop-filter", "transform-style", "backface-visibility");
+
     private bool ComputeHasStackingContextEffects()
     {
+        if (StackingContextProperties.AreInitial(_style))
+            return HasStackingContextWillChange();
+
         // https://drafts.csswg.org/css-color-4/#transparency
         if (double.TryParse(_style.GetComputedValue("opacity"), NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) && opacity < 1)
             return true;
@@ -388,6 +398,11 @@ internal sealed class LayoutStyle
             return true;
         }
 
+        return HasStackingContextWillChange();
+    }
+
+    private bool HasStackingContextWillChange()
+    {
         // https://drafts.csswg.org/css-will-change/#will-change: "If any non-initial value of a property would create a stacking
         // context on the element, specifying that property in will-change must create a stacking context on the element"
         foreach (var property in WillChangeProperties)
@@ -428,7 +443,8 @@ internal sealed class LayoutStyle
         willChangePosition = false;
         byContainmentOnly = false;
         var result = HasTransform;
-        if (!result)
+        var areInitial = ContainingBlockProperties.AreInitial(_style);
+        if (!result && !areInitial)
         {
             // https://drafts.fxtf.org/filter-effects/#FilterProperty: a filter establishes a containing block "unless the element
             // it applies to is a document root element in the current browsing context"
@@ -442,7 +458,7 @@ internal sealed class LayoutStyle
             }
         }
 
-        if (!result && _style.GetComputedValue("transform-style") == "preserve-3d")
+        if (!result && !areInitial && _style.GetComputedValue("transform-style") == "preserve-3d")
         {
             result = true;
         }
@@ -450,7 +466,7 @@ internal sealed class LayoutStyle
         // https://drafts.csswg.org/css-transforms-2/#backface-visibility-property: an element with backface-visibility: hidden that
         // participates in a 3D rendering context (its parent has transform-style: preserve-3d) establishes a containing block and
         // a stacking context, as in the browsers
-        if (!result && _style.GetComputedValue("backface-visibility") == "hidden" && _style.Parent?.GetComputedValue("transform-style") == "preserve-3d")
+        if (!result && !areInitial && _style.GetComputedValue("backface-visibility") == "hidden" && _style.Parent?.GetComputedValue("transform-style") == "preserve-3d")
         {
             result = true;
         }
@@ -1183,14 +1199,17 @@ internal sealed class LayoutStyle
     /// <summary>The properties of the font matching (https://drafts.csswg.org/css-fonts-4/#font-matching-algorithm).</summary>
     public FontLayoutStyle Font => _font ??= new FontLayoutStyle(_style);
 
+    /// <summary>The properties read by the painting.</summary>
+    public PaintingStyle Paint => _paint ??= new PaintingStyle(_style);
+
     /// <summary>The properties of the flex containers and of the flex items.</summary>
-    public FlexLayoutStyle Flex => _rare?.Flex ?? (Rare.Flex = Share(new FlexLayoutStyle(_style, EffectiveZoom)));
+    public FlexLayoutStyle Flex => _rare?.Flex ?? (Rare.Flex = _style.Engine.LayoutStyleGroups.GetFlex(_style, EffectiveZoom));
 
     /// <summary>The box alignment properties and the gaps.</summary>
-    public AlignmentStyle Alignment => _rare?.Alignment ?? (Rare.Alignment = Share(new AlignmentStyle(_style, EffectiveZoom)));
+    public AlignmentStyle Alignment => _rare?.Alignment ?? (Rare.Alignment = _style.Engine.LayoutStyleGroups.GetAlignment(_style, EffectiveZoom));
 
     /// <summary>The properties of the grid containers and of the grid items.</summary>
-    public GridLayoutStyle Grid => _rare?.Grid ?? (Rare.Grid = new GridLayoutStyle(_style, EffectiveZoom));
+    public GridLayoutStyle Grid => _rare?.Grid ?? (Rare.Grid = _style.Engine.LayoutStyleGroups.GetGrid(_style, EffectiveZoom));
 
     /// <summary>The properties of the tables.</summary>
     public TableLayoutStyle Table => _rare?.Table ?? (Rare.Table = new TableLayoutStyle(_style, EffectiveZoom));
@@ -1225,7 +1244,7 @@ internal sealed class LayoutStyle
         : (_style.MayHaveCascadedValue("column-rule-style") || _style.MayHaveCascadedValue("row-rule-style")) && GapDecorations.HasRules;
 
     /// <summary>The properties of the scroll containers and of the overflow.</summary>
-    public OverflowStyle Overflow => _rare?.Overflow ?? (Rare.Overflow = new OverflowStyle(_style, EffectiveZoom));
+    public OverflowStyle Overflow => _rare?.Overflow ?? (Rare.Overflow = _style.Engine.LayoutStyleGroups.GetOverflow(_style, EffectiveZoom));
 
     /// <summary>The properties of the replaced elements.</summary>
     public ReplacedStyle Replaced => _rare?.Replaced ?? (Rare.Replaced = new ReplacedStyle(_style, EffectiveZoom));

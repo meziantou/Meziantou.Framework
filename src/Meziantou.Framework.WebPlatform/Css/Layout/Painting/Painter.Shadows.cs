@@ -18,7 +18,7 @@ internal sealed partial class Painter
         {
             var style = GetDecorationStyle(fragment);
             var borderBox = GetSnappedBorderBox(fragment, offset);
-            if ((fragment.IsFirstFragment && fragment.IsLastFragment) || style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone || GetShadows(style, "box-shadow") is not { } shadows)
+            if ((fragment.IsFirstFragment && fragment.IsLastFragment) || style.Layout.Fragmentation.BoxDecorationBreak == BoxDecorationBreak.Clone || style.Layout.Paint.BoxShadows is not { } shadows)
             {
                 PaintBoxShadows(fragment, borderBox, inset);
                 return;
@@ -106,7 +106,7 @@ internal sealed partial class Painter
     private void PaintBoxShadows(BoxFragment fragment, PhysicalRect borderBox, bool inset, PhysicalOffset? layoutOrigin = null)
     {
         var style = GetDecorationStyle(fragment);
-        if (GetShadows(style, "box-shadow") is not { } shadows)
+        if (style.Layout.Paint.BoxShadows is not { } shadows)
             return;
 
         if (BorderShapeGeometry.Get(fragment) is { } borderShape)

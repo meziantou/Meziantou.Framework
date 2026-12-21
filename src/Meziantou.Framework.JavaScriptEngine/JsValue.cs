@@ -13,26 +13,32 @@ namespace Meziantou.Framework.JavaScriptEngine;
 public readonly struct JsValue : IEquatable<JsValue>
 {
     // null: undefined; NumberCell.Instance: a number (in _number); the other cells are the value itself
-    internal JsCell? Cell { get; }
+    private readonly JsCell? _cell;
     private readonly double _number;
+
+    // The names of the fields, for the compiled code (JitCompiler)
+    internal const string CellFieldName = nameof(_cell);
+    internal const string NumberFieldName = nameof(_number);
+
+    internal JsCell? Cell => _cell;
 
     internal JsValue(JsCell? cell)
     {
-        Cell = cell;
+        _cell = cell;
         _number = 0;
     }
 
     // The slot of a lazy property: the cell that computes the value, and an index (LazyCell)
     internal JsValue(JsCell cell, int index)
     {
-        Cell = cell;
+        _cell = cell;
         _number = index;
     }
 
     /// <summary>Creates a number value.</summary>
     public JsValue(double value)
     {
-        Cell = NumberCell.Instance;
+        _cell = NumberCell.Instance;
         _number = value;
     }
 

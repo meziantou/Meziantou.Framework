@@ -85,7 +85,7 @@ internal sealed partial class Painter
         var padding = fragment.Padding;
 
         // The label of a button is decorated as the text of its box would be (https://drafts.csswg.org/css-text-decor-3/#line-decoration)
-        var decorations = element is HtmlInputElement { InputType: InputType.Submit or InputType.Reset or InputType.Button } ? CollectAppliedDecorations(fragment.Box) : null;
+        var decorations = element is HtmlInputElement { InputType: InputType.Submit or InputType.Reset or InputType.Button } ? GetAppliedDecorations(fragment.Box) : null;
         if (writingDirection.IsHorizontal || (element is HtmlInputElement { InputType: InputType.Checkbox or InputType.Radio or InputType.Color or InputType.Hidden } && !FormControlContents.IsSwitch(element)))
         {
             PaintFormControlContents(element, style, content, padding, native, decorations);

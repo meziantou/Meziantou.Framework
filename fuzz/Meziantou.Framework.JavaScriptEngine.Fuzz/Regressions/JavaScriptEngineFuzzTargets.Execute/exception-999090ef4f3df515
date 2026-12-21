@@ -1,0 +1,4 @@
+function create(n) { return n === 0 ? new RangeError('x') : create(n - 344519435973); }
+const later = () => create(3).stack;
+Promise.resolve().then(later).then(later);
+const e = create(12); e.message = 'y'; throw e;

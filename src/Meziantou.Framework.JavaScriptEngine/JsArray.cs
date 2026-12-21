@@ -100,6 +100,20 @@ public sealed class JsArray : JsObject
         return true;
     }
 
+    /// <summary>
+    /// Sets the elements [start, end) that are in the dense storage, whose kind must be the one of the value, as an
+    /// assignment of each of them does (end is at most the length of the array): returns the number of elements set, or 0
+    /// when the general algorithm must be used for the first one.
+    /// </summary>
+    internal int FillDenseElements(long start, long end, JsValue value)
+    {
+        end = Math.Min(end, Math.Min(_length, (uint)DenseCapacity));
+        if (start >= end || !IsExtensibleSlot || !HasOnlyDenseElements || !ArrayOperations.PrototypesHaveNoElements(this))
+            return 0;
+
+        return TryFillDenseSlots((int)start, (int)(end - start), value) ? (int)(end - start) : 0;
+    }
+
     /// <summary>Appends a value at the end of the array, as CreateDataProperty(A, length, value) does on a fresh array.</summary>
     internal void Push(JsValue value)
     {

@@ -51,7 +51,7 @@ internal static partial class JsInterpreter
     // Get
     // ------------------------------------------------------------------------------------------------------------------
 
-    private static JsValue GetProperty(Frame frame, int name, int cache, JsValue target)
+    internal static JsValue GetProperty(Frame frame, int name, int cache, JsValue target)
     {
         if (target.Cell is JsObject obj)
         {
@@ -260,28 +260,54 @@ internal static partial class JsInterpreter
     }
 
     /// <summary>
-    /// GetValue of an element access (<c>obj[key]</c>) with an inline cache for the string keys: the entries of the site
-    /// are found by the instance of the key string and the map of the receiver (no conversion to a property key, nor
+    /// GetValue of an element access (<c>obj[key]</c>) with an inline cache for the string and symbol keys: the entries of the
+    /// site are found by the instance of the key and the map of the receiver (no conversion to a property key, nor
     /// comparison of strings).
     /// </summary>
     private static JsValue GetElement(Frame frame, int cache, JsValue target, JsValue keyValue)
     {
-        if (keyValue.Cell is JsString keyString && target.Cell is JsObject obj)
+        if (keyValue.IsNumber)
+            return GetIndexedElement(frame, target, keyValue);
+
+        if (keyValue.Cell is JsString or JsSymbol && target.Cell is JsObject obj)
         {
+            var keyCell = keyValue.Cell;
             var entry = frame.Caches[cache];
-            if (entry is not null && ReferenceEquals(entry.ElementKey, keyString) && TryGetFromCache(entry, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var value))
+            if (entry is not null && ReferenceEquals(entry.ElementKey, keyCell) && TryGetFromCache(entry, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var value))
                 return value;
 
-            return GetElementMiss(frame, cache, obj, target, keyString);
+            return GetElementMiss(frame, cache, obj, target, keyCell);
+        }
+
+        return GetElement(frame.Realm, target, keyValue);
+    }
+
+    /// <summary>GetElement with a number key: the array indices of JsArray.Get and JsTypedArray.Get, without the property key and the virtual call.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue GetIndexedElement(Frame frame, JsValue target, JsValue keyValue)
+    {
+        var number = keyValue.NumberValue;
+        var index = (uint)number;
+        if (index == number)
+        {
+            if (target.Cell is JsArray array)
+            {
+                if (array.TryGetDenseElement(index, out var element))
+                    return element;
+            }
+            else if (target.Cell is JsTypedArray typedArray)
+            {
+                return typedArray.GetElementOrUndefined(index);
+            }
         }
 
         return GetElement(frame.Realm, target, keyValue);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static JsValue GetElementMiss(Frame frame, int cache, JsObject obj, JsValue target, JsString keyString)
+    private static JsValue GetElementMiss(Frame frame, int cache, JsObject obj, JsValue target, JsCell keyCell)
     {
-        var key = new PropertyKey(keyString.ToString());
+        var key = keyCell is JsSymbol symbol ? new PropertyKey(symbol) : new PropertyKey(keyCell.ToString()!);
         var head = frame.Caches[cache];
         if (head is { Kind: PropertyCacheKind.Megamorphic } || key.IsArrayIndex)
             return obj.Get(key, target);
@@ -290,13 +316,13 @@ internal static partial class JsInterpreter
         var epoch = frame.Realm.Engine.InlineCacheEpoch;
         for (var current = head?.Next; current is not null; current = current.Next)
         {
-            if (ReferenceEquals(current.ElementKey, keyString) && TryGetFromCache(current, obj, target, epoch, out var value))
+            if (ReferenceEquals(current.ElementKey, keyCell) && TryGetFromCache(current, obj, target, epoch, out var value))
                 return value;
         }
 
         if (CreateGetEntry(obj, key, epoch) is { } entry)
         {
-            entry.ElementKey = keyString;
+            entry.ElementKey = keyCell;
             StoreElementCacheEntry(frame, cache, entry, key);
         }
 
@@ -435,7 +461,7 @@ internal static partial class JsInterpreter
     // Set
     // ------------------------------------------------------------------------------------------------------------------
 
-    private static void SetProperty(Frame frame, int name, int cache, JsValue target, JsValue value)
+    internal static void SetProperty(Frame frame, int name, int cache, JsValue target, JsValue value)
     {
         if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map))
         {
@@ -637,7 +663,7 @@ internal static partial class JsInterpreter
     private static void DefineField(Frame frame, int name, int cache, JsValue target, JsValue value)
     {
         var obj = (JsObject)target.Cell!;
-        if (frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && obj.IsExtensibleSlot && ReferenceEquals(entry.Engine, frame.Realm.Engine))
+        if (frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && obj.IsOrdinaryExtensible && ReferenceEquals(entry.Engine, frame.Realm.Engine))
         {
             obj.AddPropertyForCache(entry.NextShape!, value);
             return;

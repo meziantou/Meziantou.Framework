@@ -70,16 +70,25 @@ internal static class Canon
 
             if (task.State != ComponentTask.TaskState.Resolved)
             {
-                instance.Store.RunUntil(() => task.State == ComponentTask.TaskState.Resolved, instance);
+                RunUntilResolved(task, instance);
             }
 
             return task.RequestCancellation;
         }
 
+        StartAsyncThread(task, callee);
+        return task.RequestCancellation;
+    }
+
+    // The lambdas are in their own methods: the object of their captured variables is created when the method starts, so in
+    // CanonLift it would be created by each synchronous call
+    private static void RunUntilResolved(ComponentTask task, ComponentInstanceState instance) => instance.Store.RunUntil(() => task.State == ComponentTask.TaskState.Resolved, instance);
+
+    private static void StartAsyncThread(ComponentTask task, WasmFunction callee)
+    {
         ComponentThread? asyncThread = null;
         asyncThread = ComponentThread.CreateContinuation(task, () => ThreadFunc(task, asyncThread!, callee));
         asyncThread.Resume();
-        return task.RequestCancellation;
     }
 
     private static void ThreadFunc(ComponentTask task, ComponentThread thread, WasmFunction callee)
@@ -92,11 +101,11 @@ internal static class Canon
         var type = task.Type;
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance, task);
         var arguments = task.Start();
-        var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type.ParameterTypes);
+        var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type, results: false);
         if (!options.Async)
         {
             var flatResults = CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
-            var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type.ResultTypes);
+            var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type, results: true);
             task.Return(result);
             if (options.PostReturn is { } postReturn)
             {
@@ -115,13 +124,21 @@ internal static class Canon
             return;
         }
 
-        if (options.Callback is null)
+        if (options.Callback is not { } callback)
         {
             CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
             task.ExitImplicitThread();
             return;
         }
 
+        RunCallbackLoop(task, thread, callee, callback, flatArguments);
+        task.ExitImplicitThread();
+    }
+
+    /// <summary>Runs an asynchronous call whose function has a callback (in its own method: see <see cref="RunUntilResolved"/>).</summary>
+    private static void RunCallbackLoop(ComponentTask task, ComponentThread thread, WasmFunction callee, WasmFunction callback, List<WasmValue> flatArguments)
+    {
+        var instance = task.Instance;
         var packed = (uint)CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments))[0].I32;
         var (code, setIndex) = UnpackCallbackResult(packed);
         while (code != CallbackCode.Exit)
@@ -155,11 +172,9 @@ internal static class Canon
                 instance.ExclusiveThread = task.ImplicitThread;
             }
 
-            var results = CallAndTrapOnThrow(options.Callback, [WasmValue.FromI32((int)@event.Code), WasmValue.FromI32((int)@event.Index), WasmValue.FromI32((int)@event.Payload)]);
+            var results = CallAndTrapOnThrow(callback, [WasmValue.FromI32((int)@event.Code), WasmValue.FromI32((int)@event.Index), WasmValue.FromI32((int)@event.Payload)]);
             (code, setIndex) = UnpackCallbackResult((uint)results[0].I32);
         }
-
-        task.ExitImplicitThread();
     }
 
     private static (CallbackCode Code, uint SetIndex) UnpackCallbackResult(uint packed)
@@ -187,7 +202,8 @@ internal static class Canon
     // canon lower
     // ------------------------------------------------------------------------------------------------------------
 
-    public static WasmValue[] Lower(ComponentFunctionValue callee, ComponentFunctionType type, CanonicalOptions options, ComponentInstanceState instance, ReadOnlySpan<WasmValue> arguments)
+    /// <summary>Calls a function of the component model from the core code of a component: the results are written to <paramref name="output"/>.</summary>
+    public static void Lower(ComponentFunctionValue callee, ComponentFunctionType type, CanonicalOptions options, ComponentInstanceState instance, ReadOnlySpan<WasmValue> arguments, Span<WasmValue> output)
     {
         var thread = ComponentThread.Current;
         ComponentTrap.ThrowIf(thread is null || thread.Task.Instance != instance, "cannot call an import outside of a call of the component");
@@ -205,7 +221,7 @@ internal static class Canon
         {
             onProgress();
             subtask.State = Subtask.SubtaskState.Started;
-            return LiftFlatValues(cx.ReverseDirection(), maxFlatParams, flatArguments, type.ParameterTypes);
+            return LiftFlatValues(cx.ReverseDirection(), maxFlatParams, flatArguments, type, results: false);
         }
 
         void OnResolve(ComponentValue[]? result)
@@ -217,7 +233,7 @@ internal static class Canon
             }
             else
             {
-                var flatResults = LowerFlatValues(cx, maxFlatResults, result, type.ResultTypes, flatArguments);
+                var flatResults = LowerFlatValues(cx, maxFlatResults, result, type, results: true, flatArguments);
                 subtask.Resolve(Subtask.SubtaskState.Returned, flatResults);
             }
         }
@@ -231,13 +247,16 @@ internal static class Canon
             }
 
             subtask.DeliverResolve();
-            return [.. subtask.FlatResults];
+            CollectionsMarshal.AsSpan(subtask.FlatResults).CopyTo(output);
+            return;
         }
 
         if (subtask.Resolved())
         {
             subtask.DeliverResolve();
-            return [WasmValue.FromI32((int)Subtask.SubtaskState.Returned)];
+            ReadOnlySpan<WasmValue> returned = [WasmValue.FromI32((int)Subtask.SubtaskState.Returned)];
+            returned.CopyTo(output);
+            return;
         }
 
         var subtaskIndex = (uint)instance.Handles.Add(subtask);
@@ -251,7 +270,8 @@ internal static class Canon
             return (EventCode.Subtask, subtaskIndex, (uint)subtask.State);
         });
 
-        return [WasmValue.FromI32((int)((uint)subtask.State | (subtaskIndex << 4)))];
+        ReadOnlySpan<WasmValue> started = [WasmValue.FromI32((int)((uint)subtask.State | (subtaskIndex << 4)))];
+        started.CopyTo(output);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -453,7 +473,7 @@ internal static class Canon
         }
         else
         {
-            _ = Lower(function, destructorType, CanonicalOptions.Default, ComponentThread.Current.Task.Instance, []);
+            Lower(function, destructorType, CanonicalOptions.Default, ComponentThread.Current.Task.Instance, [], []);
         }
     }
 
@@ -513,7 +533,7 @@ internal static class Canon
         // task.return without memory from a task lifted with a memory: only a different memory is rejected, as wasmtime does
         ComponentTrap.ThrowIf(options.StringEncoding != task.Options.StringEncoding || (options.Memory is not null && !ReferenceEquals(options.Memory, task.Options.Memory)), "invalid task.return options");
         var cx = new LiftLowerContext(LiftLowerDirection.Lift, options, instance, task);
-        var result = LiftFlatValues(cx, MaxFlatParams, new CoreValueIterator(arguments.ToArray()), task.Type.ResultTypes);
+        var result = LiftFlatValues(cx, MaxFlatParams, new CoreValueIterator(arguments.ToArray()), task.Type, results: true);
         task.Return(result);
     }
 

@@ -454,6 +454,7 @@ internal sealed class ComponentThread
     private bool _exited;
     private bool _inlineBlocked;
     private int _osThreadId;
+    private long[]? _storage;
 
     private ComponentThread(ComponentTask task, bool inline)
     {
@@ -475,7 +476,8 @@ internal sealed class ComponentThread
 
     public int? Index { get; set; }
 
-    public long[] Storage { get; } = new long[2];
+    /// <summary>The values of <c>context.get</c> and <c>context.set</c>: most threads do not use them, so the array is created by the first use.</summary>
+    public long[] Storage => _storage ??= new long[2];
 
     public bool Cancellable { get; set; }
 
@@ -793,29 +795,35 @@ internal sealed class ComponentTask
     public bool EnterImplicitThread(ComponentThread thread)
     {
         ImplicitThread = thread;
-        if (Type.IsAsync)
-        {
-            var instance = Instance;
-            bool HasBackpressure() => instance.Backpressure > 0 || (NeedsExclusive() && instance.ExclusiveThread is not null);
-            if (HasBackpressure() || instance.WaitingToEnter > 0)
-            {
-                instance.WaitingToEnter++;
-                thread.WaitUntil(() => !HasBackpressure());
-                instance.WaitingToEnter--;
-                if (DeliverPendingCancel())
-                {
-                    Cancel();
-                    return false;
-                }
-            }
+        if (Type.IsAsync && !EnterAsync(thread))
+            return false;
 
-            if (NeedsExclusive())
+        thread.Index = Instance.Threads.Add(thread);
+        return true;
+    }
+
+    // The closure of the wait captures this: in its own method, so that the synchronous calls do not create it
+    private bool EnterAsync(ComponentThread thread)
+    {
+        var instance = Instance;
+        bool HasBackpressure() => instance.Backpressure > 0 || (NeedsExclusive() && instance.ExclusiveThread is not null);
+        if (HasBackpressure() || instance.WaitingToEnter > 0)
+        {
+            instance.WaitingToEnter++;
+            thread.WaitUntil(() => !HasBackpressure());
+            instance.WaitingToEnter--;
+            if (DeliverPendingCancel())
             {
-                instance.ExclusiveThread = thread;
+                Cancel();
+                return false;
             }
         }
 
-        thread.Index = Instance.Threads.Add(thread);
+        if (NeedsExclusive())
+        {
+            instance.ExclusiveThread = thread;
+        }
+
         return true;
     }
 
@@ -1015,7 +1023,9 @@ internal sealed class Subtask : Waitable
         CancelledBeforeReturned = 4,
     }
 
-    private List<ResourceHandle>? _lenders = [];
+    // The handles lent to the call: most calls lend none, so the list is created by the first one
+    private List<ResourceHandle>? _lenders;
+    private bool _resolveDelivered;
 
     public SubtaskState State { get; set; }
 
@@ -1030,7 +1040,7 @@ internal sealed class Subtask : Waitable
     public void AddLender(ResourceHandle handle)
     {
         handle.LendCount++;
-        _lenders!.Add(handle);
+        (_lenders ??= []).Add(handle);
     }
 
     public void Resolve(SubtaskState state, List<WasmValue> flatResults)
@@ -1041,15 +1051,20 @@ internal sealed class Subtask : Waitable
 
     public void DeliverResolve()
     {
-        foreach (var handle in _lenders!)
+        if (_lenders is { } lenders)
         {
-            handle.LendCount--;
+            foreach (var handle in lenders)
+            {
+                handle.LendCount--;
+            }
+
+            _lenders = null;
         }
 
-        _lenders = null;
+        _resolveDelivered = true;
     }
 
-    public bool ResolveDelivered() => _lenders is null;
+    public bool ResolveDelivered() => _resolveDelivered;
 
     public override void Drop()
     {

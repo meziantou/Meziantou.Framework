@@ -802,6 +802,12 @@ public sealed class ComponentFunctionType : ComponentType, IEquatable<ComponentF
     /// <summary>The types of the results, none or one: always the same array, which must not be modified.</summary>
     internal ComponentValueType[] ResultTypes => _resultTypes ??= Result is null ? [] : [Result];
 
+    /// <summary>The flattening of the parameters, computed by the canonical ABI at the first call.</summary>
+    internal object? FlatParameters { get; set; }
+
+    /// <summary>The flattening of the results, computed by the canonical ABI at the first call.</summary>
+    internal object? FlatResults { get; set; }
+
     /// <inheritdoc/>
     public bool Equals([NotNullWhen(true)] ComponentFunctionType? other)
     {

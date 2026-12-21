@@ -36,15 +36,33 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     public ulong Reallocate(ulong old, ulong oldLength, ulong alignment, ulong newLength)
     {
         var realloc = Options.Realloc ?? throw ComponentTrap.Create("canonical option `realloc` is required");
-        WasmValue[] arguments = Options.Is64
-            ? [WasmValue.FromI64((long)old), WasmValue.FromI64((long)oldLength), WasmValue.FromI64((long)alignment), WasmValue.FromI64((long)newLength)]
-            : [WasmValue.FromI32((int)old), WasmValue.FromI32((int)oldLength), WasmValue.FromI32((int)alignment), WasmValue.FromI32((int)newLength)];
 
+        // The arguments and the result are on the stack (the strings and the lists call realloc at each call)
+        var buffer = default(ReallocValues);
+        Span<WasmValue> values = buffer;
+        var arguments = values[..4];
+        if (Options.Is64)
+        {
+            arguments[0] = WasmValue.FromI64((long)old);
+            arguments[1] = WasmValue.FromI64((long)oldLength);
+            arguments[2] = WasmValue.FromI64((long)alignment);
+            arguments[3] = WasmValue.FromI64((long)newLength);
+        }
+        else
+        {
+            arguments[0] = WasmValue.FromI32((int)old);
+            arguments[1] = WasmValue.FromI32((int)oldLength);
+            arguments[2] = WasmValue.FromI32((int)alignment);
+            arguments[3] = WasmValue.FromI32((int)newLength);
+        }
+
+        // A function of another type (the validation rejects it) gets the results of its type, as WasmFunction.Call does
+        var resultCount = realloc.Type.Results.Length;
+        var results = resultCount == 1 ? values.Slice(4, 1) : new WasmValue[resultCount];
         Instance.MayLeave = false;
-        WasmValue[] results;
         try
         {
-            results = CanonicalAbi.CallCore(realloc, arguments);
+            realloc.Invoke(arguments, results);
         }
         finally
         {
@@ -58,6 +76,12 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     }
 
     public ulong Allocate(ulong alignment, ulong length) => Reallocate(0, 0, alignment, length);
+
+    [InlineArray(5)]
+    private struct ReallocValues
+    {
+        private WasmValue _element;
+    }
 }
 
 /// <summary>The conversions of the canonical ABI (https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md).</summary>
@@ -76,9 +100,7 @@ internal static class CanonicalAbi
     private static readonly ConditionalWeakTable<ComponentValueType, ComponentValueType> Despecialized = [];
     private static readonly ConditionalWeakTable<ComponentValueType, StrongBox<(ulong Alignment32, ulong Size32, ulong Alignment64, ulong Size64)>> Layouts = [];
 
-    private static readonly ConditionalWeakTable<ComponentValueType[], FlatTypesInfo> FlatTypes = [];
-
-    /// <summary>The flattening of the parameters or of the results of a function type, kept with their array (see <see cref="ComponentFunctionType.ParameterTypes"/>).</summary>
+    /// <summary>The flattening of the parameters or of the results of a function type, kept by the type (see <see cref="ComponentFunctionType.FlatParameters"/>).</summary>
     private sealed class FlatTypesInfo(ComponentValueType[] types, int count)
     {
         private ComponentTupleType? _tuple;
@@ -89,8 +111,6 @@ internal static class CanonicalAbi
         /// <summary>The type of the values in the memory, when there are too many core values.</summary>
         public ComponentTupleType GetTuple() => _tuple ??= new ComponentTupleType(types);
     }
-
-    public static WasmValue[] CallCore(WasmFunction function, WasmValue[] arguments) => function.Call(arguments);
 
     // ------------------------------------------------------------------------------------------------------------
     // Despecialization and predicates
@@ -436,7 +456,7 @@ internal static class CanonicalAbi
 
         var size = ElemSize(cx, elementType);
         var values = new ComponentValue[length];
-        if (IsMultiByteNumber(elementType.Kind))
+        if (IsNumber(elementType.Kind))
         {
             LoadNumbers(cx.Bytes.Slice((int)pointer, (int)(length * size)), values, elementType.Kind);
             return ComponentValue.FromListArray(values);
@@ -450,13 +470,27 @@ internal static class CanonicalAbi
         return ComponentValue.FromListArray(values);
     }
 
-    private static bool IsMultiByteNumber(ComponentValueTypeKind kind) => kind is ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
+    private static bool IsNumber(ComponentValueTypeKind kind) => kind is ComponentValueTypeKind.U8 or ComponentValueTypeKind.S8 or ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
 
-    /// <summary>Loads the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Load"/> does for each element.</summary>
+    /// <summary>Loads the elements of a list of numbers (see <see cref="IsNumber"/>), as <see cref="Load"/> does for each element.</summary>
     private static void LoadNumbers(ReadOnlySpan<byte> bytes, ComponentValue[] values, ComponentValueTypeKind kind)
     {
         switch (kind)
         {
+            case ComponentValueTypeKind.U8:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromU8(bytes[i]);
+                }
+
+                break;
+            case ComponentValueTypeKind.S8:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromS8((sbyte)bytes[i]);
+                }
+
+                break;
             case ComponentValueTypeKind.U16:
                 for (var i = 0; i < values.Length; i++)
                 {
@@ -1051,7 +1085,7 @@ internal static class CanonicalAbi
         }
 
         var size = ElemSize(cx, elementType);
-        if (IsMultiByteNumber(elementType.Kind) && value.Object is ComponentValue[] values)
+        if (IsNumber(elementType.Kind) && value.Object is ComponentValue[] values)
         {
             StoreNumbers(cx, values, pointer, elementType, (int)size);
             return;
@@ -1063,11 +1097,13 @@ internal static class CanonicalAbi
         }
     }
 
-    /// <summary>Stores the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Store"/> does for each element.</summary>
+    /// <summary>Stores the elements of a list of numbers (see <see cref="IsNumber"/>), as <see cref="Store"/> does for each element.</summary>
     private static void StoreNumbers(LiftLowerContext cx, ComponentValue[] values, ulong pointer, ComponentValueType elementType, int size)
     {
         var expectedKind = elementType.Kind switch
         {
+            ComponentValueTypeKind.U8 => ComponentValueKind.U8,
+            ComponentValueTypeKind.S8 => ComponentValueKind.S8,
             ComponentValueTypeKind.U16 => ComponentValueKind.U16,
             ComponentValueTypeKind.S16 => ComponentValueKind.S16,
             ComponentValueTypeKind.U32 => ComponentValueKind.U32,
@@ -1088,6 +1124,13 @@ internal static class CanonicalAbi
         var bytes = cx.Bytes.Slice((int)pointer, count * size);
         switch (elementType.Kind)
         {
+            case ComponentValueTypeKind.U8 or ComponentValueTypeKind.S8:
+                for (var i = 0; i < count; i++)
+                {
+                    bytes[i] = (byte)values[i].Bits;
+                }
+
+                break;
             case ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16:
                 for (var i = 0; i < count; i++)
                 {
@@ -1593,15 +1636,35 @@ internal static class CanonicalAbi
     // Values
     // ------------------------------------------------------------------------------------------------------------
 
-    /// <summary>The flattening of an array of types. The number of core values does not depend on the context (it changes their types only).</summary>
-    private static FlatTypesInfo GetFlatTypes(LiftLowerContext cx, ComponentValueType[] types) => FlatTypes.TryGetValue(types, out var info) ? info : AddFlatTypes(cx, types);
-
-    private static FlatTypesInfo AddFlatTypes(LiftLowerContext cx, ComponentValueType[] types) => FlatTypes.GetOrAdd(types, new FlatTypesInfo(types, FlattenTypes(cx, types).Count));
-
-    /// <summary>Lifts values. <paramref name="types"/> must be an array of a function type (see <see cref="ComponentFunctionType.ParameterTypes"/>): their flattening is cached.</summary>
-    public static ComponentValue[] LiftFlatValues(LiftLowerContext cx, int maxFlat, CoreValueIterator values, ComponentValueType[] types)
+    /// <summary>
+    /// The flattening of the parameters or of the results of a function type, cached by the type (a field instead of a
+    /// table: it is read by each call). The number of core values does not depend on the context (it changes their types only).
+    /// </summary>
+    private static FlatTypesInfo GetFlatTypes(LiftLowerContext cx, ComponentFunctionType function, bool results)
     {
-        var flatTypes = GetFlatTypes(cx, types);
+        if ((results ? function.FlatResults : function.FlatParameters) is FlatTypesInfo cached)
+            return cached;
+
+        // Two threads can compute it at the same time: they compute the same value
+        var types = results ? function.ResultTypes : function.ParameterTypes;
+        var info = new FlatTypesInfo(types, FlattenTypes(cx, types).Count);
+        if (results)
+        {
+            function.FlatResults = info;
+        }
+        else
+        {
+            function.FlatParameters = info;
+        }
+
+        return info;
+    }
+
+    /// <summary>Lifts the parameters (or the results, when <paramref name="results"/> is true) of <paramref name="function"/>.</summary>
+    public static ComponentValue[] LiftFlatValues(LiftLowerContext cx, int maxFlat, CoreValueIterator values, ComponentFunctionType function, bool results)
+    {
+        var types = results ? function.ResultTypes : function.ParameterTypes;
+        var flatTypes = GetFlatTypes(cx, function, results);
         if (flatTypes.Count > maxFlat)
         {
             var pointer = values.NextPointer(cx);
@@ -1620,14 +1683,15 @@ internal static class CanonicalAbi
         return result;
     }
 
-    /// <summary>Lowers values. <paramref name="types"/> must be an array of a function type (see <see cref="ComponentFunctionType.ParameterTypes"/>): their flattening is cached.</summary>
-    public static List<WasmValue> LowerFlatValues(LiftLowerContext cx, int maxFlat, ComponentValue[] values, ComponentValueType[] types, CoreValueIterator? outParameter = null)
+    /// <summary>Lowers the parameters (or the results, when <paramref name="results"/> is true) of <paramref name="function"/>.</summary>
+    public static List<WasmValue> LowerFlatValues(LiftLowerContext cx, int maxFlat, ComponentValue[] values, ComponentFunctionType function, bool results, CoreValueIterator? outParameter = null)
     {
+        var types = results ? function.ResultTypes : function.ParameterTypes;
         if (values.Length != types.Length)
             throw new WasmTypeMismatchException("The number of values does not match the type: " + types.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " values are expected");
 
-        var flatTypes = GetFlatTypes(cx, types);
-        var result = new List<WasmValue>();
+        var flatTypes = GetFlatTypes(cx, function, results);
+        var result = new List<WasmValue>(flatTypes.Count > maxFlat ? 1 : flatTypes.Count);
         if (flatTypes.Count > maxFlat)
         {
             var tuple = flatTypes.GetTuple();

@@ -1,4 +1,6 @@
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using CssUnicodeBidi = Meziantou.Framework.WebPlatform.Css.Layout.UnicodeBidi;
 
@@ -16,6 +18,86 @@ public sealed class LayoutStyleTests : IDisposable
     {
         var document = Parse(html);
         return document.GetStyleEngine().GetStyle(document.QuerySelector(selector)!, pseudoElement).Layout;
+    }
+
+    // ----------------------------------------------------------------------------------------------------------------
+    // Groups of properties that a style does not declare
+    // ----------------------------------------------------------------------------------------------------------------
+
+    private static NonInheritedProperties[] GroupsOfNonInheritedProperties =>
+    [
+        FlexLayoutStyle.Properties, AlignmentStyle.Properties, GridLayoutStyle.Properties, OverflowStyle.Properties,
+        LayoutStyle.StackingContextProperties, LayoutStyle.ContainingBlockProperties, BorderRadii.Properties,
+    ];
+
+    [Fact]
+    public void GroupsOfProperties_AreInitial_WithoutDeclaration()
+    {
+        var style = GetStyle("<div style='opacity: .5; flex: 1; gap: 3px; grid-row: 2; scroll-margin: 2px; border-radius: 4px; filter: blur(2px)'><p id=target style='color: red; width: 10px'></p></div>");
+        foreach (var properties in GroupsOfNonInheritedProperties)
+        {
+            Assert.True(properties.AreInitial(style), properties.Names[0]);
+            foreach (var name in properties.Names)
+            {
+                Assert.Equal(CssValueComputer.ComputeInitialValue(style, CssPropertyRegistry.Get(name)!), style.GetComputedValue(name));
+            }
+        }
+    }
+
+    [Fact]
+    public void GroupsOfProperties_AreNotInitial_WithADeclaration()
+    {
+        // Each property, the flow-relative properties of its group, and all
+        foreach (var properties in GroupsOfNonInheritedProperties)
+        {
+            Assert.False(properties.AreInitial(GetStyle("<p id=target style='all: inherit'></p>")), properties.Names[0]);
+            foreach (var name in properties.Names)
+            {
+                var group = CssPropertyRegistry.Get(name)!.LogicalGroup;
+                foreach (var entry in CssPropertyRegistry.Entries.Where(entry => entry.Name == name || (group is not null && entry.Definition.LogicalGroup == group)))
+                {
+                    Assert.False(properties.AreInitial(GetStyle($"<p id=target style='{entry.Name}: inherit'></p>")), entry.Name);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void GroupsOfProperties_WithInheritedValues()
+    {
+        // The values that a style without declaration takes from its parent
+        const string Html = "<div style='-webkit-box-direction: reverse; justify-items: legacy center; block-ellipsis: ellipsis'><p id=target></p></div><p id=other></p>";
+        var document = Parse(Html);
+        var engine = document.GetStyleEngine();
+        var other = engine.GetStyle(document.QuerySelector("#other")!).Layout;
+        Assert.False(other.Flex.WebkitBoxDirectionReverse);
+        Assert.Equal(TextOverflowKind.Clip, other.Overflow.BlockEllipsis.Kind);
+        var target = engine.GetStyle(document.QuerySelector("#target")!).Layout;
+        Assert.True(target.Flex.WebkitBoxDirectionReverse);
+        Assert.Equal(TextOverflowKind.Ellipsis, target.Overflow.BlockEllipsis.Kind);
+        Assert.NotEqual(other.Alignment.JustifyItems, target.Alignment.JustifyItems);
+    }
+
+    [Fact]
+    public void GroupsOfProperties_AreShared_WithoutDeclaration()
+    {
+        var document = Parse("<p id=a></p><p id=b style='zoom: 2'></p><p id=c style='flex-grow: 2; grid-row-start: 3; scroll-behavior: smooth; align-self: center'></p>");
+        var engine = document.GetStyleEngine();
+        var (a, b, c) = (engine.GetStyle(document.QuerySelector("#a")!).Layout, engine.GetStyle(document.QuerySelector("#b")!).Layout, engine.GetStyle(document.QuerySelector("#c")!).Layout);
+        Assert.Same(a.Flex, b.Flex);
+        Assert.Same(a.Alignment, b.Alignment);
+        Assert.Same(a.Grid, b.Grid);
+        Assert.Same(a.Overflow, b.Overflow);
+        Assert.Equal(2, c.Flex.Grow);
+        Assert.NotSame(a.Alignment, c.Alignment);
+        Assert.NotSame(a.Grid, c.Grid);
+        Assert.True(c.Overflow.SmoothScrolling);
+    }
+
+    private ComputedStyle GetStyle(string html)
+    {
+        var document = Parse(html);
+        return document.GetStyleEngine().GetStyle(document.QuerySelector("#target")!);
     }
 
     // ----------------------------------------------------------------------------------------------------------------

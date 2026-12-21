@@ -31,7 +31,7 @@ public sealed partial class JsEngine
         var executionStartAllocatedBytes = _executionStartAllocatedBytes;
         var interruptCounter = _interruptCounter;
         StartExecution();
-        var callbackStart = _executionStart;
+        var callbackStart = executionStart == 0 ? 0 : Stopwatch.GetTimestamp();
         var callbackAllocatedBytes = _executionStartAllocatedBytes;
         try
         {
@@ -49,7 +49,7 @@ public sealed partial class JsEngine
         {
             _isInDebuggerCallback = false;
             _debugEventVersion++;
-            _executionStart = executionStart + (Stopwatch.GetTimestamp() - callbackStart);
+            _executionStart = executionStart == 0 ? 0 : executionStart + (Stopwatch.GetTimestamp() - callbackStart);
             _executionStartCounter = executionStartCounter + (_interruptCounter - interruptCounter);
             _executionStartAllocatedBytes = options.MemoryLimit is null ? executionStartAllocatedBytes : executionStartAllocatedBytes + (GetAllocatedBytesForCurrentThread() - callbackAllocatedBytes);
             _nextInterruptCheck = GetNextInterruptCheck(options);

@@ -143,7 +143,7 @@ internal sealed partial class Painter
     /// (the outline of the <c>auto</c> style does not depend on <c>outline-width</c>, see <see cref="PaintOutline"/>).
     /// </summary>
     private static bool HasOutline(ComputedStyle style)
-        => style.GetComputedValue("outline-style") is not ("none" or "") and var outlineStyle && (outlineStyle == "auto" || style.GetComputedValue("outline-width") is not ("0px" or "0"));
+        => style.MayHaveNonInheritedValue("outline-style") && style.GetComputedValue("outline-style") is not ("none" or "") and var outlineStyle && (outlineStyle == "auto" || style.GetComputedValue("outline-width") is not ("0px" or "0"));
 
     /// <summary>
     /// Returns the color of the focus ring of an element (<c>outline-color: auto</c>): its <c>accent-color</c>

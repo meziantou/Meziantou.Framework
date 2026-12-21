@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.WasmEngine;
 
 /// <summary>
@@ -17,5 +19,12 @@ internal static class JitConstants
     public static float SingleNegativeZero = -0f;
     public static float SingleOne = 1f;
     public static float SingleNegativeOne = -1f;
+    public static Vector128<byte> VectorZero;
+    public static Vector128<byte> SingleNegativeZeros = Vector128.Create(-0f).AsByte();
+    public static Vector128<byte> SingleOnes = Vector128.Create(1f).AsByte();
+    public static Vector128<byte> SingleNegativeOnes = Vector128.Create(-1f).AsByte();
+    public static Vector128<byte> DoubleNegativeZeros = Vector128.Create(-0d).AsByte();
+    public static Vector128<byte> DoubleOnes = Vector128.Create(1d).AsByte();
+    public static Vector128<byte> DoubleNegativeOnes = Vector128.Create(-1d).AsByte();
 }
 #pragma warning restore CA2211, MA0069

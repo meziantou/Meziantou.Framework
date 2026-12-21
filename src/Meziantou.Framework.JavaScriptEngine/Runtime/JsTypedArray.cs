@@ -184,6 +184,30 @@ internal sealed class JsTypedArray : JsObject, IArrayIteratorSource
         BinaryDataOperations.NumericToRawBytes(ElementType, numericValue, span[(ByteOffset + (index * ElementSize))..], BinaryDataOperations.IsLittleEndian);
     }
 
+    /// <summary>TypedArrayGetElement(O, index) for an integer index: undefined when the index is not a valid integer index.</summary>
+    public JsValue GetElementOrUndefined(uint index)
+    {
+        // A typed array with a fixed length over a byte array with a fixed length is never out of bounds
+        var buffer = ViewedArrayBuffer;
+        if (buffer.FixedLengthArray is { } array && index < (long)FixedLength)
+            return BinaryDataOperations.RawBytesToNumeric(ElementType, array.AsSpan(ByteOffset + ((int)index * ElementSize)), BinaryDataOperations.IsLittleEndian);
+
+        return IsValidIntegerIndex(index) ? GetElement((int)index) : JsValue.Undefined;
+    }
+
+    /// <summary>Writes a number at an index of a typed array of numbers: false when nothing is written (the caller must use [[Set]]).</summary>
+    public bool TrySetNumber(uint index, double value)
+    {
+        var buffer = ViewedArrayBuffer;
+        if (buffer.FixedLengthArray is { } array && index < (long)FixedLength && !IsBigInt && !buffer.IsImmutable)
+        {
+            BinaryDataOperations.NumberToRawBytes(ElementType, value, array.AsSpan(ByteOffset + ((int)index * ElementSize)), BinaryDataOperations.IsLittleEndian);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>TypedArrayGetElement(O, index): undefined when the index is not a valid integer index.</summary>
     public JsValue GetElementOrUndefined(double index)
     {

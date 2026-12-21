@@ -346,8 +346,7 @@ internal sealed partial class CodeGenerator
             builder.Emit(OpCode.LoadFunction);
             builder.Emit(OpCode.LoadSuperBase);
             builder.Emit(OpCode.LoadNewTarget);
-            builder.Emit(OpCode.LoadAllArguments);
-            builder.Emit(OpCode.SuperCallSpread);
+            builder.Emit(OpCode.SuperCallForward);
             builder.Emit(OpCode.BindThis);
             builder.Emit(OpCode.LoadFunction);
             builder.Emit(OpCode.InitializeInstanceElements);
@@ -579,7 +578,8 @@ internal sealed partial class CodeGenerator
         var key = GetPropertyKey(field.Key);
         EmitFieldValue(field, GetFunctionNameForKey(key));
         EmitFieldDecoratorInitializers(field);
-        _builder.Emit(OpCode.DefineClassField, _builder.AddKey(key));
+        _builder.Emit(OpCode.DefineField, _builder.AddKey(key));
+        _builder.Emit(OpCode.Pop);
         EmitFieldExtraInitializers(field);
     }
 

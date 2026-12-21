@@ -371,6 +371,7 @@ internal sealed class BoxFragment : Fragment
         public (BoxFragment Fragment, PhysicalOffset Offset)[]? DecorationParts;
         public GapGeometry? GapGeometry;
         public LogicalRect[]? ColumnRects;
+        public GridContainerState? GridState;
         public MathFragmentData? MathData;
         public Sides<double>? UntrimmedMargin;
         public PhysicalOffset StickyOffset;
@@ -543,6 +544,17 @@ internal sealed class BoxFragment : Fragment
     }
 
     /// <summary>
+    /// The state of the layout of a grid container whose result can be kept by the layout result cache
+    /// (see <see cref="LayoutResultCache"/>): the used sizes of its tracks and the rows of its items in this fragment, whatever
+    /// the layouts of the box since then (e.g. to measure it). Null for the other boxes.
+    /// </summary>
+    public GridContainerState? GridState
+    {
+        get => _rareData?.GridState;
+        internal set => GetRareData(value is not null)?.GridState = value;
+    }
+
+    /// <summary>
     /// The metrics of a MathML box laid out by the math layout (the ink extent, the italic correction, the top accent attachment)
     /// and the graphical items it draws (the fraction bars, the radical symbols, the stretched operators), for the layout of its
     /// parent and for the painting (<see cref="Painter"/>); null for the other boxes (see <see cref="MathFormattingContext"/>).
@@ -708,6 +720,7 @@ internal sealed class BoxFragment : Fragment
         LastBaseline = state.LastBaseline;
         IsHiddenForPaint = false;
         StickyOffset = PhysicalOffset.Zero;
+        ChildTakenPass = 0;
         if (RestoreChildren(state.ChildOffsets))
         {
             _flags &= ~OverflowFlags.OverflowComputed;
@@ -732,6 +745,31 @@ internal sealed class BoxFragment : Fragment
     /// pass (see <see cref="LayoutResultCache.TryGet"/>).
     /// </summary>
     internal int DescendantTakenPass { get; set; }
+
+    /// <summary>
+    /// The last layout pass that placed a child of the fragment in another parent: the fragment takes its children back when it is
+    /// used again (see <see cref="PrepareForReuse"/>), but the fragments that contain it cannot be.
+    /// </summary>
+    internal int ChildTakenPass { get; set; }
+
+    /// <summary>
+    /// Returns whether a fragment of the subtree, below the children, was placed in another parent in a layout pass. The fragments
+    /// that lost a descendant are marked through the parents of the descendant (<see cref="DescendantTakenPass"/>), but a child
+    /// that was placed in another parent (e.g. by a measure) before it lost a descendant did not mark this fragment.
+    /// </summary>
+    internal bool LostDescendantInPass(int pass)
+    {
+        if (DescendantTakenPass == pass)
+            return true;
+
+        foreach (var child in ChildrenSpan)
+        {
+            if (child is BoxFragment box && (box.ChildTakenPass == pass || box.DescendantTakenPass == pass))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>The constraints of a sticky positioned box, to compute its offset for any scroll position (#347), or null.</summary>
     public StickyPositionConstraints? StickyConstraints

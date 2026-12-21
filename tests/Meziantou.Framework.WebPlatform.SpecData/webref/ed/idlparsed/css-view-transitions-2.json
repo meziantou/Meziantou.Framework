@@ -41,7 +41,7 @@
         "href": "https://drafts.csswg.org/css-view-transitions-2/#callbackdef-viewtransitionupdatecallback"
       },
       "StartViewTransitionOptions": {
-        "fragment": "dictionary StartViewTransitionOptions {\n  ViewTransitionUpdateCallback? update = null;\n  sequence<DOMString>? types = null;\n};",
+        "fragment": "dictionary StartViewTransitionOptions {\n  ViewTransitionUpdateCallback? update = null;\n  sequence<DOMString>? types = null;\n  sequence<ShadowRoot> shadowRoots = [];\n};",
         "type": "dictionary",
         "name": "StartViewTransitionOptions",
         "inheritance": null,
@@ -90,14 +90,69 @@
             },
             "required": false,
             "href": "https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-types"
+          },
+          {
+            "type": "field",
+            "name": "shadowRoots",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "sequence",
+              "nullable": false,
+              "union": false,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "ShadowRoot"
+                }
+              ]
+            },
+            "default": {
+              "type": "sequence",
+              "value": []
+            },
+            "required": false,
+            "href": "https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-shadowroots"
           }
         ],
         "extAttrs": [],
         "partial": false,
         "href": "https://drafts.csswg.org/css-view-transitions-2/#dictdef-startviewtransitionoptions"
       },
+      "ViewTransitionResult": {
+        "fragment": "dictionary ViewTransitionResult {\n  required boolean skipped;\n};",
+        "type": "dictionary",
+        "name": "ViewTransitionResult",
+        "inheritance": null,
+        "members": [
+          {
+            "type": "field",
+            "name": "skipped",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "boolean"
+            },
+            "default": null,
+            "required": true,
+            "href": "https://drafts.csswg.org/css-view-transitions-2/#dom-viewtransitionresult-skipped"
+          }
+        ],
+        "extAttrs": [],
+        "partial": false,
+        "href": "https://drafts.csswg.org/css-view-transitions-2/#dictdef-viewtransitionresult"
+      },
       "ViewTransition": {
-        "fragment": "[Exposed=Window]\ninterface ViewTransition {\n  readonly attribute Promise<undefined> updateCallbackDone;\n  readonly attribute Promise<undefined> ready;\n  readonly attribute Promise<undefined> finished;\n  undefined skipTransition();\n  [SameObject] readonly attribute ViewTransitionTypeSet types;\n  readonly attribute Element transitionRoot;\n  undefined waitUntil(Promise<any> promise);\n};",
+        "fragment": "[Exposed=Window]\ninterface ViewTransition {\n  readonly attribute Promise<undefined> updateCallbackDone;\n  readonly attribute Promise<undefined> ready;\n  readonly attribute Promise<ViewTransitionResult> finished;\n  undefined skipTransition();\n  [SameObject] readonly attribute ViewTransitionTypeSet types;\n  readonly attribute Element transitionRoot;\n  undefined waitUntil(Promise<any> promise);\n};",
         "type": "interface",
         "name": "ViewTransition",
         "inheritance": null,
@@ -168,7 +223,7 @@
                   "generic": "",
                   "nullable": false,
                   "union": false,
-                  "idlType": "undefined"
+                  "idlType": "ViewTransitionResult"
                 }
               ]
             },
@@ -574,14 +629,17 @@
         "StartViewTransitionOptions"
       ],
       "StartViewTransitionOptions": [
-        "ViewTransitionUpdateCallback"
+        "ViewTransitionUpdateCallback",
+        "ShadowRoot"
       ],
       "Element": [
         "ViewTransition",
         "ViewTransitionUpdateCallback",
         "StartViewTransitionOptions"
       ],
+      "ViewTransitionResult": [],
       "ViewTransition": [
+        "ViewTransitionResult",
         "ViewTransitionTypeSet",
         "Element"
       ],
@@ -593,6 +651,7 @@
     },
     "externalDependencies": [
       "Document",
+      "ShadowRoot",
       "Element",
       "CSSRule",
       "CSSOMString"

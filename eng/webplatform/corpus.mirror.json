@@ -33,14 +33,14 @@
     },
     "fonts": {
       "pin": [
-        "google/fonts@97b86ff6f36da243cc5de16185f9e82eebec2970",
+        "google/fonts@ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9",
         "ofl/notosanskr",
         "ofl/notosanslao",
         "ofl/notosansmyanmar",
         "ofl/notosansthai",
         "ofl/notoseriftibetan"
       ],
-      "snapshot": "b1f5420b02b9b2f028018af5fa9dbb281b22beab"
+      "snapshot": "57e802753ade4d7c17b212c66bdc75365ca2aab3"
     },
     "html5lib-tests": {
       "pin": [
@@ -53,10 +53,10 @@
     },
     "webgpu-cts": {
       "pin": [
-        "gpuweb/cts@87acf0a518bab3d558a358852c9e6d7f42720a95",
+        "gpuweb/cts@f6e42fa06e4c25e973fa3575560e67a73a16a7c7",
         "out-wpt"
       ],
-      "snapshot": "4cbfbe8a71a96ec3ae8fdf025d9836a42b2af928"
+      "snapshot": "fb7dad02e3e4a227415ca8f995e3b43a84c1b84d"
     },
     "wpt": {
       "pin": [

@@ -127,14 +127,45 @@ internal sealed class BoxTree
     /// <summary>Returns a text representation of a box and of its descendants (see <see cref="Dump()"/>).</summary>
     public static string Dump(LayoutBox box)
     {
+        // (without recursion: the box tree can be deep)
         var builder = new StringBuilder();
-        Dump(builder, box, 0);
+        var current = box;
+        var depth = 0;
+        while (true)
+        {
+            builder.Append(' ', depth * 2);
+            Describe(builder, current);
+            builder.Append('\n');
+            if (current is ContainerBox { FirstChild: { } firstChild })
+            {
+                current = firstChild;
+                depth++;
+                continue;
+            }
+
+            while (!ReferenceEquals(current, box) && current.NextSibling is null)
+            {
+                current = current.Parent!;
+                depth--;
+            }
+
+            if (ReferenceEquals(current, box))
+                return builder.ToString();
+
+            current = current.NextSibling!;
+        }
+    }
+
+    /// <summary>Returns a text representation of a box, without its descendants: its line in <see cref="Dump(LayoutBox)"/>.</summary>
+    internal static string Describe(LayoutBox box)
+    {
+        var builder = new StringBuilder();
+        Describe(builder, box);
         return builder.ToString();
     }
 
-    private static void Dump(StringBuilder builder, LayoutBox box, int depth)
+    private static void Describe(StringBuilder builder, LayoutBox box)
     {
-        builder.Append(' ', depth * 2);
         if (box is TextRun run)
         {
             builder.Append(run.Kind switch
@@ -160,7 +191,6 @@ internal sealed class BoxTree
                 builder.Append(" ::").Append(run.PseudoElement);
             }
 
-            builder.Append('\n');
             return;
         }
 
@@ -226,12 +256,6 @@ internal sealed class BoxTree
         if (container.MarkerSymbol != MarkerSymbol.None)
         {
             builder.Append(" symbol=").Append(container.MarkerSymbol);
-        }
-
-        builder.Append('\n');
-        foreach (var child in container.Children)
-        {
-            Dump(builder, child, depth + 1);
         }
     }
 

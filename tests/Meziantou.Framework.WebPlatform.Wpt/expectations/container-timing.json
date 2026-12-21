@@ -72,10 +72,7 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-render-time.html": {
-    "total": 1,
-    "failures": {
-      "PerformanceContainerTiming exposes renderTime via PaintTimingMixin and serializes it in toJSON()": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-root-moved-with-movebefore.html": {
     "total": 1
@@ -105,7 +102,10 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-tojson.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "PerformanceContainerTiming.toJSON() serializes its data correctly": "FAIL"
+    }
   },
   "container-timing/tentative/containertiming-two-overlapping-imgs.html": {
     "total": 1

@@ -14,7 +14,7 @@
     },
     "idlNames": {
       "PaintTimingMixin": {
-        "fragment": "[Exposed=Window]\ninterface mixin PaintTimingMixin {\n    readonly attribute DOMHighResTimeStamp paintTime;\n    readonly attribute DOMHighResTimeStamp? presentationTime;\n};",
+        "fragment": "[Exposed=Window]\ninterface mixin PaintTimingMixin {\n    readonly attribute DOMHighResTimeStamp paintTime;\n    readonly attribute DOMHighResTimeStamp? presentationTime;\n    readonly attribute DOMHighResTimeStamp renderTime;\n};",
         "type": "interface mixin",
         "name": "PaintTimingMixin",
         "inheritance": null,
@@ -50,6 +50,22 @@
             "special": "",
             "readonly": true,
             "href": "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime"
+          },
+          {
+            "type": "attribute",
+            "name": "renderTime",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "DOMHighResTimeStamp"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": true,
+            "href": "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"
           }
         ],
         "extAttrs": [

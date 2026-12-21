@@ -203,7 +203,7 @@
     },
     {
       "name": "filter()",
-      "value": "filter( [ <image> | <string> ], <filter-value-list> )",
+      "value": "filter( <image>, <filter-value-list> )",
       "href": "https://drafts.csswg.org/filter-effects-1/#funcdef-filter",
       "type": "function"
     }

@@ -429,14 +429,15 @@ internal sealed partial class IdlModel
         AddCanvasTextClusters(model);
         AddCanvasShapedText(model);
         AddCanvasGradientInterpolation(model);
-        AddWebMcpPullRequests(model);
+        AddWebMcpModelContextTools(model);
         AddHtmlInCanvas(model);
         AddFedCmNonce(model);
         AddInsertableStreamsExtensions(model);
         AddWebSocketStream(model);
         AddActiveTemplates(model);
         AddWorkerAllow(model);
-        AddViewTransitionShadowRoots(model);
+        AddContainerTimingPaintedRegion(model);
+        AddResourceTimingRouterSource(model);
         return model;
     }
 
@@ -2771,37 +2772,41 @@ internal sealed partial class IdlModel
     }
 
     /// <summary>
-    /// The changes of the WebMCP specification (https://webmachinelearning.github.io/webmcp/) that the IDL of webref does not
-    /// have, and that the web-platform-tests of webmcp test (as Chromium implements them):
+    /// The API of WebMCP (https://webmachinelearning.github.io/webmcp/) that Chromium implements and that the web-platform-tests of
+    /// webmcp test, but that the IDL of webref does not have: the <c>toolsReady</c> attribute of a pull request, and the
+    /// registration and the execution of the tools with ModelContext, which the specification moved to ToolManager
+    /// (<c>window.toolManager</c>) and to <c>Tool.execute()</c>:
     /// <code>
-    /// partial dictionary ModelContextTool { object outputSchema; };  // webmachinelearning/webmcp#254 (merged)
-    ///
     /// partial interface ModelContext {
-    ///   // webmachinelearning/webmcp#373
-    ///   readonly attribute boolean toolsReady;
+    ///   readonly attribute boolean toolsReady;  // webmachinelearning/webmcp#373
+    ///
+    ///   Promise&lt;undefined&gt; registerTool(ModelContextTool tool, optional ModelContextRegisterToolOptions options = {});
+    ///   undefined waitForToolsUntil(Promise&lt;any&gt; promise);
+    ///   Promise&lt;DOMString&gt; executeTool(Tool tool, optional object inputObject, optional ModelContextExecuteToolOptions options = {});
+    ///   attribute EventHandler ontoolactivated;
+    ///   attribute EventHandler ontoolcancel;
     /// };
+    /// dictionary ModelContextTool {
+    ///   required DOMString name;
+    ///   USVString title;
+    ///   required DOMString description;
+    ///   object inputSchema;
+    ///   object outputSchema;
+    ///   required ToolExecuteCallback execute;
+    ///   ToolAnnotations annotations;
+    /// };
+    /// dictionary ModelContextRegisterToolOptions { sequence&lt;USVString&gt; exposedTo = []; AbortSignal signal; };
+    /// dictionary ModelContextExecuteToolOptions { AbortSignal signal; };
     /// </code>
     /// </summary>
-    private static void AddWebMcpPullRequests(IdlModel model)
+    private static void AddWebMcpModelContextTools(IdlModel model)
     {
         if (!model.Definitions.TryGetValue("ModelContext", out var modelContext))
             return;
 
-        const string ToolsReadyHref = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-toolsready";
+        const string Experimental = "ModelContextTools";
+        const string SpecUrl = "https://webmachinelearning.github.io/webmcp/";
         var source = modelContext.Source;
-        if (model.Definitions.TryGetValue("ModelContextTool", out var modelContextTool) && !modelContextTool.Members.Exists(m => m.Name == "outputSchema"))
-        {
-            modelContextTool.Members.Add(new IdlMember
-            {
-                Kind = IdlMemberKind.Field,
-                Name = "outputSchema",
-                Type = new IdlType { Name = "object" },
-                Source = source,
-                DeclaringDefinition = modelContextTool.Name,
-                Href = "https://webmachinelearning.github.io/webmcp/#dom-modelcontexttool-outputschema",
-            });
-        }
-
         if (!modelContext.Members.Exists(m => m.Name == "toolsReady"))
         {
             modelContext.Members.Add(new IdlMember
@@ -2812,10 +2817,95 @@ internal sealed partial class IdlModel
                 Readonly = true,
                 Source = source,
                 DeclaringDefinition = modelContext.Name,
-                Href = ToolsReadyHref,
+                Href = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-toolsready",
                 ExperimentalApi = "WebMcpToolReadiness",
             });
         }
+
+        if (modelContext.Members.Exists(m => m.Name == "registerTool"))
+            return;
+
+        using var emptyDictionary = JsonDocument.Parse("""{ "type": "dictionary" }""");
+        using var emptySequence = JsonDocument.Parse("""{ "type": "sequence", "value": [] }""");
+        var emptyDictionaryDefault = emptyDictionary.RootElement.Clone();
+
+        IdlType Type(string name) => new() { Name = name };
+        IdlType Promise(string name) => new() { Generic = "Promise", Subtypes = [Type(name)] };
+        IdlArgument Options(string type) => new() { Name = "options", Type = Type(type), Optional = true, Default = emptyDictionaryDefault };
+        string MemberHref(string declaring, string name) => SpecUrl + "#dom-" + declaring.ToLowerInvariant() + "-" + name.ToLowerInvariant();
+        IdlMember Operation(string name, IdlType type, List<IdlArgument> arguments) => new()
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = name,
+            Type = type,
+            Arguments = arguments,
+            Source = source,
+            DeclaringDefinition = modelContext.Name,
+            Href = MemberHref(modelContext.Name, name),
+            ExperimentalApi = Experimental,
+        };
+        IdlMember EventHandler(string name) => new()
+        {
+            Kind = IdlMemberKind.Attribute,
+            Name = name,
+            Type = Type("EventHandler"),
+            Source = source,
+            DeclaringDefinition = modelContext.Name,
+            Href = MemberHref(modelContext.Name, name),
+            ExperimentalApi = Experimental,
+        };
+        IdlMember Field(string declaring, string name, IdlType type, bool required = false, JsonElement? defaultValue = null) => new()
+        {
+            Kind = IdlMemberKind.Field,
+            Name = name,
+            Type = type,
+            Required = required,
+            Default = defaultValue,
+            Source = source,
+            DeclaringDefinition = declaring,
+            Href = MemberHref(declaring, name),
+        };
+        void AddDictionary(string name, List<IdlMember> members)
+        {
+            model.Definitions[name] = new IdlDefinition
+            {
+                Name = name,
+                Kind = IdlDefinitionKind.Dictionary,
+                Members = members,
+                Href = SpecUrl + "#dictdef-" + name.ToLowerInvariant(),
+                Source = source,
+                SpecUrl = SpecUrl,
+                ExperimentalApi = Experimental,
+            };
+        }
+
+        AddDictionary("ModelContextTool",
+        [
+            Field("ModelContextTool", "name", Type("DOMString"), required: true),
+            Field("ModelContextTool", "title", Type("USVString")),
+            Field("ModelContextTool", "description", Type("DOMString"), required: true),
+            Field("ModelContextTool", "inputSchema", Type("object")),
+            Field("ModelContextTool", "outputSchema", Type("object")),
+            Field("ModelContextTool", "execute", Type("ToolExecuteCallback"), required: true),
+            Field("ModelContextTool", "annotations", Type("ToolAnnotations")),
+        ]);
+        AddDictionary("ModelContextRegisterToolOptions",
+        [
+            Field("ModelContextRegisterToolOptions", "exposedTo", SequenceOf("USVString"), defaultValue: emptySequence.RootElement.Clone()),
+            Field("ModelContextRegisterToolOptions", "signal", Type("AbortSignal")),
+        ]);
+        AddDictionary("ModelContextExecuteToolOptions", [Field("ModelContextExecuteToolOptions", "signal", Type("AbortSignal"))]);
+
+        modelContext.Members.Add(Operation("registerTool", Promise("undefined"), [new IdlArgument { Name = "tool", Type = Type("ModelContextTool") }, Options("ModelContextRegisterToolOptions")]));
+        modelContext.Members.Add(Operation("waitForToolsUntil", Type("undefined"), [new IdlArgument { Name = "promise", Type = Promise("any") }]));
+        modelContext.Members.Add(Operation("executeTool", Promise("DOMString"),
+        [
+            new IdlArgument { Name = "tool", Type = Type("Tool") },
+            new IdlArgument { Name = "inputObject", Type = Type("object"), Optional = true },
+            Options("ModelContextExecuteToolOptions"),
+        ]));
+        modelContext.Members.Add(EventHandler("ontoolactivated"));
+        modelContext.Members.Add(EventHandler("ontoolcancel"));
     }
 
     /// <summary>
@@ -2871,29 +2961,66 @@ internal sealed partial class IdlModel
     }
 
     /// <summary>
-    /// The shadow roots that participate in a view transition (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953),
-    /// as tested by the tentative web-platform-tests of css-view-transitions:
+    /// The attributes of PerformanceContainerTiming that the specification replaced with <c>largestNewElementPaint</c>,
+    /// <c>largestContentfulPaint</c> and <c>firstContentfulPaint</c>. Chromium still has them, and the web-platform-tests of container-timing
+    /// test them:
     /// <code>
-    /// partial dictionary StartViewTransitionOptions { sequence&lt;ShadowRoot&gt; shadowRoots = []; };
+    /// partial interface PerformanceContainerTiming {
+    ///   readonly attribute DOMRectReadOnly intersectionRect;
+    ///   readonly attribute DOMHighResTimeStamp firstRenderTime;
+    ///   readonly attribute HTMLElement? lastPaintedElement;
+    /// };
     /// </code>
     /// </summary>
-    private static void AddViewTransitionShadowRoots(IdlModel model)
+    private static void AddContainerTimingPaintedRegion(IdlModel model)
+        => AddRemovedAttributes(model, "PerformanceContainerTiming", "ContainerTimingPaintedRegion",
+        [
+            ("intersectionRect", new IdlType { Name = "DOMRectReadOnly" }),
+            ("firstRenderTime", new IdlType { Name = "DOMHighResTimeStamp" }),
+            ("lastPaintedElement", new IdlType { Name = "HTMLElement", Nullable = true }),
+        ]);
+
+    /// <summary>
+    /// The former names of the <c>workerMatchedSourceType</c> and <c>workerFinalSourceType</c> attributes of PerformanceResourceTiming, which
+    /// Chromium still has and the web-platform-tests test
+    /// (service-workers/service-worker/tentative/static-router/static-router-resource-timing.https.html):
+    /// <code>
+    /// partial interface PerformanceResourceTiming {
+    ///   readonly attribute DOMString workerMatchedRouterSource;
+    ///   readonly attribute DOMString workerFinalRouterSource;
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddResourceTimingRouterSource(IdlModel model)
+        => AddRemovedAttributes(model, "PerformanceResourceTiming", "ResourceTimingRouterSource",
+        [
+            ("workerMatchedRouterSource", new IdlType { Name = "DOMString" }),
+            ("workerFinalRouterSource", new IdlType { Name = "DOMString" }),
+        ]);
+
+    /// <summary>Adds the read-only attributes that were removed from the specification of an interface, but that the browsers implement.</summary>
+    private static void AddRemovedAttributes(IdlModel model, string interfaceName, string experimentalApi, (string Name, IdlType Type)[] attributes)
     {
-        if (!model.Definitions.TryGetValue("StartViewTransitionOptions", out var options) || options.Members.Exists(m => m.Name == "shadowRoots"))
+        if (!model.Definitions.TryGetValue(interfaceName, out var definition))
             return;
 
-        using var emptySequence = JsonDocument.Parse("""{ "type": "sequence", "value": [] }""");
-        options.Members.Add(new IdlMember
+        foreach (var (name, type) in attributes)
         {
-            Kind = IdlMemberKind.Field,
-            Name = "shadowRoots",
-            Type = SequenceOf("ShadowRoot"),
-            Default = emptySequence.RootElement.Clone(),
-            Source = options.Source,
-            DeclaringDefinition = options.Name,
-            ExperimentalApi = "ViewTransitionShadowRoots",
-            Href = "https://github.com/w3c/csswg-drafts/issues/12953#shadowroots",
-        });
+            if (definition.Members.Exists(m => m.Name == name))
+                continue;
+
+            definition.Members.Add(new IdlMember
+            {
+                Kind = IdlMemberKind.Attribute,
+                Name = name,
+                Type = type,
+                Readonly = true,
+                Source = definition.Source,
+                DeclaringDefinition = definition.Name,
+                ExperimentalApi = experimentalApi,
+                Href = definition.SpecUrl + "#dom-" + interfaceName.ToLowerInvariant() + "-" + name.ToLowerInvariant(),
+            });
+        }
     }
 
     /// <summary>

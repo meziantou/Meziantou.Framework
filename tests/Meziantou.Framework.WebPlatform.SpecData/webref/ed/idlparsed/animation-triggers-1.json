@@ -7,7 +7,8 @@
     "jsNames": {
       "constructors": {
         "Window": [
-          "AnimationTrigger"
+          "AnimationTrigger",
+          "TimelineTriggerRange"
         ]
       },
       "functions": {}
@@ -41,8 +42,7 @@
                 "variadic": false
               }
             ],
-            "extAttrs": [],
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-animationtrigger"
+            "extAttrs": []
           },
           {
             "type": "attribute",
@@ -57,8 +57,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-timeline"
+            "readonly": false
           },
           {
             "type": "attribute",
@@ -73,8 +72,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-behavior"
+            "readonly": false
           },
           {
             "type": "attribute",
@@ -89,8 +87,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-activationrangestart"
+            "readonly": false
           },
           {
             "type": "attribute",
@@ -105,8 +102,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-activationrangeend"
+            "readonly": false
           },
           {
             "type": "attribute",
@@ -121,8 +117,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-activerangestart"
+            "readonly": false
           },
           {
             "type": "attribute",
@@ -137,8 +132,7 @@
             },
             "extAttrs": [],
             "special": "",
-            "readonly": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtrigger-activerangeend"
+            "readonly": false
           }
         ],
         "extAttrs": [
@@ -152,262 +146,7 @@
             "arguments": []
           }
         ],
-        "partial": false,
-        "href": "https://drafts.csswg.org/animation-triggers-1/#animationtrigger"
-      },
-      "AnimationTriggerOptions": {
-        "fragment": "dictionary AnimationTriggerOptions {\n  AnimationTimeline? timeline;\n  AnimationTriggerBehavior? behavior = \"once\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activationRangeStart = \"normal\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activationRangeEnd = \"normal\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activeRangeStart = \"auto\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activeRangeEnd = \"auto\";\n};",
-        "type": "dictionary",
-        "name": "AnimationTriggerOptions",
-        "inheritance": null,
-        "members": [
-          {
-            "type": "field",
-            "name": "timeline",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": true,
-              "union": false,
-              "idlType": "AnimationTimeline"
-            },
-            "default": null,
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-timeline"
-          },
-          {
-            "type": "field",
-            "name": "behavior",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": true,
-              "union": false,
-              "idlType": "AnimationTriggerBehavior"
-            },
-            "default": {
-              "type": "string",
-              "value": "once"
-            },
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-behavior"
-          },
-          {
-            "type": "field",
-            "name": "activationRangeStart",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": true,
-              "idlType": [
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "TimelineRangeOffset"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSNumericValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSKeywordValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                }
-              ]
-            },
-            "default": {
-              "type": "string",
-              "value": "normal"
-            },
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-activationrangestart"
-          },
-          {
-            "type": "field",
-            "name": "activationRangeEnd",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": true,
-              "idlType": [
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "TimelineRangeOffset"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSNumericValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSKeywordValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                }
-              ]
-            },
-            "default": {
-              "type": "string",
-              "value": "normal"
-            },
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-activationrangeend"
-          },
-          {
-            "type": "field",
-            "name": "activeRangeStart",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": true,
-              "idlType": [
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "TimelineRangeOffset"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSNumericValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSKeywordValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                }
-              ]
-            },
-            "default": {
-              "type": "string",
-              "value": "auto"
-            },
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-activerangestart"
-          },
-          {
-            "type": "field",
-            "name": "activeRangeEnd",
-            "extAttrs": [],
-            "idlType": {
-              "type": "dictionary-type",
-              "extAttrs": [],
-              "generic": "",
-              "nullable": false,
-              "union": true,
-              "idlType": [
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "TimelineRangeOffset"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSNumericValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "CSSKeywordValue"
-                },
-                {
-                  "type": "dictionary-type",
-                  "extAttrs": [],
-                  "generic": "",
-                  "nullable": false,
-                  "union": false,
-                  "idlType": "DOMString"
-                }
-              ]
-            },
-            "default": {
-              "type": "string",
-              "value": "auto"
-            },
-            "required": false,
-            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-animationtriggeroptions-activerangeend"
-          }
-        ],
-        "extAttrs": [],
-        "partial": false,
-        "href": "https://drafts.csswg.org/animation-triggers-1/#dictdef-animationtriggeroptions"
+        "partial": false
       },
       "AnimationTriggerBehavior": {
         "fragment": "enum AnimationTriggerBehavior { \"once\", \"repeat\", \"alternate\", \"state\" };",
@@ -432,13 +171,558 @@
           }
         ],
         "extAttrs": []
+      },
+      "AnimationTriggerOptions": {
+        "fragment": "dictionary AnimationTriggerOptions {\n  AnimationTimeline? timeline;\n  AnimationTriggerBehavior? behavior = \"once\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activationRangeStart = \"normal\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activationRangeEnd = \"normal\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activeRangeStart = \"auto\";\n  (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) activeRangeEnd = \"auto\";\n};",
+        "type": "dictionary",
+        "name": "AnimationTriggerOptions",
+        "inheritance": null,
+        "members": [
+          {
+            "type": "field",
+            "name": "timeline",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "AnimationTimeline"
+            },
+            "default": null,
+            "required": false
+          },
+          {
+            "type": "field",
+            "name": "behavior",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "AnimationTriggerBehavior"
+            },
+            "default": {
+              "type": "string",
+              "value": "once"
+            },
+            "required": false
+          },
+          {
+            "type": "field",
+            "name": "activationRangeStart",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSNumericValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSKeywordValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "normal"
+            },
+            "required": false
+          },
+          {
+            "type": "field",
+            "name": "activationRangeEnd",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSNumericValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSKeywordValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "normal"
+            },
+            "required": false
+          },
+          {
+            "type": "field",
+            "name": "activeRangeStart",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSNumericValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSKeywordValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "auto"
+            },
+            "required": false
+          },
+          {
+            "type": "field",
+            "name": "activeRangeEnd",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSNumericValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "CSSKeywordValue"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "auto"
+            },
+            "required": false
+          }
+        ],
+        "extAttrs": [],
+        "partial": false
+      },
+      "TimelineTriggerRange": {
+        "fragment": "[Exposed=Window]\ninterface TimelineTriggerRange {\n  constructor(optional TimelineTriggerRangeOptions options = {});\n  attribute AnimationTimeline? timeline;\n  attribute any activationRangeStart;\n  attribute any activationRangeEnd;\n  attribute any activeRangeStart;\n  attribute any activeRangeEnd;\n};",
+        "type": "interface",
+        "name": "TimelineTriggerRange",
+        "inheritance": null,
+        "members": [
+          {
+            "type": "constructor",
+            "arguments": [
+              {
+                "type": "argument",
+                "name": "options",
+                "extAttrs": [],
+                "idlType": {
+                  "type": "argument-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineTriggerRangeOptions"
+                },
+                "default": {
+                  "type": "dictionary"
+                },
+                "optional": true,
+                "variadic": false
+              }
+            ],
+            "extAttrs": [],
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-timelinetriggerrange"
+          },
+          {
+            "type": "attribute",
+            "name": "timeline",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "AnimationTimeline"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-timeline"
+          },
+          {
+            "type": "attribute",
+            "name": "activationRangeStart",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "any"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-activationrangestart"
+          },
+          {
+            "type": "attribute",
+            "name": "activationRangeEnd",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "any"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-activationrangeend"
+          },
+          {
+            "type": "attribute",
+            "name": "activeRangeStart",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "any"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-activerangestart"
+          },
+          {
+            "type": "attribute",
+            "name": "activeRangeEnd",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "any"
+            },
+            "extAttrs": [],
+            "special": "",
+            "readonly": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrange-activerangeend"
+          }
+        ],
+        "extAttrs": [
+          {
+            "type": "extended-attribute",
+            "name": "Exposed",
+            "rhs": {
+              "type": "identifier",
+              "value": "Window"
+            },
+            "arguments": []
+          }
+        ],
+        "partial": false,
+        "href": "https://drafts.csswg.org/animation-triggers-1/#timelinetriggerrange"
+      },
+      "TimelineTriggerRangeOptions": {
+        "fragment": "dictionary TimelineTriggerRangeOptions {\n  AnimationTimeline? timeline;\n  (DOMString or TimelineRangeOffset) activationRangeStart = \"normal\";\n  (DOMString or TimelineRangeOffset) activationRangeEnd = \"normal\";\n  (DOMString or TimelineRangeOffset) activeRangeStart = \"auto\";\n  (DOMString or TimelineRangeOffset) activeRangeEnd = \"auto\";\n};",
+        "type": "dictionary",
+        "name": "TimelineTriggerRangeOptions",
+        "inheritance": null,
+        "members": [
+          {
+            "type": "field",
+            "name": "timeline",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": true,
+              "union": false,
+              "idlType": "AnimationTimeline"
+            },
+            "default": null,
+            "required": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrangeoptions-timeline"
+          },
+          {
+            "type": "field",
+            "name": "activationRangeStart",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "normal"
+            },
+            "required": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrangeoptions-activationrangestart"
+          },
+          {
+            "type": "field",
+            "name": "activationRangeEnd",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "normal"
+            },
+            "required": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrangeoptions-activationrangeend"
+          },
+          {
+            "type": "field",
+            "name": "activeRangeStart",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "auto"
+            },
+            "required": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrangeoptions-activerangestart"
+          },
+          {
+            "type": "field",
+            "name": "activeRangeEnd",
+            "extAttrs": [],
+            "idlType": {
+              "type": "dictionary-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": true,
+              "idlType": [
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "DOMString"
+                },
+                {
+                  "type": "dictionary-type",
+                  "extAttrs": [],
+                  "generic": "",
+                  "nullable": false,
+                  "union": false,
+                  "idlType": "TimelineRangeOffset"
+                }
+              ]
+            },
+            "default": {
+              "type": "string",
+              "value": "auto"
+            },
+            "required": false,
+            "href": "https://drafts.csswg.org/animation-triggers-1/#dom-timelinetriggerrangeoptions-activerangeend"
+          }
+        ],
+        "extAttrs": [],
+        "partial": false,
+        "href": "https://drafts.csswg.org/animation-triggers-1/#dictdef-timelinetriggerrangeoptions"
       }
     },
     "idlExtendedNames": {},
     "globals": {},
     "exposed": {
       "Window": [
-        "AnimationTrigger"
+        "AnimationTrigger",
+        "TimelineTriggerRange"
       ]
     },
     "dependencies": {
@@ -453,6 +737,14 @@
         "TimelineRangeOffset",
         "CSSNumericValue",
         "CSSKeywordValue"
+      ],
+      "TimelineTriggerRange": [
+        "TimelineTriggerRangeOptions",
+        "AnimationTimeline"
+      ],
+      "TimelineTriggerRangeOptions": [
+        "AnimationTimeline",
+        "TimelineRangeOffset"
       ]
     },
     "externalDependencies": [

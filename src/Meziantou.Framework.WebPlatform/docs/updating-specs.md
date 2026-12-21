@@ -137,11 +137,12 @@ To add WPT tests, add their directory to the `paths` of `wpt` in `sources.json` 
 does not change. The reftests of a fetched directory are run by `WptReftests` (see
 [web-platform-tests.md](web-platform-tests.md#reftests)).
 
-The `Update specifications` workflow runs weekly and opens two pull requests: `automation/update-specs`
-(`eng/webplatform/update-specs.sh --except wpt publicsuffix`) and `automation/update-wpt` (`eng/webplatform/update-wpt.sh`). It needs the workflow to be
-enabled, and "Allow GitHub Actions to create and approve pull requests" in the settings of the repository. The pull
-requests created with `GITHUB_TOKEN` do not trigger the CI workflow: set the `SPEC_UPDATE_TOKEN` secret (a fine-grained
-token with the contents and pull requests write permissions) to run it.
+The `update-webplatform-specs` workflow (`.github/workflows/update-webplatform-specs.yml`) runs weekly and opens a single
+pull request, from the `update-webplatform-specs` branch. It runs `eng/webplatform/update-specs.sh --except wpt publicsuffix`,
+then `eng/webplatform/update-wpt.sh`, so the WPT expectations are the results of the code generated from the new
+specification data. The pull request is a draft when one of the scripts fails, and its description says which one. It is
+opened with the GitHub App of the repository (the `APP_CLIENT_ID` variable and the `APP_PRIVATE_KEY` secret), so it runs
+the CI workflow.
 
 ## Implementation notes
 

@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of container-timing, and why
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Tentative tests
 
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/containertiming-observe-after-paint-without-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paint-without-buffering.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-observe-after-paints-with-buffering.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-after-paints-with-buffering.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-observe-no-paint.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-observe-no-paint.html) | Pass | 1 / 1 | C |  |  |
-| [`tentative/containertiming-render-time.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-render-time.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the tentative `renderTime` attribute of `PaintTimingMixin` |
+| [`tentative/containertiming-render-time.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-render-time.html) | Pass | 1 / 1 |  |  |  |
 | [`tentative/containertiming-root-moved-with-movebefore.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved-with-movebefore.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-root-moved.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-moved.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-root-removed-and-reinserted.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-root-removed-and-reinserted.html) | Pass | 2 / 2 | C |  |  |
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/containertiming-stop-after-scroll.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-scroll.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-svg-and-mathml-not-root.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-svg-and-mathml-not-root.html) | Pass | 2 / 2 | C |  |  |
 | [`tentative/containertiming-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-text-itself.html) | Pass | 1 / 1 | C |  |  |
-| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the exact list of the serialized attributes, without the `renderTime` attribute that the specification added to `PaintTimingMixin` (https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime), and that `container-timing/tentative/containertiming-render-time.html` expects |
 | [`tentative/containertiming-two-overlapping-imgs.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-two-overlapping-imgs.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-with-child-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-ignore-and-child-img.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-img.html) | Pass | 1 / 1 | C |  |  |

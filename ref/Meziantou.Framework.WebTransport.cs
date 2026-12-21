@@ -74,6 +74,7 @@ namespace Meziantou.Framework.WebTransport
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
         public System.TimeSpan RequestHeadersTimeout { get => throw null; set { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2? ServerCertificate { get => throw null; set { } }
+        public System.TimeSpan UnusedConnectionTimeout { get => throw null; set { } }
     }
 
     public sealed class WebTransportSession : System.IAsyncDisposable

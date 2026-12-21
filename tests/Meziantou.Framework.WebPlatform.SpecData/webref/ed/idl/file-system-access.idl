@@ -40,7 +40,7 @@ dictionary FilePickerAcceptType {
 };
 
 dictionary FilePickerOptions {
-    sequence<FilePickerAcceptType> types;
+    sequence<FilePickerAcceptType> types = [];
     boolean excludeAcceptAllOption = false;
     DOMString id;
     StartInDirectory startIn;

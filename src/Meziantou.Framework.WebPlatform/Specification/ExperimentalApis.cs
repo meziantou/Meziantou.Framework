@@ -111,12 +111,18 @@ internal static class ExperimentalApis
     /// <summary><c>Element.scrollIntoViewIfNeeded()</c>, which Blink and WebKit implement but no specification defines.</summary>
     public const string ScrollIntoViewIfNeeded = "WEBPLATEXP0034";
 
-    /// <summary>The <c>shadowRoots</c> option of <c>startViewTransition()</c> (https://github.com/w3c/csswg-drafts/issues/12953).</summary>
-    public const string ViewTransitionShadowRoots = "WEBPLATEXP0035";
-
     /// <summary><c>SVGImageElement.decode()</c>, which the browsers implement but no specification defines.</summary>
     public const string SvgImageElementDecode = "WEBPLATEXP0036";
 
     /// <summary><c>RTCRtpTransceiver.stopped</c>, which was removed from the specification but that the browsers implement.</summary>
     public const string RtpTransceiverStopped = "WEBPLATEXP0037";
+
+    /// <summary>The <c>intersectionRect</c>, <c>firstRenderTime</c> and <c>lastPaintedElement</c> attributes of <c>PerformanceContainerTiming</c>, which were removed from the specification but that Chromium implements.</summary>
+    public const string ContainerTimingPaintedRegion = "WEBPLATEXP0038";
+
+    /// <summary>The registration and the execution of the tools with <c>document.modelContext</c>, which WebMCP moved to <c>window.toolManager</c> and <c>Tool.execute()</c> but that Chromium implements.</summary>
+    public const string ModelContextTools = "WEBPLATEXP0039";
+
+    /// <summary>The <c>workerMatchedRouterSource</c> and <c>workerFinalRouterSource</c> attributes of <c>PerformanceResourceTiming</c>, the former names of <c>workerMatchedSourceType</c> and <c>workerFinalSourceType</c>.</summary>
+    public const string ResourceTimingRouterSource = "WEBPLATEXP0040";
 }

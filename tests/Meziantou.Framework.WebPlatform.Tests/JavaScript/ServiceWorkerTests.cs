@@ -1517,7 +1517,7 @@ public sealed class ServiceWorkerTests : IDisposable
               Promise.all([text('direct.txt'), text('direct2.txt'), text('other.txt'), text('other.txt', { method: 'POST' })]).then(texts => {
                 const timing = name => {
                   const entry = performance.getEntriesByName(new URL(name, location).href)[0];
-                  return entry.workerMatchedRouterSource + ' ' + entry.workerFinalRouterSource + ' ' + (entry.workerRouterEvaluationStart >= entry.startTime && entry.workerRouterEvaluationStart <= entry.responseEnd);
+                  return entry.workerMatchedSourceType + ' ' + entry.workerFinalSourceType + ' ' + (entry.workerRouterEvaluationStart >= entry.startTime && entry.workerRouterEvaluationStart <= entry.responseEnd);
                 };
                 parent.document.title = texts.join(',') + '|' + (navigator.serviceWorker.controller !== null) + '|' + timing('direct.txt') + '|' + timing('controlled.html');
               });

@@ -15,7 +15,6 @@
 #pragma warning disable WEBPLATEXP0025 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0027 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0030 // The conversions use the experimental Web IDL interfaces
-#pragma warning disable WEBPLATEXP0035 // The conversions use the experimental Web IDL interfaces
 
 namespace Meziantou.Framework.WebPlatform.Scripting.Generated;
 
@@ -5813,6 +5812,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         if (value.ReceiveTime is not null) r.SetMember(result, "receiveTime", (value.ReceiveTime.HasValue ? r.FromNumber((double)value.ReceiveTime.GetValueOrDefault()) : r.Adapter.Null));
         if (value.RtpTimestamp is not null) r.SetMember(result, "rtpTimestamp", (value.RtpTimestamp.HasValue ? r.FromNumber((double)value.RtpTimestamp.GetValueOrDefault()) : r.Adapter.Null));
         r.SetMember(result, "width", r.FromNumber((double)value.Width));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_ViewTransitionResult(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.ViewTransitionResult value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "skipped", r.FromBoolean(value.Skipped));
         return result;
     }
 

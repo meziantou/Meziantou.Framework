@@ -57,6 +57,7 @@ public sealed class ModelContext : EventTarget
     /// aborted.
     /// </summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-registertool"/>
+    [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("registerTool", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-registertool")]
     public Task RegisterTool(ModelContextTool tool, ModelContextRegisterToolOptions? options = null)
     {
@@ -218,6 +219,7 @@ public sealed class ModelContext : EventTarget
     /// <param name="inputObject">The input arguments: a JavaScript object, or a <see cref="System.Text.Json.Nodes.JsonNode"/>; null is an empty object.</param>
     /// <param name="options">The options.</param>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-executetool"/>
+    [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("executeTool", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-executetool")]
     public Task<string> ExecuteTool(Tool tool, object? inputObject = null, ModelContextExecuteToolOptions? options = null)
     {
@@ -329,6 +331,7 @@ public sealed class ModelContext : EventTarget
     /// allowed to use the <c>tools</c> feature.
     /// </summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-waitfortoolsuntil"/>
+    [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("waitForToolsUntil", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-waitfortoolsuntil")]
     public void WaitForToolsUntil(Task promise)
     {
@@ -367,6 +370,7 @@ public sealed class ModelContext : EventTarget
 
     /// <summary>Gets or sets the handler of the <c>toolactivated</c> event (<see cref="ToolActivatedEvent"/>).</summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-ontoolactivated"/>
+    [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("ontoolactivated", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-ontoolactivated")]
     public Action<Event>? OnToolActivated
     {
@@ -376,6 +380,7 @@ public sealed class ModelContext : EventTarget
 
     /// <summary>Gets or sets the handler of the <c>toolcancel</c> event (<see cref="ToolCancelEvent"/>).</summary>
     /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-ontoolcancel"/>
+    [Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("ontoolcancel", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-ontoolcancel")]
     public Action<Event>? OnToolCancel
     {

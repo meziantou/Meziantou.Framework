@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>
@@ -160,12 +161,24 @@ public class PerformanceResourceTiming : PerformanceEntry
     public double WorkerCacheLookupStart => _timingInfo.WorkerCacheLookupStartTime;
 
     /// <summary>Gets the source of the router rule of the service worker that matched the request (e.g. <c>network</c>, <c>cache</c>), or the empty string when no rule matched.</summary>
+    /// <seealso href="https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workermatchedsourcetype"/>
+    [IdlMember("workerMatchedSourceType", "https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workermatchedsourcetype")]
+    public string WorkerMatchedSourceType => _timingInfo.WorkerMatchedRouterSource;
+
+    /// <summary>Gets the source that gave the response of a request that matched a router rule (e.g. <c>network</c> after a cache miss), or the empty string when no rule matched.</summary>
+    /// <seealso href="https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workerfinalsourcetype"/>
+    [IdlMember("workerFinalSourceType", "https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workerfinalsourcetype")]
+    public string WorkerFinalSourceType => _timingInfo.WorkerFinalRouterSource;
+
+    /// <summary>Gets <see cref="WorkerMatchedSourceType"/>: the former name of the attribute, which the browsers still have.</summary>
     /// <seealso href="https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workermatchedroutersource"/>
+    [Experimental(ExperimentalApis.ResourceTimingRouterSource, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("workerMatchedRouterSource", "https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workermatchedroutersource")]
     public string WorkerMatchedRouterSource => _timingInfo.WorkerMatchedRouterSource;
 
-    /// <summary>Gets the source that gave the response of a request that matched a router rule (e.g. <c>network</c> after a cache miss), or the empty string when no rule matched.</summary>
+    /// <summary>Gets <see cref="WorkerFinalSourceType"/>: the former name of the attribute, which the browsers still have.</summary>
     /// <seealso href="https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workerfinalroutersource"/>
+    [Experimental(ExperimentalApis.ResourceTimingRouterSource, UrlFormat = ExperimentalApis.UrlFormat)]
     [IdlMember("workerFinalRouterSource", "https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-workerfinalroutersource")]
     public string WorkerFinalRouterSource => _timingInfo.WorkerFinalRouterSource;
 

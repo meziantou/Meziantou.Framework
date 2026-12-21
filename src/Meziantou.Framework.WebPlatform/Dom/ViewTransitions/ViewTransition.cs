@@ -29,12 +29,22 @@ public sealed class StartViewTransitionOptions
 
     /// <summary>
     /// Gets the shadow roots whose view transition names, classes and groups participate in the transition: without this option, only
-    /// the ones declared in the tree of the root element of the transition do (a CSSWG resolution, not in the specification yet).
+    /// the ones declared in the tree of the root element of the transition do.
     /// </summary>
-    /// <seealso href="https://github.com/w3c/csswg-drafts/issues/12953#shadowroots"/>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalApis.ViewTransitionShadowRoots, UrlFormat = ExperimentalApis.UrlFormat)]
-    [IdlMember("shadowRoots", "https://github.com/w3c/csswg-drafts/issues/12953#shadowroots")]
+    /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-shadowroots"/>
+    [IdlMember("shadowRoots", "https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-shadowroots")]
     public IReadOnlyList<ShadowRoot> ShadowRoots { get; init; } = [];
+}
+
+/// <summary>The result of <see cref="ViewTransition.Finished"/> (https://drafts.csswg.org/css-view-transitions-2/#dictdef-viewtransitionresult).</summary>
+/// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dictdef-viewtransitionresult"/>
+[IdlInterface("ViewTransitionResult", "https://drafts.csswg.org/css-view-transitions-2/#dictdef-viewtransitionresult")]
+public sealed class ViewTransitionResult
+{
+    /// <summary>Gets whether the transition was skipped: false when its animations finished.</summary>
+    /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-viewtransitionresult-skipped"/>
+    [IdlMember("skipped", "https://drafts.csswg.org/css-view-transitions-2/#dom-viewtransitionresult-skipped")]
+    public required bool Skipped { get; init; }
 }
 
 /// <summary>The phases of a view transition (https://drafts.csswg.org/css-view-transitions-1/#viewtransition-phase), in order.</summary>
@@ -62,7 +72,7 @@ public sealed class ViewTransition
 
     private readonly TaskCompletionSource _updateCallbackDone = CreatePromise();
     private readonly TaskCompletionSource _ready = CreatePromise();
-    private readonly TaskCompletionSource _finished = CreatePromise();
+    private readonly TaskCompletionSource<ViewTransitionResult> _finished = CreateFinishedPromise();
     private readonly ViewTransitionUpdateCallback? _updateCallback;
     private int _waitUntilCount;
     private bool _finishing;
@@ -153,12 +163,12 @@ public sealed class ViewTransition
     public Task Ready => _ready.Task;
 
     /// <summary>
-    /// Gets a task completed when the end state is visible: the animations finished or the transition was skipped. It only
-    /// fails when the update callback failed (https://drafts.csswg.org/css-view-transitions-1/#dom-viewtransition-finished).
+    /// Gets a task completed when the end state is visible: the animations finished, or the transition was skipped
+    /// (<see cref="ViewTransitionResult.Skipped"/>). It only fails when the update callback failed (https://drafts.csswg.org/css-view-transitions-1/#dom-viewtransition-finished).
     /// </summary>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-1/#dom-viewtransition-finished"/>
     [IdlMember("finished", "https://drafts.csswg.org/css-view-transitions-1/#dom-viewtransition-finished")]
-    public Task Finished => _finished.Task;
+    public Task<ViewTransitionResult> Finished => _finished.Task;
 
     /// <summary>Gets the types of the transition, matched by <c>:active-view-transition-type()</c> (https://drafts.csswg.org/css-view-transitions-2/#dom-viewtransition-types).</summary>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-viewtransition-types"/>
@@ -243,6 +253,13 @@ public sealed class ViewTransition
                 Document.RequestViewTransitionUpdate();
             }
         }
+    }
+
+    private static TaskCompletionSource<ViewTransitionResult> CreateFinishedPromise()
+    {
+        var promise = new TaskCompletionSource<ViewTransitionResult>(TaskCreationOptions.None);
+        PromiseSlots.Register(promise.Task);
+        return promise;
     }
 
     private static TaskCompletionSource CreatePromise()
@@ -509,7 +526,7 @@ public sealed class ViewTransition
 
                     Phase = ViewTransitionPhase.Done;
                     Clear();
-                    _finished.TrySetResult();
+                    _finished.TrySetResult(new ViewTransitionResult { Skipped = false });
                 }));
             }
 
@@ -572,7 +589,7 @@ public sealed class ViewTransition
             {
                 if (completed.IsCompletedSuccessfully)
                 {
-                    _finished.TrySetResult();
+                    _finished.TrySetResult(new ViewTransitionResult { Skipped = true });
                 }
                 else
                 {
@@ -607,7 +624,7 @@ public sealed class ViewTransition
         Phase = ViewTransitionPhase.Done;
         _updateCallbackDone.TrySetResult();
         _ready.TrySetException(ToException(reason));
-        _finished.TrySetResult();
+        _finished.TrySetResult(new ViewTransitionResult { Skipped = true });
     }
 
     /// <summary>https://drafts.csswg.org/css-view-transitions-1/#clear-view-transition</summary>

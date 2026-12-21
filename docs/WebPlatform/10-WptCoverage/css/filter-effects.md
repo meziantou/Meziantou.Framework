@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/filter-effects, and w
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,397 | 3,403 | 0 | 99.8% |
+| [Stable](#stable-tests) | 3,400 | 3,403 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 403 | 421 | 0 | 96% |
 | [Crash tests](#crash-tests) | 23 | 23 | 0 | 100% |
-| **All** | **3,823** | **3,847** | **0** | **99%** |
+| **All** | **3,826** | **3,847** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 7 (0 passed by two browsers or more)
+- **BUG**: 6 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
@@ -53,7 +53,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/color-interpolation-filters-parsing-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/color-interpolation-filters-parsing-invalid.html) | Pass | 3 / 3 | CFS |  |  |
 | [`parsing/color-interpolation-filters-parsing-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/color-interpolation-filters-parsing-valid.html) | Pass | 4 / 4 | CFS |  |  |
 | [`parsing/filter-computed.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-computed.html) | Pass | 128 / 128 | CFS |  |  |
-| [`parsing/filter-function-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-invalid.html) | Fail | 25 / 28 |  | BUG | the `filter()` image function accepts arguments that the test expects to be invalid, such as `filter("image.png", blur(3px))` |
+| [`parsing/filter-function-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-invalid.html) | Pass | 28 / 28 |  |  |  |
 | [`parsing/filter-function-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-function-valid.html) | Fail | 24 / 27 |  | BUG | the filters of the `filter()` image function are not serialized in their canonical form (`blur(0)` instead of `blur(0px)`, the color of `drop-shadow()` last) |
 | [`parsing/filter-parsing-invalid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-parsing-invalid.html) | Pass | 91 / 91 | CFS |  |  |
 | [`parsing/filter-parsing-valid.html`](https://wpt.fyi/results/css/filter-effects/parsing/filter-parsing-valid.html) | Pass | 144 / 144 | CFS |  |  |

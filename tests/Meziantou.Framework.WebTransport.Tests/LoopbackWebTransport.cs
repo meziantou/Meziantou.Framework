@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Meziantou.Framework.MsQuic;
+using Meziantou.Framework.WebTransport.Http3;
 using TestUtilities;
 
 namespace Meziantou.Framework.WebTransport.Tests;
@@ -59,10 +60,10 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
     }
 
     // A QUIC connection that speaks HTTP/3 to the listener, to send requests the client does not send
-    public async Task<MsQuicConnection> ConnectQuicAsync()
+    public async Task<MsQuicConnection> ConnectQuicAsync(Action<MsQuicClientConnectionOptions>? configure = null)
     {
         var certificateHash = SHA256.HashData(Certificate.RawData);
-        return await MsQuicConnection.ConnectAsync(new MsQuicClientConnectionOptions
+        var options = new MsQuicClientConnectionOptions
         {
             RemoteEndPoint = Listener.LocalEndPoint,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions
@@ -71,7 +72,17 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
                 TargetHost = "localhost",
                 RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate is not null && SHA256.HashData(certificate.GetRawCertData()).AsSpan().SequenceEqual(certificateHash),
             },
-        });
+        };
+        configure?.Invoke(options);
+        return await MsQuicConnection.ConnectAsync(options);
+    }
+
+    // Opens a CONNECT stream on a connection of ConnectQuicAsync, and sends the request of a WebTransport session
+    public static async Task<MsQuicStream> SendSessionRequestAsync(MsQuicConnection connection, string path)
+    {
+        var stream = await connection.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await Http3Connection.WriteHeadersAsync(stream, [new(":method", "CONNECT"), new(":protocol", "webtransport"), new(":scheme", "https"), new(":authority", "localhost"), new(":path", path)], completeWrites: false, CancellationToken.None);
+        return stream;
     }
 
     public async ValueTask DisposeAsync()

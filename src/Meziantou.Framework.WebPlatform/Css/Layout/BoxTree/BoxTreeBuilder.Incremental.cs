@@ -535,22 +535,57 @@ internal sealed partial class BoxTreeBuilder
         }
     }
 
-    private static string? DescribeDifference(LayoutBox patched, LayoutBox built, Dictionary<LayoutBox, LayoutBox> map)
+    private static string? DescribeDifference(LayoutBox patchedRoot, LayoutBox builtRoot, Dictionary<LayoutBox, LayoutBox> map)
     {
-        map[patched] = built;
-        var description = BoxTree.Dump(built).Split('\n')[0].Trim();
+        // (in tree order, without recursion: the box tree can be deep)
+        var patched = patchedRoot;
+        var built = builtRoot;
+        while (true)
+        {
+            map[patched] = built;
+            if (DescribeBoxDifference(patched, built) is { } difference)
+                return difference;
+
+            var patchedNext = (patched as ContainerBox)?.FirstChild;
+            var builtNext = (built as ContainerBox)?.FirstChild;
+            while (patchedNext is null && builtNext is null)
+            {
+                if (ReferenceEquals(patched, patchedRoot))
+                    return null;
+
+                patchedNext = patched.NextSibling;
+                builtNext = built.NextSibling;
+                patched = patched.Parent!;
+                built = built.Parent!;
+            }
+
+            // (the parents are the current boxes)
+            if (patchedNext is null)
+                return $"{BoxTree.Describe(builtNext!.Parent!)}: the children (missing {BoxTree.Describe(builtNext)})";
+
+            if (builtNext is null)
+                return $"{BoxTree.Describe(built)}: the children (extra {BoxTree.Describe(patchedNext)})";
+
+            patched = patchedNext;
+            built = builtNext;
+        }
+    }
+
+    /// <summary>Returns a description of the first difference between two boxes, without their descendants (see <see cref="DescribeDifference(BoxTree, BoxTree)"/>).</summary>
+    private static string? DescribeBoxDifference(LayoutBox patched, LayoutBox built)
+    {
         if (!ReferenceEquals(patched.Element, built.Element) || patched.PseudoElement != built.PseudoElement || patched.Display != built.Display || patched.GetType() != built.GetType())
-            return $"{description}: the box is {BoxTree.Dump(patched).Split('\n')[0].Trim()}";
+            return $"{BoxTree.Describe(built)}: the box is {BoxTree.Describe(patched)}";
 
         if (!StylesEquivalent(patched.Style, built.Style))
-            return $"{description}: the style";
+            return $"{BoxTree.Describe(built)}: the style";
 
         if (patched is TextRun patchedRun)
         {
             var builtRun = (TextRun)built;
             return patchedRun.Kind == builtRun.Kind && ReferenceEquals(patchedRun.Node, builtRun.Node) && patchedRun.Start == builtRun.Start && patchedRun.Length == builtRun.Length && patchedRun.Text.SequenceEqual(builtRun.Text)
                 ? null
-                : $"{description}: the text run is {BoxTree.Dump(patched).Trim()}";
+                : $"{BoxTree.Describe(built)}: the text run is {BoxTree.Describe(patched)}";
         }
 
         var patchedBox = (ContainerBox)patched;
@@ -562,21 +597,10 @@ internal sealed partial class BoxTreeBuilder
             || (patchedBox.PreviousContinuation is null) != (builtBox.PreviousContinuation is null) || (patchedBox.FirstLineStyle is null) != (builtBox.FirstLineStyle is null)
             || (patchedBox.FirstLineStyle is not null && !StylesEquivalent(patchedBox.FirstLineStyle, builtBox.FirstLineStyle!)))
         {
-            return $"{description}: the flags of the box";
+            return $"{BoxTree.Describe(built)}: the flags of the box";
         }
 
-        var patchedChild = patchedBox.FirstChild;
-        var builtChild = builtBox.FirstChild;
-        while (patchedChild is not null && builtChild is not null)
-        {
-            if (DescribeDifference(patchedChild, builtChild, map) is { } difference)
-                return difference;
-
-            patchedChild = patchedChild.NextSibling;
-            builtChild = builtChild.NextSibling;
-        }
-
-        return patchedChild is null && builtChild is null ? null : $"{description}: the children ({(patchedChild is null ? "missing " + BoxTree.Dump(builtChild!).Split('\n')[0].Trim() : "extra " + BoxTree.Dump(patchedChild).Split('\n')[0].Trim())})";
+        return null;
 
         // The styles of the elements are the styles of the style engine; the styles derived from them are kept with them (see
         // ComputedStyle.GetDerivedStyle), except the ones derived from the style of the root element, created by each build

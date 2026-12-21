@@ -38,8 +38,8 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
     private static TValue Get_responseEnd(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.ResponseEnd); }
     private static TValue Get_workerRouterEvaluationStart(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.WorkerRouterEvaluationStart); }
     private static TValue Get_workerCacheLookupStart(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.WorkerCacheLookupStart); }
-    private static TValue Get_workerMatchedRouterSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerMatchedRouterSource); }
-    private static TValue Get_workerFinalRouterSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerFinalRouterSource); }
+    private static TValue Get_workerMatchedSourceType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerMatchedSourceType); }
+    private static TValue Get_workerFinalSourceType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerFinalSourceType); }
     private static TValue Get_transferSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.TransferSize); }
     private static TValue Get_encodedBodySize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.EncodedBodySize); }
     private static TValue Get_decodedBodySize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromNumber((double)o.DecodedBodySize); }
@@ -51,6 +51,12 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
     #pragma warning disable WEBPLATEXP0026 // The binding exposes the experimental Web IDL member
     private static TValue Get_initiatorUrl(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.InitiatorUrl); }
     #pragma warning restore WEBPLATEXP0026
+    #pragma warning disable WEBPLATEXP0040 // The binding exposes the experimental Web IDL member
+    private static TValue Get_workerMatchedRouterSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerMatchedRouterSource); }
+    #pragma warning restore WEBPLATEXP0040
+    #pragma warning disable WEBPLATEXP0040 // The binding exposes the experimental Web IDL member
+    private static TValue Get_workerFinalRouterSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding); return r.FromString(o.WorkerFinalRouterSource); }
+    #pragma warning restore WEBPLATEXP0040
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceResourceTiming>(t, Binding);
@@ -80,8 +86,8 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
         r.SetMember(result, "responseEnd", Get_responseEnd(r, t));
         r.SetMember(result, "workerRouterEvaluationStart", Get_workerRouterEvaluationStart(r, t));
         r.SetMember(result, "workerCacheLookupStart", Get_workerCacheLookupStart(r, t));
-        r.SetMember(result, "workerMatchedRouterSource", Get_workerMatchedRouterSource(r, t));
-        r.SetMember(result, "workerFinalRouterSource", Get_workerFinalRouterSource(r, t));
+        r.SetMember(result, "workerMatchedSourceType", Get_workerMatchedSourceType(r, t));
+        r.SetMember(result, "workerFinalSourceType", Get_workerFinalSourceType(r, t));
         r.SetMember(result, "transferSize", Get_transferSize(r, t));
         r.SetMember(result, "encodedBodySize", Get_encodedBodySize(r, t));
         r.SetMember(result, "decodedBodySize", Get_decodedBodySize(r, t));
@@ -91,6 +97,8 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
         r.SetMember(result, "contentEncoding", Get_contentEncoding(r, t));
         r.SetMember(result, "serverTiming", Get_serverTiming(r, t));
         r.SetMember(result, "initiatorUrl", Get_initiatorUrl(r, t));
+        r.SetMember(result, "workerMatchedRouterSource", Get_workerMatchedRouterSource(r, t));
+        r.SetMember(result, "workerFinalRouterSource", Get_workerFinalRouterSource(r, t));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
@@ -113,8 +121,8 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
         r.DefineAttribute(instanceTarget, "responseEnd", Get_responseEnd, null);
         r.DefineAttribute(instanceTarget, "workerRouterEvaluationStart", Get_workerRouterEvaluationStart, null);
         r.DefineAttribute(instanceTarget, "workerCacheLookupStart", Get_workerCacheLookupStart, null);
-        r.DefineAttribute(instanceTarget, "workerMatchedRouterSource", Get_workerMatchedRouterSource, null);
-        r.DefineAttribute(instanceTarget, "workerFinalRouterSource", Get_workerFinalRouterSource, null);
+        r.DefineAttribute(instanceTarget, "workerMatchedSourceType", Get_workerMatchedSourceType, null);
+        r.DefineAttribute(instanceTarget, "workerFinalSourceType", Get_workerFinalSourceType, null);
         r.DefineAttribute(instanceTarget, "transferSize", Get_transferSize, null);
         r.DefineAttribute(instanceTarget, "encodedBodySize", Get_encodedBodySize, null);
         r.DefineAttribute(instanceTarget, "decodedBodySize", Get_decodedBodySize, null);
@@ -124,6 +132,8 @@ internal static class Binding_PerformanceResourceTiming<TAdapter, TValue> where 
         r.DefineAttribute(instanceTarget, "contentEncoding", Get_contentEncoding, null);
         r.DefineAttribute(instanceTarget, "serverTiming", Get_serverTiming, null);
         r.DefineAttribute(instanceTarget, "initiatorUrl", Get_initiatorUrl, null);
+        r.DefineAttribute(instanceTarget, "workerMatchedRouterSource", Get_workerMatchedRouterSource, null);
+        r.DefineAttribute(instanceTarget, "workerFinalRouterSource", Get_workerFinalRouterSource, null);
         r.DefineOperation(instanceTarget, "toJSON", 0, Op_toJSON);
     }
 }

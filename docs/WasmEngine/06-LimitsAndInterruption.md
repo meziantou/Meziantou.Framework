@@ -68,6 +68,27 @@ The runtime has one timer for its stores, which runs only while a store with a `
 | [MaxStackSize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxStackSize) | 512 KiB | A deeper recursion traps with `StackOverflow` |
 | [MaxMemorySize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxMemorySize) | The maximum length of a .NET array | A memory cannot grow beyond it |
 | [MaxTableElements](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxTableElements) | 10,000,000 | A table cannot grow beyond it (`table.grow` returns -1) |
+| [MaxComponentValuesSize](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxComponentValuesSize) | 512 MiB | A call that copies larger values from a component traps (see [Values of the components](#values-of-the-components)) |
+
+[MaxStackSize](cref:Meziantou.Framework.WasmEngine.WasmRuntimeOptions.MaxStackSize) also applies to a recursion that goes through host functions: a function that calls a host function, which calls the function again, traps with [StackOverflow](cref:Meziantou.Framework.WasmEngine.WasmTrapKind.StackOverflow). The .NET stack of the thread is checked too, so the trap occurs earlier on a thread with a small stack or when the host functions use a lot of stack.
+
+## Values of the components
+
+The values that a [component](13-Components/01-Overview.md) gives to the host, or to another component, are copied from its memory to .NET objects. The Component Model limits the length of each list and of each string to 2<sup>28</sup> - 1 bytes, but not the total: a component can describe a huge number of values with a small memory, for instance with a list of lists that all have the same address.
+
+So [MaxComponentValuesSize](cref:Meziantou.Framework.WasmEngine.WasmStoreOptions.MaxComponentValuesSize) limits the size of the .NET objects of the values that a call copies from a component (512 MiB by default): the arguments of a function that the component imports, the result of a function that it exports, or the elements that one read of a stream or a future takes. Beyond this limit, the call traps with the message `lifted values are too large`. An approximate count is made before the objects are created:
+
+| Value | Size |
+| --- | --- |
+| Element of a list, field of a record or of a tuple | 24 bytes |
+| Element of a `list<u8>` | 1 byte |
+| Element that a stream copies | 24 bytes, whatever its type (25 bytes for a `stream<u8>`) |
+| Character of a string | 2 bytes for each byte of a UTF-8 or Latin-1 string, or for each code unit of a UTF-16 string |
+| Set flag | 8 bytes |
+| Each list, record, tuple, flags and string | 48 more bytes |
+| Each variant, enum, option and result | 72 more bytes |
+
+With the default limit, a call can return about 22 million numbers in a `list<u32>`. To transfer more data, write it to a stream in several parts, or set a larger limit when you trust the component. Set a smaller limit when the host runs many components that you do not trust: the limit applies to each call, not to the store.
 
 ## Compilation to .NET code
 

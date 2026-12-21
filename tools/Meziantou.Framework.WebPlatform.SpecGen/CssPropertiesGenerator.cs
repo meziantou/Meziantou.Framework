@@ -338,6 +338,10 @@ internal static partial class CssPropertiesGenerator
         // css-animations-2 makes animation-delay a shorthand of animation-delay-start and animation-delay-end
         ["animation-delay"] = "css-animations",
 
+        // css-animations-2 adds the initial value auto, which depends on the new animation-easing property: the browsers and the
+        // web-platform-tests still have the initial value ease (css/css-animations/inheritance.html)
+        ["animation-timing-function"] = "css-animations",
+
         // css-text-4 makes white-space a shorthand of white-space-collapse, text-wrap-mode and white-space-trim
         ["white-space"] = "css-text",
     };

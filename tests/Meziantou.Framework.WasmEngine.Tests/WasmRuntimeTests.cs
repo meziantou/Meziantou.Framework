@@ -2313,6 +2313,71 @@ public sealed class WasmRuntimeTests
     }
 
     [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(100, false)]
+    [InlineData(-1, true)]
+    [InlineData(0, true)]
+    public void Recursion_ThroughAHostFunction_TrapsWithStackOverflow(int threshold, bool references)
+    {
+        // The exception goes through a .NET frame at each level: a frame that catches it and throws it again uses the stack
+        // until the end of the unwinding
+        var type = references ? "externref" : "i32";
+        var valueType = references ? WasmValueType.ExternRef : WasmValueType.I32;
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm($$"""
+            (module
+              (import "host" "call" (func $call (param {{type}}) (result {{type}})))
+              (func (export "run") (param {{type}}) (result {{type}}) (call $call (local.get 0)))
+              (func (export "identity") (param {{type}}) (result {{type}}) (local.get 0)))
+            """));
+        using var store = runtime.CreateStore();
+        WasmFunction? run = null;
+        var depth = 0;
+        var call = store.CreateFunction(new WasmFunctionType([valueType], [valueType]), (caller, arguments, results) =>
+        {
+            depth++;
+            run!.Invoke(arguments, results);
+        });
+        var instance = store.Instantiate(module, [call]);
+        run = instance.GetFunction("run");
+
+        List<WasmTrapException> exceptions = [];
+        var thread = new Thread(() =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                exceptions.Add(Assert.Throws<WasmTrapException>(() => run!.Call(WasmValue.Default(valueType))));
+            }
+        }, maxStackSize: 1536 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal([WasmTrapKind.StackOverflow, WasmTrapKind.StackOverflow], exceptions.Select(exception => exception.TrapKind));
+        Assert.True(depth > 100, $"The recursion stopped after {depth} calls");
+        Assert.Equal(WasmValue.Default(valueType), instance.GetFunction("identity")!.Call(WasmValue.Default(valueType))[0]);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Recursion_ThroughTheStartFunction_TrapsWithStackOverflow(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""(module (import "host" "call" (func $call)) (start $call))"""));
+        using var store = runtime.CreateStore();
+        WasmFunction? call = null;
+        call = store.CreateFunction(new WasmFunctionType([], []), (caller, arguments, results) => caller.Store.Instantiate(module, [call!]));
+
+        WasmTrapException? exception = null;
+        var thread = new Thread(() => exception = Assert.Throws<WasmTrapException>(() => store.Instantiate(module, [call])), maxStackSize: 1536 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal(WasmTrapKind.StackOverflow, exception?.TrapKind);
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(0)]
     public void HostFunction_CallsWebAssembly_TheCallersContinue(int threshold)

@@ -46,6 +46,11 @@ public sealed class PerformancePaintTiming : PerformanceEntry
     /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime"/>
     [IdlMember("presentationTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-presentationtime")]
     public double? PresentationTime => _paintTimingInfo.PresentationTime;
+
+    /// <summary>Gets the time the content was painted: the presentation time, or the paint time when there is none.</summary>
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
+    public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
 }
 
 /// <summary>
@@ -82,8 +87,8 @@ public sealed class LargestContentfulPaint : PerformanceEntry
     public double LoadTime { get; }
 
     /// <summary>Gets the time the content was painted (the default paint timestamp of the rendering update).</summary>
-    /// <seealso href="https://w3c.github.io/largest-contentful-paint/#dom-largestcontentfulpaint-rendertime"/>
-    [IdlMember("renderTime", "https://w3c.github.io/largest-contentful-paint/#dom-largestcontentfulpaint-rendertime")]
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
     public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
 
     /// <summary>Gets the effective visual size of the content, in CSS pixels squared.</summary>
@@ -153,8 +158,8 @@ public sealed class PerformanceElementTiming : PerformanceEntry
     }
 
     /// <summary>Gets the time the content was painted (the default paint timestamp of the rendering update).</summary>
-    /// <seealso href="https://w3c.github.io/element-timing/#dom-performanceelementtiming-rendertime"/>
-    [IdlMember("renderTime", "https://w3c.github.io/element-timing/#dom-performanceelementtiming-rendertime")]
+    /// <seealso href="https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime"/>
+    [IdlMember("renderTime", "https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime")]
     public double RenderTime => _paintTimingInfo.DefaultPaintTimestamp;
 
     /// <summary>Gets the time the image finished loading, or 0 for a text.</summary>

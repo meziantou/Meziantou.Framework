@@ -1092,12 +1092,7 @@
     "total": 128
   },
   "css/filter-effects/parsing/filter-function-invalid.html": {
-    "total": 28,
-    "failures": {
-      "e.style['background-image'] = \"filter('image.png', blur(3px))\" should not set the property value": "FAIL",
-      "e.style['background-image'] = \"filter(\\\"\\\", blur(3px))\" should not set the property value": "FAIL",
-      "e.style['background-image'] = \"filter(\\\"image.png\\\", blur(3px))\" should not set the property value": "FAIL"
-    }
+    "total": 28
   },
   "css/filter-effects/parsing/filter-function-valid.html": {
     "total": 27,

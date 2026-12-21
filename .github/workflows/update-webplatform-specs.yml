@@ -1,9 +1,10 @@
 # Updates the specification data of Meziantou.Framework.WebPlatform (tests/Meziantou.Framework.WebPlatform.SpecData) and
-# the pinned external test suites, regenerates the code, and opens a pull request (see
-# src/Meziantou.Framework.WebPlatform/docs/updating-specs.md):
-# - specs: every source except the web-platform-tests and the public suffix list, which is updated by update-public-suffix-list.yml
-#   (eng/webplatform/update-specs.sh --except wpt publicsuffix)
-# - wpt: the web-platform-tests, with their expectations and their coverage (eng/webplatform/update-wpt.sh)
+# the pinned external test suites, regenerates the code, and opens a single pull request (see
+# src/Meziantou.Framework.WebPlatform/docs/updating-specs.md). It updates, in this order:
+# 1. every source except the web-platform-tests and the public suffix list, which is updated by update-public-suffix-list.yml
+#    (eng/webplatform/update-specs.sh --except wpt publicsuffix)
+# 2. the web-platform-tests, with their expectations and their coverage (eng/webplatform/update-wpt.sh). They run last, so
+#    that the expectations are the results of the code generated from the new specification data
 on:
   workflow_dispatch:
   schedule:
@@ -19,27 +20,10 @@ defaults:
 
 jobs:
   update:
-    name: update (${{ matrix.id }})
     runs-on: ubuntu-26.04
     timeout-minutes: 180
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: specs
-            script: ./eng/webplatform/update-specs.sh --except wpt publicsuffix
-            branch: update-webplatform-specs
-            title: Update WebPlatform specification data and test suites
-            description: "Automated update of `tests/Meziantou.Framework.WebPlatform.SpecData` and of the pinned external test suites except WPT (`eng/webplatform/update-specs.sh --except wpt publicsuffix`)."
-            failure: The tests of Meziantou.Framework.WebPlatform fail after the update
-          - id: wpt
-            script: ./eng/webplatform/update-wpt.sh
-            branch: update-webplatform-wpt
-            title: Update WebPlatform web-platform-tests
-            description: "Automated update of the pinned web-platform-tests to the latest release (`eng/webplatform/update-wpt.sh`). The expectations are rewritten from the new results and the ones of the tests removed upstream are deleted, so their diff lists the tests whose result changed and the tests that no longer exist."
-            failure: The tests of Meziantou.Framework.WebPlatform fail, or a test that does not pass has no reason in `wpt-reasons.json`
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -56,10 +40,12 @@ jobs:
       - name: Update
         id: update
         run: |
-          # The script reports the test failures through its exit code: the pull request is still opened, as a draft,
-          # so that the update is not lost
-          bash -c "${{ matrix.script }}"
-          "checks-passed=$($LASTEXITCODE -eq 0)" >> $env:GITHUB_OUTPUT
+          # The scripts report the test failures through their exit code: the pull request is still opened, as a draft,
+          # so that the update is not lost. The web-platform-tests are updated even when the first script fails.
+          ./eng/webplatform/update-specs.sh --except wpt publicsuffix
+          "specs-passed=$($LASTEXITCODE -eq 0)" >> $env:GITHUB_OUTPUT
+          ./eng/webplatform/update-wpt.sh
+          "wpt-passed=$($LASTEXITCODE -eq 0)" >> $env:GITHUB_OUTPUT
           exit 0
       - name: Publish the snapshots of the test suites
         # The snapshots of the pins that the update changed, so the pull request has the lock file that lists them
@@ -75,7 +61,9 @@ jobs:
       - name: Commit the update
         id: commit
         run: |
-          $checksPassed = '${{ steps.update.outputs.checks-passed }}' -eq 'True'
+          $specsPassed = '${{ steps.update.outputs.specs-passed }}' -eq 'True'
+          $wptPassed = '${{ steps.update.outputs.wpt-passed }}' -eq 'True'
+          $checksPassed = $specsPassed -and $wptPassed
           git add .
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) {
@@ -87,15 +75,23 @@ jobs:
             exit 0
           }
 
-          $title = "${{ matrix.title }}"
+          $title = "Update WebPlatform specification data and test suites"
           git config --global user.email "git@meziantou.net"
           git config --global user.name "meziantou"
           git commit -m $title
           if ($LASTEXITCODE -ne 0) { throw "git commit failed with exit code $LASTEXITCODE" }
           $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          $body = '${{ matrix.description }}'
-          if (-not $checksPassed) {
-            $body += "`n`n**" + '${{ matrix.failure }}' + "**: see the output of the run."
+          $body = @'
+          Automated update of `tests/Meziantou.Framework.WebPlatform.SpecData` and of the pinned external test suites:
+
+          - The specification data and the test suites except WPT (`eng/webplatform/update-specs.sh --except wpt publicsuffix`).
+          - The web-platform-tests, to the latest release (`eng/webplatform/update-wpt.sh`). The expectations are rewritten from the new results and the ones of the tests removed upstream are deleted, so their diff lists the tests whose result changed and the tests that no longer exist.
+          '@
+          if (-not $specsPassed) {
+            $body += "`n`n**The update of the specification data failed, or the tests of Meziantou.Framework.WebPlatform fail after it**: see the output of the run."
+          }
+          if (-not $wptPassed) {
+            $body += "`n`n**The update of the web-platform-tests failed, the tests of Meziantou.Framework.WebPlatform fail after it, or a test that does not pass has no reason in ``wpt-reasons.json``**: see the output of the run."
           }
           $body += "`n`nCreated by: $runUrl"
           $body | Set-Content -Path (Join-Path $env:RUNNER_TEMP "pull-request-body.md")
@@ -105,8 +101,8 @@ jobs:
         if: steps.commit.outputs.updated == 'true'
         uses: $/.github/actions/open-pull-request
         with:
-          branch: ${{ matrix.branch }}
-          title: ${{ matrix.title }}
+          branch: update-webplatform-specs
+          title: Update WebPlatform specification data and test suites
           body-file: ${{ runner.temp }}/pull-request-body.md
           draft: ${{ steps.commit.outputs.draft }}
           client-id: ${{ vars.APP_CLIENT_ID }}

@@ -29,6 +29,12 @@ internal enum CounterStyleSystem : byte
 
     /// <summary>https://drafts.csswg.org/css-counter-styles-3/#ethiopic-numeric-counter-style</summary>
     EthiopicNumeric,
+
+    /// <summary>
+    /// https://drafts.csswg.org/css-counter-styles-3/#nko-numeric-counter-style: the numeric system, with a combining dot above
+    /// or below the final digit.
+    /// </summary>
+    NkoOrdinal,
 }
 
 /// <summary>The disclosure styles, whose symbol depends on the writing mode and on the direction (https://drafts.csswg.org/css-counter-styles-3/#disclosure-open).</summary>
@@ -69,6 +75,20 @@ internal sealed class CounterStyle
 
     /// <summary>The names that the @counter-style rules cannot define (https://drafts.csswg.org/css-counter-styles-3/#typedef-counter-style-name, https://drafts.csswg.org/css-counter-styles-3/#the-counter-style-rule).</summary>
     private static readonly FrozenSet<string> NonOverridableNames = FrozenSet.Create(StringComparer.Ordinal, "decimal", "disc", "square", "circle", "disclosure-open", "disclosure-closed");
+
+    /// <summary>
+    /// The legacy value aliases of the predefined names, "converted at parse time"
+    /// (https://drafts.csswg.org/css-counter-styles-3/#complex-predefined-counters, https://drafts.csswg.org/css-cascade-5/#css-legacy-value-alias).
+    /// </summary>
+    private static readonly FrozenDictionary<string, string> LegacyAliases = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["japanese-informal"] = "japanese",
+        ["korean-hangul-formal"] = "korean-hangul",
+        ["korean-hanja-informal"] = "korean-hanja",
+        ["simp-chinese-informal"] = "simp-chinese",
+        ["trad-chinese-informal"] = "trad-chinese",
+        ["cjk-ideographic"] = "trad-chinese",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly Lazy<FrozenDictionary<string, CounterStyle>> PredefinedStyles = new(CreatePredefinedStyles);
 
@@ -137,16 +157,28 @@ internal sealed class CounterStyle
     public static CounterStyle Decimal => Predefined["decimal"];
 
     /// <summary>
-    /// The predefined names are ASCII case-insensitive and "ASCII lowercased on parse wherever they are used as counter styles";
-    /// the other names are case-sensitive (https://drafts.csswg.org/css-counter-styles-3/#typedef-counter-style-name).
+    /// The predefined names are ASCII case-insensitive and "ASCII lowercased on parse wherever they are used as counter styles",
+    /// and their legacy aliases are replaced by the canonical names; the other names are case-sensitive
+    /// (https://drafts.csswg.org/css-counter-styles-3/#typedef-counter-style-name).
     /// </summary>
     public static string NormalizeName(string name)
     {
-        if (Predefined.ContainsKey(name))
-            return name;
+        name = NormalizeCase(name);
+        return LegacyAliases.GetValueOrDefault(name, name);
+    }
 
+    /// <summary>
+    /// Returns the name in lowercase when it is a predefined name or a legacy alias of a predefined name: the name of a
+    /// @counter-style rule, which is not a property value, so its legacy alias is not replaced by the canonical name.
+    /// </summary>
+    /// <remarks>
+    /// The predefined counter styles are only created for a name with an uppercase letter: this method is called while the rules
+    /// of <see cref="PredefinedCounterStyles"/> are parsed, whose names are in lowercase.
+    /// </remarks>
+    public static string NormalizeCase(string name)
+    {
         var lower = InfraAscii.ToAsciiLowercase(name);
-        return Predefined.ContainsKey(lower) ? lower : name;
+        return lower != name && (LegacyAliases.ContainsKey(lower) || Predefined.ContainsKey(lower)) ? lower : name;
     }
 
     /// <summary>Whether a @counter-style rule cannot have the name (none and the CSS-wide keywords are not counter style names at all).</summary>
@@ -157,7 +189,7 @@ internal sealed class CounterStyle
     {
         var ranges = Ranges ?? System switch
         {
-            CounterStyleSystem.Cyclic or CounterStyleSystem.Numeric or CounterStyleSystem.Fixed => InfiniteRange,
+            CounterStyleSystem.Cyclic or CounterStyleSystem.Numeric or CounterStyleSystem.Fixed or CounterStyleSystem.NkoOrdinal => InfiniteRange,
             CounterStyleSystem.Alphabetic or CounterStyleSystem.Symbolic or CounterStyleSystem.EthiopicNumeric => PositiveRange,
             CounterStyleSystem.Additive => NonNegativeRange,
             _ => CjkLonghandRange,
@@ -275,20 +307,12 @@ internal sealed class CounterStyle
 
             // https://drafts.csswg.org/css-counter-styles-3/#numeric-system: a positional numeration
             case CounterStyleSystem.Numeric:
-            {
-                if (value == 0)
-                    return symbols[0];
+                return GenerateNumeric(value);
 
-                var parts = new List<string>();
-                while (value != 0)
-                {
-                    parts.Add(symbols[value % symbols.Length]);
-                    value /= symbols.Length;
-                }
-
-                parts.Reverse();
-                return string.Concat(parts);
-            }
+            // https://drafts.csswg.org/css-counter-styles-3/#nko-numeric-counter-style: "append to that either a U+0307 COMBINING
+            // DOT ABOVE (if the final digit has the value 1) or a U+0323 COMBINING DOT BELOW (otherwise)"
+            case CounterStyleSystem.NkoOrdinal:
+                return GenerateNumeric(value) + (value % 10 == 1 ? '\u0307' : '\u0323');
 
             // https://drafts.csswg.org/css-counter-styles-3/#additive-system
             case CounterStyleSystem.Additive:
@@ -332,6 +356,23 @@ internal sealed class CounterStyle
             default:
                 return null;
         }
+    }
+
+    private string GenerateNumeric(long value)
+    {
+        var symbols = Symbols;
+        if (value == 0)
+            return symbols[0];
+
+        var parts = new List<string>();
+        while (value != 0)
+        {
+            parts.Add(symbols[value % symbols.Length]);
+            value /= symbols.Length;
+        }
+
+        parts.Reverse();
+        return string.Concat(parts);
     }
 
     /// <summary>
@@ -508,8 +549,6 @@ internal sealed class CounterStyle
     /// <param name="resolveExtended">Returns the counter style that the rule extends (the decimal style when it is unknown or when the styles extend each other in a cycle).</param>
     public static CounterStyle? Create(CssCounterStyleRule rule, Node? scope, bool predefined, Func<CounterStyleReference, CounterStyle> resolveExtended)
     {
-        // The names of the predefined counter styles are in lowercase (they are being created: they cannot be looked up)
-        var name = predefined ? rule.Name : NormalizeName(rule.Name);
         var symbols = ParseSymbols(rule.GetDescriptorValue("symbols"));
         var additiveSymbols = ParseAdditiveSymbols(rule.GetDescriptorValue("additive-symbols"));
         if (symbols is null || additiveSymbols is null)
@@ -555,10 +594,10 @@ internal sealed class CounterStyle
         var pad = ParsePad(rule.GetDescriptorValue("pad"));
         var range = rule.GetDescriptorValue("range");
         var fallback = rule.GetDescriptorValue("fallback") is [CssPreservedToken { Type: CssTokenType.Ident } fallbackName]
-            ? new CounterStyleReference(predefined ? fallbackName.Value : NormalizeName(fallbackName.Value), scope, predefined)
+            ? new CounterStyleReference(NormalizeName(fallbackName.Value), scope, predefined)
             : (CounterStyleReference?)null;
 
-        return new CounterStyle(name)
+        return new CounterStyle(rule.Name)
         {
             System = algorithm,
             FirstSymbolValue = extended?.FirstSymbolValue ?? firstSymbolValue,
@@ -592,7 +631,7 @@ internal sealed class CounterStyle
             && ParseSymbols(rule.GetDescriptorValue("symbols")) is { Length: 0 }
             && ParseAdditiveSymbols(rule.GetDescriptorValue("additive-symbols")) is { Length: 0 })
         {
-            return new CounterStyleReference(predefined ? extendedName.Value : NormalizeName(extendedName.Value), scope, predefined);
+            return new CounterStyleReference(NormalizeName(extendedName.Value), scope, predefined);
         }
 
         return null;
@@ -786,18 +825,16 @@ internal sealed class CounterStyle
         const string JapaneseNegative = "\U000030DE\U000030A4\U000030CA\U000030B9";
         const string KoreanNegative = "\U0000B9C8\U0000C774\U0000B108\U0000C2A4 ";
         const string SimplifiedChineseFourthGroup = "\U00004E07\U00004EBF";
-        AddCjkLonghand("simp-chinese-informal", CjkLonghandKind.ChineseInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x4E07, 0x4EBF], SimplifiedChineseFourthGroup, SimplifiedChineseNegative, ChineseSuffix);
+        AddCjkLonghand("simp-chinese", CjkLonghandKind.ChineseInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x4E07, 0x4EBF], SimplifiedChineseFourthGroup, SimplifiedChineseNegative, ChineseSuffix);
         AddCjkLonghand("simp-chinese-formal", CjkLonghandKind.ChineseFormal, [0x96F6, 0x58F9, 0x8D30, 0x53C1, 0x8086, 0x4F0D, 0x9646, 0x67D2, 0x634C, 0x7396, 0x62FE, 0x4F70, 0x4EDF, 0x4E07, 0x4EBF], SimplifiedChineseFourthGroup, SimplifiedChineseNegative, ChineseSuffix);
-        AddCjkLonghand("trad-chinese-informal", CjkLonghandKind.ChineseInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x842C, 0x5104, 0x5146], fourthGroup: null, TraditionalChineseNegative, ChineseSuffix);
+        AddCjkLonghand("trad-chinese", CjkLonghandKind.ChineseInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x842C, 0x5104, 0x5146], fourthGroup: null, TraditionalChineseNegative, ChineseSuffix);
         AddCjkLonghand("trad-chinese-formal", CjkLonghandKind.ChineseFormal, [0x96F6, 0x58F9, 0x8CB3, 0x53C3, 0x8086, 0x4F0D, 0x9678, 0x67D2, 0x634C, 0x7396, 0x62FE, 0x4F70, 0x4EDF, 0x842C, 0x5104, 0x5146], fourthGroup: null, TraditionalChineseNegative, ChineseSuffix);
-        AddCjkLonghand("japanese-informal", CjkLonghandKind.JapaneseInformal, [0x3007, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x4E07, 0x5104, 0x5146], fourthGroup: null, JapaneseNegative, ChineseSuffix);
+        AddCjkLonghand("japanese", CjkLonghandKind.JapaneseInformal, [0x3007, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x4E07, 0x5104, 0x5146], fourthGroup: null, JapaneseNegative, ChineseSuffix);
         AddCjkLonghand("japanese-formal", CjkLonghandKind.JapaneseFormal, [0x96F6, 0x58F1, 0x5F10, 0x53C2, 0x56DB, 0x4F0D, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x62FE, 0x767E, 0x9621, 0x842C, 0x5104, 0x5146], fourthGroup: null, JapaneseNegative, ChineseSuffix);
-        AddCjkLonghand("korean-hangul-formal", CjkLonghandKind.KoreanFormal, [0xC601, 0xC77C, 0xC774, 0xC0BC, 0xC0AC, 0xC624, 0xC721, 0xCE60, 0xD314, 0xAD6C, 0xC2ED, 0xBC31, 0xCC9C, 0xB9CC, 0xC5B5, 0xC870], fourthGroup: null, KoreanNegative, KoreanSuffix);
-        AddCjkLonghand("korean-hanja-informal", CjkLonghandKind.KoreanInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x842C, 0x5104, 0x5146], fourthGroup: null, KoreanNegative, KoreanSuffix);
+        AddCjkLonghand("korean-hangul", CjkLonghandKind.KoreanFormal, [0xC601, 0xC77C, 0xC774, 0xC0BC, 0xC0AC, 0xC624, 0xC721, 0xCE60, 0xD314, 0xAD6C, 0xC2ED, 0xBC31, 0xCC9C, 0xB9CC, 0xC5B5, 0xC870], fourthGroup: null, KoreanNegative, KoreanSuffix);
+        AddCjkLonghand("korean-hanja", CjkLonghandKind.KoreanInformal, [0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x5341, 0x767E, 0x5343, 0x842C, 0x5104, 0x5146], fourthGroup: null, KoreanNegative, KoreanSuffix);
         AddCjkLonghand("korean-hanja-formal", CjkLonghandKind.KoreanFormal, [0x96F6, 0x58F9, 0x8CB3, 0x53C3, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D, 0x62FE, 0x767E, 0x4EDF, 0x842C, 0x5104, 0x5146], fourthGroup: null, KoreanNegative, KoreanSuffix);
 
-        // "This counter style is identical to trad-chinese-informal. (It exists for legacy reasons.)"
-        styles["cjk-ideographic"] = styles["trad-chinese-informal"];
         styles["ethiopic-numeric"] = new CounterStyle("ethiopic-numeric") { System = CounterStyleSystem.EthiopicNumeric, Suffix = "/ " };
         return styles.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -810,6 +847,10 @@ internal sealed class CounterStyle
             if (name is "disclosure-open" or "disclosure-closed")
             {
                 style = new CounterStyle(name) { System = style.System, Symbols = style.Symbols, Suffix = style.Suffix, Disclosure = name == "disclosure-open" ? CounterStyleDisclosure.Open : CounterStyleDisclosure.Closed };
+            }
+            else if (name == "nko-ordinal")
+            {
+                style = new CounterStyle(name) { System = CounterStyleSystem.NkoOrdinal, Symbols = style.Symbols, Suffix = style.Suffix };
             }
 
             styles[name] = style;

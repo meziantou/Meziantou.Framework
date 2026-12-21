@@ -108,7 +108,7 @@
     "reftest": "PASS"
   },
   "css/css-viewport/zoom/explicit-inherit/all-length-properties.html": {
-    "total": 204
+    "total": 203
   },
   "css/css-viewport/zoom/explicit-inherit/border-radius.html": {
     "reftest": "PASS"

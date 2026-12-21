@@ -21,6 +21,14 @@ A rejected request throws a [WebTransportException](cref:Meziantou.Framework.Web
 
 The response headers follow the rules of the client headers: [AcceptAsync](cref:Meziantou.Framework.WebTransport.WebTransportSessionRequest.AcceptAsync) and [RejectAsync](cref:Meziantou.Framework.WebTransport.WebTransportSessionRequest.RejectAsync) throw an `ArgumentException` for an invalid header, and the request can still be answered.
 
+Neither method waits for the client: they return once the response is given to MsQuic, so a client that does not read its responses does not delay the next requests.
+
+- When the client abandons an accepted request before it receives the response, [Closed](cref:Meziantou.Framework.WebTransport.WebTransportSession.Closed) faults.
+- The client has 10 seconds to receive the response of a rejected request, then the request is reset. Disposing the listener waits for these responses, at most one second.
+- When their `CancellationToken` is already canceled, the request is abandoned: it is reset, and it cannot be answered anymore.
+
+A request that its client abandons (it resets or ends the request, or closes the connection) before [AcceptAsync](cref:Meziantou.Framework.WebTransport.WebTransportListener.AcceptAsync) returns it leaves the queue. Accepting a request that its client abandoned since throws a [WebTransportException](cref:Meziantou.Framework.WebTransport.WebTransportException) with the [WebTransportError.SessionReset](cref:Meziantou.Framework.WebTransport.WebTransportError.SessionReset) error.
+
 ### Limits
 
 [WebTransportListenerOptions](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions) bounds what the clients can make the listener hold:
@@ -28,17 +36,19 @@ The response headers follow the rules of the client headers: [AcceptAsync](cref:
 - [MaxPendingSessionRequests](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions.MaxPendingSessionRequests) (default 128): the requests that wait for [AcceptAsync](cref:Meziantou.Framework.WebTransport.WebTransportListener.AcceptAsync). When the queue is full, the listener answers the next requests with a 503 response.
 - [MaxConnections](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions.MaxConnections) (default: no limit): the connections open at the same time. Only the connections whose handshake completed count; the listener closes the next ones with `H3_EXCESSIVE_LOAD`.
 - [RequestHeadersTimeout](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions.RequestHeadersTimeout) (default 10 seconds): the time a client has, once it opens a stream, to send the header of the stream and, for a request, its HEADERS frame. The listener then resets the stream with `H3_REQUEST_REJECTED`. `Timeout.InfiniteTimeSpan` disables it.
+- [UnusedConnectionTimeout](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions.UnusedConnectionTimeout) (default 30 seconds): the time a connection stays open without a session and without a request that waits for an answer, even when the client keeps the connection active. It starts when the connection is accepted, and again when the last session or request ends. The listener then closes the connection with `H3_NO_ERROR`. A request whose HEADERS frame is not complete does not count. Increase it when clients open sessions on the same connection with longer pauses; `Timeout.InfiniteTimeSpan` disables it.
 
 The listener also skips at most 64 KiB of frames of unknown types before the HEADERS frame of a request, and resets the stream with `H3_EXCESSIVE_LOAD` after that. A request whose fields are malformed (RFC 9114, section 4.1.2) is reset with `H3_MESSAGE_ERROR` and never reaches [AcceptAsync](cref:Meziantou.Framework.WebTransport.WebTransportListener.AcceptAsync).
 
 ## Streams and datagrams
 
 - [OpenBidirectionalStreamAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.OpenBidirectionalStreamAsync), [OpenUnidirectionalStreamAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.OpenUnidirectionalStreamAsync) and [AcceptStreamAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.AcceptStreamAsync) work in both directions.
+- Opening a stream waits until the peer allows one more stream. The wait ends with a [WebTransportException](cref:Meziantou.Framework.WebTransport.WebTransportException) when the session ends. Set `waitUntilAvailable` to `false` to fail instead of waiting.
 - [WebTransportStream.Abort](cref:Meziantou.Framework.WebTransport.WebTransportStream.Abort) takes a 32-bit application error code, which the peer reads in [StreamErrorCode](cref:Meziantou.Framework.WebTransport.WebTransportException.StreamErrorCode).
 - [SendDatagramAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.SendDatagramAsync) sends at most [MaxDatagramSize](cref:Meziantou.Framework.WebTransport.WebTransportSession.MaxDatagramSize) bytes; the size can grow during the session.
 
 ## Close and drain
 
-- [CloseAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.CloseAsync) closes the session with an error code and a reason of at most 1024 bytes. The streams of the session are aborted.
+- [CloseAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.CloseAsync) closes the session with an error code and a reason of at most 1024 bytes. The streams of the session are aborted. The peer has 5 seconds to receive the code and the reason: past this time, the session is reset. Canceling the `CancellationToken` stops the wait, and the session still closes. Disposing an open session closes it with the code 0, and has the same limit.
 - [Closed](cref:Meziantou.Framework.WebTransport.WebTransportSession.Closed) completes with the code and the reason of the peer, or `0` and an empty reason when the peer ends the session without one. It faults when the session ends abruptly: the connection is lost, or the CONNECT stream is reset.
-- [DrainAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.DrainAsync) asks the peer to end the session, and [Draining](cref:Meziantou.Framework.WebTransport.WebTransportSession.Draining) completes when the peer asks.
+- [DrainAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.DrainAsync) asks the peer to end the session, and [Draining](cref:Meziantou.Framework.WebTransport.WebTransportSession.Draining) completes when the peer asks. [DrainAsync](cref:Meziantou.Framework.WebTransport.WebTransportSession.DrainAsync) throws a [WebTransportException](cref:Meziantou.Framework.WebTransport.WebTransportException) when the session is closed, when the peer stopped reading the CONNECT stream ([WebTransportError.StreamAborted](cref:Meziantou.Framework.WebTransport.WebTransportError.StreamAborted)), and when the request cannot be sent within 5 seconds because the peer does not read its data ([WebTransportError.OperationAborted](cref:Meziantou.Framework.WebTransport.WebTransportError.OperationAborted)). The session stays open in the last two cases.

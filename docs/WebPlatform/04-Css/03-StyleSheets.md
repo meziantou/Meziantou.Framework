@@ -39,6 +39,17 @@ Assert.Equal(2, standalone.CssRules.Count);
 - [Document.StyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.Document.StyleSheets) and [ShadowRoot.StyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.ShadowRoot.StyleSheets) are live: they follow the elements inserted, removed or moved in the tree, and the changes of their texts and attributes. Reading them after a change of an attribute or of a text does not walk the whole tree, only the nodes that can have a style sheet.
 - `new CssStyleSheet()` with [ReplaceSync](cref:Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet.ReplaceSync) parses CSS without a document. Assign it to [Document.AdoptedStyleSheets](cref:Meziantou.Framework.WebPlatform.Dom.Document.AdoptedStyleSheets) to apply it to a document.
 
+## Counter styles
+
+`list-style-type`, `counter()` and `counters()` accept the names of the [@counter-style](https://drafts.csswg.org/css-counter-styles-3/) rules of the document ([CssCounterStyleRule](cref:Meziantou.Framework.WebPlatform.Css.Om.CssCounterStyleRule)) and the predefined counter styles:
+
+- The styles of the specification: `decimal`, `lower-roman`, `upper-alpha`, `hebrew`, `japanese`, `korean-hangul`, `simp-chinese`, `ethiopic-numeric`, `nko-ordinal`...
+- The styles of [Ready-made Counter Styles](https://www.w3.org/TR/predefined-counter-styles/), for many languages and notations: `hindi`, `lower-ukrainian`, `greek-lower-modern`, `circled-decimal`, `parenthesized-lower-latin`, `upper-hexadecimal`, `super-decimal`... The browsers may not have them yet: copy their rules to the style sheet of a page that is also shown in a browser.
+
+A rule of the document replaces the predefined style of the same name, except `decimal`, `disc`, `circle`, `square`, `disclosure-open` and `disclosure-closed`. An unknown name is rendered as `decimal`.
+
+The predefined names are case-insensitive and read back in lowercase (`UPPER-ROMAN` is `upper-roman`); the other names are case-sensitive. The former names of the East Asian styles still work, and read back as the current ones: `japanese-informal` is `japanese`, `korean-hangul-formal` is `korean-hangul`, `korean-hanja-informal` is `korean-hanja`, `simp-chinese-informal` is `simp-chinese`, `trad-chinese-informal` and `cjk-ideographic` are `trad-chinese`.
+
 ## Inspect the selectors
 
 The selectors of the rules are parsed: [CssStyleRule.Selectors](cref:Meziantou.Framework.WebPlatform.Css.Om.CssStyleRule.Selectors) is a [SelectorList](cref:Meziantou.Framework.WebPlatform.Css.Selectors.SelectorList) of the [Meziantou.Framework.WebPlatform.Css.Selectors](cref:Meziantou.Framework.WebPlatform.Css.Selectors) namespace. Walk it to list the classes, the IDs or the elements a style sheet uses, or parse a selector once with [SelectorList.Parse](cref:Meziantou.Framework.WebPlatform.Css.Selectors.SelectorList.Parse) to match it many times:

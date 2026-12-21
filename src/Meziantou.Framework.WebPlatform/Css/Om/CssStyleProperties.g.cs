@@ -169,6 +169,17 @@ public sealed partial class CssStyleProperties
         set => SetProperty("animation-duration", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>animation-easing</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("animationEasing", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("animation-easing", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string AnimationEasing
+    {
+        get => GetPropertyValue("animation-easing");
+        set => SetProperty("animation-easing", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>animation-fill-mode</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
@@ -526,17 +537,6 @@ public sealed partial class CssStyleProperties
     {
         get => GetPropertyValue("background-size");
         set => SetProperty("background-size", value ?? "");
-    }
-
-    /// <summary>Gets or sets the value of the <c>background-tbd</c> property (an empty string removes the declaration).</summary>
-    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
-    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
-    [IdlMember("backgroundTbd", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
-    [IdlMember("background-tbd", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
-    public string BackgroundTbd
-    {
-        get => GetPropertyValue("background-tbd");
-        set => SetProperty("background-tbd", value ?? "");
     }
 
     /// <summary>Gets or sets the value of the <c>baseline-shift</c> property (an empty string removes the declaration).</summary>

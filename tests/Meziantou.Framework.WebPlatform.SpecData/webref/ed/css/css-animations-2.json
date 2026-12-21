@@ -37,6 +37,70 @@
       ]
     },
     {
+      "name": "animation-timing-function",
+      "href": "https://drafts.csswg.org/css-animations-2/#propdef-animation-timing-function",
+      "value": "[ auto | <easing-function> ]#",
+      "initial": "auto",
+      "appliesTo": "all elements",
+      "inherited": "no",
+      "percentages": "N/A",
+      "computedValue": "list, each item a computed <easing-function>",
+      "canonicalOrder": "per grammar",
+      "animationType": "not animatable",
+      "values": [
+        {
+          "name": "auto",
+          "prose": "Computed to ease if animation-easing is set to auto. Otherwise, computes to linear.",
+          "href": "https://drafts.csswg.org/css-animations-2/#valdef-animation-timing-function-auto",
+          "type": "value",
+          "value": "auto"
+        },
+        {
+          "name": "<easing-function>",
+          "prose": "Defines the easing function applied to each keyframe.",
+          "href": "https://drafts.csswg.org/css-animations-2/#valdef-animation-timing-function-easing-function",
+          "type": "value",
+          "value": "<easing-function>"
+        }
+      ],
+      "styleDeclaration": [
+        "animation-timing-function",
+        "animationTimingFunction"
+      ]
+    },
+    {
+      "name": "animation-easing",
+      "href": "https://drafts.csswg.org/css-animations-2/#propdef-animation-easing",
+      "value": "[ auto | <easing-function> ]#",
+      "initial": "auto",
+      "appliesTo": "all elements",
+      "inherited": "no",
+      "percentages": "N/A",
+      "computedValue": "list, each item either a computed <easing-function> or the keyword auto",
+      "canonicalOrder": "per grammar",
+      "animationType": "not animatable",
+      "values": [
+        {
+          "name": "auto",
+          "prose": "Computes to itself. Sets the effect easing function to linear.",
+          "href": "https://drafts.csswg.org/css-animations-2/#valdef-animation-easing-auto",
+          "type": "value",
+          "value": "auto"
+        },
+        {
+          "name": "<easing-function>",
+          "prose": "Defines the effect easing function.",
+          "href": "https://drafts.csswg.org/css-animations-2/#valdef-animation-easing-easing-function",
+          "type": "value",
+          "value": "<easing-function>"
+        }
+      ],
+      "styleDeclaration": [
+        "animation-easing",
+        "animationEasing"
+      ]
+    },
+    {
       "name": "animation-delay-start",
       "href": "https://drafts.csswg.org/css-animations-2/#propdef-animation-delay-start",
       "value": "<time>#",

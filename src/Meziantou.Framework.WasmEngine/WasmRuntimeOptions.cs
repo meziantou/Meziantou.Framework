@@ -70,4 +70,13 @@ public sealed class WasmStoreOptions
     /// -1). The default is 10,000,000, the limit of the JavaScript API of WebAssembly.
     /// </summary>
     public long MaxTableElements { get; init; } = 10_000_000;
+
+    /// <summary>
+    /// Gets the maximum size, in bytes, of the .NET objects of the values that a call copies from the memory of a component:
+    /// the arguments of a function that the component imports, the result of a function that it exports, or the elements that
+    /// one read of a stream or a future takes. The size is approximate, and it is checked before the objects are created: the
+    /// call traps when the values are larger. The default is 512 MiB. A component can describe a huge number of values with a
+    /// small memory (nested lists that have the same address): a larger limit lets it use more memory of the host.
+    /// </summary>
+    public long MaxComponentValuesSize { get; init; } = 512L * 1024 * 1024;
 }

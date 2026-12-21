@@ -254,6 +254,7 @@ internal sealed class CascadeRuleCollector
         {
             if (CounterStyle.Create(rule, scope: null, predefined: true, static _ => CounterStyle.Decimal) is not null)
             {
+                // (the references use the canonical names: a rule named as a legacy alias redefines the canonical style)
                 CounterStyleRules[CounterStyle.NormalizeName(rule.Name)] = rule;
             }
         }

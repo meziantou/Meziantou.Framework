@@ -635,7 +635,8 @@ public sealed class JpegXlTranscoderTests
         var boxes = SplitBoxes(recompressed.ToArray());
         var index = boxes.FindIndex(box => box.Type == "jbrd");
         var payload = boxes[index].Bytes[8..];
-        var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, new InputResourceTracker(ImageConfiguration.Default.Limits));
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheReconstructionDataDescribeOneOrThreeComponents));
+        using var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, scope, new InputResourceTracker(ImageConfiguration.Default.Limits));
         var model = data.Model;
         Assert.Equal([1, 2, 3], model.Components.Select(component => component.Id));
 
@@ -654,7 +655,6 @@ public sealed class JpegXlTranscoderTests
             model.Components.Add(new JpegBitstreamComponent(5, model.Components[2].QuantizationTable));
         }
 
-        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheReconstructionDataDescribeOneOrThreeComponents));
         var description = JpegXlJpegReconstructionData.Write(model, [.. data.ApplicationSegments.Select(segment => segment.Kind)], brotliQuality: 11, scope);
         boxes[index] = ("jbrd", JpegXlTestFiles.Box("jbrd", description));
         var file = Join(boxes);
@@ -683,9 +683,13 @@ public sealed class JpegXlTranscoderTests
         JpegXlTranscoder.RecompressJpeg(jpeg, recompressed);
         var boxes = SplitBoxes(recompressed.ToArray());
         var payload = boxes.Find(box => box.Type == "jbrd").Bytes[8..];
-        var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, new InputResourceTracker(ImageConfiguration.Default.Limits));
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AJpegFileOfTooManyScansIsNotRebuilt));
-        Assert.HasCount(JpegBitstreamReader.MaxScans, Read(JpegBitstreamReader.MaxScans).Model.Scans);
+        using var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, scope, new InputResourceTracker(ImageConfiguration.Default.Limits));
+        using (var repeated = Read(JpegBitstreamReader.MaxScans))
+        {
+            Assert.HasCount(JpegBitstreamReader.MaxScans, repeated.Model.Scans);
+        }
+
         var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Read(JpegBitstreamReader.MaxScans + 1));
         Assert.Equal("The JPEG file of the JPEG XL file cannot be rebuilt: it has more than 1000 scans.", exception.Message);
 
@@ -701,7 +705,7 @@ public sealed class JpegXlTranscoderTests
             }
 
             var description = JpegXlJpegReconstructionData.Write(model, [.. data.ApplicationSegments.Select(segment => segment.Kind)], brotliQuality: 11, scope);
-            return JpegXlJpegReconstructionData.Read(description, description.Length, new InputResourceTracker(ImageConfiguration.Default.Limits));
+            return JpegXlJpegReconstructionData.Read(description, description.Length, scope, new InputResourceTracker(ImageConfiguration.Default.Limits));
         }
     }
 
@@ -918,12 +922,128 @@ public sealed class JpegXlTranscoderTests
         }
 
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AJpegFileOfTooManyScansIsNotRecompressed));
-        var model = JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans - 1), scope, CancellationToken.None, out var coefficients);
+        using var model = JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans - 1), scope, CancellationToken.None, out var coefficients);
         coefficients.Dispose();
         Assert.HasCount(JpegBitstreamReader.MaxScans, model.Scans);
 
         var exception = Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans), scope, CancellationToken.None, out _));
         Assert.Equal("The JPEG file cannot be recompressed: it has more than 1000 scans.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "that number of runs of blocks an encoder would not write")]
+    [InlineData(true, "that number of blocks that end with runs of zeros")]
+    public void TheListsOfAJpegFileEndAtTheLimitOfTheirDescription(bool zeroRuns, string what)
+    {
+        // Every block has a run of its own, or ends with 16 zeros: one element per block and per scan, of which the
+        // description counts 65,555 at most
+        var file = CreateGrayProgression(2064, 2064, acScans: 2, zeroRuns);
+        var message = $"The JPEG file cannot be recompressed: it has {what}, which the JPEG reconstruction data of a JPEG XL file cannot describe.";
+        using var output = new MemoryStream();
+        Assert.Equal(message, Assert.Throws<UnsupportedImageFeatureException>(() => JpegXlTranscoder.RecompressJpeg(file, output)).Message);
+
+        // The error is the one of the block that reaches the limit: the end of the file is not read
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheListsOfAJpegFileEndAtTheLimitOfTheirDescription));
+        Assert.Equal(message, Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(file.AsSpan(0, file.Length - 200), scope, CancellationToken.None, out _)).Message);
+        Assert.Equal(0, scope.LiveBytes);
+    }
+
+    [Fact]
+    public void TheListsOfAJpegFileAreChargedToItsAllocationLimit()
+    {
+        // 62,500 blocks, each one with a run of its own in each of 21 scans. The coefficients take 8 MB
+        const int BlockCount = 62_500;
+        var file = CreateGrayProgression(2000, 2000, acScans: 21, zeroRuns: false);
+        var limits = new ImageResourceLimits { MaxLiveAllocationBytes = 11_000_000 };
+        var bounded = new AllocationScope(limits, name: "bounded");
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => JpegBitstreamReader.Read(file, bounded, CancellationToken.None, out _)).Kind);
+        Assert.Equal(0, bounded.LiveBytes);
+
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheListsOfAJpegFileAreChargedToItsAllocationLimit));
+        byte[] description;
+        using (var model = JpegBitstreamReader.Read(file, scope, CancellationToken.None, out var coefficients))
+        {
+            coefficients.Dispose();
+            Assert.All(model.Scans.Skip(1), scan => Assert.Equal(BlockCount - 1, scan.ResetPoints.Count));
+            Assert.InRange(scope.LiveBytes, 21L * BlockCount * sizeof(int), 11_000_000);
+            description = JpegXlJpegReconstructionData.Write(model, [], brotliQuality: 0, scope);
+        }
+
+        Assert.Equal(0, scope.LiveBytes);
+        using (var data = JpegXlJpegReconstructionData.Read(description, description.Length, scope, new InputResourceTracker(limits)))
+        {
+            Assert.All(data.Model.Scans.Skip(1), scan => Assert.Equal(BlockCount - 1, scan.ResetPoints.Count));
+        }
+
+        Assert.Equal(0, scope.LiveBytes);
+        bounded = new AllocationScope(new ImageResourceLimits { MaxLiveAllocationBytes = 2_000_000 }, name: "bounded");
+        Assert.Throws<ImageResourceLimitException>(() => JpegXlJpegReconstructionData.Read(description, description.Length, bounded, new InputResourceTracker(limits)));
+        Assert.Equal(0, bounded.LiveBytes);
+    }
+
+    [Fact]
+    public void AJpegFileOfTooManySegmentsIsNotRecompressed()
+    {
+        // The description counts 16,384 markers before the end of image, and 89 Huffman tables
+        var file = CreateGrayProgression(8, 8, acScans: 1, zeroRuns: false);
+        using var output = new MemoryStream();
+        byte[] segments = [.. Enumerable.Repeat<byte[]>([0xFF, 0xFE, 0x00, 0x02], 16_384).SelectMany(segment => segment)];
+        byte[] comments = [.. file.AsSpan(0, 2), .. segments, .. file.AsSpan(2)];
+        Assert.Contains("that number of markers", Assert.Throws<UnsupportedImageFeatureException>(() => JpegXlTranscoder.RecompressJpeg(comments, output)).Message, StringComparison.Ordinal);
+
+        // The largest number that is described: the file has 6 other markers, its two table segments included
+        comments = [.. file.AsSpan(0, 2), .. segments.AsSpan(0, segments.Length - (4 * 6)), .. file.AsSpan(2)];
+        AssertRoundTrips(comments, "16,384 markers");
+
+        byte[] table = [0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, .. new byte[15], 0x00];
+        byte[] tables = [.. file.AsSpan(0, 2), .. Enumerable.Repeat(table, 87).SelectMany(segment => segment), .. file.AsSpan(2)];
+        AssertRoundTrips(tables, "89 Huffman tables");
+        tables = [.. file.AsSpan(0, 2), .. table, .. tables.AsSpan(2)];
+        Assert.Contains("that number of Huffman tables", Assert.Throws<UnsupportedImageFeatureException>(() => JpegXlTranscoder.RecompressJpeg(tables, output)).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Creates a gray progressive file whose coefficients are zero: a scan of the DC coefficients, then scans whose blocks
+    /// have each an end-of-band symbol of their own.
+    /// </summary>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="acScans">The number of scans of AC coefficients: of one coefficient each, or of all of them (<paramref name="zeroRuns"/>, 14 scans at most).</param>
+    /// <param name="zeroRuns">Whether a run of 16 zeros precedes the end of the band of each block.</param>
+    private static byte[] CreateGrayProgression(int width, int height, int acScans, bool zeroRuns)
+    {
+        var blocks = ((width + 7) / 8) * ((height + 7) / 8);
+        var file = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00 };
+        file.AddRange(Enumerable.Repeat((byte)1, 64));
+        file.AddRange([0xFF, 0xC2, 0x00, 0x0B, 0x08, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 0x01, 0x01, 0x11, 0x00]);
+        file.AddRange([0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, .. new byte[15], 0x00]);
+        file.AddRange(zeroRuns ? [0xFF, 0xC4, 0x00, 0x15, 0x10, 0x01, 0x01, .. new byte[14], 0x00, 0xF0] : [0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, .. new byte[15], 0x00]);
+        file.AddRange([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, .. GetData("0")]);
+        var data = GetData(zeroRuns ? "100" : "0");
+        for (var i = 0; i < acScans; i++)
+        {
+            var bit = 13 - (zeroRuns ? i : i / 63);
+            var first = (byte)(zeroRuns ? 1 : 1 + (i % 63));
+            file.AddRange([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, first, zeroRuns ? (byte)63 : first, (byte)(((bit == 13 ? 0 : bit + 1) << 4) | bit), .. data]);
+        }
+
+        file.AddRange([0xFF, 0xD9]);
+        return [.. file];
+
+        // The same code for every block, padded with ones
+        byte[] GetData(string code)
+        {
+            var bytes = new byte[((blocks * code.Length) + 7) / 8];
+            for (var i = 0; i < bytes.Length * 8; i++)
+            {
+                if (i >= blocks * code.Length || code[i % code.Length] == '1')
+                {
+                    bytes[i / 8] |= (byte)(0x80 >> (i % 8));
+                }
+            }
+
+            return bytes;
+        }
     }
 
     private static void AssertRoundTrips(byte[] jpeg, string context)

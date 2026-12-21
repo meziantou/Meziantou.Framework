@@ -52,7 +52,7 @@ internal static class JpegXlJpegRecompressor
         // What the decoder of the library says of the file: the errors of a file it does not read are the same ones, and
         // the metadata of the JPEG XL image are the ones it reports
         var info = ImageIO.Identify(jpeg, new ImageIdentifyOptions { Configuration = context.Configuration, Mode = ImageIdentifyMode.FullScan });
-        var model = JpegBitstreamReader.Read(jpeg, scope, cancellationToken, out var coefficients);
+        using var model = JpegBitstreamReader.Read(jpeg, scope, cancellationToken, out var coefficients);
         using (coefficients)
         {
             Span<int> identity = [0, 1, 2];

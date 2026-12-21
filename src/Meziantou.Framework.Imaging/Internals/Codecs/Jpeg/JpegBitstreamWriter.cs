@@ -324,6 +324,8 @@ internal sealed class JpegBitstreamWriter : IDisposable
         var blockIndex = 0;
         var resetIndex = 0;
         var zeroRunIndex = 0;
+        var resetPoints = scan.ResetPoints.Span;
+        var zeroRuns = scan.ExtraZeroRuns.Span;
         for (var unitY = 0; unitY < unitsHigh; unitY++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -355,16 +357,16 @@ internal sealed class JpegBitstreamWriter : IDisposable
                             if (x >= _coefficients.GetBlocksWide(channel) || y >= _coefficients.GetBlocksHigh(channel))
                                 throw Invalid("a scan codes a block the image does not have.");
 
-                            if (resetIndex < scan.ResetPoints.Count && scan.ResetPoints[resetIndex] == blockIndex)
+                            if (resetIndex < resetPoints.Length && resetPoints[resetIndex] == blockIndex)
                             {
                                 WriteEndOfBandRun();
                                 resetIndex++;
                             }
 
                             var extraZeroRuns = 0;
-                            if (zeroRunIndex < scan.ExtraZeroRuns.Count && scan.ExtraZeroRuns[zeroRunIndex].Block == blockIndex)
+                            if (zeroRunIndex < zeroRuns.Length && zeroRuns[zeroRunIndex].Block == blockIndex)
                             {
-                                extraZeroRuns = scan.ExtraZeroRuns[zeroRunIndex++].Count;
+                                extraZeroRuns = zeroRuns[zeroRunIndex++].Count;
                             }
 
                             var block = _coefficients.GetBlock(channel, x, y);
@@ -394,7 +396,7 @@ internal sealed class JpegBitstreamWriter : IDisposable
             }
         }
 
-        if (resetIndex != scan.ResetPoints.Count || zeroRunIndex != scan.ExtraZeroRuns.Count)
+        if (resetIndex != resetPoints.Length || zeroRunIndex != zeroRuns.Length)
             throw Invalid("a scan describes blocks it does not have.");
 
         WriteEndOfBandRun();
@@ -702,8 +704,9 @@ internal sealed class JpegBitstreamWriter : IDisposable
             return;
 
         var padding = (1u << count) - 1;
-        if (_model.PaddingBits is { } bits)
+        if (_model.HasPaddingBits)
         {
+            var bits = _model.PaddingBits.Span;
             if (_paddingBitIndex + count > bits.Length)
                 throw Invalid("the padding bits of the scans are missing.");
 

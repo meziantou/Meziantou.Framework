@@ -38,6 +38,8 @@ internal sealed class JpegBitstreamReader : IDisposable
     private const int MaxEndOfBandRun = 0x7FFF;
     private const int MaxCorrectionBits = (1 << 16) - 64 + 1;
 
+    private const int MaxPaddingBits = 1 << 24;
+
     private readonly JpegBitstreamModel _model = new();
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
@@ -47,8 +49,14 @@ internal sealed class JpegBitstreamReader : IDisposable
     private readonly int[] _componentSlots = new int[4];
     private readonly bool[] _componentTableResolved = new bool[4];
     private readonly int[] _predictions = new int[4];
-    private readonly List<byte> _paddingBits = [];
     private JpegCoefficientStore? _coefficients;
+
+    // The scan being read: the model releases the ones that are read
+    private JpegBitstreamScan? _scan;
+    private bool _isComplete;
+
+    // The padding bits that precede the first one that is zero: all ones, and only counted
+    private long _paddingOnes;
     private bool _hasRestartInterval;
 
     private JpegBitstreamReader(AllocationScope scope, CancellationToken cancellationToken)
@@ -62,7 +70,7 @@ internal sealed class JpegBitstreamReader : IDisposable
     /// <param name="scope">The scope the coefficients are rented from.</param>
     /// <param name="cancellationToken">The token checked between rows of minimum coded units.</param>
     /// <param name="coefficients">Receives the coefficients of each component; the caller disposes them.</param>
-    /// <returns>The description of the file.</returns>
+    /// <returns>The description of the file; the caller disposes it.</returns>
     /// <exception cref="InvalidImageContentException">The file is malformed or truncated.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The file is one a JPEG XL frame cannot hold, or one the writer cannot write back.</exception>
     public static JpegBitstreamModel Read(ReadOnlySpan<byte> file, AllocationScope scope, CancellationToken cancellationToken, out JpegCoefficientStore coefficients)
@@ -72,11 +80,19 @@ internal sealed class JpegBitstreamReader : IDisposable
         reader.ReadFile(file);
         coefficients = reader._coefficients ?? throw Invalid("it has no frame.");
         reader._coefficients = null;
+        reader._isComplete = true;
         return reader._model;
     }
 
     public void Dispose()
     {
+        _scan?.Dispose();
+        _scan = null;
+        if (!_isComplete)
+        {
+            _model.Dispose();
+        }
+
         _coefficients?.Dispose();
         _coefficients = null;
     }
@@ -109,20 +125,20 @@ internal sealed class JpegBitstreamReader : IDisposable
                 if (position - start > ushort.MaxValue)
                     throw Unsupported("more than 65,535 bytes sit between two markers.", "data between markers");
 
-                model.MarkerOrder.Add(JpegBitstreamModel.InterMarkerData);
+                AddMarker(JpegBitstreamModel.InterMarkerData);
                 model.InterMarkerSegments.Add(file[start..position].ToArray());
             }
 
             var marker = file[position + 1];
             position += 2;
-            model.MarkerOrder.Add(marker);
+            AddMarker(marker);
             if (marker == 0xD9)
             {
                 ResolveQuantizationTables();
-                model.TailData = file[position..].ToArray();
-                if (model.TailData.Length > 4260096)
+                if (file.Length - position > 4260096)
                     throw Unsupported("more than 4,260,096 bytes follow the end of image.", "data after the end of image");
 
+                model.TailData = file[position..].ToArray();
                 break;
             }
 
@@ -189,15 +205,14 @@ internal sealed class JpegBitstreamReader : IDisposable
             if (!model.Scans.Exists(scan => scan.SpectralStart == 0 && scan.Components.Exists(component => component.Component == c)))
                 throw Invalid("a component is not coded by any scan.");
         }
+    }
 
-        // The padding bits are only recorded when one of them is zero
-        if (_paddingBits.Contains(0))
-        {
-            if (_paddingBits.Count >= 1 << 24)
-                throw Unsupported("it has too many padding bits that are zero.", "padding bits");
+    private void AddMarker(byte marker)
+    {
+        if (_model.MarkerOrder.Count == JpegBitstreamModel.MaxMarkerCount && marker != 0xD9)
+            throw JpegXlJpegReconstructionData.TooMuch("that number of markers");
 
-            model.PaddingBits = [.. _paddingBits];
-        }
+        _model.MarkerOrder.Add(marker);
     }
 
     private void ReadFrameHeader(ReadOnlySpan<byte> payload)
@@ -313,6 +328,9 @@ internal sealed class JpegBitstreamReader : IDisposable
             if (total == 0)
                 throw Unsupported("a Huffman table has no code.", "empty Huffman table");
 
+            if (_model.HuffmanTables.Count == JpegBitstreamModel.MaxHuffmanTableCount)
+                throw JpegXlJpegReconstructionData.TooMuch("that number of Huffman tables");
+
             var values = payload.Slice(17, total);
             (isAc ? _acTables : _dcTables)[slot] = HuffmanDecoder.Create(counts, values);
             _model.HuffmanTables.Add(new JpegBitstreamHuffmanTable(isAc, slot, IsLast: payload.Length == 17 + total, counts.ToArray(), values.ToArray()));
@@ -333,6 +351,7 @@ internal sealed class JpegBitstreamReader : IDisposable
         var count = header[0];
         var tail = 1 + (2 * count);
         var scan = new JpegBitstreamScan(header[tail], header[tail + 1], header[tail + 2] >> 4, header[tail + 2] & 15);
+        _scan = scan;
         var isProgressive = model.FrameMarker == 0xC2;
         if (scan.SpectralStart > scan.SpectralEnd || scan.SpectralEnd > 63 || scan.SuccessiveLow > 13 || scan.SuccessiveHigh > 13)
             throw Invalid("a scan header is malformed.");
@@ -441,7 +460,10 @@ internal sealed class JpegBitstreamReader : IDisposable
                                     if (outcome.StartsRun && state.Pending > 0)
                                     {
                                         // The file starts a new run where the writer would extend the one it holds
-                                        scan.ResetPoints.Add(blockIndex);
+                                        if (scan.ResetPoints.Count == JpegBitstreamScan.MaxListLength)
+                                            throw JpegXlJpegReconstructionData.TooMuch(JpegXlJpegReconstructionData.ResetPointsName);
+
+                                        scan.ResetPoints.Add(_scope, blockIndex);
                                         state.Pending = 0;
                                         state.PendingBits = 0;
                                     }
@@ -458,7 +480,10 @@ internal sealed class JpegBitstreamReader : IDisposable
 
                             if (extraZeroRuns > 0)
                             {
-                                scan.ExtraZeroRuns.Add((blockIndex, extraZeroRuns));
+                                if (scan.ExtraZeroRuns.Count == JpegBitstreamScan.MaxListLength)
+                                    throw JpegXlJpegReconstructionData.TooMuch(JpegXlJpegReconstructionData.ExtraZeroRunsName);
+
+                                scan.ExtraZeroRuns.Add(_scope, (blockIndex, extraZeroRuns));
                             }
 
                             blockIndex++;
@@ -477,6 +502,7 @@ internal sealed class JpegBitstreamReader : IDisposable
         ReadPadding(ref bits);
         position = bits.Position;
         model.Scans.Add(scan);
+        _scan = null;
     }
 
     /// <summary>Gives a component the quantization table its destination holds, when its first scan starts.</summary>
@@ -744,13 +770,38 @@ internal sealed class JpegBitstreamReader : IDisposable
         }
     }
 
-    /// <summary>Reads the bits that complete the current byte of the entropy-coded data.</summary>
+    /// <summary>
+    /// Reads the bits that complete the current byte of the entropy-coded data. They are only recorded when one of them is
+    /// zero, from the first one of the file: most files have none.
+    /// </summary>
     private void ReadPadding(ref BitReader bits)
     {
+        var model = _model;
         while (bits.PendingBitCount > 0)
         {
-            _paddingBits.Add((byte)bits.ReadBits(1));
+            var bit = (byte)bits.ReadBits(1);
+            if (!model.HasPaddingBits)
+            {
+                if (bit != 0)
+                {
+                    _paddingOnes++;
+                    continue;
+                }
+
+                if (_paddingOnes >= MaxPaddingBits - 1)
+                    throw TooManyPaddingBits();
+
+                model.HasPaddingBits = true;
+                model.PaddingBits.AddRepeated(_scope, 1, (int)_paddingOnes);
+            }
+
+            if (model.PaddingBits.Count == MaxPaddingBits - 1)
+                throw TooManyPaddingBits();
+
+            model.PaddingBits.Add(_scope, bit);
         }
+
+        static UnsupportedImageFeatureException TooManyPaddingBits() => Unsupported("it has too many padding bits that are zero.", "padding bits");
     }
 
     private static short ToCoefficient(int value)

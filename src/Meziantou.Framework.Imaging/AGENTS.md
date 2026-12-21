@@ -877,7 +877,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   component uses is described as a copy of the table before it in the file, whatever its slot (the only form cjxl
   writes and djxl rebuilds), and any other unused table is refused. cjxl refuses a slot that is used again for other
   values between two scans, which the library writes and djxl rebuilds. The JPEG entropy coding shares `JpegBitWriter` and `JpegHuffmanEncoder` with the JPEG
-  encoder: there is still one JPEG implementation of each direction of pixels, and one of coefficients.
+  encoder: there is still one JPEG implementation of each direction of pixels, and one of coefficients. What a file may
+  repeat for every block (reset points, extra zero runs, padding bits) is in `JpegBitstreamList<T>`, rented from the scope
+  of the operation, so the model and the scans are disposed; `JpegBitstreamReader` stops at the counts the `jbrd` box can
+  hold (`JpegBitstreamScan.MaxListLength`, `JpegBitstreamModel.MaxMarkerCount` and `MaxHuffmanTableCount`) instead of
+  reading the rest of a file that cannot be described.
 - **Lossless JPEG** (`JpegLosslessScanDecoder`, T.81 Annex H, SOF3). It is the sequential decoder with a data unit of
   one sample instead of a block (`JpegFrameComponent.DataUnitSize`): the same scan structure, restart handling, planes,
   band ring and row writers, so an MCU row is `Vmax` lines. A scan decoder keeps the differences of an MCU row and

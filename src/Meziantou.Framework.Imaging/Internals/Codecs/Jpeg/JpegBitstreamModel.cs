@@ -6,8 +6,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// parameters of each scan, and the choices of the encoder that the coefficients do not determine.
 /// <see cref="JpegBitstreamWriter"/> writes the file back, byte for byte.
 /// </summary>
-internal sealed class JpegBitstreamModel
+internal sealed class JpegBitstreamModel : IDisposable
 {
+    /// <summary>The most markers a file may have before its end of image, in the JPEG reconstruction data of a JPEG XL file.</summary>
+    public const int MaxMarkerCount = 16384;
+
+    /// <summary>The most Huffman tables a file may have, in the JPEG reconstruction data of a JPEG XL file.</summary>
+    public const int MaxHuffmanTableCount = 26 + 63;
+
     /// <summary>The marker that stands for data between two markers in <see cref="MarkerOrder"/>.</summary>
     public const byte InterMarkerData = 0xFF;
 
@@ -48,11 +54,24 @@ internal sealed class JpegBitstreamModel
     public int RestartInterval { get; set; }
 
     /// <summary>
-    /// Gets or sets the bits that pad the entropy-coded data to a byte boundary, one per element, when some of them are
-    /// zero; <see langword="null"/> when every padding bit is one.
+    /// Gets the bits that pad the entropy-coded data to a byte boundary, one per element, when some of them are zero; empty
+    /// when every padding bit is one (<see cref="HasPaddingBits"/>).
     /// </summary>
-    public byte[]? PaddingBits { get; set; }
+    public JpegBitstreamList<byte> PaddingBits { get; } = new();
+
+    /// <summary>Gets or sets a value indicating whether <see cref="PaddingBits"/> gives the padding bits.</summary>
+    public bool HasPaddingBits { get; set; }
 
     /// <summary>Gets the marker of the frame header.</summary>
     public byte FrameMarker => MarkerOrder.Find(marker => marker is >= 0xC0 and <= 0xC2);
+
+    /// <summary>Releases the lists that are rented.</summary>
+    public void Dispose()
+    {
+        PaddingBits.Dispose();
+        foreach (var scan in Scans)
+        {
+            scan.Dispose();
+        }
+    }
 }

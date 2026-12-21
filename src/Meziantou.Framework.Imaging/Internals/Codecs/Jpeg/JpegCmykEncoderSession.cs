@@ -307,7 +307,7 @@ internal sealed class JpegCmykEncoderSession : ImageEncoderSession
     private void WriteFrame(ImageOutputBuffer output)
     {
         var coefficients = _coefficients!;
-        var model = new JpegBitstreamModel { Width = _width, Height = _height, RestartInterval = _encoder.RestartInterval };
+        using var model = new JpegBitstreamModel { Width = _width, Height = _height, RestartInterval = _encoder.RestartInterval };
         model.MarkerOrder.AddRange([0xDB, 0xC0]);
         if (model.RestartInterval > 0)
         {

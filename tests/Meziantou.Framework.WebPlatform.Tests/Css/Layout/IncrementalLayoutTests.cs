@@ -703,6 +703,38 @@ public sealed class IncrementalLayoutTests : IDisposable
         AssertIncremental(document, () => Find(document, "#a").ClassList.Remove("tall"));
     }
 
+    [Theory]
+    [InlineData("display: flex", "")]
+    [InlineData("display: grid; grid-template-columns: max-content 1fr", "")]
+    [InlineData("", "float: left")]
+    [InlineData("", "display: inline-block")]
+    [InlineData("float: left", "")]
+    public void Layout_RemovedAutomaticScrollbar_GivesBackItsSpace(string container, string item)
+    {
+        // (the box is sized from its intrinsic width before the layout that finds that its scrollbar is not needed anymore)
+        var html = $"<div style='{container}'><div id=scroll style='overflow: auto; height: 50px; {item}'>some text<div id=tall style='height: 200px'></div></div></div>";
+        var document = Parse(html);
+        var engine = document.GetLayoutEngine();
+        var tall = engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width;
+        var change = Find(document, "#tall");
+        change.SetAttribute("style", "height: 10px");
+        var small = engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width;
+        Assert.Equal(tall - 15, small, 0.001);
+
+        var newDocument = Parse(html.Replace("200px", "10px", StringComparison.Ordinal));
+        Assert.Equal(newDocument.GetLayoutEngine().Dump(), engine.Dump());
+
+        // The scrollbar appears again
+        change.SetAttribute("style", "height: 200px");
+        Assert.Equal(tall, engine.GetBorderBoxRect(Find(document, "#scroll"))!.Value.Width, 0.001);
+
+        // Only the layout that removes the scrollbar has a pass more than the one of a new document
+        var count = engine.LayoutCount;
+        Find(document, "#scroll").FirstChild!.TextContent = "same width?";
+        engine.EnsureLayout();
+        Assert.Equal(count + 1, engine.LayoutCount);
+    }
+
     [Fact]
     public void Layout_BlockStepSizes()
     {

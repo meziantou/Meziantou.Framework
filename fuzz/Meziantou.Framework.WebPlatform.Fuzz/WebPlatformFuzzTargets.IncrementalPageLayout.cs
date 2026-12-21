@@ -20,14 +20,12 @@ public static partial class WebPlatformFuzzTargets
     private const int IncrementalPageLayoutMaxLength = 128;
 
     // (the size container has a fixed width: its size is the same in each of its layouts in a pass, see LayoutResultCache)
-    // (no overflow: auto: the space of an automatic scrollbar displayed by the previous layout is kept in the intrinsic width of
-    // the box, so the layout depends on the previous one with or without the cache)
     private const string IncrementalPageLayoutStyleSheet = """
         body { margin: 4px } p { margin: 4px 0 } .g { display: grid; grid-template-columns: 1fr 80px; gap: 4px } .f { display: flex; gap: 4px }
         .c { flex-direction: column } .x { flex: 1; min-width: 0 } .w { width: 50% } .b { font-size: 24px } .m { margin: 6px 3px }
         .n { display: none } .s { align-self: start; justify-self: start } .h { height: 60px } .i { display: inline-block } .p { padding: 5px 2px }
         .q { container-type: inline-size; width: 120px; flex: none; justify-self: start } @container (width < 150px) { .b { color: green; padding-left: 7px } }
-        .t { height: 50% } .u { min-height: 80%; max-height: calc(100% + 9px) } .v { writing-mode: vertical-rl } .r { position: relative; top: 10% } .d { display: table } .o { overflow: hidden; height: stretch }
+        .t { height: 50% } .u { min-height: 80%; max-height: calc(100% + 9px) } .v { writing-mode: vertical-rl } .r { position: relative; top: 10% } .d { display: table } .o { overflow: auto; height: stretch }
         .z { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid } .a { position: absolute; bottom: 10%; grid-column: 2 }
         """;
 

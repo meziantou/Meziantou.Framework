@@ -4381,7 +4381,10 @@ that are 0, the default alignment of `position-area`, the center of the default 
   pass displays scrollbars that were not assumed (`ContainerBox.ScrollbarGuttersPass`/`AssumedScrollbars`, checked when the
   fragments are indexed), `LayoutEngine.UpdateLayout` lays out the document once more, with these scrollbars as the first
   guess ("UAs must start with the assumption that no scrollbars are needed, and recalculate sizes if it turns out they
-  are"). The
+  are"). When a layout pass assumed scrollbars that it does not display (the contents, the style or the available space changed
+  since the last layout), the sizes keep space for them: `LayoutEngine.DiscardWrongScrollbarGuesses` forgets the scrollbars of
+  the scroll containers whose gutters were assumed, and the document is laid out again without guess, once, so that the result
+  is the one of a new document. The
   gutters are subtracted from the content box (a definite size keeps its `box-sizing` meaning), added to the automatic sizes
   (shrink-to-fit, `auto` block size), and the border box is at least the borders and paddings (a box too small for its gutters is overflowed by them, as in the browsers). The viewport does the
   same (`LayoutEngine.LayoutViewport`): its scrollbars are outside of the initial containing block (the `clientWidth` of the

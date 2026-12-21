@@ -30,6 +30,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class JpegXlVarDctDecoder : IDisposable
 {
     /// <summary>The side of a group of a VarDCT frame, in blocks.</summary>
+    // The units (WorkBudget) of the coefficient orders of a frame that are not charged, per pixel: a frame that stores the
+    // orders of the shapes of its transforms has some coefficients of each
+    private const int FreeOrderUnitsPerPixel = 64;
+
     private const int GroupBlocks = JpegXlCoefficientContexts.GroupBlocks;
 
     /// <summary>The side of the rectangles that share the factors of the chroma from luma prediction, in blocks.</summary>
@@ -55,6 +59,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
 
     private readonly JpegXlImageHeader _image;
     private readonly JpegXlFrameHeader _frame;
+    private readonly WorkBudget _budget;
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
     private readonly int _blocksWide;
@@ -121,10 +126,11 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
     /// <param name="image">The image header.</param>
     /// <param name="frame">The frame header.</param>
     /// <param name="lfFrame">The LF frame that holds the LF image of the frame, when the frame does not store it itself.</param>
+    /// <param name="budget">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and groups.</param>
     /// <param name="captureJpegCoefficients"><see langword="true"/> to keep the quantized coefficients of a frame that holds a recompressed JPEG file, instead of computing its samples.</param>
-    public JpegXlVarDctDecoder(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlImageBuffer? lfFrame, AllocationScope scope, CancellationToken cancellationToken, bool captureJpegCoefficients = false)
+    public JpegXlVarDctDecoder(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlImageBuffer? lfFrame, WorkBudget budget, AllocationScope scope, CancellationToken cancellationToken, bool captureJpegCoefficients = false)
     {
         _captureJpegCoefficients = captureJpegCoefficients;
         ArgumentNullException.ThrowIfNull(image);
@@ -137,6 +143,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         if (_usesLfFrame && lfFrame is null)
             throw JpegXlFormat.Invalid("a frame takes its LF image from an LF frame that does not exist.");
 
+        _budget = budget;
         _scope = scope;
         _cancellationToken = cancellationToken;
 
@@ -720,7 +727,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         _presetCount = (int)reader.ReadBits(JpegXlHybridUintConfig.CeilingLog2(groupCount)) + 1;
         reader.EnsureNotOverrun();
 
-        _orders = new JpegXlCoefficientOrders(_frame.PassCount, _scope);
+        _orders = new JpegXlCoefficientOrders(_frame.PassCount, _scope, new JpegXlWorkMeter(_budget, (long)_frame.CodedWidth * _frame.CodedHeight * FreeOrderUnitsPerPixel));
         _codes = new JpegXlEntropyCode?[_frame.PassCount];
         var contextCount = checked(JpegXlVarDctTables.ContextsPerBlockContext * _blockContextCount * _presetCount);
         for (var pass = 0; pass < _frame.PassCount; pass++)

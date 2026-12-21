@@ -9,18 +9,32 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// An order gives, for each rank, the position of the coefficient in its block, whose rows are the smaller side of the
 /// transform. The lowest frequencies (one per block of 8x8 samples) come first, in raster order; they are not coded with
 /// the others, which follow along the diagonals of the square of the larger side, in alternating directions, keeping the
-/// rows that exist in the block.
+/// rows that exist in the block. The permutations are read when the frame is, and only turned into orders when a transform
+/// of the frame uses them: a frame of one block may store the orders of every shape for each of its passes.
 /// </remarks>
 internal sealed class JpegXlCoefficientOrders : IDisposable
 {
+    // The units (WorkBudget) of a value of a permutation: to read it, and to find the element it stands for
+    private const int UnitsPerValue = 5;
+    private const int UnitsPerElement = 40;
+
     private readonly AllocationScope _scope;
+    private readonly JpegXlWorkMeter? _meter;
     private readonly Av1PooledArray<int>?[] _natural = new Av1PooledArray<int>?[JpegXlVarDctTables.OrderCount];
     private readonly Av1PooledArray<int>?[] _custom;
 
-    public JpegXlCoefficientOrders(int passCount, AllocationScope scope)
+    // The length of the Lehmer code that an entry of _custom holds until its order is used, or -1 once it holds the order
+    private readonly int[] _codeLengths;
+
+    /// <param name="passCount">The number of passes of the frame.</param>
+    /// <param name="scope">The scope of the orders.</param>
+    /// <param name="meter">Counts the work of the orders that a frame stores; <see langword="null"/> when only the natural orders are used.</param>
+    public JpegXlCoefficientOrders(int passCount, AllocationScope scope, JpegXlWorkMeter? meter = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         _scope = scope;
+        _meter = meter;
+        _codeLengths = new int[passCount * JpegXlVarDctTables.OrderCount * 3];
         _custom = new Av1PooledArray<int>?[passCount * JpegXlVarDctTables.OrderCount * 3];
     }
 
@@ -89,13 +103,12 @@ internal sealed class JpegXlCoefficientOrders : IDisposable
             if ((usedOrders & (1u << order)) == 0)
                 continue;
 
-            var natural = GetNaturalOrder(order);
             for (var channel = 0; channel < 3; channel++)
             {
                 var index = (((pass * JpegXlVarDctTables.OrderCount) + order) * 3) + channel;
                 _custom[index]?.Dispose();
                 _custom[index] = null;
-                _custom[index] = ReadOrder(reader, decoder, natural);
+                _custom[index] = ReadOrder(reader, decoder, GetSize(order), out _codeLengths[index]);
             }
 
             reader.EnsureNotOverrun();
@@ -104,33 +117,54 @@ internal sealed class JpegXlCoefficientOrders : IDisposable
         decoder.EnsureFinalState();
     }
 
-    /// <summary>Reads a permutation of the natural order: the lowest frequencies keep their place.</summary>
-    private Av1PooledArray<int> ReadOrder(JpegXlBitReader reader, JpegXlEntropyDecoder decoder, ReadOnlySpan<int> natural)
+    /// <summary>Reads the Lehmer code of a permutation of the natural order: the lowest frequencies keep their place.</summary>
+    /// <returns>The code, or <see langword="null"/> for the natural order.</returns>
+    private Av1PooledArray<int>? ReadOrder(JpegXlBitReader reader, JpegXlEntropyDecoder decoder, int size, out int codeLength)
     {
-        var result = Av1PooledArray<int>.Rent(_scope, natural.Length, clear: false);
+        Av1PooledArray<int>? owned = null;
         try
         {
-            var permutation = result.Span[..natural.Length];
-            JpegXlPermutation.Read(reader, decoder, permutation, natural.Length / 64, _scope);
+            var code = owned = Av1PooledArray<int>.Rent(_scope, size, clear: false);
+            var skip = size / 64;
+            codeLength = JpegXlPermutation.ReadLehmerCode(reader, decoder, code.Span[..size], skip);
+            _meter?.Charge((long)codeLength * UnitsPerValue);
+            if (codeLength == skip)
+                return null;
+
+            owned = null;
+            return code;
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Gets the order of the coefficients of a channel (X, Y, B) for a pass. An order is computed on its first use, which
+    /// must not be concurrent with another one.
+    /// </summary>
+    public ReadOnlySpan<int> GetOrder(int pass, int order, int channel)
+    {
+        var index = (((pass * JpegXlVarDctTables.OrderCount) + order) * 3) + channel;
+        if (_custom[index] is not { } custom)
+            return GetNaturalOrder(order);
+
+        var permutation = custom.Span[..GetSize(order)];
+        if (_codeLengths[index] >= 0)
+        {
+            var natural = GetNaturalOrder(order);
+            _meter?.Charge((long)permutation.Length * UnitsPerElement);
+            JpegXlPermutation.Build(permutation, _codeLengths[index], _scope);
             for (var i = 0; i < permutation.Length; i++)
             {
                 permutation[i] = natural[permutation[i]];
             }
 
-            return result;
+            _codeLengths[index] = -1;
         }
-        catch
-        {
-            result.Dispose();
-            throw;
-        }
-    }
 
-    /// <summary>Gets the order of the coefficients of a channel (X, Y, B) for a pass.</summary>
-    public ReadOnlySpan<int> GetOrder(int pass, int order, int channel)
-    {
-        var custom = _custom[(((pass * JpegXlVarDctTables.OrderCount) + order) * 3) + channel];
-        return custom is null ? GetNaturalOrder(order) : custom.Span[..GetSize(order)];
+        return permutation;
     }
 
     public void Dispose()

@@ -41,6 +41,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRenderer
 {
+    // The units (WorkBudget) of a frame after the first one: its sections and tables, those of an extra channel, and the
+    // samples of the extra channels beyond the first ones
+    private const int UnitsPerFrame = 8192;
+    private const int UnitsPerVarDctFrame = 40_000;
+    private const int UnitsPerExtraChannel = 1024;
+    private const int UnitsPerExtraSample = 4;
+    private const int FreeExtraChannels = 4;
+
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
     private JpegXlStructureParser? _structure;
@@ -54,6 +62,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     // Scaled decoding: whether the image may be decoded from the LF image of its frame (the sink is then created with the
     // first frame), and the format and the profile of the sink
     private bool _mayDecodeLfImage;
+    private bool _hasDecodedFrame;
     private PixelFormat _defaultPixelFormat;
     private IccProfile? _profile;
     private uint _invisibleFrameIndex;
@@ -230,6 +239,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             sink.ChargeNextFrame();
         }
 
+        ChargeFollowingFrame(header, frame);
         var duration = structure.GetDuration(frame);
         using (var decoded = JpegXlFrameDecoder.Decode(header, frame, toc, sections.Data, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Tracker.Work, _context.Scope, _context.CancellationToken))
         {
@@ -256,6 +266,23 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
         // The still image ends in OnEnd, after the metadata boxes that follow the codestream
         _stillFramePending = true;
         return true;
+    }
+
+    /// <summary>
+    /// Charges what a frame costs whatever its size, for each frame after the first one: a file may have as many frames of
+    /// one sample, hidden or not, as it has times some 30 bytes. The samples of the extra channels are counted here too,
+    /// since the pixels that are charged to the limits do not depend on the number of channels.
+    /// </summary>
+    private void ChargeFollowingFrame(JpegXlImageHeader header, JpegXlFrameHeader frame)
+    {
+        if (!_hasDecodedFrame)
+        {
+            _hasDecodedFrame = true;
+            return;
+        }
+
+        var extraChannelCount = header.ExtraChannels.Length;
+        _context.Tracker.Work.Charge((frame.IsModular ? UnitsPerFrame : UnitsPerVarDctFrame) + ((long)extraChannelCount * UnitsPerExtraChannel) + ((long)frame.Width * frame.Height * Math.Max(0, extraChannelCount - FreeExtraChannels) * UnitsPerExtraSample));
     }
 
     /// <summary>
@@ -297,6 +324,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
         }
 
+        ChargeFollowingFrame(header, frame);
         JpegXlImageBuffer? layer = null;
         try
         {

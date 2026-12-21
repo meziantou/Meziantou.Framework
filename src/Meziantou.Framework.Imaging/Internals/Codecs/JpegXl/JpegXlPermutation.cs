@@ -36,14 +36,24 @@ internal static class JpegXlPermutation
     /// <param name="scope">The scope of the working memory.</param>
     public static void Read(JpegXlBitReader reader, JpegXlEntropyDecoder decoder, Span<int> permutation, int skip, AllocationScope scope)
     {
-        var size = permutation.Length;
+        var end = ReadLehmerCode(reader, decoder, permutation, skip);
+        Build(permutation, end, scope);
+    }
+
+    /// <summary>Reads the Lehmer code of a permutation from a stream that is already started: <see cref="Build"/> gives the permutation.</summary>
+    /// <param name="reader">The reader.</param>
+    /// <param name="decoder">The decoder of the stream, of <see cref="ContextCount"/> contexts.</param>
+    /// <param name="lehmer">Receives the values up to the returned position; its length is the number of elements.</param>
+    /// <param name="skip">The number of leading elements that keep their position.</param>
+    /// <returns>The position from which the values are zeros: <paramref name="skip"/> when no element moves.</returns>
+    public static int ReadLehmerCode(JpegXlBitReader reader, JpegXlEntropyDecoder decoder, Span<int> lehmer, int skip)
+    {
+        var size = lehmer.Length;
         var end = (long)decoder.Read(reader, GetContext((uint)size)) + skip;
         if (end > size)
             throw JpegXlFormat.Invalid("a permutation is longer than what it permutes.");
 
-        // The Lehmer code, then the element of each rank among the unused ones: a Fenwick tree counts them
-        using var work = Av1PooledArray<int>.Rent(scope, (3L * size) + 1, clear: true);
-        var lehmer = work.Span[..size];
+        lehmer[..skip].Clear();
         uint last = 0;
         for (var i = skip; i < end; i++)
         {
@@ -56,8 +66,20 @@ internal static class JpegXlPermutation
                 throw JpegXlFormat.Invalid("a permutation is truncated.");
         }
 
-        var tree = work.Span[size..((2 * size) + 1)];
-        var used = work.Span[((2 * size) + 1)..];
+        return (int)end;
+    }
+
+    /// <summary>Replaces a Lehmer code with the permutation it stands for.</summary>
+    /// <param name="permutation">The Lehmer code; receives the permutation.</param>
+    /// <param name="end">The position from which the values are zeros.</param>
+    /// <param name="scope">The scope of the working memory.</param>
+    public static void Build(Span<int> permutation, int end, AllocationScope scope)
+    {
+        // The element of each rank among the unused ones: a Fenwick tree counts them
+        var size = permutation.Length;
+        using var work = Av1PooledArray<int>.Rent(scope, (2L * size) + 1, clear: true);
+        var tree = work.Span[..(size + 1)];
+        var used = work.Span[(size + 1)..];
         for (var i = 1; i <= size; i++)
         {
             tree[i] = i & -i;
@@ -66,8 +88,8 @@ internal static class JpegXlPermutation
         var highestBit = size == 0 ? 0 : 1 << BitOperations.Log2((uint)size);
         for (var i = 0; i < end; i++)
         {
-            // Find the element that has lehmer[i] unused elements before it
-            var rank = lehmer[i];
+            // Find the element that has as many unused elements before it as the code tells
+            var rank = permutation[i];
             var position = 0;
             for (var step = highestBit; step > 0; step >>= 1)
             {
@@ -89,7 +111,7 @@ internal static class JpegXlPermutation
 
         // The codes after the end are zeros: the unused elements follow in increasing order
         var unused = 0;
-        for (var i = (int)end; i < size; i++)
+        for (var i = end; i < size; i++)
         {
             while (used[unused] != 0)
             {

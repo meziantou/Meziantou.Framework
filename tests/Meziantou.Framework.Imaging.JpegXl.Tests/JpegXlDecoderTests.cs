@@ -186,6 +186,113 @@ public sealed class JpegXlDecoderTests
         }
     }
 
+    /// <summary>The frames that are not shown are not counted by the limit of frames: each is charged, whatever its size.</summary>
+    [Fact]
+    public void TheHiddenFramesAreCharged()
+    {
+        var file = JpegXlHandwrittenCodestream.CreateImage(1, 1);
+        var section = new JpegXlHandwrittenCodestream();
+        section.BeginModularSection();
+        section.WriteBits(0, 2);
+        section.WriteTree(depth: 0);
+        section.WriteSamples(packedValue: 2, 3);
+        for (var i = 0; i < 1000; i++)
+        {
+            file.WriteFrame(section, isLast: false);
+        }
+
+        file.WriteFrame(section, isLast: true);
+        var context = DecodeInContext(file.ToArray());
+        Assert.InRange(context.Tracker.Work.Used, 1000 * 4096, 1000 * 16_384);
+        Assert.Equal(1, context.Tracker.Frames);
+    }
+
+    /// <summary>
+    /// A layer that is not shown is blended in the reference frame that it replaces: a thousand layers of one sample do not
+    /// copy the image a thousand times.
+    /// </summary>
+    [Fact]
+    public void TheHiddenLayersAreBlendedInPlace()
+    {
+        const int Side = 1024;
+        var file = JpegXlHandwrittenCodestream.CreateImage(Side, Side);
+        file.WriteFrame(CreateSection(packedValue: 200, Side * Side), isLast: false);
+        for (uint i = 0; i < 1000; i++)
+        {
+            file.WriteFrame(CreateSection(packedValue: 2, 1), isLast: false, sampleAdded: (i % 100, i / 200));
+        }
+
+        file.WriteFrame(CreateSection(packedValue: 4, 1), isLast: true, sampleAdded: (3, 0));
+        var data = file.ToArray();
+        var context = DecodeInContext(data);
+        Assert.InRange(context.Tracker.Work.Used, 0, 20_000_000);
+
+        // Two layers add 1 to each of the first samples, and the last frame adds 2 to one of them
+        using var image = Image.Load<Rgb24>(data);
+        Assert.Equal(new Rgb24(102, 102, 102), image.Frames[0][0, 0]);
+        Assert.Equal(new Rgb24(104, 104, 104), image.Frames[0][3, 0]);
+        Assert.Equal(new Rgb24(102, 102, 102), image.Frames[0][99, 4]);
+        Assert.Equal(new Rgb24(100, 100, 100), image.Frames[0][99, 5]);
+        Assert.Equal(new Rgb24(100, 100, 100), image.Frames[0][100, 0]);
+
+        static JpegXlHandwrittenCodestream CreateSection(uint packedValue, int sampleCount)
+        {
+            var section = new JpegXlHandwrittenCodestream();
+            section.BeginModularSection();
+            section.WriteBits(0, 2);
+            section.WriteTree(depth: 0);
+            section.WriteSamples(packedValue, 3 * sampleCount);
+            return section;
+        }
+    }
+
+    /// <summary>
+    /// A frame may store the orders of the coefficients of every transform, whatever the ones it uses: only those of its
+    /// transforms are computed, and the values that are read are charged.
+    /// </summary>
+    [Fact]
+    public void TheCoefficientOrdersAreComputedWhenTheyAreUsed()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheCoefficientOrdersAreComputedWhenTheyAreUsed));
+        var stream = new JpegXlHandwrittenCodestream();
+        stream.WriteU32(3, 0x1FFF, 13);
+        stream.WriteCode();
+        var valueCount = 0;
+        for (var order = 0; order < JpegXlVarDctTables.OrderCount; order++)
+        {
+            for (var channel = 0; channel < 3; channel++)
+            {
+                // The first coefficient after the lowest frequencies takes the last place
+                var size = (uint)JpegXlCoefficientOrders.GetSize(order);
+                var count = size - (size / 64);
+                stream.WriteValues(count, count - 1, 0, 0);
+                stream.WriteCopy(count - 3, distance: 0);
+                valueCount += (int)size;
+            }
+        }
+
+        var budget = new WorkBudget();
+        using var orders = new JpegXlCoefficientOrders(1, scope, new JpegXlWorkMeter(budget, freeUnits: 0));
+        var data = stream.ToArray();
+        orders.ReadPass(new JpegXlBitReader(data, 0, data.Length), pass: 0);
+        var read = budget.Used;
+        Assert.Equal(valueCount * 5, read);
+
+        for (var order = 0; order < JpegXlVarDctTables.OrderCount; order++)
+        {
+            var size = JpegXlCoefficientOrders.GetSize(order);
+            var natural = new int[size];
+            JpegXlCoefficientOrders.ComputeNaturalOrder(JpegXlVarDctTables.OrderRows[order], JpegXlVarDctTables.OrderColumns[order], natural);
+            var first = size / 64;
+            int[] expected = [.. natural[..first], natural[^1], .. natural[first..^1]];
+            Assert.Equal(expected, orders.GetOrder(0, order, 1).ToArray());
+            Assert.Equal(expected, orders.GetOrder(0, order, 1).ToArray());
+        }
+
+        // Each order of one channel out of three was computed, once
+        Assert.Equal(valueCount / 3 * 40, budget.Used - read);
+    }
+
     private static ImageCodecContext DecodeInContext(byte[] data)
     {
         var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);

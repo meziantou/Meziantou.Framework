@@ -12,6 +12,9 @@ internal sealed class JpegXlFrameDecoder
     // The number of quantization tables, which takes part in the numbering of the Modular sub-bitstreams
     private const int QuantTableCount = 17;
 
+    // The units (WorkBudget) of a value of a quantization table stored as an image
+    private const int UnitsPerQuantTableSample = 10;
+
     private readonly JpegXlImageHeader _image;
     private readonly JpegXlFrameHeader _frame;
     private readonly JpegXlToc _toc;
@@ -223,7 +226,7 @@ internal sealed class JpegXlFrameDecoder
         try
         {
             var modular = owned = new JpegXlModularImage(_image.BitDepth.BitsPerSample);
-            varDct = frame.IsModular ? null : new JpegXlVarDctDecoder(_image, frame, _lfFrame, _scope, _cancellationToken, _captureJpegCoefficients);
+            varDct = frame.IsModular ? null : new JpegXlVarDctDecoder(_image, frame, _lfFrame, _work, _scope, _cancellationToken, _captureJpegCoefficients);
             if (_captureJpegCoefficients && (varDct is null || (frame.Flags & (JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagPatches | JpegXlFrameHeader.FlagSplines | JpegXlFrameHeader.FlagUseLfFrame)) != 0 || frame.Upsampling != 1 || !frame.IsFullFrame || frame.Width != _image.Width || frame.Height != _image.Height))
                 throw JpegXlFormat.Invalid("the frame that the JPEG reconstruction data describe does not hold the coefficients of a JPEG file.");
 
@@ -496,6 +499,8 @@ internal sealed class JpegXlFrameDecoder
                 image.AddChannel(width, height, 0, 0);
             }
 
+            // The size of the table does not depend on the one of the frame
+            _work.Charge(3L * width * height * UnitsPerQuantTableSample);
             JpegXlModularDecoder.Decode(_reader, image, 1 + (3 * lfGroupCount) + tableIndex, globalTree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
             owned = null;
             return image;

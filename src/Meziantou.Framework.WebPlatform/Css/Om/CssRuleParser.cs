@@ -1548,8 +1548,8 @@ internal sealed partial class CssRuleParser
         if (lower is "none" or "default" || ValueMatcher.CssWideKeywords.Contains(lower))
             return null;
 
-        // The predefined counter styles are case-insensitive and serialized in lowercase
-        return !allowReserved && Cascade.CounterStyle.IsNonOverridableName(lower) ? null : ident.Value;
+        // The names of the predefined counter styles are case-insensitive and serialized in lowercase
+        return !allowReserved && Cascade.CounterStyle.IsNonOverridableName(lower) ? null : Cascade.CounterStyle.NormalizeCase(ident.Value);
     }
 
     /// <summary>https://drafts.csswg.org/css-animations/#typedef-keyframes-name</summary>

@@ -58,6 +58,9 @@ internal sealed partial class LayoutEngine
     private List<BoxFragment>? _stickyFragments;
     private PhysicalSize _initialContainingBlockSize;
 
+    /// <summary>The scroll containers whose automatic scrollbars the last pass assumed to size a box from their intrinsic sizes (see <see cref="DiscardWrongScrollbarGuesses"/>).</summary>
+    private List<ScrollState>? _assumedScrollbarStates;
+
     /// <summary>The instances of the inline layout algorithm (one per nesting level of the inline formatting contexts), kept between the passes to reuse their buffers.</summary>
     private readonly Stack<InlineLayoutAlgorithm> _inlineLayouts = new();
 
@@ -120,17 +123,31 @@ internal sealed partial class LayoutEngine
     /// A pass that lays out a size container in several sizes (e.g. without, then with the scrollbar of the viewport) builds its
     /// contents again for each of them, and so does the verification: the fragments are then of other instances of the same
     /// boxes. The boxes in the tree are the ones of the verification, whose fragments replace the ones of the incremental layout.
+    /// A verification without the cache lays out nested boxes more often than any layout of the document: when it reaches a limit
+    /// of the number of these layouts (see <see cref="LayoutContext.ReachedRelayoutLimit"/>), its result is not the one of the
+    /// document. The reference is then the first layout of a new document, which only uses the results of its own pass.
     /// </remarks>
     private LayoutContext VerifyIncrementalLayoutResult(Cascade.StyleEngine styleEngine, ContainerBox viewport, LayoutContext context)
     {
         var verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = false };
         var contentsVersion = _boxTree!.ContentsVersion;
         var full = LayoutViewport(verificationContext, viewport);
+        var usesOwnResults = verificationContext.ReachedRelayoutLimit;
+        if (usesOwnResults)
+        {
+            // (a new pass: the sizes measured by the previous one, which are kept for a pass whatever the generation, are not used)
+            LayoutCount++;
+            LayoutCacheGeneration++;
+            verificationContext = new LayoutContext(this, _document, styleEngine.Environment) { UsesLayoutCache = true };
+            full = LayoutViewport(verificationContext, viewport);
+        }
+
         var rebuiltBoxes = _boxTree.ContentsVersion != contentsVersion;
         if (LayoutResultCache.DescribeDifference(_root!, full, rebuiltBoxes) is { } difference)
             throw new InvalidOperationException($"Incremental layout: the fragment tree differs from the layout without the results of the previous passes ({_document.Url}, {context.LayoutCacheHitCount} results used): {difference}");
 
-        if (!rebuiltBoxes)
+        // (the boxes keep the results of the reference that used the cache, whose fragments are then the ones of the document)
+        if (!rebuiltBoxes && !usesOwnResults)
             return context;
 
         _root = full;
@@ -309,8 +326,11 @@ internal sealed partial class LayoutEngine
             // are": a box lays out its contents again when its scrollbars appear, but the boxes that were sized from its intrinsic
             // sizes before its layout (a shrink-to-fit ancestor, the flex layout of its parent) assumed the scrollbars of its
             // last layout. When the pass displays scrollbars that were not assumed, the document is laid out once more: the
-            // scrollbars of a layout are the first guess of the next one, and they are never removed by it.
+            // scrollbars of a layout are the first guess of the next one. When the first pass does not display scrollbars that it
+            // assumed (the ones of the previous layout of the document), the boxes would keep the space of these scrollbars: the
+            // layout starts again without guess, as the one of a new document.
             LayoutContext context;
+            var discardedScrollbarGuesses = false;
             for (var attempt = 0; ; attempt++)
             {
                 ClearAnchorPositionedBoxes();
@@ -366,6 +386,13 @@ internal sealed partial class LayoutEngine
                 // absolutely positioned, hence the limit)
                 var columnsChanged = attempt < 3 && UpdateColumnScrollMarkers();
                 WebPlatformTelemetry.StopLayoutPass(ref passActivity, context.LayoutCacheHitCount);
+                if (attempt == 0 && !discardedScrollbarGuesses && DiscardWrongScrollbarGuesses())
+                {
+                    discardedScrollbarGuesses = true;
+                    attempt = -1;
+                    continue;
+                }
+
                 if (!columnsChanged && (!scrollbarsChangedIntrinsicSizes || attempt > 0))
                     break;
             }
@@ -812,6 +839,7 @@ internal sealed partial class LayoutEngine
     private List<BoxFragment>? IndexFragments(int pass, bool reusedFragments, out bool scrollbarsChangedIntrinsicSizes)
     {
         scrollbarsChangedIntrinsicSizes = false;
+        _assumedScrollbarStates?.Clear();
         var version = ++_fragmentIndexVersion;
         _scrollStateContainers?.Clear();
         _initialScrollTargetBoxes?.Clear();
@@ -909,8 +937,14 @@ internal sealed partial class LayoutEngine
                     if (state.LayoutVersion != _fragmentIndexVersion)
                     {
                         UpdateScrollState(state, scrollContainer);
-                        scrollbarsChangedIntrinsicSizes |= scrollContainer.Box is { } container && container.ScrollbarGuttersPass == pass
-                            && (scrollContainer.ScrollbarsDisplayed & ~container.AssumedScrollbars) != Scrollbars.None;
+                        if (scrollContainer.Box is { } container && container.ScrollbarGuttersPass == pass)
+                        {
+                            scrollbarsChangedIntrinsicSizes |= (scrollContainer.ScrollbarsDisplayed & ~container.AssumedScrollbars) != Scrollbars.None;
+                            if ((container.AssumedScrollbars & ~ScrollContainers.GetForcedScrollbars(state.Overflow)) != Scrollbars.None)
+                            {
+                                (_assumedScrollbarStates ??= []).Add(state);
+                            }
+                        }
                     }
                 }
             }
@@ -951,6 +985,25 @@ internal sealed partial class LayoutEngine
 
         DiscardScrollStates();
         return sticky;
+    }
+
+    /// <summary>
+    /// When the last pass did not display an automatic scrollbar that it assumed to size a box from the intrinsic sizes of a scroll
+    /// container (see <see cref="IntrinsicSizing.GetScrollbarGutters"/>), discards the scrollbars of the scroll containers sized this
+    /// way, so that the next pass assumes none of them, and returns <see langword="true"/>.
+    /// </summary>
+    private bool DiscardWrongScrollbarGuesses()
+    {
+        if (_assumedScrollbarStates is not { Count: > 0 } states || !states.Exists(static state => (state.Fragment!.Box.AssumedScrollbars & ~state.Scrollbars) != Scrollbars.None))
+            return false;
+
+        foreach (var state in states)
+        {
+            state.Scrollbars = Scrollbars.None;
+            LayoutResultCache.Invalidate(state.Fragment!.Box);
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -49,8 +49,14 @@ internal sealed class ScrollMarkerGroup(Element container, bool isPseudoElement)
 internal sealed partial class LayoutEngine
 {
     private Dictionary<(Element Container, bool IsPseudoElement), ScrollMarkerGroup>? _scrollMarkerGroups;
-    /// <summary>The group of each scroll marker of the last snapshot, and its index in the markers of the group.</summary>
-    private Dictionary<ScrollMarkerReference, (ScrollMarkerGroup Group, int Index)>? _scrollMarkerGroupsByMarker;
+
+    /// <summary>
+    /// The state of each scroll marker that the pseudo-classes match: its index in the markers of its group, and the index of the
+    /// active marker of the group (-1: none). It only changes with <see cref="ScrollMarkerSnapshotVersion"/> once a style depends on
+    /// it: the kept styles and the styles computed again between two snapshots see the same state, even when the end of a layout
+    /// pass already updated the groups (see <see cref="_scrollMarkerSnapshotChangePending"/>).
+    /// </summary>
+    private Dictionary<ScrollMarkerReference, (int Index, int ActiveIndex)>? _scrollMarkerPositions;
 
     /// <summary>The scroll buttons of the last snapshot and whether they are enabled (their originating element can be scrolled in their direction).</summary>
     private Dictionary<(Element Element, string Button), bool>? _scrollButtonStates;
@@ -74,19 +80,15 @@ internal sealed partial class LayoutEngine
     {
         OnScrollMarkerStateQueried();
         var marker = new ScrollMarkerReference(element, pseudoElement);
-        if (_scrollMarkerGroupsByMarker is null || !_scrollMarkerGroupsByMarker.TryGetValue(marker, out var entry) || entry.Group.Active is not { } active)
+        if (_scrollMarkerPositions is null || !_scrollMarkerPositions.TryGetValue(marker, out var position) || position.ActiveIndex < 0)
             return false;
 
-        if (pseudoClass == PseudoClass.TargetCurrent)
-            return active == marker;
-
-        // (the positions in the group are indexed: a style pass over the markers of a large group is not quadratic)
-        var index = entry.Index;
-        var activeIndex = _scrollMarkerGroupsByMarker.TryGetValue(active, out var activeEntry) && ReferenceEquals(activeEntry.Group, entry.Group) ? activeEntry.Index : entry.Group.Markers.IndexOf(active);
-        if (activeIndex < 0)
-            return false;
-
-        return pseudoClass == PseudoClass.TargetBefore ? index < activeIndex : index > activeIndex;
+        return pseudoClass switch
+        {
+            PseudoClass.TargetCurrent => position.Index == position.ActiveIndex,
+            PseudoClass.TargetBefore => position.Index < position.ActiveIndex,
+            _ => position.Index > position.ActiveIndex,
+        };
     }
 
     /// <summary>
@@ -229,10 +231,6 @@ internal sealed partial class LayoutEngine
         return null;
     }
 
-    /// <summary>Returns the group of a scroll marker in the last snapshot, or null.</summary>
-    internal ScrollMarkerGroup? GetScrollMarkerGroup(ScrollMarkerReference marker)
-        => _scrollMarkerGroupsByMarker is not null && _scrollMarkerGroupsByMarker.TryGetValue(marker, out var entry) ? entry.Group : null;
-
     /// <summary>Returns the group of the <c>::scroll-marker-group</c> of a scroll container in the last snapshot, or null.</summary>
     internal ScrollMarkerGroup? GetScrollMarkerGroup(Element scroller)
         => _scrollMarkerGroups is not null && _scrollMarkerGroups.TryGetValue((scroller, true), out var group) ? group : null;
@@ -323,34 +321,43 @@ internal sealed partial class LayoutEngine
                     groups.Remove(key);
                 }
             }
-
-            var byMarker = _scrollMarkerGroupsByMarker ??= [];
-            byMarker.Clear();
-            foreach (var group in groups.Values)
-            {
-                var markers = group.Markers;
-                for (var i = 0; i < markers.Count; i++)
-                {
-                    // (the index of a marker is its first one in the group)
-                    if (!byMarker.TryGetValue(markers[i], out var existing) || !ReferenceEquals(existing.Group, group))
-                    {
-                        byMarker[markers[i]] = (group, i);
-                    }
-                }
-            }
-        }
-        else
-        {
-            _scrollMarkerGroupsByMarker?.Clear();
         }
 
         changed |= UpdateScrollButtonStates(controls, onlyNew);
         ScrollMarkerGroupsToActiveMarkers();
-        if (!changed || !_scrollMarkerStateQueried)
-            return false;
+        if (!_scrollMarkerStateQueried)
+        {
+            changed = false;
+            UpdateScrollMarkerPositions();
+        }
+        else if (changed)
+        {
+            // (the styles are all computed again)
+            ScrollMarkerSnapshotVersion++;
+            UpdateScrollMarkerPositions();
+        }
 
-        ScrollMarkerSnapshotVersion++;
-        return true;
+        return changed;
+    }
+
+    /// <summary>Updates the state that the pseudo-classes match from the groups (see <see cref="_scrollMarkerPositions"/>).</summary>
+    private void UpdateScrollMarkerPositions()
+    {
+        _scrollMarkerPositions?.Clear();
+        if (_scrollMarkerGroups is not { Count: > 0 } groups)
+            return;
+
+        var positions = _scrollMarkerPositions ??= [];
+        foreach (var group in groups.Values)
+        {
+            var activeIndex = group.Active is { } active ? group.Markers.IndexOf(active) : -1;
+
+            // (from the end: the index of a marker is its first one in the group)
+            for (var i = group.Markers.Count - 1; i >= 0; i--)
+            {
+                positions[group.Markers[i]] = (i, activeIndex);
+            }
+        }
     }
 
     /// <summary>Whether a change of a group of the previous snapshot, found by the end of a layout pass, is reported by the next snapshot of the rendering steps.</summary>

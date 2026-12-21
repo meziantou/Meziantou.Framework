@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Html;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -34,7 +35,12 @@ public sealed partial class CounterStyleTests : IDisposable
         if (representation is null)
             return "(fallback)";
 
-        return string.Join(' ', representation.EnumerateRunes().Select(rune => rune.IsAscii && rune.Value > ' ' ? rune.ToString() : rune.Value.ToString("X4", CultureInfo.InvariantCulture)));
+        return ToCodePoints(representation);
+    }
+
+    private static string ToCodePoints(string text)
+    {
+        return string.Join(' ', text.EnumerateRunes().Select(rune => rune.IsAscii && rune.Value > ' ' ? rune.ToString() : rune.Value.ToString("X4", CultureInfo.InvariantCulture)));
     }
 
     [Theory]
@@ -78,35 +84,35 @@ public sealed partial class CounterStyleTests : IDisposable
     [Theory]
 
     // The Chinese styles: one zero for the zeros between two digits, no zero at the end of a group
-    [InlineData("simp-chinese-informal", 0, "96F6")]
-    [InlineData("simp-chinese-informal", 10, "5341")]
-    [InlineData("simp-chinese-informal", 11, "5341 4E00")]
-    [InlineData("simp-chinese-informal", 110, "4E00 767E 4E00 5341")]
-    [InlineData("simp-chinese-informal", 1001, "4E00 5343 96F6 4E00")]
-    [InlineData("simp-chinese-informal", 10010, "4E00 4E07 96F6 5341")]
-    [InlineData("simp-chinese-informal", 11000, "4E00 4E07 4E00 5343")]
-    [InlineData("simp-chinese-informal", -3, "8D1F 4E09")]
+    [InlineData("simp-chinese", 0, "96F6")]
+    [InlineData("simp-chinese", 10, "5341")]
+    [InlineData("simp-chinese", 11, "5341 4E00")]
+    [InlineData("simp-chinese", 110, "4E00 767E 4E00 5341")]
+    [InlineData("simp-chinese", 1001, "4E00 5343 96F6 4E00")]
+    [InlineData("simp-chinese", 10010, "4E00 4E07 96F6 5341")]
+    [InlineData("simp-chinese", 11000, "4E00 4E07 4E00 5343")]
+    [InlineData("simp-chinese", -3, "8D1F 4E09")]
     [InlineData("simp-chinese-formal", 10, "58F9 62FE")]
-    [InlineData("trad-chinese-informal", 100000001, "4E00 5104 96F6 4E00")]
+    [InlineData("trad-chinese", 100000001, "4E00 5104 96F6 4E00")]
     [InlineData("trad-chinese-formal", -20, "8CA0 8CB3 62FE")]
-    [InlineData("cjk-ideographic", 10000, "4E00 842C")]
-    [InlineData("simp-chinese-informal", 1000000000000, "4E00 4E07 4EBF")]
-    [InlineData("simp-chinese-informal", 10000000000000000, "(fallback)")]
+    [InlineData("trad-chinese", 10000, "4E00 842C")]
+    [InlineData("simp-chinese", 1000000000000, "4E00 4E07 4EBF")]
+    [InlineData("simp-chinese", 10000000000000000, "(fallback)")]
 
     // The Japanese styles: no zero; the informal style omits the 1 before the markers of the digits
-    [InlineData("japanese-informal", 0, "3007")]
-    [InlineData("japanese-informal", 1111, "5343 767E 5341 4E00")]
-    [InlineData("japanese-informal", 11000, "4E00 4E07 5343")]
-    [InlineData("japanese-informal", 10010, "4E00 4E07 5341")]
+    [InlineData("japanese", 0, "3007")]
+    [InlineData("japanese", 1111, "5343 767E 5341 4E00")]
+    [InlineData("japanese", 11000, "4E00 4E07 5343")]
+    [InlineData("japanese", 10010, "4E00 4E07 5341")]
     [InlineData("japanese-formal", 1010, "58F1 9621 58F1 62FE")]
     [InlineData("japanese-formal", -5, "30DE 30A4 30CA 30B9 4F0D")]
 
     // The Korean styles: the groups are separated by a space; the informal style omits the 1 of the ten thousands
-    [InlineData("korean-hangul-formal", 10001, "C77C B9CC 0020 C77C")]
-    [InlineData("korean-hangul-formal", 1000, "C77C CC9C")]
-    [InlineData("korean-hanja-informal", 10000, "842C")]
-    [InlineData("korean-hanja-informal", 20000, "4E8C 842C")]
-    [InlineData("korean-hanja-informal", 100001111, "4E00 5104 0020 5343 767E 5341 4E00")]
+    [InlineData("korean-hangul", 10001, "C77C B9CC 0020 C77C")]
+    [InlineData("korean-hangul", 1000, "C77C CC9C")]
+    [InlineData("korean-hanja", 10000, "842C")]
+    [InlineData("korean-hanja", 20000, "4E8C 842C")]
+    [InlineData("korean-hanja", 100001111, "4E00 5104 0020 5343 767E 5341 4E00")]
     [InlineData("korean-hanja-formal", -11, "B9C8 C774 B108 C2A4 0020 58F9 62FE 58F9")]
 
     // The Ethiopic numbers: groups of two digits
@@ -115,7 +121,255 @@ public sealed partial class CounterStyleTests : IDisposable
     [InlineData("ethiopic-numeric", 78010092, "1378 1370 137B 1369 137C 137A 136A")]
     [InlineData("ethiopic-numeric", 780100000092, "1378 1370 137B 1369 137C 137C 137A 136A")]
     [InlineData("ethiopic-numeric", 0, "(fallback)")]
+
+    // The N'Ko ordinals: a dot above the final digit 1, below the other ones
+    [InlineData("nko-ordinal", 0, "07C0 0323")]
+    [InlineData("nko-ordinal", 1, "07C1 0307")]
+    [InlineData("nko-ordinal", 12, "07C1 07C2 0323")]
+    [InlineData("nko-ordinal", -4321, "- 07C4 07C3 07C2 07C1 0307")]
     public void ComplexPredefinedStyles(string style, long value, string expected) => Assert.Equal(expected, Generate(style, value));
+
+    /// <summary>
+    /// The styles of the Ready-made Counter Styles document (https://www.w3.org/TR/predefined-counter-styles/): the
+    /// representation of a value, and the marker of another one with the prefix and the suffix. The expected values are the ones
+    /// of the references of css/css-counter-styles/ready-made, which do not check the characters without glyph in the fonts of the tests.
+    /// </summary>
+    [Theory]
+    [InlineData("adlam", 2024, "1E952 1E950 1E952 1E954", -12, "- 1E951 1E952 . 0020")]
+    [InlineData("arabic-abjad", 28, "063A", 1, "0627 . 0020")]
+    [InlineData("kashmiri", 1807, "0627 0627 0627", 1, "0627 ) 0020")]
+    [InlineData("maghrebi-abjad", 28, "0634", 1, "0627 . 0020")]
+    [InlineData("persian-abjad", 28, "063A", 1, "0627 . 0020")]
+    [InlineData("persian-alphabetic", 32, "06CC", 1, "0627 . 0020")]
+    [InlineData("urdu", 2024, "06F2 06F0 06F2 06F4", -12, "- 06F1 06F2 06D4 0020")]
+    [InlineData("urdu-alphabetic", 38, "06CC", 1, "0627 . 0020")]
+    [InlineData("urdu-abjad", 28, "063A", 1, "0627 . 0020")]
+    [InlineData("balinese", 2024, "1B52 1B50 1B52 1B54", -12, "- 1B51 1B52 . 0020")]
+    [InlineData("bamum", 2024, "A6E7 A6EF A6E7 A6E9", -12, "- A6E6 A6E7 . 0020")]
+    [InlineData("bangla", 1333, "0995 0995 0995", 1, "0995 ) 0020")]
+    [InlineData("zhuyin", 1407, "3105 3105 3105", 1, "3105 3001")]
+    [InlineData("lower-belorussian", 1057, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-belorussian", 1057, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-bulgarian", 931, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-bulgarian", 931, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-macedonian", 993, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-macedonian", 993, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-russian", 813, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-russian", 813, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-russian-full", 1123, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-russian-full", 1123, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-serbian", 931, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-serbian", 931, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-ukrainian", 813, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-ukrainian", 813, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("lower-ukrainian-full", 1123, "0430 0430 0430", 1, "0430 ) 0020")]
+    [InlineData("upper-ukrainian-full", 1123, "0410 0410 0410", 1, "0410 . 0020")]
+    [InlineData("bodo", 1123, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("dogri", 1123, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("hindi", 1123, "0915 0915 0915", 1, "0915 . 0020")]
+    [InlineData("konkani", 1191, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("maithili", 1123, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("marathi", 1191, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("sanskrit", 1123, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("sindhi", 1893, "0915 0915 0915", 1, "0915 ) 0020")]
+    [InlineData("afar", 381, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("agaw", 601, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("ari", 273, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("blin", 553, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("dizi", 381, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("ethiopic-halehame", 703, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("ethiopic-halehame-am", 1123, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("ethiopic-halehame-ti-er", 993, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("ethiopic-halehame-ti-et", 1191, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("gedeo", 381, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("gumuz", 421, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("hadiyya", 343, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("harari", 307, "1210 1210 1210", 1, "1210 1366")]
+    [InlineData("kaffa", 463, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("kebena", 343, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("kembata", 343, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("konso", 241, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("kunama", 183, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("meen", 421, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("oromo", 651, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("saho", 273, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("sidama", 651, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("silti", 343, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("tigre", 757, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("wolaita", 463, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("yemsa", 463, "1200 1200 1200", 1, "1200 1366")]
+    [InlineData("greek-lower-modern", 999, "03E1 03DF 03B8", 1, "03B1 . 0020")]
+    [InlineData("greek-upper-modern", 999, "03E0 03DE 0398", 1, "0391 . 0020")]
+    [InlineData("greek-lower-ancient", 999, "03E1 03DF 03B8", 1, "03B1 . 0020")]
+    [InlineData("greek-upper-ancient", 999, "03E0 03DE 0398", 1, "0391 . 0020")]
+    [InlineData("gujarati-alpha", 1191, "0A95 0A95 0A95", 1, "( 0020 0A95 0020 ) 0020")]
+    [InlineData("punjabi", 1261, "0A73 0A73 0A73", 1, "0A73 ) 0020")]
+    [InlineData("hanifi-rohingya", 2024, "10D32 10D30 10D32 10D34", -12, "- 10D31 10D32 . 0020")]
+    [InlineData("circled-ideograph", 10, "3289", 1, "3280 0020")]
+    [InlineData("parenthesized-ideograph", 10, "3229", 1, "3220 0020")]
+    [InlineData("cjk-tally-mark", 101, "1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D376 1D372", 0, "0 0020")]
+    [InlineData("cjk-stem-branch", 61, "7532 5B50", 1, "7532 5B50 3001")]
+    [InlineData("circled-katakana", 47, "32FE", 1, "32D0 0020")]
+    [InlineData("javanese", 2024, "A9D2 A9D0 A9D2 A9D4", -12, "- A9D1 A9D2 . 0020")]
+    [InlineData("kannada-alpha", 343, "0C85 0C85 0C85", 1, "0C85 ) 0020")]
+    [InlineData("kayah-li", 2024, "A903 A901 A903 A905", -12, "- A902 A903 . 0020")]
+    [InlineData("khmer-consonant", 1123, "1780 1780 1780", 1, "1780 . 0020")]
+    [InlineData("circled-korean-consonant", 14, "326D", 1, "3260 0020")]
+    [InlineData("circled-korean-syllable", 14, "327B", 1, "326E 0020")]
+    [InlineData("hangul", 211, "AC00 AC00 AC00", 1, "AC00 . 0020")]
+    [InlineData("hangul-consonant", 211, "3131 3131 3131", 1, "3131 . 0020")]
+    [InlineData("korean-consonant", 211, "3131 3131 3131", 1, "3131 . 0020")]
+    [InlineData("korean-syllable", 211, "AC00 AC00 AC00", 1, "AC00 . 0020")]
+    [InlineData("parenthesized-hangul-consonant", 14, "320D", 1, "3200 0020")]
+    [InlineData("parenthesized-hangul-syllable", 13, "321A", 1, "320E 0020")]
+    [InlineData("lanna-hora", 2024, "1A82 1A80 1A82 1A84", -12, "- 1A81 1A82 . 0020")]
+    [InlineData("lanna-tham", 2024, "1A92 1A90 1A92 1A94", -12, "- 1A91 1A92 . 0020")]
+    [InlineData("fullwidth-lower-alpha", 703, "FF41 FF41 FF41", 1, "FF41 FF0E")]
+    [InlineData("fullwidth-upper-alpha", 703, "FF21 FF21 FF21", 1, "FF21 FF0E")]
+    [InlineData("lower-alpha-symbolic", 53, "a a a", 1, "a . 0020")]
+    [InlineData("upper-alpha-symbolic", 53, "A A A", 1, "A . 0020")]
+    [InlineData("lower-oromo-qubee", 1407, "a a a", 1, "a . 0020")]
+    [InlineData("upper-oromo-qubee", 1407, "A A A", 1, "A . 0020")]
+    [InlineData("parenthesized-lower-latin", 26, "24B5", 1, "249C 0020")]
+    [InlineData("lepcha", 2024, "1C42 1C40 1C42 1C44", -12, "- 1C41 1C42 . 0020")]
+    [InlineData("limbu", 2024, "1948 1946 1948 194A", -12, "- 1947 1948 . 0020")]
+    [InlineData("malayalam-alpha", 1807, "0D15 0D15 0D15", 1, "( 0D15 ) 0020")]
+    [InlineData("meetei", 2024, "ABF2 ABF0 ABF2 ABF4", -12, "- ABF1 ABF2 ) 0020")]
+    [InlineData("manipuri", 757, "ABC0 ABC0 ABC0", 1, "ABC0 . 0020")]
+    [InlineData("mro", 2024, "16A62 16A60 16A62 16A64", -12, "- 16A61 16A62 . 0020")]
+    [InlineData("shan", 2024, "1092 1090 1092 1094", -12, "( - 1091 1092 ) 0020")]
+    [InlineData("nko-cardinal", 2024, "07C3 07C1 07C3 07C5", -12, "- 07C2 07C3 0020 - 0020")]
+    [InlineData("nag-mundari", 2024, "1E4F2 1E4F0 1E4F2 1E4F4", -12, "- 1E4F1 1E4F2 . 0020")]
+    [InlineData("newa", 2024, "11452 11450 11452 11454", -12, "- 11451 11452 . 0020")]
+    [InlineData("ol-chiki", 2024, "1C52 1C50 1C52 1C54", -12, "- 1C51 1C52 . 0020")]
+    [InlineData("santali", 931, "1C5A 1C5A 1C5A", 1, "( 1C5A ) 0020")]
+    [InlineData("odia", 1407, "0B15 0B15 0B15", 1, "( 0B15 ) 0020")]
+    [InlineData("sundanese", 2024, "1BB2 1BB0 1BB2 1BB4", -12, "- 1BB1 1BB2 . 0020")]
+    [InlineData("tai-lue", 2024, "19D2 19D0 19D2 19D4", -12, "- 19D1 19D2 . 0020")]
+    [InlineData("ancient-tamil", 9999, "0BEF 0BF2 0BEF 0BF1 0BEF 0BF0 0BEF", 1, "0BE7 . 0020")]
+    [InlineData("telugu-alpha", 1407, "0C15 0C15 0C15", 1, "0C15 ) 0020")]
+    [InlineData("thai-alpha", 1723, "0E01 0E01 0E01", 1, "0E01 . 0020")]
+    [InlineData("warang-citi", 2024, "118E2 118E0 118E2 118E4", -12, "- 118E1 118E2 . 0020")]
+    [InlineData("binary", 2024, "1 1 1 1 1 1 0 1 0 0 0", -12, "- 1 1 0 0 . 0020")]
+    [InlineData("tally-mark", 101, "1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D378 1D377", 0, "0 0020")]
+    [InlineData("circled-decimal", 50, "32BF", 0, "24EA 0020")]
+    [InlineData("circled-lower-latin", 26, "24E9", 1, "24D0 0020")]
+    [InlineData("circled-upper-latin", 26, "24CF", 1, "24B6 0020")]
+    [InlineData("dotted-decimal", 20, "249B", 1, "2488 0020")]
+    [InlineData("double-circled-decimal", 10, "24FE", 1, "24F5 0020")]
+    [InlineData("filled-circled-decimal", 20, "24F4", 1, "2776 0020")]
+    [InlineData("fullwidth-decimal", 2024, "FF12 FF10 FF12 FF14", -12, "- FF11 FF12 FF0E")]
+    [InlineData("fullwidth-lower-roman", 12, "217B", 1, "2170 0020")]
+    [InlineData("fullwidth-upper-roman", 12, "216B", 1, "2160 0020")]
+    [InlineData("lower-hexadecimal", 2024, "7 e 8", -12, "- c . 0020")]
+    [InlineData("new-base-60", 3600, "1 0 0", -12, "- C . 0020")]
+    [InlineData("octal", 2024, "3 7 5 0", -12, "- 1 4 . 0020")]
+    [InlineData("parenthesized-decimal", 20, "2487", 1, "2474 0020")]
+    [InlineData("simple-lower-roman", 4999, "m m m m d c c c c l x x x x v i i i i", 1, "i . 0020")]
+    [InlineData("simple-upper-roman", 4999, "M M M M D C C C C L X X X X V I I I I", 1, "I . 0020")]
+    [InlineData("super-decimal", 2024, "00B2 2070 00B2 2074", -12, "- 00B9 00B2 . 0020")]
+    [InlineData("upper-hexadecimal", 2024, "7 E 8", -12, "- C . 0020")]
+    public void ReadyMadeStyles(string style, long value, string expected, long markerValue, string expectedMarker)
+    {
+        Assert.Equal(expected, Generate(style, value));
+
+        var counterStyle = CounterStyle.Predefined[style];
+        var representation = counterStyle.Generate(markerValue, WritingMode.HorizontalTb, Direction.Ltr) ?? markerValue.ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(expectedMarker, ToCodePoints(counterStyle.Prefix + representation + counterStyle.Suffix));
+    }
+
+    /// <summary>
+    /// The representations and the markers of the references of css/css-counter-styles/ready-made: they use every symbol of the
+    /// styles, except some of the additive ones (see <see cref="ReadyMadeAdditiveStyles"/>).
+    /// </summary>
+    [Fact]
+    public void ReadyMadeStyles_MatchTheWebPlatformTests()
+    {
+        const string Suffix = "-ref.html";
+        var names = new List<string>();
+        foreach (var referencePath in Directory.EnumerateFiles(TestPaths.External("wpt", "css", "css-counter-styles", "ready-made"), "counter-*" + Suffix).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(referencePath)["counter-".Length..^Suffix.Length];
+            names.Add(name);
+            var style = CounterStyle.Predefined[name];
+            var values = CounterResetRegex().Matches(File.ReadAllText(referencePath.Replace(Suffix, ".html", StringComparison.Ordinal)));
+            var reference = Parse(File.ReadAllText(referencePath));
+            var texts = reference.QuerySelectorAll("div").Select(div => div.TextContent).ToList();
+            Assert.NotEmpty(texts);
+            Assert.Equal(texts.Count, values.Count);
+            for (var i = 0; i < texts.Count; i++)
+            {
+                var value = long.Parse(values[i].Groups["value"].Value, CultureInfo.InvariantCulture);
+                Assert.Equal(name + " " + value + ": " + ToCodePoints(texts[i]!), name + " " + value + ": " + ToCodePoints(GenerateOrDecimal(style, value)));
+            }
+
+            // The markers of the references are strings, with the prefix and the suffix
+            var items = MarkerRegex().Matches(File.ReadAllText(referencePath));
+            Assert.NotEmpty(items);
+            foreach (Match item in items)
+            {
+                var value = long.Parse(item.Groups["value"].Value, CultureInfo.InvariantCulture);
+                Assert.Equal(name + " " + value + ": " + ToCodePoints(item.Groups["marker"].Value), name + " " + value + ": " + ToCodePoints(style.Prefix + GenerateOrDecimal(style, value) + style.Suffix));
+            }
+        }
+
+        Assert.Equal(134, names.Count);
+
+        static string GenerateOrDecimal(CounterStyle style, long value) => style.Generate(value, WritingMode.HorizontalTb, Direction.Ltr) ?? value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex("counter-reset: n (?<value>-?[0-9]+)", RegexOptions.ExplicitCapture)]
+    private static partial Regex CounterResetRegex();
+
+    [GeneratedRegex("""<li value="(?<value>-?[0-9]+)" style="list-style-type: '(?<marker>[^']*)'">""", RegexOptions.ExplicitCapture)]
+    private static partial Regex MarkerRegex();
+
+    // The symbols of the additive styles that the web-platform-tests do not use
+    [Theory]
+    [InlineData("greek-lower-modern", 870, "03C9 03BF")]
+    [InlineData("greek-lower-modern", 760, "03C8 03BE")]
+    [InlineData("greek-lower-modern", 680, "03C7 03C0")]
+    [InlineData("greek-upper-modern", 870, "03A9 039F")]
+    [InlineData("greek-upper-modern", 760, "03A8 039E")]
+    [InlineData("greek-upper-modern", 680, "03A7 03A0")]
+    [InlineData("greek-lower-ancient", 870, "03C9 03BF")]
+    [InlineData("greek-lower-ancient", 760, "03C8 03BE")]
+    [InlineData("greek-lower-ancient", 680, "03C7 03C0")]
+    [InlineData("greek-lower-ancient", 300, "03C4")]
+    [InlineData("greek-lower-ancient", 200, "03C3")]
+    [InlineData("greek-upper-ancient", 870, "03A9 039F")]
+    [InlineData("greek-upper-ancient", 760, "03A8 039E")]
+    [InlineData("greek-upper-ancient", 680, "03A7 03A0")]
+    [InlineData("greek-upper-ancient", 300, "03A4")]
+    [InlineData("greek-upper-ancient", 200, "03A3")]
+    [InlineData("ancient-tamil", 9000, "0BEF 0BF2")]
+    [InlineData("ancient-tamil", 8000, "0BEE 0BF2")]
+    [InlineData("ancient-tamil", 7000, "0BED 0BF2")]
+    [InlineData("ancient-tamil", 6000, "0BEC 0BF2")]
+    [InlineData("ancient-tamil", 5000, "0BEB 0BF2")]
+    [InlineData("ancient-tamil", 4000, "0BEA 0BF2")]
+    [InlineData("ancient-tamil", 3000, "0BE9 0BF2")]
+    [InlineData("ancient-tamil", 2000, "0BE8 0BF2")]
+    [InlineData("ancient-tamil", 1000, "0BF2")]
+    [InlineData("ancient-tamil", 900, "0BEF 0BF1")]
+    [InlineData("ancient-tamil", 800, "0BEE 0BF1")]
+    [InlineData("ancient-tamil", 700, "0BED 0BF1")]
+    [InlineData("ancient-tamil", 600, "0BEC 0BF1")]
+    [InlineData("ancient-tamil", 500, "0BEB 0BF1")]
+    [InlineData("ancient-tamil", 400, "0BEA 0BF1")]
+    [InlineData("ancient-tamil", 300, "0BE9 0BF1")]
+    [InlineData("ancient-tamil", 200, "0BE8 0BF1")]
+    [InlineData("ancient-tamil", 100, "0BF1")]
+    [InlineData("ancient-tamil", 90, "0BEF 0BF0")]
+    [InlineData("ancient-tamil", 80, "0BEE 0BF0")]
+    [InlineData("ancient-tamil", 70, "0BED 0BF0")]
+    [InlineData("ancient-tamil", 60, "0BEC 0BF0")]
+    [InlineData("ancient-tamil", 50, "0BEB 0BF0")]
+    [InlineData("ancient-tamil", 40, "0BEA 0BF0")]
+    [InlineData("ancient-tamil", 30, "0BE9 0BF0")]
+    [InlineData("ancient-tamil", 20, "0BE8 0BF0")]
+    [InlineData("ancient-tamil", 10, "0BF0")]
+    public void ReadyMadeAdditiveStyles(string style, long value, string expected) => Assert.Equal(expected, Generate(style, value));
 
     [Theory]
     [InlineData("disclosure-closed", WritingMode.HorizontalTb, Direction.Ltr, "25B8")]
@@ -132,7 +386,7 @@ public sealed partial class CounterStyleTests : IDisposable
     {
         Assert.Equal(". ", CounterStyle.Predefined["decimal"].Suffix);
         Assert.Equal(" ", CounterStyle.Predefined["disc"].Suffix);
-        Assert.Equal(", ", CounterStyle.Predefined["korean-hangul-formal"].Suffix);
+        Assert.Equal(", ", CounterStyle.Predefined["korean-hangul"].Suffix);
         Assert.Equal("/ ", CounterStyle.Predefined["ethiopic-numeric"].Suffix);
         Assert.Equal(0x3001, Assert.Single(CounterStyle.Predefined["hiragana"].Suffix));
         Assert.Equal("", CounterStyle.Predefined["cjk-decimal"].Prefix);
@@ -257,12 +511,12 @@ public sealed partial class CounterStyleTests : IDisposable
 
     [Fact]
     public void CounterStyleRule_Names()
-        => Assert.Equal("a. |*. |1. |I. |003. |(bullet) ", Texts("""
+        => Assert.Equal("a. |*. |1. |I. |003. |A. ", Texts("""
             <style>
               @counter-style foo { system: cyclic; symbols: '*' }
               @counter-style lower-alpha { system: extends upper-roman }
               @counter-style DECIMAL-leading-ZERO { system: extends decimal; pad: 3 '0' }
-              @counter-style disc { system: cyclic; symbols: '!' }
+              @counter-style Bar { system: cyclic; symbols: A }
               ol { list-style-position: inside }
             </style>
             <ol style="list-style-type: Lower-Latin"><li></ol>
@@ -270,8 +524,89 @@ public sealed partial class CounterStyleTests : IDisposable
             <ol style="list-style-type: Foo"><li></ol>
             <ol style="list-style-type: LOWER-ALPHA"><li></ol>
             <ol style="list-style-type: decimal-leading-zero"><li value=3></ol>
-            <ol style="list-style-type: DISC"><li></ol>
-            """).Replace("\\2022", "(bullet)", StringComparison.Ordinal));
+            <ol style="list-style-type: Bar"><li></ol>
+            """));
+
+    // The bullet is drawn as a shape, not as the text of the rule, which cannot redefine disc
+    [Fact]
+    public void CounterStyleRule_NonOverridableName()
+        => Assert.Equal("", Texts("""
+            <style>@counter-style DISC { system: cyclic; symbols: '!' }</style>
+            <ol style="list-style: DISC inside"><li></ol>
+            """));
+
+    [Fact]
+    public void CounterStyleRule_ExtendsNkoOrdinal()
+        => Assert.Equal("\\7C1\\307) |\\7C2\\323) ", Texts("<style>@counter-style foo { system: extends nko-ordinal; suffix: ') ' } ol { list-style: foo inside }</style><ol><li><li></ol>"));
+
+    // The former names of the East Asian styles are converted to the canonical names, also in the rules that redefine them
+    [Fact]
+    public void LegacyAliases()
+        => Assert.Equal("\\5341\\4E00\\3001|A. |B. |\\5341\\4E00", Texts("""
+            <style>
+              @counter-style korean-hanja-informal { system: cyclic; symbols: A }
+              @counter-style simp-chinese { system: cyclic; symbols: B }
+              ol { list-style-position: inside }
+              p::before { counter-reset: c 11; content: counter(c, CJK-Ideographic) }
+            </style>
+            <ol style="list-style-type: Japanese-Informal"><li value=11></ol>
+            <ol style="list-style-type: korean-hanja"><li></ol>
+            <ol style="list-style-type: simp-chinese-informal"><li></ol>
+            <p></p>
+            """));
+
+    [Theory]
+    [InlineData("list-style-type", "UPPER-ROMAN", "upper-roman")]
+    [InlineData("list-style-type", "Circled-Decimal", "circled-decimal")]
+    [InlineData("list-style-type", "Trad-Chinese-Informal", "trad-chinese")]
+    [InlineData("list-style-type", "Foo", "Foo")]
+    [InlineData("list-style-type", "NONE", "none")]
+    [InlineData("list-style-type", "\\31 Foo", "\\31 Foo")]
+    [InlineData("list-style", "Japanese-Informal inside", "inside japanese")]
+    [InlineData("content", "counter(Hebrew, Hebrew)", "counter(Hebrew, hebrew)")]
+    [InlineData("content", "counter(Hebrew)", "counter(Hebrew)")]
+    [InlineData("content", "counter(a, DECIMAL)", "counter(a)")]
+    [InlineData("content", "counters(a, '.', Cjk-Ideographic )", "counters(a, \".\", trad-chinese)")]
+    [InlineData("content", "counter(a, Red)", "counter(a, Red)")]
+    [InlineData("content", "counters(a, '.', Foo)", "counters(a, \".\", Foo)")]
+    public void PredefinedNames_AreCanonicalized(string property, string value, string expected)
+    {
+        var style = ((HtmlElement)Parse("<p>").QuerySelector("p")!).Style;
+        style.SetProperty(property, value);
+        Assert.Equal(expected, style.GetPropertyValue(property));
+    }
+
+    [Fact]
+    public void PredefinedNames_AreCanonicalizedInTheRules()
+    {
+        var document = Parse("""
+            <style>
+              @counter-style NKO-Ordinal { system: extends UPPER-ROMAN; fallback: Korean-Hangul-Formal; speak-as: Lower-Alpha }
+              @counter-style Foo { system: extends Foo; fallback: Foo; speak-as: auto }
+            </style>
+            """);
+        var sheet = (Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet)document.StyleSheets[0]!;
+        var rule = (Meziantou.Framework.WebPlatform.Css.Om.CssCounterStyleRule)sheet.CssRules[0];
+        Assert.Equal("nko-ordinal", rule.Name);
+        Assert.Equal("extends upper-roman", rule.System);
+        Assert.Equal("korean-hangul", rule.Fallback);
+        Assert.Equal("lower-alpha", rule.SpeakAs);
+
+        rule.Name = "Hebrew";
+        Assert.Equal("hebrew", rule.Name);
+        rule.Name = "CJK-Ideographic";
+        Assert.Equal("cjk-ideographic", rule.Name); // a legacy alias is only converted in the values
+        rule.Name = "Bar";
+        Assert.Equal("Bar", rule.Name);
+        rule.Name = "DISC";
+        Assert.Equal("Bar", rule.Name);
+
+        var custom = (Meziantou.Framework.WebPlatform.Css.Om.CssCounterStyleRule)sheet.CssRules[1];
+        Assert.Equal("Foo", custom.Name);
+        Assert.Equal("extends Foo", custom.System);
+        Assert.Equal("Foo", custom.Fallback);
+        Assert.Equal("auto", custom.SpeakAs);
+    }
 
     [Fact]
     public void SymbolsFunction()
@@ -298,6 +633,23 @@ public sealed partial class CounterStyleTests : IDisposable
               #d::before { content: '[' counter(e, unknown) ']'; counter-reset: e 7 }
             </style>
             <div><i id=a></i><p><span><i id=b></i></span></p><i id=c></i><i id=d></i></div>
+            """));
+
+    // The names of the counters and of the counter styles are not color keywords
+    [Fact]
+    public void NamesOfColors()
+        => Assert.Equal("X. |X. |X|X-X|7", Texts("""
+            <style>
+              @counter-style Red { system: cyclic; symbols: X }
+              body { counter-reset: a 1 }
+              ol { list-style: Red inside }
+              #a::before { content: counter(a, Red) }
+              #b { counter-reset: a 1 }
+              #b::before { content: counters(a, '-', Red) }
+              #c { counter-reset: Blue 7 }
+              #c::before { content: counter(Blue) }
+            </style>
+            <ol><li></ol><ol style="--style: Red; list-style-type: var(--style)"><li></ol><p id=a></p><p id=b></p><p id=c></p>
             """));
 
     [Fact]

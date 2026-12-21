@@ -1050,6 +1050,7 @@ internal sealed class BlockFormattingContext : FormattingContext
                     {
                         // The box keeps (or gets again) the layout in the content box of the containing block, below the floats
                         // ("implementations should clear the said element by placing it below any preceding floats")
+                        context.ReachedRelayoutLimit = true;
                         if (!ReferenceEquals(fragment, firstFragment))
                         {
                             fragment = Relayout(space);

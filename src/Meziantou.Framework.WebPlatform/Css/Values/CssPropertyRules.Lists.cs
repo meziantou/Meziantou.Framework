@@ -1,3 +1,4 @@
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -35,6 +36,27 @@ internal static partial class CssPropertyRules
 
         // An <integer>: a number or a math function (the names are identifiers or reversed())
         static bool IsCounterValue(CssComponentValue value) => value is CssPreservedToken { Type: CssTokenType.Number } || (value is CssFunction function && !InfraAscii.EqualsIgnoreAsciiCase(function.Name, "reversed"));
+    }
+
+    /// <summary>
+    /// https://drafts.csswg.org/css-counter-styles-3/#typedef-counter-style-name: the names of the predefined counter styles are
+    /// in lowercase, and their legacy aliases are replaced by the canonical names. The other names are kept as specified.
+    /// </summary>
+    private static string? CanonicalizeListStyleType(List<CssComponentValue> significant)
+        => significant is [CssPreservedToken { Type: CssTokenType.Ident } name] && !IsIdent(name, "none") ? CssSerializer.SerializeIdentifier(CounterStyle.NormalizeName(name.Value)) : null;
+
+    /// <summary>
+    /// The descriptors of @counter-style that reference a counter style: fallback, speak-as, and the extends system (see
+    /// <see cref="CanonicalizeListStyleType"/>). Returns null when the value is only made of the keywords of the descriptor.
+    /// </summary>
+    private static string? CanonicalizeCounterStyleReference(List<CssComponentValue> significant)
+    {
+        return significant switch
+        {
+            [var extends, CssPreservedToken { Type: CssTokenType.Ident } name] when IsIdent(extends, "extends") => "extends " + CssSerializer.SerializeIdentifier(CounterStyle.NormalizeName(name.Value)),
+            [CssPreservedToken { Type: CssTokenType.Ident } name] when CounterStyle.NormalizeName(name.Value) is var normalized && normalized != name.Value => CssSerializer.SerializeIdentifier(normalized),
+            _ => null,
+        };
     }
 
     /// <summary>

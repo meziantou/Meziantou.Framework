@@ -60,6 +60,14 @@ internal sealed class ReadableGuestBuffer(ComponentValueType? elementType, LiftL
     public ComponentValue[] Read(int count)
     {
         ComponentValue[] values;
+
+        // The array of the values: the list of the other types is this array, and counts it
+        Context.ResetLiftedSize();
+        if (ElementType is null or { Kind: ComponentValueTypeKind.U8 })
+        {
+            Context.CountLiftedValues((ulong)count);
+        }
+
         if (ElementType is { } type)
         {
             var list = CanonicalAbi.LoadListFromValidRange(Context, Pointer, (ulong)count, type);

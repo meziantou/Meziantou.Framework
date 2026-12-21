@@ -51,6 +51,13 @@ internal sealed class LayoutContext
     /// </summary>
     internal int MathInlineStretchDepth { get; set; }
 
+    /// <summary>
+    /// Whether a limit of the number of layouts of the nested boxes was reached in the pass (e.g. <see cref="NestedLineClampRelayoutCount"/>):
+    /// the next nested boxes got a cheaper layout, so the result of the pass depends on the number of boxes it laid out again,
+    /// which the layout result cache reduces (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
+    /// </summary>
+    internal bool ReachedRelayoutLimit { get; set; }
+
     /// <summary>The number of line-clamp containers whose contents are being laid out (see <see cref="LineClamp.Layout"/>).</summary>
     internal int LineClampDepth { get; set; }
 
@@ -427,7 +434,10 @@ internal sealed class LayoutContext
         if (WrapRelayoutDepth > 0)
         {
             if (NestedWrapRelayoutCount >= WrappingContext.MaxNestedRelayouts)
+            {
+                ReachedRelayoutLimit = true;
                 return false;
+            }
 
             NestedWrapRelayoutCount++;
         }

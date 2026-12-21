@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 194,010 | 195,085 | 0 | 99% |
+| [Stable](#stable-tests) | 194,066 | 195,085 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,269 | 5,668 | 0 | 93% |
-| [Reftests](#reftests) | 26,786 | 27,405 | 1 | 98% |
+| [Reftests](#reftests) | 26,926 | 27,405 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,309 | 1,310 | 0 | 99.9% |
-| **All** | **227,374** | **229,468** | **1** | **99%** |
+| **All** | **227,570** | **229,468** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 66 (13 passed by two browsers or more)
 - **TEST BUG**: 409 (42 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 393 (7 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 250 (7 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-conditional`](css-conditional.md) | 3,253 | 3,271 | 0 | 99% |
 | [`css-contain`](css-contain.md) | 523 | 535 | 0 | 98% |
 | [`css-content`](css-content.md) | 276 | 276 | 0 | 100% |
-| [`css-counter-styles`](css-counter-styles.md) | 370 | 426 | 0 | 87% |
+| [`css-counter-styles`](css-counter-styles.md) | 426 | 426 | 0 | 100% |
 | [`css-device-adapt`](css-device-adapt.md) | 1 | 1 | 0 | 100% |
 | [`css-display`](css-display.md) | 648 | 649 | 0 | 99.8% |
 | [`css-easing`](css-easing.md) | 166 | 167 | 0 | 99% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,700 | 0 | 99.6% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,229 | 6,231 | 0 | 99.9% |
-| **Total (81 directories)** | **194,010** | **195,085** | **0** | **99%** |
+| **Total (81 directories)** | **194,066** | **195,085** | **0** | **99%** |
 
 ## Tentative tests
 
@@ -187,7 +187,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-conditional`](css-conditional.md#reftests) | 172 | 173 | 0 | 99% |
 | [`css-contain`](css-contain.md#reftests) | 440 | 445 | 0 | 99% |
 | [`css-content`](css-content.md#reftests) | 70 | 72 | 0 | 97% |
-| [`css-counter-styles`](css-counter-styles.md#reftests) | 278 | 423 | 0 | 66% |
+| [`css-counter-styles`](css-counter-styles.md#reftests) | 418 | 423 | 0 | 99% |
 | [`css-display`](css-display.md#reftests) | 217 | 226 | 0 | 96% |
 | [`css-exclusions`](css-exclusions.md#reftests) | 1 | 4 | 0 | 25% |
 | [`css-flexbox`](css-flexbox.md#reftests) | 1,026 | 1,030 | 0 | 99.6% |
@@ -249,7 +249,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 345 | 345 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (77 directories)** | **26,786** | **27,405** | **1** | **98%** |
+| **Total (77 directories)** | **26,926** | **27,405** | **1** | **98%** |
 
 ## Crash tests
 

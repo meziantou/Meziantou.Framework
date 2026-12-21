@@ -327,13 +327,28 @@ internal sealed class JitCompiler
         if (_bufferType is not null)
         {
             AnalyzeDirtyValues();
-            if (_key.RegisterCount + _key.MaxStack <= MaxSlotLocals)
+            if (_key.RegisterCount + _key.MaxStack <= MaxSlotLocals && !HasTemplate())
             {
                 AnalyzeShadowValues();
             }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Gets whether the function builds a string from a template literal: the helpers read and write the slots in the buffer, so
+    /// the values in separate locals would be copied to the buffer and back each time, which costs more than it saves.
+    /// </summary>
+    private bool HasTemplate()
+    {
+        for (var pc = 0; pc < _code.Length; pc++)
+        {
+            if (_depths[pc] >= 0 && (OpCode)_code[pc] is (OpCode.TemplateToString or OpCode.TemplateConcat))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -29,7 +29,7 @@ public sealed class MsQuicListener : IAsyncDisposable
     private int _queuedConnections;
     private int _disposed;
 
-    private MsQuicListener(MsQuicApi api, MsQuicListenerOptions options)
+    internal MsQuicListener(MsQuicApi api, MsQuicListenerOptions options)
     {
         _api = api;
         _options = options;
@@ -177,7 +177,7 @@ public sealed class MsQuicListener : IAsyncDisposable
         unsafe
         {
             // The connections still in the handshake do not count: a client that never completes its handshake would
-            // keep the other clients out. MsQuic bounds them with the handshake timeout, and makes the clients prove their
+            // keep the other clients out. HandshakeAsync bounds the time they take, and MsQuic makes the clients prove their
             // address (Retry) once the handshakes use too much memory.
             if (_disposed != 0 || Volatile.Read(ref _queuedConnections) >= _options.ListenBacklog)
                 return MsQuicStatus.ConnectionRefused;
@@ -197,10 +197,13 @@ public sealed class MsQuicListener : IAsyncDisposable
     {
         try
         {
-            // The work started for a connection stops when the connection closes: the client left, or the handshake
-            // timed out. So a callback is pending at most until MsQuic closes its connection, and it does not wait for a
-            // callback that ignores the token.
+            // The work started for a connection stops when the connection closes (the client left), when the listener is
+            // disposed and when the handshake takes too long. The handshake timeout of MsQuic is not enough: it is an idle
+            // timeout, which a client that keeps sending packets extends. So the callback, then the end of the handshake
+            // once the options are known, have an absolute time limit. The connection does not wait for a callback that
+            // ignores the token.
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCancellation.Token, connection.ClosedToken);
+            cancellation.CancelAfter(_options.ConnectionOptionsCallbackTimeout);
             var cancellationToken = cancellation.Token;
 #pragma warning disable CA5398 // Avoid hardcoded SslProtocols values: QUIC always uses TLS 1.3 (RFC 9001)
             var clientHello = new SslClientHelloInfo(serverName, SslProtocols.Tls13);
@@ -210,6 +213,7 @@ public sealed class MsQuicListener : IAsyncDisposable
                 throw new InvalidOperationException($"{nameof(MsQuicListenerOptions.ConnectionOptionsCallback)} returned null.");
 
             MsQuicServerConnectionOptions.Validate(options);
+            cancellation.CancelAfter(GetHandshakeTimeout(options));
 #pragma warning disable CA2000 // Dispose objects before losing scope: the listener owns the configurations it caches
             var configuration = GetConfiguration(options);
 #pragma warning restore CA2000
@@ -226,6 +230,16 @@ public sealed class MsQuicListener : IAsyncDisposable
         {
             await connection.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private static TimeSpan GetHandshakeTimeout(MsQuicConnectionOptions options)
+    {
+        if (options.HandshakeTimeout == TimeSpan.Zero)
+            return MsQuicConnectionOptions.DefaultHandshakeTimeout;
+
+        // The limit of CancellationTokenSource.CancelAfter
+        var maximum = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+        return options.HandshakeTimeout < maximum ? options.HandshakeTimeout : maximum;
     }
 
     private MsQuicSafeHandle GetConfiguration(MsQuicServerConnectionOptions options)

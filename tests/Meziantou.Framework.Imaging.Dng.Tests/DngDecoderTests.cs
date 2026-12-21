@@ -723,6 +723,47 @@ public sealed class DngDecoderTests
         Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => DngRawImage.Load(data)).Format);
     }
 
+    /// <summary>The tiles share the limits and the work budget of the file: thousands of small ones are within them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThousandsOfJpegXlTilesAreDecoded(bool lossy)
+    {
+        const int Tile = 16;
+        const int TilesPerSide = 64;
+        using var source = new Image<Rgb24>(Tile, Tile);
+        source.Frames[0].ProcessPixelRows(accessor =>
+        {
+            for (var y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    row[x] = new Rgb24((byte)(x * 15), (byte)(y * 15), (byte)((x * y) + 10));
+                }
+            }
+        });
+        using var stream = new MemoryStream();
+        source.Save(stream, new JpegXlEncoder { Compression = lossy ? JpegXlCompression.Lossy : JpegXlCompression.Lossless });
+        var data = new DngFileBuilder
+        {
+            Width = Tile * TilesPerSide,
+            Height = Tile * TilesPerSide,
+            Tile = (Tile, Tile),
+            Photometric = 34892,
+            SamplesPerPixel = 3,
+            BitsPerSample = 8,
+            Samples = new double[Tile * TilesPerSide * Tile * TilesPerSide * 3],
+            Compression = 52546,
+            EncodedBlocks = [.. Enumerable.Repeat(stream.ToArray(), TilesPerSide * TilesPerSide)],
+            WhiteLevel = [255, 255, 255],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+
+        using var image = Image.Load(data);
+        Assert.Equal((Tile * TilesPerSide, Tile * TilesPerSide), (image.Width, image.Height));
+    }
+
     [Fact]
     public void AJpegXlBlockLargerThanTheBlockIsNotDecoded()
     {

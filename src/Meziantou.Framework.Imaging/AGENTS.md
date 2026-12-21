@@ -564,6 +564,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     (`GetFilteredRuns`), and Gaborish reads the planes instead of a ring when another filter writes them.
   - Measured and dropped: selecting the ANS alias entry without a branch (the load then depends on the previous one: 3 to
     18 % slower on lossless files, no gain on lossy ones), and converting the colors in the last filter (no gain).
+- **Repeated work of the JPEG XL decoder.** A few bytes of a codestream can ask for work that has no relation with its
+  pixels. What is left after the work is done once is charged to `WorkBudget` (`JpegXlWorkMeter` gives a first set for
+  free, so that a normal file charges almost nothing: at most 0.4 % of the allowance over the fixtures and libjxl files):
+  - A tree is copied for a channel only when it has at most 4 nodes per sample of the channel; otherwise the shared
+    tree is walked. Successive decisions on one property are searched (`JpegXlMaTreeSearch`), and the decisions of a tree
+    higher than 32 are counted and charged beyond 32 per sample. The format allows a height of 2,048: do not reject one.
+  - The transforms are charged beyond 32 units per sample, and check the cancellation token. The coefficient orders of a
+    pass are read when the pass is, but computed when a block uses them.
+  - A spline without thickness or color is not walked; the others are charged per step and per sample of their spots. The limit
+    on their area is the one of the format, which is far too large to bound the time.
+  - Each frame after the first one is charged a fixed cost, since hidden frames are not counted by `MaxFrames`, and a hidden
+    layer is blended in the reference frame that it replaces instead of a copy of the canvas.
 - **JPEG XL encoder** (`JpegXlEncoderCodec`, `Internals/Codecs/JpegXl/Encoding`). The headers are written, then parsed
   back by the readers of the decoder: the geometry of a frame is never derived twice. The lossy encoder
   (`JpegXlVarDctEncoder`) mirrors `JpegXlVarDctDecoder`: its forward DCT undoes the halving steps of the inverse DCT

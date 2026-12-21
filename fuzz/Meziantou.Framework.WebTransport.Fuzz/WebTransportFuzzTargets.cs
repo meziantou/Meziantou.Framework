@@ -27,6 +27,9 @@ public static partial class WebTransportFuzzTargets
         "trailers", "\r", "\n", "\0", "\t", " ", ":", "\"", "\u00e9", "A", "Z",
     ];
 
+    // The size of the buffer of Http3FrameReader
+    private const int ReaderBufferLength = 16 * 1024;
+
     private static readonly string[] Tokens =
     [
         ":method", ":protocol", ":scheme", ":authority", ":path", ":status", "CONNECT", "webtransport", "https", "200", "404",
@@ -34,8 +37,8 @@ public static partial class WebTransportFuzzTargets
     ];
 
     /// <summary>
-    /// The first byte gives the size of the chunks (1 to 16 bytes) a stream returns the rest of the input in. The frames the
-    /// reader reads from it are the ones of a parse of the whole input: same types, lengths and payloads (frames of an odd
+    /// The first byte gives the size of the chunks (1 to 16 bytes) a stream returns the rest of the input in, and the frame
+    /// (1 to 15, or 0 for none) before which the reader reads the stream ahead. The frames the reader reads from it are the ones of a parse of the whole input: same types, lengths and payloads (frames of an odd
     /// type are skipped). The input ends between two frames, or the reader fails with H3_FRAME_ERROR for a truncated frame
     /// and H3_EXCESSIVE_LOAD for a payload over the limit.
     /// </summary>
@@ -48,9 +51,17 @@ public static partial class WebTransportFuzzTargets
 
         var content = data[1..].ToArray();
         var reader = new Http3FrameReader(new ChunkedStream(content, chunkSize: (data[0] & 0x0F) + 1));
+        var readAheadFrame = data[0] >> 4;
         var position = 0;
-        while (true)
+        for (var frame = 1; ; frame++)
         {
+            if (frame == readAheadFrame)
+            {
+                // The end of the input is reached unless the rest of it fills the buffer of the reader
+                var endOfStream = Wait(new ValueTask<bool>(reader.ReadAheadAsync()));
+                FuzzAssert.Equal(content.Length - position < ReaderBufferLength, endOfStream, "The read-ahead reported the wrong end of the input");
+            }
+
             // The header of the next frame, parsed from the whole input
             var lengthLength = 0;
             var expectedLength = 0L;
@@ -511,6 +522,9 @@ public static partial class WebTransportFuzzTargets
         yield return ("truncated-payload", [15, .. data.AsSpan(0, data.Length - 1)]);
         yield return ("truncated-header", [0, 0x40]);
         yield return ("payload-over-the-limit", [3, 0x00, 0x48, 0x00]);
+        yield return ("read-ahead", [0x1F, .. headers, .. data]);
+        yield return ("read-ahead-second-frame", [0x22, .. headers, .. unknown, .. data]);
+        yield return ("read-ahead-truncated-payload", [0x2F, .. headers, .. data.AsSpan(0, data.Length - 1)]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetCapsuleSeeds()

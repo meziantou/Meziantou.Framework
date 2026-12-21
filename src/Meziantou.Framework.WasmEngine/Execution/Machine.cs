@@ -242,6 +242,31 @@ internal sealed unsafe partial class Machine
 
     private void CallHost(HostFunction function, int fp, ManagedInstance? caller)
     {
+        if (function.ParameterKinds is { } numberParameters && function.ResultKinds is { } numberResults)
+        {
+            var numberCount = numberParameters.Length + numberResults.Length;
+            if (numberCount <= SmallHostNumbers.Length)
+            {
+                // The buffer is in this frame: a call less for the most frequent functions
+                var buffer = default(SmallHostNumbers);
+                CallHostWithNumbers(function, numberParameters, numberResults, fp, caller, buffer);
+                return;
+            }
+
+            if (numberCount <= HostNumbers.Length)
+            {
+                CallHostWithNumbers(function, numberParameters, numberResults, fp, caller);
+                return;
+            }
+        }
+
+        CallHostWithValues(function, fp, caller);
+    }
+
+    /// <summary>Calls a host function whose values are in a buffer of the machine: the functions that have references or vectors, or many values.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallHostWithValues(HostFunction function, int fp, ManagedInstance? caller)
+    {
         var type = function.DefinedType;
         var parameters = type.Parameters;
         var resultTypes = type.Results;
@@ -306,6 +331,83 @@ internal sealed unsafe partial class Machine
             _top = savedTop;
             _valueCount = start;
             values.AsSpan(start, count).Clear();
+        }
+    }
+
+    /// <summary>The arguments and the results of a host function whose values are numbers, on the stack of .NET (see <see cref="CallHostWithNumbers(HostFunction, WasmValueKind[], WasmValueKind[], int, ManagedInstance?, Span{WasmValue})"/>).</summary>
+    [InlineArray(Length)]
+    private struct HostNumbers
+    {
+        public const int Length = 8;
+
+        private WasmValue _element;
+    }
+
+    /// <summary>The buffer of the host functions that have few numbers: a smaller frame to clear (a large one is cleared with <c>dc zva</c> on ARM64, which costs more than the call).</summary>
+    [InlineArray(Length)]
+    private struct SmallHostNumbers
+    {
+        public const int Length = 4;
+
+        private WasmValue _element;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CallHostWithNumbers(HostFunction function, WasmValueKind[] parameterKinds, WasmValueKind[] resultKinds, int fp, ManagedInstance? caller)
+    {
+        var buffer = default(HostNumbers);
+        CallHostWithNumbers(function, parameterKinds, resultKinds, fp, caller, buffer);
+    }
+
+    /// <summary>
+    /// Calls a host function whose parameters and results are numbers (<paramref name="parameterKinds"/>, <paramref name="resultKinds"/>):
+    /// the values are in a buffer on the stack of .NET (<paramref name="values"/>), which is not cleared after the call and
+    /// whose writes do not mark the cards of the GC, unlike the buffer of the machine (see <see cref="CallHost"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void CallHostWithNumbers(HostFunction function, WasmValueKind[] parameterKinds, WasmValueKind[] resultKinds, int fp, ManagedInstance? caller, Span<WasmValue> values)
+    {
+        var arguments = values[..parameterKinds.Length];
+        var results = values.Slice(parameterKinds.Length, resultKinds.Length);
+        var stack = _stack;
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var kind = parameterKinds[i];
+            var bits = stack[fp + i].A;
+            arguments[i] = WasmValue.FromNumberBits(kind, kind is WasmValueKind.I32 or WasmValueKind.F32 ? (int)bits : bits);
+        }
+
+        for (var i = 0; i < results.Length; i++)
+        {
+            results[i] = WasmValue.FromNumberBits(resultKinds[i], 0);
+        }
+
+        var savedTop = _top;
+        _top = fp + Math.Max(arguments.Length, results.Length);
+        try
+        {
+            if (function.Callback is { } callback)
+            {
+                callback(arguments, results);
+            }
+            else
+            {
+                function.CallerCallback!(new WasmCaller(_store, caller), arguments, results);
+            }
+
+            _top = savedTop;
+            EnsureCapacity(fp + results.Length);
+            stack = _stack;
+            for (var i = 0; i < results.Length; i++)
+            {
+                // A number of the expected kind is the bits of the slot (the conversion reports the other values)
+                ref readonly var result = ref results[i];
+                stack[fp + i] = result.Kind == resultKinds[i] ? new Slot { A = result.Bits } : _store.ToSlot(result, function.DefinedType.Results[i]);
+            }
+        }
+        finally
+        {
+            _top = savedTop;
         }
     }
 

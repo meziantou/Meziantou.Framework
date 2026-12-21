@@ -1009,6 +1009,73 @@ public sealed class WasmRuntimeTests
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]
+    public void HostFunctions_ReceiveAndReturnTheBitsOfTheNumbers(int threshold)
+    {
+        // The host functions of 4 values or fewer, of 8 values or fewer, and of more values (their values are in different buffers)
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "small" (func $small (param i32 f32 f64) (result f32)))
+              (import "env" "medium" (func $medium (param i32 i64 f32 f64 i32) (result i64 f64)))
+              (import "env" "large" (func $large (param i32 i64 f32 f64 i32 i64 f32 f64 i32) (result i64)))
+              (import "env" "wrong" (func $wrong (param i32) (result i32)))
+              (func (export "small") (result i32)
+                (i32.reinterpret_f32 (call $small (i32.const -7) (f32.reinterpret_i32 (i32.const 0x7fa00001)) (f64.reinterpret_i64 (i64.const 0xfff4000000000003)))))
+              (func (export "medium") (result i64 i64)
+                (call $medium (i32.const -1) (i64.const -2) (f32.reinterpret_i32 (i32.const 0xffc00005)) (f64.const -0.0) (i32.const 0x7fffffff))
+                (i64.reinterpret_f64))
+              (func (export "large") (result i64)
+                (call $large (i32.const 1) (i64.const 2) (f32.const 3) (f64.const 4) (i32.const 5) (i64.const 6) (f32.const 7) (f64.const 8) (i32.const -9)))
+              (func (export "wrong") (result i32)
+                (call $wrong (i32.const 1))))
+            """));
+        using var store = runtime.CreateStore();
+        var small = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.F32, WasmValueType.F64], [WasmValueType.F32]),
+            (arguments, results) =>
+            {
+                Assert.Equal(WasmValueKind.F32, results[0].Kind);
+                Assert.Equal(0, results[0].F32Bits);
+                Assert.Equal(-7, arguments[0].I32);
+                Assert.Equal(-7L, arguments[0].I64);
+                Assert.Equal(0x7fa00001, arguments[1].F32Bits);
+                Assert.Equal(unchecked((long)0xfff4000000000003), arguments[2].F64Bits);
+                results[0] = WasmValue.FromF32Bits(unchecked((int)0xff800001));
+            });
+        var medium = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32], [WasmValueType.I64, WasmValueType.F64]),
+            (arguments, results) =>
+            {
+                Assert.Equal(-1, arguments[0].I32);
+                Assert.Equal(-2L, arguments[1].I64);
+                Assert.Equal(unchecked((int)0xffc00005), arguments[2].F32Bits);
+                Assert.Equal(long.MinValue, arguments[3].F64Bits);
+                Assert.Equal(int.MaxValue, arguments[4].I32);
+                results[0] = WasmValue.FromI64(arguments[0].I32 + arguments[1].I64);
+                results[1] = WasmValue.FromF64Bits(0x7ff0000000000009);
+            });
+        var large = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32, WasmValueType.I64, WasmValueType.F32, WasmValueType.F64, WasmValueType.I32], [WasmValueType.I64]),
+            (arguments, results) => results[0] = WasmValue.FromI64(arguments[0].I32 + arguments[1].I64 + (long)arguments[2].F32 + (long)arguments[3].F64 + arguments[4].I32 + arguments[5].I64 + (long)arguments[6].F32 + (long)arguments[7].F64 + arguments[8].I32));
+        var wrong = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32], [WasmValueType.I32]),
+            (arguments, results) => results[0] = WasmValue.FromI64(1));
+        var instance = store.Instantiate(module, new WasmImports().Define("env", "small", small).Define("env", "medium", medium).Define("env", "large", large).Define("env", "wrong", wrong));
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(unchecked((int)0xff800001), instance.GetFunction("small")!.Call()[0].I32);
+            var mediumResults = instance.GetFunction("medium")!.Call();
+            Assert.Equal(-3L, mediumResults[0].I64);
+            Assert.Equal(0x7ff0000000000009, mediumResults[1].I64);
+            Assert.Equal(27L, instance.GetFunction("large")!.Call()[0].I64);
+            Assert.Throws<WasmTypeMismatchException>(() => instance.GetFunction("wrong")!.Call());
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
     [InlineData(2)]
     public void Calls_SmallFunctions_BehaveAsCalls(int threshold)
     {

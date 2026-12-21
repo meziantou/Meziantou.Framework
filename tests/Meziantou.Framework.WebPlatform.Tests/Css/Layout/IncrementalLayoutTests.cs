@@ -237,6 +237,16 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void SizeContainer_WhoseFirstContentsAreGeneratedByItsNewSize_HasLineBoxes()
+    {
+        var document = Parse("<style>.f { display: flex } .z { container-type: inline-size } @container (width > 10px) { .z::before { content: 'x' } }</style><div id=f class=f><div id=z class=z></div></div><p>a</p>");
+        AssertIncremental(document, () => document.Body!.Prepend(Find(document, "#z")), patched: null);
+        Assert.Contains("text \"x\"", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
+        AssertIncremental(document, () => Find(document, "#f").Append(Find(document, "#z")), patched: null);
+        Assert.DoesNotContain("text \"x\"", document.GetLayoutEngine().Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Quotes_BuildTheTreeAgain()
     {
         var document = Parse("<style>.on { color: green }</style><q>a</q><p id=p>b</p>");

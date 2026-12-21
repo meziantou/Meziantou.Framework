@@ -41,8 +41,9 @@ internal delegate void JitCode(Frame frame, JsEngine engine);
 /// throw, yield, await) and the paths the interpreter handles without a .NET exception (the TypeError of a property of
 /// null...). The interpreter enters the compiled code again when it enters a frame (a call, a return to the caller, a
 /// handler, a resumed generator) or takes a backward jump, at the positions that are entry points of the compiled code.
-/// The calls of JavaScript functions still push their frames in the loop of the interpreter: the compiled code never
-/// calls the compiled code of another function (no .NET recursion).
+/// The calls of JavaScript functions push their frames in the loop of the interpreter, without .NET recursion, except the
+/// calls of the leaf functions (<see cref="IsLeaf"/>, <see cref="FunctionTemplate.LeafJitCode"/>): the compiled code
+/// calls their compiled code. A leaf function has its values in separate locals, without a buffer.
 /// </para>
 /// <para>
 /// The compiled code checks the depth of the stack when it is entered and after the instructions it runs in the

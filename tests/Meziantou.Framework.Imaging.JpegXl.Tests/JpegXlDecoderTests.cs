@@ -82,6 +82,44 @@ public sealed class JpegXlDecoderTests
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
     }
 
+    /// <summary>The frames received at once are read from where they are: what follows them is not moved for each of them.</summary>
+    [Fact]
+    public void DiscardingWhatIsReadMovesEachByteAtMostOnce()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(DiscardingWhatIsReadMovesEachByteAtMostOnce));
+        var data = new byte[100_000];
+        new Random(1).NextBytes(data);
+        using (var buffer = new JpegXlCodestreamBuffer(scope))
+        {
+            buffer.Append(data);
+            for (var position = 0; position < data.Length; position += 20)
+            {
+                Assert.True(buffer.Span[..20].SequenceEqual(data.AsSpan(position, 20)));
+                Assert.Equal(data[position], buffer.Data[buffer.Offset]);
+                buffer.Discard(20);
+            }
+
+            Assert.Equal(0, buffer.Length);
+            Assert.Equal(0, buffer.MovedBytes);
+        }
+
+        // The bytes that arrive in parts, with a rest that is kept
+        using (var buffer = new JpegXlCodestreamBuffer(scope))
+        {
+            buffer.Append(data.AsSpan(0, 1000));
+            var position = 0;
+            for (var received = 1000; received < data.Length; received += 100)
+            {
+                buffer.Append(data.AsSpan(received, 100));
+                buffer.Discard(100);
+                position += 100;
+                Assert.True(buffer.Span.SequenceEqual(data.AsSpan(position, 1000)));
+            }
+
+            Assert.InRange(buffer.MovedBytes, 1, data.Length);
+        }
+    }
+
     [Fact]
     public void LayersAreNotCountedAsFrames()
     {

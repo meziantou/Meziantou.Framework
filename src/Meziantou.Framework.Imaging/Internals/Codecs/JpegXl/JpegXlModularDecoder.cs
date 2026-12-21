@@ -26,10 +26,23 @@ internal static class JpegXlModularDecoder
     private const int MinFlatRun = 8;
     private const int MaxFlatRun = 256;
 
-    // The units of the work budget (WorkBudget) of what a few bytes can ask for many times: a channel, and a sample of the
-    // palettes beyond as many samples as the image has
+    // The nodes per sample up to which the tree is copied for a channel (Specialize), and the samples from which a channel
+    // has tables of its tree: preparing the tree of a channel must cost less than decoding it, since a frame may have
+    // thousands of small channels and groups that share a tree of a million nodes
+    private const int MaxSpecializedNodesPerSample = 4;
+    private const int MinSpecializedNodes = 64;
+    private const int MinTableSampleCount = 256;
+
+    // The units of the work budget (WorkBudget) of what a few bytes can ask for many times: a channel, a sample of the
+    // palettes beyond as many samples as the image has, a previous channel that gives properties to a sample, and a
+    // decision of the walk of the tree. The trees of encoders have some 10 to 20 decisions above a sample, and give it the
+    // properties of 11 previous channels at most
     private const int UnitsPerChannel = 256;
     private const int UnitsPerMetaSample = 16;
+    private const int UnitsPerReference = 4;
+    private const int UnitsPerDecision = 4;
+    private const int FreeReferences = 12;
+    private const int FreeDecisions = 32;
 
     // The units of the transforms of an image that are not charged, per sample of the image: libjxl applies up to a color
     // transform, a palette per channel and one for all of them, and a squeeze, about 2 to 24 units per sample each
@@ -118,7 +131,7 @@ internal static class JpegXlModularDecoder
                     if (image.Channels[i].IsEmpty)
                         continue;
 
-                    DecodeChannel(reader, decoder, tree, work.Span, pending.Span, image, i, streamIndex, distanceMultiplier, scope, cancellationToken);
+                    DecodeChannel(reader, decoder, tree, work.Span, pending.Span, image, i, streamIndex, distanceMultiplier, budget, scope, cancellationToken);
                     reader.EnsureNotOverrun();
                 }
 
@@ -171,38 +184,32 @@ internal static class JpegXlModularDecoder
         JpegXlBitReader reader,
         JpegXlEntropyDecoder decoder,
         JpegXlMaTree tree,
-        Span<JpegXlMaTreeNode> nodes,
+        Span<JpegXlMaTreeNode> specialized,
         Span<int> pending,
         JpegXlModularImage image,
         int channelIndex,
         int streamIndex,
         uint distanceMultiplier,
+        WorkBudget budget,
         AllocationScope scope,
         CancellationToken cancellationToken)
     {
-        // The decisions on the channel and on the sub-bitstream are the same for every sample: they are made once
-        var nodeCount = Specialize(tree.Nodes, nodes, pending, channelIndex, streamIndex);
-        nodes = nodes[..nodeCount];
-        var usesWeighted = false;
-        var usedProperties = 0;
-        var maxProperty = FirstReferenceProperty - 1;
-        foreach (ref readonly var node in nodes)
-        {
-            if (node.IsLeaf)
-            {
-                usesWeighted |= node.RightOrPredictor == 6;
-            }
-            else
-            {
-                usesWeighted |= node.Property == JpegXlMaTree.WeightedProperty;
-                maxProperty = Math.Max(maxProperty, node.Property);
-                usedProperties |= node.Property < 16 ? 1 << node.Property : 0;
-            }
-        }
-
         var channel = image.Channels[channelIndex];
         var width = channel.Width;
         var height = channel.Height;
+        var sampleCount = (long)width * height;
+        var profile = tree.Profile;
+        scoped ReadOnlySpan<JpegXlMaTreeNode> nodes = tree.Nodes;
+        var isSpecialized = nodes.Length <= Math.Max(MinSpecializedNodes, sampleCount * MaxSpecializedNodesPerSample);
+        if (isSpecialized)
+        {
+            // The decisions on the channel and on the sub-bitstream are the same for every sample: they are made once
+            nodes = specialized[..Specialize(nodes, specialized, pending, channelIndex, streamIndex)];
+            profile = JpegXlMaTreeProfile.Create(nodes, pending);
+        }
+
+        var usesWeighted = profile.UsesWeighted;
+        var usedProperties = profile.UsedProperties;
         if (nodes[0].IsLeaf)
         {
             if (usesWeighted)
@@ -218,7 +225,7 @@ internal static class JpegXlModularDecoder
         }
 
         // The previous channels of the same size are the source of the properties from 16 on, four per channel, nearest first
-        var referenceCount = (maxProperty + 1 - FirstReferenceProperty + PropertiesPerReference - 1) / PropertiesPerReference;
+        var referenceCount = (profile.MaxProperty + 1 - FirstReferenceProperty + PropertiesPerReference - 1) / PropertiesPerReference;
         Span<int> references = stackalloc int[referenceCount];
         var found = 0;
         for (var i = channelIndex - 1; i >= 0 && found < referenceCount; i--)
@@ -231,6 +238,10 @@ internal static class JpegXlModularDecoder
         }
 
         references = references[..found];
+        if (found > FreeReferences)
+        {
+            budget.Charge(sampleCount * (found - FreeReferences) * UnitsPerReference);
+        }
 
         // Every property index is below 256: with a constant length, the writes of the properties are not checked
         Span<int> properties = stackalloc int[MaxPropertyCount];
@@ -247,9 +258,12 @@ internal static class JpegXlModularDecoder
         // table gives the leaf of each value between the smallest split value and the largest one plus one, which also
         // stand for the values below and above them
         Span<int> leafTable = stackalloc int[MaxLeafTableLength];
-        var leaves = leafTable[..FillLeafTable(nodes, leafTable, out var tableProperty, out var tableLow)];
+        var hasTables = isSpecialized && sampleCount >= MinTableSampleCount;
+        var tableProperty = -1;
+        var tableLow = 0;
+        var leaves = leafTable[..(hasTables ? FillLeafTable(nodes, leafTable, out tableProperty, out tableLow) : 0)];
         var samples = channel.Samples;
-        if (weighted is not null && TryDecodeWeighted(reader, decoder, weighted, nodes, leaves, tableProperty, tableLow, channel, distanceMultiplier, scope, cancellationToken))
+        if (weighted is not null && hasTables && TryDecodeWeighted(reader, decoder, weighted, nodes, leaves, tableProperty, tableLow, channel, distanceMultiplier, scope, cancellationToken))
             return;
 
         if (weighted is null && !leaves.IsEmpty && tableProperty != 8)
@@ -260,22 +274,21 @@ internal static class JpegXlModularDecoder
 
         // A tree of several properties is evaluated without a branch per decision when it can be a table: the decisions on
         // the samples are not predictable
-        using var tableBuffer = leaves.IsEmpty && JpegXlMaTreeTable.IsCandidate(nodes, anyProperty: true, MaxGeneralTablePropertyCount) ? Av1PooledArray<ulong>.Rent(scope, JpegXlMaTreeTable.BufferLength, clear: false) : null;
+        using var tableBuffer = hasTables && leaves.IsEmpty && JpegXlMaTreeTable.IsCandidate(nodes, anyProperty: true, MaxGeneralTablePropertyCount) ? Av1PooledArray<ulong>.Rent(scope, JpegXlMaTreeTable.BufferLength, clear: false) : null;
         Span<JpegXlMaTreeTable.Slot> slots = stackalloc JpegXlMaTreeTable.Slot[JpegXlMaTreeTable.SlotBufferLength];
         scoped JpegXlMaTreeTable table = default;
         var hasTable = tableBuffer is not null && JpegXlMaTreeTable.TryCreate(nodes, decoder: null, tableBuffer.Span, slots, anyProperty: true, out table);
 
+        // Successive decisions on one property are searched, and the decisions above a sample are counted, when there may be
+        // more of them than in the trees of encoders
+        var countsDecisions = leaves.IsEmpty && !hasTable && profile.Height > FreeDecisions;
+        scoped JpegXlMaTreeSearch search = default;
+        using var searchBuffer = countsDecisions && isSpecialized && profile.LongestRun >= JpegXlMaTreeSearch.MinRun ? JpegXlMaTreeSearch.Create(nodes, profile.Height, pending, scope, out search) : null;
+        long decisionCount = 0;
+
         // When the leaves mix the predictors none, left, top, select, gradient and the weighted average of the neighbors (13),
         // which successive samples do not predict, all of them are computed and the prediction is read by the predictor
-        var usedPredictors = 0;
-        foreach (ref readonly var node in nodes)
-        {
-            if (node.IsLeaf)
-            {
-                usedPredictors |= 1 << node.RightOrPredictor;
-            }
-        }
-
+        var usedPredictors = profile.UsedPredictors;
         var selectsPrediction = (usedPredictors & ~SelectablePredictors) == 0 && System.Numerics.BitOperations.PopCount((uint)usedPredictors) > 1;
         Span<long> predictions = stackalloc long[JpegXlMaTree.PredictorCount];
         predictions.Clear();
@@ -400,6 +413,10 @@ internal static class JpegXlModularDecoder
                     {
                         leafIndex = (int)(table.GetCell(properties) & 0xFFFFFF);
                     }
+                    else if (countsDecisions)
+                    {
+                        leafIndex = search.IsEmpty ? Walk(nodes, properties, ref decisionCount) : search.GetLeaf(properties, ref decisionCount);
+                    }
                     else
                     {
                         while (!nodes[leafIndex].IsLeaf)
@@ -439,7 +456,30 @@ internal static class JpegXlModularDecoder
                 row[x] = sample;
                 weighted?.Update(sample, x, y);
             }
+
+            if (decisionCount > (long)width * FreeDecisions)
+            {
+                budget.Charge((decisionCount - ((long)width * FreeDecisions)) * UnitsPerDecision);
+            }
+
+            decisionCount = 0;
         }
+    }
+
+    /// <summary>Walks a tree to the leaf of a sample, and counts the decisions.</summary>
+    private static int Walk(ReadOnlySpan<JpegXlMaTreeNode> nodes, ReadOnlySpan<int> properties, ref long decisionCount)
+    {
+        var index = 0;
+        var count = 0;
+        while (!nodes[index].IsLeaf)
+        {
+            ref readonly var decision = ref nodes[index];
+            index = properties[decision.Property] > decision.ValueOrOffset ? decision.LeftOrContext : decision.RightOrPredictor;
+            count++;
+        }
+
+        decisionCount += count;
+        return index;
     }
 
     /// <summary>
@@ -1135,21 +1175,33 @@ internal static class JpegXlModularDecoder
         if (property is < 2 or >= FirstReferenceProperty || length > leaves.Length)
             return 0;
 
+        // From the smallest values to the largest: a leaf has the values up to the split value of the closest decision whose
+        // right child it is under. The split values are all different: there are fewer decisions than entries
         low = (int)smallest;
         leaves = leaves[..(int)length];
-        for (var i = 0; i < leaves.Length; i++)
+        Span<int> parents = stackalloc int[MaxLeafTableLength];
+        var depth = 0;
+        var current = 0;
+        var position = 0;
+        while (true)
         {
-            var value = smallest + i;
-            var index = 0;
-            while (!nodes[index].IsLeaf)
+            while (!nodes[current].IsLeaf)
             {
-                ref readonly var decision = ref nodes[index];
-                index = value > decision.ValueOrOffset ? decision.LeftOrContext : decision.RightOrPredictor;
+                parents[depth++] = current;
+                current = nodes[current].RightOrPredictor;
             }
 
-            leaves[i] = index;
+            if (depth == 0)
+                break;
+
+            ref readonly var parent = ref nodes[parents[--depth]];
+            var end = (int)(parent.ValueOrOffset - smallest) + 1;
+            leaves[position..end].Fill(current);
+            position = end;
+            current = parent.LeftOrContext;
         }
 
+        leaves[position..].Fill(current);
         return leaves.Length;
     }
 

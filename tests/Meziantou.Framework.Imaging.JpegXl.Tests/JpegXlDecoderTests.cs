@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
@@ -80,6 +81,175 @@ public sealed class JpegXlDecoderTests
         Assert.True(frame.GetRow(1, 2)[2] > 0);
         Assert.True(frame.GetRow(1, 2)[7] > 0);
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
+    }
+
+    /// <summary>
+    /// A tree shared by many channels that have far fewer samples than it has nodes: preparing the tree of each channel would
+    /// take some 50 times as long as reading the tree. It takes 2 to 3 times as long to decode them all.
+    /// </summary>
+    [Fact]
+    public void ATreeIsNotCopiedForChannelsSmallerThanIt()
+    {
+        const int Channels = 1200;
+        const int Side = 16;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(ATreeIsNotCopiedForChannelsSmallerThanIt));
+        var stream = new JpegXlHandwrittenCodestream();
+        stream.WriteTree(depth: 17);
+        var tree = stream.ToArray();
+        stream.WriteBits(0b0011, 4);
+        stream.WriteSamples(packedValue: 14, Side * Side * Channels);
+        var data = stream.ToArray();
+
+        // The best of a few measures: the first one compiles the code
+        var ratio = double.PositiveInfinity;
+        for (var i = 0; i < 5 && ratio > 15; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var reader = new JpegXlBitReader(data, 0, data.Length);
+            using var globalTree = JpegXlMaTree.Read(reader, scope, maxNodeCount: 1 << 20);
+            var readTime = Stopwatch.GetElapsedTime(start);
+
+            using var image = new JpegXlModularImage(8);
+            for (var channel = 0; channel < Channels; channel++)
+            {
+                image.AddChannel(Side, Side, 0, 0);
+            }
+
+            start = Stopwatch.GetTimestamp();
+            JpegXlModularDecoder.Decode(reader, image, streamIndex: 0, globalTree, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+            ratio = Math.Min(ratio, Stopwatch.GetElapsedTime(start) / readTime);
+            Assert.Equal(7, image.Channels[^1].Samples[^1]);
+        }
+
+        Assert.True(ratio <= 15, $"The channels take {ratio} times as long as the tree of {tree.Length} bytes.");
+    }
+
+    /// <summary>
+    /// A tree larger than its channels is walked as it is, with its decisions on the channel and on the sub-bitstream: the
+    /// samples are those of the tree copied for each channel, which larger channels have.
+    /// </summary>
+    [Fact]
+    public void ATreeGivesTheSameSamplesWhetherItIsCopiedOrNot()
+    {
+        // The leaves of the first channel are under the decision on the channel. Every decision of the other half is on the
+        // property of its level: channel, sub-bitstream, row, column, then the neighbors
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(ATreeGivesTheSameSamplesWhetherItIsCopiedOrNot));
+        var samples = new List<int[]>();
+        foreach (var width in new[] { 5, 700 })
+        {
+            var stream = new JpegXlHandwrittenCodestream();
+            stream.WriteBits(0, 1);
+            stream.WriteBits(1, 1);
+            stream.WriteBits(0, 2);
+            stream.WriteTree(depth: 9, firstProperty: 0);
+            for (var i = 0; i < 2 * width; i++)
+            {
+                stream.WriteValue((uint)(i % width * 7 % 100));
+            }
+
+            using var image = new JpegXlModularImage(8);
+            image.AddChannel(width, 1, 0, 0);
+            image.AddChannel(width, 1, 0, 0);
+            var data = stream.ToArray();
+            JpegXlModularDecoder.Decode(new JpegXlBitReader(data, 0, data.Length), image, streamIndex: 1, globalTree: null, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+            samples.Add([.. image.Channels[1].Samples[..5]]);
+        }
+
+        Assert.Equal(samples[1], samples[0]);
+        Assert.Equal([0, -4, 7, -11, 14], samples[0]);
+    }
+
+    /// <summary>Successive decisions on a property are searched: the search gives the leaf of the walk, on trees of every shape.</summary>
+    [Fact]
+    public void TheSearchOfATreeGivesTheLeafOfTheWalk()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheSearchOfATreeGivesTheLeafOfTheWalk));
+        var random = new Random(42);
+        var longestRun = 0;
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            // Each leaf that is split restricts the range of values of a property, so that no decision is redundant. The
+            // chains split the leaf that was just added
+            var propertyCount = random.Next(1, 5);
+            var isChain = random.Next(2) == 0;
+            var nodes = new List<JpegXlMaTreeNode> { new() { Property = -1 } };
+            var ranges = new List<(int Low, int High)[]> { Enumerable.Repeat((-100, 100), propertyCount).ToArray() };
+            for (var split = random.Next(1, 90); split > 0; split--)
+            {
+                var index = isChain ? nodes.Count - 1 - random.Next(Math.Min(2, nodes.Count)) : random.Next(nodes.Count);
+                var property = random.Next(4) == 0 ? random.Next(propertyCount) : 0;
+                var (low, high) = ranges[index][property];
+                if (!nodes[index].IsLeaf || low == high)
+                    continue;
+
+                var value = isChain ? (random.Next(2) == 0 ? low : high - 1) : random.Next(low, high);
+                nodes[index] = new JpegXlMaTreeNode { Property = property, ValueOrOffset = value, LeftOrContext = nodes.Count, RightOrPredictor = nodes.Count + 1 };
+                foreach (var range in new[] { (value + 1, high), (low, value) })
+                {
+                    nodes.Add(new JpegXlMaTreeNode { Property = -1 });
+                    var child = ranges[index].ToArray();
+                    child[property] = range;
+                    ranges.Add(child);
+                }
+            }
+
+            if (nodes[0].IsLeaf)
+                continue;
+
+            var tree = nodes.ToArray();
+            var work = new int[tree.Length];
+            var profile = JpegXlMaTreeProfile.Create(tree, work);
+            longestRun = Math.Max(longestRun, profile.LongestRun);
+            using var buffer = JpegXlMaTreeSearch.Create(tree, profile.Height, work, scope, out var search);
+            var properties = new int[propertyCount];
+            for (var sample = 0; sample < 200; sample++)
+            {
+                for (var i = 0; i < properties.Length; i++)
+                {
+                    properties[i] = random.Next(-105, 106);
+                }
+
+                var leaf = 0;
+                while (!tree[leaf].IsLeaf)
+                {
+                    leaf = properties[tree[leaf].Property] > tree[leaf].ValueOrOffset ? tree[leaf].LeftOrContext : tree[leaf].RightOrPredictor;
+                }
+
+                long decisionCount = 0;
+                Assert.Equal(leaf, search.GetLeaf(properties, ref decisionCount));
+                Assert.True(decisionCount > 0);
+            }
+        }
+
+        Assert.True(longestRun > JpegXlMaTreeSearch.MinRun);
+    }
+
+    /// <summary>
+    /// A tree that compares a property with two thousand values one after the other takes a few comparisons per sample; when
+    /// the property changes at each decision there is nothing to search, and the walk is charged to the budget of the input.
+    /// </summary>
+    [Fact]
+    public void TheDecisionsOfATallTreeAreSearchedOrCharged()
+    {
+        var context = DecodeInContext(CreateFile(6));
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+
+        Assert.Throws<ImageResourceLimitException>(() => DecodeInContext(CreateFile(6, 7)));
+
+        static byte[] CreateFile(params ReadOnlySpan<uint> properties)
+        {
+            const int Side = 512;
+            var file = JpegXlHandwrittenCodestream.CreateImage(Side, Side);
+            var section = new JpegXlHandwrittenCodestream();
+            section.BeginModularSection();
+            section.WriteBits(0, 2);
+            section.WriteChain(length: 2000, properties);
+
+            // Every sample is below all the values: it reaches the end of the chain
+            section.WriteSamples(packedValue: 99_999, 3 * Side * Side);
+            file.WriteFrame(section, isLast: true);
+            return file.ToArray();
+        }
     }
 
     [Fact]

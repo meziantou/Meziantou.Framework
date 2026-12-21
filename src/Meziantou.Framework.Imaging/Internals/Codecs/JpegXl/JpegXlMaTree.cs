@@ -25,11 +25,12 @@ internal sealed class JpegXlMaTree : IDisposable
 
     private readonly Av1PooledArray<JpegXlMaTreeNode> _nodes;
 
-    private JpegXlMaTree(Av1PooledArray<JpegXlMaTreeNode> nodes, int nodeCount, int leafCount)
+    private JpegXlMaTree(Av1PooledArray<JpegXlMaTreeNode> nodes, int nodeCount, int leafCount, JpegXlMaTreeProfile profile)
     {
         _nodes = nodes;
         NodeCount = nodeCount;
         LeafCount = leafCount;
+        Profile = profile;
     }
 
     /// <summary>Gets the number of nodes.</summary>
@@ -37,6 +38,9 @@ internal sealed class JpegXlMaTree : IDisposable
 
     /// <summary>Gets the number of leaves: the number of contexts of the stream of the samples.</summary>
     public int LeafCount { get; }
+
+    /// <summary>Gets what the decisions and the leaves of the whole tree need.</summary>
+    public JpegXlMaTreeProfile Profile { get; }
 
     /// <summary>Gets the nodes; the root is the first one.</summary>
     public ReadOnlySpan<JpegXlMaTreeNode> Nodes => _nodes.Span[..NodeCount];
@@ -153,8 +157,10 @@ internal sealed class JpegXlMaTree : IDisposable
 
             decoder.EnsureFinalState();
             Validate(nodes.Span[..count]);
+            using var work = Av1PooledArray<int>.Rent(scope, count, clear: false);
+            var profile = JpegXlMaTreeProfile.Create(nodes.Span[..count], work.Span);
             owned = null;
-            return new JpegXlMaTree(nodes, count, leafCount);
+            return new JpegXlMaTree(nodes, count, leafCount, profile);
         }
         finally
         {

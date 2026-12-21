@@ -22,6 +22,9 @@ internal sealed partial class IlCompiler
     /// <summary>The methods of the typed entries that have other parameters or results than numbers, by signature (see <see cref="GetTypedInvoke"/>).</summary>
     private static readonly ConcurrentDictionary<string, MethodInfo> TypedInvokesBySignature = new(StringComparer.Ordinal);
 
+    /// <summary>The methods of the entries of the functions that have other parameters or results than numbers, by signature (see <see cref="CreateEntry"/>).</summary>
+    private static readonly ConcurrentDictionary<string, DynamicMethod> EntriesBySignature = new(StringComparer.Ordinal);
+
     /// <summary>Returns the <c>Invoke</c> method of the delegate of the typed entry of the functions of a type, or null when the functions have too many parameters.</summary>
     private static MethodInfo? GetTypedInvoke(ReadOnlySpan<ValType> parameters, ReadOnlySpan<ValType> results)
     {
@@ -192,10 +195,31 @@ internal sealed partial class IlCompiler
         }
     }
 
-    /// <summary>Creates the method that calls the typed method with the parameters of the stack, and writes its results to the stack.</summary>
-    private JitFunction CreateEntry(JitClosure closure)
+    /// <summary>
+    /// Returns the entry of the typed method: it calls the method with the parameters of the stack, and writes the first
+    /// result to the stack (the method writes the other ones). The functions of the same signature share its code, because
+    /// the JIT of .NET would need as much time to compile an entry as to compile a small function.
+    /// </summary>
+    private JitFunction CreateEntry(Delegate typed)
     {
-        var entry = new DynamicMethod("wasm$" + _code.Name + "$entry", typeof(void), [typeof(JitClosure), typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)], typeof(IlCompiler).Module, skipVisibility: true);
+        var parameters = _code.Locals.AsSpan(0, _code.ParameterCount);
+        Span<char> signature = stackalloc char[parameters.Length + 1];
+        signature[0] = _code.Results.Length == 0 ? '-' : GetSignatureCharacter(_code.Results[0]);
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            signature[i + 1] = GetSignatureCharacter(parameters[i]);
+        }
+
+        if (!signature.ContainsAny('r', 'v') && JitEntry.Create(typed, _code.Results.Length > 0) is { } entry)
+            return entry;
+
+        return EntriesBySignature.GetOrAdd(signature.ToString(), static (signature, invoke) => CreateEntryMethod(signature, invoke), _typedInvoke!).CreateDelegate<JitFunction>(typed);
+    }
+
+    /// <summary>Creates the method of the entries of a signature: the result (<c>-</c> when there is none), then the parameters. Its first argument is the delegate of the typed method.</summary>
+    private static DynamicMethod CreateEntryMethod(string signature, MethodInfo invoke)
+    {
+        var entry = new DynamicMethod("wasm$entry$" + signature, typeof(void), [invoke.DeclaringType!, typeof(Machine), typeof(ManagedInstance), typeof(int), typeof(int)], typeof(IlCompiler).Module, skipVisibility: true);
         var il = entry.GetILGenerator();
         var slots = il.DeclareLocal(typeof(Slot[]));
         il.Emit(OpCodes.Ldarg_1);
@@ -204,63 +228,61 @@ internal sealed partial class IlCompiler
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Ldarg_1);
         il.Emit(OpCodes.Ldarg_2);
-        for (var i = 0; i < _code.ParameterCount; i++)
+        for (var i = 1; i < signature.Length; i++)
         {
-            var type = _code.Locals[i];
-            EmitLoadPart(i, type.IsRef ? SlotR : SlotA);
-            if (type.Code == ValueCode.V128)
+            EmitLoadPart(i - 1, signature[i] == 'r' ? SlotR : SlotA);
+            if (signature[i] == 'v')
             {
-                EmitLoadPart(i, SlotB);
+                EmitLoadPart(i - 1, SlotB);
             }
         }
 
         il.Emit(OpCodes.Ldarg_3);
         il.Emit(OpCodes.Ldarg_S, (byte)4);
-        il.Emit(OpCodes.Call, _method);
-        if (_code.Results.Length == 0)
+        il.Emit(OpCodes.Callvirt, invoke);
+        if (signature[0] == '-')
         {
             il.Emit(OpCodes.Pop);
+            il.Emit(OpCodes.Ret);
+            return entry;
+        }
+
+        // The stack can be larger than when the method started
+        var result = il.DeclareLocal(invoke.ReturnType);
+        il.Emit(OpCodes.Stloc, result);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Ldarg_3);
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Add);
+        il.Emit(OpCodes.Call, MachineJitStack);
+        il.Emit(OpCodes.Ldarg_3);
+        il.Emit(OpCodes.Ldelema, typeof(Slot));
+        if (signature[0] != 'r' && signature.Length > 1 && signature[1] == 'r')
+        {
+            // The slot has the reference of the first parameter
+            il.Emit(OpCodes.Dup);
+            il.Emit(OpCodes.Ldnull);
+            il.Emit(OpCodes.Stfld, SlotR);
+        }
+
+        if (signature[0] == 'v')
+        {
+            il.Emit(OpCodes.Dup);
+            il.Emit(OpCodes.Ldloc, result);
+            il.Emit(OpCodes.Call, VectorHighBits);
+            il.Emit(OpCodes.Stfld, SlotB);
+            il.Emit(OpCodes.Ldloc, result);
+            il.Emit(OpCodes.Call, VectorLowBits);
+            il.Emit(OpCodes.Stfld, SlotA);
         }
         else
         {
-            // The stack can be larger than when the method started. The method wrote the other results
-            var type = _code.Results[0];
-            var result = il.DeclareLocal(_method.ReturnType);
-            il.Emit(OpCodes.Stloc, result);
-            il.Emit(OpCodes.Ldarg_1);
-            il.Emit(OpCodes.Ldarg_3);
-            il.Emit(OpCodes.Ldc_I4_1);
-            il.Emit(OpCodes.Add);
-            il.Emit(OpCodes.Call, MachineJitStack);
-            il.Emit(OpCodes.Ldarg_3);
-            il.Emit(OpCodes.Ldelema, typeof(Slot));
-            if (type.Code == ValueCode.V128)
-            {
-                il.Emit(OpCodes.Dup);
-                il.Emit(OpCodes.Ldloc, result);
-                il.Emit(OpCodes.Call, VectorHighBits);
-                il.Emit(OpCodes.Stfld, SlotB);
-                il.Emit(OpCodes.Ldloc, result);
-                il.Emit(OpCodes.Call, VectorLowBits);
-                il.Emit(OpCodes.Stfld, SlotA);
-            }
-            else
-            {
-                if (!type.IsRef && _code.ParameterCount > 0 && _code.Locals[0].IsRef)
-                {
-                    // The slot has the reference of the first parameter
-                    il.Emit(OpCodes.Dup);
-                    il.Emit(OpCodes.Ldnull);
-                    il.Emit(OpCodes.Stfld, SlotR);
-                }
-
-                il.Emit(OpCodes.Ldloc, result);
-                il.Emit(OpCodes.Stfld, type.IsRef ? SlotR : SlotA);
-            }
+            il.Emit(OpCodes.Ldloc, result);
+            il.Emit(OpCodes.Stfld, signature[0] == 'r' ? SlotR : SlotA);
         }
 
         il.Emit(OpCodes.Ret);
-        return (JitFunction)entry.CreateDelegate(typeof(JitFunction), closure);
+        return entry;
 
         void EmitLoadPart(int index, FieldInfo part)
         {

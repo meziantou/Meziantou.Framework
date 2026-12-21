@@ -318,7 +318,7 @@ internal sealed partial class IlCompiler
         // The machine calls the entry, which reads the parameters from the stack and writes the result to it. The typed
         // method is published once the code ran (see Machine.CallCompiled): the JIT of .NET compiled it without errors
         _code.PendingTyped = _method.CreateDelegate(_typedInvoke!.DeclaringType!, closure);
-        return CreateEntry(closure);
+        return CreateEntry(_code.PendingTyped);
     }
 
     /// <summary>Returns from the method, at its end: a typed method that has handlers returns the value that the try block left.</summary>

@@ -12,8 +12,6 @@ namespace Meziantou.Framework.MsQuic;
 public sealed class MsQuicListener : IAsyncDisposable
 {
     private readonly MsQuicApi _api;
-    private GCHandle _context;
-    private int _contextFreed;
     private readonly MsQuicSafeHandle _handle;
     private readonly MsQuicListenerOptions _options;
     private readonly Channel<MsQuicConnection> _acceptedConnections = Channel.CreateUnbounded<MsQuicConnection>();
@@ -36,7 +34,6 @@ public sealed class MsQuicListener : IAsyncDisposable
         _api = api;
         _options = options;
         var context = GCHandle.Alloc(this);
-        _context = context;
         nint handle;
         unsafe
         {
@@ -47,7 +44,7 @@ public sealed class MsQuicListener : IAsyncDisposable
                 MsQuicApi.ThrowIfFailure(status, "ListenerOpen");
             }
 
-            _handle = new MsQuicSafeHandle(handle, api.Table->ListenerClose);
+            _handle = new MsQuicSafeHandle(handle, api.Table->ListenerClose, context);
         }
 
         try
@@ -70,7 +67,6 @@ public sealed class MsQuicListener : IAsyncDisposable
         catch
         {
             _handle.Dispose();
-            FreeContext();
             throw;
         }
     }
@@ -126,7 +122,6 @@ public sealed class MsQuicListener : IAsyncDisposable
 
         await _stopComplete.Task.ConfigureAwait(false);
         _handle.Dispose();
-        FreeContext();
 
         _acceptedConnections.Writer.TryComplete();
         while (_acceptedConnections.Reader.TryRead(out var connection))
@@ -146,18 +141,6 @@ public sealed class MsQuicListener : IAsyncDisposable
         }
 
         _disposeCancellation.Dispose();
-    }
-
-    // MsQuic calls no callback after the last event of the handle, nor after its close function returns
-    private void FreeContext()
-    {
-        if (Interlocked.Exchange(ref _contextFreed, 1) == 0)
-        {
-            unsafe
-            {
-                _context.Free();
-            }
-        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

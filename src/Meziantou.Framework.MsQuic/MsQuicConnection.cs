@@ -25,8 +25,6 @@ public sealed class MsQuicConnection : IAsyncDisposable
     private const int InitialMaxDatagramSendSize = 1200 - (5 + 8) - 3 - 16;
 
     private readonly MsQuicApi _api;
-    private GCHandle _context;
-    private int _contextFreed;
     private readonly MsQuicSafeHandle _handle;
     private readonly bool _isServer;
     private readonly TaskCompletionSource _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -56,7 +54,6 @@ public sealed class MsQuicConnection : IAsyncDisposable
         _api = api;
         _isServer = isServer;
         var context = GCHandle.Alloc(this);
-        _context = context;
         unsafe
         {
             nint handle;
@@ -67,7 +64,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
                 MsQuicApi.ThrowIfFailure(status, "ConnectionOpen");
             }
 
-            _handle = new MsQuicSafeHandle(handle, api.Table->ConnectionClose);
+            _handle = new MsQuicSafeHandle(handle, api.Table->ConnectionClose, context);
         }
     }
 
@@ -80,8 +77,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
             _isServer = true;
             _started = true;
             var context = GCHandle.Alloc(this);
-            _context = context;
-            _handle = new MsQuicSafeHandle(handle, api.Table->ConnectionClose);
+            _handle = new MsQuicSafeHandle(handle, api.Table->ConnectionClose, context);
             api.Table->SetCallbackHandler(handle, (delegate* unmanaged[Cdecl]<nint, void*, QuicConnectionEvent*, int>)&NativeCallback, (void*)GCHandle.ToIntPtr(context));
             LocalEndPoint = MsQuicAddress.Read(new ReadOnlySpan<byte>(info->LocalAddress, MsQuicAddress.Size));
             RemoteEndPoint = MsQuicAddress.Read(new ReadOnlySpan<byte>(info->RemoteAddress, MsQuicAddress.Size));
@@ -340,12 +336,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
             throw new MsQuicException(MsQuicError.DatagramTooLarge, applicationErrorCode: null, transportErrorCode: null, $"The datagram is {datagram.Length} bytes, more than the maximum of {_maxDatagramSendSize} bytes.");
 
         var operation = new DatagramSendOperation(datagram.Span);
-        int status;
-        unsafe
-        {
-            status = _api.Table->DatagramSend(_handle.DangerousGetHandle(), operation.Buffer, 1, 0, (void*)GCHandle.ToIntPtr(operation.Handle));
-        }
-
+        var status = Send(operation);
         if (MsQuicStatus.IsFailure(status))
         {
             operation.Free();
@@ -357,6 +348,21 @@ public sealed class MsQuicConnection : IAsyncDisposable
         }
 
         return operation.Task.WaitAsync(cancellationToken);
+    }
+
+    private int Send(DatagramSendOperation operation)
+    {
+        using var handle = _handle.Acquire();
+        if (!handle.IsOpen)
+        {
+            operation.Free();
+            throw new ObjectDisposedException(GetType().FullName);
+        }
+
+        unsafe
+        {
+            return _api.Table->DatagramSend(handle.Value, operation.Buffer, 1, 0, (void*)GCHandle.ToIntPtr(operation.Handle));
+        }
     }
 
     /// <summary>Waits for the next datagram the peer sends.</summary>
@@ -378,11 +384,13 @@ public sealed class MsQuicConnection : IAsyncDisposable
     public MsQuicConnectionStatistics GetStatistics()
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        using var handle = _handle.Acquire();
+        ObjectDisposedException.ThrowIf(!handle.IsOpen, this);
         var statistics = default(QuicStatisticsV2);
         unsafe
         {
             var length = (uint)sizeof(QuicStatisticsV2);
-            MsQuicApi.ThrowIfFailure(_api.Table->GetParam(_handle.DangerousGetHandle(), QuicParameters.ConnectionStatisticsV2, &length, &statistics), "GetParam(CONN_STATISTICS_V2)");
+            MsQuicApi.ThrowIfFailure(_api.Table->GetParam(handle.Value, QuicParameters.ConnectionStatisticsV2, &length, &statistics), "GetParam(CONN_STATISTICS_V2)");
         }
 
         return new MsQuicConnectionStatistics
@@ -423,9 +431,13 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _closeRequested, 1) == 0 && _started)
         {
+            using var handle = _handle.Acquire();
+            if (!handle.IsOpen)
+                return;
+
             unsafe
             {
-                _api.Table->ConnectionShutdown(_handle.DangerousGetHandle(), QuicFlags.ConnectionShutdownNone, (ulong)errorCode);
+                _api.Table->ConnectionShutdown(handle.Value, QuicFlags.ConnectionShutdownNone, (ulong)errorCode);
             }
         }
     }
@@ -450,7 +462,6 @@ public sealed class MsQuicConnection : IAsyncDisposable
         }
 
         _handle.Dispose();
-        FreeContext();
         _configuration?.Dispose();
         _remoteCertificate?.Dispose();
         _closed.TrySetResult(_closeException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The connection was disposed."));
@@ -470,18 +481,6 @@ public sealed class MsQuicConnection : IAsyncDisposable
     }
 
     private MsQuicException GetClosedException() => _closeException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The connection is closed.");
-
-    // MsQuic calls no callback after the last event of the handle, nor after its close function returns
-    private void FreeContext()
-    {
-        if (Interlocked.Exchange(ref _contextFreed, 1) == 0)
-        {
-            unsafe
-            {
-                _context.Free();
-            }
-        }
-    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int NativeCallback(nint handle, void* context, QuicConnectionEvent* connectionEvent)
@@ -558,7 +557,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
                         // of the token on the thread pool, not on the thread of MsQuic.
                         _ = _closedCancellation.CancelAsync();
                         _shutdownComplete.TrySetResult();
-                    FreeContext();
+                        _handle.FreeContext();
                         break;
                     }
 

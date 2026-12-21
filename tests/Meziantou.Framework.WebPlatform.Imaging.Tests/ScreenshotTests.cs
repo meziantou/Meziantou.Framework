@@ -53,6 +53,28 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void NestedClipsContinueOnANewStack()
+    {
+        const int Depth = 1500;
+        var context = _pages.Load(string.Concat(Enumerable.Repeat("<div style='overflow: hidden; width: 40px; height: 30px'>", Depth)) + "<div style='width: 80px; height: 80px; background: blue'></div>" + string.Concat(Enumerable.Repeat("</div>", Depth)));
+
+        // The size of the stack of a thread of the thread pool on macOS
+        Image<Rgba32>? screenshot = null;
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => screenshot = context.TakeScreenshot()), maxStackSize: 1536 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        using (screenshot)
+        {
+            Assert.Equal(Colors.Blue, screenshot!.GetPixel(39, 29));
+            Assert.Equal(Colors.White, screenshot.GetPixel(41, 10));
+            Assert.Equal(Colors.White, screenshot.GetPixel(10, 31));
+        }
+    }
+
+    [Fact]
     public void Boxes()
     {
         var context = _pages.Load("""

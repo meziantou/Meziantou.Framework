@@ -2766,7 +2766,7 @@ public readonly ref struct DrawingCanvas
         }
     }
 
-    private DrawingSession GetSession()
+    internal DrawingSession GetSession()
     {
         var session = _session;
         if (session is null || !session.IsActive)

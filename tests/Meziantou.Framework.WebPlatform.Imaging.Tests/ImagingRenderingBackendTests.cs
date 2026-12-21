@@ -115,6 +115,54 @@ public sealed class ImagingRenderingBackendTests
         Assert.Equal([255, 0, 0, 128], ReadPixel(surface, 7, 15), PixelComparer);
     }
 
+    [Theory]
+    [InlineData("save and clip", 5000)]
+    [InlineData("clip", 5000)]
+    [InlineData("path clip", 1000)]
+    [InlineData("transform", 5000)]
+    [InlineData("nested saves", 20_000)]
+    public void Draw_NestedScopesContinueOnANewStack(string kind, int depth)
+    {
+        // The scopes of the canvas are nested callbacks: a thread of the thread pool has a stack of 1 to 1.5 MB
+        var items = new List<DisplayItem>();
+        for (var i = 0; i < depth; i++)
+        {
+            if (kind is not "clip")
+            {
+                items.Add(SaveItem.Instance);
+            }
+
+            switch (kind)
+            {
+                case "save and clip" or "clip":
+                    items.Add(new ClipRectItem(new PhysicalRect(0, 0, 10, 20)));
+                    break;
+                case "path clip":
+                    items.Add(new ClipPathItem(DisplayPath.FromRoundedRect(new RoundedRect(new PhysicalRect(-100, -100, 110, 130), new BorderRadii((9, 9), (9, 9), (9, 9), (9, 9)))), AntiAlias: true));
+                    break;
+                case "transform":
+                    items.Add(new TransformItem(new DisplayMatrix(1, 0, 0, 1, i % 2 == 0 ? 1 : -1, 0)));
+                    break;
+            }
+        }
+
+        items.Add(new DrawRectItem(new PhysicalRect(0, 0, 20, 20), new DisplayPaint(Blue)));
+        items.AddRange(Enumerable.Repeat(RestoreItem.Instance, kind is "clip" ? 0 : depth));
+        items.Add(new DrawRectItem(new PhysicalRect(15, 15, 5, 5), new DisplayPaint(Red)));
+        using var surface = CreateSurface();
+        Exception? exception = null;
+        var thread = new Thread(() => exception = Record.Exception(() => surface.Draw(List([.. items]))), maxStackSize: 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(exception);
+        Assert.Equal([0, 0, 255, 255], ReadPixel(surface, 5, 10));
+        if (kind is not "clip")
+        {
+            Assert.Equal([255, 0, 0, 255], ReadPixel(surface, 17, 17));
+        }
+    }
+
     [Fact]
     public void Draw_LayerInClip_DrawingNothingInTheClip()
     {

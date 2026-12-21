@@ -1814,6 +1814,178 @@ public sealed class WasmRuntimeTests
         Assert.Throws<WasmTypeMismatchException>(() => function.Invoke([WasmValue.FromI32(1)], new WasmValue[1]));
     }
 
+    /// <summary>
+    /// The exceptions between the functions of a module that throws them, the functions of a module that only calls it, and the
+    /// host, with every way to call a function: the compiled functions of the first module return their exceptions, the ones of
+    /// the second module receive exceptions of .NET.
+    /// </summary>
+    [Fact]
+    public void Exceptions_BetweenModules()
+    {
+        // Name, parameters, results, arguments of a call from the parameter $n: a function throws $n when it is negative
+        (string Name, string Parameters, string Results, string Arguments)[] functions =
+        [
+            ("one", "i32", "i32", "(local.get $n)"),
+            ("none", "i32", "", "(local.get $n)"),
+            ("many", "i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32", "i32", "(local.get $n)" + string.Concat(Enumerable.Repeat(" (i32.const 1)", 13))),
+            ("multi", "i32", "i32 i64 i32", "(local.get $n)"),
+            ("reference", "i32", "externref", "(local.get $n)"),
+            ("vector", "i32", "v128", "(local.get $n)"),
+            ("loop", "i32", "i32", "(local.get $n)"),
+            ("tail", "i32", "i32", "(local.get $n)"),
+            ("host", "i32", "i32", "(local.get $n)"),
+            ("nested", "i32", "i32", "(local.get $n)"),
+            ("again", "i32", "i32", "(local.get $n)"),
+        ];
+
+        var expected = Run(threshold: -1);
+        Assert.Contains("one-import-direct(-5): throws -5", expected);
+        Assert.Contains("one-table-catch(-5): caught -5", expected);
+        Assert.Contains("host-ref-outer(-5): caught -5", expected);
+        Assert.Contains("again-import-direct(-5): throws -4", expected);
+        foreach (var threshold in new[] { 0, 1, 2, 5 })
+        {
+            Assert.Equal(expected, Run(threshold));
+        }
+
+        List<string> Run(int threshold)
+        {
+            using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+            using var store = runtime.CreateStore();
+            var throwing = """
+                (module
+                  (import "host" "throw" (func $host_throw (param i32) (result i32)))
+                  (tag $e (export "e") (param i32))
+                  (type $t (func (param i32) (result i32)))
+                  (table 1 funcref)
+                  (elem (i32.const 0) $one)
+                  (func $check (param $n i32) (if (i32.lt_s (local.get $n) (i32.const 0)) (then (throw $e (local.get $n)))))
+                  (func $one (export "one") (param $n i32) (result i32) (call $check (local.get $n)) (i32.add (local.get $n) (i32.const 1)))
+                  (func (export "none") (param $n i32) (call $check (local.get $n)))
+                  (func (export "many") (param $n i32) (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32) (call $one (local.get $n)))
+                  (func $multi (export "multi") (param $n i32) (result i32 i64 i32) (call $check (local.get $n)) (i32.const 1) (i64.const 2) (local.get $n))
+                  (func (export "reference") (param $n i32) (result externref) (call $check (local.get $n)) (ref.null extern))
+                  (func (export "vector") (param $n i32) (result v128) (call $check (local.get $n)) (i32x4.splat (local.get $n)))
+                  (func (export "loop") (param $n i32) (result i32) (local $i i32)
+                    (loop $l (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 30))))
+                    (loop $l
+                      (if (i32.eq (local.get $i) (i32.const 60)) (then (call $check (local.get $n))))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                      (br_if $l (i32.lt_u (local.get $i) (i32.const 90))))
+                    (local.get $i))
+                  (func (export "tail") (param $n i32) (result i32) (return_call_indirect (type $t) (local.get $n) (i32.const 0)))
+                  (func $from_host (export "host") (param $n i32) (result i32) (i32.add (call $host_throw (local.get $n)) (i32.const 3)))
+                  (func (export "nested") (param $n i32) (result i32) (local $r i32)
+                    (block $caught (result i32)
+                      (try_table (catch $e $caught) (local.set $r (call $one (local.get $n))) (drop (call $from_host (local.get $n))) (call $multi (local.get $n)) (drop) (drop) (drop))
+                      (local.get $r))
+                    (i32.const 1000) (i32.add))
+                  (func (export "again") (param $n i32) (result i32)
+                    (block $caught (result i32 exnref)
+                      (try_table (catch_ref $e $caught) (return (call $one (local.get $n))))
+                      (unreachable))
+                    (drop) (local.set $n)
+                    (block $again (result exnref)
+                      (try_table (catch_all_ref $again) (throw $e (i32.add (local.get $n) (i32.const 1))))
+                      (unreachable))
+                    (throw_ref)))
+                """;
+
+            // The second module has no throw instruction
+            var calls = new StringBuilder();
+            var outer = new StringBuilder();
+            calls.AppendLine("(module (tag $e (import \"lib\" \"e\") (param i32))");
+            outer.AppendLine("(module (tag $e (import \"lib\" \"e\") (param i32))");
+            foreach (var (name, parameters, results, _) in functions)
+            {
+                calls.AppendLine($"(import \"lib\" \"{name}\" (func ${name} (param {parameters}) (result {results}))) (type $t_{name} (func (param {parameters}) (result {results})))");
+                foreach (var kind in new[] { "import", "table", "ref" })
+                {
+                    outer.AppendLine($"(import \"calls\" \"{name}-{kind}-direct\" (func ${name}-{kind} (param i32) (result {results})))");
+                }
+            }
+
+            calls.AppendLine($"(table funcref (elem {string.Join(' ', functions.Select(function => "$" + function.Name))}))");
+            for (var i = 0; i < functions.Length; i++)
+            {
+                var (name, _, results, arguments) = functions[i];
+                var clear = string.Concat(Enumerable.Repeat(" (drop)", results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
+                foreach (var (kind, call) in new[] { ("import", $"(call ${name} {arguments})"), ("table", $"(call_indirect (type $t_{name}) {arguments} (i32.const {i}))"), ("ref", $"(call_ref $t_{name} {arguments} (ref.func ${name}))") })
+                {
+                    calls.AppendLine($"(func (export \"{name}-{kind}-direct\") (param $n i32) (result {results}) {call})");
+                    calls.AppendLine($"(func (export \"{name}-{kind}-catch\") (param $n i32) (result i32) (block $c (result i32) (try_table (catch $e $c) {call} {clear}) (return (i32.const 77))))");
+                    outer.AppendLine($"(func (export \"{name}-{kind}-outer\") (param $n i32) (result i32) (block $c (result i32) (try_table (catch $e $c) (call ${name}-{kind} (local.get $n)) {clear}) (return (i32.const 77))))");
+                }
+            }
+
+            calls.Append(')');
+            outer.Append("(func (export \"throws\") (throw $e (i32.const 1))))");
+
+            WasmTag? tag = null;
+            var hostThrow = store.CreateFunction(new WasmFunctionType([WasmValueType.I32], [WasmValueType.I32]), (arguments, results) =>
+            {
+                if (arguments[0].I32 < 0)
+                    throw new WasmThrowException(store.CreateException(tag!, [arguments[0]]));
+
+                results[0] = arguments[0];
+            });
+            var linker = new Dictionary<(string, string), WasmExtern> { [("host", "throw")] = hostThrow };
+            var lib = Instantiate(throwing);
+            tag = (WasmTag)lib.Exports.Single(export => export.Name == "e").Value;
+            AddExports("lib", lib);
+            var callsInstance = Instantiate(calls.ToString());
+            AddExports("calls", callsInstance);
+            var outerInstance = Instantiate(outer.ToString());
+
+            var log = new List<string>();
+            for (var round = 0; round < 3; round++)
+            {
+                foreach (var instance in new[] { lib, callsInstance, outerInstance })
+                {
+                    foreach (var (name, value) in instance.Exports)
+                    {
+                        if (value is not WasmFunction function || function.Type.Parameters.Length == 0)
+                            continue;
+
+                        foreach (var n in new[] { 7, -5, 0, -6 })
+                        {
+                            var arguments = Enumerable.Repeat(WasmValue.FromI32(1), function.Type.Parameters.Length).ToArray();
+                            arguments[0] = WasmValue.FromI32(n);
+                            string result;
+                            try
+                            {
+                                var values = function.Call(arguments);
+                                result = n < 0 && !name.EndsWith("-direct", StringComparison.Ordinal) && name.Contains('-', StringComparison.Ordinal) ? "caught " + values[0].I32.ToString(CultureInfo.InvariantCulture) : string.Join(',', values.Select(item => item.ToString()));
+                            }
+                            catch (WasmThrowException ex)
+                            {
+                                result = "throws " + ex.Exception.GetArgument(0).I32.ToString(CultureInfo.InvariantCulture);
+                            }
+
+                            log.Add(string.Create(CultureInfo.InvariantCulture, $"{name}({n}): {result}"));
+                        }
+                    }
+                }
+            }
+
+            return log;
+
+            WasmInstance Instantiate(string text)
+            {
+                var module = runtime.Compile(WasmRuntime.WatToWasm(text));
+                return store.Instantiate(module, [.. module.Imports.Select(import => linker[(import.Module, import.Name)])]);
+            }
+
+            void AddExports(string moduleName, WasmInstance instance)
+            {
+                foreach (var (name, value) in instance.Exports)
+                {
+                    linker[(moduleName, name)] = value;
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]

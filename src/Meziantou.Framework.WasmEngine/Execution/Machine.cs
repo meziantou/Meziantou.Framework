@@ -129,6 +129,7 @@ internal sealed unsafe partial class Machine
         try
         {
             Call(function, fp, caller);
+            ThrowPendingException();
             if (kinds.Results is { } resultKinds)
             {
                 var slots = _stack.AsSpan(fp, resultKinds.Length);
@@ -170,6 +171,36 @@ internal sealed unsafe partial class Machine
         {
             CallTailCallees(fp);
         }
+    }
+
+    /// <summary>
+    /// The WebAssembly exception that a function did not catch: the function returns to its caller, which reads this field.
+    /// An exception of .NET costs microseconds, so it is thrown only to the host, and to the code of the modules that throw
+    /// no exceptions, which does not read the field (see <see cref="ModuleInfo.ThrowsExceptions"/>). The host functions throw
+    /// exceptions of .NET.
+    /// </summary>
+    internal ManagedException? _pendingException;
+
+    /// <summary>Returns the exception that the called function did not catch, or null, and resets it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ManagedException? TakePendingException()
+    {
+        var exception = _pendingException;
+        if (exception is not null)
+        {
+            _pendingException = null;
+        }
+
+        return exception;
+    }
+
+    /// <summary>Throws the exception that the called function did not catch as an exception of .NET.</summary>
+    /// <exception cref="WasmThrowException">The function threw an exception.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ThrowPendingException()
+    {
+        if (TakePendingException() is { } exception)
+            throw new WasmThrowException(exception);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -337,9 +368,13 @@ internal sealed unsafe partial class Machine
         }
 
         // The compiled callers that find the function at run time read the entries of the function
-        if (function.Typed is null && function.Code.Typed is { } published)
+        if (function.TypedWithExceptions is null && function.Code.Typed is { } published)
         {
-            Volatile.Write(ref function.Typed, published);
+            Volatile.Write(ref function.TypedWithExceptions, published);
+            if (!function.Instance.Module.Info.ThrowsExceptions)
+            {
+                Volatile.Write(ref function.Typed, published);
+            }
         }
 
         Volatile.Write(ref function.Entry, compiled);
@@ -526,7 +561,7 @@ internal sealed unsafe partial class Machine
         try
         {
             Call(function, fp, caller);
-            return null;
+            return TakePendingException();
         }
         catch (WasmThrowException ex) when (ex.Exception is ManagedException exception)
         {
@@ -553,6 +588,9 @@ internal sealed unsafe partial class Machine
             {
                 _top = fp + function.DefinedType.Parameters.Length;
                 CallUntilTailCall(function, fp, caller);
+                if (_pendingException is not null)
+                    return TakePendingException();
+
                 if (_tailCallee is not { } callee || (callee is CodeFunction code && IsInterpreted(code)))
                     return null;
 

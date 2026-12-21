@@ -92,6 +92,9 @@ internal sealed class ModuleInfo
     /// <summary>The binary of the module.</summary>
     public required byte[] Bytes { get; init; }
 
+    // 1 or -1 once ThrowsExceptions is computed
+    private int _throwsExceptions;
+
     public List<DefinedType> Types { get; } = [];
 
     public List<ImportInfo> Imports { get; } = [];
@@ -115,6 +118,39 @@ internal sealed class ModuleInfo
 
     /// <summary>The type of each tag (a function type without results).</summary>
     public List<DefinedType> Tags { get; } = [];
+
+    /// <summary>
+    /// Whether the functions of the module have <c>throw</c> or <c>throw_ref</c> instructions. The compiled functions of the
+    /// module then return the exceptions that they do not catch in <see cref="Machine._pendingException"/>, and read this
+    /// field after each call; the code of the other modules does not.
+    /// </summary>
+    public bool ThrowsExceptions
+    {
+        get
+        {
+            // Two threads can compute it at the same time: the result is the same
+            if (_throwsExceptions == 0)
+            {
+                _throwsExceptions = Tags.Count > 0 && HasThrow() ? 1 : -1;
+            }
+
+            return _throwsExceptions > 0;
+        }
+    }
+
+    private bool HasThrow()
+    {
+        foreach (var code in Code)
+        {
+            foreach (ref readonly var instruction in code.Code.AsSpan())
+            {
+                if (instruction.Op is Op.Throw or Op.ThrowRef)
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     public int ImportedTagCount { get; set; }
 

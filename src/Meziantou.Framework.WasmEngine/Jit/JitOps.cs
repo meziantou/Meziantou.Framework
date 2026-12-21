@@ -33,23 +33,28 @@ internal static unsafe class JitOps
         return Machine.GetIndirectFunction(table, (long)address, type);
     }
 
-    public static Exception Throw(ManagedInstance instance, int tagIndex, Slot[] stack, int start)
+    public static ManagedException CreateException(ManagedInstance instance, int tagIndex, Slot[] stack, int start)
     {
         var tag = instance.Tags[tagIndex];
         var count = tag.FunctionType.Parameters.Length;
         var payload = count == 0 ? [] : new Slot[count];
         Array.Copy(stack, start, payload, 0, count);
-        return new WasmThrowException(new ManagedException(tag, payload));
+        return new ManagedException(tag, payload);
     }
 
-    public static Exception ThrowReference(object? reference) => new WasmThrowException((ManagedException?)reference ?? throw Traps.NullExceptionReference());
+    /// <summary>The exception of a <c>throw_ref</c>.</summary>
+    public static ManagedException CheckException(object? reference) => (ManagedException?)reference ?? throw Traps.NullExceptionReference();
+
+    /// <summary>The exception of .NET of a function of a module that is not known to throw exceptions (see <see cref="ModuleInfo.ThrowsExceptions"/>).</summary>
+    public static Exception ToThrowException(ManagedException exception) => new WasmThrowException(exception);
+
+    /// <summary>The WebAssembly exception of an exception of .NET, or null.</summary>
+    public static ManagedException? GetException(WasmThrowException exception) => exception.Exception as ManagedException;
 
     /// <summary>The index of the catch clause that handles an exception thrown at <paramref name="pc"/>, in the order of the handlers and of their clauses, or -1.</summary>
-    public static int FindClause(CompiledCode code, ManagedInstance instance, int pc, WasmThrowException exception) => exception.Exception is ManagedException managed ? Machine.FindClause(code, instance, pc, managed, out _) : -1;
+    public static int FindClause(CompiledCode code, ManagedInstance instance, int pc, ManagedException? exception) => exception is null ? -1 : Machine.FindClause(code, instance, pc, exception, out _);
 
-    public static Slot[] Payload(WasmThrowException exception) => ((ManagedException)exception.Exception).Payload;
-
-    public static object ExceptionObject(WasmThrowException exception) => exception.Exception;
+    public static Slot[] Payload(ManagedException exception) => exception.Payload;
 
     // ------------------------------------------------------------------------------------------------------------
     // References and tables

@@ -12,12 +12,12 @@ internal abstract class JitCallee
     public abstract void Publish(Delegate typed);
 
     /// <summary>Returns the callee of a function whose parameters and first result are numbers, or null when it has too many parameters.</summary>
-    public static JitCallee? Get(CompiledCode code, int parameters, bool hasResult)
+    public static JitCallee? Get(CompiledCode code, int parameters, bool hasResult, bool throwsExceptions)
     {
         if (Volatile.Read(ref code.Callee) is { } existing)
             return existing;
 
-        var machine = new MachineCall(code.FunctionIndex, hasResult);
+        var machine = new MachineCall(code.FunctionIndex, hasResult, throwsExceptions);
         JitCallee? callee = parameters switch
         {
             0 => new JitCallee<JitTyped0>(machine.Invoke0),
@@ -48,12 +48,20 @@ internal abstract class JitCallee
     }
 
     /// <summary>Calls the function of an index with the machine: the arguments go to its stack, and the result comes from it.</summary>
-    private sealed class MachineCall(int functionIndex, bool hasResult)
+    private sealed class MachineCall(int functionIndex, bool hasResult, bool throwsExceptions)
     {
         private long Run(Machine machine, ManagedInstance instance, int fp, int parameters, int depth)
         {
             // The depth is the one of the callee
-            machine.JitCall(instance, instance.Functions[functionIndex], fp, fp + parameters, depth - 1);
+            if (throwsExceptions)
+            {
+                machine.JitCallWithExceptions(instance, instance.Functions[functionIndex], fp, fp + parameters, depth - 1);
+            }
+            else
+            {
+                machine.JitCall(instance, instance.Functions[functionIndex], fp, fp + parameters, depth - 1);
+            }
+
             return hasResult ? machine.Stack[fp].A : 0;
         }
 

@@ -341,6 +341,13 @@ internal abstract class ManagedFunction : WasmFunction
     /// <summary>The instance of a compiled function (the argument of <see cref="Typed"/> and of <see cref="Entry"/>), or null.</summary>
     public ManagedInstance? TypedInstance;
 
+    /// <summary>
+    /// The typed entry that the compiled functions of the modules that throw exceptions call (see
+    /// <see cref="ModuleInfo.ThrowsExceptions"/>): <see cref="Typed"/>, or the one of a function that can return with an
+    /// exception (<see cref="Machine._pendingException"/>), which the other modules call with the machine.
+    /// </summary>
+    public Delegate? TypedWithExceptions;
+
     private protected ManagedFunction(ManagedStore store, DefinedType type, object? hostState)
     {
         Store = store;

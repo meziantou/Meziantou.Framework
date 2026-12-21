@@ -1481,7 +1481,10 @@ internal sealed unsafe partial class Machine
 
                 unwindCurrentFrame = false;
                 if (_frameCount == _entryFrames)
-                    throw new WasmThrowException(exception!);
+                {
+                    _pendingException = exception;
+                    return;
+                }
 
                 ref var frame = ref _frames[--_frameCount];
                 function = frame.Function;

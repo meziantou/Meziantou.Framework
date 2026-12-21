@@ -91,7 +91,7 @@ internal sealed partial class IlCompiler
     private bool TryEmitNumberCall(CompiledCode code, DefinedType callee, int bottom)
     {
         var count = callee.Parameters.Length;
-        if (!HasOnlyNumbers(callee.Parameters, callee.Results) || JitCallee.Get(code, count, callee.Results.Length > 0) is not { } target)
+        if (!HasOnlyNumbers(callee.Parameters, callee.Results) || JitCallee.Get(code, count, callee.Results.Length > 0, ThrowsExceptions) is not { } target)
             return false;
 
         var callees = _numberCallees[count] ??= [];
@@ -193,6 +193,7 @@ internal sealed partial class IlCompiler
         if (results.Length == 0)
         {
             _il.Emit(OpCodes.Pop);
+            EmitCheckPendingException();
             return;
         }
 
@@ -215,6 +216,8 @@ internal sealed partial class IlCompiler
             _il.Emit(OpCodes.Stloc, StackB(bottom)!);
         }
 
+        // A function that returns with an exception does not write its other results
+        EmitCheckPendingException();
         if (results.Length == 1)
             return;
 

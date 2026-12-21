@@ -95,6 +95,7 @@ internal sealed partial class IlCompiler
     private static readonly FieldInfo ClosureTypes = typeof(JitClosure).GetField(nameof(JitClosure.Types))!;
     private static readonly FieldInfo CodeTyped = typeof(CompiledCode).GetField(nameof(CompiledCode.Typed))!;
     private static readonly FieldInfo FunctionTyped = typeof(ManagedFunction).GetField(nameof(ManagedFunction.Typed))!;
+    private static readonly FieldInfo FunctionTypedWithExceptions = typeof(ManagedFunction).GetField(nameof(ManagedFunction.TypedWithExceptions))!;
     private static readonly FieldInfo FunctionTypedInstance = typeof(ManagedFunction).GetField(nameof(ManagedFunction.TypedInstance))!;
     private static readonly MethodInfo FunctionDefinedType = typeof(ManagedFunction).GetProperty(nameof(ManagedFunction.DefinedType))!.GetMethod!;
     private static readonly MethodInfo TableSize = typeof(ManagedTable).GetProperty(nameof(ManagedTable.Size))!.GetMethod!;
@@ -109,6 +110,9 @@ internal sealed partial class IlCompiler
     private static readonly MethodInfo MachineJitEnterSmallFrame = GetMethod(typeof(Machine), nameof(Machine.JitEnterSmallFrame));
     private static readonly MethodInfo MachineJitEnterLargeFrame = GetMethod(typeof(Machine), nameof(Machine.JitEnterLargeFrame));
     private static readonly MethodInfo MachineJitCall = GetMethod(typeof(Machine), nameof(Machine.JitCall));
+    private static readonly MethodInfo MachineJitCallWithExceptions = GetMethod(typeof(Machine), nameof(Machine.JitCallWithExceptions));
+    private static readonly MethodInfo MachineTakePendingException = GetMethod(typeof(Machine), nameof(Machine.TakePendingException));
+    private static readonly FieldInfo MachinePendingException = typeof(Machine).GetField(nameof(Machine._pendingException), BindingFlags.NonPublic | BindingFlags.Instance)!;
     private static readonly MethodInfo MachineJitExecute = GetMethod(typeof(Machine), nameof(Machine.JitExecute));
     private static readonly MethodInfo MachineCheckInterruptSlow = GetMethod(typeof(Machine), nameof(Machine.CheckInterruptSlow));
     private static readonly FieldInfo MachineInterruptRequested = typeof(Machine).GetField(nameof(Machine._interruptRequested), BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -277,6 +281,8 @@ internal sealed partial class IlCompiler
             }
 
             var top = _il.DefineLabel();
+            _il.Emit(OpCodes.Br, top);
+            EmitHandlers(top);
             _il.MarkLabel(top);
             EmitReloadMemories();
             _returnLabel = _il.BeginExceptionBlock();
@@ -298,7 +304,7 @@ internal sealed partial class IlCompiler
                 return null;
 
             _il.BeginCatchBlock(typeof(WasmThrowException));
-            EmitCatch(top);
+            EmitCatch();
             _il.EndExceptionBlock();
             EmitReturn();
         }
@@ -1128,6 +1134,7 @@ internal sealed partial class IlCompiler
         }
 
         EmitLoopExits();
+        EmitPendingException();
         if (_outOfBoundsLabel is { } outOfBounds)
         {
             _il.MarkLabel(outOfBounds);
@@ -1279,16 +1286,16 @@ internal sealed partial class IlCompiler
                 EmitInt(ins.I0);
                 _il.Emit(OpCodes.Ldloc, _slots);
                 _il.Emit(OpCodes.Ldloc, _scratch);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.Throw)));
-                _il.Emit(OpCodes.Throw);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CreateException)));
+                EmitThrow();
                 return true;
             }
 
             case Op.ThrowRef:
                 SetPc(pc);
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.ThrowReference)));
-                _il.Emit(OpCodes.Throw);
+                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.CheckException)));
+                EmitThrow();
                 return true;
 
             case Op.Select:
@@ -1667,7 +1674,8 @@ internal sealed partial class IlCompiler
         EmitInt(parameters);
         _il.Emit(OpCodes.Add);
         EmitLoadArgument(DepthArgument);
-        _il.Emit(OpCodes.Call, MachineJitCall);
+        _il.Emit(OpCodes.Call, ThrowsExceptions ? MachineJitCallWithExceptions : MachineJitCall);
+        EmitCheckPendingException();
         Unspill(bottom, results);
         if (import is { } calledImport)
         {
@@ -1826,7 +1834,7 @@ internal sealed partial class IlCompiler
     private void EmitReadImportEntry((LocalBuilder Function, LocalBuilder Typed, LocalBuilder Instance) import)
     {
         _il.Emit(OpCodes.Ldloc, import.Function);
-        _il.Emit(OpCodes.Ldfld, FunctionTyped);
+        _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
         _il.Emit(OpCodes.Isinst, import.Typed.LocalType);
         _il.Emit(OpCodes.Stloc, import.Typed);
         _il.Emit(OpCodes.Ldloc, import.Function);
@@ -1885,7 +1893,7 @@ internal sealed partial class IlCompiler
         EmitLoadType(typeSlot);
         _il.Emit(OpCodes.Bne_Un, general);
         _il.Emit(OpCodes.Ldloc, _codeCallee);
-        _il.Emit(OpCodes.Ldfld, FunctionTyped);
+        _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
         _il.Emit(OpCodes.Isinst, invoke.DeclaringType!);
         _il.Emit(OpCodes.Dup);
         _il.Emit(OpCodes.Brfalse, generalPop);
@@ -1915,7 +1923,7 @@ internal sealed partial class IlCompiler
 
         // A host function has no typed entry
         _il.Emit(OpCodes.Ldloc, _callee);
-        _il.Emit(OpCodes.Ldfld, FunctionTyped);
+        _il.Emit(OpCodes.Ldfld, ThrowsExceptions ? FunctionTypedWithExceptions : FunctionTyped);
         _il.Emit(OpCodes.Isinst, invoke.DeclaringType!);
         _il.Emit(OpCodes.Dup);
         _il.Emit(OpCodes.Brfalse, notTypedPop);
@@ -1956,69 +1964,6 @@ internal sealed partial class IlCompiler
         _il.Emit(OpCodes.Call, MachineJitExecute);
         Unspill(bottom, results);
         return true;
-    }
-
-    /// <summary>The catch block: finds the clause of the exception, gives its values to the label of the clause, and enters the try block again.</summary>
-    private void EmitCatch(Label top)
-    {
-        var exception = _il.DeclareLocal(typeof(WasmThrowException));
-        var index = _il.DeclareLocal(typeof(int));
-        var payload = _il.DeclareLocal(typeof(Slot[]));
-        _il.Emit(OpCodes.Stloc, exception);
-
-        _il.Emit(OpCodes.Ldarg_0);
-        _il.Emit(OpCodes.Ldfld, ClosureCode);
-        _il.Emit(OpCodes.Ldarg_2);
-        _il.Emit(OpCodes.Ldloc, _pc!);
-        _il.Emit(OpCodes.Ldloc, exception);
-        _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.FindClause)));
-        _il.Emit(OpCodes.Stloc, index);
-
-        var unpack = new Label[_clauses.Count];
-        for (var i = 0; i < unpack.Length; i++)
-        {
-            unpack[i] = _il.DefineLabel();
-        }
-
-        _il.Emit(OpCodes.Ldloc, index);
-        _il.Emit(OpCodes.Switch, unpack);
-        _il.Emit(OpCodes.Rethrow);
-        for (var i = 0; i < _clauses.Count; i++)
-        {
-            var clause = _clauses[i].Clause;
-            _il.MarkLabel(unpack[i]);
-            var payloadCount = clause.Kind switch
-            {
-                CatchKind.Catch => clause.Arity,
-                CatchKind.CatchRef => clause.Arity - 1,
-                _ => 0,
-            };
-
-            if (payloadCount > 0)
-            {
-                _il.Emit(OpCodes.Ldloc, exception);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.Payload)));
-                _il.Emit(OpCodes.Stloc, payload);
-                for (var k = 0; k < payloadCount; k++)
-                {
-                    _il.Emit(OpCodes.Ldloc, payload);
-                    EmitInt(k);
-                    _il.Emit(OpCodes.Ldelema, typeof(Slot));
-                    EmitLoadSlot(StackA(clause.Height + k), StackB(clause.Height + k), StackR(clause.Height + k));
-                }
-            }
-
-            if (clause.Kind is CatchKind.CatchRef or CatchKind.CatchAllRef)
-            {
-                _il.Emit(OpCodes.Ldloc, exception);
-                _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.ExceptionObject)));
-                _il.Emit(OpCodes.Stloc, StackR(clause.Height + payloadCount)!);
-            }
-
-            EmitInt(i + 1);
-            _il.Emit(OpCodes.Stloc, _entry!);
-            _il.Emit(OpCodes.Leave, top);
-        }
     }
 }
 

@@ -166,6 +166,7 @@ internal sealed unsafe partial class Machine
         try
         {
             RunOsr(osr, code, function.Instance, fp, depth, entry);
+            exception = TakePendingException();
             return true;
         }
         catch (InvalidProgramException) when (!JitOps.ThrowOnInvalidProgram)
@@ -235,9 +236,18 @@ internal sealed unsafe partial class Machine
 
     /// <summary>
     /// Calls a function whose arguments are at <paramref name="fp"/>, the slots from <paramref name="top"/> being free, from
-    /// a frame of .NET code at <paramref name="depth"/> of a function of <paramref name="caller"/>.
+    /// a frame of .NET code at <paramref name="depth"/> of a function of <paramref name="caller"/>, a module that throws no
+    /// exceptions.
     /// </summary>
+    /// <exception cref="WasmThrowException">The function threw an exception.</exception>
     internal void JitCall(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
+    {
+        JitCallWithExceptions(caller, callee, fp, top, depth);
+        ThrowPendingException();
+    }
+
+    /// <summary>Calls a function as <see cref="JitCall"/>, from the code of a module that throws exceptions: the exception of the function is in <see cref="_pendingException"/>.</summary>
+    internal void JitCallWithExceptions(ManagedInstance caller, ManagedFunction callee, int fp, int top, int depth)
     {
         if (callee.Entry is { } entry)
         {

@@ -9,10 +9,13 @@ The fuzz projects live apart from `tests/` because their campaigns run at a diff
 
 They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects:
 `fuzz/fuzz-projects.json` gives the component label of each project and the night of its campaign, and a manual run fuzzes
-one component or all of them. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
-with the fewest, and an option of the `component` input of the workflow (`Meziantou.Framework.Fuzzing.Tests` checks
-both). A project with more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of
-the project checks it).
+the projects of one component or all of them. The projects of a group of libraries share a component (`pdf` for
+`Meziantou.Framework.Pdf` and `Meziantou.Framework.Pdf.TrustedLists`): the component is the one that
+`eng/component-labels.json` gives to the library.
+Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night with the fewest, and its
+component is an option of the `component` input of the workflow (`Meziantou.Framework.Fuzzing.Tests` checks both).
+A project with more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of the
+project checks it).
 `eng/run-fuzz.ps1` writes a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
 `eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A failed
 target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the campaign

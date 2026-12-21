@@ -21,8 +21,8 @@ param(
     [Parameter(Mandatory)]
     [string]$ResultsDirectory,
 
-    # Labels of the issues, created when missing. An open issue with the same title and all these labels is commented
-    # on instead of opening another one.
+    # Labels of the issues, created when missing. The component:* labels must be in eng/component-labels.json. An open
+    # issue with the same title and all these labels is commented on instead of opening another one.
     [Parameter(Mandatory)]
     [string[]]$Labels,
 
@@ -51,6 +51,14 @@ function Limit-Length([string]$Text) {
 
 # 'a,b' arrives as a single value through pwsh -File
 $Labels = @($Labels | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ })
+
+# A typo in fuzz/fuzz-projects.json must not create a label
+$components = @((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'component-labels.json') -Raw | ConvertFrom-Json).name)
+$unknownLabels = @($Labels | Where-Object { $_ -like 'component:*' -and $_.Substring('component:'.Length) -cnotin $components })
+if ($unknownLabels.Count -gt 0) {
+    throw "Unknown label(s): $($unknownLabels -join ', '). The component:* labels are listed in eng/component-labels.json"
+}
+
 $issues = [System.Collections.Generic.List[object]]::new()
 $failures = [System.Collections.Generic.List[object]]::new()
 $results = @(if (Test-Path -LiteralPath $ResultsDirectory) { Get-ChildItem -Path $ResultsDirectory -Recurse -Filter 'result.json' | Sort-Object FullName })

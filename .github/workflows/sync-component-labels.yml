@@ -1,0 +1,39 @@
+# Creates the component:* labels of eng/component-labels.json that the repository does not have. It never deletes a label:
+# the component:* labels that are not in the list are reported as warnings.
+name: sync-component-labels
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - eng/component-labels.json
+      - eng/sync-component-labels.ps1
+      - .github/workflows/sync-component-labels.yml
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  sync:
+    if: github.repository == 'meziantou/Meziantou.Framework'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the missing labels
+        run: ./eng/sync-component-labels.ps1 -Repository $env:GITHUB_REPOSITORY
+        env:
+          GH_TOKEN: ${{ github.token }}

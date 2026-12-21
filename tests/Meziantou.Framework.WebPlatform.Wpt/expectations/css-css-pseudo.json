@@ -148,11 +148,7 @@
     "total": 1
   },
   "css/css-pseudo/events-on-pseudo-element-shadow-dom.html": {
-    "total": 8,
-    "failures": {
-      "event.pseudoTarget is preserved for slotted light-DOM element and cleared on redispatch": "FAIL",
-      "event.pseudoTarget stays null outside closed shadow DOM when originating element is detached or event is redispatched": "FAIL"
-    }
+    "total": 8
   },
   "css/css-pseudo/events-on-pseudo-element.tentative.html": {
     "harness": "TIMEOUT",

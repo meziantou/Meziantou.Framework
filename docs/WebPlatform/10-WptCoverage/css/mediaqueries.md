@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/mediaqueries, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,694 | 1,700 | 0 | 99.6% |
+| [Stable](#stable-tests) | 1,695 | 1,700 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 37 | 109 | 0 | 34% |
 | [Reftests](#reftests) | 57 | 58 | 0 | 98% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **1,789** | **1,868** | **0** | **96%** |
+| **All** | **1,790** | **1,868** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 10 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 9 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -29,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`aspect-ratio-serialization.html`](https://wpt.fyi/results/css/mediaqueries/aspect-ratio-serialization.html) | Pass | 1 / 1 | CFS |  |  |
 | [`at-custom-media-cssom.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-cssom.html) | Pass | 10 / 10 | none |  |  |
 | [`at-custom-media-parsing.html`](https://wpt.fyi/results/css/mediaqueries/at-custom-media-parsing.html) | Pass | 14 / 14 | none |  |  |
-| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Fail | 17 / 18 | CF | NOT IMPLEMENTED | the `application` value of the `display-mode` media feature |
+| [`display-mode.html`](https://wpt.fyi/results/css/mediaqueries/display-mode.html) | Pass | 18 / 18 | CF |  |  |
 | [`dynamic-range.html`](https://wpt.fyi/results/css/mediaqueries/dynamic-range.html) | Pass | 23 / 23 | C |  |  |
 | [`forced-colors.html`](https://wpt.fyi/results/css/mediaqueries/forced-colors.html) | Pass | 16 / 16 | CFS |  |  |
 | [`inverted-colors.html`](https://wpt.fyi/results/css/mediaqueries/inverted-colors.html) | Pass | 15 / 15 | CS |  |  |

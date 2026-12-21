@@ -390,11 +390,14 @@ internal sealed partial class FunctionCompiler
         }
     }
 
-    /// <summary>Pops a reference: bottom in unreachable code.</summary>
+    /// <summary>Pops a reference: a reference to the bottom heap type in unreachable code.</summary>
     private ValType PopRef()
     {
         var actual = Pop();
-        if (actual.Code != ValueCode.Bottom && !actual.IsRef)
+        if (actual.Code == ValueCode.Bottom)
+            return ValType.BottomRef;
+
+        if (actual.Code != ValueCode.BottomRef && !actual.IsRef)
             throw Error("type mismatch: expected a reference, got " + actual);
 
         return actual;
@@ -1368,7 +1371,7 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 var t1 = Pop();
                 var t2 = Pop();
-                if (t1.IsRef || t2.IsRef)
+                if (t1.IsRef || t2.IsRef || t1.Code == ValueCode.BottomRef || t2.Code == ValueCode.BottomRef)
                     throw Error("type mismatch: select without type requires numeric or vector operands");
 
                 if (t1.Code != ValueCode.Bottom && t2.Code != ValueCode.Bottom && t1.Code != t2.Code)
@@ -1491,7 +1494,7 @@ internal sealed partial class FunctionCompiler
             case 0xD4: // ref.as_non_null
             {
                 var type = PopRef();
-                Push(type.Code == ValueCode.Bottom ? type : type.AsNonNullable());
+                Push(type.AsNonNullable());
                 Emit(Op.RefAsNonNull);
                 break;
             }
@@ -1504,7 +1507,7 @@ internal sealed partial class FunctionCompiler
                 var types = label.LabelTypes;
                 Pop(types);
                 Push(types);
-                Push(type.Code == ValueCode.Bottom ? type : type.AsNonNullable());
+                Push(type.AsNonNullable());
                 var needsCopy = heightBefore - types.Length != label.Height;
                 var instruction = Emit(Op.BrOnNull, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
                 SetBranchTarget(instruction, label);
@@ -1519,7 +1522,7 @@ internal sealed partial class FunctionCompiler
                     throw Error("type mismatch: br_on_non_null requires a label whose last type is a reference");
 
                 var type = PopRef();
-                if (type.Code != ValueCode.Bottom && !TypeRelations.IsSubtype(type.AsNonNullable(), types[^1]))
+                if (!TypeRelations.IsSubtype(type.AsNonNullable(), types[^1]))
                     throw Error("type mismatch: br_on_non_null operand does not match the label");
 
                 var heightBefore = Height + 1;

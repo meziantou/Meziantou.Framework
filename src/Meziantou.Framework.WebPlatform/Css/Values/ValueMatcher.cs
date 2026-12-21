@@ -676,7 +676,9 @@ internal static class ValueMatcher
                     "angle" => token.Type == CssTokenType.Dimension && AngleUnits.Contains(InfraAscii.ToAsciiLowercase(token.Value)),
                     "time" => token.Type == CssTokenType.Dimension && TimeUnits.Contains(InfraAscii.ToAsciiLowercase(token.Value)),
                     "frequency" => token.Type == CssTokenType.Dimension && FrequencyUnits.Contains(InfraAscii.ToAsciiLowercase(token.Value)),
-                    "resolution" => token.Type == CssTokenType.Dimension && ResolutionUnits.Contains(InfraAscii.ToAsciiLowercase(token.Value)),
+
+                    // "The allowed range of <resolution> values always excludes negative values" (https://drafts.csswg.org/css-values-4/#resolution)
+                    "resolution" => token.Type == CssTokenType.Dimension && token.NumericValue >= 0 && ResolutionUnits.Contains(InfraAscii.ToAsciiLowercase(token.Value)),
                     "flex" => token.Type == CssTokenType.Dimension && InfraAscii.EqualsIgnoreAsciiCase(token.Value, "fr"),
                     _ => token.Type == CssTokenType.Dimension,
                 };

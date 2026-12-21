@@ -476,6 +476,15 @@ public static class WasmEngineFuzzTargets
                       (call $fib (i32.sub (local.get 0) (i32.const 2)))))))
               (func (export "fib20") (result i32) (call $fib (i32.const 20))))
             """),
+        ("unreachable-references", """
+            (module
+              (type $s (struct (field i32)))
+              (func (export "bottom") (result (ref extern)) (unreachable) (extern.convert_any))
+              (func (export "non_null") (result anyref) (unreachable) (ref.as_non_null))
+              (func (export "branch") (result i32) (block $b (unreachable) (br_on_null $b) (drop)) (i32.const 1))
+              (func (export "convert") (result i32)
+                (struct.get $s 0 (ref.cast (ref $s) (any.convert_extern (extern.convert_any (struct.new $s (i32.const 42))))))))
+            """),
         ("typed-calls", """
             (module
               (tag $e (param i64))

@@ -572,6 +572,11 @@ internal static class EventDispatcher
         }
 
         @event.DispatchFlag = true;
+        if (@event is UIEvent { PseudoTargetValue: { } pseudoTarget } pseudoTargetEvent)
+        {
+            pseudoTargetEvent.PseudoTargetRoot = pseudoTarget.Element.GetRoot();
+        }
+
         @event.Path = RentEventPath();
 
         // The legacy target override flag is only used for events fired at a Window: the target is its associated Document
@@ -734,6 +739,13 @@ internal static class EventDispatcher
         ReturnEventPath(@event.Path);
         @event.Path = EventPathItem.EmptyPath;
         @event.DispatchFlag = false;
+        if (@event is UIEvent uiEvent)
+        {
+            // The pseudo-element is the one of the interaction: it is not the target of the event when it is dispatched again
+            uiEvent.PseudoTargetValue = null;
+            uiEvent.PseudoTargetRoot = null;
+        }
+
         @event.StopPropagationFlag = false;
         @event.StopImmediatePropagationFlag = false;
         if (clearTargets)

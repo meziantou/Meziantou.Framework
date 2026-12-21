@@ -237,9 +237,9 @@ public sealed class SvgAnimatedNumber
 {
     private readonly SvgNumberPair _pair;
 
-    internal SvgAnimatedNumber(Element element, string name, int component, float defaultValue)
+    internal SvgAnimatedNumber(Element element, string name, int component, float defaultValue, bool allowsPercentage = false)
     {
-        _pair = new SvgNumberPair(element, name, component, defaultValue, integer: false);
+        _pair = new SvgNumberPair(element, name, component, defaultValue, integer: false, allowsPercentage);
     }
 
     /// <summary>Gets or sets the base value, which reflects the content attribute.</summary>
@@ -259,9 +259,10 @@ public sealed class SvgAnimatedNumber
 
 /// <summary>
 /// A number attribute, or a component of a number-optional-number attribute (e.g. stdDeviation="2 3"): component -1 is
-/// a single number, 0 the first number, 1 the second number (which defaults to the first one).
+/// a single number, 0 the first number, 1 the second number (which defaults to the first one). A single number can also be a
+/// percentage (50% is 0.5) when <paramref name="allowsPercentage"/> is set.
 /// </summary>
-internal sealed class SvgNumberPair(Element element, string name, int component, float defaultValue, bool integer)
+internal sealed class SvgNumberPair(Element element, string name, int component, float defaultValue, bool integer, bool allowsPercentage = false)
 {
     private bool TryGetNumbers(out float first, out float second, bool animated = false)
     {
@@ -269,7 +270,7 @@ internal sealed class SvgNumberPair(Element element, string name, int component,
         var value = animated ? element.GetSampledAnimatedAttributeValue(name) : element.GetAttributeValue(name);
         if (component < 0)
         {
-            if (integer ? !TryParseInteger(value, out first) : !SvgParsing.TryParseSingleNumber(value, out first))
+            if (integer ? !TryParseInteger(value, out first) : !SvgParsing.TryParseSingleNumber(value, out first, allowsPercentage))
             {
                 first = defaultValue;
                 return false;

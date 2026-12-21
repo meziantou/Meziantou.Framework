@@ -459,41 +459,30 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
                 continue;
             }
 
-            StringBuilder? data = null;
-            for (var sibling = node._nextSibling; sibling is Text siblingText and not CDataSection; sibling = sibling._nextSibling)
+            // Each non-empty contiguous Text node is appended, then removed; the empty ones are only removed
+            while (node._nextSibling is Text currentNode and not CDataSection)
             {
-                data ??= new StringBuilder();
-                data.Append(siblingText.Data);
-            }
+                var currentLength = currentNode.Length;
+                if (currentLength == 0)
+                {
+                    currentNode.RemoveFromParent();
+                    continue;
+                }
 
-            if (data is null)
-                continue;
+                node.ReplaceData(length, 0, currentNode.Data);
 
-            node.ReplaceData(length, 0, data.ToString());
-
-            var currentNode = node._nextSibling;
-            var document = NodeDocument;
-            while (currentNode is Text currentText and not CDataSection)
-            {
+                var document = NodeDocument;
                 if (document.HasLiveRanges)
                 {
                     var currentIndex = currentNode.GetIndex();
                     foreach (var range in document.GetLiveRangesSnapshot())
                     {
-                        range.OnNormalize(node, currentText, currentNode._parent!, currentIndex, length);
+                        range.OnNormalize(node, currentNode, currentNode._parent!, currentIndex, length);
                     }
                 }
 
-                length += currentText.Length;
-                currentNode = currentNode._nextSibling;
-            }
-
-            var current = node._nextSibling;
-            while (current is Text && current is not CDataSection)
-            {
-                var next = current._nextSibling;
-                current.RemoveFromParent();
-                current = next;
+                length += currentLength;
+                currentNode.RemoveFromParent();
             }
         }
     }

@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,571 | 4,592 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 405 | 414 | 0 | 98% |
-| [Reftests](#reftests) | 379 | 394 | 0 | 96% |
+| [Reftests](#reftests) | 381 | 394 | 0 | 97% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **5,362** | **5,407** | **0** | **99%** |
+| **All** | **5,364** | **5,407** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 3 (1 passed by two browsers or more)
 - **TEST BUG**: 10 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 14 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 12 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -326,7 +326,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape/border-shape-border-style.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-border-style.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the border styles other than `solid` along a `border-shape` |
 | [`border-shape/border-shape-circle-extent-keywords.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-circle-extent-keywords.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-clips-background.html) | Pass | 1 / 1 | C |  |  |
-| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | a `border-shape` whose shape is collapsed does not clip the whole background |
+| [`border-shape/border-shape-collapsed-shape-clips-background.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-collapsed-shape-clips-background.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-combined-shadow.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-combined-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-double-shape-default.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-double-shape-default.html) | Pass | 1 / 1 | CFS |  |  |
 | [`border-shape/border-shape-dynamic-color.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-dynamic-color.html) | Pass | 1 / 1 | CFS |  |  |
@@ -346,7 +346,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shape/border-shape-outline-dashed.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dashed.html) | Pass | 1 / 1 | none |  |  |
 | [`border-shape/border-shape-outline-dotted.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-dotted.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double-path-opaque-border.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path-opaque-border.html) | Pass | 1 / 1 |  |  |  |
-| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the outline of a box whose `border-shape` has two shapes |
+| [`border-shape/border-shape-outline-double-path.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-path.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape-with-thin-rounded-inset.html) | Pass | 1 / 1 |  |  |  |
 | [`border-shape/border-shape-outline-double-shape.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double-shape.html) | Pass | 1 / 1 | C |  |  |
 | [`border-shape/border-shape-outline-double.html`](https://wpt.fyi/results/css/css-borders/border-shape/border-shape-outline-double.html) | Pass | 1 / 1 | C |  |  |

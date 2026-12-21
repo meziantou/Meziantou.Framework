@@ -63,23 +63,13 @@
     "total": 8
   },
   "css/selectors/class-prefix-selector-invalidation-quirks.tentative.html": {
-    "total": 4,
-    "failures": {
-      ".FOO-* is invalidated by classes matching it case-insensitively in quirks mode": "FAIL",
-      "changing only the case of a class keeps the class prefix selector matching in quirks mode": "FAIL"
-    }
+    "total": 4
   },
   "css/selectors/class-prefix-selector-invalidation.tentative.html": {
     "total": 3
   },
   "css/selectors/class-prefix-selector-matching-quirks.tentative.html": {
-    "total": 7,
-    "failures": {
-      "a class prefix selector in a style sheet matches case-insensitively in quirks mode": "FAIL",
-      "class=\"FOO-bar\" matches .foo-*, .FOO-* and .Foo-* in quirks mode": "FAIL",
-      "class=\"foo-bar\" matches .foo-*, .FOO-* and .Foo-* in quirks mode": "FAIL",
-      "querySelectorAll() with a class prefix selector matches case-insensitively in quirks mode": "FAIL"
-    }
+    "total": 7
   },
   "css/selectors/class-prefix-selector-matching.tentative.html": {
     "total": 18

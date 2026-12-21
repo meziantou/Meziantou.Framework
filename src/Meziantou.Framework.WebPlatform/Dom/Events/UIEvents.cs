@@ -82,6 +82,12 @@ public class UIEvent : Event
     internal Css.Om.CssPseudoElement? PseudoTargetValue { get; set; }
 
     /// <summary>
+    /// The root of the originating element of the <see cref="PseudoTargetValue"/> when the event was dispatched: the element can
+    /// be removed from its shadow tree by a listener, and the listeners outside of the tree must not see it.
+    /// </summary>
+    internal Node? PseudoTargetRoot { get; set; }
+
+    /// <summary>
     /// Gets the pseudo-element that is the target of the interaction (https://github.com/w3c/uievents/pull/413): null when the
     /// target is not a pseudo-element, outside of the dispatch, and for the listeners of a shadow tree the originating element is
     /// retargeted out of (the pseudo-element is in the tree of its originating element).
@@ -94,12 +100,14 @@ public class UIEvent : Event
         get
         {
             // "If currentTarget is null, then return null. [...] Let retargeted be the result of retargeting origin against
-            // currentTarget. If retargeted is not origin, then return null."
+            // currentTarget. If retargeted is not origin, then return null.", with the tree of the start of the dispatch
             if (PseudoTargetValue is not { } pseudoTarget || CurrentTarget is not { } currentTarget)
                 return null;
 
-            var origin = pseudoTarget.Element;
-            return ReferenceEquals(EventDispatcher.Retarget(origin, currentTarget), origin) ? pseudoTarget : null;
+            if (PseudoTargetRoot is not ShadowRoot root)
+                return pseudoTarget;
+
+            return currentTarget is Node node && (node.IsInclusiveAncestorOf(pseudoTarget.Element) || root.IsShadowIncludingInclusiveAncestorOf(node)) ? pseudoTarget : null;
         }
     }
 

@@ -752,7 +752,13 @@ internal static class CssSubstitution
             key = CssParser.ParseListOfComponentValues(builder.ToString());
         }
 
+        // Like the other arguments, the key can be in a {} block (https://drafts.csswg.org/css-values-5/#component-function-commas)
         var significantKey = ValueMatcher.RemoveWhitespace(key);
+        if (significantKey is [CssSimpleBlock { AssociatedToken: CssTokenType.LeftCurlyBracket } keyBlock])
+        {
+            significantKey = ValueMatcher.RemoveWhitespace(keyBlock.Value);
+        }
+
         double baseValue;
         if (significantKey is [CssPreservedToken fixedKeyword, var fixedValue] && fixedKeyword.IsIdent("fixed"))
         {

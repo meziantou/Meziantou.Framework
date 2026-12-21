@@ -592,7 +592,7 @@ public sealed class ScreenshotTests : IDisposable
 
         using var screenshot = context.TakeScreenshot();
 
-        // One shape: the stroke of a circle in the middle of the border, the background inside of it
+        // One shape: the stroke of a circle in the middle of the border, over the background, which is clipped to the outer edge of the stroke
         Assert.Equal(Colors.Yellow, screenshot.GetPixel(35, 35));
         Assert.Equal(Colors.Blue, screenshot.GetPixel(35, 12));
         Assert.Equal(Colors.White, screenshot.GetPixel(13, 13));
@@ -602,7 +602,7 @@ public sealed class ScreenshotTests : IDisposable
         Assert.Equal(Colors.Red, screenshot.GetPixel(95, 11));
         Assert.Equal(Colors.White, screenshot.GetPixel(73, 13));
 
-        // Two shapes: the area between them has the border color (without border style), the background is in the inner one
+        // Two shapes: the area between them has the border color (without border style), over the background, visible in the inner one
         Assert.Equal(Colors.Yellow, screenshot.GetPixel(155, 35));
         Assert.Equal(Colors.Blue, screenshot.GetPixel(135, 15));
 

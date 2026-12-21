@@ -56,6 +56,9 @@ public sealed class CssTransition : Animation
     /// <summary>The end value of the transition (a computed value).</summary>
     internal string EndValue { get; init; } = "";
 
+    /// <summary>Whether the end value is attr()-tainted (https://drafts.csswg.org/css-values-5/#attr-security).</summary>
+    internal bool IsEndValueTainted { get; init; }
+
     /// <summary>https://drafts.csswg.org/css-transitions-1/#reversing-adjusted-start-value</summary>
     internal string ReversingAdjustedStartValue { get; init; } = "";
 

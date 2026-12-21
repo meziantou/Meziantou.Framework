@@ -553,14 +553,14 @@ public sealed class FetchTests : IDisposable
             <script>
               (async () => {
                 const types = [];
-                for (const contentType of ['TEXT/HTML;CHARSET=GBK', 'text/html;test=ÿ;charset=gbk', 'text/html;x=(;charset=gbk', 'invalid']) {
+                for (const contentType of ['TEXT/HTML;CHARSET=GBK', 'text/html;test=ÿ;charset=gbk', 'text/html;x=(;charset=gbk', 'invalid', 'Multipart/Form-Data;  Boundary=ABC']) {
                   types.push((await new Response(null, { headers: [['Content-Type', contentType]] }).blob()).type);
                 }
                 document.title = types.join('|');
               })();
             </script>
             """);
-        Assert.Equal("text/html;charset=GBK|text/html;test=\"ÿ\";charset=gbk|text/html;x=\"(\";charset=gbk|", document.Title);
+        Assert.Equal("text/html;charset=GBK|text/html;test=\"ÿ\";charset=gbk|text/html;x=\"(\";charset=gbk||multipart/form-data;boundary=ABC", document.Title);
     }
 
     [Fact]

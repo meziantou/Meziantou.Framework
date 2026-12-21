@@ -31,6 +31,29 @@ public sealed class MutationObserverTests
     }
 
     [Fact]
+    public void Normalize_AppendsAndRemovesTheSiblingsOneByOne()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var root = document.QuerySelector("div")!;
+        foreach (var data in (string[])["", "a", "", "b", "c"])
+        {
+            root.AppendChild(document.CreateTextNode(data));
+        }
+
+        var last = root.LastChild!;
+        var range = document.CreateRange();
+        range.SetStart(last, 1);
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(root, new MutationObserverInit { ChildList = true, CharacterData = true, CharacterDataOldValue = true, Subtree = true });
+        root.Normalize();
+
+        Assert.Equal("abc", Assert.Single(root.ChildNodes).TextContent);
+        Assert.Equal(["childList:", "childList:", "characterData:a", "childList:", "characterData:ab", "childList:"], observer.TakeRecords().Select(record => record.Type + ":" + record.OldValue));
+        Assert.Same(root.FirstChild, range.StartContainer);
+        Assert.Equal(3u, range.StartOffset);
+    }
+
+    [Fact]
     public void ObserverOfAnotherDocument_DoesNotObserveTheDocument()
     {
         var observed = HtmlDocumentParser.ParseDocument("<div></div>");

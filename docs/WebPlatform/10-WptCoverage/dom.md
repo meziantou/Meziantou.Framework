@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 66,063 | 66,308 | 0 | 99.6% |
-| [Tentative](#tentative-tests) | 567 | 779 | 0 | 73% |
+| [Stable](#stable-tests) | 66,066 | 66,308 | 0 | 99.6% |
+| [Tentative](#tentative-tests) | 573 | 779 | 0 | 74% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 49 | 50 | 0 | 98% |
-| **All** | **66,684** | **67,142** | **0** | **99%** |
+| **All** | **66,693** | **67,142** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 8 (2 passed by two browsers or more)
+- **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 9 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 22 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -428,7 +428,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/Node-nodeName.html`](https://wpt.fyi/results/dom/nodes/Node-nodeName.html) | Pass | 6 / 6 | CFS |  |  |
 | [`nodes/Node-nodeValue.html`](https://wpt.fyi/results/dom/nodes/Node-nodeValue.html) | Pass | 7 / 7 | CFS |  |  |
 | [`nodes/Node-normalize-2.html`](https://wpt.fyi/results/dom/nodes/Node-normalize-2.html) | Pass | 2 / 2 | CFS |  |  |
-| [`nodes/Node-normalize.html`](https://wpt.fyi/results/dom/nodes/Node-normalize.html) | Fail | 6 / 8 | CFS | BUG | `normalize()` replaces the data of a text node even when the text nodes after it are empty: there is a `characterData` mutation record more than expected |
+| [`nodes/Node-normalize.html`](https://wpt.fyi/results/dom/nodes/Node-normalize.html) | Pass | 8 / 8 | CFS |  |  |
 | [`nodes/Node-parentElement.html`](https://wpt.fyi/results/dom/nodes/Node-parentElement.html) | Pass | 12 / 12 | CFS |  |  |
 | [`nodes/Node-parentNode.html`](https://wpt.fyi/results/dom/nodes/Node-parentNode.html) | Pass | 5 / 5 | CFS |  |  |
 | [`nodes/Node-properties.html`](https://wpt.fyi/results/dom/nodes/Node-properties.html) | Pass | 726 / 726 | CFS |  |  |
@@ -719,7 +719,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ranges/Range-mutations-deleteData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-deleteData.html) | Pass | 564 / 564 | CFS |  |  |
 | [`ranges/Range-mutations-insertBefore.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-insertBefore.html) | Pass | 76 / 76 | CFS |  |  |
 | [`ranges/Range-mutations-insertData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-insertData.html) | Pass | 382 / 382 | CFS |  |  |
-| [`ranges/Range-mutations-normalize.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-normalize.html) | Fail | 5 / 6 | CFS | BUG | 1 subtest: a range in an empty text node that `normalize()` removes is collapsed in the previous text node, where the test expects it in the parent |
+| [`ranges/Range-mutations-normalize.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-normalize.html) | Pass | 6 / 6 | CFS |  |  |
 | [`ranges/Range-mutations-removeChild.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-removeChild.html) | Pass | 20 / 20 | CFS |  |  |
 | [`ranges/Range-mutations-replaceChild.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-replaceChild.html) | Pass | 60 / 60 | CFS |  |  |
 | [`ranges/Range-mutations-replaceData.html`](https://wpt.fyi/results/dom/ranges/Range-mutations-replaceData.html) | Pass | 1,146 / 1,146 | CFS |  |  |
@@ -777,9 +777,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-flatMap.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-flatMap.any.js) | Pass | 14 / 14 | C |  |  |
 | [`observable/tentative/observable-forEach.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.any.js) | Pass | 12 / 12 | C |  |  |
 | [`observable/tentative/observable-forEach.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-forEach.window.js) | Pass | 2 / 2 | C |  |  |
-| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Fail | 4 / 5 | C | BUG | the abort of an `Observable.from(asyncIterable)` subscription made by a timer runs the abort listeners before the microtasks that the test expects first |
-| [`observable/tentative/observable-from.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.any.js) | Fail | 92 / 96 | none | NOT IMPLEMENTED | the errors of the `return()` method of an iterable given to `Observable.from()` are thrown by `abort()`, where the updated tests expect them to be reported to the global object |
-| [`observable/tentative/observable-from.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.window.js) | Fail | 1 / 2 |  | NOT IMPLEMENTED | the errors of the `return()` method of an iterable given to `Observable.from()` are thrown by `abort()`, where the updated tests expect them to be reported to the global object (or ignored once the document is detached) |
+| [`observable/tentative/observable-from-iterable-abort-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-from-iterable-abort-incumbent.html) | Pass | 5 / 5 | C |  |  |
+| [`observable/tentative/observable-from.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.any.js) | Pass | 96 / 96 | none |  |  |
+| [`observable/tentative/observable-from.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-from.window.js) | Pass | 2 / 2 |  |  |  |
 | [`observable/tentative/observable-inspect.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-inspect.any.js) | Pass | 26 / 26 | C |  |  |
 | [`observable/tentative/observable-last.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-last.any.js) | Pass | 10 / 10 | C |  |  |
 | [`observable/tentative/observable-map.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-map.any.js) | Pass | 12 / 12 | C |  |  |

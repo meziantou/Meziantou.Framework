@@ -68,6 +68,25 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public void Read_PlainText_IsDecodedAsUtf8()
+    {
+        var clipboard = new SystemClipboard();
+        clipboard.Write([new SystemClipboardItem([new SystemClipboardRepresentation("text/plain", new byte[] { 0xEF, 0xBB, 0xBF, (byte)'a', 0xFF, (byte)'b' })])]);
+        var document = Load("""
+            <script>
+              (async () => {
+                const [item] = await navigator.clipboard.read();
+                const bytes = await (await item.getType('text/plain')).bytes();
+                const text = await navigator.clipboard.readText();
+                document.title = bytes.join() + '|' + (text === 'a\uFFFDb');
+              })();
+            </script>
+            """, clipboard);
+
+        Assert.Equal("97,239,191,189,98|true", Run(document));
+    }
+
+    [Fact]
     public void ReadText_WithoutText_IsResolvedWithAnEmptyString()
     {
         var document = Load("""

@@ -972,10 +972,7 @@
     "total": 152
   },
   "workers/semantics/structured-clone/shared.html": {
-    "total": 152,
-    "failures": {
-      "OffscreenCanvas": "FAIL"
-    }
+    "total": 152
   },
   "workers/semantics/xhr/001.html": {
     "total": 1

@@ -160,6 +160,33 @@ public sealed class CssPseudoElementTests : IDisposable
     }
 
     [Fact]
+    public void PseudoTarget_IsHiddenOutsideOfTheShadowTreeOfItsElement()
+    {
+        var document = Load("<div id=host></div>");
+        var host = document.GetElementById("host")!;
+        var root = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        root.SetHtmlUnsafe("<p></p>");
+        var origin = root.QuerySelector("p")!;
+        var after = origin.Pseudo("::after");
+        var events = new List<(EventTarget Target, CssPseudoElement? PseudoTarget)>();
+        foreach (var target in (EventTarget[])[origin, root, host, document])
+        {
+            target.AddEventListener("test", e => events.Add((target, ((UIEvent)e).PseudoTarget)));
+        }
+
+        // The tree is the one of the start of the dispatch, also when a listener removes the element
+        origin.AddEventListener("test", _ => origin.Remove());
+        var uiEvent = new UIEvent("test", new UIEventInit { PseudoTarget = after, Bubbles = true, Composed = true });
+        origin.DispatchEvent(uiEvent);
+        Assert.Equal([(origin, after), (root, after), (host, null), (document, null)], events);
+
+        // The event has no pseudoTarget when it is dispatched again
+        events.Clear();
+        document.DispatchEvent(uiEvent);
+        Assert.Equal([(document, null)], events);
+    }
+
+    [Fact]
     public void PseudoTarget_FromTheInitializationDictionary()
     {
         var document = Load("<div id=target></div>");

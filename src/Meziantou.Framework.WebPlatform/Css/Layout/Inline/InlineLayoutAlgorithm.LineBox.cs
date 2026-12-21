@@ -666,6 +666,13 @@ internal sealed partial class InlineLayoutAlgorithm
             }
         }
 
+        // The edges repeated by box-decoration-break: clone, of the boxes that are open at the start and at the end of the line
+        // (see BreakLine)
+        if (_hasClonedEdges && _leaves.Count > 0)
+        {
+            edges += GetClonedEdgesAtLineStart(start.Item).Start + GetClonedEdgesAtLineStart(end.Item).End;
+        }
+
         return edges;
 
         void AddEmptyBoxLeaf(ContainerBox box, int item) => _leaves.Add(new LineLeaf { Kind = LineLeafKind.EmptyBox, Item = item, Parent = box.Parent!, Box = box, Level = item >= 0 ? Items[item].BidiLevel : (byte)0 });

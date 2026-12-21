@@ -154,6 +154,19 @@ public sealed class TableFormattingContextTests : IDisposable
     }
 
     [Fact]
+    public void ColumnSpans_AreDistributedInTheOrderOfTheirFirstColumn()
+    {
+        // The rows of the second table are swapped: the widths of the columns do not depend on their order
+        const string FirstRow = "<tr><td colspan=2><div style='width: 200px'></div></td><td><div style='width: 50px'></div></td></tr>";
+        const string SecondRow = "<tr><td><div style='width: 50px'></div></td><td colspan=2><div style='width: 400px'></div></td></tr>";
+        var document = Parse($"<table>{FirstRow}{SecondRow}<tr><td id=a><td id=b><div style='width: 50px'></div><td id=c></table><table>{SecondRow}{FirstRow}<tr><td id=d><td id=e><div style='width: 50px'></div><td id=f></table>");
+        Assert.Equal(100, GetRect(document, "a").Width);
+        Assert.Equal(GetRect(document, "a").Width, GetRect(document, "d").Width);
+        Assert.Equal(GetRect(document, "b").Width, GetRect(document, "e").Width);
+        Assert.Equal(GetRect(document, "c").Width, GetRect(document, "f").Width);
+    }
+
+    [Fact]
     public void RowSpanZero_SpansTheRestOfTheRowGroup()
     {
         var document = Parse("""

@@ -1861,6 +1861,17 @@ public sealed class WasmRuntimeTests
         #endregion
     }
 
+    [Theory]
+    [InlineData("(func (result (ref extern)) (unreachable) (extern.convert_any))", true)] // The operand is a (ref bot)
+    [InlineData("(func (result (ref any)) (unreachable) (any.convert_extern))", true)]
+    [InlineData("(func (param anyref) (result (ref extern)) (extern.convert_any (local.get 0)))", false)]
+    [InlineData("(func (unreachable) (ref.as_non_null) (drop))", true)]
+    [InlineData("(func (result anyref) (unreachable) (ref.as_non_null))", true)]
+    [InlineData("(func (result i32) (unreachable) (ref.as_non_null))", false)] // The result is a reference
+    [InlineData("(func (unreachable) (ref.as_non_null) (i32.const 0) (select) (drop))", false)] // A select without type of references
+    public void Validate_ReferencesOfUnreachableCode(string function, bool expected)
+        => Assert.Equal(expected, Runtime.Validate(WasmRuntime.WatToWasm("(module " + function + ")")));
+
     [Fact]
     public void Validate_And_Compile_RejectInvalidModules()
     {

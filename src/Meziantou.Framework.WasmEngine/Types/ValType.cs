@@ -16,6 +16,12 @@ internal enum ValueCode : byte
 
     /// <summary>The bottom type of the validator (the operands of unreachable code).</summary>
     Bottom,
+
+    /// <summary>
+    /// The non-nullable reference to the bottom heap type of the validator, <c>(ref bot)</c>: a reference whose heap type is
+    /// unknown, which an instruction of unreachable code gives from a <see cref="Bottom"/> operand.
+    /// </summary>
+    BottomRef,
 }
 
 /// <summary>
@@ -73,6 +79,8 @@ internal readonly struct ValType : IEquatable<ValType>
     public static ValType V128 => new(ValueCode.V128);
 
     public static ValType Bottom => new(ValueCode.Bottom);
+
+    public static ValType BottomRef => new(ValueCode.BottomRef);
 
     public static ValType FuncRef => new(nullable: true, WasmHeapKind.Func);
 
@@ -157,6 +165,7 @@ internal readonly struct ValType : IEquatable<ValType>
         ValueCode.I8 => "i8",
         ValueCode.I16 => "i16",
         ValueCode.Bottom => "bot",
+        ValueCode.BottomRef => "(ref bot)",
         _ => "(ref " + (Nullable ? "null " : "") + (Defined is { } defined ? "$" + defined.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) : Heap.ToString().ToLowerInvariant()) + ")",
     };
 }

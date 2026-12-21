@@ -75,10 +75,13 @@ internal sealed class BorderShapeGeometry
     public StrokeStyle Stroke { get; }
 
     /// <summary>
-    /// The path the backgrounds are clipped to: the second shape, or the stroked shape (the middle of the border). The
-    /// specification does not define it; this is the behavior of Blink (and of the tests).
+    /// The path the backgrounds are clipped to: the outer edge of the border (https://drafts.csswg.org/css-borders-4/#border-shape),
+    /// or an empty path when the first shape is collapsed (its stroke is not empty).
     /// </summary>
-    public DisplayPath BackgroundPath => InnerShape ?? Shape;
+    public DisplayPath BackgroundPath => IsCollapsed(Shape) ? new DisplayPath() : OuterPath;
+
+    /// <summary>Whether a shape has no area (e.g. <c>circle(0%)</c>).</summary>
+    private static bool IsCollapsed(DisplayPath path) => path.IsEmpty || path.GetBounds() is { Size.Width: <= 0 } or { Size.Height: <= 0 };
 
     /// <summary>The outer edge of the border: the first shape, with its stroke when it is stroked.</summary>
     public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? Offset(Shape, StrokeWidth / 2) : Shape;

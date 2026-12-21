@@ -82,8 +82,8 @@ internal sealed class LineClamp
     /// baselines of WPT css/css-flexbox/alignment/flex-align-baseline-line-clamp-*), when no content of the last line fits with
     /// the block overflow ellipsis but its first content fits without it, the line keeps its content, which is truncated by the
     /// ellipsis when it is painted (<see cref="LineBoxFragment.IsTruncatedByBlockEllipsis"/>) instead of being displaced. The
-    /// content that does not fit without the ellipsis either (e.g. an unbreakable word wider than the line) is displaced, as
-    /// with <c>line-clamp</c> (WPT css/css-overflow/line-clamp/webkit-line-clamp-035.html, webkit-line-clamp-036.html).
+    /// characters of a content that does not fit without the ellipsis either (e.g. an unbreakable word wider than the line) are
+    /// displaced one by one, as with <c>line-clamp</c> (WPT css/css-overflow/line-clamp/webkit-line-clamp-036.html).
     /// </summary>
     public bool IsLegacy { get; }
 

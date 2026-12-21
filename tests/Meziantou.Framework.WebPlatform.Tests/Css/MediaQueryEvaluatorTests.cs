@@ -277,6 +277,7 @@ public sealed class MediaQueryEvaluatorTests
     [InlineData("(scripting: initial-only)", false)]
     [InlineData("(display-mode: browser)", true)]
     [InlineData("(display-mode: standalone)", false)]
+    [InlineData("(display-mode: application) or (not (display-mode: application))", true)] // The value is known
     [InlineData("(environment-blending: opaque)", true)]
     [InlineData("(nav-controls: back)", true)]
     [InlineData("(device-posture: continuous)", true)]

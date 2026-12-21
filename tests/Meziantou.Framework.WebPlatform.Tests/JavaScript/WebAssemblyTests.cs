@@ -117,6 +117,24 @@ public sealed class WebAssemblyTests : IDisposable
     }
 
     [Fact]
+    public async Task GcObject_IsAnOrdinaryObjectWithoutPropertyThatIsNotExtensible()
+    {
+        var bytes = Wasm("""(module (type $s (struct (field i32))) (func (export "create") (result (ref $s)) (struct.new $s (i32.const 1))))""");
+        var result = await RunAsync($$"""
+            async () => {
+              'use strict';
+              const { instance } = await WebAssembly.instantiate({{bytes}});
+              const value = instance.exports.create();
+              const attempt = f => { try { return f(); } catch (e) { return e.name; } };
+              return [Object.getPrototypeOf(value), Object.isExtensible(value), value.x, 'x' in value, Reflect.ownKeys(value).length, attempt(() => value.x = 1), attempt(() => delete value.x),
+                attempt(() => Object.defineProperty(value, 'x', {})), attempt(() => Object.setPrototypeOf(value, null) === value), attempt(() => Object.isFrozen(value))].join('|');
+            }
+            """);
+
+        Assert.Equal("|false||false|0|TypeError|true|TypeError|true|true", result);
+    }
+
+    [Fact]
     public async Task Module_IsAModuleSource()
     {
         var bytes = Wasm("(module)");

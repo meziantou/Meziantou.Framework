@@ -297,6 +297,10 @@ public sealed class ClipboardItem
         {
             data = Encoding.UTF8.GetBytes(ClipboardFormats.SanitizeHtml(Encoding.UTF8.GetString(data)));
         }
+        else if (!isCustom && mimeType.Essence == "text/plain")
+        {
+            data = Encoding.UTF8.GetBytes(ClipboardFormats.DecodeText(data));
+        }
 
         var blob = new Blob([data], new BlobPropertyBag { Type = isCustom ? ClipboardFormats.WebPrefix + mimeType : mimeType.ToString() });
         Settle(() => completion.TrySetResult(blob));
@@ -387,6 +391,12 @@ internal static class ClipboardFormats
         type = type[WebPrefix.Length..];
         return true;
     }
+
+    /// <summary>
+    /// Decodes the data of a <c>text/plain</c> representation (https://encoding.spec.whatwg.org/#utf-8-decode): the UTF-8 byte
+    /// order mark is removed, and the invalid sequences are replaced with U+FFFD.
+    /// </summary>
+    public static string DecodeText(ReadOnlySpan<byte> data) => Encoding.UTF8.GetString(data.StartsWith("\uFEFF"u8) ? data[3..] : data);
 
     /// <summary>Whether the type is in the mandatory data types or the optional data types (https://w3c.github.io/clipboard-apis/#optional-data-types-x).</summary>
     public static bool IsSupportedType(string type)

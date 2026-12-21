@@ -619,9 +619,9 @@ public sealed class ViewTransitionTests : IDisposable
         Assert.Same(transition, scope.ActiveViewTransition);
         Assert.Null(document.ActiveViewTransition);
 
-        // The root element has view transition scoping, the default name "root" and layout containment (the computed value of
-        // contain does not change) for the duration of the transition, and matches :active-view-transition
-        Assert.Equal("all", view.GetComputedStyle(scope).GetPropertyValue("view-transition-scope"));
+        // The root element has view transition scoping and layout containment (the computed values of view-transition-scope and
+        // contain do not change), and the default name "root", for the duration of the transition, and matches :active-view-transition
+        Assert.Equal("none", view.GetComputedStyle(scope).GetPropertyValue("view-transition-scope"));
         Assert.Equal("root", view.GetComputedStyle(scope).GetPropertyValue("view-transition-name"));
         Assert.Equal("none", view.GetComputedStyle(scope).GetPropertyValue("contain"));
         Assert.True(scope.Matches(":active-view-transition"));

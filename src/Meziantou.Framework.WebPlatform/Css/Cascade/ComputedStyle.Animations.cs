@@ -95,11 +95,24 @@ internal sealed partial class ComputedStyle
         return true;
     }
 
-    private string? ComputeCustomPropertyEffectValue(KeyframeEffect effect, string name, string? underlying, CustomPropertyRegistration? registration, CssInterpolationContext context) =>
-        ComputeEffectValue(effect, name, underlying, context, (keyframe, declared) =>
+    /// <summary>
+    /// Computes the effect value of a keyframe effect for a custom property. The value is attr()-tainted when a keyframe is, or
+    /// when the underlying value is and the effect uses it: an effect that replaces the underlying value drops its taint
+    /// (https://drafts.csswg.org/css-values-5/#attr-security).
+    /// </summary>
+    private string? ComputeCustomPropertyEffectValue(KeyframeEffect effect, string name, string? underlying, CustomPropertyRegistration? registration, CssInterpolationContext context)
+    {
+        var rareData = Rare;
+        var underlyingTainted = rareData.CustomPropertyTainted;
+        var revertsToUnderlying = false;
+        rareData.CustomPropertyTainted = false;
+        var result = ComputeEffectValue(effect, name, underlying, context, out var usesUnderlying, (keyframe, declared) =>
         {
             if (IsRevertKeyword(declared.Value))
+            {
+                revertsToUnderlying = true;
                 return underlying;
+            }
 
             if (keyframe.IsAttrTainted)
             {
@@ -108,6 +121,9 @@ internal sealed partial class ComputedStyle
 
             return ComputeCustomProperty(name, new CascadedValue(declared, 0, keyframe.Source), registration, rollbacks: 0, nullWhenInvalid: true);
         });
+        rareData.CustomPropertyTainted |= underlyingTainted && (usesUnderlying || revertsToUnderlying);
+        return result;
+    }
 
     /// <summary>Returns the after-change style of the element: the same cascade, without the transitions (https://drafts.csswg.org/css-transitions-1/#after-change-style).</summary>
     internal ComputedStyle CreateAfterChangeStyle()
@@ -677,8 +693,13 @@ internal sealed partial class ComputedStyle
     /// the property-specific keyframes, with neutral keyframes at the offsets 0 and 1 when they are missing, are interpolated at the
     /// iteration progress, after the composite operations with the underlying value.
     /// </summary>
-    private string? ComputeEffectValue(KeyframeEffect effect, string property, string? underlying, CssInterpolationContext context, Func<ProcessedKeyframe, CssLonghandValue, string?> computeValue)
+    private string? ComputeEffectValue(KeyframeEffect effect, string property, string? underlying, CssInterpolationContext context, Func<ProcessedKeyframe, CssLonghandValue, string?> computeValue) =>
+        ComputeEffectValue(effect, property, underlying, context, out _, computeValue);
+
+    /// <param name="usesUnderlying">Whether the effect value depends on the underlying value: a keyframe is neutral, or is not composited with <c>replace</c>.</param>
+    private string? ComputeEffectValue(KeyframeEffect effect, string property, string? underlying, CssInterpolationContext context, out bool usesUnderlying, Func<ProcessedKeyframe, CssLonghandValue, string?> computeValue)
     {
+        usesUnderlying = true;
         if (effect.GetIterationProgress() is not { } progress)
             return underlying;
 
@@ -718,6 +739,8 @@ internal sealed partial class ComputedStyle
         {
             keyframes.Add((1, CssEasing.Linear, CompositeOperationOrAuto.Add, underlying, true));
         }
+
+        usesUnderlying = keyframes.Exists(k => k.Neutral || GetComposite(effect, k.Composite) != CompositeOperation.Replace);
 
         // The interval endpoints
         int startIndex;
@@ -775,13 +798,7 @@ internal sealed partial class ComputedStyle
             composited = true;
         }
 
-        var composite = keyframe.Composite switch
-        {
-            CompositeOperationOrAuto.Replace => CompositeOperation.Replace,
-            CompositeOperationOrAuto.Add => CompositeOperation.Add,
-            CompositeOperationOrAuto.Accumulate => CompositeOperation.Accumulate,
-            _ => effect.Composite,
-        };
+        var composite = GetComposite(effect, keyframe.Composite);
 
         if (composite == CompositeOperation.Replace || underlying is null)
             return value;
@@ -792,6 +809,15 @@ internal sealed partial class ComputedStyle
             ? CssInterpolation.Add(context, property, underlying, value)
             : CssInterpolation.Accumulate(context, property, underlying, value);
     }
+
+    /// <summary>The composite operation of a keyframe: its own one, or the one of the effect.</summary>
+    private static CompositeOperation GetComposite(KeyframeEffect effect, CompositeOperationOrAuto composite) => composite switch
+    {
+        CompositeOperationOrAuto.Replace => CompositeOperation.Replace,
+        CompositeOperationOrAuto.Add => CompositeOperation.Add,
+        CompositeOperationOrAuto.Accumulate => CompositeOperation.Accumulate,
+        _ => effect.Composite,
+    };
 
     private string? Interpolate(string property, string? from, string? to, double progress, CssInterpolationContext context, bool composited)
     {

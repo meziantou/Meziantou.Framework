@@ -3161,7 +3161,7 @@ internal sealed partial class StyleEngine
           border-style: outset;
         }
         :root { view-transition-name: root; }
-        :active-view-transition:not(:root) { view-transition-name: root; view-transition-scope: all !important; }
+        :active-view-transition:not(:root) { view-transition-name: root; }
         ::view-transition { position: absolute; inset: 0; }
         ::view-transition-group(*) { position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; }
         ::view-transition-image-pair(*) { position: absolute; inset: 0; }

@@ -1104,21 +1104,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         _wasmCreateGcObject ??= Adapter.Call(EvaluateBuiltIn("""
             (function (intrinsics) {
               'use strict';
-              const { Proxy_, ObjectPreventExtensions, ObjectCreate, TypeError_ } = intrinsics;
-              const handler = {
-                __proto__: null,
-                getPrototypeOf() { return null; },
-                setPrototypeOf() { return false; },
-                isExtensible() { return false; },
-                preventExtensions() { return false; },
-                getOwnPropertyDescriptor() { return undefined; },
-                defineProperty() { return false; },
-                has() { return false; },
-                get() { return undefined; },
-                set() { throw new TypeError_('The properties of a WebAssembly object cannot be set'); },
-                deleteProperty() { throw new TypeError_('The properties of a WebAssembly object cannot be deleted'); },
-                ownKeys() { return []; },
-              };
+              const { Proxy_, ObjectPreventExtensions, ObjectCreate } = intrinsics;
+
+              // The internal methods are the ordinary ones of a non-extensible object without prototype nor properties
+              const handler = { __proto__: null };
               return function () { return new Proxy_(ObjectPreventExtensions(ObjectCreate(null)), handler); };
             })
             """), Adapter.Undefined, [BuiltInIntrinsics]);

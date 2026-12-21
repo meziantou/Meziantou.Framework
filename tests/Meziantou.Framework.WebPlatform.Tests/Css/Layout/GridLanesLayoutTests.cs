@@ -375,7 +375,8 @@ public sealed class GridLanesLayoutTests : IDisposable
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         Assert.True(allocated < 1_000_000_000, $"Allocated {allocated} bytes");
-        Assert.Equal(Rect(0, 999, 5, 1), last);
+        // (the baseline of the grid is synthesized from the first item, 7px below the top of the line: 8px of ascent - 1px)
+        Assert.Equal(Rect(0, 1006, 5, 1), last);
         Assert.Equal(5, GetRect(document, "g").Width);
     }
 
@@ -462,11 +463,11 @@ public sealed class GridLanesLayoutTests : IDisposable
     }
 
     [Fact]
-    public void ColumnLanes_TheFirstBaselineOfATrackIsTheOneOfItsFirstItemWithABaseline()
+    public void ColumnLanes_TheFirstBaselineIsTheHighestOfTheFirstItemsOfTheTracksWithABaseline()
     {
-        // The first item of the first track has no baseline: the baseline of the track is the one of its second item (its text at
-        // 20px, baseline at 28px), which is higher than the baseline of the first item of the second track (38px): the text
-        // beside the container (baseline at 8px) is moved down by 20px
+        // The first item of the first track has no baseline, and its second item (its text at 20px, baseline at 28px) is not used: the
+        // baseline is the one of the first item of the second track (38px): the text beside the container (baseline at 8px) is
+        // moved down by 30px (WPT css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html)
         var document = Parse("""
             <div style='display: flex; align-items: baseline'>
               <div id=t>x</div>
@@ -477,7 +478,7 @@ public sealed class GridLanesLayoutTests : IDisposable
               </div>
             </div>
             """);
-        Assert.Equal(20, GetRect(document, "t").Y);
+        Assert.Equal(30, GetRect(document, "t").Y);
     }
 
     [Theory]

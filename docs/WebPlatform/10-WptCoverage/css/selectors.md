@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of css/selectors, and why th
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 6,229 | 6,231 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 116 | 140 | 0 | 83% |
+| [Tentative](#tentative-tests) | 122 | 140 | 0 | 87% |
 | [Reftests](#reftests) | 345 | 345 | 0 | 100% |
 | [Crash tests](#crash-tests) | 24 | 25 | 0 | 96% |
-| **All** | **6,714** | **6,741** | **0** | **99.5%** |
+| **All** | **6,720** | **6,741** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -508,9 +508,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`class-prefix-selector-has-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-invalidation.tentative.html) | Pass | 8 / 8 | none |  |  |
 | [`class-prefix-selector-has-matching.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-has-matching.tentative.html) | Pass | 8 / 8 | none |  |  |
-| [`class-prefix-selector-invalidation-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation-quirks.tentative.html) | Fail | 2 / 4 |  | NOT IMPLEMENTED | the tentative class prefix selectors (`.foo-*`) are case-sensitive in the documents in quirks mode |
+| [`class-prefix-selector-invalidation-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation-quirks.tentative.html) | Pass | 4 / 4 |  |  |  |
 | [`class-prefix-selector-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-invalidation.tentative.html) | Pass | 3 / 3 | none |  |  |
-| [`class-prefix-selector-matching-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching-quirks.tentative.html) | Fail | 3 / 7 | none | NOT IMPLEMENTED | the tentative class prefix selectors (`.foo-*`) are case-sensitive in the documents in quirks mode |
+| [`class-prefix-selector-matching-quirks.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching-quirks.tentative.html) | Pass | 7 / 7 | none |  |  |
 | [`class-prefix-selector-matching.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-matching.tentative.html) | Pass | 18 / 18 | none |  |  |
 | [`class-prefix-selector-prefix-boundary-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-prefix-boundary-invalidation.tentative.html) | Pass | 6 / 6 |  |  |  |
 | [`class-prefix-selector-pseudo-class-invalidation.tentative.html`](https://wpt.fyi/results/css/selectors/class-prefix-selector-pseudo-class-invalidation.tentative.html) | Pass | 6 / 6 |  |  |  |

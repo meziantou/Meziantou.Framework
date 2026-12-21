@@ -180,31 +180,31 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-013.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-014.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-015.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-016.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-017.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-018.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-019.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-020.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-021.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-022.html": {
     "reftest": "PASS"
@@ -249,7 +249,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-036.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-037.html": {
     "reftest": "PASS"
@@ -258,34 +258,34 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-039.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-040.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-041.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-042.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-043.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-044.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-045.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-046.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-047.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-048.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-bidi-001.html": {
     "reftest": "PASS"
@@ -303,7 +303,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/block-ellipsis-quirk-002.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/block-ellipsis-repaint-001.html": {
     "reftest": "PASS"
@@ -594,7 +594,7 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-auto-009.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-auto-010.html": {
     "reftest": "PASS"
@@ -1320,10 +1320,10 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-035.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-036.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/webkit-line-clamp-037.html": {
     "reftest": "PASS"

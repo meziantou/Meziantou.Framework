@@ -131,7 +131,7 @@ internal static class SvgProperties
             return new SvgAnimatedLength(element, name, LengthDefaults.GetValueOrDefault(key, "0"));
 
         if (type == typeof(SvgAnimatedNumber))
-            return new SvgAnimatedNumber(element, name, component, NumberDefaults.GetValueOrDefault(key));
+            return new SvgAnimatedNumber(element, name, component, NumberDefaults.GetValueOrDefault(key), allowsPercentage: key == "SVGStopElement.offset");
 
         if (type == typeof(SvgAnimatedInteger))
             return new SvgAnimatedInteger(element, name, component, NumberDefaults.GetValueOrDefault(key));

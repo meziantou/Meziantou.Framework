@@ -4863,12 +4863,7 @@
     "total": 102
   },
   "svg/types/scripted/SVGAnimatedNumber-invalid-values.html": {
-    "total": 129,
-    "failures": {
-      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \" 50% \")": "FAIL",
-      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \"50%\")": "FAIL",
-      "SVGAnimatedNumber, invalid values, SVGStopElement.prototype.offset (percentage, \"\\n50%\\n\")": "FAIL"
-    }
+    "total": 129
   },
   "svg/types/scripted/SVGAnimatedNumber.html": {
     "total": 1

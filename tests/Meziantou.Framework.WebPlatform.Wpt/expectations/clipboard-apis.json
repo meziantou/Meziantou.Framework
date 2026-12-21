@@ -200,13 +200,7 @@
     "total": 1
   },
   "clipboard-apis/text-write-read/async-write-read.https.html": {
-    "total": 6,
-    "failures": {
-      "Verify write and read clipboard decodes text/plain as UTF-8: a UTF-16BE byte order mark is not used": "FAIL",
-      "Verify write and read clipboard decodes text/plain as UTF-8: a UTF-16LE byte order mark is not used": "FAIL",
-      "Verify write and read clipboard decodes text/plain as UTF-8: a UTF-8 byte order mark is stripped": "FAIL",
-      "Verify write and read clipboard decodes text/plain as UTF-8: invalid UTF-8 is replaced with U+FFFD": "FAIL"
-    }
+    "total": 6
   },
   "clipboard-apis/text-write-read/async-write-readText.https.html": {
     "total": 2

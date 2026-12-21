@@ -152,11 +152,7 @@
     "total": 1
   },
   "css/css-values/attr-security-animation.html": {
-    "total": 14,
-    "failures": {
-      "Stacked replace animation beneath cyclic neutral keyframe preserves attr taint": "FAIL",
-      "Stacked replace animation beneath neutral keyframe preserves value and attr taint": "FAIL"
-    }
+    "total": 14
   },
   "css/css-values/attr-security-if.html": {
     "total": 22,
@@ -1152,11 +1148,7 @@
     "total": 14
   },
   "css/css-values/random-item-nested.html": {
-    "total": 7,
-    "failures": {
-      "random-item() accepts a {}-wrapped <random-key>": "FAIL",
-      "random-item() accepts a {}-wrapped <random-key> built from var()": "FAIL"
-    }
+    "total": 7
   },
   "css/css-values/random-item-serialize.html": {
     "total": 15

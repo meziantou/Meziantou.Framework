@@ -239,6 +239,8 @@ public sealed class ModelContext : EventTarget
         try
         {
             inputArguments = inputObject is null ? "{}" : SerializeJson(global, inputObject) ?? throw new ArgumentException("The input arguments cannot be serialized to JSON", nameof(inputObject));
+            if (!IsJsonObject(inputArguments))
+                throw new ArgumentException("The input arguments are not serialized to a JSON object", nameof(inputObject));
         }
         catch (Exception ex)
         {
@@ -451,15 +453,22 @@ public sealed class ModelContext : EventTarget
 
     /// <summary>
     /// https://webmachinelearning.github.io/webmcp/#serialize-a-tool-schema: the empty string when there is no schema, a
-    /// <c>TypeError</c> when it serializes to <c>undefined</c>; the exceptions of the serialization propagate.
+    /// <c>TypeError</c> when it does not serialize to an object (e.g. its <c>toJSON()</c> method returns a number); the exceptions of the serialization propagate.
     /// </summary>
     private static string SerializeToolSchema(GlobalScope global, object? schema)
     {
         if (schema is null)
             return "";
 
-        return SerializeJson(global, schema) ?? throw new ArgumentException("The schema cannot be serialized to JSON", nameof(schema));
+        var json = SerializeJson(global, schema) ?? throw new ArgumentException("The schema cannot be serialized to JSON", nameof(schema));
+        if (!IsJsonObject(json))
+            throw new ArgumentException("The schema is not serialized to a JSON object", nameof(schema));
+
+        return json;
     }
+
+    /// <summary>Whether a serialized JSON value (without leading white space) is an object for JavaScript: an object or an array, like the check of <see cref="ParseJson"/>.</summary>
+    private static bool IsJsonObject(string json) => json is ['{' or '[', ..];
 
     /// <summary>The tool name must have 1 to 128 ASCII alphanumeric characters, '_', '-' or '.' (https://webmachinelearning.github.io/webmcp/#tool-definition-name).</summary>
     internal static bool IsValidToolName(string name)

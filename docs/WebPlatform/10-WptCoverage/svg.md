@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 15,930 | 15,959 | 0 | 99.8% |
+| [Stable](#stable-tests) | 15,933 | 15,959 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 126 | 129 | 0 | 98% |
 | [Reftests](#reftests) | 740 | 781 | 0 | 95% |
 | [Crash tests](#crash-tests) | 58 | 58 | 0 | 100% |
-| **All** | **16,854** | **16,927** | **0** | **99.5%** |
+| **All** | **16,857** | **16,927** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 6 (1 passed by two browsers or more)
+- **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
@@ -748,7 +748,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGAnimatedLength.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLength.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedLengthList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedLengthList.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedNumber-initial-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-initial-values.html) | Pass | 102 / 102 | CFS |  |  |
-| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Fail | 126 / 129 | CFS | BUG | 3 subtests: a percentage in the `offset` attribute of a `stop` element is not reflected by `SVGStopElement.offset` (0 instead of 0.5) |
+| [`types/scripted/SVGAnimatedNumber-invalid-values.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber-invalid-values.html) | Pass | 129 / 129 | CFS |  |  |
 | [`types/scripted/SVGAnimatedNumber.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumber.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedNumberList.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedNumberList.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedPreserveAspectRatio.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedPreserveAspectRatio.html) | Pass | 1 / 1 | CFS |  |  |

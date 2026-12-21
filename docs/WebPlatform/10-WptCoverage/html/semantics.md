@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 20,749 | 21,072 | 0 | 98% |
+| [Stable](#stable-tests) | 20,755 | 21,072 | 0 | 98% |
 | [Tentative](#tentative-tests) | 1,030 | 2,115 | 0 | 49% |
 | [Reftests](#reftests) | 376 | 445 | 0 | 84% |
 | [Crash tests](#crash-tests) | 156 | 156 | 0 | 100% |
-| **All** | **22,311** | **23,788** | **0** | **94%** |
+| **All** | **22,317** | **23,788** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (1 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 44 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 274 (2 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
@@ -942,7 +942,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/form-submission-0/form-submitters.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/form-submitters.html) | Pass | 5 / 5 | CFS |  |  |
 | [`forms/form-submission-0/getactionurl.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/getactionurl.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forms/form-submission-0/historical.window.js`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/historical.window.js) | Pass | 1 / 1 | CFS |  |  |
-| [`forms/form-submission-0/implicit-submission.optional.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/implicit-submission.optional.html) | Fail | 14 / 20 | CFS | BUG | 6 subtests: the Enter key does not submit the form from a checkbox, nor from a text field when the other field is a date or time control (which the test expects not to block the implicit submission) |
+| [`forms/form-submission-0/implicit-submission.optional.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/implicit-submission.optional.html) | Pass | 20 / 20 | CFS |  |  |
 | [`forms/form-submission-0/jsurl-navigation-then-form-submit.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forms/form-submission-0/multipart-formdata.window.js`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/multipart-formdata.window.js) | Pass | 62 / 62 | CFS |  |  |
 | [`forms/form-submission-0/newline-normalization.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/newline-normalization.html) | Pass | 12 / 12 | CFS |  |  |

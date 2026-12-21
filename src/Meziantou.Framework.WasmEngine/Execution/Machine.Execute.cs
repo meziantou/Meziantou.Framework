@@ -321,120 +321,123 @@ internal sealed unsafe partial class Machine
                     SetNumber(ref stack[(int)(sp++)], ins.L0);
                     break;
 
-                case Op.I32Eqz: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A == 0 ? 1 : 0; break;
-                case Op.I32Eq: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A == (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32Ne: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A != (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32LtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A < (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32LtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A < (uint)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32GtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A > (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32GtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A > (uint)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32LeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A <= (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32LeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A <= (uint)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32GeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >= (int)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I32GeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A >= (uint)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64Eqz: stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == 0 ? 1 : 0; break;
-                case Op.I64Eq: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64Ne: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A != stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64LtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A < stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64LtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A < (ulong)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64GtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A > stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64GtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A > (ulong)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64LeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A <= stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64LeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A <= (ulong)stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64GeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A >= stack[(int)sp].A ? 1 : 0; break;
-                case Op.I64GeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A >= (ulong)stack[(int)sp].A ? 1 : 0; break;
-                case Op.F32Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) == Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F32Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) != Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F32Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) < Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F32Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) > Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F32Le: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) <= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F32Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) >= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) == Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) != Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) < Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) > Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Le: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) <= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
-                case Op.F64Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) >= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.I32Eqz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A == 0 ? 1 : 0; break; }
+                case Op.I32Eq: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A == (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32Ne: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A != (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32LtS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A < (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32LtU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A < (uint)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32GtS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A > (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32GtU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A > (uint)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32LeS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A <= (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32LeU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A <= (uint)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32GeS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A >= (int)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I32GeU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A >= (uint)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64Eqz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A == 0 ? 1 : 0; break; }
+                case Op.I64Eq: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A == stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64Ne: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A != stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64LtS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A < stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64LtU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (ulong)slot.A < (ulong)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64GtS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A > stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64GtU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (ulong)slot.A > (ulong)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64LeS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A <= stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64LeU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (ulong)slot.A <= (ulong)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64GeS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A >= stack[(int)sp].A ? 1 : 0; break; }
+                case Op.I64GeU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (ulong)slot.A >= (ulong)stack[(int)sp].A ? 1 : 0; break; }
+                case Op.F32Eq: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) == Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F32Ne: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) != Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F32Lt: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) < Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F32Gt: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) > Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F32Le: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) <= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F32Ge: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F32(slot.A) >= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Eq: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) == Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Ne: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) != Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Lt: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) < Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Gt: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) > Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Le: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) <= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
+                case Op.F64Ge: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.F64(slot.A) >= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break; }
 
-                case Op.I32Clz: stack[(int)(sp - 1)].A = BitOperations.LeadingZeroCount((uint)stack[(int)(sp - 1)].A); break;
-                case Op.I32Ctz: stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A == 0 ? 32 : BitOperations.TrailingZeroCount((uint)stack[(int)(sp - 1)].A); break;
-                case Op.I32Popcnt: stack[(int)(sp - 1)].A = BitOperations.PopCount((uint)stack[(int)(sp - 1)].A); break;
-                case Op.I32Add: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)stack[(int)sp].A; break;
-                case Op.I32Sub: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)stack[(int)sp].A; break;
-                case Op.I32Mul: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)stack[(int)sp].A; break;
-                case Op.I32DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
-                case Op.I32DivU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.DivU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)sp].A); break;
-                case Op.I32RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
-                case Op.I32RemU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.RemU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)sp].A); break;
-                case Op.I32And: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)stack[(int)sp].A; break;
-                case Op.I32Or: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)stack[(int)sp].A; break;
-                case Op.I32Xor: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)stack[(int)sp].A; break;
-                case Op.I32Shl: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A << ((int)stack[(int)sp].A & 31); break;
-                case Op.I32ShrS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >> ((int)stack[(int)sp].A & 31); break;
-                case Op.I32ShrU: sp--; stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A >> ((int)stack[(int)sp].A & 31)); break;
-                case Op.I32Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
-                case Op.I32Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
-                case Op.I64Clz: stack[(int)(sp - 1)].A = BitOperations.LeadingZeroCount((ulong)stack[(int)(sp - 1)].A); break;
-                case Op.I64Ctz: stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == 0 ? 64 : BitOperations.TrailingZeroCount(stack[(int)(sp - 1)].A); break;
-                case Op.I64Popcnt: stack[(int)(sp - 1)].A = BitOperations.PopCount((ulong)stack[(int)(sp - 1)].A); break;
+                case Op.I32Clz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = BitOperations.LeadingZeroCount((uint)slot.A); break; }
+                case Op.I32Ctz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A == 0 ? 32 : BitOperations.TrailingZeroCount((uint)slot.A); break; }
+                case Op.I32Popcnt: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = BitOperations.PopCount((uint)slot.A); break; }
+                case Op.I32Add: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A + (int)stack[(int)sp].A; break; }
+                case Op.I32Sub: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A - (int)stack[(int)sp].A; break; }
+                case Op.I32Mul: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A * (int)stack[(int)sp].A; break; }
+                case Op.I32DivS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.DivS((int)slot.A, (int)stack[(int)sp].A); break; }
+                case Op.I32DivU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)Numerics.DivU((uint)slot.A, (uint)stack[(int)sp].A); break; }
+                case Op.I32RemS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.RemS((int)slot.A, (int)stack[(int)sp].A); break; }
+                case Op.I32RemU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)Numerics.RemU((uint)slot.A, (uint)stack[(int)sp].A); break; }
+                case Op.I32And: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A & (int)stack[(int)sp].A; break; }
+                case Op.I32Or: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A | (int)stack[(int)sp].A; break; }
+                case Op.I32Xor: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A ^ (int)stack[(int)sp].A; break; }
+                case Op.I32Shl: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A << ((int)stack[(int)sp].A & 31); break; }
+                case Op.I32ShrS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A >> ((int)stack[(int)sp].A & 31); break; }
+                case Op.I32ShrU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)((uint)slot.A >> ((int)stack[(int)sp].A & 31)); break; }
+                case Op.I32Rotl: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Rotl((int)slot.A, (int)stack[(int)sp].A); break; }
+                case Op.I32Rotr: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Rotr((int)slot.A, (int)stack[(int)sp].A); break; }
+                case Op.I64Clz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = BitOperations.LeadingZeroCount((ulong)slot.A); break; }
+                case Op.I64Ctz: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = slot.A == 0 ? 64 : BitOperations.TrailingZeroCount(slot.A); break; }
+                case Op.I64Popcnt: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = BitOperations.PopCount((ulong)slot.A); break; }
                 case Op.I64Add: sp--; stack[(int)(sp - 1)].A += stack[(int)sp].A; break;
                 case Op.I64Sub: sp--; stack[(int)(sp - 1)].A -= stack[(int)sp].A; break;
                 case Op.I64Mul: sp--; stack[(int)(sp - 1)].A *= stack[(int)sp].A; break;
-                case Op.I64DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
-                case Op.I64DivU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.DivU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)sp].A); break;
-                case Op.I64RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
-                case Op.I64RemU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.RemU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)sp].A); break;
+                case Op.I64DivS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.DivS(slot.A, stack[(int)sp].A); break; }
+                case Op.I64DivU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (long)Numerics.DivU((ulong)slot.A, (ulong)stack[(int)sp].A); break; }
+                case Op.I64RemS: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.RemS(slot.A, stack[(int)sp].A); break; }
+                case Op.I64RemU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (long)Numerics.RemU((ulong)slot.A, (ulong)stack[(int)sp].A); break; }
                 case Op.I64And: sp--; stack[(int)(sp - 1)].A &= stack[(int)sp].A; break;
                 case Op.I64Or: sp--; stack[(int)(sp - 1)].A |= stack[(int)sp].A; break;
                 case Op.I64Xor: sp--; stack[(int)(sp - 1)].A ^= stack[(int)sp].A; break;
                 case Op.I64Shl: sp--; stack[(int)(sp - 1)].A <<= (int)(stack[(int)sp].A & 63); break;
                 case Op.I64ShrS: sp--; stack[(int)(sp - 1)].A >>= (int)(stack[(int)sp].A & 63); break;
-                case Op.I64ShrU: sp--; stack[(int)(sp - 1)].A = (long)((ulong)stack[(int)(sp - 1)].A >> (int)(stack[(int)sp].A & 63)); break;
-                case Op.I64Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
-                case Op.I64Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
+                case Op.I64ShrU: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (long)((ulong)slot.A >> (int)(stack[(int)sp].A & 63)); break; }
+                case Op.I64Rotl: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Rotl(slot.A, stack[(int)sp].A); break; }
+                case Op.I64Rotr: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Rotr(slot.A, stack[(int)sp].A); break; }
 
-                case Op.F32Abs: stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A & 0x7FFF_FFFF); break;
-                case Op.F32Neg: stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A ^ 0x8000_0000); break;
-                case Op.F32Sqrt: stack[(int)(sp - 1)].A = Numerics.Bits(MathF.Sqrt(Numerics.F32(stack[(int)(sp - 1)].A))); break;
-                case Op.F32Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) + Numerics.F32(stack[(int)sp].A)); break;
-                case Op.F32Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) - Numerics.F32(stack[(int)sp].A)); break;
-                case Op.F32Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) * Numerics.F32(stack[(int)sp].A)); break;
-                case Op.F32Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) / Numerics.F32(stack[(int)sp].A)); break;
-                case Op.F32Copysign: sp--; stack[(int)(sp - 1)].A = (int)(((uint)stack[(int)(sp - 1)].A & 0x7FFF_FFFF) | ((uint)stack[(int)sp].A & 0x8000_0000)); break;
+                case Op.F32Abs: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)((uint)slot.A & 0x7FFF_FFFF); break; }
+                case Op.F32Neg: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)((uint)slot.A ^ 0x8000_0000); break; }
+                case Op.F32Sqrt: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(MathF.Sqrt(Numerics.F32(slot.A))); break; }
+                case Op.F32Add: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F32(slot.A) + Numerics.F32(stack[(int)sp].A)); break; }
+                case Op.F32Sub: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F32(slot.A) - Numerics.F32(stack[(int)sp].A)); break; }
+                case Op.F32Mul: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F32(slot.A) * Numerics.F32(stack[(int)sp].A)); break; }
+                case Op.F32Div: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F32(slot.A) / Numerics.F32(stack[(int)sp].A)); break; }
+                case Op.F32Copysign: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)(((uint)slot.A & 0x7FFF_FFFF) | ((uint)stack[(int)sp].A & 0x8000_0000)); break; }
                 case Op.F64Abs: stack[(int)(sp - 1)].A &= 0x7FFF_FFFF_FFFF_FFFF; break;
                 case Op.F64Neg: stack[(int)(sp - 1)].A ^= unchecked((long)0x8000_0000_0000_0000); break;
-                case Op.F64Sqrt: stack[(int)(sp - 1)].A = Numerics.Bits(Math.Sqrt(Numerics.F64(stack[(int)(sp - 1)].A))); break;
-                case Op.F64Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) + Numerics.F64(stack[(int)sp].A)); break;
-                case Op.F64Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) - Numerics.F64(stack[(int)sp].A)); break;
-                case Op.F64Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) * Numerics.F64(stack[(int)sp].A)); break;
-                case Op.F64Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) / Numerics.F64(stack[(int)sp].A)); break;
-                case Op.F64Copysign: sp--; stack[(int)(sp - 1)].A = (stack[(int)(sp - 1)].A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[(int)sp].A & unchecked((long)0x8000_0000_0000_0000)); break;
+                case Op.F64Sqrt: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Math.Sqrt(Numerics.F64(slot.A))); break; }
+                case Op.F64Add: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F64(slot.A) + Numerics.F64(stack[(int)sp].A)); break; }
+                case Op.F64Sub: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F64(slot.A) - Numerics.F64(stack[(int)sp].A)); break; }
+                case Op.F64Mul: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F64(slot.A) * Numerics.F64(stack[(int)sp].A)); break; }
+                case Op.F64Div: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.F64(slot.A) / Numerics.F64(stack[(int)sp].A)); break; }
+                case Op.F64Copysign: { sp--; ref var slot = ref stack[(int)(sp - 1)]; slot.A = (slot.A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[(int)sp].A & unchecked((long)0x8000_0000_0000_0000)); break; }
 
-                case Op.I32WrapI64: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A; break;
-                case Op.I64ExtendI32S: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A; break;
-                case Op.I64ExtendI32U: stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A; break;
-                case Op.F32ConvertI32S: stack[(int)(sp - 1)].A = Numerics.Bits((float)(int)stack[(int)(sp - 1)].A); break;
-                case Op.F32ConvertI32U: stack[(int)(sp - 1)].A = Numerics.Bits((float)(uint)stack[(int)(sp - 1)].A); break;
-                case Op.F32ConvertI64S: stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.ConvertI64ToF32(stack[(int)(sp - 1)].A)); break;
-                case Op.F32ConvertI64U: stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.ConvertU64ToF32((ulong)stack[(int)(sp - 1)].A)); break;
-                case Op.F32DemoteF64: stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.Demote(Numerics.F64(stack[(int)(sp - 1)].A))); break;
-                case Op.F64ConvertI32S: stack[(int)(sp - 1)].A = Numerics.Bits((double)(int)stack[(int)(sp - 1)].A); break;
-                case Op.F64ConvertI32U: stack[(int)(sp - 1)].A = Numerics.Bits((double)(uint)stack[(int)(sp - 1)].A); break;
-                case Op.F64ConvertI64S: stack[(int)(sp - 1)].A = Numerics.Bits((double)stack[(int)(sp - 1)].A); break;
-                case Op.F64ConvertI64U: stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.ConvertU64ToF64((ulong)stack[(int)(sp - 1)].A)); break;
-                case Op.F64PromoteF32: stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.Promote(Numerics.F32(stack[(int)(sp - 1)].A))); break;
+                case Op.I32WrapI64: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A; break; }
+                case Op.I64ExtendI32S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A; break; }
+                case Op.I64ExtendI32U: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (uint)slot.A; break; }
+                case Op.F32ConvertI32S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits((float)(int)slot.A); break; }
+                case Op.F32ConvertI32U: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits((float)(uint)slot.A); break; }
+                case Op.F32ConvertI64S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.ConvertI64ToF32(slot.A)); break; }
+                case Op.F32ConvertI64U: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.ConvertU64ToF32((ulong)slot.A)); break; }
+                case Op.F32DemoteF64: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.Demote(Numerics.F64(slot.A))); break; }
+                case Op.F64ConvertI32S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits((double)(int)slot.A); break; }
+                case Op.F64ConvertI32U: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits((double)(uint)slot.A); break; }
+                case Op.F64ConvertI64S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits((double)slot.A); break; }
+                case Op.F64ConvertI64U: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.ConvertU64ToF64((ulong)slot.A)); break; }
+                case Op.F64PromoteF32: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = Numerics.Bits(Numerics.Promote(Numerics.F32(slot.A))); break; }
                 case Op.I32ReinterpretF32:
                 case Op.F32ReinterpretI32:
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A;
                     break;
+                }
                 case Op.I64ReinterpretF64:
                 case Op.F64ReinterpretI64:
                     break;
-                case Op.I32Extend8S: stack[(int)(sp - 1)].A = (sbyte)stack[(int)(sp - 1)].A; break;
-                case Op.I32Extend16S: stack[(int)(sp - 1)].A = (short)stack[(int)(sp - 1)].A; break;
-                case Op.I64Extend8S: stack[(int)(sp - 1)].A = (sbyte)stack[(int)(sp - 1)].A; break;
-                case Op.I64Extend16S: stack[(int)(sp - 1)].A = (short)stack[(int)(sp - 1)].A; break;
-                case Op.I64Extend32S: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A; break;
+                case Op.I32Extend8S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (sbyte)slot.A; break; }
+                case Op.I32Extend16S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (short)slot.A; break; }
+                case Op.I64Extend8S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (sbyte)slot.A; break; }
+                case Op.I64Extend16S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (short)slot.A; break; }
+                case Op.I64Extend32S: { ref var slot = ref stack[(int)(sp - 1)]; slot.A = (int)slot.A; break; }
 
                 // ------------------------------------------------------------------------------------------------
                 // References
@@ -534,9 +537,12 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.I32ConstI32Add:
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A + (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetI32Load:
                 {
@@ -548,99 +554,156 @@ internal sealed unsafe partial class Machine
 
                 // The operation of a number and a constant, or a local, on the slot of the number
                 case Op.I32ConstBinaryFirst: // i32.const, i32.sub
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A - (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 1: // i32.const, i32.mul
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A * (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 2: // i32.const, i32.and
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A & (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 3: // i32.const, i32.or
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A | (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 4: // i32.const, i32.xor
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A ^ (int)ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 5: // i32.const, i32.shl
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A << ((int)ins.L0 & 31);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A << ((int)ins.L0 & 31);
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 6: // i32.const, i32.shr_s
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >> ((int)ins.L0 & 31);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A >> ((int)ins.L0 & 31);
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 7: // i32.const, i32.shr_u
-                    stack[(int)(sp - 1)].A = (int)((uint)(int)stack[(int)(sp - 1)].A >> ((int)ins.L0 & 31));
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)((uint)(int)slot.A >> ((int)ins.L0 & 31));
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstBinaryFirst + 8: // i32.const, i32.rotl
-                    stack[(int)(sp - 1)].A = Numerics.Rotl((int)stack[(int)(sp - 1)].A, (int)ins.L0);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = Numerics.Rotl((int)slot.A, (int)ins.L0);
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst: // i64.const, i64.add
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A + ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A += ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 1: // i64.const, i64.sub
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A - ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A -= ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 2: // i64.const, i64.mul
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A * ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A *= ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 3: // i64.const, i64.and
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A & ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A &= ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 4: // i64.const, i64.or
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A | ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A |= ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 5: // i64.const, i64.xor
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A ^ ins.L0;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A ^= ins.L0;
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 6: // i64.const, i64.shl
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A << (int)(ins.L0 & 63);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A <<= (int)(ins.L0 & 63);
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 7: // i64.const, i64.shr_s
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A >> (int)(ins.L0 & 63);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A >>= (int)(ins.L0 & 63);
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 8: // i64.const, i64.shr_u
-                    stack[(int)(sp - 1)].A = (long)((ulong)stack[(int)(sp - 1)].A >> (int)(ins.L0 & 63));
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (long)((ulong)slot.A >> (int)(ins.L0 & 63));
                     pc++;
                     break;
+                }
 
                 case Op.I64ConstBinaryFirst + 9: // i64.const, i64.rotl
-                    stack[(int)(sp - 1)].A = Numerics.Rotl(stack[(int)(sp - 1)].A, ins.L0);
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = Numerics.Rotl(slot.A, ins.L0);
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetI32ConstBinaryFirst: // local.get, i32.const, i32.sub
                     SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A - (int)ins.L0);
@@ -688,54 +751,84 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.LocalGetBinaryFirst: // local.get, i32.add
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A + (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 1: // local.get, i32.sub
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A - (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 2: // local.get, i32.mul
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A * (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 3: // local.get, i32.and
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A & (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 4: // local.get, i32.or
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A | (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 5: // local.get, i32.xor
-                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = (int)slot.A ^ (int)stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 6: // local.get, i64.add
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A + stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A += stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 7: // local.get, i64.xor
-                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A ^ stack[(int)(fp + ins.I0)].A;
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A ^= stack[(int)(fp + ins.I0)].A;
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 8: // local.get, f64.add
-                    stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) + Numerics.F64(stack[(int)(fp + ins.I0)].A));
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = Numerics.Bits(Numerics.F64(slot.A) + Numerics.F64(stack[(int)(fp + ins.I0)].A));
                     pc++;
                     break;
+                }
 
                 case Op.LocalGetBinaryFirst + 9: // local.get, f64.mul
-                    stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) * Numerics.F64(stack[(int)(fp + ins.I0)].A));
+                {
+                    ref var slot = ref stack[(int)(sp - 1)];
+                    slot.A = Numerics.Bits(Numerics.F64(slot.A) * Numerics.F64(stack[(int)(fp + ins.I0)].A));
                     pc++;
                     break;
+                }
 
                 case Op.I32ConstI32ShlI32Add:
                     sp--;

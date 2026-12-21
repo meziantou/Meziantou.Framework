@@ -29,11 +29,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class JpegXlVarDctDecoder : IDisposable
 {
-    /// <summary>The side of a group of a VarDCT frame, in blocks.</summary>
     // The units (WorkBudget) of the coefficient orders of a frame that are not charged, per pixel: a frame that stores the
     // orders of the shapes of its transforms has some coefficients of each
     private const int FreeOrderUnitsPerPixel = 64;
 
+    /// <summary>The side of a group of a VarDCT frame, in blocks.</summary>
     private const int GroupBlocks = JpegXlCoefficientContexts.GroupBlocks;
 
     /// <summary>The side of the rectangles that share the factors of the chroma from luma prediction, in blocks.</summary>

@@ -1361,7 +1361,10 @@ public static partial class ImageProcessingExtensions
     /// color sample is outside [0, 1] or is not a number. The image is unchanged.
     /// </exception>
     /// <exception cref="InvalidImageContentException">The current or the destination profile is malformed. The image is unchanged.</exception>
-    /// <exception cref="ImageResourceLimitException">The replacement buffers would exceed the allocation limit. The image is unchanged.</exception>
+    /// <exception cref="ImageResourceLimitException">
+    /// The replacement buffers would exceed the allocation limit, or the processing elements of an iccMAX profile are too
+    /// costly for the number of pixels. The image is unchanged.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The operation was canceled. The image is unchanged.</exception>
     /// <exception cref="InvalidOperationException">A pixel lease is active.</exception>
     /// <exception cref="ObjectDisposedException">The image is disposed.</exception>

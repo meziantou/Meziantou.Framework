@@ -104,6 +104,11 @@ internal sealed class PixelConversionPlan
     /// <summary>Gets a value indicating whether the conversion converts colors between CMYK and another kind of pixels.</summary>
     public bool ConvertsCmykColors => _cmyk is not null;
 
+    /// <summary>Checks the work of a conversion of colors with ICC profiles before its first row (<see cref="IccPipeline.EnsureWithinBudget"/>).</summary>
+    /// <param name="colors">The number of pixels to convert.</param>
+    /// <exception cref="ImageResourceLimitException">The conversion is too costly.</exception>
+    public void EnsureWithinBudget(long colors) => _cmyk?.EnsureWithinBudget(colors);
+
     /// <summary>Gets a value indicating whether the source and destination formats are identical (rows are copied).</summary>
     public bool IsIdentity => SourceFormat == DestinationFormat;
 

@@ -794,6 +794,7 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
         if (!pipeline.IsIdentity)
         {
+            pipeline.EnsureWithinBudget((long)_size.Width * _size.Height * GetAllFrames().Length);
             EnsureColorConversionDomain(GetAllFrames());
 
             // 16-bit samples read the first stage from tables when the image is large enough (the tables are rented once,

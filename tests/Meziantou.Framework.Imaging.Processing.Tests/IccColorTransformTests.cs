@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
+using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
@@ -2165,11 +2166,12 @@ public sealed class IccColorTransformTests
         }
 
         // The 10 steps of the binary search are part of the cost: a curve repeated by many positions exceeds the work per
-        // color, 65,536 operations (4,369 evaluations of 15 operations)
-        Assert.Equal(4 + 10 + 1, ParseElement(element).Cost);
-        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4369)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
-        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4370)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
-        Assert.Contains("65550 operations per color, more than the 65536 supported", exception.Message, StringComparison.Ordinal);
+        // color, 65,536 units (2,849 evaluations of 23 units, 8 of them for the power of the segment)
+        Assert.Equal(4 + 10 + 1, ParseElement(element).OperationCount);
+        Assert.Equal(15 + 8, ParseElement(element).Cost);
+        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 2849)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 2850)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+        Assert.Contains("cost up to 65550 additions per color, more than the 65536 supported", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2254,6 +2256,68 @@ public sealed class IccColorTransformTests
         // 20 copies of 65,535 temporary channels exceed the work per color
         var copies = CalculatorElement(1, 1, [], string.Join(' ', Enumerable.Repeat("tget:0:65534 pop:65534", 20)) + " in out");
         Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(copies, [copies.Length]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+    }
+
+    [Theory]
+    [InlineData("in in add out", 0)]
+    [InlineData("in in gama out", 7)]
+    [InlineData("in exp out", 7)]
+    [InlineData("in sin out", 15)]
+    [InlineData("in in ptoc add out", 31)]
+    public void CalculatorOperationsAreWeighted(string function, int additions)
+    {
+        // The limits that a calculator declares count its operations; the cost adds the time of the slow ones
+        var element = ParseElement(CalculatorElement(1, 1, [], function));
+        Assert.Equal(additions, element.Cost - element.OperationCount);
+    }
+
+    [Fact]
+    public void SystemsOfEquationsCountTheValuesTheyReadAndWrite()
+    {
+        // One row of 1,000 columns is not a square system: it is not solved, and its 1,001 values are cleared
+        const string Values = "0 copy:0:999 ";
+        var once = ParseElement(CalculatorElement(1, 1, [], Values + "solv:0:999 pop:999 in out"));
+        var twice = ParseElement(CalculatorElement(1, 1, [], Values + "solv:0:999 solv:0:999 pop:999 in out"));
+        Assert.InRange(twice.Cost - once.Cost, 2000, 2010);
+
+        var repeated = CalculatorElement(1, 1, [], Values + string.Join(' ', Enumerable.Repeat("solv:0:999", 1000)) + " pop:999 in out");
+        Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(repeated, [repeated.Length]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+
+        // The function of a sampled curve is evaluated when the profile is read
+        var curve = CurveSetElement(SampledCalculator(4096, repeated));
+        Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(curve, [curve.Length]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+    }
+
+    [Fact]
+    public void TheProcessingElementsOfAConversionAreBoundedByTheColorsOfTheImage()
+    {
+        // About 60,000 units per color: 4 megapixels at most
+        var function = "in " + string.Join(' ', Enumerable.Repeat("0.99 gama", 6500)) + " out";
+        var scale = Element("matf", 1, 3, Floats(0.9642f, 1, 0.8249f, 0, 0, 0));
+        var gray = IccMaxProfile("scnr", "GRAY", "XYZ ", ("A2B0", Mpe(1, 3, CalculatorElement(1, 1, [], function), scale)));
+        using (var small = new Image<Gray8>(8, 8))
+        {
+            small.Metadata.IccProfile = gray;
+            small.ConvertColorProfile(GrayGamma);
+        }
+
+        using var image = new Image<Gray8>(2200, 2200);
+        image.Metadata.IccProfile = gray;
+        Assert.Throws<ImageResourceLimitException>(() => image.ConvertColorProfile(GrayGamma, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Same(gray, image.Metadata.IccProfile);
+
+        // The CMYK colors that a decoder or a change of pixel format converts
+        var cmyk = IccMaxProfile("prtr", "CMYK", "XYZ ", ("A2B0", Mpe(4, 3, CalculatorElement(4, 1, [], function), scale)));
+        using var inks = new Image<Cmyk32>(2200, 2200);
+        inks.Metadata.IccProfile = cmyk;
+        Assert.Throws<ImageResourceLimitException>(() => inks.CloneAs<Rgb24>(new PixelConversionOptions { CmykConversion = CmykPixelConversionOptions.Default }));
+        foreach (var encoder in new ImageEncoder[] { new TiffEncoder { Compression = TiffCompression.Deflate }, new JpegEncoder() })
+        {
+            using var stream = new MemoryStream();
+            inks.Save(stream, encoder);
+            stream.Position = 0;
+            Assert.Throws<ImageResourceLimitException>(() => Image.Load<Rgb24>(stream, new ImageDecodeOptions { CmykConversion = CmykConversionOptions.Default }));
+        }
     }
 
     [Fact]

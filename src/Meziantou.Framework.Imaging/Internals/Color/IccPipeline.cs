@@ -27,6 +27,13 @@ internal sealed class IccPipeline
     // The value of _byteOutputTables when a curve does not match its thresholds: the last stage is evaluated
     private static readonly QuantizationThresholds[] NoByteOutputTables = [];
 
+    /// <summary>
+    /// The largest cost of the processing elements for the colors of an image, in units of <see cref="IccMpeElement.Cost"/>:
+    /// a unit takes 2 to 5 nanoseconds, so about a quarter of an hour of one core. The costliest profile of the fixtures, a
+    /// calculator of about 1,000 units, still converts an image of 250 megapixels, more than the default limits allow.
+    /// </summary>
+    internal const long MaxConversionCost = 1L << 38;
+
     private readonly IccStage[] _stages;
 
     // The curves of the first stage when it is one curve per source channel (ByteInputTables): the tone curves, or the
@@ -133,6 +140,28 @@ internal sealed class IccPipeline
     /// than a matrix-based one, so remembering the colors already converted pays (<see cref="ColorConversionKernels"/>).
     /// </summary>
     public bool HasLookupTable { get; }
+
+    /// <summary>
+    /// Checks the work of a conversion against <see cref="MaxConversionCost"/> before its first color: the processing elements
+    /// of a profile are functions of any cost up to <see cref="IccMpeParseContext.MaxCost"/>, evaluated for each distinct
+    /// color. The other stages have a small fixed cost.
+    /// </summary>
+    /// <param name="colors">The number of colors of the image.</param>
+    /// <exception cref="ImageResourceLimitException">The conversion is too costly.</exception>
+    public void EnsureWithinBudget(long colors)
+    {
+        long cost = 0;
+        foreach (var stage in _stages)
+        {
+            if (stage is IccMpeStage elements)
+            {
+                cost += elements.Cost;
+            }
+        }
+
+        if (cost > MaxConversionCost / Math.Max(colors, 1))
+            throw new ImageResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The processing elements of an ICC profile are too costly to convert {colors} colors."));
+    }
 
     /// <summary>
     /// Gets the conversion of one owner, whose lookup tables decode their entries once enough colors use them

@@ -69,12 +69,12 @@ internal static class IccMpeParser
             throw context.Invalid(string.Create(CultureInfo.InvariantCulture, $"the last processing element gives {channels} values instead of {outputCount}."));
 
         if (cost > IccMpeParseContext.MaxCost)
-            throw context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"the processing elements need up to {cost} operations per color, more than the {IccMpeParseContext.MaxCost} supported."), "ICC processing elements too costly to evaluate");
+            throw context.Unsupported(string.Create(CultureInfo.InvariantCulture, $"the processing elements cost up to {cost} additions per color, more than the {IccMpeParseContext.MaxCost} supported."), "ICC processing elements too costly to evaluate");
 
         if ((2L * widest) + scratch > IccMpeParseContext.MaxChannels * 4L)
             throw context.Unsupported("the processing elements need more memory per color than supported.", "ICC processing elements too large to evaluate");
 
-        return new IccMpeStage(elements, inputCount, outputCount, widest, scratch);
+        return new IccMpeStage(elements, inputCount, outputCount, widest, scratch, cost);
     }
 
     /// <summary>Reads a processing element (ICC.2:2023 clause 11).</summary>

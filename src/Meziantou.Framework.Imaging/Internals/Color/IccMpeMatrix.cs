@@ -13,7 +13,7 @@ internal sealed class IccMpeMatrix : IccMpeElement
         _coefficients = coefficients;
     }
 
-    public override long Cost => (long)(InputCount + 1) * OutputCount;
+    public override long OperationCount => (long)(InputCount + 1) * OutputCount;
 
     public static IccMpeMatrix Parse(ReadOnlySpan<byte> element, int inputs, int outputs, IccMpeParseContext context)
     {

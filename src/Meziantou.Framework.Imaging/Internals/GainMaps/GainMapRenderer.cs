@@ -19,6 +19,7 @@ internal static class GainMapRenderer
         var baseFrame = baseImage.Frames[0];
         var gainFrame = gainMap.Frames[0];
         var linearizer = BaseLinearizer.Create(baseImage.Metadata, PixelFormats.IsGrayscale(baseImage.PixelFormat));
+        linearizer.EnsureWithinBudget((long)baseImage.Width * baseImage.Height);
 
         // The gain applies in the color space of the base image, or in the one of the alternate rendition
         var primaries = linearizer.Primaries;
@@ -321,6 +322,9 @@ internal static class GainMapRenderer
             linear[2] = pixel.B / 65535.0;
             _pipeline!.Apply(linear);
         }
+
+        /// <summary>Checks the work of the ICC profile of the base image (<see cref="IccPipeline.EnsureWithinBudget"/>).</summary>
+        public void EnsureWithinBudget(long colors) => _pipeline?.EnsureWithinBudget(colors);
 
         private static BaseLinearizer CreateFromIccProfile(IccProfile profile, ImageFormat format, bool isGray)
         {

@@ -61,6 +61,7 @@ internal abstract class DecodedFrameSink : IDisposable
         }
 
         Plan = PixelConversionPlan.Create(sourcePixelFormat, DestinationPixelFormat, request.Conversion, iccProfile, format);
+        Plan.EnsureWithinBudget(canvas.Area);
     }
 
     public ImageFormat Format { get; }

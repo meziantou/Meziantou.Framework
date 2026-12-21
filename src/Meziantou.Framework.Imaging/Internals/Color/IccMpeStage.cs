@@ -18,14 +18,18 @@ internal sealed class IccMpeStage : IccStage
     private readonly int _widest;
     private readonly int _scratchSize;
 
-    public IccMpeStage(IccMpeElement[] elements, int inputCount, int outputCount, int widest, int scratchSize)
+    public IccMpeStage(IccMpeElement[] elements, int inputCount, int outputCount, int widest, int scratchSize, long cost)
     {
         _elements = elements;
         _inputCount = inputCount;
         _outputCount = outputCount;
         _widest = widest;
         _scratchSize = scratchSize;
+        Cost = cost;
     }
+
+    /// <summary>Gets the cost of the evaluation of one color (see <see cref="IccMpeElement.Cost"/>).</summary>
+    public long Cost { get; }
 
     public override void Apply(Span<double> values)
     {

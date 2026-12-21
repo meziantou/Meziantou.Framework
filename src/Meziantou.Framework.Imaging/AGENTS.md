@@ -1479,8 +1479,12 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   to single precision, as iccDEV computes. The calculator is compiled once: the stack depth after each operation is
   static (streams that may not run must not change it, else `UnsupportedImageFeatureException`), which sizes the scratch
   memory of the stage (stack-allocated up to 256 values, rented above) and bounds the work (`IccMpeParseContext.MaxCost`
-  operations per color, 16 levels of nested calculators). Two values that are not numbers are equal for `eq` (section
-  11.2.1.1, as in iccDEV); `solv` solves square systems only. A value that is not a number at the end of a tag is 0.
+  units per color, 16 levels of nested calculators). `IccMpeElement.Cost` weighs the operations by their time (8 or 16
+  units for a transcendental function, rows x columns + rows³ for `solv`, which also writes its values when it does not
+  solve the system), where `OperationCount` counts them, only for the limits a calculator declares (`clmt`).
+  `IccPipeline.EnsureWithinBudget` bounds the cost times the pixels of an image (`MaxConversionCost`): every conversion of
+  an image calls it before its first row. Two values that are not numbers are equal for `eq` (section 11.2.1.1, as in
+  iccDEV); `solv` solves square systems only. A value that is not a number at the end of a tag is 0.
 - The iccMAX references are colors converted by iccApplyNamedCmm of iccDEV (the reference implementation, from the
   pinned Meziantou.Prebuilt release) on profiles written as XML (`Common/IccMaxProfileXml.cs` of the corpus generator)
   and built by iccFromXml (`IccCorpus.IccMax.cs`). iccDEV applies a black point scaling to the version 4 perceptual

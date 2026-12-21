@@ -51,6 +51,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'nuget/login@v1.2.0'
     '.github/workflows/retry-ci.yml': []
+    '.github/workflows/sync-component-labels.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/update-emoji-shortcodes.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.5.0'

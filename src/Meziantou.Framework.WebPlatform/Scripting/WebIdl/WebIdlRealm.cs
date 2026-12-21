@@ -1447,7 +1447,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             {
                 ToPromise(transition.UpdateCallbackDone);
                 ToPromise(transition.Ready);
-                return ToPromise(transition.Finished);
+                return ToPromise(transition.Finished, static (realm, result) => Generated.WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ViewTransitionResult(realm, result));
             });
         }
 

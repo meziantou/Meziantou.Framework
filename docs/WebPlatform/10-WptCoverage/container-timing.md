@@ -10,10 +10,16 @@ description: "The results of the web-platform-tests of container-timing, and why
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 54 | 54 | 0 | 100% |
+| [Tentative](#tentative-tests) | 53 | 54 | 0 | 98% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **54** | **54** | **0** | **100%** |
+| **All** | **53** | **54** | **0** | **98%** |
+
+## Failure reasons
+
+The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
+
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Tentative tests
 
@@ -48,7 +54,7 @@ description: "The results of the web-platform-tests of container-timing, and why
 | [`tentative/containertiming-stop-after-scroll.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-stop-after-scroll.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-svg-and-mathml-not-root.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-svg-and-mathml-not-root.html) | Pass | 2 / 2 | C |  |  |
 | [`tentative/containertiming-text-itself.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-text-itself.html) | Pass | 1 / 1 | C |  |  |
-| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Pass | 1 / 1 | C |  |  |
+| [`tentative/containertiming-tojson.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-tojson.html) | Fail | 0 / 1 | C | TEST BUG | the test expects the exact list of the serialized attributes, without the `renderTime` attribute that the specification added to `PaintTimingMixin` (https://w3c.github.io/paint-timing/#dom-painttimingmixin-rendertime); the browsers do not have the attribute yet |
 | [`tentative/containertiming-two-overlapping-imgs.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-two-overlapping-imgs.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-with-child-ignore-and-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-ignore-and-child-img.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/containertiming-with-child-img.html`](https://wpt.fyi/results/container-timing/tentative/containertiming-with-child-img.html) | Pass | 1 / 1 | C |  |  |

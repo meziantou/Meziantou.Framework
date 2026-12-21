@@ -2470,6 +2470,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.VideoFrameCallbackMetadata dictionaryDom_VideoFrameCallbackMetadata:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_VideoFrameCallbackMetadata(r, dictionaryDom_VideoFrameCallbackMetadata);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.ViewTransitionResult dictionaryDom_ViewTransitionResult:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ViewTransitionResult(r, dictionaryDom_ViewTransitionResult);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WatchAdvertisementsOptions dictionaryDom_WatchAdvertisementsOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WatchAdvertisementsOptions(r, dictionaryDom_WatchAdvertisementsOptions);
                 return true;
@@ -3744,6 +3747,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.UsbOutTransferResult> taskSystem_Threading_Tasks_Task_Dom_UsbOutTransferResult_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_UsbOutTransferResult_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.ViewTransitionResult> taskSystem_Threading_Tasks_Task_Dom_ViewTransitionResult_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_ViewTransitionResult_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ViewTransitionResult(r, dictionaryValue) : r.Adapter.Null));
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.WakeLockSentinel> taskSystem_Threading_Tasks_Task_Dom_WakeLockSentinel_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_WakeLockSentinel_, static (r, v) => r.Wrap(v));

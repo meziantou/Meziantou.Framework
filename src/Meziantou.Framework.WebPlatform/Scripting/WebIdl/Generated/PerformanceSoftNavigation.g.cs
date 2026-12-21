@@ -23,6 +23,7 @@ internal static class Binding_PerformanceSoftNavigation<TAdapter, TValue> where 
     private static TValue Get_interactionId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding); return r.FromNumber((double)o.InteractionId); }
     private static TValue Get_paintTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding); return r.FromNumber((double)o.PaintTime); }
     private static TValue Get_presentationTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding); return (o.PresentationTime.HasValue ? r.FromNumber((double)o.PresentationTime.GetValueOrDefault()) : r.Adapter.Null); }
+    private static TValue Get_renderTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding); return r.FromNumber((double)o.RenderTime); }
     private static TValue Op_getLargestInteractionContentfulPaint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding);
@@ -42,6 +43,7 @@ internal static class Binding_PerformanceSoftNavigation<TAdapter, TValue> where 
         r.SetMember(result, "interactionId", Get_interactionId(r, t));
         r.SetMember(result, "paintTime", Get_paintTime(r, t));
         r.SetMember(result, "presentationTime", Get_presentationTime(r, t));
+        r.SetMember(result, "renderTime", Get_renderTime(r, t));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
@@ -49,6 +51,7 @@ internal static class Binding_PerformanceSoftNavigation<TAdapter, TValue> where 
         r.DefineAttribute(instanceTarget, "interactionId", Get_interactionId, null);
         r.DefineAttribute(instanceTarget, "paintTime", Get_paintTime, null);
         r.DefineAttribute(instanceTarget, "presentationTime", Get_presentationTime, null);
+        r.DefineAttribute(instanceTarget, "renderTime", Get_renderTime, null);
         r.DefineOperation(instanceTarget, "getLargestInteractionContentfulPaint", 0, Op_getLargestInteractionContentfulPaint);
         r.DefineOperation(instanceTarget, "toJSON", 0, Op_toJSON);
     }

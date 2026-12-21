@@ -61,7 +61,7 @@ The cancellation token cancels the execution: the task is canceled, the `AbortSi
 
 ## What the scripts can use
 
-The pages use the API of the specification on `document.modelContext`, in the secure contexts (`https:`, `localhost`): `registerTool()` (with the `exposedTo` and `signal` options), `getTools()` (with `fromOrigins`), `executeTool()` (with `signal`), the `toolchange`, `toolactivated` and `toolcancel` events, and the `Tool` objects that `getTools()` returns. Their behavior follows the specification and the proposals that Chromium implements:
+The pages use the API that Chromium implements on `document.modelContext`, in the secure contexts (`https:`, `localhost`): `registerTool()` (with the `exposedTo` and `signal` options), `getTools()` (with `fromOrigins`), `executeTool()` (with `signal`), the `toolchange`, `toolactivated` and `toolcancel` events, and the `Tool` objects that `getTools()` returns. The specification now registers the tools with `window.toolManager` and executes them with `Tool.execute()`, which are not implemented. The behavior follows the specification and the proposals that Chromium implements:
 
 - `getTools()` returns `Tool` objects, which identify a registration of a tool ([webmcp#348](https://github.com/webmachinelearning/webmcp/pull/348)): executing a tool that was unregistered fails, even when a tool with the same name was registered again. Their `source` is the window of the document that registered the tool, or `null` once that document is not fully active.
 - `waitForToolsUntil()` and `toolsReady` ([webmcp#373](https://github.com/webmachinelearning/webmcp/pull/373)).

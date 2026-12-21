@@ -101,7 +101,7 @@ internal static partial class CssPropertyRegistry
         new("animation-range-end", "[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#", "normal", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("animation-range-start", "[ normal | <length-percentage> | <timeline-range-name> <length-percentage>? ]#", "normal", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("animation-timeline", "<single-animation-timeline>#", "auto", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
-        new("animation-timing-function", "[ auto | <easing-function> ]#", "auto", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
+        new("animation-timing-function", "<easing-function>#", "ease", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("animation-trigger", "[ none | [ <dashed-ident> <animation-action>+ ]+ ]#", "none", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("appearance", "none | auto | base | base-select | <compat-auto> | <compat-special>", "none", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("aspect-ratio", "auto || <ratio>", "auto", false, [], null, null, CssAnimationTypeKind.ByComputedValue),

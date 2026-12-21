@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-viewport, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 884 | 884 | 0 | 100% |
+| [Stable](#stable-tests) | 883 | 883 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 112 | 113 | 0 | 99% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **1,005** | **1,006** | **0** | **99.9%** |
+| **All** | **1,004** | **1,005** | **0** | **99.9%** |
 
 ## Failure reasons
 
@@ -32,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`zoom/computed-column-rule-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-column-rule-width-keywords.html) | Pass | 3 / 3 | CS |  |  |
 | [`zoom/computed-initial.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-initial.html) | Pass | 252 / 252 | CS |  |  |
 | [`zoom/computed-outline-width-keywords.html`](https://wpt.fyi/results/css/css-viewport/zoom/computed-outline-width-keywords.html) | Pass | 3 / 3 | CS |  |  |
-| [`zoom/explicit-inherit/all-length-properties.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/all-length-properties.html) | Pass | 204 / 204 | CS |  |  |
+| [`zoom/explicit-inherit/all-length-properties.html`](https://wpt.fyi/results/css/css-viewport/zoom/explicit-inherit/all-length-properties.html) | Pass | 203 / 203 | CS |  |  |
 | [`zoom/flex-item-margin.html`](https://wpt.fyi/results/css/css-viewport/zoom/flex-item-margin.html) | Pass | 4 / 4 | CFS |  |  |
 | [`zoom/font-relative-units-with-zoom.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units-with-zoom.html) | Pass | 7 / 7 | CS |  |  |
 | [`zoom/font-relative-units.html`](https://wpt.fyi/results/css/css-viewport/zoom/font-relative-units.html) | Pass | 6 / 6 | CFS |  |  |

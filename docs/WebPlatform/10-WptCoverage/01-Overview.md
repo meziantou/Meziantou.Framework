@@ -50,18 +50,18 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,282,042 | 2,296,118 | 45 | 99% |
-| [Tentative](#tentative-tests) | 34,161 | 40,971 | 1 | 83% |
+| [Stable](#stable-tests) | 2,282,041 | 2,296,117 | 45 | 99% |
+| [Tentative](#tentative-tests) | 34,160 | 40,971 | 1 | 83% |
 | [Reftests](#reftests) | 29,728 | 30,360 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,195 | 2,201 | 0 | 99.7% |
-| **All** | **2,348,126** | **2,369,650** | **47** | **99%** |
+| **All** | **2,348,124** | **2,369,649** | **47** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 33 (13 passed by two browsers or more)
-- **TEST BUG**: 983 (72 passed by two browsers or more)
+- **TEST BUG**: 984 (72 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,121 (41 passed by two browsers or more)
 - **REQUIRES**: 124 (5 passed by two browsers or more)
   - `media`: 14
@@ -111,7 +111,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cors`](cors.md) | 459 | 459 | 0 | 100% |
 | [`cpu-performance`](cpu-performance.md) | 1 | 1 | 0 | 100% |
 | [`credential-management`](credential-management.md) | 122 | 161 | 0 | 76% |
-| [`css`](css/01-Overview.md) | 192,933 | 193,824 | 0 | 99.5% |
+| [`css`](css/01-Overview.md) | 192,932 | 193,823 | 0 | 99.5% |
 | [`custom-elements`](custom-elements.md) | 4,954 | 4,957 | 0 | 99.9% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
 | [`density-size-correction`](density-size-correction.md) | 6 | 6 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,364 | 2,366 | 0 | 99.9% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,282,042** | **2,296,118** | **45** | **99%** |
+| **Total (246 directories)** | **2,282,041** | **2,296,117** | **45** | **99%** |
 
 ## Tentative tests
 
@@ -334,7 +334,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`compression`](compression.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 344 | 370 | 0 | 93% |
 | [`console`](console.md#tentative-tests) | 1 | 1 | 0 | 100% |
-| [`container-timing`](container-timing.md#tentative-tests) | 54 | 54 | 0 | 100% |
+| [`container-timing`](container-timing.md#tentative-tests) | 53 | 54 | 0 | 98% |
 | [`content-security-policy`](content-security-policy.md#tentative-tests) | 45 | 332 | 0 | 14% |
 | [`cookies`](cookies.md#tentative-tests) | 36 | 39 | 0 | 92% |
 | [`cookiestore`](cookiestore.md#tentative-tests) | 2 | 2 | 0 | 100% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **34,161** | **40,971** | **1** | **83%** |
+| **Total (109 directories)** | **34,160** | **40,971** | **1** | **83%** |
 
 ## Reftests
 

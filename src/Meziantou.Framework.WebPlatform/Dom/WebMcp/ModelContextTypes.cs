@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>The hints that describe the behavior of a tool (https://webmachinelearning.github.io/webmcp/#dictdef-toolannotations).</summary>
@@ -57,6 +59,7 @@ public delegate Task<object?> ToolExecuteCallback(object inputObject, ToolExecut
 
 /// <summary>A tool registered with <see cref="ModelContext.RegisterTool"/> (https://webmachinelearning.github.io/webmcp/#dictdef-modelcontexttool).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-modelcontexttool"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ModelContextTool", "https://webmachinelearning.github.io/webmcp/#dictdef-modelcontexttool")]
 public sealed class ModelContextTool
 {
@@ -104,6 +107,7 @@ public sealed class ModelContextTool
 
 /// <summary>The options of <see cref="ModelContext.RegisterTool"/> (https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextregistertooloptions).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextregistertooloptions"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ModelContextRegisterToolOptions", "https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextregistertooloptions")]
 public sealed class ModelContextRegisterToolOptions
 {
@@ -137,6 +141,7 @@ public sealed class ModelContextGetToolOptions
 
 /// <summary>The options of <see cref="ModelContext.ExecuteTool"/> (https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextexecutetooloptions).</summary>
 /// <seealso href="https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextexecutetooloptions"/>
+[Experimental(ExperimentalApis.ModelContextTools, UrlFormat = ExperimentalApis.UrlFormat)]
 [IdlInterface("ModelContextExecuteToolOptions", "https://webmachinelearning.github.io/webmcp/#dictdef-modelcontextexecutetooloptions")]
 public sealed class ModelContextExecuteToolOptions
 {

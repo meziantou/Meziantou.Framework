@@ -52,9 +52,7 @@ public partial class Document
     internal ViewTransition StartViewTransitionCore(Element? root, StartViewTransitionOptions? options)
     {
         var scoped = root is not null && !ReferenceEquals(root, DocumentElement);
-#pragma warning disable WEBPLATEXP0035 // The shadowRoots option is a proposal
         var transition = new ViewTransition(this, root, options?.Update) { IsScoped = scoped, ShadowRoots = new HashSet<ShadowRoot>(options?.ShadowRoots ?? []) };
-#pragma warning restore WEBPLATEXP0035
         if (options?.Types is { } types)
         {
             foreach (var type in types)

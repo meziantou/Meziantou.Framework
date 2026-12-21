@@ -1140,6 +1140,9 @@ A screenshot with another `ScreenshotOptions.DevicePixelRatio` keeps the snappin
   is removed or its identifier changes; the reporting stops after an input, as the largest contentful paint, except for the roots
   created after this input, which are reported until the next one. The region is a list of disjoint bands
   (`ContainerTimingRegion`): the cost of a paint does not depend on the number of the previous paints. The buffer keeps 150 entries.
+  These attributes are the ones of the browsers: the specification replaced `intersectionRect`, `firstRenderTime` and
+  `lastPaintedElement` ([WEBPLATEXP0038](experimental-apis.md#WEBPLATEXP0038)) with the entries of the paints, which are not
+  implemented.
 - **Soft navigations** ([Soft Navigations](https://wicg.github.io/soft-navigations/), `Dom/Document.SoftNavigations.cs`,
   `Dom/Performance/SoftNavigations.cs`): each interaction of the user (an event with an Event Timing `interactionId`: a
   click, a key press) has an interaction context, which is current while its events are dispatched and is propagated, like an

@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,933 | 193,824 | 0 | 99.5% |
+| [Stable](#stable-tests) | 192,932 | 193,823 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,175 | 5,564 | 0 | 93% |
 | [Reftests](#reftests) | 26,518 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,888** | **227,583** | **1** | **99%** |
+| **All** | **225,887** | **227,582** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -102,7 +102,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-values`](css-values.md) | 9,705 | 9,742 | 0 | 99.6% |
 | [`css-variables`](css-variables.md) | 575 | 594 | 0 | 97% |
 | [`css-view-transitions`](css-view-transitions.md) | 1,431 | 1,438 | 0 | 99.5% |
-| [`css-viewport`](css-viewport.md) | 884 | 884 | 0 | 100% |
+| [`css-viewport`](css-viewport.md) | 883 | 883 | 0 | 100% |
 | [`css-will-change`](css-will-change.md) | 173 | 173 | 0 | 100% |
 | [`css-writing-modes`](css-writing-modes.md) | 413 | 421 | 0 | 98% |
 | [`CSS2`](CSS2.md) | 2,488 | 2,488 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,933** | **193,824** | **0** | **99.5%** |
+| **Total (81 directories)** | **192,932** | **193,823** | **0** | **99.5%** |
 
 ## Tentative tests
 

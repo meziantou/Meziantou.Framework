@@ -199,7 +199,7 @@ proposal is under discussion.
 
 `ModelContext.ToolsReady` implements the `toolsReady` attribute of the
 [proposal](https://github.com/webmachinelearning/webmcp/pull/373) of WebMCP: it is false while a promise that the page gave to
-`ModelContext.WaitForToolsUntil()`, which the specification defines, is pending. `BrowsingContext.ModelContextToolsReady`
+`ModelContext.WaitForToolsUntil()` ([WEBPLATEXP0039](#WEBPLATEXP0039)) is pending. `BrowsingContext.ModelContextToolsReady`
 reads the state of a frame tree. Chromium implements it, and the web-platform-tests of `webmcp` test it. Its API and behavior
 may change while the proposal is under discussion.
 
@@ -367,15 +367,6 @@ point of a replaced element or of a text control is the start of the element. Us
 implement but no specification defines: it scrolls the element to the center of its scrolling boxes (to their nearest edge when
 `centerIfNeeded` is false), unless it is already visible. Use the standard `Element.ScrollIntoView()`.
 
-<a id="WEBPLATEXP0035"></a>
-
-## WEBPLATEXP0035: the shadowRoots option of startViewTransition()
-
-`StartViewTransitionOptions.ShadowRoots` lists the shadow roots whose `view-transition-name`, `view-transition-class` and
-`view-transition-group` declarations participate in a [view transition](view-transitions.md#names-and-captures). Without it, only
-the declarations of the tree of the root element of the transition do. It is a resolution of the CSS Working Group
-([w3c/csswg-drafts#12953](https://github.com/w3c/csswg-drafts/issues/12953)) that the specification does not define yet.
-
 <a id="WEBPLATEXP0036"></a>
 
 ## WEBPLATEXP0036: SVGImageElement.decode()
@@ -391,3 +382,33 @@ loaded and decoded, and fails with an `EncodingError` when it cannot be, or when
 `RtcRtpTransceiver.Stopped` implements the `stopped` attribute of the WebRTC transceivers, which was removed from the
 specification but that the browsers still implement: whether the transceiver is stopped, once `Stop()` is negotiated or the
 connection is closed. `CurrentDirection` is then `RtcRtpTransceiverDirection.Stopped`, which is the standard equivalent.
+
+<a id="WEBPLATEXP0038"></a>
+
+## WEBPLATEXP0038: the painted region of PerformanceContainerTiming
+
+`PerformanceContainerTiming.IntersectionRect`, `PerformanceContainerTiming.FirstRenderTime` and
+`PerformanceContainerTiming.LastPaintedElement` implement the `intersectionRect`, `firstRenderTime` and `lastPaintedElement`
+attributes, which were removed from [Container Timing](https://w3c.github.io/container-timing/) but that Chromium still implements
+and the web-platform-tests of `container-timing` test. The specification replaced them with the entries of the paints
+(`largestNewElementPaint`, `largestContentfulPaint` and `firstContentfulPaint`), which are not implemented.
+
+<a id="WEBPLATEXP0039"></a>
+
+## WEBPLATEXP0039: the tools of ModelContext
+
+`ModelContext.RegisterTool()`, `ModelContext.WaitForToolsUntil()`, `ModelContext.ExecuteTool()`, `ModelContext.OnToolActivated`,
+`ModelContext.OnToolCancel` and their dictionaries (`ModelContextTool`, `ModelContextRegisterToolOptions`,
+`ModelContextExecuteToolOptions`) register and execute the [WebMCP](https://webmachinelearning.github.io/webmcp/) tools with
+`document.modelContext`, as Chromium does and as the web-platform-tests of `webmcp` test. The specification moved them to
+`window.toolManager` and `Tool.execute()`, which are not implemented. `BrowsingContext.GetModelContextTools()` and
+`BrowsingContext.ExecuteModelContextToolAsync()`, which the applications use, are not experimental.
+
+<a id="WEBPLATEXP0040"></a>
+
+## WEBPLATEXP0040: the router sources of PerformanceResourceTiming
+
+`PerformanceResourceTiming.WorkerMatchedRouterSource` and `PerformanceResourceTiming.WorkerFinalRouterSource` implement the
+`workerMatchedRouterSource` and `workerFinalRouterSource` attributes, the former names of `workerMatchedSourceType` and
+`workerFinalSourceType` in [Resource Timing](https://w3c.github.io/resource-timing/), which Chromium still implements and the
+web-platform-tests test. Use the standard `WorkerMatchedSourceType` and `WorkerFinalSourceType`, which have the same values.

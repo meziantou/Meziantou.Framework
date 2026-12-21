@@ -45,7 +45,7 @@ context.EventLoop.RunUntilIdle();
 await transition.Finished; // the animations finished: the pseudo-elements are removed
 ```
 
-The script API is the same: `document.startViewTransition(callback | { update, types })`, `document.activeViewTransition`,
+The script API is the same: `document.startViewTransition(callback | { update, types, shadowRoots })`, `document.activeViewTransition`,
 `element.startViewTransition(…)`, `element.activeViewTransition`, `ViewTransition` (`updateCallbackDone`, `ready`,
 `finished`, `skipTransition()`, `types`, `transitionRoot`, `waitUntil()`) and `ViewTransitionTypeSet`.
 
@@ -73,6 +73,8 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   pseudo-elements are removed and `Finished` completes in a task that follows the frame (the specification does it in the
   frame).
 - `SkipTransition()` removes the pseudo-elements at once; `Finished` follows `UpdateCallbackDone`.
+- The result of `Finished` is a `ViewTransitionResult`, whose `Skipped` property tells whether the transition was skipped or
+  its animations finished.
 - As the specification says, the `finished` promise is marked as handled, and so is the `ready` promise when the update
   callback fails (Chrome reports them as unhandled rejections).
 
@@ -86,8 +88,7 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   descendants does not filter what is painted behind it.
 - **Shadow trees**: the names, the classes and the groups are tree-scoped. Only the ones declared in the tree of the root
   element of the transition are used (a style sheet of the document can name an element of a shadow tree with `::part()`),
-  and the ones of the shadow roots of the `shadowRoots` option (`StartViewTransitionOptions.ShadowRoots`,
-  [WEBPLATEXP0035](experimental-apis.md#WEBPLATEXP0035)).
+  and the ones of the shadow roots of the `shadowRoots` option (`StartViewTransitionOptions.ShadowRoots`).
 - `view-transition-class`: the classes matched by the pseudo-element selectors (the ones of the new element when there is
   one).
 - `view-transition-group` (`normal`, `contain`, `nearest`, a name): the group of the element is nested in the

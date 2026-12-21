@@ -460,6 +460,13 @@ internal static partial class JsInterpreter
         if (target.IsNullOrUndefined)
             return false;
 
+        // The own data property of the inline cache (the first case of GetProperty), without the call
+        if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && entry.Kind == PropertyCacheKind.OwnSlot)
+        {
+            JsValue.Store(ref slot, obj.Slots![entry.Position]);
+            return true;
+        }
+
         JsValue.Store(ref slot, GetProperty(frame, name, cache, target));
         return true;
     }
@@ -480,7 +487,15 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void JitSetProperty(Frame frame, ref JsValue target, JsValue value, int name, int cache)
     {
-        SetProperty(frame, name, cache, target, value);
+        // The own data property of the inline cache (the first case of SetProperty), without the call
+        if (target.Cell is JsObject obj && frame.Caches[cache] is { } entry && ReferenceEquals(obj.Map, entry.Map) && entry.Kind == PropertyCacheKind.OwnSlot)
+        {
+            JsValue.Store(ref obj.Slots![entry.Position], value);
+        }
+        else
+        {
+            SetProperty(frame, name, cache, target, value);
+        }
 
         JsValue.Store(ref target, value);
     }

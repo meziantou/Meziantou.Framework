@@ -54,6 +54,9 @@ internal sealed class JsArrayBuffer : JsObject
     /// <summary>Gets the byte length (ArrayBufferByteLength): 0 when the buffer is detached; the byte length of a growable SharedArrayBuffer is read atomically.</summary>
     public int ByteLength => SharedBlock is { } block ? _sharedFixedByteLength ?? block.ByteLength : _byteLength;
 
+    /// <summary>Gets the bytes of a fixed-length ArrayBuffer whose data is a byte array; null for the other buffers (detached, resizable, shared, external).</summary>
+    public byte[]? FixedLengthArray => MaxByteLength is null ? _array : null;
+
     /// <summary>Creates an ArrayBuffer with a zeroed data block (AllocateArrayBuffer once the prototype is known), or throws a RangeError when it cannot be allocated.</summary>
     public static JsArrayBuffer Create(JsObject? prototype, double byteLength, double? maxByteLength = null)
     {

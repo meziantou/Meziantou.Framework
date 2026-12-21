@@ -24,6 +24,25 @@ internal static partial class JsInterpreter
 
     private static void SetElement(Frame frame, JsValue target, JsValue keyValue, JsValue value)
     {
+        // The existing elements of JsArray.Set and JsTypedArray.Set, without the property key and the virtual call
+        if (keyValue.IsNumber)
+        {
+            var number = keyValue.NumberValue;
+            var index = (uint)number;
+            if (index == number)
+            {
+                if (target.Cell is JsArray array)
+                {
+                    if (array.TryReplaceDenseElement(index, value))
+                        return;
+                }
+                else if (target.Cell is JsTypedArray typedArray && value.IsNumber && typedArray.TrySetNumber(index, value.NumberValue))
+                {
+                    return;
+                }
+            }
+        }
+
         if (target.IsNullOrUndefined)
         {
             ThrowHelper.ThrowTypeError($"Cannot set properties of {target}{DescribeKeyForError(keyValue, "setting")}");

@@ -266,6 +266,9 @@ internal static partial class JsInterpreter
     /// </summary>
     private static JsValue GetElement(Frame frame, int cache, JsValue target, JsValue keyValue)
     {
+        if (keyValue.IsNumber)
+            return GetIndexedElement(frame, target, keyValue);
+
         if (keyValue.Cell is JsString keyString && target.Cell is JsObject obj)
         {
             var entry = frame.Caches[cache];
@@ -273,6 +276,28 @@ internal static partial class JsInterpreter
                 return value;
 
             return GetElementMiss(frame, cache, obj, target, keyString);
+        }
+
+        return GetElement(frame.Realm, target, keyValue);
+    }
+
+    /// <summary>GetElement with a number key: the array indices of JsArray.Get and JsTypedArray.Get, without the property key and the virtual call.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsValue GetIndexedElement(Frame frame, JsValue target, JsValue keyValue)
+    {
+        var number = keyValue.NumberValue;
+        var index = (uint)number;
+        if (index == number)
+        {
+            if (target.Cell is JsArray array)
+            {
+                if (array.TryGetDenseElement(index, out var element))
+                    return element;
+            }
+            else if (target.Cell is JsTypedArray typedArray)
+            {
+                return typedArray.GetElementOrUndefined(index);
+            }
         }
 
         return GetElement(frame.Realm, target, keyValue);

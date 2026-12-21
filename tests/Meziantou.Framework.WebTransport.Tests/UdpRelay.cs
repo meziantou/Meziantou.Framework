@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace Meziantou.Framework.WebTransport.Tests;
 
-// Relays the packets of one QUIC client to the listener, until Stop: the peers then stay without an answer, as when the
+// Relays the packets of one QUIC client to the listener, except between Stop and Resume: the peers then stay without an answer, as when the
 // client does not acknowledge the data it receives
 internal sealed class UdpRelay : IAsyncDisposable
 {
@@ -24,6 +24,9 @@ internal sealed class UdpRelay : IAsyncDisposable
     public IPEndPoint EndPoint => (IPEndPoint)_clientSide.Client.LocalEndPoint!;
 
     public void Stop() => _isStopped = true;
+
+    // The packets dropped since Stop are not relayed: QUIC sends their data again
+    public void Resume() => _isStopped = false;
 
     private async Task RelayAsync(UdpClient source, bool fromClient)
     {

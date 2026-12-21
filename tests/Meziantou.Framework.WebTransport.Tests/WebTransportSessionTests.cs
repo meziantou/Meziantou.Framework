@@ -468,11 +468,17 @@ public sealed class WebTransportSessionTests
     public async Task Close_CanceledWaitStillClosesTheSession()
     {
         await using var server = await LoopbackWebTransport.StartAsync();
-        var (session, serverSession) = await server.ConnectAsync();
-        await using var clientSession = session;
-        await using var acceptedSession = serverSession;
+        await using var relay = new UdpRelay(server.Listener.LocalEndPoint);
+        var uri = new UriBuilder(server.GetUri("/")) { Port = relay.EndPoint.Port }.Uri;
+        var connectTask = WebTransportSession.ConnectAsync(uri, server.CreateClientOptions()).AsTask();
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await using var serverSession = await request.AcceptAsync();
+        await using var session = await connectTask.WaitAsync(TimeSpan.FromSeconds(10));
 
+        // The client cannot receive the capsule before the wait is canceled
+        relay.Stop();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await serverSession.CloseAsync(7, "bye", new CancellationToken(canceled: true)));
+        relay.Resume();
         Assert.Equal(new WebTransportCloseInfo(7, "bye"), await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 

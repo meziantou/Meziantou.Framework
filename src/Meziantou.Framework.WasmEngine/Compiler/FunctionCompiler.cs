@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WasmEngine;
@@ -967,14 +968,135 @@ internal sealed partial class FunctionCompiler
     {
         switch (opcode)
         {
-            case 0x00: // unreachable
-                Emit(Op.Unreachable);
+            case 0x0B: // end
+                CompileEnd();
+                break;
+
+            case 0x0C: // br
+            {
+                var label = GetLabel(reader.ReadU32());
+                var heightBefore = Height;
+                Pop(label.LabelTypes);
+                EmitBranch(label, heightBefore);
                 SetUnreachable();
                 break;
+            }
 
-            case 0x01: // nop
+            case 0x0D: // br_if
+            {
+                var label = GetLabel(reader.ReadU32());
+                Pop(ValType.I32);
+                var heightBefore = Height;
+                var types = label.LabelTypes;
+                Pop(types);
+                Push(types);
+                var needsCopy = heightBefore - types.Length != label.Height;
+                var instruction = Emit(Op.BrIf, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
+                SetBranchTarget(instruction, label);
+                break;
+            }
+
+            case 0x10: // call
+            {
+                var index = ReadIndex(ref reader);
+                var type = GetFunction(index);
+                Pop(type.Parameters);
+                Push(type.Results);
+                Emit(Op.Call, i0: index);
+                break;
+            }
+
+            case 0x1A: // drop
+                Pop();
+                Emit(Op.Drop);
                 break;
 
+            case 0x20: // local.get
+            {
+                var index = ReadIndex(ref reader);
+                var type = GetLocal(index);
+                if (!_localInitialized[index])
+                    throw Error("uninitialized local " + index);
+
+                Push(type);
+                Emit(Op.LocalGet, i0: index);
+                break;
+            }
+
+            case 0x21: // local.set
+            {
+                var index = ReadIndex(ref reader);
+                Pop(GetLocal(index));
+                InitializeLocal(index);
+                Emit(Op.LocalSet, i0: index);
+                break;
+            }
+
+            case 0x22: // local.tee
+            {
+                var index = ReadIndex(ref reader);
+                var type = GetLocal(index);
+                Pop(type);
+                InitializeLocal(index);
+                Push(type);
+                Emit(Op.LocalTee, i0: index);
+                break;
+            }
+
+            case 0x23: // global.get
+            {
+                var index = ReadIndex(ref reader);
+                var global = GetGlobal(index);
+                if (_isConstant && global.Mutable)
+                    throw Error("constant expression required: global is mutable");
+
+                Push(global.Type);
+                Emit(Op.GlobalGet, i0: index);
+                break;
+            }
+
+            case 0x41:
+                Push(ValType.I32);
+                EmitWide(Op.I32Const, reader.ReadS32());
+                break;
+
+            case 0x42:
+                Push(ValType.I64);
+                EmitWide(Op.I64Const, reader.ReadS64());
+                break;
+
+            case 0x43:
+                Push(ValType.F32);
+                EmitWide(Op.F32Const, reader.ReadF32Bits());
+                break;
+
+            case 0x44:
+                Push(ValType.F64);
+                EmitWide(Op.F64Const, (long)reader.ReadF64Bits());
+                break;
+
+            case >= 0x02 and <= 0x04: // block, loop, if
+                CompileBlock(opcode, ref reader);
+                break;
+
+            case >= 0x28 and <= 0x3E: // loads, stores
+                CompileMemoryAccess(opcode, ref reader);
+                break;
+
+            case >= 0x45 and <= 0xC4:
+                CompileNumeric(opcode);
+                break;
+
+            default:
+                CompileOtherInstruction(opcode, ref reader);
+                break;
+        }
+    }
+
+    private void CompileBlock(byte opcode, ref WasmReader reader)
+    {
+        switch (opcode)
+        {
             case 0x02: // block
             {
                 var (parameters, results) = ReadBlockType(ref reader);
@@ -1001,6 +1123,70 @@ internal sealed partial class FunctionCompiler
                 control.ElseFixup = jump;
                 break;
             }
+        }
+    }
+
+    private void CompileMemoryAccess(byte opcode, ref WasmReader reader)
+    {
+        switch (opcode)
+        {
+            case >= 0x28 and <= 0x35: // loads
+            {
+                var (size, result) = opcode switch
+                {
+                    0x28 => (2, ValType.I32),
+                    0x29 => (3, ValType.I64),
+                    0x2A => (2, ValType.F32),
+                    0x2B => (3, ValType.F64),
+                    0x2C or 0x2D => (0, ValType.I32),
+                    0x2E or 0x2F => (1, ValType.I32),
+                    0x30 or 0x31 => (0, ValType.I64),
+                    0x32 or 0x33 => (1, ValType.I64),
+                    _ => (2, ValType.I64),
+                };
+                var (memory, info, offset) = ReadMemArg(ref reader, size);
+                Pop(info.AddressType);
+                Push(result);
+                EmitWide(opcode, (long)offset, i0: memory);
+                break;
+            }
+
+            case >= 0x36 and <= 0x3E: // stores
+            {
+                var (size, value) = opcode switch
+                {
+                    0x36 => (2, ValType.I32),
+                    0x37 => (3, ValType.I64),
+                    0x38 => (2, ValType.F32),
+                    0x39 => (3, ValType.F64),
+                    0x3A => (0, ValType.I32),
+                    0x3B => (1, ValType.I32),
+                    0x3C => (0, ValType.I64),
+                    0x3D => (1, ValType.I64),
+                    _ => (2, ValType.I64),
+                };
+                var (memory, info, offset) = ReadMemArg(ref reader, size);
+                Pop(value);
+                Pop(info.AddressType);
+                EmitWide(opcode, (long)offset, i0: memory);
+                break;
+            }
+        }
+    }
+
+    /// <summary>Compiles the instructions that <see cref="CompileInstruction"/> does not: a separate method, so that the locals of their cases do not make the frame of the common instructions larger (it is zeroed at each call).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CompileOtherInstruction(byte opcode, ref WasmReader reader)
+    {
+        switch (opcode)
+        {
+            case 0x00: // unreachable
+                Emit(Op.Unreachable);
+                SetUnreachable();
+                break;
+
+            case 0x01: // nop
+                break;
 
             case 0x05: // else
             {
@@ -1062,34 +1248,6 @@ internal sealed partial class FunctionCompiler
                 SetUnreachable();
                 break;
 
-            case 0x0B: // end
-                CompileEnd();
-                break;
-
-            case 0x0C: // br
-            {
-                var label = GetLabel(reader.ReadU32());
-                var heightBefore = Height;
-                Pop(label.LabelTypes);
-                EmitBranch(label, heightBefore);
-                SetUnreachable();
-                break;
-            }
-
-            case 0x0D: // br_if
-            {
-                var label = GetLabel(reader.ReadU32());
-                Pop(ValType.I32);
-                var heightBefore = Height;
-                var types = label.LabelTypes;
-                Pop(types);
-                Push(types);
-                var needsCopy = heightBefore - types.Length != label.Height;
-                var instruction = Emit(Op.BrIf, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
-                SetBranchTarget(instruction, label);
-                break;
-            }
-
             case 0x0E: // br_table
             {
                 var count = reader.ReadCount();
@@ -1141,16 +1299,6 @@ internal sealed partial class FunctionCompiler
                 Emit(Op.Return, i1: _controls[0].Results.Length);
                 SetUnreachable();
                 break;
-
-            case 0x10: // call
-            {
-                var index = ReadIndex(ref reader);
-                var type = GetFunction(index);
-                Pop(type.Parameters);
-                Push(type.Results);
-                Emit(Op.Call, i0: index);
-                break;
-            }
 
             case 0x11: // call_indirect
             {
@@ -1215,11 +1363,6 @@ internal sealed partial class FunctionCompiler
                 break;
             }
 
-            case 0x1A: // drop
-                Pop();
-                Emit(Op.Drop);
-                break;
-
             case 0x1B: // select
             {
                 Pop(ValType.I32);
@@ -1255,50 +1398,6 @@ internal sealed partial class FunctionCompiler
                 CompileTryTable(ref reader);
                 break;
 
-            case 0x20: // local.get
-            {
-                var index = ReadIndex(ref reader);
-                var type = GetLocal(index);
-                if (!_localInitialized[index])
-                    throw Error("uninitialized local " + index);
-
-                Push(type);
-                Emit(Op.LocalGet, i0: index);
-                break;
-            }
-
-            case 0x21: // local.set
-            {
-                var index = ReadIndex(ref reader);
-                Pop(GetLocal(index));
-                InitializeLocal(index);
-                Emit(Op.LocalSet, i0: index);
-                break;
-            }
-
-            case 0x22: // local.tee
-            {
-                var index = ReadIndex(ref reader);
-                var type = GetLocal(index);
-                Pop(type);
-                InitializeLocal(index);
-                Push(type);
-                Emit(Op.LocalTee, i0: index);
-                break;
-            }
-
-            case 0x23: // global.get
-            {
-                var index = ReadIndex(ref reader);
-                var global = GetGlobal(index);
-                if (_isConstant && global.Mutable)
-                    throw Error("constant expression required: global is mutable");
-
-                Push(global.Type);
-                Emit(Op.GlobalGet, i0: index);
-                break;
-            }
-
             case 0x24: // global.set
             {
                 var index = ReadIndex(ref reader);
@@ -1331,48 +1430,6 @@ internal sealed partial class FunctionCompiler
                 break;
             }
 
-            case >= 0x28 and <= 0x35: // loads
-            {
-                var (size, result) = opcode switch
-                {
-                    0x28 => (2, ValType.I32),
-                    0x29 => (3, ValType.I64),
-                    0x2A => (2, ValType.F32),
-                    0x2B => (3, ValType.F64),
-                    0x2C or 0x2D => (0, ValType.I32),
-                    0x2E or 0x2F => (1, ValType.I32),
-                    0x30 or 0x31 => (0, ValType.I64),
-                    0x32 or 0x33 => (1, ValType.I64),
-                    _ => (2, ValType.I64),
-                };
-                var (memory, info, offset) = ReadMemArg(ref reader, size);
-                Pop(info.AddressType);
-                Push(result);
-                EmitWide(opcode, (long)offset, i0: memory);
-                break;
-            }
-
-            case >= 0x36 and <= 0x3E: // stores
-            {
-                var (size, value) = opcode switch
-                {
-                    0x36 => (2, ValType.I32),
-                    0x37 => (3, ValType.I64),
-                    0x38 => (2, ValType.F32),
-                    0x39 => (3, ValType.F64),
-                    0x3A => (0, ValType.I32),
-                    0x3B => (1, ValType.I32),
-                    0x3C => (0, ValType.I64),
-                    0x3D => (1, ValType.I64),
-                    _ => (2, ValType.I64),
-                };
-                var (memory, info, offset) = ReadMemArg(ref reader, size);
-                Pop(value);
-                Pop(info.AddressType);
-                EmitWide(opcode, (long)offset, i0: memory);
-                break;
-            }
-
             case 0x3F: // memory.size
             {
                 var index = ReadIndex(ref reader);
@@ -1391,30 +1448,6 @@ internal sealed partial class FunctionCompiler
                 Emit(Op.MemoryGrow, i0: index);
                 break;
             }
-
-            case 0x41:
-                Push(ValType.I32);
-                EmitWide(Op.I32Const, reader.ReadS32());
-                break;
-
-            case 0x42:
-                Push(ValType.I64);
-                EmitWide(Op.I64Const, reader.ReadS64());
-                break;
-
-            case 0x43:
-                Push(ValType.F32);
-                EmitWide(Op.F32Const, reader.ReadF32Bits());
-                break;
-
-            case 0x44:
-                Push(ValType.F64);
-                EmitWide(Op.F64Const, (long)reader.ReadF64Bits());
-                break;
-
-            case >= 0x45 and <= 0xC4:
-                CompileNumeric(opcode);
-                break;
 
             case 0xD0: // ref.null
             {

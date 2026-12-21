@@ -36,15 +36,33 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     public ulong Reallocate(ulong old, ulong oldLength, ulong alignment, ulong newLength)
     {
         var realloc = Options.Realloc ?? throw ComponentTrap.Create("canonical option `realloc` is required");
-        WasmValue[] arguments = Options.Is64
-            ? [WasmValue.FromI64((long)old), WasmValue.FromI64((long)oldLength), WasmValue.FromI64((long)alignment), WasmValue.FromI64((long)newLength)]
-            : [WasmValue.FromI32((int)old), WasmValue.FromI32((int)oldLength), WasmValue.FromI32((int)alignment), WasmValue.FromI32((int)newLength)];
 
+        // The arguments and the result are on the stack (the strings and the lists call realloc at each call)
+        var buffer = default(ReallocValues);
+        Span<WasmValue> values = buffer;
+        var arguments = values[..4];
+        if (Options.Is64)
+        {
+            arguments[0] = WasmValue.FromI64((long)old);
+            arguments[1] = WasmValue.FromI64((long)oldLength);
+            arguments[2] = WasmValue.FromI64((long)alignment);
+            arguments[3] = WasmValue.FromI64((long)newLength);
+        }
+        else
+        {
+            arguments[0] = WasmValue.FromI32((int)old);
+            arguments[1] = WasmValue.FromI32((int)oldLength);
+            arguments[2] = WasmValue.FromI32((int)alignment);
+            arguments[3] = WasmValue.FromI32((int)newLength);
+        }
+
+        // A function of another type (the validation rejects it) gets the results of its type, as WasmFunction.Call does
+        var resultCount = realloc.Type.Results.Length;
+        var results = resultCount == 1 ? values.Slice(4, 1) : new WasmValue[resultCount];
         Instance.MayLeave = false;
-        WasmValue[] results;
         try
         {
-            results = CanonicalAbi.CallCore(realloc, arguments);
+            realloc.Invoke(arguments, results);
         }
         finally
         {
@@ -58,6 +76,12 @@ internal sealed class LiftLowerContext(LiftLowerDirection direction, CanonicalOp
     }
 
     public ulong Allocate(ulong alignment, ulong length) => Reallocate(0, 0, alignment, length);
+
+    [InlineArray(5)]
+    private struct ReallocValues
+    {
+        private WasmValue _element;
+    }
 }
 
 /// <summary>The conversions of the canonical ABI (https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md).</summary>
@@ -87,8 +111,6 @@ internal static class CanonicalAbi
         /// <summary>The type of the values in the memory, when there are too many core values.</summary>
         public ComponentTupleType GetTuple() => _tuple ??= new ComponentTupleType(types);
     }
-
-    public static WasmValue[] CallCore(WasmFunction function, WasmValue[] arguments) => function.Call(arguments);
 
     // ------------------------------------------------------------------------------------------------------------
     // Despecialization and predicates

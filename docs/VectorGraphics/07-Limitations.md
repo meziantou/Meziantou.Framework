@@ -25,6 +25,7 @@ The SVG, image and PDF renderers draw the same scene the same way, except in the
 - The values of the primitives of a filter graph beyond the limits of the canvas are brought within them: the coordinates within 16777216, the standard deviations within 10000, the specular exponents of the spot lights within
   128. The weights of a convolution matrix are one pixel of the image apart, whatever its scale.
 - Without the fonts of the scene, the texts are drawn with the embedded Liberation Sans, subset to the Latin characters.
+- Each level of nested groups uses the stack of the thread. A scene whose groups are nested too deep for it (a few thousand levels on a main thread, a few hundred on a thread of the thread pool) throws an `InsufficientExecutionStackException`.
 
 ## SVG
 

@@ -373,6 +373,107 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_NestedGrid_IsReusedWithItsTracks()
+    {
+        var document = Parse("""
+            <style>#g, #n { display: grid; gap: 4px } #g { grid-template-columns: 200px 1fr } #n { grid-template-columns: [a] 1fr [b] 2fr; position: relative }
+            .abs { position: absolute; grid-column: 2; inset: 0 } .big { font-size: 30px } .narrow { width: 100px }</style>
+            <div id=g><div id=w><div id=n><p id=a>a</p><p>b</p><i class=abs id=abs></i></div></div><div><p id=p>p</p></div></div><div id=last>last</div>
+            """);
+        var window = document.DefaultView!;
+        var tracks = window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns");
+        Assert.Equal("[a] 65.333336px [b] 130.66667px", tracks);
+        AssertLayoutReusedInPass(document, "#g", () => Find(document, "#last").ClassList.Add("big"));
+        Assert.Equal(tracks, window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+        AssertLayoutReusedInPass(document, "#n", () => Find(document, "#p").ClassList.Add("big"));
+        Assert.Equal(tracks, window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+        AssertLayoutReusedInPass(document, "#p", () => Find(document, "#w").ClassList.Add("narrow"));
+        Assert.Equal("[a] 32px [b] 64px", window.GetComputedStyle(Find(document, "#n")).GetPropertyValue("grid-template-columns"));
+    }
+
+    [Fact]
+    public void Layout_Subgrid_FollowsTheTracksOfItsParent()
+    {
+        var document = Parse("""
+            <style>#g { display: grid; grid-template-columns: auto auto; width: 300px } #s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid } .big { font-size: 30px }</style>
+            <div id=g><p id=a>a</p><p>b</p><div id=s><p id=c>c</p><p>d</p></div></div><p id=last>last</p>
+            """);
+        AssertIncremental(document, () => Find(document, "#a").ClassList.Add("big"));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("big"));
+        AssertIncremental(document, () => Find(document, "#c").ClassList.Add("big"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("height: 50%")]
+    [InlineData("min-height: 80%")]
+    [InlineData("max-height: 10%")]
+    [InlineData("height: calc(100% - 5px)")]
+    [InlineData("height: stretch")]
+    [InlineData("height: 30px")]
+    [InlineData("height: min-content")]
+    [InlineData("min-height: 40px")]
+    [InlineData("max-height: 5px")]
+    [InlineData("position: relative; top: 25%")]
+    [InlineData("writing-mode: vertical-rl")]
+    [InlineData("writing-mode: vertical-rl; width: 50%")]
+    [InlineData("aspect-ratio: 2")]
+    [InlineData("overflow: auto")]
+    [InlineData("overflow: auto; max-height: 50%")]
+    [InlineData("contain: size")]
+    [InlineData("container-type: inline-size")]
+    [InlineData("line-clamp: 1")]
+    [InlineData("align-content: end")]
+    [InlineData("display: flex")]
+    [InlineData("display: flex; flex-flow: column; justify-content: end")]
+    [InlineData("display: grid; grid-template-rows: 1fr 50%")]
+    [InlineData("display: table")]
+    [InlineData("display: inline-block; height: 50%")]
+    [InlineData("columns: 2")]
+    [InlineData("float: left; height: 50%")]
+    public void Layout_ContentsOfStretchedItems_IsTheLayoutWithoutTheCache(string style)
+    {
+        // The items of the grid and flex containers are laid out in several constraint spaces, whose block sizes are indefinite,
+        // then definite: only the boxes whose layout does not use it are not laid out again. The layout of the pass is compared
+        // with the one that does not use the cache
+        var previous = LayoutEngine.VerifyIncrementalLayout;
+        LayoutEngine.VerifyIncrementalLayout = true;
+        try
+        {
+            foreach (var doctype in new[] { "<!DOCTYPE html>", "" })
+            {
+                foreach (var container in new[] { "display: grid; grid-template-columns: 1fr 1fr", "display: flex", "display: flex; flex-direction: column; height: 200px", "display: grid; height: 300px" })
+                {
+                    var document = _contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 400, Height = 300 } }).Navigate(_ => $$"""
+                        {{doctype}}<style>#c { {{container}} } .t { {{style}} } #tall { height: 90px } .big { font-size: 30px }</style>
+                        <div id=c><div><div class=t>some <b>text</b> that is long enough to wrap</div><p class=t id=p>p</p></div><div class=t>text of <i>an item</i></div>
+                        <div class=t><div><span class=t>anonymous</span> text</div></div><div>text<div class=t>block</div>text</div><div id=tall></div></div>
+                        """);
+                    _contexts.EventLoop.RunUntilIdle();
+                    AssertIncremental(document, () => Find(document, "#tall").TextContent = "changed", patched: null);
+                    AssertIncremental(document, () => Find(document, "#p").ClassList.Add("big"), patched: null);
+                }
+            }
+        }
+        finally
+        {
+            LayoutEngine.VerifyIncrementalLayout = previous;
+        }
+    }
+
+    [Fact]
+    public void Layout_TextItems_AreLaidOutOnceInThePass()
+    {
+        // The flex layout measures the items, lays them out, then stretches them in the line: the lines of the text are the same
+        // in the three layouts
+        var document = Parse("<style>#f { display: flex } </style><div id=f><div id=a>text</div><div>text</div></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.Equal(engine.GetFragments(Find(document, "#a"))[0].Size.Height, engine.GetFragments(Find(document, "#f"))[0].Size.Height);
+        Assert.True(engine.LayoutCacheHitCount >= 2, "The items are laid out again");
+    }
+
+    [Fact]
     public void Layout_ColumnFlexItemMeasuredInThePass_KeepsTheFragmentsOfItsPreviousLayout()
     {
         // The column flex container measures its items, then lays them out: the measure of the div lays out the list again and

@@ -1330,6 +1330,7 @@ internal abstract class FormattingContext
             fragment.GapGeometry = gaps;
         }
 
+        fragment.GridState = builder.GridState;
         if (builder.ColumnRects is { } columnRects)
         {
             if (contentAlignmentOffset != 0)

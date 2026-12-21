@@ -520,7 +520,7 @@ internal sealed class LayoutContext
     {
         Debug.Assert(space.MeasuresIntrinsicBlockSize, "The space must measure the intrinsic block size");
         var cache = box.IntrinsicBlockSizeCache;
-        if (cache is not null && cache.Space == space && cache.StripLayout == StripLayoutCount && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
+        if (cache is not null && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
             return cache.Size;
 
         var preventionCount = LayoutCachingPreventionCount;
@@ -545,7 +545,7 @@ internal sealed class LayoutContext
     {
         Debug.Assert(space.MeasuresContribution, "The space must measure the contribution");
         var cache = box.ContributionCache;
-        if (cache is not null && cache.Space == space && cache.StripLayout == StripLayoutCount && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
+        if (cache is not null && LayoutResultCache.IsSameSpace(this, box, cache.Space, space) && cache.StripLayout == StripLayoutCount && (cache.Pass == Pass || IsCacheOfPreviousPassValid(cache.Generation, cache.InitialContainingBlockSize)))
             return (cache.Size, cache.IntrinsicBlockSize);
 
         var preventionCount = LayoutCachingPreventionCount;
@@ -614,20 +614,6 @@ internal sealed class LayoutContext
 
         styleEngine.InvalidateQueryContainerDescendants(element);
         Engine.BoxTree?.RebuildContents(box);
-    }
-
-    /// <summary>
-    /// Called by the grid layout once the tracks of a grid container are sized: the used track sizes are recorded for the
-    /// resolved values of <c>grid-template-columns</c> and <c>grid-template-rows</c> (see <see cref="LayoutEngine.TryGetGridTrackSizes"/>).
-    /// </summary>
-    /// <param name="box">The grid container.</param>
-    /// <param name="columns">The columns (the tracks of the inline axis of the container).</param>
-    /// <param name="rows">The rows (the tracks of its block axis).</param>
-    public void OnGridLaidOut(ContainerBox box, GridTrackSizes columns, GridTrackSizes rows)
-    {
-        // (the track sizes are recorded by each pass)
-        PreventLayoutCaching();
-        Engine.RecordGridTrackSizes(box, columns, rows);
     }
 }
 

@@ -9,7 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <summary>
 /// The target of the layout result cache in the pages laid out by a grid or a flex container, which lay out their items more
 /// than once per pass (to measure them, then in their grid areas or flex lines): the layout of a box can return the fragment of
-/// a previous layout of the same pass (see <c>LayoutResultCache.CanReuseInPass</c>). Each group of 2 characters of the input
+/// a previous layout of the same pass (see <c>LayoutResultCache.CanReuseInPass</c>), also when the block size of its containing
+/// block, which its layout does not use, changed (see <c>LayoutResultCache.IsSameSpace</c>). Each group of 2 characters of the input
 /// toggles a class of an element of a page, then lays out the document with the verification of the incremental layout
 /// (<see cref="LayoutEngine.VerifyIncrementalLayout"/>: the layout is computed again without the cache and compared), and at the
 /// end the layout is compared with the one of a new document parsed from the serialization of the document.
@@ -24,15 +25,17 @@ public static partial class WebPlatformFuzzTargets
         .c { flex-direction: column } .x { flex: 1; min-width: 0 } .w { width: 50% } .b { font-size: 24px } .m { margin: 6px 3px }
         .n { display: none } .s { align-self: start; justify-self: start } .h { height: 60px } .i { display: inline-block } .p { padding: 5px 2px }
         .q { container-type: inline-size; width: 120px; flex: none; justify-self: start } @container (width < 150px) { .b { color: green; padding-left: 7px } }
+        .t { height: 50% } .u { min-height: 80%; max-height: calc(100% + 9px) } .v { writing-mode: vertical-rl } .r { position: relative; top: 10% } .d { display: table } .o { overflow: auto; height: stretch }
+        .z { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid } .a { position: absolute; bottom: 10%; grid-column: 2 }
         """;
 
     private const string IncrementalPageLayoutBody = "<header id=e1>head</header><main id=e2 class=x><section id=e3><p id=e4>a a a</p><p id=e5>b <span id=e6>c</span></p><div id=e7><p>d</p><ul><li>x<li>y</ul></div></section></main><aside id=e8><p id=e9>side text</p></aside>";
 
     private const int IncrementalPageLayoutElementCount = 10;
 
-    private static readonly string[] IncrementalPageLayoutClasses = ["g", "f", "c", "x", "w", "b", "m", "n", "s", "h", "i", "p", "q"];
+    private static readonly string[] IncrementalPageLayoutClasses = ["g", "f", "c", "x", "w", "b", "m", "n", "s", "h", "i", "p", "q", "t", "u", "v", "r", "d", "o", "z", "a"];
 
-    private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, 13).Select(static i => ((char)('a' + i)).ToString())];
+    private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, 21).Select(static i => ((char)('a' + i)).ToString())];
 
     [FuzzTarget("webplatform-incremental-page-layout")]
     [FuzzSeedSource(nameof(GetIncrementalPageLayoutSeeds))]
@@ -90,6 +93,12 @@ public static partial class WebPlatformFuzzTargets
 
             // Items that are not stretched, hidden, inline-blocks, sized by a percentage
             [(2, 8), (4, 5), (8, 7), (4, 5), (8, 7), (7, 10), (3, 4), (5, 9), (2, 8)],
+
+            // Contents whose layout uses the block size of their containing block: percentages, a vertical writing mode, stretch
+            [(4, 13), (5, 14), (7, 15), (4, 16), (9, 5), (4, 13), (3, 1), (5, 18), (9, 5)],
+
+            // Tables, nested grids and subgrids, whose boxes are laid out by both a measure and their final layout
+            [(6, 17), (3, 0), (9, 5), (7, 19), (2, 0), (9, 5), (7, 20), (5, 17), (4, 5), (8, 9)],
         ];
         for (var i = 0; i < values.Length; i++)
         {

@@ -663,7 +663,7 @@ internal sealed class FocusNavigationScopes
     private List<Element> SortGridItems(Element container, List<Element> items, bool byRows)
     {
         var layoutEngine = _document.GetLayoutEngine();
-        if (layoutEngine.GetFragments(container) is not [var containerFragment, ..] || containerFragment.Box.LayoutState is not GridContainerState { ItemRows: { } areas })
+        if (layoutEngine.GetFragments(container) is not [var containerFragment, ..] || (containerFragment.GridState ?? containerFragment.Box.LayoutState) is not GridContainerState { ItemRows: { } areas })
             return items;
 
         var boxTree = layoutEngine.BoxTree;

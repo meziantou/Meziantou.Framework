@@ -22,7 +22,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// </para>
 /// <para>
 /// A result is not kept when the layout of the box had effects outside of its fragments that the next passes need (see
-/// <see cref="LayoutContext.PreventLayoutCaching"/>: the sizes of the size containers and of the grid tracks, the boxes of the
+/// <see cref="LayoutContext.PreventLayoutCaching"/>: the sizes of the size containers, the subgrids and the grid lanes containers, the boxes of the
 /// cues of a video, the boxes laid out by a layout API class, the multi-column and paged layouts), when its fragment has
 /// absolutely positioned descendants whose containing block is an ancestor (they are laid out by it), and when the box is laid
 /// out in a fragmentation context. A fragment is returned again in the same pass only when the layouts that used it were discarded
@@ -43,14 +43,31 @@ internal static class LayoutResultCache
     public static bool TryGet(LayoutContext context, ContainerBox box, in ConstraintSpace space, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out BoxFragment? fragment)
     {
         fragment = null;
-        if ((space.MeasuresIntrinsicBlockSize ? box.MeasureLayoutResult : box.LayoutResult) is not { } entry || !CanCache(context, box, space))
+        var result = box.LayoutResult;
+        var measureResult = box.MeasureLayoutResult;
+        if ((result is null && measureResult is null) || !CanCache(context, box, space))
             return false;
 
+        var (entry, otherEntry) = space.MeasuresIntrinsicBlockSize ? (measureResult, result) : (result, measureResult);
+        return (entry is not null && TryUse(context, box, space, entry, isOtherKind: false, out fragment))
+            || (otherEntry is not null && TryUse(context, box, space, otherEntry, isOtherKind: true, out fragment));
+    }
+
+    /// <summary>Returns the fragment of a result (see <see cref="TryGet"/>).</summary>
+    /// <param name="context">The layout pass.</param>
+    /// <param name="box">The box to lay out.</param>
+    /// <param name="space">Its constraint space.</param>
+    /// <param name="entry">The result.</param>
+    /// <param name="isOtherKind">Whether the result is the one of a layout that measured the intrinsic block size of the box and <paramref name="space"/> does not measure it, or the contrary.</param>
+    /// <param name="fragment">The fragment of the result.</param>
+    private static bool TryUse(LayoutContext context, ContainerBox box, in ConstraintSpace space, LayoutResultCacheEntry entry, bool isOtherKind, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out BoxFragment? fragment)
+    {
+        fragment = null;
         if (entry.Generation != context.Engine.LayoutCacheGeneration || entry.InitialContainingBlockSize != context.InitialContainingBlockSize || entry.ViewportSize != context.ViewportSize)
             return false;
 
         var blockFormattingContext = space.BlockFormattingContext;
-        if (entry.ParticipatesInBlockFormattingContext != blockFormattingContext is not null || entry.Space != space with { BlockFormattingContext = null })
+        if (entry.ParticipatesInBlockFormattingContext != blockFormattingContext is not null || !IsSameLayout(context, box, entry, space with { BlockFormattingContext = null }, isOtherKind))
             return false;
 
         if (blockFormattingContext is not null && entry.StartMargins != blockFormattingContext.CurrentMargin)
@@ -61,11 +78,16 @@ internal static class LayoutResultCache
 
         // A fragment whose subtree lost a fragment below its children in this pass is not returned: it would bring back a
         // fragment placed in another parent (its parent restores the parent and the offset of its children only)
-        if (entry.Fragment.DescendantTakenPass == context.Pass)
+        if (entry.Fragment.LostDescendantInPass(context.Pass))
             return false;
 
-        // The fragment leaves its previous parent: the ancestors of that parent lose a fragment of their subtree (once a
-        // fragment is marked, its ancestors are too)
+        // The fragment leaves its previous parent, which can take it back when it is used again; the ancestors of that parent
+        // lose a fragment of their subtree (once a fragment is marked, its ancestors are too)
+        if (entry.Fragment.Parent is BoxFragment previousParent)
+        {
+            previousParent.ChildTakenPass = context.Pass;
+        }
+
         for (var ancestor = entry.Fragment.Parent?.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
             if (ancestor is BoxFragment ancestorBox)
@@ -87,6 +109,155 @@ internal static class LayoutResultCache
         context.LayoutCacheHitCount++;
         fragment = entry.Fragment;
         return true;
+    }
+
+    /// <summary>Returns whether a result is the one of the layout of a box in a constraint space (see <see cref="IsSameSpace"/> and <see cref="IsSameTextLayout"/>).</summary>
+    private static bool IsSameLayout(LayoutContext context, ContainerBox box, LayoutResultCacheEntry entry, in ConstraintSpace space, bool isOtherKind)
+        => (!isOtherKind && IsSameSpace(context, box, entry.Space, space)) || IsSameTextLayout(context, box, entry, space);
+
+    /// <summary>
+    /// Returns whether a result is the one of the layout in a constraint space of a box that establishes a formatting context and
+    /// only contains text, when the spaces differ by the block size they give to the box and the box has the same block size in
+    /// both (e.g. a flex item laid out to measure its block size, laid out in it, then stretched in a line of the same size): the
+    /// line boxes do not depend on the block size of the box.
+    /// </summary>
+    private static bool IsSameTextLayout(LayoutContext context, ContainerBox box, LayoutResultCacheEntry entry, in ConstraintSpace space)
+    {
+        ref readonly var previous = ref entry.Space;
+        if (entry.ParticipatesInBlockFormattingContext || !box.ChildrenAreInline || space.StretchBlockSize is not null || space.WritingDirection != previous.WritingDirection)
+            return false;
+
+        // (the block size imposed by the parent is the one of the box, else it has the block size of its contents when its block
+        // sizes are auto)
+        var layout = box.Style.Layout;
+        var writingDirection = entry.Fragment.WritingDirection;
+        var blockSize = writingDirection.ToLogical(entry.Fragment.Size).Block;
+        if (blockSize != (space.FixedBlockSize ?? entry.Fragment.IntrinsicBlockSize) || writingDirection.IsOrthogonalTo(space.WritingDirection))
+            return false;
+
+        if (previous with
+            {
+                AvailableBlockSize = space.AvailableBlockSize,
+                PercentageBlockSize = space.PercentageBlockSize,
+                OrthogonalFallbackInlineSize = space.OrthogonalFallbackInlineSize,
+                FixedBlockSize = space.FixedBlockSize,
+                IsFixedBlockSizeIndefinite = space.IsFixedBlockSizeIndefinite,
+                MeasuresIntrinsicBlockSize = space.MeasuresIntrinsicBlockSize,
+                MeasuresContentsWithoutAspectRatio = space.MeasuresContentsWithoutAspectRatio,
+                MeasuresContribution = space.MeasuresContribution,
+            } != space)
+        {
+            return false;
+        }
+
+        if (space.FixedBlockSize is null)
+        {
+            var blockIsHorizontal = !writingDirection.IsHorizontal;
+            if (!layout.Box.GetSize(blockIsHorizontal).IsAuto || !layout.Box.GetMinSize(blockIsHorizontal).IsAuto || !layout.Box.GetMaxSize(blockIsHorizontal).IsNone)
+                return false;
+        }
+
+        // (the block size of a scroll container gives its scrollbars, the one of a line-clamp container its clamp point)
+        return !DependsOnContainingBlockBlockSize(context, box, space)
+            && FormattingContext.GetKind(box) == FormattingContextKind.Inline
+            && !layout.Box.AspectRatio.HasRatio
+            && ScrollContainers.GetUsedOverflow(box) is (OverflowKind.Visible or OverflowKind.Clip, OverflowKind.Visible or OverflowKind.Clip)
+            && layout.ContainerType == ContainerType.Normal
+            && layout.TextGroupAlign == TextGroupAlign.None
+            && !layout.IsMultiColumnContainer
+            && !LineClamp.IsLineClampContainer(box)
+            && !IntrinsicSizing.HasSizeContainment(box, inlineAxis: false)
+            && HasOnlyText(box);
+    }
+
+    /// <summary>
+    /// Returns whether a block container only contains text runs and inline boxes in normal flow that are not positioned: no atomic
+    /// inline, no float, no positioned box, whose layouts may depend on the block size of the container.
+    /// </summary>
+    private static bool HasOnlyText(ContainerBox box)
+    {
+        return box.HasOnlyText ??= ContainsOnlyText(box);
+
+        static bool ContainsOnlyText(ContainerBox root)
+        {
+            var container = root;
+            while (container is not null)
+            {
+                foreach (var child in container.Children)
+                {
+                    if (child is TextRun)
+                        continue;
+
+                    if (child is not ContainerBox { IsInlineBox: true, IsOutsideMarker: false, InitialLetter: null, LayoutApi: null } inline || inline.Display.Internal != DisplayInternal.None || inline.Display.Inside != DisplayInside.Flow
+                        || inline.IsOutOfFlow || inline.Style.Layout.Position != PositionKind.Static)
+                    {
+                        return false;
+                    }
+                }
+
+                container = ContainerBox.GetNextContainerInTreeOrder(container, root);
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the layouts of a box in two constraint spaces are the same: the spaces are equal, or they only differ by the
+    /// block size of the containing block, which the layout of the box does not use (e.g. the contents of a grid item laid out to
+    /// measure it, then stretched in its grid area, which makes its block size definite).
+    /// </summary>
+    internal static bool IsSameSpace(LayoutContext context, ContainerBox box, in ConstraintSpace previous, in ConstraintSpace space)
+    {
+        if (previous == space)
+            return true;
+
+        return (previous.AvailableBlockSize != space.AvailableBlockSize || previous.PercentageBlockSize != space.PercentageBlockSize || previous.OrthogonalFallbackInlineSize != space.OrthogonalFallbackInlineSize)
+            && !DependsOnContainingBlockBlockSize(context, box, space)
+            && previous with
+            {
+                AvailableBlockSize = space.AvailableBlockSize,
+                PercentageBlockSize = space.PercentageBlockSize,
+                OrthogonalFallbackInlineSize = space.OrthogonalFallbackInlineSize,
+            } == space;
+    }
+
+    /// <summary>
+    /// Returns whether the layout of a box may depend on the block size of its containing block (<see cref="ConstraintSpace.AvailableBlockSize"/>,
+    /// <see cref="ConstraintSpace.PercentageBlockSize"/>, <see cref="ConstraintSpace.OrthogonalFallbackInlineSize"/>): the box
+    /// uses it when it is an orthogonal flow, when one of its block sizes is not <c>auto</c>, <c>none</c> or a length (a
+    /// percentage, <c>stretch</c>, an intrinsic size limited by them...), or when it is relatively positioned with percentages. It
+    /// passes it to its contents when it is an anonymous box, unless it only contains text; the contents of the other boxes only depend on the block size of
+    /// the box. The boxes whose layout is not the shared sizing of <see cref="FormattingContext.Layout"/> (the replaced boxes, the
+    /// tables, MathML...) and the documents in quirks mode (the body element fills its containing block) are supposed to depend on it.
+    /// </summary>
+    private static bool DependsOnContainingBlockBlockSize(LayoutContext context, ContainerBox box, in ConstraintSpace space)
+    {
+        if (context.IsQuirksMode || !(box.Kind == ContainerBoxKind.Normal || (box.Kind == ContainerBoxKind.Anonymous && box.ChildrenAreInline && HasOnlyText(box))) || box.LayoutApi is not null || box.SplitInlineParent is not null || box.Display.Internal != DisplayInternal.None
+            || box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot or DisplayInside.Flex or DisplayInside.Grid or DisplayInside.WebkitBox))
+        {
+            return true;
+        }
+
+        var layout = box.Style.Layout;
+        var writingDirection = WritingDirection.FromStyle(layout);
+        if (writingDirection.IsOrthogonalTo(space.WritingDirection))
+            return true;
+
+        var blockIsHorizontal = !writingDirection.IsHorizontal;
+        var boxModel = layout.Box;
+        if (!IsIndependent(boxModel.GetSize(blockIsHorizontal)) || !IsIndependent(boxModel.GetMinSize(blockIsHorizontal)) || !IsIndependent(boxModel.GetMaxSize(blockIsHorizontal)))
+            return true;
+
+        if (layout.Position != PositionKind.Relative)
+            return false;
+
+        var inset = layout.Insets.Inset;
+        return HasPercentage(inset.Top) || HasPercentage(inset.Right) || HasPercentage(inset.Bottom) || HasPercentage(inset.Left);
+
+        static bool IsIndependent(Size size) => size.IsAuto || size.IsNone || size is { IsLengthPercentage: true, Value.HasPercentage: false };
+
+        static bool HasPercentage(LengthPercentageAuto value) => !value.IsAuto && value.Value.HasPercentage;
     }
 
     /// <summary>Returns the state of the block formatting context before the layout of a box, to keep its result (see <see cref="Store"/>).</summary>
@@ -155,6 +326,7 @@ internal static class LayoutResultCache
                 container.IntrinsicSizesCache = null;
                 container.IntrinsicBlockSizeCache = null;
                 container.ContributionCache = null;
+                container.HasOnlyText = null;
             }
         }
     }
@@ -162,7 +334,7 @@ internal static class LayoutResultCache
     /// <summary>
     /// Returns a description of the first difference between the fragment tree of an incremental layout and the one of a layout
     /// without the results of the previous passes, or null when they are the same: the kinds, the boxes, the offsets and the
-    /// sizes of the fragments, the edges, the baselines and the scrollbars of the box fragments, the texts of the text fragments
+    /// sizes of the fragments, the edges, the baselines, the scrollbars and the grid tracks of the box fragments, the texts of the text fragments
     /// (see <see cref="LayoutEngine.VerifyIncrementalLayout"/>).
     /// </summary>
     internal static string? DescribeDifference(Fragment incremental, Fragment full)
@@ -191,6 +363,12 @@ internal static class LayoutResultCache
 
                 if (box.ScrollbarsDisplayed != fullBox.ScrollbarsDisplayed || box.RelativeOffset != fullBox.RelativeOffset)
                     return $"{Describe(full)}: the scrollbars or the relative offset";
+
+                if (GridContainerState.GetTrackSizes(box) is { } tracks && GridContainerState.GetTrackSizes(fullBox) is { } fullTracks
+                    && (tracks.Columns.Serialize(1) != fullTracks.Columns.Serialize(1) || tracks.Rows.Serialize(1) != fullTracks.Rows.Serialize(1)))
+                {
+                    return $"{Describe(full)}: the tracks of the grid are {tracks.Columns.Serialize(1)} / {tracks.Rows.Serialize(1)} instead of {fullTracks.Columns.Serialize(1)} / {fullTracks.Rows.Serialize(1)}";
+                }
 
                 break;
             case TextFragment text when full is TextFragment fullText:

@@ -385,6 +385,13 @@ internal sealed class ContainerBox : LayoutBox
         set => GetCaches(value is not null)?.MeasureLayoutResult = value;
     }
 
+    /// <summary>Whether the box only contains text (see <see cref="LayoutResultCache"/>), or null when it was not computed since its contents changed.</summary>
+    internal bool? HasOnlyText
+    {
+        get => _caches?.HasOnlyText;
+        set => GetCaches(value is not null)?.HasOnlyText = value;
+    }
+
     /// <summary>
     /// Whether the children are laid out by a formatting context other than block and inline layout (flex, grid, table,
     /// math...): their floats do not float (the float property does not apply) and they are not split around block-level boxes.
@@ -523,6 +530,7 @@ internal sealed class ContainerBox : LayoutBox
         public ContributionCache? Contribution;
         public LayoutResultCacheEntry? LayoutResult;
         public LayoutResultCacheEntry? MeasureLayoutResult;
+        public bool? HasOnlyText;
     }
 
     private sealed class RareData

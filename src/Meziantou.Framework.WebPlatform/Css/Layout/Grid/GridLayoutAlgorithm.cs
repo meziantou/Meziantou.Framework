@@ -358,7 +358,7 @@ internal sealed partial class GridLayoutAlgorithm
         LayoutItems();
         ComputeItemBaselines(final: true);
         PlaceItems(builder);
-        RecordState();
+        RecordState(builder);
         builder.GapGeometry = BuildGapGeometry();
 
         var (firstBaseline, lastBaseline) = ComputeContainerBaselines();
@@ -1318,10 +1318,10 @@ internal sealed partial class GridLayoutAlgorithm
 
     /// <summary>
     /// Records the state of the layout that outlives it: the used track sizes for the resolved values of
-    /// <c>grid-template-columns</c>/<c>grid-template-rows</c> (<see cref="LayoutContext.OnGridLaidOut"/>), and the lines of the
+    /// <c>grid-template-columns</c>/<c>grid-template-rows</c> (<see cref="GridContainerState.TrackSizes"/>), and the lines of the
     /// grid for the absolutely positioned boxes whose containing block is the container (<see cref="GridContainerState"/>).
     /// </summary>
-    private void RecordState()
+    private void RecordState(FragmentBuilder builder)
     {
         var columnLines = GetLines(_columns);
         var rowLines = GetLines(_rows);
@@ -1405,7 +1405,18 @@ internal sealed partial class GridLayoutAlgorithm
             }
         }
 
-        _context.OnGridLaidOut(_box, columns, rows);
+        state.TrackSizes = (columns, rows);
+
+        // The layout of a subgrid depends on the input its parent grid gives to its box, which is not in its constraint space, and
+        // the state of a grid lanes container is read from its box: their results are not kept, nor the ones of their ancestors
+        if (_isLanes || _style.Grid.TemplateColumns.IsSubgrid || _style.Grid.TemplateRows.IsSubgrid)
+        {
+            _context.PreventLayoutCaching();
+        }
+        else
+        {
+            builder.GridState = state;
+        }
     }
 
     private static (double Start, double End)[] GetLines(GridTrack[] tracks)

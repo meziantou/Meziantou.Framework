@@ -446,6 +446,18 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   by a scroll container. The results are also keyed on the size of the initial containing block and of the viewport. Every
   other change that the cache does not track drops all the results (`LayoutEngine.LayoutCacheGeneration` is incremented):
   `SetNeedsLayout()` (an image is loaded...) and a box tree built again.
+- **Block size of the containing block.** Two constraint spaces that only differ by the block size of the containing block
+  (the available and percentage block sizes) are the same for a box whose layout does not use it
+  (`LayoutResultCache.IsSameSpace`): a box of a parallel flow whose block sizes are `auto`, `none` or lengths, without
+  relative offset in percentages (its contents depend on its own block size only). The contents of a grid or flex item, laid
+  out to measure it with an indefinite block size then in its definite one, are then laid out once. The anonymous boxes
+  pass the basis to their contents, so only the ones that contain text are independent; the replaced boxes, the tables and
+  MathML, and the documents in quirks mode, are never. A new use of `AvailableBlockSize` or `PercentageBlockSize` in the shared
+  sizing must be added to `DependsOnContainingBlockBlockSize`.
+- **Text.** The line boxes of a box that only contains text and inline boxes do not depend on its block size: the result of
+  a layout that measured such a box is also the one of its layouts in that same block size
+  (`LayoutResultCache.IsSameTextLayout`: a flex item measured, laid out for its hypothetical cross size, then stretched in
+  a line of this size).
 - **Block formatting contexts.** A box that participates in the block formatting context of its parent is laid out
   relative to the current position of the context (`BlockFormattingContextState`, a new state for each layout of the root):
   its result is used when the context has no float (the layout then does not depend on the position), the same adjoining
@@ -455,7 +467,7 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   (the look-ahead of the margins of the first children) is not kept.
 - **Not kept.** The results of the layouts that have effects outside of their fragments needed by the next passes
   (`LayoutContext.PreventLayoutCaching`, for the box and its ancestors): the size containers (their sizes are recorded for
-  the container queries), the grid containers (their track sizes), the boxes laid out by a layout API class, the
+  the container queries), the subgrids (their parent grid gives them their tracks) and the grid lanes containers, the boxes laid out by a layout API class, the
   multi-column containers and the fragmentation, the videos with cues, the scroll containers whose classic scrollbars size
   their intrinsic sizes; the fragments with absolutely positioned descendants whose containing block is an ancestor (laid
   out by it); the boxes that receive the outside marker of their list item or whose margins are trimmed. No result is used
@@ -475,11 +487,12 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   the pass (`BoxFragment.LayoutUse`), and `LayoutContext.IsOnlyUsedByDiscardedLayouts` checks it and the ancestors returned
   in the pass since then (an ancestor returned again by the cache is the parent of its children again). A pass that builds
   boxes again (`BoxTree.ContentsVersion`: the contents of a size container styled with its size, the cues of a video)
-  returns no fragment twice: a container laid out in several sizes builds its contents again for each one.
+  returns no fragment twice: a container laid out in several sizes builds its contents again for each one. A fragment whose
+  subtree lost a fragment to another parent in the pass is not returned either (`BoxFragment.LostDescendantInPass`).
 - **Verification.** With `WEBPLATFORM_VERIFY_INCREMENTAL_LAYOUT=1`, each pass that used results of the previous passes is
   computed again without them (`LayoutContext.UsesLayoutCache` false) and an `InvalidOperationException` is thrown when the
   fragment trees differ (`LayoutResultCache.DescribeDifference`: the kinds, boxes, offsets and sizes of the fragments, the
-  edges, baselines and scrollbars of the box fragments, the ranges of the text fragments). `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1`
+  edges, baselines, scrollbars and grid tracks of the box fragments, the ranges of the text fragments). `WEBPLATFORM_DISABLE_LAYOUT_CACHE=1`
   disables the cache. `LayoutEngine.LayoutCacheHitCount` counts the results used (tests).
 - **Algorithms.** The cache is outside of the formatting contexts: a new input of a layout algorithm must be in the
   constraint space (or make the layout not kept with `PreventLayoutCaching`), and a new change of the state of the block
@@ -5897,11 +5910,11 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   `content-box`/`fill-box`, else the border box; also used by the transformation matrices); an SVG element without CSS
   box uses `SvgBoundingBox.GetTransformReferenceBox` (bounding boxes, or the nearest SVG viewport, the outermost one being
   the content box of the `svg` fragment).
-- Grid track lists: the grid layout calls `LayoutContext.OnGridLaidOut(box, columns, rows)` with the used track sizes
+- Grid track lists: the grid layout records in its state (`GridContainerState.TrackSizes`) the used track sizes
   (`Grid/GridTrackSizes`: the sizes in zoomed px of all the tracks of the columns and of the rows, plus the explicitly-assigned
   names of each line; `GridTrackSizes.ForSubgrid` for a subgridded axis, serialized as `subgrid` and the names of its lines);
-  `LayoutEngine.TryGetGridTrackSizes` (cleared at each pass, it does not compute the layout: the box comes from the fragments
-  of the current layout) feeds the resolved value. A grid container that is not laid out returns the computed value.
+  the state of the first fragment of the box (`BoxFragment.GridState`, so that the layout result cache can return the fragment
+  again; the state of the box for the subgrids and the grid lanes containers, whose layout is not kept) feeds the resolved value. A grid container that is not laid out returns the computed value.
 - The SVG elements `rect`, `image` and `foreignObject` (which have no box, or whose box is laid out by the SVG layout) return
   their used `width`/`height` in user units (`auto` is 0, or the default sizing of the natural size of an image); a nested
   `svg` returns its computed value, as in the browsers.

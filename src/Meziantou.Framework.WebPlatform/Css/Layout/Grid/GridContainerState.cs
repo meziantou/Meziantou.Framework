@@ -22,6 +22,15 @@ internal sealed class GridContainerState(
     /// <summary>The layout pass of the layout that recorded the lines (the lines of a previous pass are stale).</summary>
     public int Pass { get; } = pass;
 
+    /// <summary>The used sizes of the columns and of the rows, for the resolved values of the track lists (see <see cref="GetTrackSizes"/>), or null when the box was not laid out.</summary>
+    public (GridTrackSizes Columns, GridTrackSizes Rows)? TrackSizes { get; set; }
+
+    /// <summary>
+    /// Returns the used track sizes of a fragment of a grid container: the ones of its layout, or of the last layout of its box
+    /// when the result of the layout is not kept (see <see cref="BoxFragment.GridState"/>).
+    /// </summary>
+    public static (GridTrackSizes Columns, GridTrackSizes Rows)? GetTrackSizes(BoxFragment fragment) => (fragment.GridState ?? fragment.Box.LayoutState as GridContainerState)?.TrackSizes;
+
     /// <summary>The input of a subgrid, given by its parent grid before it is laid out or measured, or null.</summary>
     public SubgridInput? Subgrid { get; set; }
 

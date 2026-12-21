@@ -26,6 +26,15 @@ internal static class JpegXlModularDecoder
     private const int MinFlatRun = 8;
     private const int MaxFlatRun = 256;
 
+    // The units of the work budget (WorkBudget) of what a few bytes can ask for many times: a channel, and a sample of the
+    // palettes beyond as many samples as the image has
+    private const int UnitsPerChannel = 256;
+    private const int UnitsPerMetaSample = 16;
+
+    // The units of the transforms of an image that are not charged, per sample of the image: libjxl applies up to a color
+    // transform, a palette per channel and one for all of them, and a squeeze, about 2 to 24 units per sample each
+    private const int FreeTransformUnitsPerSample = 32;
+
     // The most properties a table of the general loop combines: the loop and the table keep fewer values in the 16 general
     // registers of x64, where a table of more properties is slower than the walk (Windows, Zen 5: +6 to +12% with 12
     // properties, -19% with 6 to 11)
@@ -41,9 +50,10 @@ internal static class JpegXlModularDecoder
     /// that is larger are coded in the groups of the frame.
     /// </param>
     /// <param name="undoTransforms">Whether the transforms are undone once the channels are decoded.</param>
+    /// <param name="budget">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows.</param>
-    public static void Decode(JpegXlBitReader reader, JpegXlModularImage image, int streamIndex, JpegXlMaTree? globalTree, int maxChannelSize, bool undoTransforms, AllocationScope scope, CancellationToken cancellationToken)
+    public static void Decode(JpegXlBitReader reader, JpegXlModularImage image, int streamIndex, JpegXlMaTree? globalTree, int maxChannelSize, bool undoTransforms, WorkBudget budget, AllocationScope scope, CancellationToken cancellationToken)
     {
         if (image.Channels.Count == 0)
             return;
@@ -55,6 +65,7 @@ internal static class JpegXlModularDecoder
         // The channels coded here: every meta-channel, then the channels of the image up to the first one that is too large
         var codedChannelCount = 0;
         long pixelCount = 0;
+        long metaSampleCount = 0;
         uint distanceMultiplier = 0;
         var anyChannel = false;
         for (var i = 0; i < image.Channels.Count; i++)
@@ -70,8 +81,14 @@ internal static class JpegXlModularDecoder
             anyChannel = true;
             pixelCount += (long)channel.Width * channel.Height;
             distanceMultiplier = Math.Max(distanceMultiplier, (uint)channel.Width);
+            if (i < image.MetaChannelCount)
+            {
+                metaSampleCount += (long)channel.Width * channel.Height;
+            }
         }
 
+        // A transform adds a palette of up to 137,000 colors to an image of one sample, with a few bytes
+        budget.Charge(((long)image.Channels.Count * UnitsPerChannel) + (Math.Max(0, metaSampleCount - image.SampleCount) * UnitsPerMetaSample));
         foreach (var channel in image.Channels)
         {
             channel.Allocate(scope);
@@ -115,7 +132,7 @@ internal static class JpegXlModularDecoder
 
         if (undoTransforms)
         {
-            UndoTransforms(image, scope);
+            UndoTransforms(image, budget, scope, cancellationToken);
         }
     }
 
@@ -125,6 +142,7 @@ internal static class JpegXlModularDecoder
     /// <exception cref="UnsupportedImageFeatureException">The transforms add too many channels (see <see cref="JpegXlModularImage"/>).</exception>
     public static void ReadTransforms(JpegXlBitReader reader, JpegXlModularImage image, CancellationToken cancellationToken)
     {
+        image.SetSampleCount();
         var transformCount = (int)reader.ReadU32(0, 0, 1, 0, 2, 4, 18, 8);
         for (var i = 0; i < transformCount; i++)
         {
@@ -137,11 +155,13 @@ internal static class JpegXlModularDecoder
     }
 
     /// <summary>Undoes the transforms of an image, last to first.</summary>
-    public static void UndoTransforms(JpegXlModularImage image, AllocationScope scope)
+    /// <exception cref="ImageResourceLimitException">The transforms process the samples of the image too many times.</exception>
+    public static void UndoTransforms(JpegXlModularImage image, WorkBudget budget, AllocationScope scope, CancellationToken cancellationToken)
     {
+        var meter = new JpegXlWorkMeter(budget, image.SampleCount * FreeTransformUnitsPerSample);
         for (var i = image.Transforms.Count - 1; i >= 0; i--)
         {
-            image.Transforms[i].Undo(image, scope);
+            image.Transforms[i].Undo(image, meter, scope, cancellationToken);
         }
 
         image.Transforms.Clear();

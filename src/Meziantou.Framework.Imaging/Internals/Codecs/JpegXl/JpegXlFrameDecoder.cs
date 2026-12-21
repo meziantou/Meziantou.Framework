@@ -17,6 +17,7 @@ internal sealed class JpegXlFrameDecoder
     private readonly JpegXlToc _toc;
     private readonly JpegXlImageBuffer? _lfFrame;
     private readonly byte[] _data;
+    private readonly WorkBudget _work;
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
     private readonly int _maxDegreeOfParallelism;
@@ -33,7 +34,7 @@ internal sealed class JpegXlFrameDecoder
     private JpegCoefficientStore? _jpegCoefficients;
     private ushort[][]? _jpegQuantization;
 
-    private JpegXlFrameDecoder(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken)
+    private JpegXlFrameDecoder(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
     {
         _maxDegreeOfParallelism = maxDegreeOfParallelism;
         _lfFrame = lfFrame;
@@ -41,6 +42,7 @@ internal sealed class JpegXlFrameDecoder
         _frame = frame;
         _toc = toc;
         _data = data;
+        _work = work;
         _scope = scope;
         _cancellationToken = cancellationToken;
     }
@@ -64,16 +66,17 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="data">The sections of the frame, one after the other from the start of the array.</param>
     /// <param name="lfFrame">The LF frame of the level above the one of the frame, when it was decoded: a frame may take its LF image from it.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of groups decoded at the same time (<see cref="ImageConfiguration.MaxDegreeOfParallelism"/>): the samples do not depend on it.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and sections.</param>
     /// <returns>
     /// The samples of the frame. Its Modular channels are the color channels of a Modular frame (one for a grayscale image
     /// that has no color transform, otherwise three), then the extra channels.
     /// </returns>
-    public static JpegXlDecodedFrame Decode(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken)
+    public static JpegXlDecodedFrame Decode(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
     {
         EnsureSupported(frame);
-        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken).Decode(frame.PassCount)!;
+        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, work, scope, cancellationToken).Decode(frame.PassCount)!;
     }
 
     /// <summary>
@@ -88,20 +91,21 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="passCount">The number of passes to decode: fewer than the frame has.</param>
     /// <param name="lfFrame">The LF frame of the level above the one of the frame, when it was decoded.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of groups decoded at the same time: the samples do not depend on it.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and sections.</param>
     /// <returns>
     /// The samples, or <see langword="null"/> when they would not show the image: a Modular frame whose color channels are
     /// coded in the groups and are not squeezed. An alpha channel that is not decoded yet and is not squeezed is opaque.
     /// </returns>
-    public static JpegXlDecodedFrame? DecodePartial(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, int passCount, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken)
+    public static JpegXlDecodedFrame? DecodePartial(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, int passCount, JpegXlImageBuffer? lfFrame, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
     {
         EnsureSupported(frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(passCount, frame.PassCount);
 
         // Without any pass, the frame is its LF image, upsampled (UpsampleLf)
         var passCounts = passCount == 0 ? new int[(int)frame.GroupCount] : null;
-        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken) { _passCounts = passCounts }.Decode(passCount);
+        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, work, scope, cancellationToken) { _passCounts = passCounts }.Decode(passCount);
     }
 
     /// <summary>
@@ -116,11 +120,12 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="lfFrame">The LF frame of the level above the one of the frame, when it was decoded.</param>
     /// <param name="renderedPassCount">The number of passes of the last rendering of the frame, or -1 when it was not rendered.</param>
     /// <param name="maxDegreeOfParallelism">The largest number of groups decoded at the same time: the samples do not depend on it.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and sections.</param>
     /// <param name="passCount">Receives the number of passes that every group has.</param>
     /// <returns>The samples, or <see langword="null"/> when the sections do not show the image yet (see <see cref="DecodePartial"/>), or no more than its last rendering.</returns>
-    public static JpegXlDecodedFrame? DecodeIncomplete(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections, JpegXlImageBuffer? lfFrame, int renderedPassCount, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken, out int passCount)
+    public static JpegXlDecodedFrame? DecodeIncomplete(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections, JpegXlImageBuffer? lfFrame, int renderedPassCount, int maxDegreeOfParallelism, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken, out int passCount)
     {
         EnsureSupported(frame);
         passCount = 0;
@@ -153,7 +158,7 @@ internal sealed class JpegXlFrameDecoder
         if (passCounts.Max() == renderedPassCount)
             return null;
 
-        return new JpegXlFrameDecoder(image, frame, toc, sections.Data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken) { _passCounts = passCounts, _skipsHfGlobal = !hasHfGlobal }.Decode(passCount);
+        return new JpegXlFrameDecoder(image, frame, toc, sections.Data, lfFrame, maxDegreeOfParallelism, work, scope, cancellationToken) { _passCounts = passCounts, _skipsHfGlobal = !hasHfGlobal }.Decode(passCount);
     }
 
     /// <summary>
@@ -166,16 +171,17 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="frame">The frame header.</param>
     /// <param name="toc">The table of contents of the frame.</param>
     /// <param name="data">The sections of the frame; only <c>LfGlobal</c> and the LF groups are read.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the samples and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between rows and sections.</param>
     /// <returns>The LF image, with three planes of <c>ceil(width / 8)</c> by <c>ceil(height / 8)</c> samples.</returns>
-    public static JpegXlDecodedFrame DecodeLfImage(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, AllocationScope scope, CancellationToken cancellationToken)
+    public static JpegXlDecodedFrame DecodeLfImage(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
     {
         EnsureSupported(frame);
         if (frame.IsModular || image.ExtraChannels.Length != 0 || frame.ChromaSubsampling != (0, 0, 0))
             throw new ArgumentException("Only the LF image of a VarDCT frame of 4:4:4 samples without extra channels is decoded alone.", nameof(frame));
 
-        var decoder = new JpegXlFrameDecoder(image, frame, toc, data, lfFrame: null, maxDegreeOfParallelism: 1, scope, cancellationToken) { _lfImageOnly = true };
+        var decoder = new JpegXlFrameDecoder(image, frame, toc, data, lfFrame: null, maxDegreeOfParallelism: 1, work, scope, cancellationToken) { _lfImageOnly = true };
         return decoder.Decode(frame.PassCount)!;
     }
 
@@ -188,14 +194,15 @@ internal sealed class JpegXlFrameDecoder
     /// <param name="toc">The table of contents of the frame.</param>
     /// <param name="data">The sections of the frame.</param>
     /// <param name="quantization">Receives the quantization table of each channel, in the order of the rows of a JPEG block.</param>
+    /// <param name="work">The budget of the work that the input repeats.</param>
     /// <param name="scope">The scope of the coefficients and of the working memory.</param>
     /// <param name="cancellationToken">The token checked between sections.</param>
     /// <returns>The coefficients of each channel; the caller disposes them.</returns>
     /// <exception cref="InvalidImageContentException">The frame does not hold the coefficients of a JPEG file.</exception>
-    public static JpegCoefficientStore DecodeJpegCoefficients(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, out ushort[][] quantization, AllocationScope scope, CancellationToken cancellationToken)
+    public static JpegCoefficientStore DecodeJpegCoefficients(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, byte[] data, out ushort[][] quantization, WorkBudget work, AllocationScope scope, CancellationToken cancellationToken)
     {
         EnsureSupported(frame);
-        var decoder = new JpegXlFrameDecoder(image, frame, toc, data, lfFrame: null, maxDegreeOfParallelism: 1, scope, cancellationToken) { _captureJpegCoefficients = true };
+        var decoder = new JpegXlFrameDecoder(image, frame, toc, data, lfFrame: null, maxDegreeOfParallelism: 1, work, scope, cancellationToken) { _captureJpegCoefficients = true };
         decoder.Decode(frame.PassCount)?.Dispose();
         quantization = decoder._jpegQuantization!;
         return decoder._jpegCoefficients!;
@@ -277,7 +284,7 @@ internal sealed class JpegXlFrameDecoder
                 globalTree = JpegXlMaTree.Read(_reader, _scope, limit);
             }
 
-            JpegXlModularDecoder.Decode(_reader, modular, streamIndex: 0, globalTree, groupDimension, undoTransforms: false, _scope, _cancellationToken);
+            JpegXlModularDecoder.Decode(_reader, modular, streamIndex: 0, globalTree, groupDimension, undoTransforms: false, _work, _scope, _cancellationToken);
             EndSection();
 
             // What the passes that are not decoded hold is zero. Squeezed channels are then the image at a lower resolution;
@@ -290,7 +297,7 @@ internal sealed class JpegXlFrameDecoder
             // An LF group holds the LF coefficients of a VarDCT frame, the Modular channels that are subsampled by 8 or more
             // in both directions, then the HF metadata of a VarDCT frame
             var tree = globalTree;
-            JpegXlVarDctDecoder.ModularReader readModular = (image, streamIndex) => JpegXlModularDecoder.Decode(_reader, image, streamIndex, tree, int.MaxValue, undoTransforms: true, _scope, _cancellationToken);
+            JpegXlVarDctDecoder.ModularReader readModular = (image, streamIndex) => JpegXlModularDecoder.Decode(_reader, image, streamIndex, tree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
             var lfDimension = groupDimension * 8;
             for (var group = 0; group < lfGroupCount; group++)
             {
@@ -376,7 +383,7 @@ internal sealed class JpegXlFrameDecoder
             varDct?.UpsampleChroma();
             varDct?.ApplyRestorationFilters(_maxDegreeOfParallelism);
 
-            JpegXlModularDecoder.UndoTransforms(modular, _scope);
+            JpegXlModularDecoder.UndoTransforms(modular, _work, _scope, _cancellationToken);
             if (isPartial && !isSqueezed)
             {
                 for (var i = 0; i < _image.ExtraChannels.Length; i++)
@@ -489,7 +496,7 @@ internal sealed class JpegXlFrameDecoder
                 image.AddChannel(width, height, 0, 0);
             }
 
-            JpegXlModularDecoder.Decode(_reader, image, 1 + (3 * lfGroupCount) + tableIndex, globalTree, int.MaxValue, undoTransforms: true, _scope, _cancellationToken);
+            JpegXlModularDecoder.Decode(_reader, image, 1 + (3 * lfGroupCount) + tableIndex, globalTree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
             owned = null;
             return image;
         }
@@ -525,7 +532,7 @@ internal sealed class JpegXlFrameDecoder
         if (group.Channels.Count == 0)
             return;
 
-        JpegXlModularDecoder.Decode(reader, group, streamIndex, globalTree, int.MaxValue, undoTransforms: true, _scope, _cancellationToken);
+        JpegXlModularDecoder.Decode(reader, group, streamIndex, globalTree, int.MaxValue, undoTransforms: true, _work, _scope, _cancellationToken);
         var index = 0;
         for (var i = first; i < full.Channels.Count; i++)
         {

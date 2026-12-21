@@ -82,6 +82,48 @@ public sealed class JpegXlDecoderTests
         Assert.Equal(0, frame.GetRow(0, 2)[2]);
     }
 
+    /// <summary>Many palettes of one color of the same channel, each with the weighted predictor: each processes the samples again.</summary>
+    [Fact]
+    public void TheTransformsThatProcessTheSamplesAgainAreCharged()
+    {
+        // 24 units per sample for each palette, but 32 for each sample of the three channels
+        const int Side = 64;
+        var context = DecodeInContext(CreatePalettes(Side, count: 100));
+        Assert.InRange(context.Tracker.Work.Used - (((100 * 24) - (3 * 32)) * Side * Side), 0, 100_000);
+
+        // As many transforms as an encoder writes: nothing is charged beyond the channels
+        context = DecodeInContext(CreatePalettes(Side, count: 4));
+        Assert.InRange(context.Tracker.Work.Used, 0, 10_000);
+    }
+
+    [Fact]
+    public void UndoingModularTransformsChecksCancellation()
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(UndoingModularTransformsChecksCancellation));
+        var data = WriteModularTransforms(withPalette: true, []);
+        using var image = new JpegXlModularImage(8);
+        image.AddChannel(1, 1, 0, 0);
+        JpegXlModularDecoder.ReadTransforms(new JpegXlBitReader(data, 0, data.Length), image, TestContext.Current.CancellationToken);
+        foreach (var channel in image.Channels)
+        {
+            channel.Allocate(scope);
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => JpegXlModularDecoder.UndoTransforms(image, new WorkBudget(), scope, cancellation.Token));
+        JpegXlModularDecoder.UndoTransforms(image, new WorkBudget(), scope, TestContext.Current.CancellationToken);
+        Assert.Single(image.Channels);
+    }
+
+    /// <summary>A palette may be far larger than its image: 50 palettes of 70,000 colors of an image of one sample.</summary>
+    [Fact]
+    public void ThePalettesLargerThanTheImageAreCharged()
+    {
+        var context = DecodeInContext(CreatePalettes(side: 1, count: 50, colorCount: 70_000));
+        Assert.InRange(context.Tracker.Work.Used - (50L * 70_000 * 16), 0, 100_000);
+    }
+
     /// <summary>The frames received at once are read from where they are: what follows them is not moved for each of them.</summary>
     [Fact]
     public void DiscardingWhatIsReadMovesEachByteAtMostOnce()
@@ -118,6 +160,66 @@ public sealed class JpegXlDecoderTests
 
             Assert.InRange(buffer.MovedBytes, 1, data.Length);
         }
+    }
+
+    private static ImageCodecContext DecodeInContext(byte[] data)
+    {
+        var context = new ImageCodecContext(ImageConfiguration.Default, "test", TestContext.Current.CancellationToken);
+        using var parser = JpegXlCodec.Instance.CreateDecodeParser(ImageDecodeRequest.Create(new ImageDecodeOptions(), pixelFormat: null), context);
+        ImageInputPump.Run(data, parser, context).Dispose();
+        return context;
+    }
+
+    /// <summary>Writes a Modular frame with palettes of the first channel of samples, which have the weighted predictor.</summary>
+    private static byte[] CreatePalettes(int side, int count, int colorCount = 0)
+    {
+        var file = JpegXlHandwrittenCodestream.CreateImage(side, side);
+        var section = new JpegXlHandwrittenCodestream();
+        section.BeginModularSection();
+        if (count >= 18)
+        {
+            section.WriteU32(3, (uint)count - 18, 8);
+        }
+        else
+        {
+            section.WriteU32(2, (uint)count - 2, 4);
+        }
+
+        for (uint i = 0; i < count; i++)
+        {
+            // Each palette is a new first channel
+            section.WriteBits(1, 2);
+            if (i < 8)
+            {
+                section.WriteU32(0, i, 3);
+            }
+            else if (i < 72)
+            {
+                section.WriteU32(1, i - 8, 6);
+            }
+            else
+            {
+                section.WriteU32(2, i - 72, 10);
+            }
+
+            section.WriteBits(0, 2);
+            if (colorCount == 0)
+            {
+                section.WriteU32(0, 0, 8);
+            }
+            else
+            {
+                section.WriteU32(3, (uint)colorCount - 5376, 16);
+            }
+
+            section.WriteU32(1, 0, 8);
+            section.WriteBits(6, 4);
+        }
+
+        section.WriteTree(depth: 0);
+        section.WriteSamples(packedValue: 0, ((long)count * (colorCount + 1)) + (3L * side * side));
+        file.WriteFrame(section, isLast: true);
+        return file.ToArray();
     }
 
     [Fact]
@@ -995,7 +1097,7 @@ public sealed class JpegXlDecoderTests
         }
 
         var reader = new JpegXlBitReader(data, 0, data.Length);
-        JpegXlModularDecoder.Decode(reader, image, StreamIndex, globalTree: null, int.MaxValue, undoTransforms: false, scope, TestContext.Current.CancellationToken);
+        JpegXlModularDecoder.Decode(reader, image, StreamIndex, globalTree: null, int.MaxValue, undoTransforms: false, new WorkBudget(), scope, TestContext.Current.CancellationToken);
         reader.EnsureNotOverrun();
         for (var c = 0; c < sizes.Length; c++)
         {
@@ -1944,8 +2046,9 @@ public sealed class JpegXlDecoderTests
         reader.EnsureNotOverrun();
         Assert.Equal(4, image.MetaChannelCount);
 
-        image.Transforms[4].Undo(image, scope);
-        image.Transforms[3].Undo(image, scope);
+        var meter = new JpegXlWorkMeter(new WorkBudget(), freeUnits: 0);
+        image.Transforms[4].Undo(image, meter, scope, TestContext.Current.CancellationToken);
+        image.Transforms[3].Undo(image, meter, scope, TestContext.Current.CancellationToken);
         Assert.Equal(3, image.MetaChannelCount);
         Assert.All(image.Channels.Take(3), channel => channel.HorizontalShift == -1 && channel.VerticalShift == -1);
     }

@@ -139,7 +139,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
 
         _frameSeen = true;
         _frame = frame;
-        _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(header, frame, toc, sections.Data, out _quantization, _context.Scope, _context.CancellationToken);
+        _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(header, frame, toc, sections.Data, out _quantization, _context.Tracker.Work, _context.Scope, _context.CancellationToken);
         return true;
     }
 
@@ -157,7 +157,7 @@ internal sealed class JpegXlJpegReconstructor : JpegXlDecodeObserver
         if (_pendingSections is { } pending)
         {
             // The frame that preceded the reconstruction data
-            _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(_pendingImage!, frame, _pendingToc!, pending.Data, out _quantization, _context.Scope, _context.CancellationToken);
+            _coefficients = JpegXlFrameDecoder.DecodeJpegCoefficients(_pendingImage!, frame, _pendingToc!, pending.Data, out _quantization, _context.Tracker.Work, _context.Scope, _context.CancellationToken);
             ReleasePendingFrame();
         }
 

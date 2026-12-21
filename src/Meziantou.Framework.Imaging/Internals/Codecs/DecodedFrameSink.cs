@@ -68,6 +68,9 @@ internal abstract class DecodedFrameSink : IDisposable
 
     public Size Canvas { get; }
 
+    // Whether the next displayed frame is already charged to the limits (ChargeNextFrame)
+    private bool _isNextFrameCharged;
+
     /// <summary>Gets the layout of the rows passed to <see cref="WriteRow(int, ReadOnlySpan{byte})"/>.</summary>
     public PixelFormat SourcePixelFormat { get; }
 
@@ -109,6 +112,20 @@ internal abstract class DecodedFrameSink : IDisposable
             : new DecodedImageBuilder(context, request, format, canvas, defaultPixelFormat, sourcePixelFormat, iccProfile);
     }
 
+    /// <summary>
+    /// Charges the next displayed frame to the limits, for a decoder that only starts it (<see cref="BeginFrame"/>) once its
+    /// samples are computed: its pixels then count for the <see cref="WorkBudget"/> of the work that computes them.
+    /// </summary>
+    /// <exception cref="ImageResourceLimitException">A frame or pixel limit is exceeded.</exception>
+    public void ChargeNextFrame()
+    {
+        if (_isNextFrameCharged || Request.IsEmbeddedPayload)
+            return;
+
+        Context.Tracker.ChargeFrame(Canvas);
+        _isNextFrameCharged = true;
+    }
+
     /// <summary>Starts the next displayed frame (zeroed: transparent black or black).</summary>
     /// <param name="duration">The exact frame duration.</param>
     /// <param name="hotspot">The cursor hotspot of the frame, already validated by the decoder to be inside the canvas, or <see langword="null"/>.</param>
@@ -124,11 +141,8 @@ internal abstract class DecodedFrameSink : IDisposable
             throw new InvalidOperationException("The hotspot is outside the canvas.");
 
         Context.CancellationToken.ThrowIfCancellationRequested();
-        if (!Request.IsEmbeddedPayload)
-        {
-            Context.Tracker.ChargeFrame(Canvas);
-        }
-
+        ChargeNextFrame();
+        _isNextFrameCharged = false;
         OnBeginFrame(duration, hotspot, waitsForUserInput);
         FrameCount++;
     }

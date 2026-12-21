@@ -364,8 +364,35 @@ internal static class Op
     /// <summary>The first of the 10 operations <c>local.get I1</c>, <c>i32.const L1</c>, <c>i32.eq</c> ... <c>i32.ge_u</c>, then the jump to I0 of an <c>if</c>.</summary>
     public const ushort LocalGetConstCompareJumpIfZeroFirst = 0x178;
 
+    /// <summary>The first of the 9 operations <c>i32.const L0</c>, then <c>i32.sub</c>, <c>i32.mul</c>, <c>i32.and</c>, <c>i32.or</c>, <c>i32.xor</c>, <c>i32.shl</c>, <c>i32.shr_s</c>, <c>i32.shr_u</c>, <c>i32.rotl</c> (see <see cref="InstructionFuser"/>).</summary>
+    public const ushort I32ConstBinaryFirst = 0x182;
+
+    /// <summary>The first of the 10 operations <c>i64.const L0</c>, then <c>i64.add</c>, <c>i64.sub</c>, <c>i64.mul</c>, <c>i64.and</c>, <c>i64.or</c>, <c>i64.xor</c>, <c>i64.shl</c>, <c>i64.shr_s</c>, <c>i64.shr_u</c>, <c>i64.rotl</c> (see <see cref="InstructionFuser"/>).</summary>
+    public const ushort I64ConstBinaryFirst = 0x18B;
+
+    /// <summary>The first of the 9 operations <c>local.get I0</c>, <c>i32.const L0</c>, then an operation in the order of <see cref="I32ConstBinaryFirst"/>.</summary>
+    public const ushort LocalGetI32ConstBinaryFirst = 0x195;
+
+    /// <summary>The first of the 10 operations <c>local.get I0</c>, then <c>i32.add</c>, <c>i32.sub</c>, <c>i32.mul</c>, <c>i32.and</c>, <c>i32.or</c>, <c>i32.xor</c>, <c>i64.add</c>, <c>i64.xor</c>, <c>f64.add</c>, <c>f64.mul</c> (see <see cref="InstructionFuser"/>).</summary>
+    public const ushort LocalGetBinaryFirst = 0x19E;
+
+    /// <summary><c>i32.const L0</c>, <c>i32.shl</c>, <c>i32.add</c>: the address of an element of an array.</summary>
+    public const ushort I32ConstI32ShlI32Add = 0x1A8;
+
+    /// <summary><c>local.get I0</c>, <c>i32.const I1</c>, <c>i32.add</c>, <c>local.set I2</c>.</summary>
+    public const ushort LocalGetI32ConstI32AddLocalSet = 0x1A9;
+
+    /// <summary><c>local.get I0</c>, <c>i32.const I1</c>, <c>i32.add</c>, <c>local.tee I2</c>.</summary>
+    public const ushort LocalGetI32ConstI32AddLocalTee = 0x1AA;
+
+    /// <summary><c>local.get I0</c>, then <c>i64.load</c> or <c>f64.load</c> of the memory of the flags at the offset L0.</summary>
+    public const ushort LocalGetI64Load = 0x1AB;
+
+    /// <summary><c>local.get I0</c>, then <c>i32.load8_u</c> or <c>i64.load8_u</c> of the memory of the flags at the offset L0.</summary>
+    public const ushort LocalGetI32Load8U = 0x1AC;
+
     /// <summary>The last fused operation.</summary>
-    public const int FusedLast = LocalGetConstCompareJumpIfZeroFirst + 9;
+    public const int FusedLast = LocalGetI32Load8U;
 
     public static int Simd(int opcode) => SimdPrefix + opcode;
 

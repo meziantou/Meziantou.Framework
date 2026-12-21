@@ -54,7 +54,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.JumpIfZero:
                     sp--;
-                    if ((int)stack[(int)(sp)].A == 0)
+                    if ((int)stack[(int)sp].A == 0)
                     {
                         pc = ins.I0;
                     }
@@ -74,7 +74,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.BrIf:
                     sp--;
-                    if ((int)stack[(int)(sp)].A != 0)
+                    if ((int)stack[(int)sp].A != 0)
                     {
                         if (ins.Flags != 0)
                         {
@@ -95,7 +95,7 @@ internal sealed unsafe partial class Machine
                 case Op.BrTable:
                 {
                     sp--;
-                    var index = (uint)stack[(int)(sp)].A;
+                    var index = (uint)stack[(int)sp].A;
                     var count = ins.I1;
                     var target = function.Code.BranchTables[ins.I0 + (int)Math.Min(index, (uint)(count - 1))];
                     sp = KeepValues(stack, (int)sp, OperandBase(function, (int)fp) + target.Height, target.Arity);
@@ -120,12 +120,12 @@ internal sealed unsafe partial class Machine
 
                 case Op.CallIndirect:
                     sp--;
-                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[(int)(sp)].A, instance.Types[ins.I1]);
+                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[(int)sp].A, instance.Types[ins.I1]);
                     goto DoCall;
 
                 case Op.CallRef:
                     sp--;
-                    callee = (ManagedFunction?)stack[(int)(sp)].R ?? throw Traps.NullFunctionReference();
+                    callee = (ManagedFunction?)stack[(int)sp].R ?? throw Traps.NullFunctionReference();
                     goto DoCall;
 
                 case Op.ReturnCall:
@@ -134,12 +134,12 @@ internal sealed unsafe partial class Machine
 
                 case Op.ReturnCallIndirect:
                     sp--;
-                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[(int)(sp)].A, instance.Types[ins.I1]);
+                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[(int)sp].A, instance.Types[ins.I1]);
                     goto DoTailCall;
 
                 case Op.ReturnCallRef:
                     sp--;
-                    callee = (ManagedFunction?)stack[(int)(sp)].R ?? throw Traps.NullFunctionReference();
+                    callee = (ManagedFunction?)stack[(int)sp].R ?? throw Traps.NullFunctionReference();
                     goto DoTailCall;
 
                 case Op.Throw:
@@ -155,7 +155,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.ThrowRef:
                     sp--;
-                    exception = (ManagedException?)stack[(int)(sp)].R ?? throw Traps.NullExceptionReference();
+                    exception = (ManagedException?)stack[(int)sp].R ?? throw Traps.NullExceptionReference();
                     goto HandleException;
 
                 case Op.Drop:
@@ -166,7 +166,7 @@ internal sealed unsafe partial class Machine
                     sp -= 2;
                     if ((int)stack[(int)(sp + 1)].A == 0)
                     {
-                        stack[(int)(sp - 1)] = stack[(int)(sp)];
+                        stack[(int)(sp - 1)] = stack[(int)sp];
                     }
 
                     break;
@@ -280,7 +280,7 @@ internal sealed unsafe partial class Machine
                 {
                     sp -= 2;
                     var memory = instance.Memories[ins.I0];
-                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)(sp)].A), (ulong)ins.L0, 4), (int)stack[(int)(sp + 1)].A);
+                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)sp].A), (ulong)ins.L0, 4), (int)stack[(int)(sp + 1)].A);
                     break;
                 }
 
@@ -289,7 +289,7 @@ internal sealed unsafe partial class Machine
                 {
                     sp -= 2;
                     var memory = instance.Memories[ins.I0];
-                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)(sp)].A), (ulong)ins.L0, 8), stack[(int)(sp + 1)].A);
+                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)sp].A), (ulong)ins.L0, 8), stack[(int)(sp + 1)].A);
                     break;
                 }
 
@@ -298,7 +298,7 @@ internal sealed unsafe partial class Machine
                 {
                     sp -= 2;
                     var memory = instance.Memories[ins.I0];
-                    *memory.GetAddress(Address(memory, stack[(int)(sp)].A), (ulong)ins.L0, 1) = (byte)stack[(int)(sp + 1)].A;
+                    *memory.GetAddress(Address(memory, stack[(int)sp].A), (ulong)ins.L0, 1) = (byte)stack[(int)(sp + 1)].A;
                     break;
                 }
 
@@ -307,7 +307,7 @@ internal sealed unsafe partial class Machine
                 {
                     sp -= 2;
                     var memory = instance.Memories[ins.I0];
-                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)(sp)].A), (ulong)ins.L0, 2), (short)stack[(int)(sp + 1)].A);
+                    Unsafe.WriteUnaligned(memory.GetAddress(Address(memory, stack[(int)sp].A), (ulong)ins.L0, 2), (short)stack[(int)(sp + 1)].A);
                     break;
                 }
 
@@ -322,93 +322,93 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.I32Eqz: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A == 0 ? 1 : 0; break;
-                case Op.I32Eq: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A == (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32Ne: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A != (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32LtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A < (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32LtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A < (uint)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32GtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A > (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32GtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A > (uint)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32LeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A <= (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32LeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A <= (uint)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32GeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >= (int)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I32GeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A >= (uint)stack[(int)(sp)].A ? 1 : 0; break;
+                case Op.I32Eq: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A == (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32Ne: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A != (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32LtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A < (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32LtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A < (uint)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32GtS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A > (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32GtU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A > (uint)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32LeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A <= (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32LeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A <= (uint)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32GeS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >= (int)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I32GeU: sp--; stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A >= (uint)stack[(int)sp].A ? 1 : 0; break;
                 case Op.I64Eqz: stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == 0 ? 1 : 0; break;
-                case Op.I64Eq: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64Ne: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A != stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64LtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A < stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64LtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A < (ulong)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64GtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A > stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64GtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A > (ulong)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64LeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A <= stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64LeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A <= (ulong)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64GeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A >= stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.I64GeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A >= (ulong)stack[(int)(sp)].A ? 1 : 0; break;
-                case Op.F32Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) == Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F32Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) != Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F32Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) < Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F32Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) > Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F32Le: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) <= Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F32Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) >= Numerics.F32(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) == Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) != Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) < Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) > Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Le: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) <= Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
-                case Op.F64Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) >= Numerics.F64(stack[(int)(sp)].A) ? 1 : 0; break;
+                case Op.I64Eq: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64Ne: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A != stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64LtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A < stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64LtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A < (ulong)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64GtS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A > stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64GtU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A > (ulong)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64LeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A <= stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64LeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A <= (ulong)stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64GeS: sp--; stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A >= stack[(int)sp].A ? 1 : 0; break;
+                case Op.I64GeU: sp--; stack[(int)(sp - 1)].A = (ulong)stack[(int)(sp - 1)].A >= (ulong)stack[(int)sp].A ? 1 : 0; break;
+                case Op.F32Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) == Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F32Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) != Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F32Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) < Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F32Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) > Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F32Le: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) <= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F32Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F32(stack[(int)(sp - 1)].A) >= Numerics.F32(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Eq: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) == Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Ne: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) != Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Lt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) < Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Gt: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) > Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Le: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) <= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
+                case Op.F64Ge: sp--; stack[(int)(sp - 1)].A = Numerics.F64(stack[(int)(sp - 1)].A) >= Numerics.F64(stack[(int)sp].A) ? 1 : 0; break;
 
                 case Op.I32Clz: stack[(int)(sp - 1)].A = BitOperations.LeadingZeroCount((uint)stack[(int)(sp - 1)].A); break;
                 case Op.I32Ctz: stack[(int)(sp - 1)].A = (uint)stack[(int)(sp - 1)].A == 0 ? 32 : BitOperations.TrailingZeroCount((uint)stack[(int)(sp - 1)].A); break;
                 case Op.I32Popcnt: stack[(int)(sp - 1)].A = BitOperations.PopCount((uint)stack[(int)(sp - 1)].A); break;
-                case Op.I32Add: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)stack[(int)(sp)].A; break;
-                case Op.I32Sub: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)stack[(int)(sp)].A; break;
-                case Op.I32Mul: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)stack[(int)(sp)].A; break;
-                case Op.I32DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS((int)stack[(int)(sp - 1)].A, (int)stack[(int)(sp)].A); break;
-                case Op.I32DivU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.DivU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)(sp)].A); break;
-                case Op.I32RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS((int)stack[(int)(sp - 1)].A, (int)stack[(int)(sp)].A); break;
-                case Op.I32RemU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.RemU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)(sp)].A); break;
-                case Op.I32And: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)stack[(int)(sp)].A; break;
-                case Op.I32Or: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)stack[(int)(sp)].A; break;
-                case Op.I32Xor: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)stack[(int)(sp)].A; break;
-                case Op.I32Shl: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A << ((int)stack[(int)(sp)].A & 31); break;
-                case Op.I32ShrS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >> ((int)stack[(int)(sp)].A & 31); break;
-                case Op.I32ShrU: sp--; stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A >> ((int)stack[(int)(sp)].A & 31)); break;
-                case Op.I32Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl((int)stack[(int)(sp - 1)].A, (int)stack[(int)(sp)].A); break;
-                case Op.I32Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr((int)stack[(int)(sp - 1)].A, (int)stack[(int)(sp)].A); break;
+                case Op.I32Add: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)stack[(int)sp].A; break;
+                case Op.I32Sub: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)stack[(int)sp].A; break;
+                case Op.I32Mul: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)stack[(int)sp].A; break;
+                case Op.I32DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
+                case Op.I32DivU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.DivU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)sp].A); break;
+                case Op.I32RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
+                case Op.I32RemU: sp--; stack[(int)(sp - 1)].A = (int)Numerics.RemU((uint)stack[(int)(sp - 1)].A, (uint)stack[(int)sp].A); break;
+                case Op.I32And: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)stack[(int)sp].A; break;
+                case Op.I32Or: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)stack[(int)sp].A; break;
+                case Op.I32Xor: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)stack[(int)sp].A; break;
+                case Op.I32Shl: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A << ((int)stack[(int)sp].A & 31); break;
+                case Op.I32ShrS: sp--; stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >> ((int)stack[(int)sp].A & 31); break;
+                case Op.I32ShrU: sp--; stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A >> ((int)stack[(int)sp].A & 31)); break;
+                case Op.I32Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
+                case Op.I32Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr((int)stack[(int)(sp - 1)].A, (int)stack[(int)sp].A); break;
                 case Op.I64Clz: stack[(int)(sp - 1)].A = BitOperations.LeadingZeroCount((ulong)stack[(int)(sp - 1)].A); break;
                 case Op.I64Ctz: stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A == 0 ? 64 : BitOperations.TrailingZeroCount(stack[(int)(sp - 1)].A); break;
                 case Op.I64Popcnt: stack[(int)(sp - 1)].A = BitOperations.PopCount((ulong)stack[(int)(sp - 1)].A); break;
-                case Op.I64Add: sp--; stack[(int)(sp - 1)].A += stack[(int)(sp)].A; break;
-                case Op.I64Sub: sp--; stack[(int)(sp - 1)].A -= stack[(int)(sp)].A; break;
-                case Op.I64Mul: sp--; stack[(int)(sp - 1)].A *= stack[(int)(sp)].A; break;
-                case Op.I64DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS(stack[(int)(sp - 1)].A, stack[(int)(sp)].A); break;
-                case Op.I64DivU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.DivU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)(sp)].A); break;
-                case Op.I64RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS(stack[(int)(sp - 1)].A, stack[(int)(sp)].A); break;
-                case Op.I64RemU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.RemU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)(sp)].A); break;
-                case Op.I64And: sp--; stack[(int)(sp - 1)].A &= stack[(int)(sp)].A; break;
-                case Op.I64Or: sp--; stack[(int)(sp - 1)].A |= stack[(int)(sp)].A; break;
-                case Op.I64Xor: sp--; stack[(int)(sp - 1)].A ^= stack[(int)(sp)].A; break;
-                case Op.I64Shl: sp--; stack[(int)(sp - 1)].A <<= (int)(stack[(int)(sp)].A & 63); break;
-                case Op.I64ShrS: sp--; stack[(int)(sp - 1)].A >>= (int)(stack[(int)(sp)].A & 63); break;
-                case Op.I64ShrU: sp--; stack[(int)(sp - 1)].A = (long)((ulong)stack[(int)(sp - 1)].A >> (int)(stack[(int)(sp)].A & 63)); break;
-                case Op.I64Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl(stack[(int)(sp - 1)].A, stack[(int)(sp)].A); break;
-                case Op.I64Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr(stack[(int)(sp - 1)].A, stack[(int)(sp)].A); break;
+                case Op.I64Add: sp--; stack[(int)(sp - 1)].A += stack[(int)sp].A; break;
+                case Op.I64Sub: sp--; stack[(int)(sp - 1)].A -= stack[(int)sp].A; break;
+                case Op.I64Mul: sp--; stack[(int)(sp - 1)].A *= stack[(int)sp].A; break;
+                case Op.I64DivS: sp--; stack[(int)(sp - 1)].A = Numerics.DivS(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
+                case Op.I64DivU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.DivU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)sp].A); break;
+                case Op.I64RemS: sp--; stack[(int)(sp - 1)].A = Numerics.RemS(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
+                case Op.I64RemU: sp--; stack[(int)(sp - 1)].A = (long)Numerics.RemU((ulong)stack[(int)(sp - 1)].A, (ulong)stack[(int)sp].A); break;
+                case Op.I64And: sp--; stack[(int)(sp - 1)].A &= stack[(int)sp].A; break;
+                case Op.I64Or: sp--; stack[(int)(sp - 1)].A |= stack[(int)sp].A; break;
+                case Op.I64Xor: sp--; stack[(int)(sp - 1)].A ^= stack[(int)sp].A; break;
+                case Op.I64Shl: sp--; stack[(int)(sp - 1)].A <<= (int)(stack[(int)sp].A & 63); break;
+                case Op.I64ShrS: sp--; stack[(int)(sp - 1)].A >>= (int)(stack[(int)sp].A & 63); break;
+                case Op.I64ShrU: sp--; stack[(int)(sp - 1)].A = (long)((ulong)stack[(int)(sp - 1)].A >> (int)(stack[(int)sp].A & 63)); break;
+                case Op.I64Rotl: sp--; stack[(int)(sp - 1)].A = Numerics.Rotl(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
+                case Op.I64Rotr: sp--; stack[(int)(sp - 1)].A = Numerics.Rotr(stack[(int)(sp - 1)].A, stack[(int)sp].A); break;
 
                 case Op.F32Abs: stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A & 0x7FFF_FFFF); break;
                 case Op.F32Neg: stack[(int)(sp - 1)].A = (int)((uint)stack[(int)(sp - 1)].A ^ 0x8000_0000); break;
                 case Op.F32Sqrt: stack[(int)(sp - 1)].A = Numerics.Bits(MathF.Sqrt(Numerics.F32(stack[(int)(sp - 1)].A))); break;
-                case Op.F32Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) + Numerics.F32(stack[(int)(sp)].A)); break;
-                case Op.F32Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) - Numerics.F32(stack[(int)(sp)].A)); break;
-                case Op.F32Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) * Numerics.F32(stack[(int)(sp)].A)); break;
-                case Op.F32Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) / Numerics.F32(stack[(int)(sp)].A)); break;
-                case Op.F32Copysign: sp--; stack[(int)(sp - 1)].A = (int)(((uint)stack[(int)(sp - 1)].A & 0x7FFF_FFFF) | ((uint)stack[(int)(sp)].A & 0x8000_0000)); break;
+                case Op.F32Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) + Numerics.F32(stack[(int)sp].A)); break;
+                case Op.F32Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) - Numerics.F32(stack[(int)sp].A)); break;
+                case Op.F32Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) * Numerics.F32(stack[(int)sp].A)); break;
+                case Op.F32Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F32(stack[(int)(sp - 1)].A) / Numerics.F32(stack[(int)sp].A)); break;
+                case Op.F32Copysign: sp--; stack[(int)(sp - 1)].A = (int)(((uint)stack[(int)(sp - 1)].A & 0x7FFF_FFFF) | ((uint)stack[(int)sp].A & 0x8000_0000)); break;
                 case Op.F64Abs: stack[(int)(sp - 1)].A &= 0x7FFF_FFFF_FFFF_FFFF; break;
                 case Op.F64Neg: stack[(int)(sp - 1)].A ^= unchecked((long)0x8000_0000_0000_0000); break;
                 case Op.F64Sqrt: stack[(int)(sp - 1)].A = Numerics.Bits(Math.Sqrt(Numerics.F64(stack[(int)(sp - 1)].A))); break;
-                case Op.F64Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) + Numerics.F64(stack[(int)(sp)].A)); break;
-                case Op.F64Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) - Numerics.F64(stack[(int)(sp)].A)); break;
-                case Op.F64Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) * Numerics.F64(stack[(int)(sp)].A)); break;
-                case Op.F64Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) / Numerics.F64(stack[(int)(sp)].A)); break;
-                case Op.F64Copysign: sp--; stack[(int)(sp - 1)].A = (stack[(int)(sp - 1)].A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[(int)(sp)].A & unchecked((long)0x8000_0000_0000_0000)); break;
+                case Op.F64Add: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) + Numerics.F64(stack[(int)sp].A)); break;
+                case Op.F64Sub: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) - Numerics.F64(stack[(int)sp].A)); break;
+                case Op.F64Mul: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) * Numerics.F64(stack[(int)sp].A)); break;
+                case Op.F64Div: sp--; stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) / Numerics.F64(stack[(int)sp].A)); break;
+                case Op.F64Copysign: sp--; stack[(int)(sp - 1)].A = (stack[(int)(sp - 1)].A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[(int)sp].A & unchecked((long)0x8000_0000_0000_0000)); break;
 
                 case Op.I32WrapI64: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A; break;
                 case Op.I64ExtendI32S: stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A; break;
@@ -442,7 +442,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.BrOnNull:
                     sp--;
-                    if (stack[(int)(sp)].R is null)
+                    if (stack[(int)sp].R is null)
                     {
                         if (ins.Flags != 0)
                         {
@@ -515,14 +515,14 @@ internal sealed unsafe partial class Machine
                 // Fused operations (see InstructionFuser): pc skips the other instructions of the sequence
                 // ------------------------------------------------------------------------------------------------
                 case Op.LocalGetLocalGet:
-                    CopySlot(ref stack[(int)(fp + ins.I0)], ref stack[(int)(sp)]);
+                    CopySlot(ref stack[(int)(fp + ins.I0)], ref stack[(int)sp]);
                     CopySlot(ref stack[(int)(fp + ins.I1)], ref stack[(int)(sp + 1)]);
                     sp += 2;
                     pc++;
                     break;
 
                 case Op.LocalGetConst:
-                    CopySlot(ref stack[(int)(fp + ins.I0)], ref stack[(int)(sp)]);
+                    CopySlot(ref stack[(int)(fp + ins.I0)], ref stack[(int)sp]);
                     SetNumber(ref stack[(int)(sp + 1)], ins.L0);
                     sp += 2;
                     pc++;
@@ -546,6 +546,233 @@ internal sealed unsafe partial class Machine
                     break;
                 }
 
+                // The operation of a number and a constant, or a local, on the slot of the number
+                case Op.I32ConstBinaryFirst: // i32.const, i32.sub
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 1: // i32.const, i32.mul
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 2: // i32.const, i32.and
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 3: // i32.const, i32.or
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 4: // i32.const, i32.xor
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 5: // i32.const, i32.shl
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A << ((int)ins.L0 & 31);
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 6: // i32.const, i32.shr_s
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A >> ((int)ins.L0 & 31);
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 7: // i32.const, i32.shr_u
+                    stack[(int)(sp - 1)].A = (int)((uint)(int)stack[(int)(sp - 1)].A >> ((int)ins.L0 & 31));
+                    pc++;
+                    break;
+
+                case Op.I32ConstBinaryFirst + 8: // i32.const, i32.rotl
+                    stack[(int)(sp - 1)].A = Numerics.Rotl((int)stack[(int)(sp - 1)].A, (int)ins.L0);
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst: // i64.const, i64.add
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A + ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 1: // i64.const, i64.sub
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A - ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 2: // i64.const, i64.mul
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A * ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 3: // i64.const, i64.and
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A & ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 4: // i64.const, i64.or
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A | ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 5: // i64.const, i64.xor
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A ^ ins.L0;
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 6: // i64.const, i64.shl
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A << (int)(ins.L0 & 63);
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 7: // i64.const, i64.shr_s
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A >> (int)(ins.L0 & 63);
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 8: // i64.const, i64.shr_u
+                    stack[(int)(sp - 1)].A = (long)((ulong)stack[(int)(sp - 1)].A >> (int)(ins.L0 & 63));
+                    pc++;
+                    break;
+
+                case Op.I64ConstBinaryFirst + 9: // i64.const, i64.rotl
+                    stack[(int)(sp - 1)].A = Numerics.Rotl(stack[(int)(sp - 1)].A, ins.L0);
+                    pc++;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst: // local.get, i32.const, i32.sub
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A - (int)ins.L0);
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 1: // local.get, i32.const, i32.mul
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A * (int)ins.L0);
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 2: // local.get, i32.const, i32.and
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A & (int)ins.L0);
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 3: // local.get, i32.const, i32.or
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A | (int)ins.L0);
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 4: // local.get, i32.const, i32.xor
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A ^ (int)ins.L0);
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 5: // local.get, i32.const, i32.shl
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A << ((int)ins.L0 & 31));
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 6: // local.get, i32.const, i32.shr_s
+                    SetNumber(ref stack[(int)(sp++)], (int)stack[(int)(fp + ins.I0)].A >> ((int)ins.L0 & 31));
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 7: // local.get, i32.const, i32.shr_u
+                    SetNumber(ref stack[(int)(sp++)], (int)((uint)(int)stack[(int)(fp + ins.I0)].A >> ((int)ins.L0 & 31)));
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstBinaryFirst + 8: // local.get, i32.const, i32.rotl
+                    SetNumber(ref stack[(int)(sp++)], Numerics.Rotl((int)stack[(int)(fp + ins.I0)].A, (int)ins.L0));
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetBinaryFirst: // local.get, i32.add
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 1: // local.get, i32.sub
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A - (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 2: // local.get, i32.mul
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A * (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 3: // local.get, i32.and
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A & (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 4: // local.get, i32.or
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A | (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 5: // local.get, i32.xor
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A ^ (int)stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 6: // local.get, i64.add
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A + stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 7: // local.get, i64.xor
+                    stack[(int)(sp - 1)].A = stack[(int)(sp - 1)].A ^ stack[(int)(fp + ins.I0)].A;
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 8: // local.get, f64.add
+                    stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) + Numerics.F64(stack[(int)(fp + ins.I0)].A));
+                    pc++;
+                    break;
+
+                case Op.LocalGetBinaryFirst + 9: // local.get, f64.mul
+                    stack[(int)(sp - 1)].A = Numerics.Bits(Numerics.F64(stack[(int)(sp - 1)].A) * Numerics.F64(stack[(int)(fp + ins.I0)].A));
+                    pc++;
+                    break;
+
+                case Op.I32ConstI32ShlI32Add:
+                    sp--;
+                    stack[(int)(sp - 1)].A = (int)stack[(int)(sp - 1)].A + ((int)stack[(int)sp].A << ((int)ins.L0 & 31));
+                    pc += 2;
+                    break;
+
+                case Op.LocalGetI32ConstI32AddLocalSet:
+                    SetNumber(ref stack[(int)(fp + ins.I2)], (int)stack[(int)(fp + ins.I0)].A + ins.I1);
+                    pc += 3;
+                    break;
+
+                case Op.LocalGetI32ConstI32AddLocalTee:
+                {
+                    var sum = (int)stack[(int)(fp + ins.I0)].A + ins.I1;
+                    SetNumber(ref stack[(int)(fp + ins.I2)], sum);
+                    SetNumber(ref stack[(int)(sp++)], sum);
+                    pc += 3;
+                    break;
+                }
+
+                case Op.LocalGetI64Load:
+                {
+                    var memory = instance.Memories[ins.Flags];
+                    SetNumber(ref stack[(int)(sp++)], Unsafe.ReadUnaligned<long>(memory.GetAddress(Address(memory, stack[(int)(fp + ins.I0)].A), (ulong)ins.L0, 8)));
+                    pc++;
+                    break;
+                }
+
+                case Op.LocalGetI32Load8U:
+                {
+                    var memory = instance.Memories[ins.Flags];
+                    SetNumber(ref stack[(int)(sp++)], *memory.GetAddress(Address(memory, stack[(int)(fp + ins.I0)].A), (ulong)ins.L0, 1));
+                    pc++;
+                    break;
+                }
+
                 case Op.LocalSetLocalGet:
                     CopySlot(ref stack[(int)(sp - 1)], ref stack[(int)(fp + ins.I0)]);
                     CopySlot(ref stack[(int)(fp + ins.I1)], ref stack[(int)(sp - 1)]);
@@ -561,7 +788,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst: // i32.eqz, br_if
                     sp--;
                     pc++;
-                    if ((int)stack[(int)(sp)].A == 0)
+                    if ((int)stack[(int)sp].A == 0)
                         goto FusedBrIf;
 
                     break;
@@ -569,7 +796,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 1: // i32.eq, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A == (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A == (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -577,7 +804,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 2: // i32.ne, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A != (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A != (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -585,7 +812,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 3: // i32.lt_s, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A < (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A < (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -593,7 +820,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 4: // i32.lt_u, br_if
                     sp -= 2;
                     pc++;
-                    if ((uint)stack[(int)(sp)].A < (uint)stack[(int)(sp + 1)].A)
+                    if ((uint)stack[(int)sp].A < (uint)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -601,7 +828,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 5: // i32.gt_s, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A > (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A > (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -609,7 +836,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 6: // i32.gt_u, br_if
                     sp -= 2;
                     pc++;
-                    if ((uint)stack[(int)(sp)].A > (uint)stack[(int)(sp + 1)].A)
+                    if ((uint)stack[(int)sp].A > (uint)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -617,7 +844,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 7: // i32.le_s, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A <= (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A <= (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -625,7 +852,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 8: // i32.le_u, br_if
                     sp -= 2;
                     pc++;
-                    if ((uint)stack[(int)(sp)].A <= (uint)stack[(int)(sp + 1)].A)
+                    if ((uint)stack[(int)sp].A <= (uint)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -633,7 +860,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 9: // i32.ge_s, br_if
                     sp -= 2;
                     pc++;
-                    if ((int)stack[(int)(sp)].A >= (int)stack[(int)(sp + 1)].A)
+                    if ((int)stack[(int)sp].A >= (int)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -641,7 +868,7 @@ internal sealed unsafe partial class Machine
                 case Op.I32CompareBrIfFirst + 10: // i32.ge_u, br_if
                     sp -= 2;
                     pc++;
-                    if ((uint)stack[(int)(sp)].A >= (uint)stack[(int)(sp + 1)].A)
+                    if ((uint)stack[(int)sp].A >= (uint)stack[(int)(sp + 1)].A)
                         goto FusedBrIf;
 
                     break;
@@ -649,57 +876,57 @@ internal sealed unsafe partial class Machine
                 // The jump of an if is taken when the condition is false
                 case Op.I32CompareJumpIfZeroFirst: // i32.eqz, if
                     sp--;
-                    pc = (int)stack[(int)(sp)].A == 0 ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A == 0 ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 1: // i32.eq, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A == (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A == (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 2: // i32.ne, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A != (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A != (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 3: // i32.lt_s, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A < (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A < (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 4: // i32.lt_u, if
                     sp -= 2;
-                    pc = (uint)stack[(int)(sp)].A < (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (uint)stack[(int)sp].A < (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 5: // i32.gt_s, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A > (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A > (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 6: // i32.gt_u, if
                     sp -= 2;
-                    pc = (uint)stack[(int)(sp)].A > (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (uint)stack[(int)sp].A > (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 7: // i32.le_s, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A <= (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A <= (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 8: // i32.le_u, if
                     sp -= 2;
-                    pc = (uint)stack[(int)(sp)].A <= (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (uint)stack[(int)sp].A <= (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 9: // i32.ge_s, if
                     sp -= 2;
-                    pc = (int)stack[(int)(sp)].A >= (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (int)stack[(int)sp].A >= (int)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.I32CompareJumpIfZeroFirst + 10: // i32.ge_u, if
                     sp -= 2;
-                    pc = (uint)stack[(int)(sp)].A >= (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
+                    pc = (uint)stack[(int)sp].A >= (uint)stack[(int)(sp + 1)].A ? pc + 1 : ins.I0;
                     break;
 
                 case Op.LocalGetLocalGetBinaryFirst: // local.get, local.get, i32.add

@@ -694,6 +694,53 @@ public sealed class WasmRuntimeTests
             lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) (i64.reinterpret_f64 (f64.{operation} (local.get $d1) (local.get $d2)))))");
         }
 
+        // An operation with a constant (in a shift, only its low bits are used), after a local or after a computed number
+        foreach (var constant in new[] { 5, 70, -3 })
+        {
+            foreach (var operation in new[] { "sub", "mul", "and", "or", "xor", "shl", "shr_s", "shr_u", "rotl" })
+            {
+                foreach (var operand in new[] { "(local.get $a)", "(i32.xor (local.get $a) (local.get $m))" })
+                {
+                    lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.rotl (i32.xor (i32.{operation} {operand} (i32.const {constant})) (local.get $m)) (i32.const 1)))");
+                }
+            }
+
+            foreach (var operation in new[] { "add", "sub", "mul", "and", "or", "xor", "shl", "shr_s", "shr_u", "rotl" })
+            {
+                lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $acc (i64.rotl (i64.xor (i64.{operation} (i64.xor (local.get $l1) (local.get $acc)) (i64.const {constant})) (local.get $acc)) (i64.const 1)))");
+            }
+
+            lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.add (i32.popcnt (local.get $m)) (i32.shl (i32.xor (local.get $m) (local.get $a)) (i32.const {constant}))))");
+            lines.AppendLine(CultureInfo.InvariantCulture, $"(local.set $m (i32.xor (local.get $m) (local.tee $x (i32.add (local.get $a) (i32.const {constant})))))");
+            lines.AppendLine("(local.set $m (i32.rotl (i32.xor (local.get $m) (local.get $x)) (i32.const 1)))");
+        }
+
+        // An operation whose right operand is a local
+        foreach (var operation in new[] { "add", "sub", "mul", "and", "or", "xor" })
+        {
+            lines.AppendLine($"(local.set $m (i32.rotl (i32.{operation} (i32.xor (local.get $a) (local.get $m)) (local.get $b)) (i32.const 1)))");
+        }
+
+        foreach (var operation in new[] { "add", "xor" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.{operation} (i64.rotl (local.get $acc) (i64.const 1)) (local.get $l2)))");
+        }
+
+        foreach (var operation in new[] { "add", "mul" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) (i64.reinterpret_f64 (f64.{operation} (f64.neg (local.get $d1)) (local.get $d2)))))");
+        }
+
+        // The loads whose address is a local
+        lines.AppendLine("(local.set $p (i32.and (local.get $b) (i32.const 3)))");
+        foreach (var load in new[] { "i64.load offset=16", "i64.load8_u offset=17", "i64.reinterpret_f64 (f64.load offset=15" })
+        {
+            lines.AppendLine($"(local.set $acc (i64.xor (local.get $acc) ({load} (local.get $p)))){(load.Contains('(', StringComparison.Ordinal) ? ")" : "")}");
+        }
+
+        lines.AppendLine("(local.set $m (i32.add (local.get $m) (i32.load8_u offset=18 (local.get $p))))");
+        lines.AppendLine("(local.set $m (i32.xor (i32.add (local.get $m) (i32.const 3)) (i32.add (local.get $a) (i32.const -7))))");
+
         var bytes = WasmRuntime.WatToWasm($$"""
             (module
               (memory 1)
@@ -733,7 +780,11 @@ public sealed class WasmRuntimeTests
                   (i64.add (i64.extend_i32_u (local.get $m)) (i64.shl (i64.extend_i32_u (i32.add (local.get $x) (local.get $i))) (i64.const 32)))
                   (i64.xor (i64.xor (local.get $l) (local.get $acc)) (i64.reinterpret_f64 (local.get $d)))))
               (func (export "load") (param $address i32) (result i32)
-                (i32.load offset=4 (local.get $address))))
+                (i32.load offset=4 (local.get $address)))
+              (func (export "load64") (param $address i32) (result i32)
+                (i32.wrap_i64 (i64.load (local.get $address))))
+              (func (export "load8") (param $address i32) (result i32)
+                (i32.load8_u offset=7 (local.get $address))))
             """);
         int[] values = [int.MinValue, int.MinValue + 1, -2, -1, 0, 1, 2, 3, 4, 5, 6, int.MaxValue - 1, int.MaxValue];
         int[] addresses = [0, 12, 65_528, 65_529, 65_532, -4];
@@ -755,7 +806,6 @@ public sealed class WasmRuntimeTests
             using var store = runtime.CreateStore();
             var instance = store.Instantiate(runtime.Compile(bytes));
             var run = instance.GetFunction("run")!;
-            var load = instance.GetFunction("load")!;
             runCode = ((CodeFunction)run).Code;
             var results = new List<string>();
             foreach (var a in values)
@@ -766,8 +816,9 @@ public sealed class WasmRuntimeTests
                 }
             }
 
-            foreach (var address in addresses)
+            foreach (var (name, address) in new[] { "load", "load64", "load8" }.SelectMany(name => addresses.Select(address => (name, address))))
             {
+                var load = instance.GetFunction(name)!;
                 try
                 {
                     results.Add(load.Call(WasmValue.FromI32(address))[0].ToString());

@@ -2269,6 +2269,26 @@ public sealed class JsEngineTests
         Assert.Equal("50RangeError,50RangeError,50RangeError,50RangeError,50RangeError", result.AsString());
     }
 
+    [Theory]
+    [InlineData("function f() { !f(); } f()")]
+    [InlineData("function f() { return 1 + f(); } f()")]
+    [InlineData("class C { constructor() { !new C(); } } new C()")]
+    [InlineData("function leaf() { return 1; } function f(n) { return n === 0 ? 1 + leaf() : 1 + f(n - 1); } f(1); f(1); f(1); f(39)")]
+    [InlineData("class Leaf { } function f(n) { return n === 0 ? !new Leaf() : 1 + f(n - 1); } f(1); f(1); f(1); f(39)")]
+    public void RecursionLimit_LocationOfTheError_IsTheSameInTheCompiledCode(string code)
+    {
+        Assert.Equal(GetLocation(enableCompilation: false), GetLocation(enableCompilation: true));
+
+        JsSourceLocation? GetLocation(bool enableCompilation)
+        {
+            // (the compiled functions call each other without the interpreter below 64 nested calls)
+            using var engine = new JsEngine(new JsEngineOptions { RecursionLimit = 40, EnableCompilation = enableCompilation, CompilationThreshold = 1 });
+            var exception = Assert.Throws<JsException>(() => engine.CreateRealm().Execute(code));
+            Assert.Contains("Maximum call stack size exceeded", exception.Message);
+            return exception.Location;
+        }
+    }
+
     [Fact]
     public void ReadmeExample_Execute()
     {

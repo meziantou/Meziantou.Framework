@@ -548,18 +548,20 @@ internal static partial class JsInterpreter
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static JsValue CallLeafFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
     {
+        // The position of the caller is set before the check of the depth: the location of its RangeError is the one of the
+        // calls of the interpreter
         var engine = frame.Realm.Engine;
+        var pc = caller.Pc;
+        caller.Pc = pc + 1 + operandCount;
         try
         {
             engine.CheckCallDepth();
         }
-        catch (Exception) when (ReturnFrame(engine, frame))
+        catch (Exception) when (ReturnFrame(engine, frame) || RestorePosition(caller, pc))
         {
             throw;
         }
 
-        var pc = caller.Pc;
-        caller.Pc = pc + 1 + operandCount;
         try
         {
             return CallLeaf(frame, code, engine);
@@ -593,11 +595,11 @@ internal static partial class JsInterpreter
     private static JsValue CallDirectFromCompiledCode(Frame caller, Frame frame, JitCode code, int operandCount)
     {
         var engine = frame.Realm.Engine;
-        engine.CheckCallDepth();
         var pc = caller.Pc;
         caller.Pc = pc + 1 + operandCount;
         try
         {
+            engine.CheckCallDepth();
             return CallDirect(frame, code, engine);
         }
         catch (Exception) when (LeaveDirectCall(caller, pc, frame.Code))

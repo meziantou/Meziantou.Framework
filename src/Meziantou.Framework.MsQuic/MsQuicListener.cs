@@ -201,14 +201,15 @@ public sealed class MsQuicListener : IAsyncDisposable
             // disposed and when the handshake takes too long. The handshake timeout of MsQuic is not enough: it is an idle
             // timeout, which a client that keeps sending packets extends. So the callback, then the end of the handshake
             // once the options are known, have an absolute time limit. The connection does not wait for a callback that
-            // ignores the token.
+            // ignores the token, nor for one that blocks before it returns its task: it runs on the thread pool, not on
+            // the thread of MsQuic, which indicates the events of the connection.
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCancellation.Token, connection.ClosedToken);
             cancellation.CancelAfter(_options.ConnectionOptionsCallbackTimeout);
             var cancellationToken = cancellation.Token;
 #pragma warning disable CA5398 // Avoid hardcoded SslProtocols values: QUIC always uses TLS 1.3 (RFC 9001)
             var clientHello = new SslClientHelloInfo(serverName, SslProtocols.Tls13);
 #pragma warning restore CA5398
-            var options = await _options.ConnectionOptionsCallback!(clientHello, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            var options = await Task.Run(() => _options.ConnectionOptionsCallback!(clientHello, cancellationToken).AsTask(), cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
             if (options is null)
                 throw new InvalidOperationException($"{nameof(MsQuicListenerOptions.ConnectionOptionsCallback)} returned null.");
 

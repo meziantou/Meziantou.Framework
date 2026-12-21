@@ -25,8 +25,8 @@ public sealed class MsQuicListenerOptions
     /// Gets or sets the function that returns the options of a new connection, from the TLS client hello (server name).
     /// The listener creates the TLS configuration of each returned instance once, and keeps it as long as the instance is
     /// alive: return the same instance for the same options, instead of creating a configuration for each connection.
-    /// The callback has 10 seconds to complete. Past this time, the listener closes the connection, even when the callback
-    /// ignores the token. The token is canceled then, when the connection closes before the callback completes (the client
+    /// The callback runs on the thread pool and has 10 seconds to complete. Past this time, the listener closes the
+    /// connection, even when the callback ignores the token or blocks. The token is canceled then, when the connection closes before the callback completes (the client
     /// left) and when the listener is disposed.
     /// </summary>
     public Func<SslClientHelloInfo, CancellationToken, ValueTask<MsQuicServerConnectionOptions>>? ConnectionOptionsCallback { get; set; }

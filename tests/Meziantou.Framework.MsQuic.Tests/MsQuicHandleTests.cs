@@ -173,11 +173,13 @@ public sealed class MsQuicHandleTests
             await using var clientConnection = client;
             await using var serverConnection = server;
 
+            var outboundStreams = new List<MsQuicStream>();
             var streams = new List<MsQuicStream>();
             var writes = new List<Task>();
             for (var j = 0; j < 20; j++)
             {
                 var outbound = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+                outboundStreams.Add(outbound);
                 writes.Add(IgnoreExceptionsAsync(async () => await outbound.WriteAsync(new byte[1])));
                 streams.Add(await server.AcceptInboundStreamAsync());
             }
@@ -199,6 +201,11 @@ public sealed class MsQuicHandleTests
                 }),
                 Task.Run(async () => await stream.DisposeAsync()),
             })).WaitAsync(TimeSpan.FromSeconds(30));
+
+            foreach (var outbound in outboundStreams)
+            {
+                await outbound.DisposeAsync();
+            }
         }
     }
 

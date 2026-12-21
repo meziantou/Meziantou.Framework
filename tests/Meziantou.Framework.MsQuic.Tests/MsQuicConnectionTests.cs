@@ -529,6 +529,37 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Listener_TheConnectionIsClosedWhenTheOptionsCallbackBlocks()
+    {
+        using var quic = new FakeMsQuic();
+        using var release = new ManualResetEventSlim();
+        var callbackCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new MsQuicListenerOptions
+        {
+            ConnectionOptionsCallbackTimeout = TimeSpan.FromMilliseconds(100),
+            ConnectionOptionsCallback = (_, _) =>
+            {
+                // The time limit makes the test fail instead of hanging when the callback runs on the thread of MsQuic
+                release.Wait(TimeSpan.FromSeconds(20));
+                callbackCompleted.SetResult();
+                throw new InvalidOperationException();
+            },
+        };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+
+        // Returns while the callback blocks
+        var connection = quic.IndicateNewConnection();
+        Assert.False(callbackCompleted.Task.IsCompleted);
+        await WaitUntilAsync(() => connection.IsClosed);
+        Assert.False(callbackCompleted.Task.IsCompleted);
+
+        release.Set();
+        await callbackCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(quic.Errors);
+    }
+
+    [Fact]
     public async Task Listener_TheConnectionIsClosedWhenTheHandshakeDoesNotComplete()
     {
         using var certificate = LoopbackQuic.CreateCertificate();

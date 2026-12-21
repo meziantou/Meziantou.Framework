@@ -251,6 +251,34 @@ internal sealed class BlockFormattingContextState
         Apply(operations);
     }
 
+    /// <summary>Returns the state of the context to compare or restore it for the layout result cache (see <see cref="AbsoluteState"/>).</summary>
+    public AbsoluteState GetAbsoluteState() => new(BlockOffset, CurrentMargin, CollapseCount, Exclusions.Last);
+
+    /// <summary>Returns whether the position, the margins and the floats of the context are the ones of a previous layout.</summary>
+    public bool IsInState(in AbsoluteState state)
+        => BlockOffset == state.BlockOffset && CurrentMargin == state.CurrentMargin && ExclusionNode.AreEqual(state.LastExclusion, Exclusions.Last);
+
+    /// <summary>
+    /// Sets the state of the context after a box whose layout result is used again, when the state is the one before the layout of
+    /// the box (<paramref name="start"/>, see <see cref="IsInState"/>): the position, the margins and the floats after its layout.
+    /// </summary>
+    public void SetStateAfterBox(in AbsoluteState start, in AbsoluteState end)
+    {
+        // (the results of the ancestors of the box depend on their position too)
+        InvalidRecordingCount++;
+        BlockOffset = end.BlockOffset;
+        CurrentMargin = end.CurrentMargin;
+        CollapseCount += end.CollapseCount - start.CollapseCount;
+        Exclusions.AddFrom(end.LastExclusion);
+    }
+
+    /// <summary>
+    /// The state of the context before or after the layout of a box, in the coordinates of its root: the layout of a box next to or
+    /// after floats depends on its position (see <see cref="LayoutResultCache"/>).
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct AbsoluteState(double BlockOffset, MarginStrut CurrentMargin, int CollapseCount, ExclusionNode? LastExclusion);
+
     private void Apply(Operation[] operations)
     {
         // (the methods that change the state are called without recording them: the caller recorded the operations)

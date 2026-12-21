@@ -466,11 +466,14 @@ intrinsic block sizes (`IntrinsicSizesCache`, `IntrinsicBlockSizeCache`) are kep
   a line of this size).
 - **Block formatting contexts.** A box that participates in the block formatting context of its parent is laid out
   relative to the current position of the context (`BlockFormattingContextState`, a new state for each layout of the root):
-  its result is used when the context has no float (the layout then does not depend on the position), the same adjoining
-  margins before the box, no line clamping, text group alignment, column spanners, nor margins separated by clearance. The
-  changes of the state made by its layout are recorded (`BlockFormattingContextState.Operation`: the advances, the adjoined,
-  collapsed, discarded and restored margins) and made again when the result is used; a layout that restores a saved state
-  (the look-ahead of the margins of the first children) is not kept.
+  its result is used with the same adjoining margins before the box, no line clamping, text group alignment, column
+  spanners, nor margins separated by clearance. When the context has no float, the layout does not depend on the position: the
+  changes of the state made by the layout are recorded (`BlockFormattingContextState.Operation`: the advances, the adjoined,
+  collapsed, discarded and restored margins) and made again when the result is used. When the context has floats, or when the
+  layout restored a saved state (the look-ahead of the margins of the first children), the result is used only at the same
+  position after the same floats (`BlockFormattingContextState.AbsoluteState`), and the state is set to the one after the
+  layout, with the floats that the box placed. The floats are compared once per pass (`ExclusionNode`); the ones with a
+  `shape-outside` area, the initial letter boxes and the floats of a fragmented flow are never the same.
 - **Not kept.** The results of the layouts that have effects outside of their fragments needed by the next passes
   (`LayoutContext.PreventLayoutCaching`, for the box and its ancestors): the size containers (their sizes are recorded for
   the container queries), the subgrids (their parent grid gives them their tracks) and the grid lanes containers, the boxes laid out by a layout API class, the

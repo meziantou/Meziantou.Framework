@@ -46,6 +46,68 @@ internal readonly record struct Exclusion(FloatSide Side, LogicalRect MarginBox,
 }
 
 /// <summary>
+/// A float of a block formatting context linked to the ones placed before it (see <see cref="ExclusionSpace.Last"/>): the layout
+/// result cache keeps the floats that were placed when a box was laid out, and compares them with the ones of the next pass.
+/// </summary>
+internal sealed class ExclusionNode
+{
+    /// <summary>The floats of the previous pass that were found equal to these ones: the boxes after the same floats compare them once.</summary>
+    private ExclusionNode? _equalNode;
+
+    public ExclusionNode(ExclusionNode? previous, in Exclusion exclusion)
+    {
+        Previous = previous;
+        Exclusion = exclusion;
+        Count = (previous?.Count ?? 0) + 1;
+        IsComparable = !exclusion.IsInitialLetter && !exclusion.IsDeferred && previous is null or { IsComparable: true };
+    }
+
+    /// <summary>The float placed before this one, or null.</summary>
+    public ExclusionNode? Previous { get; }
+
+    public Exclusion Exclusion { get; }
+
+    /// <summary>The number of floats, this one included.</summary>
+    public int Count { get; }
+
+    /// <summary>
+    /// Whether the floats can be compared, and added again: not with an initial letter box (it moves after it was added) nor a
+    /// float of a parallel flow (fragmentation).
+    /// </summary>
+    public bool IsComparable { get; }
+
+    /// <summary>
+    /// Returns whether the floats placed when a box was laid out (<paramref name="previous"/>) are the ones placed now
+    /// (<paramref name="current"/>), at the same positions. The float areas of <c>shape-outside</c> are compared by reference:
+    /// the floats that have one are different in each layout.
+    /// </summary>
+    public static bool AreEqual(ExclusionNode? previous, ExclusionNode? current)
+    {
+        if (ReferenceEquals(previous, current))
+            return current is null or { IsComparable: true };
+
+        if (previous is null || current is null || previous.Count != current.Count || !previous.IsComparable || !current.IsComparable)
+            return false;
+
+        var x = previous;
+        var y = current;
+        while (x is not null && y is not null && !ReferenceEquals(x, y) && !ReferenceEquals(y._equalNode, x))
+        {
+            if (x.Exclusion != y.Exclusion)
+                return false;
+
+            x = x.Previous;
+            y = y.Previous;
+        }
+
+        // (the floats of the passes before the previous one are not retained)
+        current._equalNode = previous;
+        previous._equalNode = null;
+        return true;
+    }
+}
+
+/// <summary>
 /// The space available at a block offset of a block formatting context next to its floats (a layout opportunity): the
 /// line-left and line-right edges of the space, whether a float intrudes into the containing block there, and the block offset
 /// where the first of these floats ends (where a box that does not fit may be moved down to).
@@ -112,6 +174,9 @@ internal sealed class ExclusionSpace
     /// <summary>Whether no float was placed in the block formatting context.</summary>
     public bool IsEmpty => _exclusions is null;
 
+    /// <summary>The last float placed, linked to the previous ones, or null: identifies the floats placed so far (see <see cref="ExclusionNode.AreEqual"/>).</summary>
+    public ExclusionNode? Last { get; private set; }
+
     /// <summary>The floats placed so far, in placement order.</summary>
     public IReadOnlyList<Exclusion> Exclusions => _exclusions is null ? [] : _exclusions;
 
@@ -123,7 +188,9 @@ internal sealed class ExclusionSpace
     /// <param name="isDeferred">Whether the float is not cleared by the boxes that start before <paramref name="visibleFrom"/> (see <see cref="Exclusion.IsDeferred"/>).</param>
     public void Add(FloatSide side, LogicalRect marginBox, FloatShape? shape = null, double visibleFrom = double.NegativeInfinity, bool isDeferred = false)
     {
-        (_exclusions ??= []).Add(new Exclusion(side, marginBox, shape) { VisibleFrom = visibleFrom, IsDeferred = isDeferred });
+        var exclusion = new Exclusion(side, marginBox, shape) { VisibleFrom = visibleFrom, IsDeferred = isDeferred };
+        (_exclusions ??= []).Add(exclusion);
+        Last = new ExclusionNode(Last, exclusion);
         _hasDeferredFloats |= isDeferred;
         if (side == FloatSide.LineLeft)
         {
@@ -150,7 +217,9 @@ internal sealed class ExclusionSpace
     /// </summary>
     public int AddInitialLetter(FloatSide side, LogicalRect marginBox)
     {
-        (_exclusions ??= []).Add(new Exclusion(side, marginBox, Shape: null, IsInitialLetter: true));
+        var exclusion = new Exclusion(side, marginBox, Shape: null, IsInitialLetter: true);
+        (_exclusions ??= []).Add(exclusion);
+        Last = new ExclusionNode(Last, exclusion);
         UpdateInitialLetterEnds(side, marginBox);
         return _exclusions.Count - 1;
     }
@@ -200,7 +269,7 @@ internal sealed class ExclusionSpace
     }
 
     /// <summary>Returns the floats placed so far, to remove the ones placed after it (see <see cref="Restore"/>).</summary>
-    public Snapshot Save() => new(_exclusions?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd);
+    public Snapshot Save() => new(_exclusions?.Count ?? 0, _lineLeftClearOffset, _lineRightClearOffset, _lowestBlockEnd, _floatCeiling, _lineLeftInitialLetterEnd, _lineRightInitialLetterEnd, Last);
 
     /// <summary>Removes the floats placed after <see cref="Save"/>.</summary>
     public void Restore(in Snapshot snapshot)
@@ -217,6 +286,7 @@ internal sealed class ExclusionSpace
             }
         }
 
+        Last = snapshot.Last;
         _lineLeftClearOffset = snapshot.LineLeftClearOffset;
         _lineRightClearOffset = snapshot.LineRightClearOffset;
         _lowestBlockEnd = snapshot.LowestBlockEnd;
@@ -227,7 +297,29 @@ internal sealed class ExclusionSpace
 
     /// <summary>The floats placed at some point (see <see cref="Save"/>).</summary>
     [StructLayout(LayoutKind.Auto)]
-    public readonly record struct Snapshot(int Count, double LineLeftClearOffset, double LineRightClearOffset, double LowestBlockEnd, double FloatCeiling, double LineLeftInitialLetterEnd, double LineRightInitialLetterEnd);
+    public readonly record struct Snapshot(int Count, double LineLeftClearOffset, double LineRightClearOffset, double LowestBlockEnd, double FloatCeiling, double LineLeftInitialLetterEnd, double LineRightInitialLetterEnd, ExclusionNode? Last);
+
+    /// <summary>
+    /// Adds the floats placed by the layout of a box whose result is used again: the ones of <paramref name="end"/> after the floats
+    /// placed so far, which are the ones that were placed when the box was laid out (see <see cref="LayoutResultCache"/>).
+    /// </summary>
+    public void AddFrom(ExclusionNode? end)
+    {
+        var count = _exclusions?.Count ?? 0;
+        if (end is null || end.Count == count)
+            return;
+
+        var exclusions = new Exclusion[end.Count - count];
+        for (var node = end; node is not null && node.Count > count; node = node.Previous)
+        {
+            exclusions[node.Count - count - 1] = node.Exclusion;
+        }
+
+        foreach (var exclusion in exclusions)
+        {
+            Add(exclusion.Side, exclusion.MarginBox, exclusion.Shape, exclusion.VisibleFrom, exclusion.IsDeferred);
+        }
+    }
 
     /// <summary>
     /// Returns the block offset a box cleared past the floats of the given sides must be placed at: the block-end outer edge of

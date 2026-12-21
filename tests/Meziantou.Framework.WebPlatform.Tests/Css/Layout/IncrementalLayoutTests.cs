@@ -431,6 +431,44 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Theory]
+    [InlineData("#before", 6)]
+    [InlineData("#in", 8)]
+    [InlineData("#float", 6)]
+    [InlineData("#last", 6)]
+    public void Layout_BoxesNextToFloats_AreNotLaidOutAgain(string changed, int expectedHits)
+    {
+        // A box is laid out again at the same position after the same floats: its layout is used again, with the floats it placed
+        // (except the box with overflow: hidden, laid out in the width of its container, then in the space next to the floats)
+        var document = Parse("""
+            <style>.l { float: left; width: 60px; height: 70px } .r { float: right; width: 50px; height: 200px } .on { color: red } .tall { height: 90px } .clear { clear: both } .wide { width: 80px }</style>
+            <p id=before>text</p><div id=float class=l>a</div><p>text next to the float</p><div><p id=in>text</p><div class=r>b</div><p>text</p></div><p>text between the floats</p>
+            <div id=clear>text</div><div style="overflow: hidden">text</div><section><p id=last>text</p></section>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        AssertIncremental(document, () => Find(document, changed).ClassList.Add("on"), checkPatchedTree: () => Assert.Equal(expectedHits, engine.LayoutCacheHitCount));
+        AssertIncremental(document, () => Find(document, "#before").ClassList.Add("tall"));
+        AssertIncremental(document, () => Find(document, "#float").ClassList.Add("wide"));
+        AssertIncremental(document, () => Find(document, "#clear").ClassList.Add("clear"));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("tall"));
+        AssertIncremental(document, () => Find(document, "#float").Remove());
+        AssertIncremental(document, () => Find(document, "#before").ClassList.Remove("tall"));
+    }
+
+    [Theory]
+    [InlineData("shape-outside: circle(50%)")]
+    [InlineData("margin-top: -20px")]
+    [InlineData("height: 0")]
+    public void Layout_FloatChangedNextToText_LaysOutTheTextAgain(string style)
+    {
+        var document = Parse("<style>.l { float: left; width: 60px; height: 70px } .on { color: red }</style><div id=a><p id=p>text</p><div id=float class=l>a</div></div><p>text next to the float</p><p id=last>text</p>");
+        AssertIncremental(document, () => Find(document, "#float").SetAttribute("style", style));
+        AssertIncremental(document, () => Find(document, "#last").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#p").ClassList.Add("on"));
+        AssertIncremental(document, () => Find(document, "#float").RemoveAttribute("style"));
+    }
+
+    [Theory]
     [InlineData("display: grid; grid-template-columns: 1fr 1fr")]
     [InlineData("display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 2fr; height: 400px")]
     [InlineData("display: flex")]

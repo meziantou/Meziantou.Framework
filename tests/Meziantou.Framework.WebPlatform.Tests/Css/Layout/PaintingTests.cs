@@ -835,6 +835,20 @@ public sealed class PaintingTests : IDisposable
         Assert.True(dump.IndexOf("draw-glyphs \"ab\"", StringComparison.Ordinal) < dump.LastIndexOf("fill #ff0000  [#text]", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("submit")]
+    [InlineData("reset")]
+    [InlineData("button")]
+    public void TextDecorations_LabelOfAButtonBeforeAnyText(string type)
+    {
+        // The label is the first text of the document that is painted, with and without decorations
+        var document = Parse($"<input type={type} value=ab><input type={type} value=cd style='text-decoration: underline rgb(255, 0, 0)'>");
+        var dump = Dump(document);
+        Assert.Contains("draw-glyphs \"ab\"", dump, StringComparison.Ordinal);
+        Assert.Contains("draw-glyphs \"cd\"", dump, StringComparison.Ordinal);
+        Assert.Equal(1, dump.Split("fill #ff0000").Length - 1);
+    }
+
     [Fact]
     public void Selection_HighlightBackgroundAndColor()
     {

@@ -127,30 +127,41 @@ internal sealed partial class Painter
     /// decorations of its ancestor boxes, which propagate to their in-flow descendants except into the atomic inlines, the
     /// floats and the out-of-flow boxes.
     /// </summary>
-    private List<AppliedDecoration>? GetAppliedDecorations(TextFragment fragment)
-    {
-        if (fragment.Run.Parent is not { } parent)
-            return null;
+    private List<AppliedDecoration>? GetAppliedDecorations(TextFragment fragment) => fragment.Run.Parent is { } parent ? GetAppliedDecorations(parent) : null;
 
+    /// <summary>
+    /// Returns the decorations applied to the contents of a box: its decorations and the ones of its ancestors that propagate to
+    /// it (see <see cref="GetAppliedDecorations(TextFragment)"/>), the outermost first. The list is shared: it must not be changed.
+    /// </summary>
+    private List<AppliedDecoration>? GetAppliedDecorations(ContainerBox parent)
+    {
         _appliedDecorations ??= [];
         if (_appliedDecorations.TryGetValue(parent, out var cached))
             return cached;
 
-        var result = CollectAppliedDecorations(parent);
+        var result = CollectAppliedDecorations(parent, _appliedDecorations);
         _appliedDecorations[parent] = result;
         return result;
     }
 
-    /// <summary>
-    /// Returns the decorations applied to the contents of a box: its decorations and the ones of its ancestors that propagate to
-    /// it (see <see cref="GetAppliedDecorations(TextFragment)"/>), the outermost first.
-    /// </summary>
-    private List<AppliedDecoration>? CollectAppliedDecorations(ContainerBox parent)
+    private List<AppliedDecoration>? CollectAppliedDecorations(ContainerBox parent, Dictionary<LayoutBox, List<AppliedDecoration>?> knownDecorations)
     {
         List<AppliedDecoration>? result = null;
         var quirks = _document.Mode == DocumentMode.Quirks;
-        for (var box = parent; box is not null && box.Kind != ContainerBoxKind.Viewport; box = box.SplitInlineParent ?? box.Parent)
+        var box = parent;
+        for (; box is not null && box.Kind != ContainerBoxKind.Viewport; box = box.SplitInlineParent ?? box.Parent)
         {
+            // The decorations of the contents of an ancestor that was already walked
+            if (knownDecorations.TryGetValue(box, out var known))
+            {
+                for (var i = (known?.Count ?? 0) - 1; i >= 0; i--)
+                {
+                    (result ??= []).Add(known![i]);
+                }
+
+                break;
+            }
+
             // https://quirks.spec.whatwg.org/#the-text-decoration-does-not-propagate-into-tables-quirk (not specified, as in the
             // browsers): the decorations of the ancestors of a table element do not propagate into it
             if (quirks && box.Element is HtmlTableElement && box.PseudoElement is null)
@@ -172,6 +183,15 @@ internal sealed partial class Painter
             // decorations are propagated only to the ruby bases": the annotations get the decorations of their annotation container
             if (box.Display.Internal == DisplayInternal.RubyTextContainer || (box.Display.Internal == DisplayInternal.RubyText && box.Parent?.Display.Internal != DisplayInternal.RubyTextContainer))
                 break;
+        }
+
+        // Most boxes have no decorations: the walks of the other descendants of the boxes walked stop at them
+        if (result is null)
+        {
+            for (var walked = parent; walked is not null && !ReferenceEquals(walked, box); walked = walked.SplitInlineParent ?? walked.Parent)
+            {
+                knownDecorations[walked] = null;
+            }
         }
 
         // The outermost decorations are painted first

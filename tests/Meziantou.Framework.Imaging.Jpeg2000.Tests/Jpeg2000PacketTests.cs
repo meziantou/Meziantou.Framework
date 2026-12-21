@@ -576,6 +576,46 @@ public sealed class Jpeg2000PacketTests
         Assert.InRange(work.Used, 0, 16L * count * layers);
     }
 
+    [Fact]
+    public void TheTilesLeftAtTheEndOfTheCodestreamAreLookedForOnce()
+    {
+        // A codestream of 100x100 tiles of one sample whose tile-parts do not say how many they are: only the EOC marker
+        // completes the tiles
+        const int Side = 100;
+        using var stream = new MemoryStream();
+        stream.Write(Convert.FromHexString("FF4FFF5100290000" + "00000064" + "00000064" + "0000000000000000" + "00000001" + "00000001" + "0000000000000000" + "0001" + "070101"));
+        stream.Write(Convert.FromHexString("FF52000C00000001000004040001" + "FF5C00044040"));
+        Span<byte> part = stackalloc byte[14];
+        for (var i = 0; i < Side * Side; i++)
+        {
+            Convert.FromHexString("FF90000A00000000000E0000FF93").CopyTo(part);
+            part[4] = (byte)(i >> 8);
+            part[5] = (byte)i;
+            stream.Write(part);
+        }
+
+        stream.Write([0xFF, 0xD9]);
+        using var walker = new Jpeg2000CodestreamWalker(new AllocationScope(new ImageResourceLimits()), collect: true);
+        var data = stream.ToArray().AsSpan();
+        var tiles = 0;
+        while (true)
+        {
+            var result = walker.Feed(data, out var consumed, out _);
+            data = data[consumed..];
+            if (result == Jpeg2000CodestreamEvent.End)
+                break;
+
+            Assert.NotEqual(Jpeg2000CodestreamEvent.None, result);
+            if (result == Jpeg2000CodestreamEvent.Tile)
+            {
+                Assert.Equal(tiles++, walker.CompletedTile!.Index);
+            }
+        }
+
+        Assert.Equal(Side * Side, tiles);
+        Assert.InRange(walker.TileLookupCount, tiles, 2 * tiles);
+    }
+
     private static Jpeg2000TileGeometry CreateGeometry(int xSize, int ySize, int xOffset, int yOffset, int levels, int blockExponent, byte[]? precincts)
     {
         var siz = new Jpeg2000Siz(0, xSize, ySize, xOffset, yOffset, xSize, ySize, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);

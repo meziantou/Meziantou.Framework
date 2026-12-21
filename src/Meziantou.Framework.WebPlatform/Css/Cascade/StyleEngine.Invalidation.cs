@@ -649,15 +649,17 @@ internal sealed partial class StyleEngine
             if (!Apply(GetScope(static features => features.Empty), parent))
                 return false;
 
-            // The anchors of :has() are the ancestors of the children and their siblings
-            if (!Apply(GetScope(static features => features.Has), parent.FirstElementChild ?? parent))
-                return false;
-
             // The directionality of the elements with auto directionality depends on the text of their descendants
-            if (FindAutoDirectionalityRoot(parent) is { } autoRoot)
+            var autoRoot = FindAutoDirectionalityRoot(parent);
+            if (autoRoot is not null)
             {
                 _subtrees.Add(autoRoot);
             }
+
+            // The anchors of :has() are the ancestors of the children and their siblings. A change of a text only changes the match
+            // of the arguments with :empty (their scopes are in features.Empty) or :dir()
+            if ((elementChanged || autoRoot is not null) && !Apply(GetScope(static features => features.Has), parent.FirstElementChild ?? parent))
+                return false;
 
             if (elementChanged)
             {

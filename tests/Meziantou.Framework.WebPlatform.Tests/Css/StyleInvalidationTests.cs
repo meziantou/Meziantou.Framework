@@ -468,6 +468,53 @@ public sealed class StyleInvalidationTests : IDisposable
     }
 
     [Fact]
+    public void Has_ChangeOfAText()
+    {
+        // The rule with :has() before a descendant combinator applies to all the elements when the children of an element change
+        var document = Parse("<style>.card:has(.selected) .label { color: green }</style><div class=card id=card><p id=p>a</p><b class=label id=label></b></div><div id=other></div>");
+        var engine = document.GetStyleEngine();
+        var before = ComputeAll(document);
+        var fullInvalidations = engine.FullInvalidationCount;
+        Find(document, "#p").TextContent = "b";
+        ((Text)Find(document, "#p").FirstChild!).Data = "c";
+        Assert.Empty(Restyled(document, before));
+        Assert.Equal(fullInvalidations, engine.FullInvalidationCount);
+
+        Find(document, "#p").InnerHtml = "<i class=selected></i>";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "b";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".card:has(p:empty) .label { color: green }")]
+    [InlineData(".card:has(p:not(:not(:empty))) .label { color: green }")]
+    [InlineData(".card:not(:has(p:not(:empty))) .label { color: green }")]
+    [InlineData(".card:has(> p:empty + p) { color: green }")]
+    public void Has_ChangeOfATextOfAnEmptyElement(string rule)
+    {
+        var document = Parse($"<style>{rule}</style><div class=card id=card><p id=p>a</p><p></p><b class=label id=label></b></div>".Replace("<p></p>", rule.Contains('+', StringComparison.Ordinal) ? "<p>b</p>" : "", StringComparison.Ordinal));
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#p").TextContent = "a";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Theory]
+    [InlineData(".card:has(p:dir(rtl)) .label { color: green }")]
+    [InlineData(".card:has(p:dir(rtl)) { color: green }")]
+    public void Has_ChangeOfATextOfAnElementWithAutoDirectionality(string rule)
+    {
+        var document = Parse($"<style>{rule}</style><div class=card id=card><p id=p dir=auto><span id=s>a</span></p><b class=label id=label></b></div>");
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+        Find(document, "#s").TextContent = "\u05D0";
+        Assert.Equal(Green, Get(document, "#label", "color"));
+        Find(document, "#s").TextContent = "a";
+        Assert.Equal("rgb(0, 0, 0)", Get(document, "#label", "color"));
+    }
+
+    [Fact]
     public void Hover()
     {
         var document = Parse("<style>.card:hover { color: green } .card:hover .label { color: green }</style><div class=card id=card><span id=label class=label></span><b id=b></b></div><div class=card id=other></div>");

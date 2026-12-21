@@ -32,7 +32,12 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
 
     public override int[] GetRuns(PointD direction, PointD normal, double offset, double start, double end)
     {
-        var count = Math.Max(0, (int)Math.Ceiling(end - start));
+        var length = Math.Max(0, (int)Math.Ceiling(end - start));
+
+        // The samples outside the image are white, and the edges are found from the samples of a window: beyond a window of white
+        // samples, the line is light
+        var (first, last) = GetSampleRange(direction, normal, offset, start, length, margin: Window + 1);
+        var count = last - first;
 
         // The buffers of a line: its samples, their window extremes, the queues that find them and the runs
         var floats = ArrayPool<float>.Shared.Rent(count * 7);
@@ -44,7 +49,7 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
             var maximums = floats.AsSpan(count * 2, count);
             // The coordinates of a sample in one vector, with the operations of the scalar code on each: the same values. Its
             // pixel is the floor of the coordinates, in the range of an int for the lines of an image.
-            var bound = Math.Abs(start) + count + Math.Abs(offset) + 2;
+            var bound = Math.Abs(start) + length + Math.Abs(offset) + 2;
             if (bound < 1 << 30)
             {
                 var directionVector = Vector128.Create(direction.X, direction.Y);
@@ -52,7 +57,7 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
                 var half = Vector128.Create(0.5);
                 for (var i = 0; i < count; i++)
                 {
-                    var along = start + i + 0.5;
+                    var along = start + (first + i) + 0.5;
                     var point = ((directionVector * Vector128.Create(along)) + offsetVector) - half;
                     var floor = Vector128.Floor(point);
                     var fraction = point - floor;
@@ -63,7 +68,7 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var along = start + i + 0.5;
+                    var along = start + (first + i) + 0.5;
                     samples[i] = Sample((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
                 }
             }
@@ -81,13 +86,13 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
                     continue;
 
                 // The edge between the previous sample and this one, where the luminance crosses the threshold
-                var position = (double)i;
+                var position = (double)(first + i);
                 if (i > 0)
                 {
                     var previous = samples[i - 1];
                     var difference = previous - samples[i];
                     var fraction = Math.Abs(difference) > 1e-3 ? Math.Clamp((previous - threshold) / difference, 0, 1) : 0.5;
-                    position = i - 1 + fraction;
+                    position = first + i - 1 + fraction;
                 }
 
                 var edge = Math.Max(lastEdge, (int)Math.Round(position * Units, MidpointRounding.AwayFromZero));
@@ -97,7 +102,7 @@ internal sealed class GrayScaleScanLineSource : ScanLineSource
                 dark = isDark;
             }
 
-            runs.Extend((count * Units) - lastEdge);
+            runs.Extend((length * Units) - lastEdge);
             return runs.ToArray();
         }
         finally

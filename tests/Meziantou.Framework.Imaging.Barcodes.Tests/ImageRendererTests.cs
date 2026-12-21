@@ -1881,6 +1881,73 @@ public sealed class ImageRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(20_000, 1)]
+    [InlineData(1, 20_000)]
+    [InlineData(3000, 40)]
+    public void ScanLines_AreSampledInTheImageOnly(int width, int height)
+    {
+        // The lines at an angle have the length of the projection of the image, but cross a few pixels of a thin one
+        using var image = new Image<Rgba32>(width, height, Colors.White);
+        for (var i = 0; i < Math.Max(width, height); i += 2)
+        {
+            image.Frames[0][Math.Min(i, width - 1), Math.Min(i, height - 1)] = Colors.Black;
+        }
+
+        using var luminance = Internal.Luminance.Create(image);
+        using var binary = Internal.BinaryImage.CreateOtsu(luminance, CancellationToken.None);
+        foreach (var source in new Internal.ScanLineSource[] { new Internal.BinaryScanLineSource(binary), Internal.GrayScaleScanLineSource.Create(luminance) })
+        {
+            var results = new List<BarcodeImageResult>();
+            Internal.LinearLocator.Locate(source, Internal.LinearLocator.Angles, _ => true, results, 10, TestContext.Current.CancellationToken);
+            Assert.Empty(results);
+
+            // Without the clipping, 200 million samples for the images of a pixel in height
+            Assert.InRange(source.SampleCount, Math.Max(width, height), 100L * width * height);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void ScanLines_ClippedToTheImage_HaveTheRunsOfThePixels()
+    {
+        // The runs of the clipped lines are those of the samples of the whole lines
+        var random = new Random(42);
+        foreach (var (width, height) in new[] { (60, 40), (200, 7), (9, 150), (33, 33) })
+        {
+            using var binary = CreateBinaryImage(width, height, (x, y) => random.Next(3) is 0);
+            var source = new Internal.BinaryScanLineSource(binary);
+            for (var iteration = 0; iteration < 200; iteration++)
+            {
+                var angle = iteration < 6 ? Internal.LinearLocator.Angles[iteration] * Math.PI / 180 : random.NextDouble() * Math.PI;
+                var direction = new PointD(Math.Cos(angle), Math.Sin(angle));
+                var normal = new PointD(-direction.Y, direction.X);
+                var offset = (random.NextDouble() * 2 * (width + height)) - (width + height);
+                var start = -(random.NextDouble() * 2 * (width + height));
+                var length = 4 * (width + height);
+                bool IsDark(int i)
+                {
+                    var along = start + 0.5 + i;
+                    return binary.IsDark((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                }
+
+                var inside = Enumerable.Range(0, length).Count(i =>
+                {
+                    var along = start + 0.5 + i;
+                    var (x, y) = ((direction.X * along) + (normal.X * offset), (direction.Y * along) + (normal.Y * offset));
+                    return x >= 0 && y >= 0 && x < width && y < height;
+                });
+
+                // A line that only crosses a corner of the image is light
+                var runs = source.GetRuns(direction, normal, offset, start, start + length);
+                if (inside >= 8 || runs.Length > 1)
+                {
+                    Assert.Equal(GetRuns(length, IsDark), runs);
+                }
+            }
+        }
+    }
+
     // The runs of a line of pixels, from a light run (0 wide when the first pixel is dark)
     private static List<int> GetRuns(int length, Func<int, bool> isDark)
     {

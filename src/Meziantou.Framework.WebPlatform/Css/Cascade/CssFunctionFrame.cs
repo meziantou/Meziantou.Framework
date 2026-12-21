@@ -178,7 +178,8 @@ internal sealed class CssFunctionFrame
 
             if (value is null && parameter.DefaultValue is { } defaultValue)
             {
-                value = ResolveDefaultValue(parameter, defaultValue, out tainted);
+                value = ResolveDefaultValue(parameter, defaultValue, out var defaultTainted);
+                tainted |= defaultTainted;
             }
         }
         finally
@@ -186,7 +187,7 @@ internal sealed class CssFunctionFrame
             beingResolved.Remove(index);
         }
 
-        if (tainted && value is not null)
+        if (tainted)
         {
             (_taintedParameters ??= new(StringComparer.Ordinal)).Add(parameter.Name);
         }
@@ -324,6 +325,7 @@ internal sealed class CssFunctionFrame
                 return false;
 
             string? value = null;
+            // An argument or a default value rejected by the type of the parameter taints the value used instead of it
             var tainted = false;
             if (i < arguments.Count && arguments[i] is { Value: { } argument } resolved)
             {
@@ -334,10 +336,11 @@ internal sealed class CssFunctionFrame
 
             if (value is null && parameter.DefaultValue is { } defaultValue)
             {
-                value = ResolveDefaultValue(parameter, defaultValue, out tainted);
+                value = ResolveDefaultValue(parameter, defaultValue, out var defaultTainted);
+                tainted |= defaultTainted;
             }
 
-            if (tainted && value is not null)
+            if (tainted)
             {
                 (_taintedParameters ??= new(StringComparer.Ordinal)).Add(parameter.Name);
             }
@@ -535,7 +538,7 @@ internal sealed class CssFunctionFrame
                 result = ComputeTyped(_parameterDefinitions[parameterIndex].Type, result, name);
             }
 
-            if (tainted && result is not null)
+            if (tainted)
             {
                 (_taintedLocals ??= new(StringComparer.Ordinal)).Add(name);
             }

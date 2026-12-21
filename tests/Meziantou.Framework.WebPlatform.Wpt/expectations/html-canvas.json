@@ -9568,25 +9568,7 @@
     "total": 4
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html": {
-    "total": 22,
-    "failures": {
-      "OffscreenCanvas with a placeholder canvas element transferred to a cross-site iframe": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a data: URL iframe": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a dedicated worker created by a shared worker": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a same-origin popup opened with noopener": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a same-site iframe with Origin-Agent-Cluster: ?1": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a sandboxed iframe": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a service worker": "FAIL",
-      "OffscreenCanvas with a placeholder canvas element transferred to a shared worker": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a cross-site iframe": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a data: URL iframe": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a dedicated worker created by a shared worker": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a same-origin popup opened with noopener": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a same-site iframe with Origin-Agent-Cluster: ?1": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a sandboxed iframe": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a service worker": "FAIL",
-      "OffscreenCanvas without a placeholder canvas element transferred to a shared worker": "FAIL"
-    }
+    "total": 22
   },
   "html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html": {
     "total": 5

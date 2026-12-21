@@ -1395,11 +1395,7 @@
     "total": 2
   },
   "dom/nodes/Node-normalize.html": {
-    "total": 8,
-    "failures": {
-      "normalize() appends each nonempty text sibling's data immediately before removing it": "FAIL",
-      "normalize() removes a trailing empty text node without changing the preceding text node": "FAIL"
-    }
+    "total": 8
   },
   "dom/nodes/Node-parentElement.html": {
     "total": 12
@@ -2614,30 +2610,16 @@
     "total": 2
   },
   "dom/observable/tentative/observable-from-iterable-abort-incumbent.html": {
-    "total": 5,
-    "failures": {
-      "Timer-driven Observable.from(asyncIterable) abort performs a microtask checkpoint": "FAIL"
-    }
+    "total": 5
   },
   "dom/observable/tentative/observable-from.any.js": {
-    "total": 48,
-    "failures": {
-      "from(): Sync iterable: `Iterator#return()` must return an Object, or a TypeError is reported": "FAIL",
-      "from(): Sync iterable: error thrown from IteratorRecord#return() is reported to the global, not thrown synchronously from abort()": "FAIL"
-    }
+    "total": 48
   },
   "dom/observable/tentative/observable-from.any.js#dedicatedworker": {
-    "total": 48,
-    "failures": {
-      "from(): Sync iterable: `Iterator#return()` must return an Object, or a TypeError is reported": "FAIL",
-      "from(): Sync iterable: error thrown from IteratorRecord#return() is reported to the global, not thrown synchronously from abort()": "FAIL"
-    }
+    "total": 48
   },
   "dom/observable/tentative/observable-from.window.js": {
-    "total": 2,
-    "failures": {
-      "from(): Sync iterable: exception thrown by return() after it detaches the document is not reported and does not escape abort()": "FAIL"
-    }
+    "total": 2
   },
   "dom/observable/tentative/observable-inspect.any.js": {
     "total": 13
@@ -2841,10 +2823,7 @@
     "total": 382
   },
   "dom/ranges/Range-mutations-normalize.html": {
-    "total": 6,
-    "failures": {
-      "normalize() collapses a range at a trailing empty text node to a position in the parent": "FAIL"
-    }
+    "total": 6
   },
   "dom/ranges/Range-mutations-removeChild.html": {
     "total": 20

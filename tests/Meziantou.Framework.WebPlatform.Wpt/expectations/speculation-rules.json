@@ -213,10 +213,7 @@
     "total": 1
   },
   "speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html?include=afterResponse": {
-    "total": 1,
-    "failures": {
-      "PerformanceNavigationTiming data should show 'instantaneous' events completed beforehand": "FAIL"
-    }
+    "total": 1
   },
   "speculation-rules/prefetch/navigation-timing-requestStart-responseStart.https.html?include=noPrefetch": {
     "total": 1

@@ -512,7 +512,7 @@ internal static partial class Accessibility
 
     /// <summary>The state of a step of the name computation.</summary>
     /// <param name="InContent">Whether the node is a descendant reached by the name from content (the element whose name is computed is not part of its own name).</param>
-    private readonly record struct Traversal(bool InLabelledBy = false, bool Recursion = false, bool InHiddenRoot = false, bool InNativeLabel = false, bool InContent = false);
+    private readonly record struct Traversal(bool InLabelledBy = false, bool Recursion = false, bool InHiddenRoot = false, bool InNativeLabel = false, bool InContent = false, string[]? Actions = null);
 
     private sealed class NameComputation(Element root, ComputationCache cache)
     {
@@ -746,10 +746,15 @@ internal static partial class Accessibility
             builder.Append(GetPseudoContent(element, "before"));
 
             // https://github.com/w3c/aria/pull/1805: the targets of aria-actions are exposed as actions, not as a part of the name
-            var actions = element.GetAttribute("aria-actions") is { Length: > 0 } targets ? targets.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries) : null;
+            // of the element, wherever they are in its contents
+            if (traversal.Actions is null && element.GetAttribute("aria-actions") is { Length: > 0 } targets)
+            {
+                traversal = traversal with { Actions = targets.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries) };
+            }
+
             foreach (var child in GetChildren(element))
             {
-                if (actions is not null && child is Element { Id.Length: > 0 } target && actions.Contains(target.Id, StringComparer.Ordinal))
+                if (traversal.Actions is { } actions && child is Element { Id.Length: > 0 } target && actions.Contains(target.Id, StringComparer.Ordinal))
                     continue;
 
                 var value = Compute(child, traversal with { InContent = true });

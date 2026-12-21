@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 5,827 | 5,978 | 0 | 97% |
+| [Stable](#stable-tests) | 5,843 | 5,978 | 0 | 98% |
 | [Tentative](#tentative-tests) | 943 | 1,038 | 0 | 91% |
 | [Reftests](#reftests) | 567 | 576 | 0 | 98% |
 | [Crash tests](#crash-tests) | 20 | 20 | 0 | 100% |
-| **All** | **7,357** | **7,612** | **0** | **97%** |
+| **All** | **7,373** | **7,612** | **0** | **97%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 14 (0 passed by two browsers or more)
 - **TEST BUG**: 11 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 44 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 43 (0 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
   - `media`: 7
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
@@ -2327,7 +2327,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfer.to.imagebitmap.w.html) | Pass | 8 / 8 | CF |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.html) | Pass | 3 / 3 | CFS |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transfercontrol.to.offscreen.w.html) | Pass | 4 / 4 | CFS |  |  |
-| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html) | Fail | 6 / 22 |  | NOT IMPLEMENTED | an `OffscreenCanvas` that has a placeholder `canvas` element can be transferred to another agent cluster, the test expects a `messageerror` event |
+| [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.agent-cluster.https.html) | Pass | 22 / 22 |  |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.html) | Pass | 5 / 5 | CFS |  |  |
 | [`offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/the-offscreen-canvas/offscreencanvas.transferrable.w.html) | Pass | 6 / 6 | CFS |  |  |
 | [`offscreen/manual/transformations/2d.transformation.getTransform.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/transformations/2d.transformation.getTransform.html) | Pass | 1 / 1 | CFS |  |  |

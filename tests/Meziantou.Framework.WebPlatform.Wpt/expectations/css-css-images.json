@@ -1626,10 +1626,7 @@
     "total": 5
   },
   "css/css-images/parsing/image-resolution-invalid.html": {
-    "total": 6,
-    "failures": {
-      "e.style['image-resolution'] = \"snap -8dpcm from-image\" should not set the property value": "FAIL"
-    }
+    "total": 6
   },
   "css/css-images/parsing/image-resolution-valid.html": {
     "total": 11

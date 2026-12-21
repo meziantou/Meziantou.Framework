@@ -646,6 +646,31 @@ public sealed class WorkerTests : IDisposable
         Assert.Equal("messageerror closed", title);
     }
 
+    [Theory]
+    [InlineData("canvas")]
+    [InlineData("'hello'")] // The canvas is only in the transfer list
+    public async Task SharedWorker_CannotReceiveAnOffscreenCanvas(string message)
+    {
+        AddScript("https://example.com/dir/shared.js", """
+            onconnect = e => {
+              const port = e.ports[0];
+              port.onmessage = () => port.postMessage('message');
+              port.onmessageerror = () => port.postMessage('messageerror');
+            };
+            """);
+        var document = Load($$"""
+            <script>
+              const worker = new SharedWorker('shared.js');
+              const canvas = new OffscreenCanvas(4, 2);
+              worker.port.onmessage = e => document.title = e.data + ' ' + canvas.width;
+              worker.port.postMessage({{message}}, [canvas]);
+            </script>
+            """);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("messageerror 0", title);
+    }
+
     [Fact]
     public async Task Worker_DataUrl_HasAnOpaqueOrigin()
     {

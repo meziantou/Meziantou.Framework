@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-images, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,633 | 3,635 | 0 | 99.9% |
+| [Stable](#stable-tests) | 3,634 | 3,635 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 496 | 509 | 0 | 97% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **4,137** | **4,152** | **0** | **99.6%** |
+| **All** | **4,138** | **4,152** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (1 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/image-rendering-computed.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-computed.html) | Pass | 5 / 5 | none |  |  |
 | [`parsing/image-rendering-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-invalid.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/image-rendering-valid.html`](https://wpt.fyi/results/css/css-images/parsing/image-rendering-valid.html) | Pass | 5 / 5 | none |  |  |
-| [`parsing/image-resolution-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-invalid.html) | Fail | 5 / 6 | CFS | BUG | a negative `<resolution>` is accepted in `image-resolution` |
+| [`parsing/image-resolution-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-invalid.html) | Pass | 6 / 6 | CFS |  |  |
 | [`parsing/image-resolution-valid.html`](https://wpt.fyi/results/css/css-images/parsing/image-resolution-valid.html) | Pass | 11 / 11 | none |  |  |
 | [`parsing/object-fit-computed.html`](https://wpt.fyi/results/css/css-images/parsing/object-fit-computed.html) | Pass | 6 / 6 | none |  |  |
 | [`parsing/object-fit-invalid.html`](https://wpt.fyi/results/css/css-images/parsing/object-fit-invalid.html) | Pass | 5 / 5 | CFS |  |  |

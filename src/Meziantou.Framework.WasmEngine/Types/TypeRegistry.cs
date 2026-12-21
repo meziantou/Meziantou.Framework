@@ -226,6 +226,9 @@ internal static class TypeRelations
         if (sub.Code == ValueCode.Bottom)
             return true;
 
+        if (sub.Code == ValueCode.BottomRef)
+            return super.Code is ValueCode.Ref or ValueCode.BottomRef;
+
         if (sub.Code != super.Code)
             return false;
 

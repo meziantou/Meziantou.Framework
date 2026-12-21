@@ -575,8 +575,9 @@ internal sealed partial class TableLayoutAlgorithm
                 }
             }
 
-            // A stable sort: the cells with the same span keep the tree order
-            var ordered = spanning.OrderBy(cell => cell.ColumnSpan).ToList();
+            // The cells with the same span are in the order of their first column, whatever their rows (WPT
+            // css/css-tables/tentative/colspan-redistribution.html); a stable sort: the ones of a column keep the tree order
+            var ordered = spanning.OrderBy(cell => cell.ColumnSpan).ThenBy(cell => cell.Column).ToList();
             foreach (var cell in ordered)
             {
                 DistributeSpanningCell(cell, columns);

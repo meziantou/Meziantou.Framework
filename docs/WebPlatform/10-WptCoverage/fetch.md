@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 10,399 | 10,489 | 1 | 99% |
+| [Stable](#stable-tests) | 10,401 | 10,489 | 1 | 99% |
 | [Tentative](#tentative-tests) | 884 | 1,026 | 0 | 86% |
 | [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **11,298** | **11,530** | **1** | **98%** |
+| **All** | **11,300** | **11,530** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 29 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 12 (1 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
@@ -197,7 +196,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`api/response/response-clone.any.js`](https://wpt.fyi/results/fetch/api/response/response-clone.any.js) | Pass | 63 / 63 | CS |  |  |
 | [`api/response/response-consume-empty.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-empty.any.js) | Fail | 39 / 42 | none | TEST BUG | the FormData subtest ("Consume empty FormData response body as text") expects an empty `FormData` to be serialized as an empty body, which the test itself marks as unclear (FIXME, web-platform-tests/wpt#3950). The multipart/form-data encoding (RFC 7578) writes the close delimiter `--boundary--` even without entries, which `fetch/api/response/response-form-data.html` ("Empty form data") and the round trips of `fetch/api/body/formdata.any.js` require: the two expectations cannot both be met |
 | [`api/response/response-consume-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-stream.any.js) | Pass | 45 / 45 | CFS |  |  |
-| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Fail | 38 / 40 | CS | BUG | 2 subtests: the type of the blob of `Response.blob()` is a parsed MIME type serialized again (`multipart/form-data; boundary=...`, in lower case), where the test expects the `Content-Type` header as it is |
+| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Pass | 40 / 40 | CS |  |  |
 | [`api/response/response-error-from-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-error-from-stream.any.js) | Pass | 42 / 42 | S |  |  |
 | [`api/response/response-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-error.any.js) | Pass | 30 / 30 | CFS |  |  |
 | [`api/response/response-form-data.html`](https://wpt.fyi/results/fetch/api/response/response-form-data.html) | Pass | 14 / 14 | C |  |  |

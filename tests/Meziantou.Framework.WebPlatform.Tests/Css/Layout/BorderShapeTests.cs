@@ -219,7 +219,7 @@ public sealed class BorderShapeTests : IDisposable
         Assert.Equal(new PhysicalRect(0, 0, 120, 120), geometry.OuterPath.RoundedRect!.Value.Rect);
         Assert.Equal(new PhysicalRect(10, 10, 100, 100), geometry.InnerPath.RoundedRect!.Value.Rect);
         Assert.Equal((50d, 50d), geometry.InnerPath.RoundedRect!.Value.Radii.TopLeft);
-        Assert.Same(geometry.Shape, geometry.BackgroundPath);
+        Assert.Same(geometry.OuterPath, geometry.BackgroundPath);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public sealed class BorderShapeTests : IDisposable
         Assert.Equal(0, geometry.StrokeWidth);
         Assert.Equal(new PhysicalRect(0, 0, 120, 120), geometry.OuterPath.GetBounds());
         Assert.Equal(new PhysicalRect(10, 10, 100, 100), geometry.InnerPath.GetBounds());
-        Assert.Same(geometry.InnerShape, geometry.BackgroundPath);
+        Assert.Same(geometry.OuterPath, geometry.BackgroundPath);
 
         // The reference boxes of the shapes
         geometry = GetGeometry("width: 100px; height: 100px; padding: 5px; margin: 20px; border: 10px solid; border-shape: inset(0) margin-box inset(0) content-box");
@@ -285,6 +285,20 @@ public sealed class BorderShapeTests : IDisposable
         var geometry = GetGeometry("width: 100px; height: 100px; border: 10px solid; border-shape: circle(0%)");
         Assert.True(geometry.OuterPath.IsEmpty);
         Assert.True(geometry.InnerPath.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("circle(0%)", true)]
+    [InlineData("inset(60px)", true)]
+    [InlineData("circle(0%) inset(0)", true)]
+    [InlineData("inset(0) circle(0%)", false)]
+    [InlineData("polygon(0 0, 50% 50%, 100% 100%)", true)] // A diagonal line
+    [InlineData("polygon(0 0, 100% 0, 100% 0)", true)]
+    [InlineData("polygon(0 0, 100% 100%, 100% 0, 0 100%)", false)] // The areas of the two triangles have opposite signs
+    public void Geometry_CollapsedOuterShapeClipsTheBackground(string shape, bool expected)
+    {
+        var geometry = GetGeometry("width: 100px; height: 100px; border: 10px solid; border-shape: " + shape);
+        Assert.Equal(expected, geometry.BackgroundPath.IsEmpty);
     }
 
     // A star polygon whose edges go from each vertex to the one that is almost opposite (n * (n - 3) / 2 crossings)
@@ -371,11 +385,11 @@ public sealed class BorderShapeTests : IDisposable
     [Fact]
     public void Painting_StrokedCircleIsAStrokedPath()
     {
-        // The background is clipped to the stroked circle (the middle of the border), the border is the stroke of the circle (as
+        // The background is clipped to the outer edge of the stroke, the border is the stroke of the circle (as
         // the stroke of an SVG circle), not the ring of a border with radii
         var document = Parse("<div style='width: 100px; height: 100px; border: 10px solid rgb(0, 0, 255); border-radius: 25px; border-shape: circle(); background: rgb(0, 128, 0)'></div>");
         var dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("draw-rounded-rect (5, 5, 110x110) radii=55,55,55,55 fill #008000", dump, StringComparison.Ordinal);
+        Assert.Contains("draw-rounded-rect (0, 0, 120x120) radii=60,60,60,60 fill #008000", dump, StringComparison.Ordinal);
         Assert.Contains("stroke #0000ff width=10", dump, StringComparison.Ordinal);
         Assert.DoesNotContain("draw-ring", dump, StringComparison.Ordinal);
     }
@@ -386,22 +400,23 @@ public sealed class BorderShapeTests : IDisposable
         // The stroke has the width and the color of the relevant side (the top one), whatever the border style
         var document = Parse("<div style='width: 100px; height: 100px; border: 10px dotted rgb(0, 0, 255); border-left: 4px solid red; border-shape: polygon(0 0, 100% 0, 50% 100%) border-box; background: rgb(0, 128, 0)'></div>");
         var dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("clip-path M0 0L114 0L57 120Z", dump, StringComparison.Ordinal);
+        Assert.DoesNotContain("clip-path M0 0L114 0L57 120Z", dump, StringComparison.Ordinal);
+        Assert.Contains("L57 131.653", dump, StringComparison.Ordinal); // The background is clipped to the outer edge of the stroke
         Assert.Contains("draw-path M0 0L114 0L57 120Z stroke #0000ff width=10", dump, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Painting_TwoShapesFillTheAreaBetweenThem()
     {
-        // The area is filled without border style, in the color of the block-start side; the background is clipped to the inner shape
+        // The area is filled without border style, in the color of the block-start side; the background is clipped to the outer shape
         var document = Parse("<div style='width: 100px; height: 100px; border-color: rgb(0, 0, 255); border-shape: inset(0) circle(25%); background: rgb(0, 128, 0)'></div>");
         var dump = document.GetDisplayList()!.Dump();
-        Assert.Contains("draw-rounded-rect (25, 25, 50x50) radii=25,25,25,25 fill #008000", dump, StringComparison.Ordinal);
+        Assert.Contains("draw-rect (0, 0, 100x100) fill #008000", dump, StringComparison.Ordinal);
         Assert.Contains("draw-ring (0, 0, 100x100) - (25, 25, 50x50) radii=25,25,25,25 fill #0000ff", dump, StringComparison.Ordinal);
 
-        // A transparent border paints nothing, and the background stays in the inner shape
+        // A transparent border paints nothing, and the background is visible through it
         document = Parse("<div style='width: 100px; height: 100px; border: 10px solid transparent; border-shape: inset(0) circle(0%); background: rgb(0, 128, 0)'></div>");
-        Assert.DoesNotContain("#008000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+        Assert.Contains("fill #008000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
     }
 
     [Fact]

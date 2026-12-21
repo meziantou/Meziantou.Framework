@@ -177,12 +177,7 @@
     "total": 58
   },
   "wasm/core/gc/extern.wast.js.html": {
-    "total": 33,
-    "failures": {
-      "#28 Test that WebAssembly compilation succeeds (extern.wast:62)": "FAIL",
-      "#29 Test that WebAssembly instantiation succeeds": "FAIL",
-      "#3 Test that WebAssembly compilation succeeds (extern.wast:62)": "FAIL"
-    }
+    "total": 33
   },
   "wasm/core/gc/i31.wast.js.html": {
     "total": 88
@@ -772,17 +767,7 @@
     "total": 86
   },
   "wasm/core/unreached-invalid.wast.js.html": {
-    "total": 254,
-    "failures": {
-      "#114 Test that WebAssembly compilation fails (unreached-invalid.wast:722)": "FAIL",
-      "#115 Test that WebAssembly compilation fails (unreached-invalid.wast:733)": "FAIL",
-      "#116 Test that WebAssembly compilation fails (unreached-invalid.wast:748)": "FAIL",
-      "#117 Test that WebAssembly compilation fails (unreached-invalid.wast:761)": "FAIL",
-      "#241 Test that WebAssembly compilation fails (unreached-invalid.wast:722)": "FAIL",
-      "#242 Test that WebAssembly compilation fails (unreached-invalid.wast:733)": "FAIL",
-      "#243 Test that WebAssembly compilation fails (unreached-invalid.wast:748)": "FAIL",
-      "#244 Test that WebAssembly compilation fails (unreached-invalid.wast:761)": "FAIL"
-    }
+    "total": 254
   },
   "wasm/core/unreached-valid.wast.js.html": {
     "total": 22
@@ -1038,34 +1023,10 @@
     "total": 11
   },
   "wasm/jsapi/gc/exported-object.tentative.any.js": {
-    "total": 27,
-    "failures": {
-      "Reflect.set with receiver": "FAIL",
-      "delete (non-strict mode)": "FAIL",
-      "delete (strict mode)": "FAIL",
-      "freezing": "FAIL",
-      "preventExtensions": "FAIL",
-      "property assignment (non-strict mode)": "FAIL",
-      "property assignment on child object (non-strict mode)": "FAIL",
-      "property assignment on child object (strict mode)": "FAIL",
-      "sealing": "FAIL",
-      "setPrototypeOf": "FAIL"
-    }
+    "total": 27
   },
   "wasm/jsapi/gc/exported-object.tentative.any.js#dedicatedworker": {
-    "total": 27,
-    "failures": {
-      "Reflect.set with receiver": "FAIL",
-      "delete (non-strict mode)": "FAIL",
-      "delete (strict mode)": "FAIL",
-      "freezing": "FAIL",
-      "preventExtensions": "FAIL",
-      "property assignment (non-strict mode)": "FAIL",
-      "property assignment on child object (non-strict mode)": "FAIL",
-      "property assignment on child object (strict mode)": "FAIL",
-      "sealing": "FAIL",
-      "setPrototypeOf": "FAIL"
-    }
+    "total": 27
   },
   "wasm/jsapi/gc/i31.tentative.any.js": {
     "total": 6

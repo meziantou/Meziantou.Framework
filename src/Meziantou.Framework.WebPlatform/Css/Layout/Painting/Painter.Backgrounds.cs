@@ -365,8 +365,7 @@ internal sealed partial class Painter
         var borderShape = RoundedRect.FromBorderBox(fragment, borderBox);
 
         // https://drafts.csswg.org/css-borders-4/#border-shape: the backgrounds of a box whose border is shaped are clipped to
-        // the second shape, or to the stroked shape (as in Blink: the specification does not define their painting area), in the
-        // box of background-clip; border-area is the area of the shaped border
+        // the outer edge of the shaped border, in the box of background-clip; border-area is the area of the shaped border
         var shaped = ReferenceEquals(style, fragment.Box.Style) ? BorderShapeGeometry.Get(fragment) : null;
         var shapeOrigin = (layoutBorderBox ?? borderBox).Offset;
         var shapedBackground = shaped is null ? null : PathOperations.Translate(shaped.BackgroundPath, shapeOrigin);

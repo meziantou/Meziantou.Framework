@@ -2927,7 +2927,9 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         var isStreamed = contentType == "text/html" && resource is { ContentBytes: not null, RemainingContentBytes: not null };
-        loadTiming.ResponseEnd = isStreamed ? 0 : responseTime;
+
+        // The body of a prefetched response arrived with the response, before the navigation
+        loadTiming.ResponseEnd = isStreamed ? 0 : loadTiming.PrefetchResponseStart != 0 ? loadTiming.ResponseStart : responseTime;
         parameters.BodySize = isStreamed ? null : (ulong)(resource.ContentBytes?.Length ?? System.Text.Encoding.UTF8.GetByteCount(resource.Content ?? ""));
         if (ReferrerPolicies.ParseHeader(resource.Headers) is { Length: > 0 } referrerPolicy)
         {

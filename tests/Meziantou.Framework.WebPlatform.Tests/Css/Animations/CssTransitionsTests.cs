@@ -220,6 +220,30 @@ public sealed class CssTransitionsTests : IDisposable
     }
 
     [Fact]
+    public void ChangingOnlyTheTaintOfTheEndValueReplacesTheTransition()
+    {
+        var document = Load("""
+            <style>
+              @property --n { syntax: "<number>"; inherits: false; initial-value: 0 }
+              #target { --n: 0; transition: --n 100s steps(1, start); background-image: if(style(--n: 5): url(https://example.com/a.png); else: none) }
+              #target.end { --n: 5 }
+              #target.tainted { --n: min(attr(data-n type(<number>)), 5) }
+            </style>
+            <div id=target data-n=7></div>
+            """);
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal("none", GetComputed(target, "background-image"));
+        target.ClassName = "end";
+        Assert.Equal("url(\"https://example.com/a.png\")", GetComputed(target, "background-image"));
+        Assert.Single(target.GetAnimations());
+
+        // The value is the same, but the style that depends on an attr()-tainted value cannot use a URL
+        target.ClassName = "end tainted";
+        Assert.Equal("5", GetComputed(target, "--n"));
+        Assert.Equal("none", GetComputed(target, "background-image"));
+    }
+
+    [Fact]
     public void TransitionFromCurrentColor_IsResolvedWithTheColorOfTheElementThatInheritsIt()
     {
         // WPT css/css-transitions/currentcolor-interrupted-transition.html: the interpolated value keeps currentcolor, so a child

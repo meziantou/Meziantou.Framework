@@ -1335,45 +1335,56 @@ internal sealed partial class GridLayoutAlgorithm
         var count = GetTracks(_laneAxis).Length;
         double? first = null;
         double? last = null;
+
+        // The baselines synthesized from the items without a baseline are used only when none of the first (last) items of the
+        // tracks has one (WPT css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-002b.html)
+        double? synthesizedFirst = null;
+        double? synthesizedLast = null;
         for (var track = 0; track < count; track++)
         {
-            // (the items without a baseline are ignored: the baseline of a track is the one of its first, or last, item that has
-            // one, as in the browsers)
             GridItem? firstItem = null;
             GridItem? lastItem = null;
-            double firstItemBaseline = 0;
-            double lastItemBaseline = 0;
             foreach (var item in _items)
             {
-                if (item.GetStart(_laneAxis) > track || track >= item.GetEnd(_laneAxis) || item.Fragment is not { } fragment)
+                if (item.GetStart(_laneAxis) > track || track >= item.GetEnd(_laneAxis) || item.Fragment is null)
                     continue;
 
-                if ((firstItem is null || item.LanesPosition < firstItem.LanesPosition) && GetBlockAxisBaseline(item, fragment, last: false) is { } firstBaseline)
+                if (firstItem is null || item.LanesPosition < firstItem.LanesPosition)
                 {
                     firstItem = item;
-                    firstItemBaseline = firstBaseline;
                 }
 
-                if ((lastItem is null || item.LanesPosition >= lastItem.LanesPosition) && GetBlockAxisBaseline(item, fragment, last: true) is { } lastBaseline)
+                if (lastItem is null || item.LanesPosition >= lastItem.LanesPosition)
                 {
                     lastItem = item;
-                    lastItemBaseline = lastBaseline;
                 }
             }
 
-            if (firstItem is not null)
+            if (firstItem is { Fragment: { } firstFragment })
             {
-                var baseline = firstItem.Offset.Block + firstItemBaseline;
-                first = first is { } value ? Math.Min(value, baseline) : baseline;
+                if (GetBlockAxisBaseline(firstItem, firstFragment, last: false) is { } baseline)
+                {
+                    first = Math.Min(first ?? double.PositiveInfinity, firstItem.Offset.Block + baseline);
+                }
+                else
+                {
+                    synthesizedFirst = Math.Min(synthesizedFirst ?? double.PositiveInfinity, firstItem.Offset.Block + SynthesizeBlockAxisBaseline(firstFragment));
+                }
             }
 
-            if (lastItem is not null)
+            if (lastItem is { Fragment: { } lastFragment })
             {
-                var baseline = lastItem.Offset.Block + lastItemBaseline;
-                last = last is { } value ? Math.Max(value, baseline) : baseline;
+                if (GetBlockAxisBaseline(lastItem, lastFragment, last: true) is { } baseline)
+                {
+                    last = Math.Max(last ?? double.NegativeInfinity, lastItem.Offset.Block + baseline);
+                }
+                else
+                {
+                    synthesizedLast = Math.Max(synthesizedLast ?? double.NegativeInfinity, lastItem.Offset.Block + SynthesizeBlockAxisBaseline(lastFragment));
+                }
             }
         }
 
-        return (first, last);
+        return (first ?? synthesizedFirst, last ?? synthesizedLast);
     }
 }

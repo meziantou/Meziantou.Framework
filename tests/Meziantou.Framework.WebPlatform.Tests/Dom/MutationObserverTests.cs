@@ -31,6 +31,65 @@ public sealed class MutationObserverTests
     }
 
     [Fact]
+    public void Normalize_AppendsAndRemovesTheSiblingsOneByOne()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var root = document.QuerySelector("div")!;
+        foreach (var data in (string[])["", "a", "", "b", "c"])
+        {
+            root.AppendChild(document.CreateTextNode(data));
+        }
+
+        var last = root.LastChild!;
+        var range = document.CreateRange();
+        range.SetStart(last, 1);
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(root, new MutationObserverInit { ChildList = true, CharacterData = true, CharacterDataOldValue = true, Subtree = true });
+        root.Normalize();
+
+        Assert.Equal("abc", Assert.Single(root.ChildNodes).TextContent);
+        Assert.Equal(["childList:", "childList:", "characterData:a", "childList:", "characterData:ab", "childList:"], observer.TakeRecords().Select(record => record.Type + ":" + record.OldValue));
+        Assert.Same(root.FirstChild, range.StartContainer);
+        Assert.Equal(3u, range.StartOffset);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Normalize_UpdatesTheRangesWithOrWithoutObserver(bool observe)
+    {
+        // Without observer, the data of the siblings is appended at once
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var root = document.QuerySelector("div")!;
+        foreach (var data in (string[])["x", "", "a", "", "bc", "d"])
+        {
+            root.AppendChild(document.CreateTextNode(data));
+        }
+
+        var start = document.CreateRange();
+        start.SetStart(root.ChildNodes[4], 1);
+        var empty = document.CreateRange();
+        empty.SetStart(root.ChildNodes[3], 0);
+        var parent = document.CreateRange();
+        parent.SetStart(root, 5);
+        var end = document.CreateRange();
+        end.SetStart(root.ChildNodes[0], 1);
+        if (observe)
+        {
+            new MutationObserver((_, _) => { }).Observe(root, new MutationObserverInit { CharacterData = true, Subtree = true });
+        }
+
+        root.Normalize();
+
+        var text = Assert.Single(root.ChildNodes);
+        Assert.Equal("xabcd", text.TextContent);
+        Assert.Equal((text, 3u), (start.StartContainer, start.StartOffset));
+        Assert.Equal((text, 2u), (empty.StartContainer, empty.StartOffset)); // In the parent, then before "bc"
+        Assert.Equal((text, 4u), (parent.StartContainer, parent.StartOffset));
+        Assert.Equal((text, 1u), (end.StartContainer, end.StartOffset));
+    }
+
+    [Fact]
     public void ObserverOfAnotherDocument_DoesNotObserveTheDocument()
     {
         var observed = HtmlDocumentParser.ParseDocument("<div></div>");

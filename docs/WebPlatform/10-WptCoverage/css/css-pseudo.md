@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-pseudo, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 795 | 851 | 0 | 93% |
+| [Stable](#stable-tests) | 797 | 851 | 0 | 94% |
 | [Tentative](#tentative-tests) | 98 | 101 | 0 | 97% |
 | [Reftests](#reftests) | 267 | 281 | 0 | 95% |
 | [Crash tests](#crash-tests) | 27 | 27 | 0 | 100% |
-| **All** | **1,187** | **1,260** | **0** | **94%** |
+| **All** | **1,189** | **1,260** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (1 passed by two browsers or more)
+- **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 8 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
 
@@ -34,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`backdrop-pseudo-element-click.html`](https://wpt.fyi/results/css/css-pseudo/backdrop-pseudo-element-click.html) | Pass | 1 / 1 | C |  |  |
 | [`before-in-display-none-thcrash.html`](https://wpt.fyi/results/css/css-pseudo/before-in-display-none-thcrash.html) | Pass | 1 / 1 | CFS |  |  |
 | [`chrome-486467574.html`](https://wpt.fyi/results/css/css-pseudo/chrome-486467574.html) | Pass | 1 / 1 | CFS |  |  |
-| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Fail | 6 / 8 | C | BUG | 2 subtests: the `pseudoTarget` of an event is not cleared when the event is dispatched again or when the originating element is removed from its shadow tree |
+| [`events-on-pseudo-element-shadow-dom.html`](https://wpt.fyi/results/css/css-pseudo/events-on-pseudo-element-shadow-dom.html) | Pass | 8 / 8 | C |  |  |
 | [`file-selector-button-inherit.html`](https://wpt.fyi/results/css/css-pseudo/file-selector-button-inherit.html) | Pass | 1 / 1 | CFS |  |  |
 | [`first-letter-allowed-properties.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-allowed-properties.html) | Fail | 36 / 45 | none | NOT IMPLEMENTED | the animation properties on `::first-letter` (the browsers apply them, which https://drafts.csswg.org/css-pseudo-4/#first-letter-styling allows): they are not in the properties that apply to the pseudo-element, so they are ignored |
 | [`first-letter-animate.html`](https://wpt.fyi/results/css/css-pseudo/first-letter-animate.html) | Pass | 3 / 3 | S |  |  |

@@ -69,7 +69,7 @@ internal static class ViewTransitionCapture
     /// Returns whether an element is not discovered by a transition because of view transition scoping
     /// (https://drafts.csswg.org/css-view-transitions-2/#view-transition-scope-prop): "any flat tree inclusive ancestor of this
     /// element, up to but not including transition's root element, has view-transition-scope: all" (the root element of an
-    /// active scoped view transition has it too), or the element is not a flat tree inclusive descendant of the root element
+    /// active scoped view transition is scoped too, whatever its computed value), or the element is not a flat tree inclusive descendant of the root element
     /// of a scoped view transition.
     /// </summary>
     private static bool IsOutOfScope(ViewTransition transition, StyleEngine styleEngine, Element element)
@@ -80,7 +80,7 @@ internal static class ViewTransitionCapture
             if (ReferenceEquals(current, root))
                 return false;
 
-            if (styleEngine.GetStyle(current).GetComputedValue("view-transition-scope") == "all")
+            if (transition.Document.GetActiveViewTransition(current) is not null || styleEngine.GetStyle(current).GetComputedValue("view-transition-scope") == "all")
                 return true;
         }
 

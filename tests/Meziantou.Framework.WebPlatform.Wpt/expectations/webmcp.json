@@ -55,10 +55,7 @@
     }
   },
   "webmcp/imperative/executeTool-invalid-dictionary.https.html": {
-    "total": 3,
-    "failures": {
-      "executeTool() rejects with TypeError when the input serializes to a non-object JSON value": "FAIL"
-    }
+    "total": 3
   },
   "webmcp/imperative/executeTool-reentrant-cancellation.https.html": {
     "total": 3
@@ -191,23 +188,7 @@
     "total": 2
   },
   "webmcp/imperative/register_tool_invalid_json_schema.https.html": {
-    "total": 20,
-    "failures": {
-      "registerTool rejects when inputSchema contains a circular reference": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns a number": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns a string": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns false": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns null": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns the string 'undefined'": "FAIL",
-      "registerTool rejects when inputSchema.toJSON() returns true": "FAIL",
-      "registerTool rejects when outputSchema contains a circular reference": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns a number": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns a string": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns false": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns null": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns the string 'undefined'": "FAIL",
-      "registerTool rejects when outputSchema.toJSON() returns true": "FAIL"
-    }
+    "total": 20
   },
   "webmcp/imperative/register_tool_name_validation.https.html": {
     "total": 2

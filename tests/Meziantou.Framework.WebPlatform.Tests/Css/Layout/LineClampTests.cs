@@ -102,11 +102,48 @@ public sealed class LineClampTests : IDisposable
         Assert.Equal(["aaa", Ellipsis], GetDrawnTexts(document));
     }
 
+    [Theory]
+    [InlineData("width: 50px", "aaaaa", "aaaa")] // The word fits without the ellipsis
+    [InlineData("width: 50px", "aaaaaaaa", "aaaa")]
+    [InlineData("width: 50px", "aaaa&shy;aaaa", "aaaa")] // The hyphen does not fit with the ellipsis
+    [InlineData("width: 50px; white-space: nowrap", "a aa aaa", "a aa")]
+    [InlineData("width: 50px; white-space: pre", "a   aa", "a   ")]
+    [InlineData("width: 50px; word-break: keep-all", "aaa&#x2060;&#xA0;a", "aaa&#x2060;&#xA0;")]
+    [InlineData("width: 30px", "e&#x301;e&#x301;e&#x301;e&#x301;", "e&#x301;e&#x301;")] // The characters are not split
+    public void BlockEllipsis_DisplacesTheCharactersWhenNoSoftWrapOpportunityFits(string style, string content, string expected)
+    {
+        var document = Parse("<div id=c style='line-clamp: 1; " + style + "'>" + content + "<br>ccc</div><div id=expected style='white-space: pre'>" + expected + "</div>");
+        var line = GetLines(GetFragment(document, "c"))[0];
+        var end = GetLines(GetFragment(document, "expected"))[0].Children.Max(child => child.Offset.X + child.Size.Width);
+        Assert.False(line.IsTruncatedByBlockEllipsis);
+        Assert.Equal(end, line.BlockEllipsis!.LineLeft);
+        Assert.Equal(10, GetFragment(document, "c").Size.Height);
+    }
+
+    [Fact]
+    public void BlockEllipsis_DisplacesTheCharactersNextToAFloat()
+    {
+        // The line is not moved below the float, even if the word would fit there with the ellipsis
+        var document = Parse("<div id=c style='line-clamp: 1; width: 60px'><div style='float: left; width: 20px; height: 10px'></div>aaaaa<br>ccc</div>");
+        var fragment = GetFragment(document, "c");
+        Assert.Equal(10, fragment.Size.Height);
+        Assert.Contains("aaa", GetDrawnTexts(document));
+    }
+
+    [Fact]
+    public void BlockEllipsis_FollowsTheClonedEdges()
+    {
+        // The inline-end padding repeated on the line is before the ellipsis
+        var document = Parse("<div id=c style='line-clamp: 1; width: 50px'><span style='box-decoration-break: clone; padding-right: 20px'>aaaaaa</span><br>ccc</div>");
+        Assert.Equal(40, GetLines(GetFragment(document, "c"))[0].BlockEllipsis!.LineLeft);
+        Assert.Equal(["aa", Ellipsis], GetDrawnTexts(document));
+    }
+
     [Fact]
     public void BlockEllipsis_DisplacesTheWholeLine()
     {
-        // No soft wrap opportunity fits with the ellipsis: the line keeps the strut of its root inline box
-        var document = Parse("<div id=c style='line-clamp: 1; width: 50px'>aaaaa<br>ccc</div>");
+        // No character fits with the ellipsis: the line keeps the strut of its root inline box
+        var document = Parse("<div id=c style='line-clamp: 1; width: 15px'>aaaaa<br>ccc</div>");
         var fragment = GetFragment(document, "c");
         Assert.Equal(10, fragment.Size.Height);
         Assert.Equal(0, GetLines(fragment)[0].BlockEllipsis!.LineLeft);
@@ -157,15 +194,14 @@ public sealed class LineClampTests : IDisposable
     }
 
     [Fact]
-    public void WebkitLineClamp_DisplacesTheContentWiderThanTheLine()
+    public void WebkitLineClamp_DisplacesTheCharactersOfAWordWiderThanTheLine()
     {
-        // The content that does not fit without the ellipsis either is displaced, as with line-clamp (WPT
-        // css/css-overflow/line-clamp/webkit-line-clamp-035.html)
+        // The characters of the content that does not fit without the ellipsis either are displaced, as with line-clamp (WPT
+        // css/css-overflow/line-clamp/webkit-line-clamp-036.html)
         var document = Parse("<div id=c style='display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 50px; overflow: hidden'>aa<br>aaaaaaaa<br>bb</div>");
         var line = GetLines(GetFragment(document, "c"))[1];
         Assert.False(line.IsTruncatedByBlockEllipsis);
-        Assert.DoesNotContain("aaaaaaaa", GetDrawnTexts(document));
-        Assert.Contains(Ellipsis, GetDrawnTexts(document));
+        Assert.Equal(["aa", "aaaa", Ellipsis], GetDrawnTexts(document));
     }
 
     [Theory]

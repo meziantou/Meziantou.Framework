@@ -1686,9 +1686,10 @@ internal sealed partial class ComputedStyle
         // inherited, with the attr()-taint of the parent.
         if (rareData.CustomPropertyCycles is not null && rareData.CustomPropertyCycles.Contains(name))
         {
+            // The attr()-taint of the values it was computed from (e.g. the underlying value of an animation) is kept.
             rareData.CustomPropertyTainted = false;
             result = GetInvalidValue(name, RegisteredProperties.GetValueOrDefault(name));
-            tainted = rareData.CustomPropertyTainted;
+            tainted |= rareData.CustomPropertyTainted;
             rareData.CustomPropertyTainted = outerTainted;
         }
 

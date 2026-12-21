@@ -481,6 +481,9 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>Whether <see cref="_blockEllipsis"/> is the one of <c>-webkit-line-clamp</c> (see <see cref="LineClamp.IsLegacy"/>).</summary>
     private bool _blockEllipsisIsLegacy;
 
+    /// <summary>Whether the line is broken around each character to make room for <see cref="_blockEllipsis"/> (see <see cref="BreakAtCharacters"/>).</summary>
+    private bool _breaksAtCharacters;
+
     /// <summary>Whether the lines being laid out are after the clamp point of a line-clamp container: they and their floats are hidden.</summary>
     private bool _hidesLines;
 

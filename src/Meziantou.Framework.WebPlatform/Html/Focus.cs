@@ -2181,9 +2181,9 @@ internal static class UserAgentDefaultActions
                 {
                     FireSyntheticClick(enterTarget);
                 }
-                else if (!canceled && keyboardEvent.Key == "Enter" && target is HtmlInputElement { FormOwner: { } form } input && BlocksImplicitSubmission(input))
+                else if (!canceled && keyboardEvent.Key == "Enter" && target is HtmlInputElement { FormOwner: { } form } input && (BlocksImplicitSubmission(input) || SubmitsImplicitlyWithDefaultButton(input)))
                 {
-                    SubmitImplicitly(form);
+                    SubmitImplicitly(form, input);
                 }
                 else if (keyboardEvent.Key == " ")
                 {
@@ -2251,15 +2251,20 @@ internal static class UserAgentDefaultActions
     }
 
     /// <summary>The fields that block implicit submission (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#field-that-blocks-implicit-submission).</summary>
-    private static bool BlocksImplicitSubmission(HtmlInputElement input) => HtmlElementStates.GetInputType(input) is "text" or "search" or "url" or "tel" or "email" or "password"
-        or "date" or "month" or "week" or "time" or "datetime-local" or "number";
+    private static bool BlocksImplicitSubmission(HtmlInputElement input) => HtmlElementStates.GetInputType(input) is "text" or "search" or "url" or "tel" or "email" or "password" or "number";
+
+    /// <summary>
+    /// The fields that do not block the implicit submission, but whose Enter key activates the default button of the form as in
+    /// the browsers: the date and time controls, the check boxes and the radio buttons.
+    /// </summary>
+    private static bool SubmitsImplicitlyWithDefaultButton(HtmlInputElement input) => HtmlElementStates.GetInputType(input) is "date" or "month" or "week" or "time" or "datetime-local" or "checkbox" or "radio";
 
     /// <summary>
     /// The implicit submission of a form (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission):
     /// a click on its default button (its first submit button), else the form is submitted when it has a single field that
-    /// blocks implicit submission.
+    /// blocks implicit submission, and the Enter key was pressed in such a field.
     /// </summary>
-    private static void SubmitImplicitly(HtmlFormElement form)
+    private static void SubmitImplicitly(HtmlFormElement form, HtmlInputElement source)
     {
         var root = form.GetRoot();
         var blockingFields = 0;
@@ -2285,7 +2290,7 @@ internal static class UserAgentDefaultActions
             }
         }
 
-        if (blockingFields <= 1)
+        if (blockingFields <= 1 && BlocksImplicitSubmission(source))
         {
             form.SubmitForm(form, submittedFromSubmitMethod: false);
         }

@@ -721,12 +721,12 @@ internal static class SelectorMatcher
 
             case ClassPrefixSelector classPrefix:
             {
-                // The prefix is matched case-sensitively; in quirks mode, the classes are ASCII lowercased first
+                // Like a class selector, the prefix is matched ASCII case-insensitively in quirks mode (https://github.com/w3c/csswg-drafts/issues/14787)
                 var quirks = element.NodeDocument.Mode == DocumentMode.Quirks;
                 var prefix = classPrefix.Prefix;
                 foreach (var className in element.GetStyleClassNames())
                 {
-                    if (className.Length > prefix.Length && className[prefix.Length] != '-' && (quirks ? InfraAscii.ToAsciiLowercase(className) : className).StartsWith(prefix, StringComparison.Ordinal))
+                    if (className.Length > prefix.Length && className[prefix.Length] != '-' && (quirks ? InfraAscii.EqualsIgnoreAsciiCase(className.AsSpan(0, prefix.Length), prefix) : className.StartsWith(prefix, StringComparison.Ordinal)))
                         return true;
                 }
 

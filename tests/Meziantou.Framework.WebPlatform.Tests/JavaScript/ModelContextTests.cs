@@ -128,6 +128,30 @@ public sealed class ModelContextTests : IDisposable
     }
 
     [Fact]
+    public void RegisterAndExecuteTool_RejectTheValuesThatAreNotSerializedToAnObject()
+    {
+        var context = Load("""
+            <script>
+              (async () => {
+                const log = [];
+                const execute = () => 'result';
+                const circular = {};
+                circular.self = circular;
+                for (const inputSchema of [{ toJSON: () => 1 }, { toJSON: () => null }, { toJSON: () => 'a' }, { toJSON: () => undefined }, circular])
+                  await document.modelContext.registerTool({ name: 'tool', description: 'd', inputSchema, execute }).then(() => log.push('registered'), e => log.push(e.name));
+                await document.modelContext.registerTool({ name: 'tool', description: 'd', inputSchema: { toJSON: () => ({ type: 'object' }) }, execute });
+                const [tool] = await document.modelContext.getTools();
+                for (const input of [{ toJSON: () => 1 }, {}])
+                  await document.modelContext.executeTool(tool, input).then(() => log.push('executed'), e => log.push(e.name));
+                document.title = log.join();
+              })();
+            </script>
+            """);
+
+        Assert.Equal("TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,executed", Run(context));
+    }
+
+    [Fact]
     public async Task Host_ExecuteTool_Cancellation_AbortsTheSignalOfTheTool()
     {
         var context = Load(AddTool);

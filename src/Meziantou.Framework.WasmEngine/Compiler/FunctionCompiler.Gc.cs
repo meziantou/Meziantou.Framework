@@ -300,7 +300,7 @@ internal sealed partial class FunctionCompiler
             case 26: // any.convert_extern
             {
                 var type = Pop(ValType.ExternRef);
-                Push(new ValType(type.Code == ValueCode.Bottom || type.Nullable, WasmHeapKind.Any));
+                Push(new ValType(type.Nullable, WasmHeapKind.Any));
                 Emit(Op.AnyConvertExtern);
                 break;
             }
@@ -308,7 +308,7 @@ internal sealed partial class FunctionCompiler
             case 27: // extern.convert_any
             {
                 var type = Pop(ValType.AnyRef);
-                Push(new ValType(type.Code == ValueCode.Bottom || type.Nullable, WasmHeapKind.Extern));
+                Push(new ValType(type.Nullable, WasmHeapKind.Extern));
                 Emit(Op.ExternConvertAny);
                 break;
             }
@@ -332,7 +332,7 @@ internal sealed partial class FunctionCompiler
 
     private static void CheckSameHierarchy(ValType operand, ValType target)
     {
-        if (operand.Code == ValueCode.Bottom)
+        if (operand.Code == ValueCode.BottomRef)
             return;
 
         if (TypeRelations.GetTop(operand.Heap) != TypeRelations.GetTop(target.Heap))

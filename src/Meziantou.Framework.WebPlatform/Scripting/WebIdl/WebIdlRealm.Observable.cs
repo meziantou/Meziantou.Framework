@@ -73,7 +73,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("AbortController.signal", "AbortController.abort", "AbortSignal.aborted", "AbortSignal.reason", "AbortSignal.any", "EventTarget.addEventListener"));
 
             // https://dom.spec.whatwg.org/#abortsignal-add: returns a function that removes the algorithm
-            // (https://dom.spec.whatwg.org/#abortsignal-remove). The exceptions of the algorithm are thrown by abort().
+            // (https://dom.spec.whatwg.org/#abortsignal-remove). The exceptions of the algorithm are reported.
             // (as in Chromium, the algorithm runs with the incumbent settings object of the code that added it, e.g. the
             // subscribe() call whose abort closes the iterator of Observable.from(), which the Observable specification does
             // not define; the scripts of the implementation are not script-having)
@@ -84,8 +84,23 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 var callbackContext = GetIncumbentGlobal();
                 void Algorithm()
                 {
-                    using var scope = PrepareToRunCallback(callbackContext);
-                    adapter.Call(callback, adapter.Undefined, []);
+                    // The algorithm can run script (e.g. the return() method of an iterator): a microtask checkpoint is performed
+                    // after it when no other script is running (https://html.spec.whatwg.org/multipage/webappapis.html#clean-up-after-running-script)
+                    Agent.Host.OnCallbackInvoking();
+                    try
+                    {
+                        using var scope = PrepareToRunCallback(callbackContext);
+                        adapter.Call(callback, adapter.Undefined, []);
+                    }
+                    catch (Exception ex) when (adapter.TryGetThrownValue(ex, out TValue? _))
+                    {
+                        // The algorithm has no caller to propagate the exception to
+                        Agent.ReportCallbackException(callback, this, ex);
+                    }
+                    finally
+                    {
+                        Agent.Host.OnCallbackInvoked(GlobalScope);
+                    }
                 }
 
                 signal.AddAbortAlgorithm(Algorithm);

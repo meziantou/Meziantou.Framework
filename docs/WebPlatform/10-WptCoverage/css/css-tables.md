@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of css/css-tables, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 658 | 672 | 0 | 98% |
-| [Tentative](#tentative-tests) | 330 | 337 | 0 | 98% |
+| [Tentative](#tentative-tests) | 331 | 337 | 0 | 98% |
 | [Reftests](#reftests) | 193 | 196 | 0 | 98% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **1,224** | **1,248** | **0** | **98%** |
+| **All** | **1,225** | **1,248** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (0 passed by two browsers or more)
+- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
@@ -161,7 +161,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/caption.html`](https://wpt.fyi/results/css/css-tables/tentative/caption.html) | Pass | 13 / 13 | C |  |  |
 | [`tentative/col-collapse-table-size.html`](https://wpt.fyi/results/css/css-tables/tentative/col-collapse-table-size.html) | Pass | 5 / 5 | CFS |  |  |
 | [`tentative/colgroup-col.html`](https://wpt.fyi/results/css/css-tables/tentative/colgroup-col.html) | Pass | 6 / 6 | CFS |  |  |
-| [`tentative/colspan-redistribution.html`](https://wpt.fyi/results/css/css-tables/tentative/colspan-redistribution.html) | Fail | 31 / 32 | C | BUG | 1 subtest (table 31): the distribution of the width of a cell that spans several columns over the columns of a table |
+| [`tentative/colspan-redistribution.html`](https://wpt.fyi/results/css/css-tables/tentative/colspan-redistribution.html) | Pass | 32 / 32 | C |  |  |
 | [`tentative/column-widths.html`](https://wpt.fyi/results/css/css-tables/tentative/column-widths.html) | Pass | 33 / 33 | CF |  |  |
 | [`tentative/element-sizing.html`](https://wpt.fyi/results/css/css-tables/tentative/element-sizing.html) | Pass | 2 / 2 | CF |  |  |
 | [`tentative/position-sticky-container.html`](https://wpt.fyi/results/css/css-tables/tentative/position-sticky-container.html) | Pass | 3 / 3 | CFS |  |  |

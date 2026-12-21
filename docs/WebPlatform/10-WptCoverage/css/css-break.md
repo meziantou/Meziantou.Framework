@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-break, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 719 | 719 | 0 | 100% |
 | [Tentative](#tentative-tests) | 68 | 68 | 0 | 100% |
-| [Reftests](#reftests) | 1,222 | 1,241 | 0 | 98% |
+| [Reftests](#reftests) | 1,224 | 1,241 | 0 | 99% |
 | [Crash tests](#crash-tests) | 119 | 119 | 0 | 100% |
-| **All** | **2,128** | **2,147** | **0** | **99%** |
+| **All** | **2,130** | **2,147** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 5 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -718,8 +718,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-lanes/column-early-breaks-020.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-early-breaks-020.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the fragmentation in the stacking axis of a grid lanes container with dense packing (`grid-lanes-pack: dense`): the items are placed as in a container that is not fragmented, then fragmented with the flow of the container, so the dense item is not moved before the spanner to honor its `widows` and `orphans` |
 | [`grid/grid-lanes/column-fragmented-baselines-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-001.html) | Pass | 1 / 1 | C |  |  |
 | [`grid/grid-lanes/column-fragmented-baselines-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-002.html) | Pass | 1 / 1 | C |  |  |
-| [`grid/grid-lanes/column-fragmented-baselines-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-003.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the baselines of a fragment of a grid lanes container are not synthesized from the first item of each track when it has no baseline: the first item with a text gives the baseline |
-| [`grid/grid-lanes/column-fragmented-baselines-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-004.html) | Fail | 0 / 1 |  | NOT IMPLEMENTED | the last baselines of a fragment of a grid lanes container are not synthesized from the last item of each track when it has no baseline: the last item with a text gives the baseline |
+| [`grid/grid-lanes/column-fragmented-baselines-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-003.html) | Pass | 1 / 1 |  |  |  |
+| [`grid/grid-lanes/column-fragmented-baselines-004.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-fragmented-baselines-004.html) | Pass | 1 / 1 |  |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-003.html) | Pass | 1 / 1 | C |  |  |

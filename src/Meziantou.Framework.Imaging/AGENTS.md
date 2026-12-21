@@ -1124,6 +1124,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`ExrHeader.ImageWindow`: the display window, or the data window with `OpenExrWindowMode.DataWindow`). With a layer
   (`OpenExrDecodingOptions.Layer`), `ExrHeader.ResolveRoles` gives the other channels the role `Ignored`: they are
   decompressed with the chunk and skipped, line by line, since a scan-line channel that is ignored may be sub-sampled.
+  These passes are charged to the `WorkBudget` beyond 128 units per pixel (`ChargeIgnoredChannels`: nothing unless a chunk
+  is narrower than a sixteenth of the number of ignored channels). The header charges 64 bytes per attribute and channel
+  and 512 per part to `MaxMetadataBytes` on top of the values, since empty ones cost memory too. The limits only apply to
+  the selected level, so `ExrHeader.SelectLevel` checks first that the full-resolution window fits in integers.
   The options live on `ImageConfiguration` so that `Identify`, loads, readers and collections report the same image; a
   layer never falls back to another one. When the frame is not in the source layout, it decodes
   into a staging image and converts it at the end (`Image.PrepareConversion`: a tone mapping needs the peak of the whole

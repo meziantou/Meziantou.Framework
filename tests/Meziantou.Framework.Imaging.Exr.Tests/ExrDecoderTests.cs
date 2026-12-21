@@ -954,6 +954,28 @@ public sealed class ExrDecoderTests
     }
 
     [Fact]
+    public void TheIgnoredChannelsOfNarrowChunksAreBounded()
+    {
+        // 5,000 channels of another layer, which only have a sample in the first of 8,000 lines of one pixel: every line
+        // walks all the channels
+        Assert.Throws<ImageResourceLimitException>(() => Load(channelCount: 5000, height: 8000));
+        using var image = Load(channelCount: 500, height: 800);
+        Assert.Equal(new Size(1, 800), image.Size);
+
+        static Image Load(int channelCount, int height)
+        {
+            ExrChannelDescription[] channels = [.. Enumerable.Range(0, channelCount).Select(i => new ExrChannelDescription(string.Create(CultureInfo.InvariantCulture, $"a{i:D4}"), 1, YSampling: height)), HalfChannel("l.Y")];
+            var builder = ExrFileBuilder.ScanLines(1, height, None, channels);
+            for (var y = 0; y < height; y++)
+            {
+                builder.AddScanLineChunk(y, new byte[2 * (y == 0 ? channelCount + 1 : 1)]);
+            }
+
+            return Image.Load(builder.Build(), LayerOptions("l"));
+        }
+    }
+
+    [Fact]
     public void TheHeadersOfPartsAreMetadata()
     {
         // Headers of one empty attribute: they have nine bytes each

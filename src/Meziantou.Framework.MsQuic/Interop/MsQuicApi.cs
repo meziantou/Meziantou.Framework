@@ -12,7 +12,7 @@ internal sealed class MsQuicApi
     private static readonly Lazy<MsQuicApi?> LazyInstance = new(Create);
     private static string? s_notSupportedReason;
 
-    private MsQuicApi(QuicApiTable* table, nint registration, Version version, bool usesSchannel)
+    internal MsQuicApi(QuicApiTable* table, nint registration, Version version, bool usesSchannel)
     {
         Table = table;
         Registration = registration;

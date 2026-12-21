@@ -481,6 +481,141 @@ public sealed class MsQuicConnectionTests
         await callbackCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listener_TheOptionsCallbackHasATimeLimit(bool observeToken)
+    {
+        var callbackToken = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+        {
+            Assert.Equal(TimeSpan.FromSeconds(10), listenerOptions.ConnectionOptionsCallbackTimeout);
+            listenerOptions.ConnectionOptionsCallbackTimeout = TimeSpan.FromMilliseconds(500);
+            listenerOptions.ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                callbackToken.TrySetResult(cancellationToken);
+                await Task.Delay(Timeout.Infinite, observeToken ? cancellationToken : CancellationToken.None);
+                return serverOptions;
+            };
+        });
+
+        // The client stays connected until the listener closes the connection
+        await Assert.ThrowsAsync<MsQuicException>(() => MsQuicConnection.ConnectAsync(quic.CreateClientOptions()).AsTask().WaitAsync(TimeSpan.FromSeconds(8)));
+        Assert.True((await callbackToken.Task).IsCancellationRequested);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Listener_TheConnectionIsClosedWhenTheOptionsCallbackDoesNotComplete(bool observeToken)
+    {
+        using var quic = new FakeMsQuic();
+        var options = new MsQuicListenerOptions
+        {
+            ConnectionOptionsCallbackTimeout = TimeSpan.FromMilliseconds(100),
+            ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.Infinite, observeToken ? cancellationToken : CancellationToken.None);
+                throw new InvalidOperationException();
+            },
+        };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+
+        // The client does not close the connection
+        var connection = quic.IndicateNewConnection();
+        await WaitUntilAsync(() => connection.IsClosed);
+        Assert.Empty(quic.Errors);
+    }
+
+    [Fact]
+    public async Task Listener_TheConnectionIsClosedWhenTheOptionsCallbackBlocks()
+    {
+        using var quic = new FakeMsQuic();
+        using var release = new ManualResetEventSlim();
+        var callbackCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new MsQuicListenerOptions
+        {
+            ConnectionOptionsCallbackTimeout = TimeSpan.FromMilliseconds(100),
+            ConnectionOptionsCallback = (_, _) =>
+            {
+                // The time limit makes the test fail instead of hanging when the callback runs on the thread of MsQuic
+                release.Wait(TimeSpan.FromSeconds(20));
+                callbackCompleted.SetResult();
+                throw new InvalidOperationException();
+            },
+        };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+
+        // Returns while the callback blocks
+        var connection = quic.IndicateNewConnection();
+        Assert.False(callbackCompleted.Task.IsCompleted);
+        await WaitUntilAsync(() => connection.IsClosed);
+        Assert.False(callbackCompleted.Task.IsCompleted);
+
+        release.Set();
+        await callbackCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(quic.Errors);
+    }
+
+    [Fact]
+    public async Task Listener_TheConnectionIsClosedWhenTheHandshakeDoesNotComplete()
+    {
+        using var certificate = LoopbackQuic.CreateCertificate();
+        using var quic = new FakeMsQuic { CompleteHandshakes = false };
+        var serverOptions = new MsQuicServerConnectionOptions
+        {
+            HandshakeTimeout = TimeSpan.FromMilliseconds(100),
+            ServerAuthenticationOptions = new SslServerAuthenticationOptions { ServerCertificate = certificate },
+        };
+        var options = new MsQuicListenerOptions { ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(serverOptions) };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+
+        // Neither the client nor MsQuic closes the connection
+        var connection = quic.IndicateNewConnection();
+        await WaitUntilAsync(() => connection.IsClosed);
+        Assert.Contains("ConnectionSetConfiguration", quic.Calls);
+        Assert.Empty(quic.Errors);
+    }
+
+    // The time the callback takes does not count in the handshake timeout, and the timeout can be larger than the maximum
+    // of the timers
+    [Fact]
+    public async Task Listener_TheHandshakeTimeoutStartsWhenTheOptionsAreKnown()
+    {
+        using var certificate = LoopbackQuic.CreateCertificate();
+        using var quic = new FakeMsQuic();
+        var serverOptions = new MsQuicServerConnectionOptions
+        {
+            HandshakeTimeout = TimeSpan.MaxValue,
+            ServerAuthenticationOptions = new SslServerAuthenticationOptions { ServerCertificate = certificate },
+        };
+        CancellationToken callbackToken = default;
+        var options = new MsQuicListenerOptions
+        {
+            ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                callbackToken = cancellationToken;
+                await Task.Yield();
+                return serverOptions;
+            },
+        };
+        options.ApplicationProtocols.Add(LoopbackQuic.Protocol);
+        await using var listener = new MsQuicListener(quic.Api, options);
+
+        var handle = quic.IndicateNewConnection();
+        await using (await listener.AcceptConnectionAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)))
+        {
+            Assert.False(callbackToken.IsCancellationRequested);
+            Assert.False(handle.IsClosed);
+        }
+
+        Assert.True(handle.IsClosed);
+        Assert.Empty(quic.Errors);
+    }
+
     [Fact]
     public async Task Listener_FullBacklogRefusesTheConnections()
     {

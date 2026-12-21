@@ -16,7 +16,11 @@ public abstract class MsQuicConnectionOptions
     /// <summary>Gets or sets the time without activity after which the connection is closed. <see cref="TimeSpan.Zero"/> keeps the default of MsQuic (30 seconds).</summary>
     public TimeSpan IdleTimeout { get; set; }
 
-    /// <summary>Gets or sets the time the handshake can take. <see cref="TimeSpan.Zero"/> keeps the default of MsQuic (10 seconds).</summary>
+    /// <summary>
+    /// Gets or sets the time the handshake can take. <see cref="TimeSpan.Zero"/> keeps the default (10 seconds). For a
+    /// connection of a <see cref="MsQuicListener"/>, it starts when <see cref="MsQuicListenerOptions.ConnectionOptionsCallback"/>
+    /// returns the options. MsQuic also closes a connection that receives nothing for this time during the handshake.
+    /// </summary>
     public TimeSpan HandshakeTimeout { get; set; }
 
     /// <summary>Gets or sets the interval of the keep-alive packets. <see cref="TimeSpan.Zero"/> disables them.</summary>
@@ -52,6 +56,9 @@ public abstract class MsQuicConnectionOptions
     public TimeSpan StreamDisposeTimeout { get; set; } = DefaultStreamDisposeTimeout;
 
     internal static TimeSpan DefaultStreamDisposeTimeout => TimeSpan.FromSeconds(10);
+
+    // The default of MsQuic
+    internal static TimeSpan DefaultHandshakeTimeout => TimeSpan.FromSeconds(10);
 
     internal static void Validate(MsQuicConnectionOptions options)
     {

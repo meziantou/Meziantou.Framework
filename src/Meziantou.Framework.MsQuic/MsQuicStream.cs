@@ -21,8 +21,6 @@ public sealed class MsQuicStream : Stream
     private const int MaxBufferedBytes = 256 * 1024;
 
     private readonly MsQuicApi _api;
-    private GCHandle _context;
-    private int _contextFreed;
     private readonly MsQuicConnection _connection;
     private readonly MsQuicSafeHandle _handle;
     private readonly bool _canRead;
@@ -69,18 +67,25 @@ public sealed class MsQuicStream : Stream
         }
 
         var context = GCHandle.Alloc(this);
-        _context = context;
         unsafe
         {
+            // Until the handle of the stream takes its own reference on the connection
+            using var connectionReference = connectionHandle.Acquire();
+            if (!connectionReference.IsOpen)
+            {
+                context.Free();
+                throw new ObjectDisposedException(connection.GetType().FullName);
+            }
+
             nint handle;
-            var status = api.Table->StreamOpen(connectionHandle.DangerousGetHandle(), type is MsQuicStreamType.Unidirectional ? QuicFlags.StreamOpenUnidirectional : 0, &NativeCallback, (void*)GCHandle.ToIntPtr(context), &handle);
+            var status = api.Table->StreamOpen(connectionReference.Value, type is MsQuicStreamType.Unidirectional ? QuicFlags.StreamOpenUnidirectional : 0, &NativeCallback, (void*)GCHandle.ToIntPtr(context), &handle);
             if (MsQuicStatus.IsFailure(status))
             {
                 context.Free();
                 MsQuicApi.ThrowIfFailure(status, "StreamOpen");
             }
 
-            _handle = new MsQuicSafeHandle(handle, api.Table->StreamClose, connectionHandle);
+            _handle = new MsQuicSafeHandle(handle, api.Table->StreamClose, context, connectionHandle);
         }
     }
 
@@ -102,10 +107,9 @@ public sealed class MsQuicStream : Stream
         }
 
         var context = GCHandle.Alloc(this);
-        _context = context;
         unsafe
         {
-            _handle = new MsQuicSafeHandle(handle, api.Table->StreamClose, connectionHandle);
+            _handle = new MsQuicSafeHandle(handle, api.Table->StreamClose, context, connectionHandle);
             api.Table->SetCallbackHandler(handle, (delegate* unmanaged[Cdecl]<nint, void*, QuicStreamEvent*, int>)&NativeCallback, (void*)GCHandle.ToIntPtr(context));
 
             ulong id;
@@ -147,11 +151,13 @@ public sealed class MsQuicStream : Stream
         get
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            using var handle = _handle.Acquire();
+            ObjectDisposedException.ThrowIf(!handle.IsOpen, this);
             unsafe
             {
                 ushort priority;
                 var length = (uint)sizeof(ushort);
-                MsQuicApi.ThrowIfFailure(_api.Table->GetParam(_handle.DangerousGetHandle(), QuicParameters.StreamPriority, &length, &priority), "GetParam(STREAM_PRIORITY)");
+                MsQuicApi.ThrowIfFailure(_api.Table->GetParam(handle.Value, QuicParameters.StreamPriority, &length, &priority), "GetParam(STREAM_PRIORITY)");
                 return priority;
             }
         }
@@ -160,10 +166,12 @@ public sealed class MsQuicStream : Stream
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, ushort.MaxValue);
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            using var handle = _handle.Acquire();
+            ObjectDisposedException.ThrowIf(!handle.IsOpen, this);
             var priority = (ushort)value;
             unsafe
             {
-                MsQuicApi.ThrowIfFailure(_api.Table->SetParam(_handle.DangerousGetHandle(), QuicParameters.StreamPriority, sizeof(ushort), &priority), "SetParam(STREAM_PRIORITY)");
+                MsQuicApi.ThrowIfFailure(_api.Table->SetParam(handle.Value, QuicParameters.StreamPriority, sizeof(ushort), &priority), "SetParam(STREAM_PRIORITY)");
             }
         }
     }
@@ -384,29 +392,41 @@ public sealed class MsQuicStream : Stream
     // MsQuic reads the QUIC_BUFFER array and the data it points to until SEND_COMPLETE
     private int Send(MemoryHandle pin, int length, bool fin, out nint quicBufferPointer)
     {
+        quicBufferPointer = 0;
+        using var handle = _handle.Acquire();
+        ObjectDisposedException.ThrowIf(!handle.IsOpen, this);
         unsafe
         {
             var quicBuffer = (QuicBuffer*)NativeMemory.Alloc((nuint)sizeof(QuicBuffer));
             quicBuffer->Length = (uint)length;
             quicBuffer->Buffer = (byte*)pin.Pointer;
             quicBufferPointer = (nint)quicBuffer;
-            return _api.Table->StreamSend(_handle.DangerousGetHandle(), length == 0 ? null : quicBuffer, length == 0 ? 0u : 1u, fin ? QuicFlags.SendFin : 0, null);
+            return _api.Table->StreamSend(handle.Value, length == 0 ? null : quicBuffer, length == 0 ? 0u : 1u, fin ? QuicFlags.SendFin : 0, null);
         }
     }
 
     private void EnableReceive()
     {
+        using var handle = _handle.Acquire();
+        if (!handle.IsOpen)
+            return;
+
         unsafe
         {
-            _ = _api.Table->StreamReceiveSetEnabled(_handle.DangerousGetHandle(), 1);
+            _ = _api.Table->StreamReceiveSetEnabled(handle.Value, 1);
         }
     }
 
+    // Fails when the handle is closed: MsQuic then reports no event for the shutdown
     private int Shutdown(int flags, long errorCode)
     {
+        using var handle = _handle.Acquire();
+        if (!handle.IsOpen)
+            return MsQuicStatus.InvalidState;
+
         unsafe
         {
-            return _api.Table->StreamShutdown(_handle.DangerousGetHandle(), flags, (ulong)errorCode);
+            return _api.Table->StreamShutdown(handle.Value, flags, (ulong)errorCode);
         }
     }
 
@@ -587,7 +607,6 @@ public sealed class MsQuicStream : Stream
         }
 
         _handle.Dispose();
-        FreeContext();
         _readsClosed.TrySetException(new ObjectDisposedException(GetType().FullName));
         _writesClosed.TrySetException(new ObjectDisposedException(GetType().FullName));
         _ = _readsClosed.Task.Exception;
@@ -620,18 +639,6 @@ public sealed class MsQuicStream : Stream
             if (!MsQuicStatus.IsFailure(status))
             {
                 await _shutdownComplete.Task.ConfigureAwait(false);
-            }
-        }
-    }
-
-    // MsQuic calls no callback after the last event of the handle, nor after its close function returns
-    private void FreeContext()
-    {
-        if (Interlocked.Exchange(ref _contextFreed, 1) == 0)
-        {
-            unsafe
-            {
-                _context.Free();
             }
         }
     }
@@ -796,7 +803,7 @@ public sealed class MsQuicStream : Stream
                         _ = _writesClosed.Task.Exception;
                         _ = _startCompletion.Task.Exception;
                         _shutdownComplete.TrySetResult();
-                    FreeContext();
+                        _handle.FreeContext();
                         break;
                     }
             }

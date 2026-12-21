@@ -528,6 +528,7 @@ internal sealed partial class IlCompiler
                     else if (Op.IsSimd(ins.Op))
                     {
                         _hasV128 = true;
+                        _hasVectorArithmetic |= IsVectorArithmetic(ins.Op);
                     }
 
                     break;
@@ -738,8 +739,8 @@ internal sealed partial class IlCompiler
     /// <summary>Checks the depth of the frame, the stack of .NET and the interruption (a leaf function does not, see <see cref="AnalyzeControl"/>).</summary>
     private void EmitEntryChecks()
     {
-        // A leaf function (see AnalyzeControl)
-        var small = _methodLocals <= MaxSmallFrameLocals;
+        // A leaf function (see AnalyzeControl). The vectors are in two 64-bit locals, or in a 128-bit one
+        var small = (_hasV128 ? 2 : 1) * _methodLocals <= MaxSmallFrameLocals;
         if (small && !_makesCalls && !_hasLoops && _code.Handlers.Length == 0)
             return;
 
@@ -781,7 +782,7 @@ internal sealed partial class IlCompiler
                 continue;
 
             ref readonly var ins = ref _instrs[pc];
-            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow or Op.MemoryCopy or Op.MemoryFill)
+            if (Loads.ContainsKey(ins.Op) || Stores.ContainsKey(ins.Op) || ins.Op is Op.MemorySize or Op.MemoryGrow or Op.MemoryCopy or Op.MemoryFill || IsVectorAccess(ins.Op))
             {
                 GetMemory(ins.I0);
                 if (ins.Op is Op.MemoryCopy)
@@ -789,7 +790,7 @@ internal sealed partial class IlCompiler
                     GetMemory(ins.I1);
                 }
 
-                if (InlineAccesses.ContainsKey(ins.Op) && _module.Memories[ins.I0] is { Is64: false, Shared: false } && !_inlineMemories.ContainsKey(ins.I0))
+                if ((InlineAccesses.ContainsKey(ins.Op) || IsVectorAccess(ins.Op)) && _module.Memories[ins.I0] is { Is64: false, Shared: false } && !_inlineMemories.ContainsKey(ins.I0))
                 {
                     _inlineMemories.Add(ins.I0, (_il.DeclareLocal(typeof(nint)), _il.DeclareLocal(typeof(ulong))));
                 }
@@ -1136,7 +1137,7 @@ internal sealed partial class IlCompiler
         ref readonly var ins = ref _instrs[pc];
         var h = _heights[pc];
         var op = ins.Op;
-        if (TryEmitFloat(in ins, h))
+        if (TryEmitFloat(in ins, h) || TryEmitVector(pc, h))
             return true;
 
         // The other instructions read and write the bits of their operands

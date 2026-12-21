@@ -90,6 +90,9 @@ internal static unsafe class JitOps
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte* Address(ManagedMemory memory, long address, long offset, int size) => memory.GetAddress(memory.Is64 ? (ulong)address : (uint)address, (ulong)offset, size);
 
+    /// <summary>The address of the first byte of an access of <paramref name="size"/> bytes, when the compiled code does not check it inline.</summary>
+    public static nint GetMemoryAddress(ManagedMemory memory, long address, long offset, int size) => (nint)Address(memory, address, offset, size);
+
     /// <summary>The trap of an access out of a memory (the inline accesses of the compiled code throw it).</summary>
     public static Exception OutOfBoundsMemoryTrap() => Traps.OutOfBoundsMemory();
 

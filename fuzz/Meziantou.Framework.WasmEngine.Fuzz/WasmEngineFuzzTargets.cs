@@ -15,6 +15,7 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// cache only throws a <see cref="CodeCacheFormatException"/>. The operands of the instructions, computed again from the
 /// binary, match the code.</item>
 /// <item>The readers of the source generator agree with the engine (<see cref="WasmSourceGeneratorFuzzTargets"/>).</item>
+/// <item>The vector instructions: the functions of a generated module (<see cref="WasmVectorFuzzTargets"/>).</item>
 /// <item>The components: their decoding, instantiation and canonical ABI (<see cref="WasmComponentFuzzTargets"/>).</item>
 /// </list>
 /// </summary>
@@ -285,7 +286,12 @@ public static class WasmEngineFuzzTargets
     {
         // A failure of the compiler to .NET code is a failure of the target, instead of interpreting the function
         JitOps.ThrowOnInvalidProgram = true;
-        var bytes = data.ToArray();
+        CompareWithInterpreter(data.ToArray());
+    }
+
+    /// <summary>Runs a module with the interpreter, with the compiled code, and with the calls that continue in compiled code (OSR), and checks that the outcomes agree.</summary>
+    internal static void CompareWithInterpreter(byte[] bytes)
+    {
         CompareWithInterpreter(bytes, CompiledRuntime);
         CompareWithInterpreter(bytes, OsrRuntime);
     }

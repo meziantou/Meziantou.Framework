@@ -748,53 +748,8 @@ internal sealed unsafe partial class Machine
             {
                 var memory = instance.Memories[ins.I0];
                 ref var slot = ref stack[sp - 1];
-                var size = opcode switch { 0x00 => 16, <= 0x06 => 8, 0x07 => 1, 0x08 => 2, 0x09 or 0x5C => 4, _ => 8 };
-                var pointer = memory.GetAddress(Address(memory, slot.A), (ulong)ins.L0, size);
-                Vector128<byte> value;
-                switch (opcode)
-                {
-                    case 0x00:
-                        value = Unsafe.ReadUnaligned<Vector128<byte>>(pointer);
-                        break;
-                    case 0x01:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsSByte()).AsByte();
-                        break;
-                    case 0x02:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsByte()).AsByte();
-                        break;
-                    case 0x03:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsInt16()).AsByte();
-                        break;
-                    case 0x04:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsUInt16()).AsByte();
-                        break;
-                    case 0x05:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsInt32()).AsByte();
-                        break;
-                    case 0x06:
-                        value = Vector128.WidenLower(Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsUInt32()).AsByte();
-                        break;
-                    case 0x07:
-                        value = Vector128.Create(*pointer);
-                        break;
-                    case 0x08:
-                        value = Vector128.Create(Unsafe.ReadUnaligned<short>(pointer)).AsByte();
-                        break;
-                    case 0x09:
-                        value = Vector128.Create(Unsafe.ReadUnaligned<int>(pointer)).AsByte();
-                        break;
-                    case 0x0A:
-                        value = Vector128.Create(Unsafe.ReadUnaligned<long>(pointer)).AsByte();
-                        break;
-                    case 0x5C:
-                        value = Vector128.CreateScalar(Unsafe.ReadUnaligned<int>(pointer)).AsByte();
-                        break;
-                    default:
-                        value = Vector128.CreateScalar(Unsafe.ReadUnaligned<long>(pointer)).AsByte();
-                        break;
-                }
-
-                Simd.Store(value, ref slot);
+                var pointer = memory.GetAddress(Address(memory, slot.A), (ulong)ins.L0, SimdMemory.GetAccessSize(opcode));
+                Simd.Store(SimdMemory.Load(opcode, pointer), ref slot);
                 return;
             }
 
@@ -803,7 +758,7 @@ internal sealed unsafe partial class Machine
                 sp -= 2;
                 var memory = instance.Memories[ins.I0];
                 var pointer = memory.GetAddress(Address(memory, stack[sp].A), (ulong)ins.L0, 16);
-                Unsafe.WriteUnaligned(pointer, Simd.ToVector(stack[sp + 1].A, stack[sp + 1].B));
+                SimdMemory.V128Store(pointer, Simd.ToVector(stack[sp + 1].A, stack[sp + 1].B));
                 return;
             }
 
@@ -846,17 +801,8 @@ internal sealed unsafe partial class Machine
             {
                 sp--;
                 var memory = instance.Memories[ins.I0];
-                var size = 1 << (opcode - 0x54);
-                var pointer = memory.GetAddress(Address(memory, stack[sp - 1].A), (ulong)ins.L0, size);
-                var vector = Simd.ToVector(stack[sp].A, stack[sp].B);
-                vector = size switch
-                {
-                    1 => vector.WithElement(ins.Flags, *pointer),
-                    2 => vector.AsInt16().WithElement(ins.Flags, Unsafe.ReadUnaligned<short>(pointer)).AsByte(),
-                    4 => vector.AsInt32().WithElement(ins.Flags, Unsafe.ReadUnaligned<int>(pointer)).AsByte(),
-                    _ => vector.AsInt64().WithElement(ins.Flags, Unsafe.ReadUnaligned<long>(pointer)).AsByte(),
-                };
-                Simd.Store(vector, ref stack[sp - 1]);
+                var pointer = memory.GetAddress(Address(memory, stack[sp - 1].A), (ulong)ins.L0, SimdMemory.GetAccessSize(opcode));
+                Simd.Store(SimdMemory.LoadLane(opcode, pointer, Simd.ToVector(stack[sp].A, stack[sp].B), ins.Flags), ref stack[sp - 1]);
                 return;
             }
 
@@ -864,25 +810,8 @@ internal sealed unsafe partial class Machine
             {
                 sp -= 2;
                 var memory = instance.Memories[ins.I0];
-                var size = 1 << (opcode - 0x58);
-                var pointer = memory.GetAddress(Address(memory, stack[sp].A), (ulong)ins.L0, size);
-                var vector = Simd.ToVector(stack[sp + 1].A, stack[sp + 1].B);
-                switch (size)
-                {
-                    case 1:
-                        *pointer = vector.GetElement(ins.Flags);
-                        break;
-                    case 2:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt16().GetElement(ins.Flags));
-                        break;
-                    case 4:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt32().GetElement(ins.Flags));
-                        break;
-                    default:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt64().GetElement(ins.Flags));
-                        break;
-                }
-
+                var pointer = memory.GetAddress(Address(memory, stack[sp].A), (ulong)ins.L0, SimdMemory.GetAccessSize(opcode));
+                SimdMemory.StoreLane(opcode, pointer, Simd.ToVector(stack[sp + 1].A, stack[sp + 1].B), ins.Flags);
                 return;
             }
         }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.WasmEngine;
 
@@ -31,12 +32,13 @@ internal sealed partial class IlCompiler
     private static readonly FieldInfo SingleOneField = GetConstantField(nameof(JitConstants.SingleOne));
     private static readonly FieldInfo SingleNegativeOneField = GetConstantField(nameof(JitConstants.SingleNegativeOne));
 
-    /// <summary>Where the value of an operand is: its bits (<see cref="_stackA"/>), or a floating-point local.</summary>
+    /// <summary>Where the value of an operand is: its bits (<see cref="_stackA"/> and <see cref="_stackB"/>), or a floating-point or vector local.</summary>
     private enum ValueKind : byte
     {
         Bits,
         F64,
         F32,
+        V128,
     }
 
     private ValueKind[] _kinds = [];
@@ -50,6 +52,7 @@ internal sealed partial class IlCompiler
         var locals = _code.Locals;
         _localD = new LocalBuilder?[locals.Length];
         _localF = new LocalBuilder?[locals.Length];
+        _localV = new LocalBuilder?[locals.Length];
         for (var i = 0; i < locals.Length; i++)
         {
             if (locals[i].Code == ValueCode.F64)
@@ -60,14 +63,19 @@ internal sealed partial class IlCompiler
             {
                 _localF[i] = _il.DeclareLocal(typeof(float));
             }
+            else if (locals[i].Code == ValueCode.V128)
+            {
+                _localV[i] = _il.DeclareLocal(typeof(Vector128<byte>));
+            }
         }
 
         _kinds = new ValueKind[_code.MaxStackHeight];
         _stackD = new LocalBuilder?[_code.MaxStackHeight];
         _stackF = new LocalBuilder?[_code.MaxStackHeight];
+        _stackV = new LocalBuilder?[_code.MaxStackHeight];
     }
 
-    /// <summary>Converts the first <paramref name="count"/> floating-point locals, read as bits (<see cref="_localA"/>), to their locals.</summary>
+    /// <summary>Converts the first <paramref name="count"/> floating-point and vector locals, read as bits (<see cref="_localA"/> and <see cref="_localB"/>), to their locals.</summary>
     private void EmitFloatParameters(int count)
     {
         for (var i = 0; i < count; i++)
@@ -85,6 +93,11 @@ internal sealed partial class IlCompiler
                 _il.Emit(OpCodes.Call, BitsToSingle);
                 _il.Emit(OpCodes.Stloc, f);
             }
+            else if (_localV[i] is { } v)
+            {
+                EmitBitsToVector(_localA[i], _localB[i]!);
+                _il.Emit(OpCodes.Stloc, v);
+            }
         }
     }
 
@@ -92,7 +105,7 @@ internal sealed partial class IlCompiler
 
     private LocalBuilder StackF(int h) => _stackF[h] ??= _il.DeclareLocal(typeof(float));
 
-    /// <summary>Writes the bits of the floating-point operands of the slots [<paramref name="from"/>, <paramref name="to"/>).</summary>
+    /// <summary>Writes the bits of the floating-point and vector operands of the slots [<paramref name="from"/>, <paramref name="to"/>).</summary>
     private void MaterializeRange(int from, int to)
     {
         for (var h = Math.Max(from, 0); h < to && h < _kinds.Length; h++)
@@ -111,6 +124,15 @@ internal sealed partial class IlCompiler
                     _il.Emit(OpCodes.Call, SingleToBits);
                     _il.Emit(OpCodes.Conv_U8);
                     _il.Emit(OpCodes.Stloc, _stackA[h]);
+                    break;
+
+                case ValueKind.V128:
+                    _il.Emit(OpCodes.Ldloc, _stackV[h]!);
+                    _il.Emit(OpCodes.Call, VectorLowBits);
+                    _il.Emit(OpCodes.Stloc, _stackA[h]);
+                    _il.Emit(OpCodes.Ldloc, _stackV[h]!);
+                    _il.Emit(OpCodes.Call, VectorHighBits);
+                    _il.Emit(OpCodes.Stloc, _stackB![h]);
                     break;
             }
 

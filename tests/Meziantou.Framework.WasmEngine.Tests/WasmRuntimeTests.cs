@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Runtime.Intrinsics;
 using System.Text;
 using Meziantou.Framework.Diagnostics;
 
@@ -1959,6 +1961,247 @@ public sealed class WasmRuntimeTests
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryCopy)));
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryFill)));
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryInit)));
+    }
+
+    /// <summary>The vector instructions without immediates: the compiled code gives the same lanes as the interpreter.</summary>
+    [Fact]
+    public void Vectors_CompiledCode_RunsAsTheInterpreter()
+    {
+        // One function per instruction, with the operands of its shape
+        var opcodes = new List<(int Opcode, int Shape)>();
+        for (var opcode = 0; opcode <= 0x113; opcode++)
+        {
+            if (FunctionCompiler.GetSimdShapeCode((uint)opcode) is not 0 and var shape)
+            {
+                opcodes.Add((opcode, shape));
+            }
+        }
+
+        Assert.HasCountGreaterThan(200, opcodes);
+        var functions = opcodes.Select((item, index) => (item.Shape, Code: EncodeVectorFunction(item.Opcode, item.Shape), Name: "f" + index.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var binary = EncodeVectorModule(functions);
+        using var interpreter = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = -1 });
+        using var compiler = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        using var interpreterStore = interpreter.CreateStore();
+        using var compilerStore = compiler.CreateStore();
+        var interpreted = interpreterStore.Instantiate(interpreter.Compile(binary));
+        var compiled = compilerStore.Instantiate(compiler.Compile(binary));
+        var values = GetVectorValues();
+        for (var index = 0; index < opcodes.Count; index++)
+        {
+            var name = functions[index].Name;
+            for (var i = 0; i < values.Length; i++)
+            {
+                WasmValue[] arguments = [values[i], values[(i * 7 + 3) % values.Length], values[(i * 5 + 1) % values.Length], WasmValue.FromI32(i * 3)];
+                var expected = interpreted.GetFunction(name)!.Call(arguments)[0];
+                var actual = compiled.GetFunction(name)!.Call(arguments)[0];
+                Assert.True(AreSameLanes(opcodes[index].Opcode, expected, actual), $"0xFD 0x{opcodes[index].Opcode:X} with the values {i}: {expected} is interpreted, {actual} is compiled");
+            }
+        }
+
+        static byte[] EncodeVectorFunction(int opcode, int shape)
+        {
+            // The operands: local.get 0, 1 and 2 (the vectors), or local.get 0 and 3 (the count of a shift)
+            byte[] operands = shape switch
+            {
+                1 or 4 => [0x20, 0],
+                2 => [0x20, 0, 0x20, 1],
+                3 => [0x20, 0, 0x20, 1, 0x20, 2],
+                _ => [0x20, 0, 0x20, 3],
+            };
+            byte[] instruction = opcode < 0x80 ? [0xFD, (byte)opcode] : [0xFD, (byte)(opcode | 0x80), (byte)(opcode >> 7)];
+            byte[] body = [0, .. operands, .. instruction, 0x0B];
+            return [(byte)body.Length, .. body];
+        }
+
+        static byte[] EncodeVectorModule((int Shape, byte[] Code, string Name)[] functions)
+        {
+            static byte[] Number(int value) => value < 0x80 ? [(byte)value] : value < 0x4000 ? [(byte)(value | 0x80), (byte)(value >> 7)] : [(byte)(value | 0x80), (byte)((value >> 7) | 0x80), (byte)(value >> 14)];
+            static byte[] Section(int id, byte[] content) => [(byte)id, .. Number(content.Length), .. content];
+            byte[] parameters = [0x60, 4, 0x7B, 0x7B, 0x7B, 0x7F, 1];
+            return
+            [
+                0, (byte)'a', (byte)'s', (byte)'m', 1, 0, 0, 0,
+                .. Section(1, [2, .. parameters, 0x7B, .. parameters, 0x7F]),
+                .. Section(3, [.. Number(functions.Length), .. functions.Select(function => (byte)(function.Shape == 4 ? 1 : 0))]),
+                .. Section(7, [.. Number(functions.Length), .. functions.SelectMany((function, index) => (byte[])[(byte)function.Name.Length, .. Encoding.UTF8.GetBytes(function.Name), 0, .. Number(index)])]),
+                .. Section(10, [.. Number(functions.Length), .. functions.SelectMany(function => function.Code)]),
+            ];
+        }
+
+        static WasmValue[] GetVectorValues()
+        {
+            uint[] singles = [0, 0x8000_0000, 0x3F80_0000, 0xBF00_0000, 0x7F80_0000, 0xFF80_0000, 0x7FC0_0000, 0x7FA0_0001, 0xFFC1_2345, 1, 0x4F00_0000, 0xCF00_0001, 0x4F80_0000, 0x4020_0000, 0xBFC0_0000, 0x3EFF_FFFF];
+            double[] doubles = [0, -0d, 1.5, -2.5, double.PositiveInfinity, double.NegativeInfinity, double.NaN, BitConverter.UInt64BitsToDouble(0x7FF4_0000_0000_0001), int.MaxValue + 0.5, int.MinValue - 1d, uint.MaxValue + 1d, double.Epsilon, 1e300];
+            byte[] bytes = [0, 1, 127, 128, 255, 129, 2, 15, 16, 31, 64, 200];
+            short[] shorts = [0, 1, short.MaxValue, short.MinValue, -1, 255, 256, 127, 128, -128, -129];
+            var result = new List<WasmValue>();
+            for (var i = 0; i < 16; i++)
+            {
+                var step = i;
+                Add(Vector128.Create(singles[i], singles[(i + 1) % 16], singles[(i + 5) % 16], singles[(i * 3) % 16]).AsInt64());
+                Add(Vector128.Create(doubles[i % 13], doubles[(i + 1) % 13]).AsInt64());
+                Add(Vector128.Create([.. Enumerable.Range(0, 16).Select(lane => bytes[((lane * (step + 1)) + step) % 12])]).AsInt64());
+                Add(Vector128.Create([.. Enumerable.Range(0, 8).Select(lane => shorts[((lane * (step + 1)) + step) % 11])]).AsInt64());
+            }
+
+            return [.. result];
+
+            void Add(Vector128<long> value) => result.Add(WasmValue.FromV128(value.GetElement(0), value.GetElement(1)));
+        }
+
+        static bool AreSameLanes(int opcode, WasmValue expected, WasmValue actual)
+        {
+            if (expected == actual)
+                return true;
+
+            // The payload of the NaN of an operation can depend on the order of its operands in the registers
+            var x = Vector128.Create(expected.V128Low, expected.V128High);
+            var y = Vector128.Create(actual.V128Low, actual.V128High);
+            return opcode switch
+            {
+                0x5E or 0x67 or 0x68 or 0x69 or 0x6A or (>= 0xE3 and <= 0xE9) or 0x105 or 0x106 or 0x10D or 0x10E => Vector128.EqualsAll(CanonicalSingle(x), CanonicalSingle(y)),
+                0x5F or 0x74 or 0x75 or 0x7A or 0x94 or (>= 0xEF and <= 0xF5) or 0x107 or 0x108 or 0x10F or 0x110 => Vector128.EqualsAll(CanonicalDouble(x), CanonicalDouble(y)),
+                _ => false,
+            };
+        }
+
+        static Vector128<int> CanonicalSingle(Vector128<long> value) => Vector128.ConditionalSelect(Vector128.Equals(value.AsSingle(), value.AsSingle()).AsInt32(), value.AsInt32(), Vector128.Create(0x7FC0_0000));
+
+        static Vector128<long> CanonicalDouble(Vector128<long> value) => Vector128.ConditionalSelect(Vector128.Equals(value.AsDouble(), value.AsDouble()).AsInt64(), value, Vector128.Create(0x7FF8_0000_0000_0000));
+    }
+
+    /// <summary>The compiled code keeps the vectors in locals: the other instructions read and write their bits.</summary>
+    [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, null)]
+    [InlineData(int.MaxValue, 1)]
+    public void Vectors_WithTheOtherInstructions(int threshold, int? osrThreshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold, OsrThreshold = osrThreshold });
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory $m 1 1)
+              (memory $m64 i64 1 1)
+              (global $g (mut v128) (v128.const i32x4 1 2 3 4))
+              (data (memory $m) (i32.const 0) "\00\01\02\03\04\05\06\07\08\09\0a\0b\0c\0d\0e\0f\f0\f1\f2\f3")
+              (func $swap (param v128 v128) (result v128 v128) (local.get 1) (local.get 0))
+              ;; The vectors of a loop, a block, a select, a global and a call
+              (func (export "sum") (param $n i32) (result i32)
+                (local $v v128) (local $w v128)
+                (local.set $w (i32x4.splat (i32.const 1)))
+                (loop $next
+                  (local.set $v (i32x4.add (local.get $v) (i32x4.replace_lane 2 (local.get $w) (local.get $n))))
+                  (br_if $next (local.tee $n (i32.sub (local.get $n) (i32.const 1)))))
+                (global.set $g (i32x4.add (global.get $g) (local.get $v)))
+                (local.set $v
+                  (block $b (result v128)
+                    (drop (br_if $b (global.get $g) (i32x4.extract_lane 0 (local.get $v))))
+                    (v128.const i64x2 0 0)))
+                (call $swap (local.get $v) (local.get $w))
+                (local.set $v) (local.set $w)
+                (local.set $v (select (local.get $v) (local.get $w) (i32.const 1)))
+                (i32.add
+                  (i32.add (i32x4.extract_lane 0 (local.get $v)) (i32x4.extract_lane 1 (local.get $v)))
+                  (i32.add (i32x4.extract_lane 2 (local.get $v)) (i32.mul (i32.const 1000000) (i32x4.extract_lane 3 (local.get $w))))))
+              (func (export "select") (param i32) (result v128)
+                (select (v128.const i32x4 1 2 3 4) (v128.not (v128.const i32x4 1 2 3 4)) (local.get 0)))
+              (func (export "select-f64") (param f64 f64 i32) (result f64)
+                (select (f64.add (local.get 0) (f64.const 1)) (local.get 1) (local.get 2)))
+              (func (export "floats") (param f32 f64) (result f64)
+                (f64.add
+                  (f64.promote_f32 (f32x4.extract_lane 3 (f32x4.mul (f32x4.splat (local.get 0)) (f32x4.replace_lane 3 (f32x4.splat (f32.const 2)) (local.get 0)))))
+                  (f64x2.extract_lane 1 (f64x2.add (f64x2.splat (local.get 1)) (f64x2.replace_lane 0 (f64x2.splat (f64.const 2)) (local.get 1))))))
+              (func (export "shuffle") (param v128 v128) (result v128)
+                (i8x16.shuffle 0 16 1 17 2 18 3 19 15 31 14 30 13 29 12 28 (local.get 0) (local.get 1)))
+              (func (export "shuffle-first") (param v128 v128) (result v128)
+                (i8x16.shuffle 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 (local.get 0) (local.get 1)))
+              (func (export "shuffle-second") (param v128 v128) (result v128)
+                (i8x16.shuffle 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 (local.get 0) (local.get 1)))
+              (func (export "load") (param i32) (result v128) (v128.load offset=1 (local.get 0)))
+              (func (export "load-lane") (param i32 v128) (result v128) (v128.load16_lane 7 (local.get 0) (local.get 1)))
+              (func (export "load-extend") (param i32) (result v128) (v128.load8x8_s (local.get 0)))
+              (func (export "store-lane") (param i32 v128) (result i32)
+                (v128.store32_lane 1 (local.get 0) (local.get 1))
+                (i32.load (local.get 0)))
+              (func (export "store") (param i32 v128) (v128.store (local.get 0) (local.get 1)))
+              (func (export "memory64") (param i64 v128) (result v128)
+                (v128.store $m64 (local.get 0) (local.get 1))
+                (v128.load32_splat $m64 offset=4 (local.get 0)))
+              (func (export "times-one") (param v128) (result v128)
+                (f32x4.mul (f32x4.div (local.get 0) (v128.const f32x4 1 1 1 1)) (v128.const i32x4 0x3f800000 0x3f800000 0x3f800000 0x3f800000)))
+              (func (export "times-one-f64") (param v128) (result v128)
+                (f64x2.mul (local.get 0) (f64x2.splat (f64.const 1))))
+              (func (export "minus-zero") (param v128) (result v128)
+                (f32x4.sub (local.get 0) (v128.const i64x2 0 0)))
+              (func (export "minus-zero-f64") (param v128) (result v128)
+                (f64x2.sub (local.get 0) (f64x2.splat (f64.const 0))))
+              (func (export "plus-zero") (param v128) (result v128)
+                (f32x4.add (local.get 0) (f32x4.splat (f32.const -0)))))
+            """));
+        using var store = runtime.CreateStore();
+        var instance = store.Instantiate(module);
+        WasmValue Call(string name, params WasmValue[] arguments) => instance.GetFunction(name)!.Call(arguments) is [var result] ? result : default;
+        static WasmValue I32(int value) => WasmValue.FromI32(value);
+        static WasmValue Vector(params int[] lanes)
+        {
+            var vector = Vector128.Create(lanes).AsInt64();
+            return WasmValue.FromV128(vector.GetElement(0), vector.GetElement(1));
+        }
+
+        static WasmValue Bytes(params byte[] lanes)
+        {
+            var vector = Vector128.Create(lanes).AsInt64();
+            return WasmValue.FromV128(vector.GetElement(0), vector.GetElement(1));
+        }
+
+        // v = (300, 300, 1 + ... + 300, 300), and g = (1, 2, 3, 4) + v; the call swaps v and w = (1, 1, 1, 1)
+        Assert.Equal(301 + 302 + 45153 + 1_000_000, Call("sum", I32(300)).I32);
+        Assert.Equal(Vector(1, 2, 3, 4), Call("select", I32(1)));
+        Assert.Equal(Vector(~1, ~2, ~3, ~4), Call("select", I32(0)));
+        Assert.Equal(3.5, Call("select-f64", WasmValue.FromF64(2.5), WasmValue.FromF64(7), I32(1)).F64);
+        Assert.Equal(7d, Call("select-f64", WasmValue.FromF64(2.5), WasmValue.FromF64(7), I32(0)).F64);
+        Assert.Equal((1.5 * 1.5) + 4.25 + 2, Call("floats", WasmValue.FromF32(1.5f), WasmValue.FromF64(4.25)).F64);
+
+        var first = Bytes(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+        var second = Bytes(100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115);
+        Assert.Equal(Bytes(0, 100, 1, 101, 2, 102, 3, 103, 15, 115, 14, 114, 13, 113, 12, 112), Call("shuffle", first, second));
+        Assert.Equal(Bytes(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0), Call("shuffle-first", first, second));
+        Assert.Equal(Bytes(115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 100), Call("shuffle-second", first, second));
+
+        // The accesses, the last valid addresses, and the first ones out of the memory
+        Assert.Equal(Bytes(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0xF0), Call("load", I32(0)));
+        Assert.Equal(Vector(0, 0, 0, 0), Call("load", I32(65519)));
+        Assert.Throws<WasmTrapException>(() => Call("load", I32(65520)));
+        Assert.Throws<WasmTrapException>(() => Call("load", I32(-1)));
+        Assert.Equal(Bytes(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0xF0, 0xF1), Call("load-lane", I32(16), first));
+        Assert.Throws<WasmTrapException>(() => Call("load-lane", I32(65535), first));
+        Assert.Equal(WasmValue.FromV128(0x000B_000A_0009_0008, unchecked((long)0x000F_000E_000D_000C)), Call("load-extend", I32(8)));
+        Assert.Throws<WasmTrapException>(() => Call("load-extend", I32(65529)));
+        Assert.Equal(0x0706_0504, Call("store-lane", I32(65532), first).I32);
+        Assert.Throws<WasmTrapException>(() => Call("store-lane", I32(65533), first));
+        Call("store", I32(1000), second);
+        Assert.Equal(second, Call("load", I32(999)));
+        Assert.Throws<WasmTrapException>(() => Call("store", I32(65521), second));
+        Assert.Equal(Bytes(4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7, 4, 5, 6, 7), Call("memory64", WasmValue.FromI64(65520), first));
+        Assert.Throws<WasmTrapException>(() => Call("memory64", WasmValue.FromI64(-8), first));
+        Assert.Throws<WasmTrapException>(() => Call("memory64", WasmValue.FromI64(1L << 32), first));
+
+        // The JIT of .NET must not remove an operation that makes a signaling NaN quiet
+        var signaling = Vector(0x7FA0_0001, unchecked((int)0xFFA0_0001), 0x7F80_0001, 0x7FBF_FFFF);
+        foreach (var name in (string[])["times-one", "minus-zero", "plus-zero"])
+        {
+            var result = Call(name, signaling);
+            var lanes = Vector128.Create(result.V128Low, result.V128High).AsInt32();
+            Assert.Equal(Vector128.Create(0x0040_0000), lanes & Vector128.Create(0x0040_0000));
+        }
+
+        foreach (var name in (string[])["times-one-f64", "minus-zero-f64"])
+        {
+            var result = Call(name, WasmValue.FromV128(0x7FF4_0000_0000_0001, unchecked((long)0xFFF0_0000_0000_0001)));
+            var lanes = Vector128.Create(result.V128Low, result.V128High);
+            Assert.Equal(Vector128.Create(0x0008_0000_0000_0000), lanes & Vector128.Create(0x0008_0000_0000_0000));
+        }
     }
 
     /// <summary>The bytes of a memory move to an array when the host asks for them, in the middle of the code that uses the memory.</summary>

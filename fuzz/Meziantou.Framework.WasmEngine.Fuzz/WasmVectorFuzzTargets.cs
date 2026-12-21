@@ -1,0 +1,370 @@
+using Meziantou.Framework.Fuzzing;
+
+namespace Meziantou.Framework.WasmEngine.Fuzz;
+
+/// <summary>
+/// The vector instructions: the input selects the instructions of a valid function, which the interpreter and the compiled
+/// code run with the same result, traps, memory and global. The mutations of a binary module rarely give a valid function
+/// with several vector instructions, so this target writes the module.
+/// </summary>
+public static class WasmVectorFuzzTargets
+{
+    private static readonly WasmRuntime Runtime = new();
+
+    private const byte I32 = 0x7F;
+    private const byte F32 = 0x7D;
+    private const byte F64 = 0x7C;
+    private const byte V128 = 0x7B;
+
+    // The locals of the function: two of each type, then the count of the loop and a vector for the NaNs
+    private static readonly byte[] LocalTypes = [I32, I32, F32, F32, F64, F64, V128, V128];
+    private const byte LoopLocal = 8;
+    private const byte VectorLocal = 9;
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
+    {
+        // The instruction, then its operands: see Append
+        for (var opcode = 0; opcode <= 0x113; opcode++)
+        {
+            yield return ("simd-" + opcode.ToString("x", System.Globalization.CultureInfo.InvariantCulture), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, (byte)opcode, (byte)(opcode >> 8), 0, 1, 2, 3, 0, (byte)opcode, (byte)(opcode >> 8), 2, 0, 1, 0]);
+        }
+
+        for (var kind = 1; kind < 10; kind++)
+        {
+            yield return ("mixed-" + kind.ToString(System.Globalization.CultureInfo.InvariantCulture), [0, 0, 0xC0, 0x7F, 1, 0, 0xA0, 0x7F, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x80, (byte)kind, 0, 1, 1, 0, 0xE4, 0, 1, 2, (byte)kind, 1, 0, 0]);
+        }
+    }
+
+    [FuzzTarget("wasm-vectors")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    internal static void VectorsTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.Length > 512)
+            return;
+
+        JitOps.ThrowOnInvalidProgram = true;
+        var module = CreateModule(data);
+        FuzzAssert.True(Runtime.Validate(module), "The generated module is not valid");
+        WasmEngineFuzzTargets.CompareWithInterpreter(module);
+    }
+
+    private static byte[] CreateModule(ReadOnlySpan<byte> data)
+    {
+        var code = new List<byte>();
+
+        // The locals start with the bytes of the input: numbers, and vectors of any bits
+        for (var local = 0; local < LocalTypes.Length; local++)
+        {
+            switch (LocalTypes[local])
+            {
+                case I32:
+                    code.Add(0x41);
+                    AppendSigned(code, (sbyte)FuzzReader.ReadByte(ref data) * 257);
+                    break;
+                case F32:
+                    code.AddRange([0x43, FuzzReader.ReadByte(ref data), 0, FuzzReader.ReadByte(ref data), 0x3F]);
+                    break;
+                case F64:
+                    code.AddRange([0x44, 0, 0, 0, 0, FuzzReader.ReadByte(ref data), 0, FuzzReader.ReadByte(ref data), 0x40]);
+                    break;
+                default:
+                    code.AddRange([0xFD, 0x0C]);
+                    for (var i = 0; i < 16; i++)
+                    {
+                        code.Add(i < 4 || !data.IsEmpty ? FuzzReader.ReadByte(ref data) : (byte)(i * 17));
+                    }
+
+                    break;
+            }
+
+            code.AddRange([0x21, (byte)local]);
+        }
+
+        // The instructions run three times
+        code.AddRange([0x41, 3, 0x21, LoopLocal, 0x03, 0x40]);
+        while (!data.IsEmpty)
+        {
+            AppendStep(code, ref data);
+        }
+
+        code.AddRange([0x20, LoopLocal, 0x41, 1, 0x6B, 0x22, LoopLocal, 0x0D, 0, 0x0B]);
+
+        // The result: a vector, and the numbers as lanes of a vector
+        code.AddRange([0x20, 6, 0x20, 7, 0xFD, 0x51]);
+        code.AddRange([0x20, 0, 0x20, 1, 0x20, 2, 0xBC, 0x20, 4, 0xBD]);
+        code.Add(0x0B);
+        return CreateModule(code);
+    }
+
+    /// <summary>Appends an instruction whose operands are locals (or a value of the stack), and whose result goes to a local.</summary>
+    private static void AppendStep(List<byte> code, ref ReadOnlySpan<byte> data)
+    {
+        var kind = FuzzReader.ReadByte(ref data);
+        switch (kind % 10)
+        {
+            default:
+                AppendVectorInstruction(code, FuzzReader.ReadByte(ref data) | ((FuzzReader.ReadByte(ref data) & 1) << 8), ref data);
+                break;
+
+            case 1: // select
+            {
+                var type = FuzzReader.Pick<byte>([I32, F32, F64, V128], FuzzReader.ReadByte(ref data));
+                AppendOperand(code, type, ref data);
+                AppendOperand(code, type, ref data);
+                AppendOperand(code, I32, ref data);
+                code.Add(0x1B);
+                AppendResult(code, type, ref data);
+                break;
+            }
+
+            case 2: // a block with a result, and a conditional branch to its end
+            {
+                var type = FuzzReader.Pick<byte>([I32, F32, F64, V128], FuzzReader.ReadByte(ref data));
+                code.AddRange([0x02, type]);
+                AppendOperand(code, type, ref data);
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0x0D, 0, 0x1A]);
+                AppendOperand(code, type, ref data);
+                code.Add(0x0B);
+                AppendResult(code, type, ref data);
+                break;
+            }
+
+            case 3: // a call of the function that swaps its vectors
+                AppendOperand(code, V128, ref data);
+                AppendOperand(code, V128, ref data);
+                code.AddRange([0x10, 1]);
+                AppendResult(code, V128, ref data);
+                AppendResult(code, V128, ref data);
+                break;
+
+            case 4: // global.get and global.set
+                code.AddRange([0x23, 0]);
+                AppendOperand(code, V128, ref data);
+                code.AddRange([0x24, 0]);
+                AppendResult(code, V128, ref data);
+                break;
+
+            case 5: // a constant vector: the special ones are the operands that the JIT of .NET can remove from an operation
+            {
+                var lane = FuzzReader.Pick<uint>([0, 0x8000_0000, 0x3F80_0000, 0xBF80_0000, 0x7F80_0001, 0x7FC0_0000, uint.MaxValue, 0x0F0F_0F0F], FuzzReader.ReadByte(ref data));
+                code.AddRange([0xFD, 0x0C]);
+                for (var i = 0; i < 4; i++)
+                {
+                    code.AddRange(BitConverter.GetBytes(lane));
+                }
+
+                AppendResult(code, V128, ref data);
+                break;
+            }
+
+            case 6: // a splat of a constant
+                code.Add(0x41);
+                AppendSigned(code, FuzzReader.Pick<int>([0, int.MinValue, 0x3F80_0000, unchecked((int)0xBF80_0000), 0x7F80_0001, -1], FuzzReader.ReadByte(ref data)));
+                code.AddRange([0xFD, 0x11]);
+                AppendResult(code, V128, ref data);
+                break;
+
+            case 7: // i32.add
+                AppendOperand(code, I32, ref data);
+                AppendOperand(code, I32, ref data);
+                code.Add(0x6A);
+                AppendResult(code, I32, ref data);
+                break;
+
+            case 8: // f32.min and f64.max: a NaN gives the canonical NaN
+                AppendOperand(code, F32, ref data);
+                AppendOperand(code, F32, ref data);
+                code.Add(0x96);
+                AppendCanonicalNumber(code, F32, 2);
+                AppendOperand(code, F64, ref data);
+                AppendOperand(code, F64, ref data);
+                code.Add(0xA5);
+                AppendCanonicalNumber(code, F64, 4);
+                break;
+
+            case 9: // the reads and the writes of a number of the memory
+                AppendOperand(code, I32, ref data);
+                code.AddRange([0x41, 0xFF, 0xFF, 3, 0x71]);
+                AppendOperand(code, F64, ref data);
+                code.AddRange([0x39, 0, 0]);
+                break;
+        }
+    }
+
+    private static void AppendVectorInstruction(List<byte> code, int opcode, ref ReadOnlySpan<byte> data)
+    {
+        opcode %= 0x114;
+        var shape = FunctionCompiler.GetSimdShapeCode((uint)opcode);
+        var isLoad = opcode is <= 0x0A or 0x5C or 0x5D;
+        var isLoadLane = opcode is >= 0x54 and <= 0x57;
+        var isStoreLane = opcode is >= 0x58 and <= 0x5B;
+        var isExtract = opcode is 0x15 or 0x16 or 0x18 or 0x19 or 0x1B or 0x1F or 0x21;
+        var isReplace = opcode is 0x17 or 0x1A or 0x1C or 0x20 or 0x22;
+        var isSplat = opcode is 0x0F or 0x10 or 0x11 or 0x13 or 0x14;
+        if (shape == 0 && !isLoad && !isLoadLane && !isStoreLane && !isExtract && !isReplace && !isSplat && opcode is not (0x0B or 0x0D))
+            return;
+
+        var scalar = opcode switch { 0x13 or 0x1F or 0x20 => F32, 0x14 or 0x21 or 0x22 => F64, _ => I32 };
+        var isMemory = isLoad || isLoadLane || isStoreLane || opcode == 0x0B;
+        if (isMemory)
+        {
+            // An address close to the end of the memory traps sometimes
+            AppendOperand(code, I32, ref data);
+            code.AddRange([0x41, 0xFF, 0xFF, 3, 0x71]);
+        }
+
+        if (!isLoad && !isSplat)
+        {
+            AppendOperand(code, V128, ref data);
+        }
+
+        if (shape is 2 or 3 || opcode == 0x0D)
+        {
+            AppendOperand(code, V128, ref data);
+        }
+
+        if (shape == 3)
+        {
+            AppendOperand(code, V128, ref data);
+        }
+
+        if (shape == 5)
+        {
+            AppendOperand(code, I32, ref data);
+        }
+
+        if (isReplace || isSplat)
+        {
+            AppendOperand(code, scalar, ref data);
+        }
+
+        code.Add(0xFD);
+        AppendUnsigned(code, opcode);
+        if (isMemory)
+        {
+            code.AddRange([0, (byte)(FuzzReader.ReadByte(ref data) & 0x7F)]);
+        }
+
+        if (opcode == 0x0D)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                code.Add((byte)(FuzzReader.ReadByte(ref data) % 32));
+            }
+        }
+
+        if (isLoadLane || isStoreLane || isExtract || isReplace)
+        {
+            var lanes = opcode switch
+            {
+                0x15 or 0x16 or 0x17 or 0x54 or 0x58 => 16,
+                0x18 or 0x19 or 0x1A or 0x55 or 0x59 => 8,
+                0x1B or 0x1C or 0x1F or 0x20 or 0x56 or 0x5A => 4,
+                _ => 2,
+            };
+            code.Add((byte)(FuzzReader.ReadByte(ref data) % lanes));
+        }
+
+        if (isStoreLane || opcode == 0x0B)
+            return;
+
+        if (isExtract)
+        {
+            AppendResult(code, scalar, ref data);
+            return;
+        }
+
+        if (shape == 4)
+        {
+            AppendResult(code, I32, ref data);
+            return;
+        }
+
+        // The payload of a NaN can depend on the order of the operands in the registers: the NaNs of the operations are canonical
+        var isSingle = opcode is 0x5E or 0x67 or 0x68 or 0x69 or 0x6A or (>= 0xE3 and <= 0xE9) or 0x105 or 0x106 or 0x10D or 0x10E;
+        var isDouble = opcode is 0x5F or 0x74 or 0x75 or 0x7A or 0x94 or (>= 0xEF and <= 0xF5) or 0x107 or 0x108 or 0x10F or 0x110;
+        if (isSingle || isDouble)
+        {
+            // bitselect(value, NaN, value == value)
+            code.AddRange([0x22, VectorLocal, 0xFD, 0x0C]);
+            for (var i = 0; i < 16; i++)
+            {
+                code.Add((byte)(isSingle ? (i % 4) switch { 2 => 0xC0, 3 => 0x7F, _ => 0 } : (i % 8) switch { 6 => 0xF8, 7 => 0x7F, _ => 0 }));
+            }
+
+            code.AddRange([0x20, VectorLocal, 0x20, VectorLocal, 0xFD, isSingle ? (byte)0x41 : (byte)0x47, 0xFD, 0x52]);
+        }
+
+        AppendResult(code, V128, ref data);
+    }
+
+    /// <summary>Replaces a NaN at the top of the stack by the canonical NaN, and stores the number in a local.</summary>
+    private static void AppendCanonicalNumber(List<byte> code, byte type, byte local)
+    {
+        code.AddRange([0x22, local]);
+        code.AddRange(type == F32 ? [0x43, 0, 0, 0xC0, 0x7F] : [0x44, 0, 0, 0, 0, 0, 0, 0xF8, 0x7F]);
+        code.AddRange([0x20, local, 0x20, local, type == F32 ? (byte)0x5B : (byte)0x61, 0x1B, 0x21, local]);
+    }
+
+    private static byte GetLocal(byte type, byte value) => (byte)(type switch { I32 => 0, F32 => 2, F64 => 4, _ => 6 } + (value & 1));
+
+    private static void AppendOperand(List<byte> code, byte type, ref ReadOnlySpan<byte> data) => code.AddRange([0x20, GetLocal(type, FuzzReader.ReadByte(ref data))]);
+
+    private static void AppendResult(List<byte> code, byte type, ref ReadOnlySpan<byte> data) => code.AddRange([0x21, GetLocal(type, FuzzReader.ReadByte(ref data))]);
+
+    private static void AppendUnsigned(List<byte> code, int value)
+    {
+        while (value >= 0x80)
+        {
+            code.Add((byte)(value | 0x80));
+            value >>>= 7;
+        }
+
+        code.Add((byte)value);
+    }
+
+    private static void AppendSigned(List<byte> code, int value)
+    {
+        while (value is < -64 or > 63)
+        {
+            code.Add((byte)(value | 0x80));
+            value >>= 7;
+        }
+
+        code.Add((byte)(value & 0x7F));
+    }
+
+    private static byte[] CreateModule(List<byte> code)
+    {
+        var module = new List<byte> { 0, (byte)'a', (byte)'s', (byte)'m', 1, 0, 0, 0 };
+        AppendSection(1, [2, 0x60, 0, 5, V128, I32, I32, I32, 0x7E, 0x60, 2, V128, V128, 2, V128, V128]);
+        AppendSection(3, [2, 0, 1]);
+        AppendSection(5, [1, 0, 1]);
+        AppendSection(6, [1, V128, 1, 0xFD, 0x0C, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0x0B]);
+        AppendSection(7, [3, 3, (byte)'r', (byte)'u', (byte)'n', 0, 0, 1, (byte)'m', 2, 0, 1, (byte)'g', 3, 0]);
+
+        // The local declarations: a group for each local
+        List<byte> body = [(byte)(LocalTypes.Length + 2)];
+        foreach (var type in LocalTypes)
+        {
+            body.AddRange([1, type]);
+        }
+
+        body.AddRange([1, I32, 1, V128]);
+        body.AddRange(code);
+        List<byte> functions = [2];
+        AppendUnsigned(functions, body.Count);
+        functions.AddRange(body);
+        functions.AddRange([6, 0, 0x20, 1, 0x20, 0, 0x0B]);
+        AppendSection(10, functions);
+        return [.. module];
+
+        void AppendSection(byte id, List<byte> content)
+        {
+            module.Add(id);
+            AppendUnsigned(module, content.Count);
+            module.AddRange(content);
+        }
+    }
+}

@@ -19,7 +19,12 @@ internal static partial class JsInterpreter
     {
         engine.CheckCallDepth();
         engine.CallDepth++;
-        callee.Parent = caller;
+        if (!ReferenceEquals(callee.Parent, caller))
+        {
+            // A frame of the pool keeps its last parent
+            callee.Parent = caller;
+        }
+
         engine.PushFrame(callee);
         engine.SwitchRealm(callee.Realm);
         return callee;

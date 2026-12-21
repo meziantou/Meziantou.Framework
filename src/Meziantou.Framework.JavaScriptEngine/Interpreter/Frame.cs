@@ -69,7 +69,7 @@ internal sealed class Frame
     /// <summary>
     /// Clears the frame before it goes back to the pool: no reference is kept to the values of the call. The code, the
     /// realm, the environment, the function and the script are kept until the next call, which writes them only when they
-    /// change (<see cref="Initialize"/>, <see cref="SetFunction"/>).
+    /// change (<see cref="Initialize"/>, <see cref="SetFunction"/>), and so is a parent that is a frame of the pool too.
     /// </summary>
     internal void Clear()
     {
@@ -77,7 +77,11 @@ internal sealed class Frame
         This = default;
         NewTarget = null;
         Pc = 0;
-        Parent = null;
+        if (Parent is { IsPooled: false })
+        {
+            Parent = null;
+        }
+
         IsConstruct = false;
         State = FrameState.Running;
         RethrowLocation = null;
@@ -143,7 +147,7 @@ internal sealed class Frame
     /// <summary>Gets the position of the bottom of the operand stack in <see cref="Values"/>.</summary>
     public int StackBase => Code.RegisterCount + ArgumentCount;
 
-    /// <summary>Gets or sets the caller frame in the same run of the interpreter.</summary>
+    /// <summary>Gets or sets the caller frame in the same run of the interpreter (meaningless for the entry frame of the run: see <see cref="Clear"/>).</summary>
     public Frame? Parent { get; set; }
 
     public IScriptOrModule? Script { get; set; }
@@ -192,7 +196,8 @@ internal sealed class FramePool
     // The frames beyond this number are left to the GC (a deep recursion does not keep its frames forever)
     private const int MaxFreeFrames = 128;
 
-    // A stack of free frames (an array: returning a frame writes one reference). It grows up to MaxFreeFrames: most scripts need a few frames.
+    // A stack of free frames. It grows up to MaxFreeFrames: most scripts need a few frames. The items after the count are
+    // the frames that were rented from there: a frame that goes back to its place is not written again.
     private Frame?[] _free = new Frame?[8];
     private int _freeCount;
 
@@ -202,7 +207,6 @@ internal sealed class FramePool
             return new Frame(code, realm, environment, arguments) { IsPooled = true };
 
         var frame = _free[--_freeCount]!;
-        _free[_freeCount] = null;
         var length = Frame.GetValueCount(code, arguments.Length);
         if (frame.Values.Length < length)
         {
@@ -221,15 +225,23 @@ internal sealed class FramePool
 
         frame.Clear();
         if (_freeCount == _free.Length && !TryGrow())
+        {
+            // The frames of the pool do not keep a chain of parents alive (the frames of a deep recursion)
+            frame.Parent = null;
             return;
+        }
 
-        _free[_freeCount++] = frame;
+        ref var item = ref _free[_freeCount++];
+        if (!ReferenceEquals(item, frame))
+        {
+            item = frame;
+        }
     }
 
     /// <summary>Drops the free frames: they keep the code, the realm, the environment and the function of their last call.</summary>
     public void Clear()
     {
-        Array.Clear(_free, 0, _freeCount);
+        Array.Clear(_free);
         _freeCount = 0;
     }
 

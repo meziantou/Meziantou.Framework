@@ -16,7 +16,7 @@ internal static partial class JsInterpreter
         var engine = entry.Realm.Engine;
         var frame = entry;
         var previousRealm = engine.CurrentRealm;
-        engine.CurrentRealm = frame.Realm;
+        engine.SwitchRealm(frame.Realm);
         engine.PushFrame(frame);
         try
         {
@@ -65,7 +65,7 @@ internal static partial class JsInterpreter
             }
 
             engine.PopFrame();
-            engine.CurrentRealm = previousRealm;
+            engine.SwitchRealm(previousRealm);
             engine.FramePool.Return(entry);
         }
     }

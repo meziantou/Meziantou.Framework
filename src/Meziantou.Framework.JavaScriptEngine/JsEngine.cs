@@ -45,7 +45,7 @@ public sealed partial class JsEngine : IDisposable
 
     /// <summary>Sets <see cref="CurrentRealm"/> when it changes (most calls stay in their realm: no write of the reference).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void SwitchRealm(JsRealm realm)
+    internal void SwitchRealm(JsRealm? realm)
     {
         if (!ReferenceEquals(CurrentRealm, realm))
         {
@@ -171,7 +171,7 @@ public sealed partial class JsEngine : IDisposable
         CheckCallDepth();
         CallDepth++;
         var previous = CurrentRealm;
-        CurrentRealm = realm;
+        SwitchRealm(realm);
         return previous;
     }
 
@@ -179,7 +179,7 @@ public sealed partial class JsEngine : IDisposable
     internal void ExitNativeCall(JsRealm? previousRealm)
     {
         CallDepth--;
-        CurrentRealm = previousRealm;
+        SwitchRealm(previousRealm);
     }
 
     /// <summary>Throws a RangeError when the calls are too deep (the limit of the options, or the .NET stack is almost full).</summary>
